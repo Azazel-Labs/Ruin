@@ -1,0 +1,118 @@
+//! Pages and changes that were once drawn live unlike a fresh page, or ended the app: each now draws what a fresh page
+//! does after every change. They were found by random changes ([`super::random_changes`] makes more).
+//!
+//! A case is a page, then changes, separated by tabs: `id|style|declarations`, `id|text|new text`, `id|remove`,
+//! `id|move|to|before which child`, `id|add|markup`, `id|class|names`, `|width|pixels`, `|bar|pixels` (scrollbars that
+//! take room) and `|update`. `RUIN_CASES=FILE` tries a file's lines instead.
+
+use super::random_changes::unlike_fresh;
+use super::*;
+
+/// How many pixels are unlike a fresh page's after the first change that draws any so, or 0.
+fn wrong(case: &str) -> usize {
+    let mut parts = case.split('\t');
+    let mut doc = Document::from_html("case.html", parts.next().unwrap());
+    let mut size = Viewport {
+        width: 420.0,
+        height: 500.0,
+        auto_height: false,
+    };
+    let first = unlike_fresh(&mut doc, size);
+    if first > 0 {
+        return first;
+    }
+    for change in parts.chain(["|update"]) {
+        let p: Vec<&str> = change.splitn(3, '|').collect();
+        let node = |id: &str| doc.element_by_id(id).unwrap_or_else(|| panic!("no {id:?} in {case}"));
+        match (p[1], p.get(2).copied().unwrap_or("")) {
+            ("style", v) => {
+                let n = node(p[0]);
+                doc.set_attr(n, "style", Some(v));
+            }
+            ("class", v) => {
+                let n = node(p[0]);
+                doc.set_attr(n, "class", Some(v));
+            }
+            ("text", v) => {
+                let n = node(p[0]);
+                doc.set_text(n, v);
+            }
+            ("remove", _) => {
+                let n = node(p[0]);
+                doc.remove(n).unwrap();
+            }
+            ("add", v) => {
+                let n = node(p[0]);
+                doc.insert_html(n, None, v).unwrap();
+            }
+            ("move", v) => {
+                let (to, at) = v.split_once('|').unwrap();
+                let (n, to) = (node(p[0]), node(to));
+                let before = doc.tree().children(to).nth(at.parse().unwrap()).filter(|&k| k != n);
+                doc.move_node(n, to, before).unwrap();
+            }
+            ("width", v) => size.width = v.parse().unwrap(),
+            ("bar", v) => {
+                doc.set_scrollbar_width(v.parse().unwrap());
+            }
+            ("update", _) => {
+                let count = unlike_fresh(&mut doc, size);
+                if count > 0 {
+                    return count;
+                }
+            }
+            (other, _) => panic!("{other:?} isn't a change"),
+        }
+    }
+    0
+}
+
+const CASES: &[&str] = &[
+    // What was removed was the text beside a block, or what the page made for it.
+    "<style>.a::before { content: 'b' }</style><div id=a class=a><p></p></div>\ta|class|",
+    "<style>.a::after { content: 'b' }</style><div id=a class=a><p>x</p></div>\ta|class|\ta|class|a",
+    "<style>[class]::before { content: '4'; padding: 4px } [hidden]{display:none}</style><div id=a class=a><p>t7</p><span hidden>x</span></div>\ta|class|",
+    "<div id=a><div>one</div><button id=b>two</button></div>\tb|remove\ta|style|padding:4px\t|update",
+    "<div id=a><div>one</div><button id=b>two</button></div>\tb|remove\ta|style|color:red\t|update",
+    "<p>tex<span id=s><div id=b>tex</div></span>longer</p>\tb|remove\t|update",
+    "<div>tex <a href=x><div id=b>tex</div></a> longer</div>\tb|remove\t|update",
+    // Moved out of what's then removed, or into what it was in.
+    "<div id=e0 style='display:flex'><div id=e2>one <b id=e3><span id=e4>some longer words that wrap</span></b></div></div>\te4|move|e0|1\te2|remove\t|update",
+    "<body><div id=e0 style='display:flex'><div id=e2>one <b id=e3><div id=e6><b id=e7 style='writing-mode:vertical-rl'><canvas width=20 height=10></canvas></b></div></b></div></div>\te3|move|e0|2\te2|move|e3|0\t|update",
+    "<body><div id=e0 style='display:flex'><div id=e2>one <div id=e3><div id=e6><b id=e7 style='writing-mode:vertical-rl'><b style='display:inline-block'>w</b></b></div></div></div></div>\te3|move|e0|2\te2|move|e3|0\t|update",
+    // The block that made an inline element a box is gone from it.
+    "<div>one <span><div id=e4>card</div></span> and <b id=e11 style='display:inline-flex'></b></div>\te4|move|e11|0\t|update",
+    "<div>one <span><div id=e4>card</div></span> and <b id=e11 style='display:inline-block'></b></div>\te4|move|e11|0\t|update",
+    // Text alone in a box that starts or stops clipping.
+    "<div><div id=a style='display:inline-block;aspect-ratio:1'><span>g</span></div></div>\ta|style|display:inline-block;aspect-ratio:1;overflow:hidden\t|update\ta|style|display:inline-block;aspect-ratio:1",
+    "<div id=e1 style='display:flex'>one wide wide<div id=e7>o<b id=e8 style='display:inline-block'>some longer words that wrap</b> wide wide   </div>  </div>\te7|style|display:flex\t|update\te8|style|display:inline-block;overflow:hidden;max-width:70px",
+    "<div id=e1>wide wide<div id=e3>o  <b id=e15 style='display:inline-block'>one  some longer words that wrap   </b> wide wide </div></div>\te3|style|display:inline-flex\t|update\te15|style|display:inline-block;overflow:hidden;max-width:70px",
+    "<table style='border:1px solid'><tr><td id=c style='overflow:auto;height:20px'><button>98.6%</button></td></tr><tr><td>second</td></tr></table>below\tc|style|aspect-ratio:2\t|update",
+    "<div style='display:flex;flex-direction:column;align-items:start'><div id=c style='aspect-ratio:2'><button>98.6%</button></div><p>x</p></div>below\tc|style|aspect-ratio:2;overflow:hidden\t|update",
+    "<div id=a>Open</div><p>below</p>\t|bar|15\t|update\ta|style|overflow:hidden;scrollbar-gutter:stable both-edges\t|update",
+    "<div><button id=a>Open</button></div><textarea>x</textarea><p>below</p>\t|bar|15\t|update\ta|style|overflow:scroll\t|update",
+    "<section id=a><span>x<input type=range><input></span></section><p>below</p>\t|bar|15\t|update\ta|style|overflow:scroll\t|update\t|width|300\t|update",
+    "<div>one <b id=b style='display:inline-block;overflow:hidden'>g<canvas width=20 height=10 style='height:80%'></canvas></b></div>\tb|style|display:inline-block;aspect-ratio:2\t|update",
+    "<div>one <b id=b style='display:inline-block;aspect-ratio:2'>g<canvas width=20 height=10 style='height:80%'></canvas></b></div>\tb|style|display:inline-block;aspect-ratio:2;overflow:hidden\t|update",
+    "<div id=e3 style='display:flex'>one <b id=e4 style='contain:inline-size'>one <b id=e11 style='display:inline-block;overflow:hidden'><span id=e12>a much longer text than it had before</span></b> wide wide </b> wide wide one wide wide</div>\te11|style|display:inline-block;width:max-content\t|update",
+];
+
+#[test]
+fn live_pages_that_went_wrong_draw_as_fresh_ones() {
+    let file = std::env::var("RUIN_CASES")
+        .ok()
+        .map(|f| std::fs::read_to_string(f).unwrap());
+    let cases: Vec<&str> = match &file {
+        Some(f) => f.lines().filter(|l| !l.is_empty()).collect(),
+        None => CASES.to_vec(),
+    };
+    let mut found = Vec::new();
+    for case in cases {
+        match std::panic::catch_unwind(|| wrong(case)) {
+            Ok(0) => {}
+            Ok(n) => found.push(format!("{n} pixels: {case}")),
+            Err(_) => found.push(format!("a panic: {case}")),
+        }
+    }
+    assert!(found.is_empty(), "{} wrong\n{}", found.len(), found.join("\n"));
+}

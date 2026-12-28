@@ -409,7 +409,7 @@ impl Builder<'_> {
         let mut rel = Relative::default();
         // A block of nothing but inline content is that content's leaf. (Not when it scrolls or clips: `ruin::flow`
         // lays out scroll containers' contents its own way.)
-        let visible = style.overflow_x == Overflow::Visible && style.overflow_y == Overflow::Visible;
+        let visible = !clips(style);
         let fits = self.replaced.fits_content(self.tree, node);
         let liked = self.liked((style, fits), part);
         // Styled as a box that has nothing of what few boxes do, on a page where none has yet: nothing to note.
@@ -1464,4 +1464,9 @@ fn ruby_align(style: &ComputedStyle) -> Option<crate::text::TextAlign> {
         (RubyAlign::SpaceBetween, _) => crate::text::TextAlign::SpaceBetween,
         (RubyAlign::SpaceAround, _) => crate::text::TextAlign::SpaceAround,
     })
+}
+
+/// Whether `style`'s box scrolls or clips what's in it.
+pub(crate) fn clips(style: &ComputedStyle) -> bool {
+    style.overflow_x != Overflow::Visible || style.overflow_y != Overflow::Visible
 }

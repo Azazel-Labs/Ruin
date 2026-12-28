@@ -246,18 +246,7 @@ impl Built {
                 _ => (info.leaf, true),
             };
             if let Some(l) = leaf {
-                let leaf = &mut self.leaves[l as usize];
-                if !leaf.dead {
-                    leaf.dead = true;
-                    leaf.forget(engine);
-                    let content = std::mem::replace(&mut leaf.content, self.empty.clone());
-                    if self.spare.len() < SPARE_TEXTS {
-                        self.spare.push_back(content);
-                    }
-                    leaf.unwrapped = None;
-                    leaf.retired = [None, None];
-                    self.dead += usize::from(own_box);
-                }
+                self.drop_leaf(l, own_box, engine);
             }
         }
         if self.dead * 2 > self.boxes.len() {
@@ -323,6 +312,11 @@ impl Built {
             if u64::from(flow) as usize >= existing_boxes {
                 continue;
             }
+            // An inline element that was a box for the block in it is text again without one.
+            if style.display.is_inline() && b.holds(p) != Among::Blocks {
+                ok = false;
+                break;
+            }
             if !matches!(b.built.boxes.kind(flow), Kind::Element(e) if e == p) {
                 ok = false;
                 break;
@@ -362,6 +356,15 @@ impl Built {
                 ok = false;
                 break 'parents;
             }
+            // Its text went, or it would have ended above: so do the leaves that held it.
+            for i in 0..b.built.boxes.kids_of(flow).len() {
+                let kid = b.built.boxes.kids_of(flow)[i];
+                if let Kind::Text(l) = b.built.boxes.kind(kid)
+                    && b.built.leaves[l as usize].owner == p
+                {
+                    b.built.drop_leaf(l, true, b.engine);
+                }
+            }
             b.built.boxes.set_children(flow, &kids);
         }
         // A new box named as another is, whose order between them a splice can't keep.
@@ -375,9 +378,40 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
-        self.frames(styles);
-        self.boxes.collapse_tables();
+        // Left half done, boxes may hold each other: they're made again, not walked.
+        if ok {
+            self.frames(styles);
+            self.boxes.collapse_tables();
+        }
         ok
+    }
+
+    /// Whether text is all that's in box `n` of an element's: it's the element's own leaf, or the only one in it.
+    fn text_alone(&self, n: crate::flow::NodeId) -> bool {
+        match self.boxes.kind(n) {
+            Kind::TextBox(..) => true,
+            Kind::Element(_) => {
+                matches!(self.boxes.kids_of(n), &[k] if matches!(self.boxes.kind(k), Kind::Text(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Lets go of leaf `l`, whose text isn't on the page any more. `own_box`: it's a box of its own, not an element's.
+    fn drop_leaf(&mut self, l: u32, own_box: bool, engine: &mut TextEngine) {
+        let leaf = &mut self.leaves[l as usize];
+        if leaf.dead {
+            return;
+        }
+        leaf.dead = true;
+        leaf.forget(engine);
+        let content = std::mem::replace(&mut leaf.content, self.empty.clone());
+        if self.spare.len() < SPARE_TEXTS {
+            self.spare.push_back(content);
+        }
+        leaf.unwrapped = None;
+        leaf.retired = [None, None];
+        self.dead += usize::from(own_box);
     }
 
     /// Takes in `changed` in place. Returns false if it can't, and everything must be built again.
@@ -485,6 +519,7 @@ impl Built {
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
+                        || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())
@@ -559,7 +594,10 @@ impl Built {
                             .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport || shaped;
-                        dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
+                        dirty.extend(info.leaves.clone().filter(|&l| {
+                            let leaf = &self.leaves[l as usize];
+                            leaf.owner == n && !leaf.dead
+                        }));
                     }
                     if info.leaf.is_none() && info.flow.is_none() {
                         return false;
@@ -574,6 +612,10 @@ impl Built {
         self.boxes.collapse_tables();
         dirty.sort_unstable();
         dirty.dedup();
+        // Text of a leaf that was let go of is in none now: that's a new tree.
+        if dirty.iter().any(|&l| self.leaves[l as usize].dead) {
+            return false;
+        }
         let mut b = Builder {
             tree,
             styles,

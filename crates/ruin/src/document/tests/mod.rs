@@ -88,6 +88,7 @@ mod leaving;
 mod line_clamp;
 mod line_height;
 mod lists;
+mod live_cases;
 mod live_lines;
 mod live_sizes;
 mod logical;

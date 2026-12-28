@@ -149,6 +149,7 @@ impl Builder<'_> {
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();
             info.flex_text = flex_text;
+            info.clips = clips(style);
         }
         if ordinary {
             return;

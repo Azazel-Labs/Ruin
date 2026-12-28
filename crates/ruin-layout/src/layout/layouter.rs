@@ -23,6 +23,9 @@ pub(crate) struct NodeInfo {
     pub(crate) leaves: Range<u32>,
     /// Whether its style made it a flex row that a lone text item is laid out as (see [`Place`]).
     pub(crate) flex_text: bool,
+    /// Whether its `overflow` was other than `visible`: text alone in such a box is a leaf in it, not its own (see
+    /// [`Builder::element`]).
+    pub(crate) clips: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
     /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
