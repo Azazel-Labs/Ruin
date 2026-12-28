@@ -72,6 +72,7 @@ mod generated;
 mod geometry;
 mod glide;
 mod has;
+mod hits;
 mod image_orientation;
 mod image_rendering;
 mod image_set;

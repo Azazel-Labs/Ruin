@@ -393,6 +393,13 @@ impl Media {
             || self.track(node, Animatable::Place).is_some()
     }
 
+    /// Whether every box is where it's laid out, and as big, but for its style's own transform and what scrolled:
+    /// [`Media::translated`] is false of every one, and none has a transform in transition.
+    pub fn moves_none(&self) -> bool {
+        let moves = |t: &Track| matches!(t.property, Animatable::Transform | Animatable::Place);
+        self.translate.is_empty() && self.follow.is_empty() && !self.tracks.iter().any(moves)
+    }
+
     /// How far from where it's laid out a box with a running transition of `-ruin-layout` is drawn, across and down, and how
     /// much wider and taller than it's laid out.
     #[inline]
