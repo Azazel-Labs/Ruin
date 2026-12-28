@@ -3614,6 +3614,7 @@ css/CSS2/positioning/position-relative-010.xht
 css/CSS2/positioning/position-relative-013.xht
 css/CSS2/positioning/position-relative-014.xht
 css/CSS2/positioning/position-relative-015.xht
+css/CSS2/positioning/position-relative-016.xht
 css/CSS2/positioning/position-relative-017.xht
 css/CSS2/positioning/position-relative-018.xht
 css/CSS2/positioning/position-relative-019.xht
@@ -8072,6 +8073,7 @@ css/css-grid/grid-items/grid-items-percentage-margins-and-fixed-paddings-001.htm
 css/css-grid/grid-items/grid-items-percentage-paddings-016.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-001.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-002.html
+css/css-grid/grid-items/grid-items-relative-positioned-containing-block-003.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-004.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-005.html
 css/css-grid/grid-items/grid-items-relative-positioned-containing-block-006.html
