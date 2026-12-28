@@ -30,6 +30,7 @@ mod tables;
 mod text_box;
 mod updates;
 mod vertical_align;
+mod walks;
 mod whitespace;
 mod writing_modes;
 

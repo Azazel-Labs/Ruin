@@ -3,6 +3,8 @@
 use super::*;
 use crate::hash::FastMap;
 
+pub(crate) mod plain;
+
 /// Reads the computed `ruin::flow` tree back out into page coordinates.
 pub(crate) struct Walk<'a> {
     pub(crate) boxes: &'a Boxes,
@@ -49,6 +51,8 @@ pub(crate) struct Walk<'a> {
     /// [`Walk::again`]).
     pub(crate) from: u32,
     pub(crate) steps: Option<&'a mut Steps>,
+    /// Whether no box has any of what few do (see [`Boxes::read_plainly`]).
+    pub(crate) plain: bool,
 }
 
 /// A box on its way up to the one it's drawn in (see [`Walk::collect`]).
@@ -92,6 +96,11 @@ enum Read {
 type Placed = (crate::flow::NodeId, (f32, f32));
 
 impl Claims {
+    /// Whether there are none.
+    fn is_empty(&self) -> bool {
+        self.by.is_empty() && self.boxes.is_empty() && self.raised.is_empty() && self.apart.is_empty()
+    }
+
     /// Whether a stacking context draws out-of-flow box `n`, and not the box it's placed against.
     fn claimed(&self, n: crate::flow::NodeId) -> bool {
         !self.boxes.is_empty() && self.boxes.contains_key(&n)
@@ -218,6 +227,16 @@ impl Walk<'_> {
     /// A box between an out-of-flow one and its containing block may be a stacking context, faded say, and then
     /// draws it (see [`Walk::claims_of`]).
     pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
+        // The root element's children may go out with the page's own.
+        if holds != Holds::WithPage && self.reads_plainly(node) {
+            self.collect_plain(node, origin, holds)
+        } else {
+            self.collect_any(node, origin, holds)
+        }
+    }
+
+    /// [`Walk::collect`], of any box.
+    fn collect_any(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
         // A flex or grid item's `z-index` counts when it isn't positioned, too. (A line of text's style is a flex
@@ -458,6 +477,17 @@ impl Walk<'_> {
         if holds == Holds::WithPage && (self.positioned.len() > positioned || self.lifted.len() > lifted) {
             return start..start;
         }
+        self.put_out(holds, (flow, positioned, lifted));
+        let end = self.out.items.len() as u32;
+        let Some(root) = root else { return start..end };
+        self.out.boxes[root].children = start..end;
+        self.out.items.push(Item::Box(root));
+        end..end + 1
+    }
+
+    /// Puts out what was read of a box that `holds`, from `flow`, `positioned` and `lifted` on: its items in paint order.
+    fn put_out(&mut self, holds: Holds, (flow, positioned, lifted): (usize, usize, usize)) {
+        let boxes = self.boxes;
         // Those lifted to it, by `z-index` and then in tree order, which they were read in but for those out of flow.
         let raised = if holds == Holds::All && self.lifted.len() > lifted {
             let lifts = &mut self.lifted[lifted..];
@@ -520,11 +550,6 @@ impl Walk<'_> {
             self.out.items.extend(self.lifted[raised..].iter().map(|l| l.item));
             self.lifted.truncate(lifted);
         }
-        let end = self.out.items.len() as u32;
-        let Some(root) = root else { return start..end };
-        self.out.boxes[root].children = start..end;
-        self.out.items.push(Item::Box(root));
-        end..end + 1
     }
 
     /// Finds which of the out-of-flow boxes placed against `node`, whose border box starts at `origin`, are in a

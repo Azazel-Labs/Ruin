@@ -257,6 +257,11 @@ impl Boxes {
         self.tables.is_empty()
     }
 
+    /// Whether no box has a mark of its table's.
+    pub(crate) fn no_table_marks(&self) -> bool {
+        self.table_marks.is_empty()
+    }
+
     pub(crate) fn part(&self, n: NodeId) -> Option<Part> {
         self.table(n).map(|t| t.part)
     }

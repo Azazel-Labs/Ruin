@@ -594,6 +594,7 @@ impl Layouter {
             last: &mut [],
             from: again::FROM_PAGE,
             steps: None,
+            plain: b.boxes.read_plainly(),
         };
         ok = ok
             && tops.iter().all(|top| {

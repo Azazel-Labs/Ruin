@@ -923,6 +923,7 @@ impl Built {
             last,
             from: again::FROM_PAGE,
             steps: steps.as_deref_mut(),
+            plain: self.boxes.read_plainly(),
         };
         let top = match again {
             Some(steps) => {
