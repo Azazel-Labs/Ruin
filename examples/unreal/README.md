@@ -533,12 +533,12 @@ pages are:
 
 Each frame is held to the bar Ruin's own GPU tests use: at most 0.1% of pixels may differ by more than 3 in any
 channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS ...` or `RUIN SELFTEST: FAIL ...`.
-Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
-the game requests a failing exit status.
+The game leaves with 0 when all passed and 1 when not. A script does well to look for `RUIN SELFTEST: PASS` too: a game that's
+stopped before its checks may leave with 0.
 
 It binds a page to an object with a member and a function of every kind, points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
 works a lever, a button and a gauge that the game draws. `-RuinPanels` does only that, and needs no graphics card: run it
-with `-nullrhi`, and look for `RUIN PANELS: PASS`.
+with `-nullrhi`, and look for `RUIN PANELS: PASS` and an exit status of 0.
 
 All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

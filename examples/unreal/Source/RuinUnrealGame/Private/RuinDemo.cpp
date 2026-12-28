@@ -86,6 +86,14 @@ void URuinDemo::OnWorldBeginPlay(UWorld& InWorld)
 	}
 }
 
+/** Leaves with 0 when all passed, and 1 when not. */
+static void ExitAfterChecks(bool bPassed)
+{
+	GLog->Flush();
+	// A failure leaves at once, as the engine's own way out forgets the number. A pass takes that way: a crash there still shows.
+	FPlatformMisc::RequestExitWithStatus(!bPassed, bPassed ? 0 : 1);
+}
+
 void URuinDemo::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -94,7 +102,7 @@ void URuinDemo::Tick(float DeltaTime)
 		// What needs no picture, so it runs with -nullrhi too.
 		const FString Wrong = CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld());
 		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
-		FPlatformMisc::RequestExitWithStatus(false, Wrong.IsEmpty() ? 0 : 1);
+		ExitAfterChecks(Wrong.IsEmpty());
 		return;
 	}
 	Spin += DeltaTime * 45.0;
@@ -188,7 +196,7 @@ void URuinDemo::Tick(float DeltaTime)
 	UE_LOG(LogRuinDemo, Display, TEXT("RUIN SELFTEST: %s"), *Report);
 	// Also on stdout as one line, for a script reading the output without Unreal's log prefixes.
 	FPlatformMisc::LocalPrint(*FString::Printf(TEXT("RUIN SELFTEST: %s\n"), bPassed ? TEXT("PASS") : TEXT("FAIL")));
-	FPlatformMisc::RequestExitWithStatus(false, bPassed ? 0 : 1);
+	ExitAfterChecks(bPassed);
 }
 
 TStatId URuinDemo::GetStatId() const
