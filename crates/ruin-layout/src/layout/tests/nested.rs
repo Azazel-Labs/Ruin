@@ -50,14 +50,8 @@ fn nested(outer: &str, inner: &str, depth: usize, two: bool) -> String {
     format!("{open}<span id='x'>x</span>{close}")
 }
 
-/// How many boxes were laid out or measured to open the page, and to change the text that's furthest in.
-pub(super) fn runs(html: &str) -> [usize; 2] {
-    let vp = fixed(400.0, 500.0);
-    let (mut tree, atoms, styles) = styled(html, "", vp);
-    let mut engine = TextEngine::new();
-    let mut live = Layouter::default();
-    live.layout(&tree, &atoms, &styles, &mut engine, vp, None);
-    let opened = live.built.as_ref().unwrap().boxes.runs;
+/// Has the text in `#x` be `to`, and returns its node.
+pub(super) fn change(tree: &mut Tree, atoms: &Atoms, to: &str) -> NodeId {
     let x = atoms.get("x").unwrap();
     let x = tree
         .descendants(tree.root())
@@ -67,7 +61,19 @@ pub(super) fn runs(html: &str) -> [usize; 2] {
     let NodeKind::Text(s) = &mut tree.get_mut(text).unwrap().kind else {
         panic!("text")
     };
-    s.set("a longer text");
+    s.set(to);
+    text
+}
+
+/// How many boxes were laid out or measured to open the page, and to change the text that's furthest in.
+pub(super) fn runs(html: &str) -> [usize; 2] {
+    let vp = fixed(400.0, 500.0);
+    let (mut tree, atoms, styles) = styled(html, "", vp);
+    let mut engine = TextEngine::new();
+    let mut live = Layouter::default();
+    live.layout(&tree, &atoms, &styles, &mut engine, vp, None);
+    let opened = live.built.as_ref().unwrap().boxes.runs;
+    let text = change(&mut tree, &atoms, "a longer text");
     live.layout(&tree, &atoms, &styles, &mut engine, vp, Some(&[text]));
     [opened, live.built.as_ref().unwrap().boxes.runs - opened]
 }
