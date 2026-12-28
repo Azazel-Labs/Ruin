@@ -1,5 +1,6 @@
 //! The layouter: laying out a document, updating it, and handing back what a frame no longer needs.
 
+use super::built::ReadOut;
 use super::*;
 
 /// What the last pass made of a DOM node.
@@ -64,6 +65,11 @@ pub struct Layouter {
     pub(crate) held: Vec<NodeId>,
     /// What it splits work across threads with.
     pub(crate) jobs: Pool,
+    /// What a readout that only the room there is changed for goes by.
+    pub(crate) steps: Steps,
+    /// How many passes were read out by what the last one noted, for the tests.
+    #[cfg(test)]
+    pub(crate) read_again: usize,
     /// Whether [`Layouter::splice`] changed the tree's shape since the last pass, so the next update lays it out
     /// whole.
     pub(crate) spliced: bool,
@@ -266,7 +272,7 @@ impl Layouter {
                 (Some(built), Some(changed)) => built.update(tree, atoms, styles, engine, viewport, changed),
                 _ => false,
             };
-        self.pass(tree, atoms, styles, engine, viewport, kept, None)
+        self.pass(tree, atoms, styles, engine, viewport, (kept, false), None)
     }
 
     /// The positioned boxes with a default anchor (`position-anchor`) as the last pass laid them out, into
@@ -412,7 +418,8 @@ impl Layouter {
         {
             return None;
         }
-        Some(self.pass(tree, atoms, styles, engine, viewport, kept, Some(last)))
+        let same = kept && !spliced && changed.is_empty();
+        Some(self.pass(tree, atoms, styles, engine, viewport, (kept, same), Some(last)))
     }
 
     /// Takes in what changed in the document's structure since `last`, the result of its last pass, before
@@ -571,6 +578,8 @@ impl Layouter {
             grown: 0,
             texts: read_out,
             last: &mut [],
+            from: again::FROM_PAGE,
+            steps: None,
         };
         ok = ok
             && tops.iter().all(|top| {
@@ -599,7 +608,7 @@ impl Layouter {
         ok
     }
 
-    /// Lays out the kept tree, or a new one.
+    /// Lays out the tree if it's `kept`, or a new one; with `same`, nothing but the viewport changed since the last pass.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn pass(
         &mut self,
@@ -608,15 +617,12 @@ impl Layouter {
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
-        kept: bool,
+        (kept, same): (bool, bool),
         last: Option<&mut LayoutResult>,
     ) -> LayoutResult {
         // The texts that stay the same are taken from the layout the last pass made, the leaves' texts read out
         // where they say.
-        let last = match last {
-            Some(last) if last.pass == self.pass => &mut last.texts[..],
-            _ => &mut [],
-        };
+        let last = last.filter(|l| l.pass == self.pass);
         if !kept {
             self.builds += 1;
             let old = self.built.take();
@@ -637,10 +643,29 @@ impl Layouter {
         self.pass += 1;
         out.pass = self.pass;
         let stacks = (&mut self.flow, &mut self.positioned, &mut self.lifted);
-        self.built
+        let same = same && last.is_some();
+        let again = same && self.steps.hold(self.pass - 1);
+        #[cfg(test)]
+        {
+            self.read_again += usize::from(again);
+        }
+        // Noted from the first resize on: a page that has none doesn't keep it.
+        let read = if again {
+            ReadOut::Again(&self.steps)
+        } else if same {
+            ReadOut::Noted(&mut self.steps)
+        } else {
+            ReadOut::Whole
+        };
+        let out = self
+            .built
             .as_mut()
             .expect("built")
-            .compute(tree, styles, engine, viewport, out, stacks, last)
+            .compute(tree, styles, engine, viewport, out, stacks, last, read);
+        if same {
+            self.steps.pass = self.pass;
+        }
+        out
     }
 
     /// Lays the texts of the last update out again in `last`, when they're all that changed and every box stays

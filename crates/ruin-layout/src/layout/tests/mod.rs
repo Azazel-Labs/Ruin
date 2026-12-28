@@ -2,6 +2,7 @@ use super::*;
 use crate::dom::{Diagnostic, SourceId, parse};
 use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
+mod again;
 mod anchors;
 mod bidi;
 mod boxes;

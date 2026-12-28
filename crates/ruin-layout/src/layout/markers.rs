@@ -5,6 +5,7 @@ impl Walk<'_> {
         let Some(leaf) = self.info[owner.index()].marker else {
             return items;
         };
+        self.part();
         let leaf = leaf as usize;
         let p = shape(&mut self.leaves[leaf], self.engine);
         let width = full_width(&p);

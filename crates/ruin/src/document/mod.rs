@@ -497,6 +497,16 @@ fn clamp_scrolls(
             }
         }
     }
+    // Only a restyle or a structure edit adds or takes away one.
+    debug_assert!(
+        layout
+            .boxes
+            .iter()
+            .filter(|b| styles.get(b.node).is_some_and(crate::paint::scrolls))
+            .all(|b| extents.iter().any(|e| e.node == b.node))
+            && extents.iter().all(|e| layout.box_index(e.node).is_some()),
+        "the scroll containers are those found before"
+    );
     media.scroll.retain(|node, _| extents.iter().any(|e| e.node == *node));
     media
         .scroll_range

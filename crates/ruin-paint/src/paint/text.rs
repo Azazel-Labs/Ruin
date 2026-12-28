@@ -321,8 +321,12 @@ pub(crate) fn merge_changes(
     marks.clear();
     marks.resize(cmds.len().div_ceil(64), 0);
     for r in changed.drain(..) {
-        for i in r {
-            marks[i / 64] |= 1 << (i % 64);
+        let mut at = r.start;
+        while at < r.end {
+            // What of it is in this word.
+            let n = (64 - at % 64).min(r.end - at);
+            marks[at / 64] |= (u64::MAX >> (64 - n)) << (at % 64);
+            at += n;
         }
     }
     for (w, &word) in marks.iter().enumerate() {

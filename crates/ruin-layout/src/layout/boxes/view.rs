@@ -7,6 +7,20 @@ impl Boxes {
         &self.layouts[index(n)]
     }
 
+    /// Whether reading a layout out takes only where each box is, at any size of the page: no box can have lines in its
+    /// gaps, columns, a table's or formula's marks, floats or anchors, and none is turned.
+    pub(crate) fn only_placed(&self) -> bool {
+        #[cfg(feature = "math")]
+        if !self.maths.is_empty() {
+            return false;
+        }
+        self.tables.is_empty()
+            && !self.vertical
+            && !self.has_floats()
+            && !self.has_anchors()
+            && !self.frags.iter().any(|f| f.rules || f.columns.is_some())
+    }
+
     /// Drops what was measured of `n` and the boxes holding it, up to the first that has a fixed size (see
     /// [`fixed_size`]), which [`Boxes::compute`] lays out again on its own.
     pub(crate) fn mark_dirty(&mut self, n: NodeId) {

@@ -301,6 +301,12 @@ fn layout_updates_match_a_fresh_frame() {
 
 #[test]
 fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
+    for_each_example(hover_every_element);
+}
+
+/// Runs `check` on the examples, several at once: a fresh frame for every element or size of every page is the longest
+/// of these tests.
+fn for_each_example(check: impl Fn(&Path) + Sync) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let pages: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -313,16 +319,15 @@ fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
                 && !path.ends_with("text-showcase.html")
         })
         .collect();
-    // A fresh frame for every element of every page is the longest of these tests: the pages share the processors.
     let next = AtomicUsize::new(0);
-    let hover_pages = || {
+    let check_pages = || {
         while let Some(path) = pages.get(next.fetch_add(1, Ordering::Relaxed)) {
-            hover_every_element(path);
+            check(path);
         }
     };
     std::thread::scope(|scope| {
         for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
-            scope.spawn(hover_pages);
+            scope.spawn(check_pages);
         }
     });
 }
@@ -361,6 +366,77 @@ fn patched_hovers(mut doc: Document) -> usize {
         step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, false));
     }
     patched
+}
+
+/// Every example resized as a window's edge is dragged, a little at a time and then a lot, is what a fresh frame has.
+#[test]
+fn resizing_the_examples_matches_a_fresh_frame() {
+    for_each_example(|path| {
+        let mut doc = Document::open(path).unwrap();
+        resized_as_fresh(
+            &mut doc,
+            &path.display().to_string(),
+            &[800.0, 798.0, 796.0, 520.0, 519.0],
+        );
+    });
+}
+
+fn resized_as_fresh(doc: &mut Document, name: &str, widths: &[f32]) {
+    for &width in widths {
+        let v = Viewport { width, ..viewport() };
+        let d = doc.update(v);
+        let live = doc.current().unwrap();
+        let boxes = |l: &LayoutResult| -> Vec<_> {
+            let of = |b: &BoxLayout| (b.node, b.rect, b.border, b.padding, b.children.clone());
+            l.boxes.iter().map(of).collect()
+        };
+        let (list, placed, size) = (live.display_list.clone(), boxes(&live.layout), live.layout.size);
+        let fresh = doc.frame(v);
+        assert!(list == fresh.display_list, "{name} at {width}: {d:?}");
+        assert_eq!(placed, boxes(&fresh.layout), "{name} at {width}: {d:?}");
+        assert_eq!(size, fresh.layout.size, "{name} at {width}: {d:?}");
+    }
+}
+
+/// What changes between a window's resizes is in the ones after it: text, a box that comes or goes, one that turns to
+/// a list or a table, whose marks and cells are placed after everything else, and back.
+#[test]
+fn changes_between_resizes_match_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        .row { display: flex; gap: 8px } .row > div { flex: 1; border: 1px solid; padding: 4px }
+        .list { display: list-item; list-style: square; margin-left: 20px } .cells { display: table }
+        .gone { display: none } .over { position: absolute; right: 2px; top: 3px } .round { overflow: hidden; height: 30px }
+        .floats { float: right }
+    </style></head><body>
+        <div class="row"><div id="a">One and some words</div><div><p id="b">Two</p><p>more of it</p></div></div>
+        <ul id="l" class="gone"><li>first</li><li>second, which wraps when the page is narrow</li></ul>
+        <p>The end, with <b>bold</b> words in it</p>
+    </body></html>"#;
+    let mut doc = Document::from_html("between.html", html);
+    let ids = ["a", "b", "l"].map(|id| doc.element_by_id(id).unwrap());
+    let text = doc.tree().children(ids[1]).next().unwrap();
+    let widths = |i: usize| [400.0, 380.0, 360.0, 200.0].map(|w: f32| w + i as f32);
+    resized_as_fresh(&mut doc, "at first", &widths(0));
+    for (i, class) in ["list", "cells", "gone", "over", "round", "floats"]
+        .into_iter()
+        .enumerate()
+    {
+        for on in [true, false] {
+            for id in ids {
+                doc.set_class(id, class, on != (class == "gone" && id == ids[2]));
+                resized_as_fresh(&mut doc, &format!("{class} {on}"), &widths(i));
+            }
+            _ = doc.set_text(
+                text,
+                if on {
+                    "Some more, and then a lot more words"
+                } else {
+                    "Two"
+                },
+            );
+            resized_as_fresh(&mut doc, &format!("{class} {on}, text"), &widths(i + 10));
+        }
+    }
 }
 
 #[test]

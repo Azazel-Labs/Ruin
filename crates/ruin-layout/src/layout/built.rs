@@ -779,7 +779,8 @@ impl Built {
         viewport: Viewport,
         mut out: LayoutResult,
         (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<Lift>, &mut Vec<Lift>),
-        last: &mut [TextLayout],
+        last: Option<&mut LayoutResult>,
+        read: ReadOut<'_>,
     ) -> LayoutResult {
         profiling::scope!("ruin compute boxes");
         self.lay_out_boxes(engine);
@@ -790,9 +791,33 @@ impl Built {
         out.items.clear();
         // A text laid out per leaf, and an item per box and per text, likewise.
         out.texts.reserve(self.leaves.len().saturating_sub(out.texts.len()));
-        out.items.reserve(self.boxes.len() + self.leaves.len());
-        out.by_node.clear();
-        out.by_node.resize(tree.capacity(), None);
+        let again = match (&read, &last) {
+            (ReadOut::Again(steps), Some(last)) => {
+                out.as_shaped(last);
+                Some(*steps)
+            }
+            _ => {
+                out.shape = out.pass;
+                out.items.reserve(self.boxes.len() + self.leaves.len());
+                out.by_node.clear();
+                out.by_node.resize(tree.capacity(), None);
+                for leaf in &mut self.leaves {
+                    leaf.walked = Walked::NONE;
+                }
+                None
+            }
+        };
+        let (last_boxes, last) = match last {
+            Some(last) => (&last.boxes[..], &mut last.texts[..]),
+            None => (&[][..], &mut [][..]),
+        };
+        let mut steps = match read {
+            ReadOut::Noted(steps) => Some(steps),
+            _ => None,
+        };
+        if let Some(steps) = &mut steps {
+            steps.start(&self.boxes);
+        }
         out.gaps.clear();
         (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
@@ -802,9 +827,6 @@ impl Built {
         flow.clear();
         positioned.clear();
         lifted.clear();
-        for leaf in &mut self.leaves {
-            leaf.walked = Walked::NONE;
-        }
         let mut walk = Walk {
             boxes: &self.boxes,
             info: &self.info,
@@ -826,13 +848,26 @@ impl Built {
             grown: 0,
             texts: 0,
             last,
+            from: again::FROM_PAGE,
+            steps: steps.as_deref_mut(),
         };
-        let top = walk.collect(self.doc, (0.0, 0.0), Holds::All);
+        let top = match again {
+            Some(steps) => {
+                walk.again(steps, last_boxes);
+                None
+            }
+            None => Some(walk.collect(self.doc, (0.0, 0.0), Holds::All)),
+        };
         let bottom = walk.bottom;
         let texts = walk.texts;
         out.texts.truncate(texts);
-        out.top = top;
+        if let Some(top) = top {
+            out.top = top;
+        }
         out.faded.sort_unstable();
+        if let Some(steps) = steps {
+            steps.finish(&out);
+        }
         // Every paragraph on the page was just laid out: the engine can forget the rest.
         engine.trim();
         let doc_height = self.boxes.filled_height(self.doc);
@@ -846,6 +881,16 @@ impl Built {
         );
         out
     }
+}
+
+/// How [`Built::compute`] reads the layout out.
+pub(crate) enum ReadOut<'a> {
+    /// Whole.
+    Whole,
+    /// Whole, noting what the next can be read again by.
+    Noted(&'a mut Steps),
+    /// By what the last one noted, as only the room there is changed since.
+    Again(&'a Steps),
 }
 
 /// Lays out the leaves' text for [`Boxes::compute`].

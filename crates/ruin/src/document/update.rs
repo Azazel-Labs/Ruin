@@ -727,7 +727,7 @@ impl Document {
                         nodes,
                         &mut self.scroll_ranges,
                         &mut self.extents,
-                        true,
+                        self.extents_stale,
                         None,
                     );
                     self.extents_stale = false;

@@ -45,6 +45,10 @@ pub(crate) struct Walk<'a> {
     /// The texts of the layout the last pass made, for a whole readout to take those that stay the same from
     /// (see [`Walk::text`]); empty otherwise.
     pub(crate) last: &'a mut [TextLayout],
+    /// What the box being read is placed from, and where what's read is noted, to be read again by it (see
+    /// [`Walk::again`]).
+    pub(crate) from: u32,
+    pub(crate) steps: Option<&'a mut Steps>,
 }
 
 /// A box on its way up to the one it's drawn in (see [`Walk::collect`]).
@@ -176,6 +180,22 @@ impl Walk<'_> {
         }
     }
 
+    /// Notes box or text `node`, placed from `own`, and whether it may be the page's bottom (see [`Walk::steps`]).
+    #[inline]
+    fn note(&mut self, node: crate::flow::NodeId, own: u32, reaches: bool) {
+        if let Some(steps) = &mut self.steps {
+            steps.note(node, own, reaches, !self.clipped);
+        }
+    }
+
+    /// Notes that what's read takes more than its steps say.
+    #[inline]
+    pub(crate) fn part(&mut self) {
+        if let Some(steps) = &mut self.steps {
+            steps.part();
+        }
+    }
+
     /// Enters element `dom`'s box, at the current depth: returns the depth and clipping to go back to.
     pub(crate) fn enter(&mut self, dom: NodeId) -> (u32, bool) {
         let was = (self.depth, self.clipped);
@@ -207,15 +227,10 @@ impl Walk<'_> {
             crate::flow::Display::Flex | crate::flow::Display::Grid
         ) && !matches!(boxes.kind(node), Kind::Text(_));
         let kids = boxes.kids_of(node);
-        // Text alone in a box that clips is an anonymous child as tall as its lines: fitted to the box, its room
-        // is the box's content height.
-        let room = match kids {
-            [only] if matches!(boxes.kind(*only), Kind::Text(_)) => {
-                let l = boxes.own_layout(node);
-                Some(l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
-            }
-            _ => None,
-        };
+        let room = self.room_in(node);
+        // What its children are placed from, and the inline boxes of a line.
+        let own = self.from;
+        let mut line_own = own;
         let vertical = boxes.vertical();
         let in_flow = kids.iter().filter(|&&k| !boxes.out_of_flow(k));
         let was_hoisted = self.hoisted;
@@ -228,6 +243,9 @@ impl Walk<'_> {
         // Those the boxes around it are the containing blocks of, which were read before it.
         let mine = self.claims.take(node);
         self.claims_of(node, origin);
+        if !mine.is_empty() || !self.claims.boxes.is_empty() {
+            self.part();
+        }
         // The root element's box, once its children are read, when the page's own boxes go among them.
         let mut root = None;
         let in_flow = in_flow.map(|&k| (k, Read::Flow));
@@ -238,20 +256,21 @@ impl Walk<'_> {
         let mut line: Option<(crate::flow::NodeId, std::slice::Iter<'_, _>, (f32, f32))> = None;
         loop {
             let next = match &mut line {
-                Some((leaf, left, at)) => left.next().map(|&k| (*leaf, k, Read::Flow, *at)),
+                Some((leaf, left, at)) => left.next().map(|&k| (*leaf, k, Read::Flow, *at, line_own)),
                 None => None,
             };
-            let (node, child, from, origin) = match next {
+            let (node, child, from, origin, own) = match next {
                 Some(boxed) if boxes.out_of_flow(boxed.1) => continue,
                 Some(boxed) => boxed,
                 None => {
                     line = None;
                     let Some((child, from)) = kids.next() else { break };
-                    (node, child, from, origin)
+                    (node, child, from, origin, own)
                 }
             };
             // A cell of a collapsed column isn't there to be read.
             if boxes.unseen(child) {
+                self.part();
                 continue;
             }
             let origin = match from {
@@ -291,6 +310,7 @@ impl Walk<'_> {
                 Kind::Document => {}
                 // An anonymous cell or table draws nothing itself: what's in it is the box's it's in.
                 Kind::Anon => {
+                    self.part();
                     self.cols = placed.cols;
                     let r = self.collect(child, inner, Holds::Nothing);
                     for k in r.clone() {
@@ -301,9 +321,8 @@ impl Walk<'_> {
                     self.cols = outer;
                 }
                 Kind::Text(i) => {
-                    if let Some(rare) = &mut self.leaves[i as usize].rare {
-                        rare.room = room;
-                    }
+                    self.give_room(i as usize, room);
+                    self.note(child, own, !fixed && !self.clipped);
                     // Its lines go into the columns they're in, and its inline boxes into theirs.
                     let rect = if outer.is_some() { flow_rect } else { rect };
                     let index = self.text(i as usize, rect, false, None);
@@ -314,8 +333,10 @@ impl Walk<'_> {
                         [] => {}
                         inline if boxes.hoisted_of(child).is_empty() && !boxes.has_floats() => {
                             line = Some((child, inline.iter(), (rect.x, rect.y)));
+                            line_own = again::from_text(index);
                         }
                         _ => {
+                            self.from = again::from_text(index);
                             let r = self.collect(child, (rect.x, rect.y), Holds::Through);
                             for k in r.clone() {
                                 let item = self.out.items[k as usize];
@@ -351,6 +372,8 @@ impl Walk<'_> {
                     }
                     let back = self.enter(dom);
                     self.clipped |= fixed;
+                    self.note(child, own, !fixed && !back.1);
+                    self.from = again::from_box(index);
                     self.cols = placed.cols;
                     self.enter_columns(child, rect, border[0] + padding[0]);
                     if let Some(gaps) = boxes.gaps(child, MOST_CELLS - self.out.cells) {

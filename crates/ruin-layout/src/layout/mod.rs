@@ -34,6 +34,7 @@ use crate::style::values::{
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun};
 
+mod again;
 mod alike;
 mod boxes;
 mod builder;
@@ -67,6 +68,7 @@ pub use boxes::Marks;
 #[cfg(feature = "math")]
 pub(crate) use boxes::MathSpec;
 
+use again::Steps;
 use alike::Alike;
 pub use boxes::Anchored;
 use builder::*;
@@ -153,6 +155,13 @@ impl RRect {
     /// each by its own.
     pub fn inset(&self, s: [f32; 4]) -> RRect {
         let r = self.radii;
+        // The usual border: as wide on each side, around corners alike.
+        if r == [r[0]; 4] && s == [s[0]; 4] {
+            return RRect {
+                rect: self.rect.inset(s),
+                radii: [corner::grow(r[0], [-s[0]; 2]); 4],
+            };
+        }
         RRect {
             rect: self.rect.inset(s),
             radii: [
@@ -172,7 +181,12 @@ impl RRect {
             (self.rect.w + 2.0 * d).max(0.0),
             (self.rect.h + 2.0 * d).max(0.0),
         );
-        let radii = self.radii.map(|r| corner::grow(r, [d; 2]));
+        let r = self.radii;
+        let radii = if r == [r[0]; 4] {
+            [corner::grow(r[0], [d; 2]); 4]
+        } else {
+            r.map(|r| corner::grow(r, [d; 2]))
+        };
         RRect { rect, radii }
     }
 
@@ -604,6 +618,8 @@ pub struct LayoutResult {
     tables: Vec<(u32, TableMark)>,
     /// Which of its layouter's passes made it.
     pass: u64,
+    /// Which of them made its lists, as a later one may only place what's in them (see [`LayoutResult::same_shape`]).
+    shape: u64,
 }
 
 impl LayoutResult {

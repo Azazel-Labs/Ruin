@@ -17,11 +17,13 @@ pub(crate) fn layout_moves(
     if old.root() != new.root() || old.boxes.len() != new.boxes.len() || old.texts.len() != new.texts.len() {
         return false;
     }
+    // The same boxes and texts in the same places of their lists, as after a resize: only where they are is compared.
+    let same = new.same_shape(old);
     let budget = (new.boxes.len() + new.texts.len()) / 2;
     let mut moved = 0;
     let mut spaces = crate::paint::Spaces::default();
     for (i, (a, b)) in old.boxes.iter().zip(&new.boxes).enumerate() {
-        if a.node != b.node || old.children(a) != new.children(b) {
+        if !same && (a.node != b.node || old.children(a) != new.children(b)) {
             return false;
         }
         // Drawn in a group that moved with it, a box that moved is drawn the same.
