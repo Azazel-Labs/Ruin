@@ -451,13 +451,13 @@ pub struct Pieces {
 
 impl Pieces {
     /// `shapes`' pieces, reusing those of `old` that hash the same.
-    pub fn new(shapes: &[Shape3d], old: Option<&Pieces>) -> Pieces {
+    pub fn new<'a>(shapes: impl Iterator<Item = &'a Shape3d>, old: Option<&Pieces>) -> Pieces {
         let mut keep: HashMap<u64, Arc<Shaped>> = HashMap::new();
         if let Some(old) = old {
             keep.extend(old.list.iter().map(|s| (s.hash, s.clone())));
         }
         let mut p = Pieces {
-            list: Vec::with_capacity(shapes.len()),
+            list: Vec::with_capacity(shapes.size_hint().1.unwrap_or(0)),
             bounds: [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]],
             px: 0.0,
         };
@@ -490,14 +490,17 @@ pub(crate) struct PieceCache {
 }
 
 impl PieceCache {
-    /// The pieces of `shapes`, the view's shapes.
-    pub(crate) fn get(&self, shapes: &[Shape3d]) -> Arc<Pieces> {
+    /// The pieces of those of `shapes`, the view's shapes, that are `on_top`, or of those that aren't.
+    pub(crate) fn get(&self, shapes: &[Shape3d], on_top: bool) -> Arc<Pieces> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let (pieces, fresh) = &mut *state;
         match pieces {
             Some(p) if *fresh => p.clone(),
             _ => {
-                let p = Arc::new(Pieces::new(shapes, pieces.as_deref()));
+                let p = Arc::new(Pieces::new(
+                    shapes.iter().filter(|s| s.on_top == on_top),
+                    pieces.as_deref(),
+                ));
                 *pieces = Some(p.clone());
                 *fresh = true;
                 p

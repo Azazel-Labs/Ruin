@@ -2234,6 +2234,9 @@ out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines o
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 
+A shape recorded after `on_top()` is drawn over the scene, whatever in it is nearer, and a click takes it first, until
+`in_scene()`. Shapes on top still hide each other by depth.
+
 #### Scenes
 
 `draw3d` draws a view again each frame. A scene keeps what a view shows instead: a tree of nodes the app builds

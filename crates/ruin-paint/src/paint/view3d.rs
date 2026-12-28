@@ -321,11 +321,14 @@ impl Geometry {
 /// A shape recorded in a 3D view: what it is, its fill and stroke (either may be missing), and the id a click
 /// on it is picked as.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Shape3d {
     pub geometry: Geometry,
     pub fill: Option<Color>,
     pub stroke: Option<Stroke>,
     pub pick: Option<u64>,
+    /// Whether it's drawn over the scene, whatever is in front of it ([`Draw3d::on_top`]).
+    pub on_top: bool,
 }
 
 /// What a 3D view draws: its camera and its shapes, in order ([`View3d::shapes`]), and how many samples a pixel
@@ -335,8 +338,9 @@ pub struct View3d {
     pub camera: Camera,
     shapes: Vec<Shape3d>,
     samples: Option<u8>,
-    /// The shapes' pieces, made when first drawn after they change.
+    /// The shapes' pieces, made when first drawn after they change: the scene's, and those of what's on top of it.
     pieces: piece::PieceCache,
+    top: piece::PieceCache,
 }
 
 /// Equal when they draw the same.
@@ -360,6 +364,9 @@ pub fn held_samples(samples: u8) -> u8 {
     }
 }
 
+/// What the image of a view's shapes on top has in its id, besides the view's.
+const ON_TOP: u64 = 1 << 62;
+
 /// A shape's longest sweep, a whole turn.
 const TURN: f32 = std::f32::consts::TAU;
 
@@ -371,6 +378,7 @@ impl View3d {
             shapes: Vec::new(),
             samples: None,
             pieces: Default::default(),
+            top: Default::default(),
         }
     }
 
@@ -382,6 +390,7 @@ impl View3d {
     /// Its shapes, to change.
     pub fn shapes_mut(&mut self) -> &mut Vec<Shape3d> {
         self.pieces.stale();
+        self.top.stale();
         &mut self.shapes
     }
 
@@ -433,6 +442,7 @@ impl View3d {
             stroke: Some(Stroke::px(1.0)),
             pick: None,
             light: LIGHT,
+            on_top: false,
             letters,
         };
         f(&mut d);
@@ -454,12 +464,13 @@ impl View3d {
     /// one image ([`Render3d`]) drawn through the camera with depth: its opaque filled spheres, capsules and
     /// blocks first, so each sample shows the nearest whatever order they were recorded in, then everything else
     /// over them in recorded order, where the solids don't hide it (and, for a stroke with a `hidden` share,
-    /// faded where they do).
+    /// faded where they do). What's recorded [`Draw3d::on_top`] is a second image over it, drawn the same way.
     pub fn paint(&self, id: u64, content: Rect, samples: u8, cmds: &mut Vec<Cmd>) {
-        let pieces = self.pieces.get(&self.shapes);
         let samples = self.samples.unwrap_or(samples);
-        if let Some(cmd) = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd) {
-            cmds.push(cmd);
+        for (id, pieces) in [(id, self.pieces()), (id | ON_TOP, self.top_pieces())] {
+            if let Some(cmd) = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd) {
+                cmds.push(cmd);
+            }
         }
     }
 
@@ -470,12 +481,17 @@ impl View3d {
     pub fn pick(&self, content: Rect, at: Point, slop: f32) -> Option<u64> {
         let frame = self.frame(content)?;
         let at = [at[0] - content.x, at[1] - content.y];
-        let pieces = self.pieces.get(&self.shapes);
-        let mut found = pick::Found::new(frame, at, slop);
-        for (s, p) in self.shapes.iter().zip(&pieces.list) {
-            found.look(&frame, s.pick, p, matches!(s.geometry, Geometry::Flat { .. }));
-        }
-        found.pick()
+        // What's on top is over all the rest.
+        [(true, self.top_pieces()), (false, self.pieces())]
+            .into_iter()
+            .find_map(|(on_top, pieces)| {
+                let mut found = pick::Found::new(frame, at, slop);
+                let shapes = self.shapes.iter().filter(|s| s.on_top == on_top);
+                for (s, p) in shapes.zip(&pieces.list) {
+                    found.look(&frame, s.pick, p, matches!(s.geometry, Geometry::Flat { .. }));
+                }
+                found.pick()
+            })
     }
 
     /// Where scene point `point` is drawn in content box `content`, if it's in front of the near plane.
@@ -501,10 +517,15 @@ impl View3d {
         way.iter().all(|v| v.is_finite()).then_some([self.camera.eye, way])
     }
 
-    /// Its shapes' pieces, the same ones until its shapes change.
+    /// The pieces of its shapes but those on top, the same ones until its shapes change.
     #[doc(hidden)]
     pub fn pieces(&self) -> Arc<piece::Pieces> {
-        self.pieces.get(&self.shapes)
+        self.pieces.get(&self.shapes, false)
+    }
+
+    /// The pieces of its shapes on top.
+    fn top_pieces(&self) -> Arc<piece::Pieces> {
+        self.top.get(&self.shapes, true)
     }
 
     /// The camera over content box `content`, in its pixels from its corner.
@@ -531,6 +552,7 @@ pub struct Draw3d<'a> {
     stroke: Option<Stroke>,
     pick: Option<u64>,
     light: Vec3,
+    on_top: bool,
     letters: Option<Letters<'a>>,
 }
 
@@ -740,6 +762,20 @@ impl<'a> Draw3d<'a> {
         self
     }
 
+    /// Draws the shapes that follow over the scene, whatever in it is in front of them: a gizmo inside what it moves.
+    /// They still hide each other by depth, and a click takes them before the scene's.
+    pub fn on_top(&mut self) -> &mut Self {
+        self.on_top = true;
+        self
+    }
+
+    /// Draws the shapes that follow in the scene, where what's in front hides them, as they are until
+    /// [`Draw3d::on_top`].
+    pub fn in_scene(&mut self) -> &mut Self {
+        self.on_top = false;
+        self
+    }
+
     fn add(&mut self, geometry: Geometry) -> Added<'_> {
         let filled = geometry.has_area();
         let fill = self.fill.filter(|_| filled);
@@ -752,6 +788,7 @@ impl<'a> Draw3d<'a> {
             fill,
             stroke: self.stroke,
             pick: self.pick,
+            on_top: self.on_top,
         });
         Added {
             shape: self.shapes.last_mut(),
@@ -901,6 +938,7 @@ impl<'a> Draw3d<'a> {
             fill: None,
             stroke: None,
             pick: self.pick,
+            on_top: self.on_top,
         });
         Added {
             shape: self.shapes.last_mut(),

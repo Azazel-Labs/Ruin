@@ -253,6 +253,7 @@ impl Shape {
                 fill: None,
                 stroke: None,
                 pick: None,
+                on_top: false,
             };
             f(Added {
                 shape: Some(&mut shape),

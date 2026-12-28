@@ -41,7 +41,10 @@ struct Shot {
 }
 
 fn shot_in(view: &View3d, content: Rect) -> Shot {
-    let pieces = view.pieces.get(&view.shapes);
+    shot_of(view, view.pieces(), content)
+}
+
+fn shot_of(view: &View3d, pieces: Arc<piece::Pieces>, content: Rect) -> Shot {
     match Render3d::new(0, pieces, view.camera, content, 1.0, 4) {
         Some(r) => {
             let (w, h) = r.size();
@@ -411,7 +414,7 @@ fn a_view_drawn_on_many_threads_is_the_one_drawn_on_one() {
         w: 300.0,
         h: 420.0,
     };
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces, v.camera, tall, 1.0, 4).unwrap();
     let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
     assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 1000);
@@ -450,7 +453,7 @@ fn a_small_view_is_drawn_on_one_thread_and_the_same_on_many() {
         w: 96.0,
         h: 96.0,
     };
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces, v.camera, small, 1.0, 4).unwrap();
     let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
     assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 100);
@@ -982,7 +985,7 @@ fn models_out_of_sight_are_left_out() {
         }
         d.model(&model).at([0.0, 0.0, 30.0]);
     });
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces.clone(), front(), BOX, 1.0, 4).unwrap();
     let seen = model::sighted(&pieces, &r.frame().unwrap());
     assert_eq!(seen.iter().map(|m| m.nth).collect::<Vec<_>>(), [1]);
@@ -1127,4 +1130,38 @@ fn a_transform_places_a_model_as_turning_and_stretching_it_does() {
         assert!((a - b).abs() < 1e-5, "{:?} and {:?}", places[0], places[1]);
     }
     assert_eq!(places[2].at, [1.0; 3]);
+}
+
+#[test]
+fn whats_on_top_is_drawn_and_picked_over_what_is_in_front_of_it() {
+    let red = Color::from_hex(0xff0000);
+    let green = Color::from_hex(0x00ff00);
+    let view = |on_top: bool| {
+        let mut v = View3d::new(front());
+        v.record(|d| {
+            d.no_stroke().fill(red).pick(1).sphere([0.0; 3], World(2.0));
+            if on_top {
+                d.on_top();
+            }
+            d.fill(green).pick(2).sphere([0.0, 0.0, -5.0], World(1.0));
+            // Behind the green one: it hides this, on top or not.
+            d.fill(red).pick(3).sphere([0.0, 0.0, -9.0], World(0.5));
+            // And back in the scene.
+            d.in_scene().fill(green).pick(4).sphere([0.0, 0.0, -3.0], World(1.0));
+        });
+        v
+    };
+    let middle = [BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0];
+    for (on_top, id, images) in [(false, 1, 1), (true, 2, 2)] {
+        let v = view(on_top);
+        assert_eq!(v.pick(BOX, middle, 0.0), Some(id));
+        let mut cmds = Vec::new();
+        v.draw(BOX, &mut cmds);
+        assert_eq!(cmds.len(), images);
+        // The last image drawn is the one seen in the middle.
+        let last = if on_top { v.top_pieces() } else { v.pieces() };
+        let [r, g, ..] = shot_of(&v, last, BOX).at(middle[0], middle[1]);
+        assert_eq!((r > g, g > r), (!on_top, on_top));
+    }
+    assert_ne!(view(false), view(true));
 }
