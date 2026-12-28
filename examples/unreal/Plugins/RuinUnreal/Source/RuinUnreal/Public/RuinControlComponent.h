@@ -15,6 +15,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
+#include "RuinEnums.h"
 #include "RuinControlComponent.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -178,12 +179,16 @@ public:
 	/** Which way a stick is pushed to raise it, right and up: the way it goes seen from the front of its panel, up for away. */
 	FVector2D Way() const;
 
-	/** The pointer's ray, while it's on the control or something pressed there is still held. bOn: whether it hits it. */
+	/** The pointer's ray, while it's on the control or something pressed there is still held. Aim: whether it hits it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
-	bool PointerMove(const FVector& Start, const FVector& Direction, bool bOn = true);
+	bool PointerMove(const FVector& Start, const FVector& Direction, ERuinAim Aim = ERuinAim::On);
+	UE_DEPRECATED(5.0, "Say ERuinAim::On for true, and ERuinAim::Off for false.")
+	bool PointerMove(const FVector& Start, const FVector& Direction, bool bOn) { return PointerMove(Start, Direction, bOn ? ERuinAim::On : ERuinAim::Off); }
 	/** Presses or lets go: 0 the primary button, 1 the secondary, 2 the middle. Returns whether the page took it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
-	bool PointerButton(int32 Button, bool bDown);
+	bool PointerButton(int32 Button, ERuinPress Press);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down for true, and ERuinPress::Up for false.")
+	bool PointerButton(int32 Button, bool bDown) { return PointerButton(Button, bDown ? ERuinPress::Down : ERuinPress::Up); }
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void PointerLeave();
 

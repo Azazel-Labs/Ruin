@@ -107,6 +107,11 @@ func play() -> void:
 	check("text as it was given", view.get_element_text("empty"), "1 < 2 &amp;")
 	check("the same text again", view.set_element_text("empty", "1 < 2 &amp;"), true)
 	check("no element", view.set_element_text("nothing", "x"), false)
+	var picture := ImageTexture.create_from_image(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8))
+	view.set_image_texture("picture.png", picture, RuinView.TRANSPARENT)
+	# As games said it before it had a name.
+	view.set_image_texture("picture.png", picture, true)
+	view.set_image_texture("picture.png", null)
 	check("has_element", [view.has_element("go"), view.has_element("nothing")], [true, false])
 	check("class", [view.has_element_class("go", "big"), view.has_element_class("go", "bi")], [true, false])
 	view.set_element_class("go", "on", true)

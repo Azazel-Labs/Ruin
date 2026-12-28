@@ -169,9 +169,10 @@ impl RuinPanel3D {
         true
     }
 
-    /// Presses what `point_at` points at, or lets go of it. Returns whether the page took it.
+    /// Presses what `point_at` points at, until `release`. Returns whether the page took it. With `down` false it's
+    /// `release` itself, for a game that has a bool.
     #[func]
-    pub fn press(&mut self, down: bool) -> bool {
+    pub fn press(&mut self, #[opt(default = true)] down: bool) -> bool {
         let Some((point, pressed)) = &mut self.pointed else {
             return false;
         };
@@ -191,10 +192,16 @@ impl RuinPanel3D {
         })
     }
 
+    /// Lets go of what `press` pressed. Returns whether the page took it.
+    #[func]
+    pub fn release(&mut self) -> bool {
+        self.press(false)
+    }
+
     /// Stops pointing at the page.
     #[func]
     pub fn point_away(&mut self) {
-        self.press(false);
+        self.release();
         if let Some((point, _)) = self.pointed.take() {
             self.send(point, Input::PointerLeave);
         }

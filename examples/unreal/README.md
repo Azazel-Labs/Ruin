@@ -74,7 +74,7 @@ public:
 	UFUNCTION()
 	void Buy(int32 Row) { Gold -= Items[Row].Price; Items.RemoveAt(Row); }
 
-	void Open() { URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true); }
+	void Open() { URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinShowAs::Menu); }
 };
 ```
 
@@ -192,7 +192,7 @@ screen, or a ray you give it (a motion controller's, say), with nothing in the w
 `Press`, `Wheel`. Where a page is see-through, the page or the control behind it gets the pointer: where it has no
 element, or only ones with `pointer-events: none`, and neither `html` nor `body` has a background. `bTakesPointer = false`
 on a panel has the pointer pass it by altogether, as you want for one on the player's own body that's only looked at.
-**A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, bDown)` and `Panel->AxisInput(Key,
+**A gamepad** goes to the panel you choose: `Panel->KeyInput(Key, ERuinPress::Down)` and `Panel->AxisInput(Key,
 Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
 button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
 cursor too (`bShowMouseCursor`).
@@ -326,7 +326,7 @@ Page->SetImageTexture(TEXT("minimap"), MinimapTarget);  // <img src="minimap">, 
 
 The page draws from the texture itself, which is never copied, so what the game draws into it shows each frame, with the
 page's corners, fits, masks and filters. sRGB, float and block-compressed formats are read as they are, from the mip level
-that fits. Say `bTransparent` for a render target whose alpha counts, premultiplied. It stays for the pages opened after this
+that fits. Say `ERuinAlpha::Transparent` for a render target whose alpha counts, premultiplied. It stays for the pages opened after this
 one, and a null texture takes it back. Virtual textures, and those Unreal hasn't streamed in yet, show nothing.
 
 ## Cold Berth

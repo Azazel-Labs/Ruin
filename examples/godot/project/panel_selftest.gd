@@ -196,9 +196,9 @@ func play() -> void:
 
 	var aim := panel.get_point_position(button) - camera.position
 	check("a ray points at it", panel.point_at(camera.position, aim))
-	check("and presses it", panel.press(true))
+	check("and presses it", panel.press())
 	await shows("its mark is there", [[Vector2(26, 60), Color8(0, 255, 255)], [button, Color.WHITE]])
-	panel.press(false)
+	panel.release()
 	check("which the game hears", heard == ["go"])
 	check("one that misses doesn't", not panel.point_at(camera.position, Vector3.UP))
 	await shows("the mark is gone", [[button, MAGENTA]])

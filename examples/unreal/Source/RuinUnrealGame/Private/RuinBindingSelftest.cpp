@@ -93,8 +93,8 @@ struct FRuinCheckPage : FOutputDevice
 	void Press(const TCHAR* Id)
 	{
 		View->FocusElement(Id);
-		View->KeyInput(TEXT("Enter"), TEXT(""), true, false, 0);
-		View->KeyInput(TEXT("Enter"), TEXT(""), false, false, 0);
+		View->KeyOrPadInput(EKeys::Enter, FString(), ERuinPress::Down, 0);
+		View->KeyOrPadInput(EKeys::Enter, FString(), ERuinPress::Up, 0);
 		Frame();
 	}
 
@@ -102,8 +102,8 @@ struct FRuinCheckPage : FOutputDevice
 	{
 		View->FocusElement(Id);
 		// Ctrl.
-		View->KeyInput(TEXT("A"), TEXT(""), true, false, 2);
-		View->KeyInput(TEXT("A"), TEXT(""), false, false, 2);
+		View->KeyOrPadInput(EKeys::A, FString(), ERuinPress::Down, 2);
+		View->KeyOrPadInput(EKeys::A, FString(), ERuinPress::Up, 2);
 		View->TextInput(Letters);
 		Frame();
 	}
@@ -134,11 +134,11 @@ static FString CheckMenu(UWorld* World)
 	URuinViewBase* View = URuinViewBase::ShowPage(Game.Get(), File);
 	Look();
 	View->Close();
-	View = URuinViewBase::ShowPage(Game.Get(), File, true);
+	View = URuinViewBase::ShowPage(Game.Get(), File, ERuinShowAs::Menu);
 	Look();
 	View->Close();
 	Look();
-	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, true));
+	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, ERuinShowAs::Menu));
 	Look();
 	Game->MarkAsGarbage();
 	Left->Frame(800, 800, 1, 0);

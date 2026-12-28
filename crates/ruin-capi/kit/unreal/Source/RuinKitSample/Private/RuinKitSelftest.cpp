@@ -67,8 +67,8 @@ namespace
 	/** A press and release of a gamepad's button. */
 	bool Press(FRuinPage& Page, int32 Player, const FKey& Button)
 	{
-		const bool bDown = Page.Key(Player, Button, FString(), true, false, FModifierKeysState());
-		const bool bUp = Page.Key(Player, Button, FString(), false, false, FModifierKeysState());
+		const bool bDown = Page.Key(Player, Button, FString(), FRuinPage::EPress::Down, FModifierKeysState());
+		const bool bUp = Page.Key(Player, Button, FString(), FRuinPage::EPress::Up, FModifierKeysState());
 		return bDown || bUp;
 	}
 
@@ -98,18 +98,18 @@ namespace
 		Menu->Compose(2, TEXT("Mi"));
 		T.Frame(*Menu, TEXT("a word being composed"), Size, 1, 0);
 		T.Check(Menu->Text(2, TEXT("Mira")) && Menu->GetValue(TEXT("name")) == TEXT("Mira"), TEXT("player 2 types a name"));
-		T.Check(Menu->CommitField(2, TEXT("Mirabel"), false) && Menu->GetValue(TEXT("name")) == TEXT("Mirabel"), TEXT("a console's keyboard fills the field"));
+		T.Check(Menu->CommitField(2, TEXT("Mirabel"), FRuinPage::ESubmit::No) && Menu->GetValue(TEXT("name")) == TEXT("Mirabel"), TEXT("a console's keyboard fills the field"));
 		T.Frame(*Menu, TEXT("the name is typed"), Size, 1, 0);
 
 		Menu->Focus(2, TEXT("ready"));
-		Menu->SetGamepad(2, true, TEXT("DualSense"));
-		Menu->Key(2, EKeys::Gamepad_FaceButton_Bottom, FString(), true, false, FModifierKeysState());
+		Menu->GamepadConnected(2, TEXT("DualSense"));
+		Menu->Key(2, EKeys::Gamepad_FaceButton_Bottom, FString(), FRuinPage::EPress::Down, FModifierKeysState());
 		Menu->LetGo(2);
-		Menu->SetGamepad(2, false);
+		Menu->GamepadDisconnected(2);
 		T.Check(Pressed.Num() == 1, TEXT("a gamepad that goes with a button held presses nothing"));
 		Press(*Menu, 1, EKeys::Gamepad_DPad_Up);
 		T.Check(Menu->HasFocus(1, TEXT("play")), TEXT("player 1 plays on"));
-		Menu->SetGamepad(2, true, TEXT("DualSense"));
+		Menu->GamepadConnected(2, TEXT("DualSense"));
 		T.Check(Menu->HasFocus(2, TEXT("ready")) || Menu->Focus(2, TEXT("ready")), TEXT("player 2 is back where they were"));
 		Press(*Menu, 2, EKeys::Gamepad_FaceButton_Bottom);
 		T.Check(Pressed.Num() == 2 && Pressed[1].Key == 2 && Pressed[1].Value == TEXT("ready"), TEXT("player 2 is ready"));
@@ -152,7 +152,7 @@ namespace
 		T.Check(Page->GetValue(TEXT("gold")) == TEXT("13"), TEXT("what it changed shows in the same frame"));
 
 		Page->Focus(1, TEXT("gold"));
-		Page->CommitField(1, TEXT("40"), false);
+		Page->CommitField(1, TEXT("40"), FRuinPage::ESubmit::No);
 		T.Frame(*Page, TEXT("the gold is typed"), Size, 1, 0);
 		T.Check(Shop->Gold == 40, TEXT("what's typed is set on the object"));
 

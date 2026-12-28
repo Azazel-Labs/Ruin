@@ -10,7 +10,7 @@
 //
 // Or in one line, with the game's own object as the page's values and handlers, by their names (Bind):
 //
-//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true);
+//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinShowAs::Menu);
 
 #pragma once
 
@@ -18,6 +18,7 @@
 #include "GenericPlatform/ICursor.h"
 #include "InputCoreTypes.h"
 #include "UObject/Object.h"
+#include "RuinEnums.h"
 #include "RuinViewBase.generated.h"
 
 class FRuinRenderer;
@@ -122,7 +123,8 @@ class RUINUNREAL_API URuinViewBase : public UObject
 public:
 	URuinViewBase(const FObjectInitializer& ObjectInitializer);
 
-	// Overridden in Rust (RuinView in ../../Rust/src/lib.rs, which documents each).
+	// Overridden in Rust (RuinView in ../../Rust/src/lib.rs, which documents each). For keys and a gamepad's buttons, a game
+	// calls KeyOrPadInput, below.
 
 	virtual bool OpenPage(const FString& Path) { return false; }
 	virtual TArray<uint8> CookPage(const FString& Path) { return {}; }
@@ -212,12 +214,14 @@ public:
 
 	/**
 	 * Shows a page over the game whose values and handlers are those of Game, the object that opens it: see Bind. Page is its
-	 * file, from the project's folder. A menu shows the cursor and takes the mouse, the keyboard and the gamepad; without
-	 * bMenu the game keeps them. It closes with Game or its world, or when Close is called, and nobody has to hold on to it.
+	 * file, from the project's folder. A menu shows the cursor and takes the mouse, the keyboard and the gamepad; with a
+	 * HUD the game keeps them. It closes with Game or its world, or when Close is called, and nobody has to hold on to it.
 	 * Null, and an error in the log, when there's no such page.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin", meta = (DefaultToSelf = "Game"))
-	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, bool bMenu = false);
+	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, ERuinShowAs As = ERuinShowAs::Hud);
+	UE_DEPRECATED(5.0, "Say ERuinShowAs::Menu for true, and ERuinShowAs::Hud for false.")
+	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, bool bMenu) { return ShowPage(Game, Page, bMenu ? ERuinShowAs::Menu : ERuinShowAs::Hud); }
 	/** Takes the page off the screen, and gives the game back the input that a menu took. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void Close();
@@ -257,10 +261,12 @@ public:
 
 	/** Draws Texture wherever the page draws the picture Src: an `<img src>`, or a `url()` in its styles. Any 2D texture
 	 * does, such as a render target that a scene capture draws into: it's drawn from as it is, never copied, so what
-	 * changes in it shows on the page at the page's next frame, with its corners, fits and filters. Say bTransparent for a
+	 * changes in it shows on the page at the page's next frame, with its corners, fits and filters. Say ERuinAlpha::Transparent for a
 	 * render target with alpha of its own (premultiplied, as Ruin's own is). It stays for the pages opened after this one; null takes it
 	 * back. */
-	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent = false);
+	void SetImageTexture(const FString& Src, UTexture* Texture, ERuinAlpha Alpha = ERuinAlpha::Opaque);
+	UE_DEPRECATED(5.0, "Say ERuinAlpha::Transparent for true, and ERuinAlpha::Opaque for false.")
+	void SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent) { SetImageTexture(Src, Texture, bTransparent ? ERuinAlpha::Transparent : ERuinAlpha::Opaque); }
 
 	/** Runs Handler when an element calls it: `data-on-activated="buy(item.id)"`. It can change anything, the page too.
 	 * False for a name markup can't call. */
@@ -272,7 +278,12 @@ public:
 	void RunHandlers();
 
 	/** A key, with a gamepad's buttons and sticks among them, by Unreal's names. Returns whether the page took it. */
-	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods);
+	bool KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down, Held or Up in place of the two bools.")
+	bool KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
+	{
+		return KeyOrPadInput(Key, Character, !bDown ? ERuinPress::Up : bRepeat ? ERuinPress::Held : ERuinPress::Down, Mods);
+	}
 	bool StickInput(const FKey& Key, float Value);
 	/**
 	 * The player has a gamepad in their hands, for a page that isn't sent all they press on it: a HUD, or a menu whose game

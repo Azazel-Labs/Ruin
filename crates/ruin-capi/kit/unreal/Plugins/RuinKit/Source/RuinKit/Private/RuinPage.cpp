@@ -368,20 +368,20 @@ bool FRuinPage::HasFocus(int32 Player, const FString& Id) const
 	return At != RUIN_NO_NODE && ruin_document_focused(Document, Player) == At;
 }
 
-bool FRuinPage::Key(int32 Player, const FKey& Key, const FString& Character, bool bDown, bool bRepeat, const FModifierKeysState& Mods)
+bool FRuinPage::Key(int32 Player, const FKey& Key, const FString& Character, EPress Press, const FModifierKeysState& Mods)
 {
 	As(Player);
 	if (Key.IsGamepadKey())
 	{
 		const int32 Button = RuinPadButton(Key);
 		// Ruin repeats a held direction itself.
-		return Button != INDEX_NONE && (bRepeat || Took(Player, ruin_document_pad_button(Document, Button, bDown ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)));
+		return Button != INDEX_NONE && (Press == EPress::Held || Took(Player, ruin_document_pad_button(Document, Button, Press == EPress::Down ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)));
 	}
 	const FRuinKeyNames Names = RuinKeyNames(Key, Character, Mods.IsShiftDown());
 	const FUtf8 Means(Names.Key), Code(Names.Code);
 	const uint32 Bits = (Mods.IsShiftDown() ? RUIN_MOD_SHIFT : 0) | (Mods.IsControlDown() ? RUIN_MOD_CTRL : 0)
 		| (Mods.IsAltDown() ? RUIN_MOD_ALT : 0) | (Mods.IsCommandDown() ? RUIN_MOD_META : 0);
-	return Took(Player, ruin_document_key(Document, Means.Str(), Code.Str(), !bDown ? RUIN_PRESS_UP : bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Bits));
+	return Took(Player, ruin_document_key(Document, Means.Str(), Code.Str(), Press == EPress::Up ? RUIN_PRESS_UP : Press == EPress::Held ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Bits));
 }
 
 bool FRuinPage::Axis(int32 Player, const FKey& Key, float Value)
@@ -413,12 +413,12 @@ bool FRuinPage::PointerMove(int32 Player, FVector2f At)
 	return Took(Player, ruin_document_pointer_move(Document, At.X, At.Y));
 }
 
-bool FRuinPage::PointerButton(int32 Player, FVector2f At, int32 Button, bool bDown)
+bool FRuinPage::PointerButton(int32 Player, FVector2f At, int32 Button, EPress Press)
 {
 	static const uint32 Buttons[] = { RUIN_BUTTON_PRIMARY, RUIN_BUTTON_SECONDARY, RUIN_BUTTON_MIDDLE, RUIN_BUTTON_BACK, RUIN_BUTTON_FORWARD };
-	if (Button < 0 || Button >= UE_ARRAY_COUNT(Buttons)) { return false; }
+	if (Press == EPress::Held || Button < 0 || Button >= UE_ARRAY_COUNT(Buttons)) { return false; }
 	As(Player);
-	return Took(Player, bDown ? ruin_document_pointer_down(Document, At.X, At.Y, Buttons[Button]) : ruin_document_pointer_up(Document, At.X, At.Y, Buttons[Button]));
+	return Took(Player, Press == EPress::Down ? ruin_document_pointer_down(Document, At.X, At.Y, Buttons[Button]) : ruin_document_pointer_up(Document, At.X, At.Y, Buttons[Button]));
 }
 
 void FRuinPage::PointerLeave(int32 Player)
@@ -439,10 +439,15 @@ void FRuinPage::LetGo(int32 Player)
 	ruin_document_blur(Document);
 }
 
-void FRuinPage::SetGamepad(int32 Player, bool bHas, const FString& Name)
+void FRuinPage::GamepadConnected(int32 Player, const FString& Name)
 {
 	const FUtf8 Named(Name);
-	IsSet(ruin_document_set_pad(Document, Player, bHas ? ruin_pad_identify(0, 0, Named.Str()) : RUIN_PAD_NONE), TEXT("say which gamepad a player has"));
+	IsSet(ruin_document_set_pad(Document, Player, ruin_pad_identify(0, 0, Named.Str())), TEXT("say which gamepad a player has"));
+}
+
+void FRuinPage::GamepadDisconnected(int32 Player)
+{
+	IsSet(ruin_document_set_pad(Document, Player, RUIN_PAD_NONE), TEXT("say that a player has no gamepad"));
 }
 
 bool FRuinPage::IsTyping(int32 Player, FString& OutValue)
@@ -454,11 +459,11 @@ bool FRuinPage::IsTyping(int32 Player, FString& OutValue)
 	return true;
 }
 
-bool FRuinPage::CommitField(int32 Player, const FString& Value, bool bSubmit)
+bool FRuinPage::CommitField(int32 Player, const FString& Value, ESubmit Submit)
 {
 	As(Player);
 	const FUtf8 New(Value);
-	return Took(Player, ruin_document_commit_text(Document, New.Str(), bSubmit ? RUIN_SUBMIT_YES : RUIN_SUBMIT_NO));
+	return Took(Player, ruin_document_commit_text(Document, New.Str(), Submit == ESubmit::Yes ? RUIN_SUBMIT_YES : RUIN_SUBMIT_NO));
 }
 
 TArray<FColor> FRuinPage::ReadPixels() const

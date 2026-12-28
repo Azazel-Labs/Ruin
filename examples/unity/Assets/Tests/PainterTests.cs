@@ -228,7 +228,8 @@ public sealed unsafe class PainterTests
             using (var doc = Document.FromHtml(PicturePage))
             using (var cpu = Document.FromHtml(PicturePage))
             {
-                Assert.IsTrue(textures.Set("pic", texture, page, page));
+                Assert.IsTrue(textures.Set("pic", texture,
+                    page ? RuinAlpha.Transparent : RuinAlpha.Opaque, page ? RuinFirstRow.Top : RuinFirstRow.Bottom));
                 textures.Update(doc);
                 Frame(doc);
                 byte[] name = Utf8.Bytes("pic");

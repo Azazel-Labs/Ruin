@@ -120,13 +120,17 @@ namespace Ruin.Unity
         bool pointing, pressed;
 
         /// <summary>Draws a texture of the game's wherever the page draws a picture: <see cref="RuinOverlay.SetImageTexture"/>.</summary>
-        public void SetImageTexture(string src, Texture texture, bool transparent = false)
+        public void SetImageTexture(string src, Texture texture, RuinAlpha alpha = RuinAlpha.Opaque)
         {
-            if (!textures.Set(src, texture, transparent))
+            if (!textures.Set(src, texture, alpha))
             {
                 Debug.LogError($"Ruin: {texture.name} can't be the picture {src}: it takes 2D textures of one sample a pixel");
             }
         }
+
+        [Obsolete("Say RuinAlpha.Transparent for true.")]
+        public void SetImageTexture(string src, Texture texture, bool transparent) =>
+            SetImageTexture(src, texture, transparent ? RuinAlpha.Transparent : RuinAlpha.Opaque);
 
         void Start()
         {
@@ -388,14 +392,26 @@ namespace Ruin.Unity
             return Document != null && Document.PointerMove(at.x, at.y).taken != 0;
         }
 
-        /// <summary>A button of the pointer, pressed or let go where it is. Whether the page took it.</summary>
-        public bool PointerButton(bool down, uint button = RuinNative.RUIN_BUTTON_PRIMARY)
+        /// <summary>
+        /// A button of the pointer, pressed or let go where it is. Whether the page took it. <see cref="RuinPress.Held"/> is
+        /// nothing new to the page.
+        /// </summary>
+        public bool PointerButton(RuinPress press, uint button = RuinNative.RUIN_BUTTON_PRIMARY)
         {
+            if (press == RuinPress.Held)
+            {
+                return false;
+            }
+            bool down = press == RuinPress.Down;
             pressed = down;
             Vector2 at = pointerAt * resolution;
             return Document != null
                 && (down ? Document.PointerDown(at.x, at.y, button) : Document.PointerUp(at.x, at.y, button)).taken != 0;
         }
+
+        [Obsolete("Say RuinPress.Down for true, and RuinPress.Up for false.")]
+        public bool PointerButton(bool down, uint button = RuinNative.RUIN_BUTTON_PRIMARY) =>
+            PointerButton(down ? RuinPress.Down : RuinPress.Up, button);
 
         /// <summary>The pointer is off the panel.</summary>
         public void PointerLeave()

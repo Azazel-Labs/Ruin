@@ -83,8 +83,15 @@ public:
 	void KeepPlayersApart();
 	bool Focus(int32 Player, const FString& Id);
 	bool HasFocus(int32 Player, const FString& Id) const;
+	/** What a key or a button did. Held is a key that the system's key repeat sent again: a button that says so does nothing. */
+	enum class EPress : uint8 { Up, Down, Held };
 	/** An Unreal key or gamepad button. Character is what the key types on its layout, or empty. */
-	bool Key(int32 Player, const FKey& Key, const FString& Character, bool bDown, bool bRepeat, const FModifierKeysState& Mods);
+	bool Key(int32 Player, const FKey& Key, const FString& Character, EPress Press, const FModifierKeysState& Mods);
+	UE_DEPRECATED(5.0, "Say EPress::Down, Held or Up in place of the two bools.")
+	bool Key(int32 Player, const FKey& InKey, const FString& Character, bool bDown, bool bRepeat, const FModifierKeysState& Mods)
+	{
+		return Key(Player, InKey, Character, !bDown ? EPress::Up : bRepeat ? EPress::Held : EPress::Down, Mods);
+	}
 	/** An Unreal gamepad axis. */
 	bool Axis(int32 Player, const FKey& Key, float Value);
 	/** What a key typed, or an input method committed. */
@@ -93,20 +100,33 @@ public:
 	bool Compose(int32 Player, const FString& Text);
 	/** In the page's pixels. Buttons are 0 the left, 1 the right, 2 the middle one, 3 and 4 the thumb's. */
 	bool PointerMove(int32 Player, FVector2f At);
-	bool PointerButton(int32 Player, FVector2f At, int32 Button, bool bDown);
+	bool PointerButton(int32 Player, FVector2f At, int32 Button, EPress Press);
+	UE_DEPRECATED(5.0, "Say EPress::Down for true, and EPress::Up for false.")
+	bool PointerButton(int32 Player, FVector2f At, int32 Button, bool bDown) { return PointerButton(Player, At, Button, bDown ? EPress::Down : EPress::Up); }
 	void PointerLeave(int32 Player);
 	/** In notches, down and right positive. */
 	bool Wheel(int32 Player, FVector2f Notches);
 	/** The player's window, or their gamepad, went: what they held is let go, and presses nothing. */
 	void LetGo(int32 Player);
-	/** Whether the player has a gamepad, and which by Unreal's name for it, for the pictures of its buttons. */
-	void SetGamepad(int32 Player, bool bHas, const FString& Name = FString());
+	/** The player has a gamepad, for the pictures of its buttons. Name is Unreal's for it: without one, it's any gamepad. */
+	void GamepadConnected(int32 Player, const FString& Name = FString());
+	/** They have none now. */
+	void GamepadDisconnected(int32 Player);
+	UE_DEPRECATED(5.0, "Say GamepadConnected for true, and GamepadDisconnected for false.")
+	void SetGamepad(int32 Player, bool bHas, const FString& Name = FString())
+	{
+		if (bHas) { GamepadConnected(Player, Name); }
+		else { GamepadDisconnected(Player); }
+	}
 	/**
 	 * Whether the player is typing into a field, for a console that has a keyboard of its own to show, and what's in it.
-	 * When that keyboard closes, CommitField puts what it says there; bSubmit presses Enter too.
+	 * When that keyboard closes, CommitField puts what it says there, and ESubmit::Yes presses Enter too.
 	 */
+	enum class ESubmit : uint8 { No, Yes };
 	bool IsTyping(int32 Player, FString& OutValue);
-	bool CommitField(int32 Player, const FString& Value, bool bSubmit);
+	bool CommitField(int32 Player, const FString& Value, ESubmit Submit);
+	UE_DEPRECATED(5.0, "Say ESubmit::Yes for true, and ESubmit::No for false.")
+	bool CommitField(int32 Player, const FString& Value, bool bSubmit) { return CommitField(Player, Value, bSubmit ? ESubmit::Yes : ESubmit::No); }
 
 	/** Forgets all that's on the GPU, as when it was lost. The page itself stays, and the next update draws it whole. */
 	void ForgetGpu();

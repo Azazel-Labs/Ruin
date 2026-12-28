@@ -6,6 +6,16 @@ using Godot;
 
 namespace Ruin;
 
+/// <summary>What a texture's alpha means where it's a picture on a page: see <see cref="RuinPage.SetImageTexture(string, Texture2D, RuinAlpha)"/>.</summary>
+public enum RuinAlpha
+{
+    /// <summary>Nothing: the picture covers what's behind it.</summary>
+    Opaque = 0,
+
+    /// <summary>What's behind shows through where the texture's alpha says so.</summary>
+    Transparent = 1,
+}
+
 /// <summary>
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and gamepad
 /// input. Input the page doesn't take goes on to the rest of the scene.
@@ -90,4 +100,13 @@ public partial class RuinPage : Control
 
     private Variant CallView(StringName method, params Variant[] args) =>
         _view is null ? default : _view.Call(method, args);
+}
+
+/// <summary>What <see cref="RuinPage"/> had, for games that still say it that way.</summary>
+/// <remarks>Extensions, as Godot's generated code calls each of a node's own methods, and would get the warning too.</remarks>
+public static class RuinPageObsolete
+{
+    [Obsolete("Say RuinAlpha.Transparent for true.")]
+    public static void SetImageTexture(this RuinPage page, string src, Texture2D? texture, bool transparent) =>
+        page.SetImageTexture(src, texture, transparent ? RuinAlpha.Transparent : RuinAlpha.Opaque);
 }

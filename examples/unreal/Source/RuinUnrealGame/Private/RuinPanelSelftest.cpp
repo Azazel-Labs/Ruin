@@ -52,9 +52,9 @@ static FString CheckSeeThrough(UWorld* World)
 	Need(PanelAt(Clear) == Panels[1], TEXT("it keeps the pointer from the page behind it"));
 	// A press that began on it is its own until it ends.
 	PanelAt(Button);
-	Pointer->Press(0, true);
+	Pointer->Press(0, ERuinPress::Down);
 	Need(PanelAt(Clear) == Panels[0], TEXT("a press goes on to the page behind it"));
-	Pointer->Press(0, false);
+	Pointer->Press(0, ERuinPress::Up);
 	Panels[0]->bTakesPointer = false;
 	Need(PanelAt(Button) == Panels[1], TEXT("the pointer finds it when it shouldn't"));
 	Panels[0]->bTakesPointer = true;
@@ -128,8 +128,8 @@ FString CheckRuinPanels(UWorld* World)
 		Pointer->RegisterComponent();
 		Pointer->SetRay(Eye, Panel->PointInWorld(Where.GetCenter()) - Eye);
 		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
-		Pointer->Press(0, true);
-		Pointer->Press(0, false);
+		Pointer->Press(0, ERuinPress::Down);
+		Pointer->Press(0, ERuinPress::Up);
 		Tick();
 		if (Pointer->GetPanel() != Panel || Pressed != TArray<int32>{ 2 })
 		{
@@ -141,8 +141,8 @@ FString CheckRuinPanels(UWorld* World)
 		View->FocusElement(TEXT("b2"));
 		for (const FKey& Key : { EKeys::Gamepad_DPad_Down, EKeys::Gamepad_FaceButton_Bottom })
 		{
-			Panel->KeyInput(Key, true);
-			Panel->KeyInput(Key, false);
+			Panel->KeyInput(Key, ERuinPress::Down);
+			Panel->KeyInput(Key, ERuinPress::Up);
 			Tick();
 		}
 		if (Pressed != TArray<int32>{ 3 })

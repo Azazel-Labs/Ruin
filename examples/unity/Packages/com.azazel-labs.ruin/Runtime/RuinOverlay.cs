@@ -62,16 +62,20 @@ namespace Ruin.Unity
         /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>img</c>'s
         /// <c>src</c>, or a <c>url()</c> in its styles. It's drawn from as it is, never copied, so what a camera draws into a
         /// render texture shows on the page each frame, with the page's corners, fits and filters. Say
-        /// <paramref name="transparent"/> for a render texture with alpha of its own. A null one takes it back. Where the
+        /// <see cref="RuinAlpha.Transparent"/> for a render texture with alpha of its own. A null one takes it back. Where the
         /// CPU draws the page, there's nothing in its place.
         /// </summary>
-        public void SetImageTexture(string src, Texture texture, bool transparent = false)
+        public void SetImageTexture(string src, Texture texture, RuinAlpha alpha = RuinAlpha.Opaque)
         {
-            if (!textures.Set(src, texture, transparent))
+            if (!textures.Set(src, texture, alpha))
             {
                 Debug.LogError($"Ruin: {texture.name} can't be the picture {src}: it takes 2D textures of one sample a pixel");
             }
         }
+
+        [Obsolete("Say RuinAlpha.Transparent for true.")]
+        public void SetImageTexture(string src, Texture texture, bool transparent) =>
+            SetImageTexture(src, texture, transparent ? RuinAlpha.Transparent : RuinAlpha.Opaque);
 
         /// <summary>Raised for each event of the page's event log, before each update: activations, presses, keys.</summary>
         public event Action<RuinEvent> PageEvent;

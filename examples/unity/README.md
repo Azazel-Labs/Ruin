@@ -174,7 +174,7 @@ overlay.SetImageTexture("minimap", minimapTarget);  // <img src="minimap">, or u
 ```
 
 The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's corners,
-fits, masks and filters. Say `transparent: true` for a render texture whose alpha counts. It stays for the pages opened after this one, and
+fits, masks and filters. Say `RuinAlpha.Transparent` for a render texture whose alpha counts. It stays for the pages opened after this one, and
 `null` takes it back. For a document of your own, a `RuinTextures` does the same.
 
 `overlay.Document.Shapes()` lists each letter, box, border and vector path the page drew, with its place and color, and
@@ -225,7 +225,7 @@ point of the page a ray meets:
 if (panel.Trace(ray, out Vector2 point, out float distance) && !Physics.Raycast(ray, distance))
 {
     panel.PointerMove(point);
-    if (pressed) panel.PointerButton(true);
+    if (pressed) panel.PointerButton(RuinPress.Down);
 }
 else
 {

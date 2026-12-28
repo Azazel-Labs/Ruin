@@ -16,6 +16,7 @@
 #include "CoreMinimal.h"
 #include "Components/MeshComponent.h"
 #include "InputCoreTypes.h"
+#include "RuinEnums.h"
 #include "RuinPanelComponent.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -165,13 +166,17 @@ public:
 
 	/** The pointer, at a point of the page in CSS pixels. Each returns whether the page took it. */
 	bool PointerMove(const FVector2D& Point);
-	bool PointerButton(const FVector2D& Point, int32 Button, bool bDown);
+	bool PointerButton(const FVector2D& Point, int32 Button, ERuinPress Press);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down for true, and ERuinPress::Up for false.")
+	bool PointerButton(const FVector2D& Point, int32 Button, bool bDown) { return PointerButton(Point, Button, bDown ? ERuinPress::Down : ERuinPress::Up); }
 	bool PointerWheel(float Dx, float Dy);
 	void PointerLeave();
 
 	/** A gamepad's or the keyboard's key, by Unreal's name for it. Returns whether the page took it. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
-	bool KeyInput(FKey Key, bool bDown);
+	bool KeyInput(FKey Key, ERuinPress Press);
+	UE_DEPRECATED(5.0, "Say ERuinPress::Down for true, and ERuinPress::Up for false.")
+	bool KeyInput(FKey Key, bool bDown) { return KeyInput(Key, bDown ? ERuinPress::Down : ERuinPress::Up); }
 	/**
 	 * A gamepad's stick: Gamepad_LeftX, Gamepad_RightY... The left one moves the focus, and pulls the control the game draws
 	 * (URuinControlComponent) that has the focus along its track, by how far it's pushed.

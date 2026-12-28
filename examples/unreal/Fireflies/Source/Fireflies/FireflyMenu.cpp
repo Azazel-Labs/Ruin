@@ -169,7 +169,7 @@ void AFireflyMenu::Press(bool bDown)
 {
 	if (bPointing)
 	{
-		Panel->PointerButton(PagePoint, 0, bDown);
+		Panel->PointerButton(PagePoint, 0, bDown ? ERuinPress::Down : ERuinPress::Up);
 		if (bDown)
 		{
 			Send(PointAt);
@@ -192,7 +192,7 @@ bool AFireflyMenu::Key(const FKey& Key, bool bDown)
 		Go(TEXT("title"));
 		return true;
 	}
-	return Panel->KeyInput(Key, bDown);
+	return Panel->KeyInput(Key, bDown ? ERuinPress::Down : ERuinPress::Up);
 }
 
 void AFireflyMenu::Axis(const FKey& Key, float Value)

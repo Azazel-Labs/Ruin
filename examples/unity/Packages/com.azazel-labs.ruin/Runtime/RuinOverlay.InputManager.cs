@@ -112,7 +112,7 @@ namespace Ruin.Unity
             if (e.command) mods |= RuinNative.RUIN_MOD_META;
             if (e.keyCode != KeyCode.None)
             {
-                var (key, code) = RuinKeys.Name(e.keyCode, e.shift);
+                var (key, code) = RuinKeys.Name(e.keyCode, e.modifiers);
                 if (key != null)
                 {
                     bool repeat = down && !held.Add(e.keyCode);

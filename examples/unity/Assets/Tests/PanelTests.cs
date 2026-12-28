@@ -4,6 +4,7 @@
 using System.Collections;
 using System.IO;
 using NUnit.Framework;
+using Ruin;
 using Ruin.Unity;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -189,9 +190,9 @@ public sealed class PanelTests
             view = camera.WorldToViewportPoint(panel.PointInWorld(new Vector2(190, 110)));
             Shows($"what's under the red of a page bent {curve}", Color.black, view.x, 1 - view.y);
             panel.PointerMove(new Vector2(700, 380));
-            panel.PointerButton(true);
+            panel.PointerButton(RuinPress.Down);
             yield return null;
-            panel.PointerButton(false);
+            panel.PointerButton(RuinPress.Up);
             yield return null;
             yield return null;
             Assert.IsTrue(pressed, $"the button, bent {curve}");

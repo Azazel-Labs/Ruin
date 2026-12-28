@@ -147,7 +147,7 @@ FString CheckRuinControls(UWorld* World)
 	float Glow = -1;
 	Need(Lit > 0 && Lit < 1, TEXT("--lit isn't on its way"));
 	Need(Shown(Knob) && Shown(Knob)->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Glow")), Glow) && Glow == Lit, TEXT("the material isn't given --lit"));
-	Pointer->Press(0, true);
+	Pointer->Press(0, ERuinPress::Down);
 	Tick();
 	Need(FMath::IsNearlyEqual(Lever->GetValue(), 0.2f, 0.001f), TEXT("the lever jumps when it's taken"));
 	Aim(KnobAt(0.7), Side);
@@ -158,24 +158,24 @@ FString CheckRuinControls(UWorld* World)
 	Need(Lever->GetValue() == 1 && Pointer->GetControl() == Lever, TEXT("the lever stops at its mesh's edge"));
 	Need(View->GetData(TEXT("power")) == TEXT("10") || View->GetData(TEXT("power")) == TEXT("10.0"), TEXT("the game's value didn't follow the lever"));
 	Need(Gauge->GetValue() == 1, TEXT("the gauge didn't follow the lever"));
-	Pointer->Press(0, false);
+	Pointer->Press(0, ERuinPress::Up);
 
 	// A click on the button: its color changes while it's held, letting go off it isn't a click, and on it is.
 	FLinearColor Hue;
 	Aim(FVector(0, -40, 0), Side);
 	Tick();
-	Pointer->Press(0, true);
+	Pointer->Press(0, ERuinPress::Down);
 	Tick();
 	Need(Go->IsPressed() && Shown(Cap) && Shown(Cap)->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Hue) && Hue.Equals(FLinearColor(1, 0, 0, 1), 0.01f), TEXT("the button isn't red while it's held"));
 	Aim(FVector(0, 0, 900), Side);
 	Tick();
-	Pointer->Press(0, false);
+	Pointer->Press(0, ERuinPress::Up);
 	Tick();
 	Need(Went == 0 && !Go->IsPressed(), TEXT("letting go off the button is a click"));
 	Aim(FVector(0, -40, 0), Side);
 	Tick();
-	Pointer->Press(0, true);
-	Pointer->Press(0, false);
+	Pointer->Press(0, ERuinPress::Down);
+	Pointer->Press(0, ERuinPress::Up);
 	Tick();
 	Need(Went == 1, TEXT("a click doesn't work the button"));
 
@@ -184,8 +184,8 @@ FString CheckRuinControls(UWorld* World)
 	Tick();
 	const auto Pad = [&](const FKey& Key)
 	{
-		Panel->KeyInput(Key, true);
-		Panel->KeyInput(Key, false);
+		Panel->KeyInput(Key, ERuinPress::Down);
+		Panel->KeyInput(Key, ERuinPress::Up);
 		Tick();
 	};
 	View->FocusElement(TEXT("top"));

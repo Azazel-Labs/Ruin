@@ -252,7 +252,7 @@ namespace Ruin.Unity
         void SendKey(Document doc, Typed t, RuinPress press)
         {
             bool shift = (mods & RuinNative.RUIN_MOD_SHIFT) != 0;
-            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift);
+            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift ? EventModifiers.Shift : EventModifiers.None);
             if (key == null)
             {
                 return;

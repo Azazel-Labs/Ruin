@@ -402,7 +402,7 @@ bool URuinControlComponent::Point(int32 Phase, int32 Button)
 	return Page->PointOn(bPointerOn ? Element : FString(), Across, At.Y, Phase, Button);
 }
 
-bool URuinControlComponent::PointerMove(const FVector& Start, const FVector& Direction, bool bOn)
+bool URuinControlComponent::PointerMove(const FVector& Start, const FVector& Direction, ERuinAim Aim)
 {
 	URuinView* Page = GetView();
 	if (Page && Track.Kind != ERuinTrack::None)
@@ -419,12 +419,14 @@ bool URuinControlComponent::PointerMove(const FVector& Start, const FVector& Dir
 	}
 	// What's dragged by its value follows the pointer anywhere; a button is only pressed while it's on it.
 	const bool bDrags = Held > 0 && ((State & 64) != 0 || Track.Kind == ERuinTrack::Pad);
-	bPointerOn = bOn || bDrags;
+	bPointerOn = Aim == ERuinAim::On || bDrags;
 	return Point(0, 0);
 }
 
-bool URuinControlComponent::PointerButton(int32 Button, bool bDown)
+bool URuinControlComponent::PointerButton(int32 Button, ERuinPress Press)
 {
+	if (Press == ERuinPress::Held) { return false; }
+	const bool bDown = Press == ERuinPress::Down;
 	if (bDown && Held == 0)
 	{
 		// Taken near its handle, it doesn't jump to the pointer: it keeps where on the handle that is.

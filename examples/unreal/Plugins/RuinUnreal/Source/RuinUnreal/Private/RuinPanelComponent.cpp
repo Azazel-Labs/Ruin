@@ -378,8 +378,10 @@ bool URuinPanelComponent::PointerMove(const FVector2D& Point)
 	return View && View->PointerInput(0, (float)Point.X, (float)Point.Y, 0);
 }
 
-bool URuinPanelComponent::PointerButton(const FVector2D& Point, int32 Button, bool bDown)
+bool URuinPanelComponent::PointerButton(const FVector2D& Point, int32 Button, ERuinPress Press)
 {
+	if (Press == ERuinPress::Held) { return false; }
+	const bool bDown = Press == ERuinPress::Down;
 	PointerAt = Point;
 	bPointer = bUsed = true;
 	bPressed = bDown;
@@ -401,9 +403,12 @@ void URuinPanelComponent::PointerLeave()
 	}
 }
 
-bool URuinPanelComponent::KeyInput(FKey Key, bool bDown)
+bool URuinPanelComponent::KeyInput(FKey Key, ERuinPress Press)
 {
 	bUsed = true;
+	const bool bDown = Press != ERuinPress::Up;
+	// Ruin repeats a gamepad's held direction itself.
+	if (Press == ERuinPress::Held && Key.IsGamepadKey()) { return true; }
 	GamepadInputs += bDown && Key.IsGamepadKey() ? 1 : 0;
 	// The stick is what moves a lever in the world, so every way of the d-pad goes on from it.
 	const FKey Ways[] = { EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right };
@@ -418,7 +423,7 @@ bool URuinPanelComponent::KeyInput(FKey Key, bool bDown)
 			HeldWay = bDown ? Key : FKey();
 		}
 	}
-	return View && View->KeyOrPadInput(Key, FString(), bDown, false, 0);
+	return View && View->KeyOrPadInput(Key, FString(), Press, 0);
 }
 
 bool URuinPanelComponent::AxisInput(FKey Key, float Value)
@@ -459,7 +464,7 @@ void URuinPanelComponent::Pull(float DeltaTime)
 	if (HeldWay.IsValid() && FindPulled())
 	{
 		// A held direction goes on repeating in the page, and got here: it's let go, so that it doesn't step the control.
-		View->KeyOrPadInput(HeldWay, FString(), false, false, 0);
+		View->KeyOrPadInput(HeldWay, FString(), ERuinPress::Up, 0);
 		HeldWay = FKey();
 	}
 	if (!Pulled.IsValid() && !bStickMoves && !bStickDone && Stick.SizeSquared() > 0.3 * 0.3)

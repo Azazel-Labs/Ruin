@@ -11,6 +11,11 @@ use ruin::image::Image;
 use crate::gpu::pictures::game_texture;
 use crate::page::Page;
 
+/// What a texture's alpha means where it's a picture on a page: `RuinView.OPAQUE` or `RuinView.TRANSPARENT`. They're 0 and
+/// 1, as the `false` and `true` were that games said before there were names for them. An int, as godot-rust takes no
+/// default for a type of Ruin's own; csharp.py has an enum for it.
+pub type Alpha = i32;
+
 /// A texture given to an address of the page's.
 struct Given {
     texture: Gd<Texture2D>,
