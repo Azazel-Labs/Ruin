@@ -93,6 +93,7 @@ impl Built {
             multicol: false,
             plain_flex,
             scrollbar,
+            replaced: None,
             layouts: layouts.clone(),
             opaque: opaque.clone(),
             undefined_layouts: Vec::new(),
@@ -191,6 +192,19 @@ impl Built {
 }
 
 impl Built {
+    /// The names of what's laid out some way of its own, looked up again only when `atoms` has more than it did: they're
+    /// only ever added to.
+    pub(crate) fn replaced(&mut self, atoms: &Atoms) -> Replaced {
+        match self.replaced {
+            Some((n, r)) if n == atoms.len() && r.scrollbar == self.scrollbar => r,
+            _ => {
+                let r = Replaced::new(atoms, self.scrollbar);
+                self.replaced = Some((atoms.len(), r));
+                r
+            }
+        }
+    }
+
     /// [`Layouter::splice`]'s work on the kept tree. False when it can't be done in place.
     pub(crate) fn splice(
         &mut self,
@@ -249,7 +263,7 @@ impl Built {
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
-        let replaced = Replaced::new(atoms, self.scrollbar);
+        let replaced = self.replaced(atoms);
         let mut parents = std::mem::take(&mut self.splice_parents);
         parents.clear();
         parents.extend(
@@ -395,7 +409,7 @@ impl Built {
             self.viewport = viewport;
             self.moved = true;
             self.restyled = true;
-            let replaced = Replaced::new(atoms, self.scrollbar);
+            let replaced = self.replaced(atoms);
             let mut rel = Relative::default();
             for &n in &self.viewport_boxes {
                 let (Some(style), Some(t)) = (styles.get(n), self.info.get(n.index()).and_then(|i| i.flow)) else {
@@ -439,6 +453,7 @@ impl Built {
                 self.boxes.set_style(t, ts);
             }
         }
+        let replaced = self.replaced(atoms);
         let mut dirty = std::mem::take(&mut self.dirty);
         dirty.clear();
         for &n in changed {
@@ -477,7 +492,6 @@ impl Built {
                     {
                         return false;
                     }
-                    let replaced = Replaced::new(atoms, self.scrollbar);
                     if let Some(t) = info.flow
                         && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
                             // In a table it's in an anonymous cell, or out of flow in none. Beside text, a block breaks
@@ -566,7 +580,7 @@ impl Built {
             engine,
             viewport,
             br: atoms.get("br"),
-            replaced: Replaced::new(atoms, self.scrollbar),
+            replaced: self.replaced(atoms),
             math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
             built: self,

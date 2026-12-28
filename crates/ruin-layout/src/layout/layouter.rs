@@ -190,6 +190,8 @@ pub(crate) struct Built {
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
+    /// The names [`Built::replaced`] looked up, and how many names there were then.
+    pub(crate) replaced: Option<(usize, Replaced)>,
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
     pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
