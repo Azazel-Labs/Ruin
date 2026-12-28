@@ -183,6 +183,13 @@ The section shows, top down:
   part of the work, what makes such a step cost more, how many pixels it changed of those it painted, and the CSS it
   comes from, with its lines. **Select its element** selects that element in the outline if it's still in the page.
   Click the picture to list all that paints that point, the top one first.
+- **Record to fix.** From "it felt slow" to what to change. **Record frames**, use the page, then **Stop recording**: it
+  names the slowest moment and what you had just done (a click, a key), and marks the others, with a bar for each frame.
+  Press a bar for another. Under the frame's picture are the few things that took most of its time or its painting: the
+  change that made Ruin work out so many styles, a blur that spreads far past its box, a picture painted under something
+  opaque. Each has the CSS it comes from, with its line, and what to change it to. **Show me** marks it on the picture and
+  selects its element. **Try it** makes the change on the page itself and says what painting the page costs now against
+  before; press it again to take it back. Nothing is written to your files.
 - **Findings**, costliest first, each phrased as what to change: a clip that trims nothing, a draw hidden under a
   later opaque one, an offscreen layer drawn again every frame though nothing in it changed (for a 3D transform's
   projected layer, a question whether the perspective is needed), a mostly transparent gradient over much of the

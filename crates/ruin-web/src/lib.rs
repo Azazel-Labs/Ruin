@@ -660,6 +660,7 @@ pub fn render_json(doc: &Document, changed: bool) -> String {
 
 /// The overlay canvas in a drawing, as JSON: `null` while neither the inspector nor the perf overlay is shown, else
 /// its size in device pixels, whether the inspector is open (`open`) and the perf overlay shown (`perf`), whether
+/// the inspector records the page's frames (`recording`) and needs another frame itself (`animating`), whether
 /// it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
 /// since the last drawing (`opened`: `{"file":…,"line":…,"column":…,"site":…}`, or `null`), which the page shows
 /// as it can: a browser opens no editor; the captures saved since then (`saved`: `[{"name":…,"data":…}]`, their
@@ -695,11 +696,13 @@ pub fn inspector_json(
     let saved = saved.join(",");
     match overlay {
         Some((c, changed)) => format!(
-            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"changed\":{changed},\"opened\":{opened},\"saved\":[{saved}],\"error\":{}}}",
+            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"recording\":{},\"animating\":{},\"changed\":{changed},\"opened\":{opened},\"saved\":[{saved}],\"error\":{}}}",
             c.width,
             c.height,
             inspector.is_open(),
             inspector.perf.is_shown(),
+            inspector.is_recording(),
+            inspector.is_animating(),
             error.map_or_else(|| "null".to_string(), samples::json_string)
         ),
         None => "null".to_string(),

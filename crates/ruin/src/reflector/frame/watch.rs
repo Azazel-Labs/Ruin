@@ -356,8 +356,12 @@ impl Watch {
         self.head.set(100.0 * self.starts.get(i + 1).copied().unwrap_or(1.0));
     }
 
-    #[cfg(test)]
-    pub fn press_play(&self) {
+    pub fn plays(&self) -> bool {
+        self.playing.peek()
+    }
+
+    /// Plays the frame from its first step, as Play does.
+    pub fn play(&self) {
         self.ask.set(Some(Ask::Play));
     }
 

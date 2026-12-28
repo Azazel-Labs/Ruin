@@ -89,6 +89,9 @@ pub enum Message {
     Edit { seq: u32, edit: Edit },
     /// Opens the inspector over the page (`true`) or closes it, as its shortcut does (see [`crate::inspector`]).
     Inspector(bool),
+    /// Opens the inspector at Record to fix and records the page's frames there (`true`), or stops and has it say
+    /// what was slow and what to change (see [`ruin::reflector::InspectorPanel::record_to_fix`]).
+    Record(bool),
     /// Shows the perf overlay over the page (`true`) or hides it (see [`ruin::render::PerfOverlay`]).
     PerfOverlay(bool),
     /// Whether the page is mirrored into the browser's for screen readers (see [`crate::Session::access_changes`]).
@@ -278,6 +281,7 @@ impl Message {
             Message::ActAs { user, player } => w.tag("act").num(user).num(player),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
+            Message::Record(on) => w.tag("record").flag(*on),
             Message::PerfOverlay(on) => w.tag("perf").flag(*on),
             Message::Access(on) => w.tag("access").flag(*on),
             Message::AccessAction {
@@ -421,6 +425,7 @@ impl Message {
             },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
+            "record" => Message::Record(r.flag()?),
             "perf" => Message::PerfOverlay(r.flag()?),
             "access" => Message::Access(r.flag()?),
             "accessdo" => Message::AccessAction {

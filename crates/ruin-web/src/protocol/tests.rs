@@ -136,6 +136,7 @@ fn every_message() -> Vec<Message> {
         Message::OnScreenKeyboard(true),
         Message::Inspector(true),
         Message::Inspector(false),
+        Message::Record(true),
         Message::PerfOverlay(true),
         Message::PerfOverlay(false),
         Message::Access(true),

@@ -105,7 +105,7 @@
 .rf-part { position:absolute; top:0; height:15px; padding:0 3px; border-left:1px solid var(--ru-line-strong);
            box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;
            color:var(--ru-muted); }
-.rf-part .ru-text { margin:0; padding:0; }
+.rf-part .ru-text, .rf-flag .ru-text { margin:0; padding:0; overflow:hidden; text-overflow:ellipsis; }
 .rf-piece { position:absolute; top:16px; bottom:2px; box-sizing:border-box; border-right:1px solid var(--ru-field);
             background:var(--ru-line-strong); }
 .rf-piece:hover { background:var(--ru-muted); }
@@ -124,3 +124,36 @@
 .rf-meter-fill { height:100%; background:var(--ru-accent); }
 .rf-layer { display:flex; align-items:center; gap:6px; }
 .rf-chip { flex:none; width:14px; height:14px; border:1px solid var(--ru-line-strong); border-radius:3px; }
+/* Record to fix: a recording's frames in a strip, the slow moment told in words, and a card for each thing to change. */
+.rf-view { display:flex; flex-direction:column; gap:6px; }
+.rf-view.none, .rf-compared.none, .rf-reel.none, .rf-flags.none, .rf-did.none, .rf-result.none, .rf-props.none,
+.rf-fix-change.none, .rf-bar.none { display:none; }
+.rf-views { gap:0; }
+.rf-views .rf-mode { flex:1; }
+.rf-lead { color:var(--ru-strong); font-size:15px; line-height:1.35; }
+.rf-compared { padding:4px 8px; border-left:3px solid var(--ru-accent); background:var(--ru-accent-soft); }
+.rf-did { color:var(--ru-muted); }
+.rf-reel { display:flex; flex-direction:column; gap:2px; }
+.rf-flags { position:relative; height:16px; }
+.rf-flag { position:absolute; top:0; width:30%; box-sizing:border-box; padding-left:4px; overflow:hidden;
+           border-left:1px solid var(--ru-line-strong); font-size:10px; line-height:16px; text-overflow:ellipsis;
+           white-space:nowrap; }
+.rf-flag.end { padding:0 4px 0 0; border-width:0 1px 0 0; border-right:1px solid var(--ru-line-strong); text-align:right; }
+.rf-reel-bars { display:flex; height:56px; border-bottom:1px solid var(--ru-line-strong); }
+.rf-reel-bar { display:flex; flex:1 1 0; flex-direction:column; align-items:stretch; justify-content:flex-end; min-width:1px;
+               height:100%; padding:0; border:0; border-radius:0; background:none; cursor:pointer; }
+.rf-reel-fill { flex:none; width:100%; background:var(--ru-muted); }
+.rf-reel-bar:hover { background:var(--ru-hover); }
+.rf-reel-bar.slow .rf-reel-fill { background:var(--ru-danger); }
+.rf-reel-bar.on { background:var(--ru-accent-soft); }
+.rf-reel-bar.on .rf-reel-fill { background:var(--ru-accent); }
+.rf-still { cursor:default; }
+.rf-result { display:flex; flex-direction:column; gap:4px; }
+.rf-fixes { display:flex; flex-direction:column; gap:8px; }
+.rf-fix { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid var(--ru-line); border-radius:6px;
+          background:var(--ru-field); }
+.rf-fix.on { border-color:var(--ru-accent); }
+.rf-fix-part { color:var(--ru-muted); font-size:10px; }
+.rf-fix-title { color:var(--ru-strong); font-size:13px; overflow-wrap:anywhere; }
+.rf-fix .rf-src { white-space:normal; overflow-wrap:anywhere; }
+.rf-fix-change { color:var(--ru-text); overflow-wrap:anywhere; }

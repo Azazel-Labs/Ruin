@@ -212,6 +212,10 @@ impl Session {
             self.inspector.set_open(&mut page.doc, on);
             return None;
         }
+        if let &Message::Record(on) = m {
+            self.inspector.record(&mut page.doc, on);
+            return None;
+        }
         if let Message::Edit { seq, edit } = m {
             let result = page.apply_edit(edit);
             page.files.page_changed();

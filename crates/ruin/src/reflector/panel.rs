@@ -243,6 +243,24 @@ impl InspectorPanel {
         self.dirty = true;
     }
 
+    /// Records the page's frames to say what to change in them: see [`crate::reflector::Reflector::record_to_fix`].
+    pub fn record_to_fix(&mut self) {
+        self.reflector.record_to_fix();
+        self.dirty = true;
+    }
+
+    /// Stops that, and says it: see [`crate::reflector::Reflector::stop_recording_to_fix`].
+    pub fn stop_recording_to_fix(&mut self) {
+        self.reflector.stop_recording_to_fix();
+        self.dirty = true;
+    }
+
+    /// Whether it needs the page's next frame even when the page is at rest: it plays a captured frame, or waits for an
+    /// update to capture or to weigh. A host that draws only what changes asks for one.
+    pub fn wants_frame(&self) -> bool {
+        self.capturing || self.dirty || self.reflector.frame.wants_frame()
+    }
+
     /// Gives what the Save buttons save to the host rather than writing it to a file: see
     /// [`crate::reflector::Reflector::set_saves_to_host`].
     pub fn set_saves_to_host(&mut self, on: bool) {

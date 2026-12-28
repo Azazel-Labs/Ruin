@@ -196,12 +196,23 @@ pub(super) fn css(c: &FrameCapture, step: &FrameStep) -> String {
     let names = properties(c, step);
     let mut lines: Vec<String> = Vec::new();
     for d in &e.declarations {
-        let line = format!("{}  {}", d.text, d.site);
+        let line = format!("{}  {}", d.text, site(&d.site));
         if names.iter().any(|n| d.property.starts_with(n)) && !lines.contains(&line) {
             lines.push(line);
         }
     }
     lines.join("\n")
+}
+
+/// Whether the element at `path` is the one at `of`, or in it.
+pub(super) fn inside(path: &str, of: &str) -> bool {
+    path.strip_prefix(of)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(" > "))
+}
+
+/// Where a declaration is, without the folders its sheet is in: `hud.css:35:3`.
+pub(super) fn site(site: &str) -> &str {
+    site.rsplit(['/', '\\']).next().unwrap_or(site)
 }
 
 /// `step` in a few words: `gradient of div#hud.panel`.

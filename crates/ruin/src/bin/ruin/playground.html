@@ -197,6 +197,7 @@ textarea {
   <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
   <button id="fullscreen" hidden title="Show only the drawing, on the whole screen (Esc leaves)">Full screen</button>
   <button id="inspect" hidden aria-pressed="false">Inspector</button>
+  <button id="record" hidden aria-pressed="false" title="Record the page's frames while you use it. Press it again, and Ruin's inspector names the slowest moment, says what made it slow, and lets you try a change on the page and see what it saves">Record to fix</button>
   <button id="perf" hidden aria-pressed="false" title="Show Ruin's perf overlay over the drawing, as a game shows it in its own window: the last frames' times with the rebuilt ones marked, the costliest elements, and why the page was last built again. Freeze it to step back through the frames, and save them for the inspector">Perf</button>
   <label id="cpu-label" title="Draw with the CPU reference renderer instead of the GPU"><input id="cpu" type="checkbox"> CPU</label>
   <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
@@ -1028,6 +1029,8 @@ const inspectorLayer = document.createElement("div");
 inspectorLayer.id = "inspector-layer";
 let inspectorOpen = false, perfShown = false;
 const perfButton = $("perf");
+const recordButton = $("record");
+let recording = false;
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || "");
 const INSPECTOR_KEY = isMac ? "Ctrl+Shift+W" : "Alt+Shift+W";
 const isInspectorKey = (e) => e.code === "KeyW" && e.shiftKey && !e.metaKey && e.ctrlKey !== e.altKey;
@@ -1036,6 +1039,8 @@ if (BACKEND === "wasm") {
   inspectButton.title = `Open Ruin's inspector over the drawing (${INSPECTOR_KEY}): the page's outline, each element's ` +
     "box, attributes and computed style, and its problems. Pick, then point at the page.";
   inspectButton.addEventListener("click", () => send(enc("inspector", !inspectorOpen)));
+  recordButton.hidden = false;
+  recordButton.addEventListener("click", () => send(enc("record", !recording)));
   perfButton.hidden = false;
   perfButton.addEventListener("click", () => send(enc("perf", !perfShown)));
   // The key off the canvas too (in the editor, say): on the canvas, Ruin takes it with the rest of the keys.
@@ -1065,6 +1070,11 @@ function drewInspector(frames, r) {
   if (!!shown?.open !== inspectorOpen) {
     inspectorOpen = !!shown?.open;
     inspectButton.setAttribute("aria-pressed", String(inspectorOpen));
+  }
+  if (!!shown?.recording !== recording) {
+    recording = !!shown?.recording;
+    recordButton.setAttribute("aria-pressed", String(recording));
+    recordButton.textContent = recording ? "Stop recording" : "Record to fix";
   }
   if (!!shown?.perf !== perfShown) {
     perfShown = !!shown?.perf;
@@ -1840,7 +1850,7 @@ function show(r, label, took, interval = 0, last = true) {
         (lastRebuild.element ? `, at ${lastRebuild.element}` : "") + ". The inspector's Cost section lists them." : "") +
       (inputStatus ? `\nInput: ${inputStatus}` : "") + (animationStatus ? `\nAnimation: ${animationStatus}` : "");
   }
-  serverAnimating = r.animating;
+  serverAnimating = r.animating || !!r.inspector?.animating;
   // The problems list and the editor's marks only when they change: rebuilt every frame, they'd cost the browser
   // more than Ruin's whole frame. A drawing whose diagnostics are the ones sent before has them as null.
   if (r.diagnostics !== null) lastDiagnostics = r.diagnostics;

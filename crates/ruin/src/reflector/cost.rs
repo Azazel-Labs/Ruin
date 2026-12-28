@@ -9,7 +9,7 @@ use crate::document::{Document, FrameRecord, NodeId, Rect, RenderNote};
 use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, Saves, why_rebuilt};
 use crate::widgets::{Ui, Var, ui};
 
-mod record;
+pub(crate) mod record;
 #[cfg(feature = "remote")]
 mod remote;
 #[cfg(feature = "remote")]
@@ -180,6 +180,15 @@ impl CostView {
     /// The recorder.
     pub(crate) fn recorder(&self) -> &FrameRecorder {
         self.record.recorder()
+    }
+
+    /// The recorder's controls, and a number that changes when it has something new to show.
+    pub(crate) fn reel(&self) -> record::Reel {
+        self.record.reel()
+    }
+
+    pub(crate) fn reads(&self) -> u64 {
+        self.record.reads()
     }
 
     pub(crate) fn set_recording(&mut self, on: bool) {

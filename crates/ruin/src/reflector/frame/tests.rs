@@ -86,7 +86,7 @@ fn play_goes_through_every_part_of_the_frame_and_stops_at_its_end() {
     assert_eq!(r.frame.watch.at.peek(), steps - 1, "it opens on the whole frame");
     assert!(shown(&panel, "The whole frame"));
     assert_eq!(r.frame.highlight(), None);
-    r.frame.watch.press_play();
+    r.frame.watch.play();
     let mut seen = vec![false; steps];
     let mut last = 0;
     let mut playing = 0;

@@ -59,6 +59,9 @@ impl InspectorPanel {
             self.counter = CostCounter::default();
         }
         self.sync(overlay, page, frame.changed, frame.scroll);
+        if self.reflector.follow_draw(page, frame.scale) {
+            self.reflector.update(overlay);
+        }
         if std::mem::take(&mut self.capturing) {
             if let Some(capture) = FrameCapture::current(page, frame.scale) {
                 self.show_capture(capture);

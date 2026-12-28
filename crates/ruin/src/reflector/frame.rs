@@ -1,14 +1,19 @@
-//! The Frame section: a captured frame painted again step by step ([`watch`]), what to change to make it cheaper, and
-//! its draws in full, with the stack of them under a picked pixel. The host captures when asked ([`crate::reflector::Reflector::take_capture_request`])
-//! and hands the capture over ([`crate::reflector::Reflector::show_capture`]); the rest works from the capture alone.
+//! The Draw section: one captured frame, looked at in two ways. Watch it draw ([`watch`]) paints it again step by step,
+//! with what to change to make it cheaper and its draws in full. Record to fix ([`fix`]) records the page in use and
+//! starts from its slowest frame, with changes to try on the live page. The host captures when asked
+//! ([`crate::reflector::Reflector::take_capture_request`]) and hands the capture over
+//! ([`crate::reflector::Reflector::show_capture`]); watching works from the capture alone.
 
-use watch::{Opened, Watch};
+use fix::Fix;
+use watch::{Look, Opened, Watch};
 
 use crate::document::{Document, NodeId, Rect, RenderNote};
-use crate::render::Saves;
+use crate::reflector::cost::record::Reel;
 use crate::render::capture::FrameCapture;
+use crate::render::{FrameRecorder, FrameReport, Saves};
 use crate::widgets::{Ui, Var, ui};
 
+mod fix;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -16,6 +21,13 @@ mod words;
 
 /// The most draws the list shows at once.
 const ROWS: usize = 300;
+
+/// A way of looking at the frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum View {
+    Watch,
+    Fix,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 struct Row {
@@ -37,7 +49,10 @@ pub(crate) struct FrameView {
     wanted: u64,
     save: Var<u64>,
     saved: u64,
+    view: Var<View>,
+    viewed: View,
     watch: Watch,
+    fix: Fix,
     by_cost: Var<bool>,
     /// The draw described, and the one the watched step was last gone to for.
     draw: Var<Option<usize>>,
@@ -75,7 +90,9 @@ impl FrameView {
         root: NodeId,
         selected: Var<Option<NodeId>>,
         open: Var<bool>,
+        reel: Reel,
     ) -> Self {
+        let view = ui.var(View::Watch);
         let want = ui.var(0u64);
         let save = ui.var(0u64);
         let by_cost = ui.var(false);
@@ -88,18 +105,32 @@ impl FrameView {
         let pixel_text = ui.var(String::new());
         let jump = ui.var(0u64);
         let details = ui.var(false);
-        ui! { ui, panel, root; [want, save, draw, status, summary, findings, jump]
+        ui! { ui, panel, root; [want, save, draw, status, summary, findings, jump, view]
             section @ div.rf-frame {
                 div.rf-bar {
                     button("Capture frame") => want.update(|n| *n = n.wrapping_add(1))
                     button.ru-button(class:none = summary.with(String::is_empty)) { "Save" } => save.update(|n| *n = n.wrapping_add(1))
                     button.ru-button(class:none = draw.get().is_none(), title = "Select what the step paints in the page's outline") { "Select its element" } => jump.update(|n| *n = n.wrapping_add(1))
                 }
+                div.rf-bar.rf-views {
+                    button.ru-button.rf-mode(class:on = view.get() == View::Watch, title = "Play the frame step by step, with what each costs") { "Watch it draw" }
+                        => view.set(View::Watch)
+                    button.ru-button.rf-mode(class:on = view.get() == View::Fix, title = "Record the page in use, and be told what made it slow and what to change") { "Record to fix" }
+                        => view.set(View::Fix)
+                }
+            }
+        }
+        ui! { ui, panel, section; [view, status]
+            watching @ div.rf-view(class:none = view.get() != View::Watch) {
                 text("{}", status.get())
             }
         }
-        let watch = Watch::mount(ui, panel, section);
-        ui! { ui, panel, section; [by_cost, draw, summary, findings, rows, detail, pixel_text, details]
+        let watch = Watch::mount(ui, panel, watching);
+        ui! { ui, panel, section; [view]
+            fixing @ div.rf-view(class:none = view.get() != View::Fix) {}
+        }
+        let fix = Fix::mount(ui, panel, fixing, reel, watch.image.clone());
+        ui! { ui, panel, watching; [by_cost, draw, summary, findings, rows, detail, pixel_text, details]
             div.rf-findings {
                 for f in findings by f.index {
                     button.rf-finding.ru-button(class:on = f.get().draw.is_some() && draw.get() == f.get().draw) {
@@ -133,7 +164,10 @@ impl FrameView {
             wanted: 0,
             save,
             saved: 0,
+            view,
+            viewed: View::Watch,
             watch,
+            fix,
             by_cost,
             draw,
             drawn: None,
@@ -188,11 +222,60 @@ impl FrameView {
         ));
         let opened = Opened::new(capture);
         self.watch.open(&opened);
+        self.fix.show(&opened);
         self.opened = Some(opened);
         self.shown = None;
         self.pixel_shown = None;
         self.draw.set(None);
         self.drawn = None;
+    }
+
+    /// Shows a recorded frame, or what its `report` has when its drawing is gone.
+    pub(crate) fn show_recorded(&mut self, capture: Option<FrameCapture>, report: Option<&FrameReport>) {
+        match capture {
+            Some(capture) => self.show(capture),
+            None => {
+                self.fix.show_undrawn(report);
+                self.status
+                    .set("What that recorded frame drew wasn't kept. This is the one captured before it.".to_owned());
+            }
+        }
+    }
+
+    /// The recorded frame to open now, while the section is shown.
+    pub(crate) fn take_open(&mut self) -> Option<u64> {
+        if self.is_open() { self.fix.take_open() } else { None }
+    }
+
+    /// Hears what the person does on `page` while it's recorded.
+    pub(crate) fn listen(&mut self, page: &mut Document) {
+        self.fix.listen(page);
+    }
+
+    /// Tries what was asked for on `page`. Returns whether there's something new to show.
+    pub(crate) fn work(&mut self, page: &mut Document, scale: f32) -> bool {
+        self.fix.work(page, scale)
+    }
+
+    /// Whether it needs the page's next frame: it plays, or a change was made to the page to weigh.
+    pub(crate) fn wants_frame(&self) -> bool {
+        self.is_open() && (self.watch.plays() || self.fix.waits())
+    }
+
+    /// Whether the page is being recorded from here.
+    pub(crate) fn recording(&self) -> bool {
+        self.fix.recording()
+    }
+
+    /// The page is another one now.
+    pub(crate) fn new_page(&mut self) {
+        self.fix.new_page();
+    }
+
+    /// Goes to Record to fix, and starts recording or stops.
+    pub(crate) fn record_to_fix(&mut self, on: bool) {
+        self.view.set(View::Fix);
+        self.fix.record(on);
     }
 
     /// Adds what the renderer did with the page's update `frame` to the capture of it shown, when it was captured
@@ -228,7 +311,11 @@ impl FrameView {
 
     /// The selected draw's quad, in page pixels, for the host to outline.
     pub(crate) fn highlight(&self) -> Option<Rect> {
-        let c = self.capture()?;
+        let o = self.opened.as_ref()?;
+        if self.view.peek() == View::Fix {
+            return self.fix.highlight(o);
+        }
+        let c = &o.capture;
         let d = c.table.draws.get(self.draw.peek()?)?;
         let s = c.page.scale;
         let q = d.quad;
@@ -242,8 +329,25 @@ impl FrameView {
 
     /// Brings what the section shows in step with its controls: once a frame, after the panel took its input.
     /// Returns whether it changed anything the panel shows.
-    pub(crate) fn step(&mut self, panel: &mut Document) -> bool {
-        let Some(o) = &mut self.opened else { return false };
+    pub(crate) fn step(&mut self, panel: &mut Document, recorder: &FrameRecorder, reads: u64) -> bool {
+        let fix = self.fix.step(recorder, reads, self.opened.as_ref());
+        if fix.select.is_some() {
+            self.selected.set(fix.select);
+        }
+        if fix.watch {
+            self.view.set(View::Watch);
+        }
+        let Some(o) = &mut self.opened else { return fix.changed };
+        let view = self.view.peek();
+        if view != std::mem::replace(&mut self.viewed, view) && view == View::Fix {
+            // Its picture is of the whole frame.
+            self.watch.look.set(Look::Picture);
+            self.watch.open(o);
+            self.draw.set(None);
+        }
+        if fix.watch {
+            self.watch.play();
+        }
         // A draw picked in a list goes to its step; a step gone to picks its costliest draw.
         let picked = self
             .draw
@@ -254,7 +358,7 @@ impl FrameView {
         {
             self.watch.go(step);
         }
-        let mut changed = self.watch.step(panel, o);
+        let mut changed = self.watch.step(panel, o) || fix.changed;
         if !self.watch.settled() {
             self.draw.set(None);
         } else if let Some(s) = o.steps.get(self.watch.at.peek()) {

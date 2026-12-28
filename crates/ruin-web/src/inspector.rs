@@ -88,6 +88,31 @@ impl Inspector {
         }
     }
 
+    /// Records `page`'s frames to say what to change in them, opening it for that, or stops, as the toolbar's button
+    /// does.
+    pub(crate) fn record(&mut self, page: &mut Document, on: bool) {
+        if on {
+            self.set_open(page, true);
+        }
+        if let Some(open) = &mut self.open {
+            match on {
+                true => open.panel.record_to_fix(),
+                false => open.panel.stop_recording_to_fix(),
+            }
+        }
+    }
+
+    /// Whether the panel records the page's frames.
+    pub fn is_recording(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.panel.recorder().is_recording())
+    }
+
+    /// Whether the panel needs another frame, though the page may be at rest.
+    pub fn is_animating(&self) -> bool {
+        let moves = |o: &Open| o.doc.is_animating() || o.panel.wants_frame();
+        self.open.as_ref().is_some_and(moves)
+    }
+
     fn toggle(&mut self, page: &mut Document) {
         // What the page had of the keyboard and the pointer is let go: the panel or the page takes them afresh.
         page.input(User::FIRST, Input::Blur);

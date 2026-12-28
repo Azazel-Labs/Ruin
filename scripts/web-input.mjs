@@ -433,6 +433,19 @@ async function byMouse(p) {
     await p.press(PIN);
     await p.did("activated button#pin", "the click did something else");
   });
+  await p.check("Record to fix records the clicks on the page, then stops with the inspector open", async () => {
+    const says = (words, on) => p.until(`the button doesn't say "${words}"`, 5000,
+      `$("record").textContent === "${words}" && $("record").getAttribute("aria-pressed") === "${on}"`);
+    await p.evaluate(`$("record").click()`);
+    await says("Stop recording", true);
+    await p.press(PIN);
+    await p.did("activated button#pin", "the click didn't reach the page while it was recorded");
+    await p.evaluate(`$("record").click()`);
+    await says("Record to fix", false);
+    await p.until("the inspector isn't open", 5000, "inspectorOpen");
+    await p.evaluate(`$("inspect").click()`);
+    await p.until("the inspector didn't close", 5000, "!inspectorOpen");
+  });
 }
 
 // A long page whose rows are 150px tall, and guessed to be 100px until they're near the view.
