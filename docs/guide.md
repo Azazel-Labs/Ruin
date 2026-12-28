@@ -385,6 +385,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
+  `:modal`, `:popover-open`, `:open` and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
   `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
@@ -1325,6 +1326,43 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### Dialogs and popovers
+
+A `<dialog>` or an element with `popover` is hidden until it's opened. Open, it's drawn over the whole page, whatever
+clips, moves or fades the element it's in, and `z-index` can't put anything over it. Most need no code:
+
+```html
+<button popovertarget="more">More</button>
+<div id="more" popover>...</div>
+
+<button commandfor="sure" command="show-modal">Delete</button>
+<dialog id="sure" closedby="any">
+  <form method="dialog">
+    <p>Delete the save?</p>
+    <button value="no" autofocus>Keep it</button>
+    <button value="yes">Delete</button>
+  </form>
+</dialog>
+```
+
+From code, `Document::show_modal`, `show_dialog`, `close_dialog`, `show_popover`, `hide_popover` and `toggle_popover` take
+the user it's for, and the same functions are in the C API (`ruin_document_show_modal`). The first five say as a `Change`
+whether they did anything, and why not. `Document::dialog_return_value` has the `value` of the button that closed a dialog.
+With the event log on, `EventKind::Toggle`, `Cancel` and `Close` say what happened.
+
+- **Focus.** What's opened takes the user's focus (to `autofocus`, or in a dialog the first thing that can have it) and
+  gives it back when it closes. A modal dialog takes every user's, as none can reach the page under it, and gives each
+  their own back.
+- **Closing.** Escape closes the last one opened: a popover unless it's `popover="manual"`, and a dialog unless it's
+  `closedby="none"`. A press outside closes popovers, and a dialog with `closedby="any"`.
+- **Forms.** A submit button in a `form method="dialog"` closes the dialog, unless the form isn't filled in: then its
+  first invalid control takes the focus.
+- **Looks.** `::backdrop` is the box between a dialog or popover and the page:
+  `dialog::backdrop { background: rgb(0 0 0 / 40%) }`. `:modal`, `:popover-open` and `:open` match while they're open.
+  Place a popover by what opened it with [anchors](anchor.md).
+
+What differs from browsers is under Status in [design.md](design.md#status).
 
 ### Pages cooked for a build
 

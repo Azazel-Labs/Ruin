@@ -80,6 +80,8 @@ pub mod classes;
 
 pub mod controls;
 
+pub mod dialogs;
+
 pub mod access;
 
 pub mod domain;

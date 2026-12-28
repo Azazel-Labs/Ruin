@@ -2925,6 +2925,75 @@ RuinNode ruin_document_target(RuinDocument *doc);
 // `doc` is null or a live document.
 RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
+// dialogs -------------------------------------------------------------------------------------------------------------
+//
+// Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does
+// without the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and
+// `RUIN_EVENT_CLOSE` say when.
+
+// Opens dialog `node` over the whole page for `user` (1 to 8). No user can use anything else until it closes: it
+// matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. `RUIN_UNCHANGED` is that it was open
+// like this already. It fails for what isn't a `dialog`, isn't on the page, or is open in another way.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. It answers as
+// `ruin_document_show_modal` does.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
+// then says; one with a null `ptr` leaves what it said. `RUIN_UNCHANGED` is that it wasn't open.
+//
+// Safety:
+// `doc` is null or a live document; `value` is readable.
+RuinChange ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, RuinText value);
+
+// What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
+// the next call on the document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
+
+// Whether `node` is a dialog that's open over the page and holds the users in it (`:modal`).
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
+
+// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
+// is the button it's shown for, or `RUIN_NO_NODE`: a press on that leaves it open, for the button to close.
+// `RUIN_UNCHANGED` is that it was shown already. It fails for what has no `popover`, isn't on the page, or is a
+// dialog that's open as one.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+
+// Hides popover `node`, and those shown from it. `RUIN_UNCHANGED` is that it wasn't shown.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's shown. Returns
+// whether it's shown now.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+
+// Whether `node` is a popover that's shown (`:popover-open`).
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
+
 // access --------------------------------------------------------------------------------------------------------------
 //
 // The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):
@@ -3579,6 +3648,19 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // `name` says which, and `text` carries its detail.
 #define RUIN_EVENT_CUSTOM 19u
 
+// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+#define RUIN_EVENT_OPENED 20u
+
+// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+#define RUIN_EVENT_HIDDEN 21u
+
+// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+// `RUIN_EVENT_CLOSE` follows.
+#define RUIN_EVENT_CANCEL 22u
+
+// A dialog closed: `ruin_document_dialog_return_value` has what with.
+#define RUIN_EVENT_CLOSE 23u
+
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
 
@@ -3811,6 +3893,9 @@ bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransit
 #define RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END 14u
 
 #define RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END 15u
+
+// The `::backdrop` of a modal dialog or popover.
+#define RUIN_PSEUDO_BACKDROP 16u
 
 // Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 // `animationcancel`.

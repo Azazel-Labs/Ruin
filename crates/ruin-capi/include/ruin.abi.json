@@ -4738,6 +4738,117 @@
    ]
   },
   {
+   "name": "dialogs",
+   "docs": "Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does\nwithout the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and\n`RUIN_EVENT_CLOSE` say when.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_show_modal",
+     "docs": "Opens dialog `node` over the whole page for `user` (1 to 8). No user can use anything else until it closes: it\nmatches `:modal`, `::backdrop` covers the rest, and the focus goes into it. `RUIN_UNCHANGED` is that it was open\nlike this already. It fails for what isn't a `dialog`, isn't on the page, or is open in another way.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_dialog",
+     "docs": "Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. It answers as\n`ruin_document_show_modal` does.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_close_dialog",
+     "docs": "Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`\nthen says; one with a null `ptr` leaves what it said. `RUIN_UNCHANGED` is that it wasn't open.\n\n# Safety\n\n`doc` is null or a live document; `value` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_dialog_return_value",
+     "docs": "What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until\nthe next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_modal",
+     "docs": "Whether `node` is a dialog that's open over the page and holds the users in it (`:modal`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_popover",
+     "docs": "Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`\nis the button it's shown for, or `RUIN_NO_NODE`: a press on that leaves it open, for the button to close.\n`RUIN_UNCHANGED` is that it was shown already. It fails for what has no `popover`, isn't on the page, or is a\ndialog that's open as one.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_hide_popover",
+     "docs": "Hides popover `node`, and those shown from it. `RUIN_UNCHANGED` is that it wasn't shown.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_toggle_popover",
+     "docs": "Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's shown. Returns\nwhether it's shown now.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_popover_open",
+     "docs": "Whether `node` is a popover that's shown (`:popover-open`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "access",
    "docs": "The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):\na tree of nodes, each with a role, a name, a value, its states and where it's drawn.\n\nWhile a screen reader is on, call `ruin_document_access_update` after each `ruin_document_update`. It says how\nmuch changed since the last call: the nodes that are new or differ (`ruin_document_access_changed`), those that\nwent (`ruin_document_access_removed`), and what the page's live regions announce\n(`ruin_document_access_announcements`). When nothing changed the tree isn't built again, so calling it each frame\ncosts little. `ruin_document_access_nodes` is the whole tree. What the screen reader asks for goes to\n`ruin_document_access_action`. `ruin_document_access_stop` lets go of it all once the reader is off.\n\nEach user of a split screen (1 to 8) has a tree of their own, which differs in the focus.",
    "items": [
@@ -5926,6 +6037,34 @@
     },
     {
      "kind": "constant",
+     "name": "RUIN_EVENT_OPENED",
+     "type": "u32",
+     "value": 20,
+     "docs": "A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_HIDDEN",
+     "type": "u32",
+     "value": 21,
+     "docs": "A dialog or popover isn't open any more: by the same, Escape, or a press outside it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CANCEL",
+     "type": "u32",
+     "value": 22,
+     "docs": "A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A\n`RUIN_EVENT_CLOSE` follows."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CLOSE",
+     "type": "u32",
+     "value": 23,
+     "docs": "A dialog closed: `ruin_document_dialog_return_value` has what with."
+    },
+    {
+     "kind": "constant",
      "name": "RUIN_SCENE_PRESS",
      "type": "u32",
      "value": 0,
@@ -6449,6 +6588,13 @@
     {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END", "type": "u32", "value": 14, "docs": ""},
     {"kind": "constant", "name": "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END", "type": "u32", "value": 15, "docs": ""},
     {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_BACKDROP",
+     "type": "u32",
+     "value": 16,
+     "docs": "The `::backdrop` of a modal dialog or popover."
+    },
+    {
      "kind": "struct",
      "name": "RuinAnimationEvent",
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
@@ -6593,6 +6739,10 @@
       "RUIN_EVENT_SCENE",
       "RUIN_EVENT_NAV_BLOCKED",
       "RUIN_EVENT_CUSTOM",
+      "RUIN_EVENT_OPENED",
+      "RUIN_EVENT_HIDDEN",
+      "RUIN_EVENT_CANCEL",
+      "RUIN_EVENT_CLOSE",
       "RUIN_EVENT_OTHER"
      ]
     },
@@ -6686,7 +6836,8 @@
       "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START",
       "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START",
       "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END",
-      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END"
+      "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END",
+      "RUIN_PSEUDO_BACKDROP"
      ]
     }
    ]

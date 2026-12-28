@@ -973,5 +973,18 @@ html { view-transition-name: none; }
 </style>
 <div class="t" id="leaves" data-color="30 40 #00aa00; 65 40 #0000ff"><i></i><b></b></div>
 <!-- what leaves: end -->
+<!-- dialogs and popovers: start (smoke.rs shows the popover) -->
+<style>
+#popped { overflow: hidden; opacity: 0.99; anchor-name: --popped; }
+#popped > i { position: absolute; inset: 0; background: #f00; }
+#pop { position: absolute; position-anchor: --popped; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
+       width: 112px; height: 96px; box-sizing: border-box; border: none; padding: 0; background: #00aa00; }
+#pop:not(:popover-open) { background: #f00; }
+#laid dialog { inset: 4px auto auto 4px; margin: 0; width: 40px; height: 40px; padding: 0; border: none; background: #00aa00; }
+#laid dialog:modal { background: #f00; }
+</style>
+<div class="t" id="popped"><i></i><div id="pop" popover data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
+<div class="t" id="laid"><dialog open data-size="40 40" data-at="4 4" data-color="c #00aa00"></dialog><dialog></dialog></div>
+<!-- dialogs and popovers: end -->
 </body>
 </html>

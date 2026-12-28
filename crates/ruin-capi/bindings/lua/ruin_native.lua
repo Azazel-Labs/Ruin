@@ -537,6 +537,16 @@ RuinChange ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, boo
 RuinNode ruin_document_target(RuinDocument *doc);
 RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
+RuinChange ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
+RuinChange ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
+RuinChange ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, RuinStr value);
+RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
+RuinChange ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+RuinChange ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
+
 struct RuinAccessNode {
     RuinNode node;
     RuinNode parent;
@@ -2128,6 +2138,10 @@ return {
     RUIN_EVENT_SCENE = 17,
     RUIN_EVENT_NAV_BLOCKED = 18,
     RUIN_EVENT_CUSTOM = 19,
+    RUIN_EVENT_OPENED = 20,
+    RUIN_EVENT_HIDDEN = 21,
+    RUIN_EVENT_CANCEL = 22,
+    RUIN_EVENT_CLOSE = 23,
     RUIN_SCENE_PRESS = 0,
     RUIN_SCENE_DRAG = 1,
     RUIN_SCENE_RELEASE = 2,
@@ -2182,6 +2196,7 @@ return {
     RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START = 13,
     RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 14,
     RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 15,
+    RUIN_PSEUDO_BACKDROP = 16,
     RUIN_CUE_MOVE = 0,
     RUIN_CUE_BLOCKED = 1,
     RUIN_CUE_CONFIRM = 2,

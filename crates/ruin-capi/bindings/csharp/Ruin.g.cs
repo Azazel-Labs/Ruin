@@ -7373,6 +7373,105 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_document_set_target(RuinDocument* doc, ulong node);
 
+        // dialogs -------------------------------------------------------------------------------------------------
+        //
+        // Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does
+        // without the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and
+        // `RUIN_EVENT_CLOSE` say when.
+
+        /// <summary>
+        /// Opens dialog `node` over the whole page for `user` (1 to 8). No user can use anything else until it closes: it
+        /// matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. `RUIN_UNCHANGED` is that it was open
+        /// like this already. It fails for what isn't a `dialog`, isn't on the page, or is open in another way.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_show_modal(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. It answers as
+        /// `ruin_document_show_modal` does.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_show_dialog(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
+        /// then says; one with a null `ptr` leaves what it said. `RUIN_UNCHANGED` is that it wasn't open.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `value` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_close_dialog(RuinDocument* doc, uint user, ulong node, RuinStr value);
+
+        /// <summary>
+        /// What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
+        /// the next call on the document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_dialog_return_value(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Whether `node` is a dialog that's open over the page and holds the users in it (`:modal`).
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_modal(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
+        /// is the button it's shown for, or `RUIN_NO_NODE`: a press on that leaves it open, for the button to close.
+        /// `RUIN_UNCHANGED` is that it was shown already. It fails for what has no `popover`, isn't on the page, or is a
+        /// dialog that's open as one.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_show_popover(RuinDocument* doc, uint user, ulong node, ulong invoker);
+
+        /// <summary>
+        /// Hides popover `node`, and those shown from it. `RUIN_UNCHANGED` is that it wasn't shown.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_hide_popover(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's shown. Returns
+        /// whether it's shown now.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_toggle_popover(RuinDocument* doc, uint user, ulong node, ulong invoker);
+
+        /// <summary>
+        /// Whether `node` is a popover that's shown (`:popover-open`).
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_popover_open(RuinDocument* doc, ulong node);
+
         // access --------------------------------------------------------------------------------------------------
         //
         // The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):
@@ -8216,6 +8315,27 @@ namespace Ruin
         public const uint RUIN_EVENT_CUSTOM = 19;
 
         /// <summary>
+        /// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+        /// </summary>
+        public const uint RUIN_EVENT_OPENED = 20;
+
+        /// <summary>
+        /// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+        /// </summary>
+        public const uint RUIN_EVENT_HIDDEN = 21;
+
+        /// <summary>
+        /// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+        /// `RUIN_EVENT_CLOSE` follows.
+        /// </summary>
+        public const uint RUIN_EVENT_CANCEL = 22;
+
+        /// <summary>
+        /// A dialog closed: `ruin_document_dialog_return_value` has what with.
+        /// </summary>
+        public const uint RUIN_EVENT_CLOSE = 23;
+
+        /// <summary>
         /// For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
         /// </summary>
         public const uint RUIN_SCENE_PRESS = 0;
@@ -8493,6 +8613,11 @@ namespace Ruin
         public const uint RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 14;
 
         public const uint RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 15;
+
+        /// <summary>
+        /// The `::backdrop` of a modal dialog or popover.
+        /// </summary>
+        public const uint RUIN_PSEUDO_BACKDROP = 16;
 
         /// <summary>
         /// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.

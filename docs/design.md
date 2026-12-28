@@ -855,7 +855,7 @@ features should be reported; known implementation differences remain listed unde
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`, `:scope`,
+child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:modal`, `:popover-open`, `:placeholder-shown`, `:root`, `:scope`,
 `:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:state()`, `:target`, `:dir()`, the form states `:required`, `:optional`,
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
@@ -3382,6 +3382,10 @@ differences, not a claim of complete browser compatibility. The
   and a host for the schemes of the web, not every rule of URL parsing. A number field's text that isn't a number is
   invalid, where browsers keep such text out of the field. With no form submission or reset, `:user-valid` and
   `:user-invalid` start only from a user's change, and nothing clears them.
+- **Dialogs and popovers:** a press outside closes a popover as the button goes down, where browsers wait for it to come
+  up. `cancel` can't be prevented: use `closedby="none"`. A popover isn't anchored to its button until the page's CSS says
+  so. The top layer is in the root element, so a page that fades `html` itself fades its dialogs too. A modal dialog
+  holds all of the users, those of a split screen's other parts too.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and
   `:visited` never matches, as there's no history. `:defined` matches
   a custom element name only once the app has defined it (`Document::define_element`).
