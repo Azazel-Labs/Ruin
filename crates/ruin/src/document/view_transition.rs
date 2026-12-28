@@ -14,7 +14,7 @@ use super::*;
 use crate::paint::{Snapshot, ViewPicture, ViewTransition};
 use crate::style::transition::{Ops, transform_pair};
 use crate::style::values::TransformFn;
-use crate::style::view_transition::{ACTIVE, NAME, PARTS, PICTURE, ViewName};
+use crate::style::view_transition::{ACTIVE, BOTH, NAME, PARTS, PICTURE, ViewName};
 
 /// The animation the user agent's sheet gives a group: its way from where its element was.
 const TRAVEL: &str = "-ua-view-transition-group-anim";
@@ -298,6 +298,7 @@ impl Document {
             let node = doc.view_box(overlay, 1, &name, &classes, group_style(rect));
             let pair = doc.view_box(node, 2, &name, &classes, String::new());
             if was.is_some() && now.is_some() {
+                doc.set_attr(pair, BOTH, Some(""));
                 pairs.push(pair);
             }
             let old = was.map(|w| {

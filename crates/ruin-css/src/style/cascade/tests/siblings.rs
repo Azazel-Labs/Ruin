@@ -48,3 +48,13 @@ fn sibling_dependencies_distinguish_local_descendant_and_following_mutations() {
     assert!(d.index.positional());
     assert!(d.index.positional_ancestors());
 }
+
+/// Every page has Ruin's own sheets: a rule there that asks where a child is among its siblings would have each page
+/// match a list's items again whenever one is added.
+#[test]
+fn ruins_own_sheets_dont_ask_where_a_child_is() {
+    let d = doc("<main><p>One</p></main>", "p { color: red }");
+    assert!(!d.index.positional());
+    assert!(!d.index.positional_ancestors());
+    assert!(doc("<main></main>", "p:only-child { color: red }").index.positional());
+}

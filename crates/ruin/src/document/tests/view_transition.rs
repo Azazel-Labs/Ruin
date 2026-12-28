@@ -443,3 +443,38 @@ fn any_change_meanwhile_is_drawn_as_afresh() {
         "{kinds:?}"
     );
 }
+
+/// Two pictures in one place add up, by themselves; a picture alone is drawn as it is.
+#[test]
+fn pictures_add_up_where_there_are_two() {
+    use crate::style::computed::{BlendMode, Isolation};
+    let mut doc = page(
+        ".c{view-transition-name:match-element}",
+        "<div class='t c' id='a'></div><div class='t c' id='b'></div>",
+    );
+    step(&mut doc, |d| {
+        d.start_view_transition(&[]);
+        let (a, b) = (id(d, "a"), id(d, "b"));
+        d.set_attr(a, "style", Some("margin-left: 100px"));
+        d.remove(b).unwrap();
+        let body = d.tree.node(a).parent().unwrap();
+        d.insert_html(body, None, "<div class='t c' id='n'></div>").unwrap();
+    });
+    let mut seen = [0; 3];
+    for pair in doc.tree.descendants(doc.tree.root()) {
+        if doc.tag_name(pair) != Some("ruin-view-pair") {
+            continue;
+        }
+        let style = |n: NodeId| doc.current().unwrap().styles.get(n).unwrap();
+        let pictures: Vec<NodeId> = doc.tree.children(pair).collect();
+        let both = pictures.len() == 2;
+        assert_eq!(style(pair).isolation == Isolation::Isolate, both);
+        for &p in &pictures {
+            assert_eq!(style(p).mix_blend_mode == BlendMode::PlusLighter, both);
+            assert!(both || style(p).mix_blend_mode == BlendMode::Normal);
+        }
+        seen[pictures.len()] += 1;
+    }
+    // The page's own and `a`'s have two, `b`'s and the new one's have one.
+    assert_eq!(seen, [0, 2, 2]);
+}
