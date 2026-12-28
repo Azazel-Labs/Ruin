@@ -38,10 +38,13 @@ static unsafe partial class Program
         Run("markup calls C# functions and handlers", MarkupCalls);
         Run("a page follows a view model", FollowTests.PageFollows);
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
+        Run("a row that changes while it is read is shown again", FollowTests.ChangesWhileReadCount);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
         Run("a method is given an item as what it is", ByNameTests.ItemsAreThemselves);
         Run("a method is given the row that was pressed, though the list has changed", ByNameTests.RowsAreThoseDrawn);
+        Run("a method is given an item of a list that was empty", ByNameTests.ListsStartEmpty);
+        Run("a field of a plain value in a list is said to be wrong", ByNameTests.PlainValuesHaveNoFields);
         Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
         Run("what's typed is set on the object", ByNameTests.Typed);
         Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);

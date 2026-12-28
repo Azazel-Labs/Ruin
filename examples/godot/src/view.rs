@@ -614,15 +614,24 @@ impl RuinView {
         if std::mem::take(&mut self.unopened) {
             // The old page's texture goes with it, but for one that its files bring back.
             let edited = std::mem::take(&mut self.edited);
-            let old = self.open.take().filter(|_| edited);
+            let mut old = self.open.take().filter(|_| edited);
+            let opened = match &self.markup {
+                Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),
+                None if self.page.is_empty() => Err(String::new()),
+                None => Page::open(&self.page.to_string(), self.gpu),
+            };
+            if let (Err(e), Some(mut old)) = (&opened, old.take_if(|_| opened.is_err())) {
+                // The page on screen stays, with its data, until its files are saved right.
+                godot_error!("Ruin couldn't open {} again: {e}", self.page);
+                if let Some(files) = &mut old.files {
+                    files.refuse();
+                }
+                self.open = Some(old);
+                return self.open.as_mut();
+            }
             self.data.close();
             self.textures.close();
             self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
-            let opened = match &self.markup {
-                Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),
-                None if self.page.is_empty() => return None,
-                None => Page::open(&self.page.to_string(), self.gpu),
-            };
             match opened {
                 Ok(mut page) => {
                     input::find_pad(&mut page);
@@ -633,10 +642,8 @@ impl RuinView {
                     self.open = Some(page);
                     self.announce = true;
                 }
-                Err(e) => {
-                    godot_error!("Ruin couldn't open {}: {e}", self.page);
-                    self.open = old;
-                }
+                Err(_) if self.page.is_empty() => {}
+                Err(e) => godot_error!("Ruin couldn't open {}: {e}", self.page),
             }
         }
         self.open.as_mut()

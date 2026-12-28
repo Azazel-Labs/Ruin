@@ -258,6 +258,54 @@ static class FollowTests
         Check($"{shop.Gold} {doc.Value(doc.Element("number"))}", "402 402.5");
     }
 
+    sealed class Busy : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        public int AfterNext;
+        int count;
+
+        public int Count
+        {
+            get
+            {
+                int now = count;
+                if (AfterNext != 0)
+                {
+                    (count, AfterNext) = (AfterNext, 0);
+                    Say();
+                }
+                return now;
+            }
+        }
+
+        public void Say() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+    }
+
+    sealed class Rows
+    {
+        public Busy[] Busies { get; } = { new Busy(), new Busy() };
+    }
+
+    /// <summary>A row that changes just as it was read, as one that another thread changes may, is shown again.</summary>
+    public static void ChangesWhileReadCount()
+    {
+        using var doc = Document.FromHtml("<p id=p><i data-for='b in busies'>{{b.count}} </i></p>");
+        var rows = new Rows();
+        using var model = Model.Follow(doc, rows);
+        void Frame()
+        {
+            model.Flush();
+            doc.Update(400, 400, 1);
+        }
+        Frame();
+        Check(doc.TextContent(doc.Element("p")).Trim(), "0 0");
+        rows.Busies[1].AfterNext = 7;
+        rows.Busies[1].Say();
+        Frame();
+        Frame();
+        Check(doc.TextContent(doc.Element("p")).Trim(), "0 7");
+    }
+
     public static void NamesNobodyHas()
     {
         using var doc = Document.FromHtml("<p>{{opened}}</p>");

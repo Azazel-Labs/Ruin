@@ -531,7 +531,7 @@ namespace Ruin
                 {
                     if (record != null && record.GetType() != type)
                     {
-                        FindFields(record);
+                        FindFields(record, false);
                     }
                     int same = 0;
                     for (int f = 0; f < Width; f++)
@@ -681,7 +681,7 @@ namespace Ruin
                     }
                     if (record != null && record.GetType() != type)
                     {
-                        FindFields(record);
+                        FindFields(record, i == 0);
                     }
                     if (fields.Count == 0)
                     {
@@ -714,20 +714,30 @@ namespace Ruin
                     cells[at++] = cell;
                 }
 
-                void FindFields(object record)
+                /// <param name="first">Whether it's the first one shown, whose kind says what the rest are.</param>
+                void FindFields(object record, bool first)
                 {
                     type = record.GetType();
-                    if (Scalar.Is(type))
-                    {
-                        return;
-                    }
-                    if (fields.Count == 0 && !given)
+                    bool plain = Scalar.Is(type);
+                    if (fields.Count == 0 && !plain && (first || !given))
                     {
                         // Markup reads nothing of it, and gives it to a handler: as a record it says which it is.
                         fields.Add(Whole);
                         places.Add("");
+                        given = false; // The page has it as a list of plain values, if at all.
                     }
                     members = new Member[fields.Count];
+                    if (plain)
+                    {
+                        for (int f = 0; f < members.Length; f++)
+                        {
+                            if (fields[f] != Whole)
+                            {
+                                of.Say(places[f], "." + fields[f], $"an item of {name} is {Names.Of(type)}, which has no fields");
+                            }
+                        }
+                        return;
+                    }
                     if (record is IDictionary)
                     {
                         return;

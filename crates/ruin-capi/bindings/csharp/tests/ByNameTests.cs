@@ -209,6 +209,55 @@ static class ByNameTests
             + "For its row, name it, data-for=\"item, row in items\", and give it row");
     }
 
+    sealed class Mixed
+    {
+        public List<Item> Items = new List<Item>();
+        public List<int> Numbers = new List<int> { 1, 2 };
+        public List<object> Things = new List<object> { new Item { Name = "Lamp" }, "text", new Item { Name = "Rope" } };
+        public int Gold = 5;
+
+        string Label(Item item) => "a " + item.Name;
+    }
+
+    /// <summary>A method gets the item itself too when the list had none at first, or had none for a while.</summary>
+    public static void ListsStartEmpty()
+    {
+        using var doc = Document.FromHtml("<p id=p><i data-for='item in items'>{{label(item)}} </i></p>");
+        var bag = new Mixed();
+        var said = new List<string>();
+        using var model = Model.Of(doc, bag, said.Add);
+        Frame(doc, model);
+        for (int i = 0; i < 2; i++)
+        {
+            bag.Items.Add(new Item { Name = "Lamp" });
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "a Lamp");
+            bag.Items.Add(new Item { Name = "Rope" });
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "a Lamp a Rope");
+            bag.Items.Clear();
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "");
+        }
+        Check(said.Count == 0, string.Join("\n", said));
+    }
+
+    /// <summary>A field of a number or a text in a list is a problem that's said, and the rest is shown.</summary>
+    public static void PlainValuesHaveNoFields()
+    {
+        using var doc = Document.FromHtml("<p id=g>{{gold}}</p><i data-for='n in numbers'>{{n.price}}</i>"
+            + "<p id=t><i data-for='t in things'>{{t.name}},</i></p>");
+        var said = new List<string>();
+        using var model = Model.Of(doc, new Mixed(), said.Add);
+        Frame(doc, model);
+        Frame(doc, model);
+        Is(Shown(doc, "g"), "5");
+        Is(Shown(doc, "t"), "Lamp,,Rope,");
+        Check(said.Count == 2, string.Join("\n", said));
+        Check(said[0].Contains("`.price`: an item of numbers is int, which has no fields"), said[0]);
+        Check(said[1].Contains("`.name`: an item of things is string, which has no fields"), said[1]);
+    }
+
     /// <summary>What's pressed is what was drawn, though the game has changed its list since.</summary>
     public static void RowsAreThoseDrawn()
     {
