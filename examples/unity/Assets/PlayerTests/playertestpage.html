@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<title>Tests in a built game</title>
+<link rel="stylesheet" href="playertestpage.css">
+<p id="field">{{gold}}</p>
+<p id="property">{{letters}}</p>
+<p id="method">{{money(gold)}}</p>
+<p id="enum">{{mood}}</p>
+<p id="nullable">[{{bonus}}]</p>
+<p id="numbers"><span data-for="n in numbers">{{n}};</span></p>
+<p id="struct">{{at.x}},{{at.y}}</p>
+<p id="structs"><span data-for="s in slots">{{s.label}}={{s.count}};</span></p>
+<p id="inherited">{{title}}</p>
+<p id="derived"><span data-for="t in things">{{t.name}}:{{t.damage}};</span></p>
+<p id="marks"><span data-for="m in marks">{{m.points}};</span></p>
+<p id="boxes"><span data-for="b in boxes">{{b.inside}}:{{b.shine}};</span></p>
+<p id="prices"><span data-for="entry in prices">{{entry.key}}={{entry.value}};</span></p>
+<p id="stock"><span data-for="entry in stock">{{entry.key}}={{entry.value.price}};</span></p>
+<p id="throws">{{fail()}}</p>
+<div id="bar" data-style-width="health * 100 + 'px'"></div>
+<input id="player" data-value="player">
+<button id="calm" data-on-activated="setMood('Calm')">Calm</button>
+<button id="boom" data-on-activated="boom()">Boom</button>
+<div id="stage"></div>
+<div id="tools"><span data-for="tool, row in tools">{{tool}}
+  <button data-attr-id="'drop-' + tool" data-on-activated="drop(row)">Drop</button></span></div>
+<div id="items"><div data-for="item in items">{{item.name}} {{item.price}};
+  <button data-attr-id="'buy-' + item.name" data-on-activated="buy(item)">Buy</button></div></div>
