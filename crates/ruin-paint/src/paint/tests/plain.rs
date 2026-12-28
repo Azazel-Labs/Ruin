@@ -91,6 +91,8 @@ fn the_short_way_draws_what_the_long_way_does() {
         ".c { background: rgb(0 0 0 / 0.4) }",
         ".c { box-shadow: 1px 2px 3px black }",
         ".c { background: linear-gradient(red, blue) }",
+        ".c { corner-shape: bevel }",
+        ".c { border: 2px solid black; corner-shape: squircle scoop; overflow: hidden }",
         ".c { opacity: 0.5 }",
         ".s { opacity: 0.5 }",
         ".c { overflow: hidden }",

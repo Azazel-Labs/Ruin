@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::paint::lottie::Playback;
+use crate::paint::{DECOR_IMAGES, MASK};
 
 impl Document {
     /// Sets the clock animations play by, in seconds from when they start. The next [`Document::update`]
@@ -79,22 +80,29 @@ impl Document {
                 }
             }
             // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
-            // and its clip path (an svg element's is painted again above).
+            // its clip path, its mask and its background's and border's images (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
-            self.translated.extend(
-                self.media
-                    .tracks
-                    .iter()
-                    .filter(|t| match t.property {
-                        Animatable::TextStrokeWidth => true,
-                        Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => {
-                            layout.is_some_and(|l| l.box_index(t.node).is_some())
-                        }
-                        _ => false,
-                    })
-                    .filter(|t| t.at(before) != t.at(seconds))
-                    .map(|t| t.node),
-            );
+            let boxed = |t: &Track| layout.is_some_and(|l| l.box_index(t.node).is_some());
+            let shaped = |n: NodeId, p: Animatable| {
+                let style = || self.current.as_ref().and_then(|(frame, _)| frame.styles.get(n));
+                crate::paint::samples_corners(style, &self.media, n, p)
+            };
+            let sampled = self.media.tracks.iter().filter(|t| match t.property {
+                Animatable::TextStrokeWidth => true,
+                p if DECOR_IMAGES.contains(&p) => true,
+                Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => boxed(t),
+                p if MASK.contains(&p) => boxed(t),
+                // What a box with shaped corners draws, and the shapes.
+                p => shaped(t.node, p),
+            });
+            for t in sampled.filter(|t| t.at(before) != t.at(seconds)) {
+                // An inline element's background is drawn with its text, which is drawn again whole.
+                if DECOR_IMAGES.contains(&t.property) && !boxed(t) || shaped(t.node, t.property) {
+                    self.repainted.push(t.node);
+                } else {
+                    self.translated.push(t.node);
+                }
+            }
         }
         self.advance_input(seconds, seconds - before);
     }

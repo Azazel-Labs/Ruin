@@ -170,12 +170,17 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::SvgLength(_) => [0; 4],
         // Placed by paint along the box's path, which rewrites its transform each frame.
         AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
-        // Paint samples it and rewrites the clip.
-        AnimatedValue::ClipPath(_) => [0; 4],
         // The app reads it, to bend what it draws the page on.
         AnimatedValue::Bend(_) => [0; 4],
         // Paint samples it and rewrites the box's transform, and what it draws where its size runs.
         AnimatedValue::Place(_) => [0; 4],
+        // Paint samples these and writes what they draw again.
+        AnimatedValue::ClipPath(_)
+        | AnimatedValue::Images(_)
+        | AnimatedValue::SoleImage(_)
+        | AnimatedValue::Positions(_)
+        | AnimatedValue::Sizes(_)
+        | AnimatedValue::CornerShape(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }

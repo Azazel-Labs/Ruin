@@ -507,6 +507,13 @@ mod container {
     }
 }
 
+mod corner {
+    use super::wire;
+    use crate::style::corner::CornerShape;
+
+    wire! { struct CornerShape(a) }
+}
+
 mod counters {
     use super::wire;
     use crate::style::counters::{Change, Reference, Reset, Start, Style};
@@ -657,7 +664,7 @@ mod props_decl {
             BackgroundColor(a), BackgroundImage(a), BackgroundPosition(a), BackgroundSize(a), BackgroundRepeat(a),
             BackgroundPositionX(a), BackgroundPositionY(a), BackgroundClip(a), BackgroundOrigin(a),
             BackgroundAttachment(a), BackgroundBlendMode(a), BorderWidth(a, b), BorderStyle(a, b), BorderColor(a, b),
-            OutlineWidth(a), OutlineStyle(a), OutlineColor(a), OutlineOffset(a), BorderRadius(a, b), BoxShadow(a),
+            OutlineWidth(a), OutlineStyle(a), OutlineColor(a), OutlineOffset(a), BorderRadius(a, b), CornerShape(a, b), BoxShadow(a),
             TextShadow(a), Opacity(a), Isolation(a), AnchorName(a), PositionAnchor(a), AnchorScope(a),
             PositionArea(a), PositionTryFallbacks(a), PositionTryOrder(a), PositionVisibility(a), MixBlendMode(a),
             Filter(a), BackdropFilter(a), Effect(a), TransitionProperty(a), TransitionDuration(a),
@@ -850,7 +857,9 @@ mod transition {
             Transform, BorderTopLeftRadius, BorderTopRightRadius, BorderBottomRightRadius, BorderBottomLeftRadius,
             BoxShadow, TextShadow, Filter, TextFillColor, TextStrokeColor, TextStrokeWidth, NavUp, NavRight, NavDown,
             NavLeft, BackdropFilter, StrokeDashoffset, Cx, Cy, R, Rx, Ry, X, Y, OffsetDistance, OffsetRotate,
-            ClipPath, Bend, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
+            ClipPath, Bend, BackgroundImage, CornerTopLeftShape, CornerTopRightShape, CornerBottomRightShape,
+            CornerBottomLeftShape, BackgroundPositionX, BackgroundPositionY, BackgroundSize, MaskPosition, MaskSize,
+            MaskImage, BorderImageSource, Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight, Top, Right, Bottom, Left, MarginTop,
             MarginRight, MarginBottom, MarginLeft, PaddingTop, PaddingRight, PaddingBottom, PaddingLeft, RowGap,
             ColumnGap, FlexBasis, FlexGrow, FlexShrink, Place,
         }
@@ -901,7 +910,7 @@ mod values {
         enum Breadth { Length(a), Fr(a), Auto, MinContent, MaxContent }
         struct NamedLine { name, index, span }
         struct Gradient { kind, stops, repeating, mixing }
-        enum GradientKind { Linear { angle, to_corner }, Radial { circle, size, center }, Conic { from, center } }
+        enum GradientKind { Linear { angle, to_corner, keyword }, Radial { circle, size, center }, Conic { from, center } }
         struct GradientStop { color, position }
         enum RadialSize { ClosestSide, ClosestCorner, FarthestSide, FarthestCorner, Radii(a, b) }
     }

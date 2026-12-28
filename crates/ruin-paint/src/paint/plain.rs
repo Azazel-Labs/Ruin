@@ -74,6 +74,7 @@ fn plain_box(s: &ComputedStyle) -> bool {
         && s.background_image.is_none()
         && s.background_layers.is_none()
         && s.border_image.is_none()
+        && s.corner_shape.is_none()
         && s.outline_style == BorderStyle::None
         && s.effect.is_none()
         && s.look().is_none()

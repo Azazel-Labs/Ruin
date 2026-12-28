@@ -60,7 +60,7 @@ impl Media {
 /// cache where one through the tracks doesn't; a property no track animates isn't searched for at all.
 #[derive(Default)]
 pub(crate) struct Running {
-    pub(crate) kinds: u64,
+    pub(crate) kinds: u128,
     pub(crate) keys: Vec<(NodeId, Animatable)>,
     /// The last element looked for and where its keys are: a box looks for several of its properties in a row.
     last: Cell<Option<(NodeId, u32, u32)>>,
@@ -104,8 +104,18 @@ impl Running {
 
 /// Property `p`'s bit in [`Running::kinds`].
 #[inline]
-pub(crate) fn kind(p: Animatable) -> u64 {
+pub(crate) const fn kind(p: Animatable) -> u128 {
     1 << p as u32
+}
+
+/// The bits of all of `properties` in [`Running::kinds`].
+pub(crate) const fn kinds(properties: &[Animatable]) -> u128 {
+    let (mut all, mut k) = (0, 0);
+    while k < properties.len() {
+        all |= kind(properties[k]);
+        k += 1;
+    }
+    all
 }
 
 impl Builder<'_> {
@@ -115,14 +125,27 @@ impl Builder<'_> {
         self.running.kinds & kind(p) != 0
     }
 
+    /// Whether a track animates one of `node`'s `properties`, whose bits are `kinds`: one look when none on the page is.
+    #[inline]
+    pub(crate) fn tracks_any(&self, node: NodeId, properties: &[Animatable], kinds: u128) -> bool {
+        self.running.kinds & kinds != 0 && properties.iter().any(|&p| self.track(node, p).is_some())
+    }
+
     /// [`Media::track`], found without a search when no track animates `p`.
     #[inline]
     pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         if self.animates(p) {
-            self.running.find(node, p)
+            self.find_track(node, p)
         } else {
             None
         }
+    }
+
+    fn find_track(&self, node: NodeId, p: Animatable) -> Option<usize> {
+        // What paint draws at its value now isn't the renderers' to play ([`Builder::sampled`]).
+        self.running
+            .find(node, p)
+            .filter(|_| !samples_corners(|| self.styles.get(node), self.media, node, p))
     }
 
     /// [`Media::animates`]: whether any track animates `node`.

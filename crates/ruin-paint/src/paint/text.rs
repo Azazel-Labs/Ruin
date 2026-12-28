@@ -641,6 +641,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
+            let sampled = self.sampled(span.node, style, (0.0, 0.0));
+            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {
@@ -665,21 +667,15 @@ impl<'a> Builder<'a> {
                         clusters: span.range.clone(),
                         line: line.glyphs.clone(),
                     });
-                    let radius_end = self.decorate(
-                        span.node,
-                        style,
-                        &ctx,
-                        shape,
-                        border,
-                        &BgEdges {
-                            padding,
-                            glyphs,
-                            bordered: true,
-                            placed: None,
-                        },
-                    );
-                    let drawn = radius_end > first_cmd + start as usize;
-                    if drawn && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
+                    let from = self.cmds.len();
+                    let edges = BgEdges {
+                        padding,
+                        glyphs,
+                        bordered: true,
+                        placed: None,
+                    };
+                    let (radius_end, _) = self.decorate_shaped(span.node, style, &ctx, shape, border, &edges);
+                    if radius_end > from && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
                         self.text_runs.push(TextRun::Fragment {
                             node: span.node,
                             start,
@@ -858,6 +854,8 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
+            let sampled = self.sampled(span.node, style, (0.0, 0.0));
+            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
             let edges = self.span_edges(p, span, style, &ctx);
             for line in &p.lines {

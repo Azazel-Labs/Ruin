@@ -16,6 +16,7 @@ pub mod capture;
 #[cfg(feature = "terminal")]
 pub mod cells;
 mod clip;
+mod corners;
 pub mod cpu;
 mod decor;
 mod delta;
@@ -52,6 +53,7 @@ mod text;
 mod text_decor;
 mod text_shadow;
 mod tile;
+mod tiling;
 mod transform;
 pub mod vector;
 pub mod view3d;
@@ -78,16 +80,17 @@ use crate::style::computed::{
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};
 use crate::style::values::{
-    BG_ORIGIN, BgImage, BgRepeat, BgSize, Color, Gradient, GradientKind, Hue, Length, LengthCtx, Mixing, RadialSize,
-    TransformFn,
+    BG_ORIGIN, BgImage, BgRepeat, BgSize, Color, Gradient, GradientKind, Hue, Length, LengthCtx, Mixing, TransformFn,
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine};
-use discrete::Running;
+use discrete::{Running, kind, kinds};
 use fade::Fades;
 
 pub use animation::{animated, animated_tracks};
 use background::*;
 pub use builder::*;
+pub use corners::samples_corners;
+use corners::{Shaped, constrain};
 pub use decor::*;
 pub use fallback::Fallback;
 use fallback::index_mismatch;
@@ -111,6 +114,8 @@ pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;
 use text::*;
 pub use tile::Tile;
+pub use tiling::{DECOR_IMAGES, MASK};
+use tiling::{Moved, Tiling};
 pub use transform::*;
 #[doc(hidden)]
 pub use view_transition::{Snapshot, ViewPicture, ViewTransition};

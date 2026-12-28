@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 95% of the 432 every major browser ships are supported, 93% of the 460 most of them ship, 88% of the 552 at least half of them ship, and 65% of all 774.
+Properties: 95% of the 432 every major browser ships are supported, 93% of the 460 most of them ship, 91% of the 552 at least half of them ship, and 67% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -71,10 +71,10 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Images:** `object-view-box`
-- **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Mixins:** `type()`, `@function`, `result` (@function)
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
+- **Borders:** `border-shape`
 - **Overflow:** `scroll-axis-lock`
 - **Navigation:** `:navigation-source`
 - **Color adjust:** `color-adjust` (Firefox and Safari)
@@ -434,27 +434,31 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `ruby-overhang`: property, **most** (not Firefox)
 
-### Borders (61, 0 everywhere, 0 most, 19 half)
+### Mixins (7, 0 everywhere, 0 most, 3 half)
+
+- `type()`: function, **half** (Chrome and Edge)
+- `@function`: at-rule, **half** (Chrome and Edge)
+- `result`: descriptor in @function, **half** (Chrome and Edge)
+- `@apply`: at-rule
+- `@contents`: at-rule
+- `@mixin`: at-rule
+- `@private`: at-rule
+
+### Display (3, 0 everywhere, 0 most, 2 half)
+
+- `reading-flow`: property, **half** (Chrome and Edge)
+- `reading-order`: property, **half** (Chrome and Edge)
+- `display-visibility`: property
+
+### Multicol (3, 0 everywhere, 0 most, 2 half)
+
+- `column-height`: property, **half** (Chrome and Edge)
+- `column-wrap`: property, **half** (Chrome and Edge)
+- `::column`: selector
+
+### Borders (43, 0 everywhere, 0 most, 1 half)
 
 - `border-shape`: property, **half** (Chrome and Edge)
-- `corner-block-end-shape`: property, **half** (Chrome and Edge)
-- `corner-block-start-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-left-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-right-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-shape`: property, **half** (Chrome and Edge)
-- `corner-end-end-shape`: property, **half** (Chrome and Edge)
-- `corner-end-start-shape`: property, **half** (Chrome and Edge)
-- `corner-inline-end-shape`: property, **half** (Chrome and Edge)
-- `corner-inline-start-shape`: property, **half** (Chrome and Edge)
-- `corner-left-shape`: property, **half** (Chrome and Edge)
-- `corner-right-shape`: property, **half** (Chrome and Edge)
-- `corner-shape`: property, **half** (Chrome and Edge)
-- `corner-start-end-shape`: property, **half** (Chrome and Edge)
-- `corner-start-start-shape`: property, **half** (Chrome and Edge)
-- `corner-top-left-shape`: property, **half** (Chrome and Edge)
-- `corner-top-right-shape`: property, **half** (Chrome and Edge)
-- `corner-top-shape`: property, **half** (Chrome and Edge)
-- `superellipse()`: function, **half** (Chrome and Edge)
 - `corner`: property
 - `corner-block-end`: property
 - `corner-block-start`: property
@@ -497,28 +501,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-offset`: property
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
-
-### Mixins (7, 0 everywhere, 0 most, 3 half)
-
-- `type()`: function, **half** (Chrome and Edge)
-- `@function`: at-rule, **half** (Chrome and Edge)
-- `result`: descriptor in @function, **half** (Chrome and Edge)
-- `@apply`: at-rule
-- `@contents`: at-rule
-- `@mixin`: at-rule
-- `@private`: at-rule
-
-### Display (3, 0 everywhere, 0 most, 2 half)
-
-- `reading-flow`: property, **half** (Chrome and Edge)
-- `reading-order`: property, **half** (Chrome and Edge)
-- `display-visibility`: property
-
-### Multicol (3, 0 everywhere, 0 most, 2 half)
-
-- `column-height`: property, **half** (Chrome and Edge)
-- `column-wrap`: property, **half** (Chrome and Edge)
-- `::column`: selector
 
 ### Overflow (17, 0 everywhere, 0 most, 1 half)
 
@@ -810,7 +792,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Select and menu type-ahead.** Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.
 - **List-box range selection.** Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Ruin gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.
 - **Control state.** The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules. Validity (:valid, :invalid, :in-range and the rest) is the document's, from the constraints it checks: see those selectors.
-- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
+- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; background-image, mask-image and border-image-source interpolate as CSS Images 4 says, where browsers switch gradients halfway; list-style-image doesn't animate. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
 - **Resource loading.** Images, fonts, sheets and URLs use the host's resource APIs. There is no browser networking, document navigation, or web origin model behind CSS URLs.
 - **Whitespace modes.** pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.
 - **Media device environment.** Hosts explicitly report primary/aggregate pointing capabilities; the core defaults to no pointer. C/window/web use output scale for resolution; core defaults 1dppx. OS capability detection is not automatic. Negative resolution queries and infinite follow Media Queries 4; checked Chrome rejects their syntax.

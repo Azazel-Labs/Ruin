@@ -14,12 +14,14 @@ impl OnWhite for Document {
 }
 
 mod anchors;
+mod background_animation;
 mod background_space;
 mod backgrounds;
 mod bars;
 mod border_animation;
 mod border_gradient;
 mod border_space;
+mod placed_images;
 mod radius_longhands;
 
 mod animation;
@@ -135,6 +137,7 @@ mod scroll_snap;
 mod scroll_state;
 mod scrolling;
 mod selection_colors;
+mod shaped_corners;
 mod shared_sheets;
 mod siblings;
 mod source_locations;
