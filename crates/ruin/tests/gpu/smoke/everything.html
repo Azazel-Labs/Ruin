@@ -701,6 +701,14 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="first-line" data-color="4 24 #00aa00; 60 24 #00aa00; 100 60 #ffffff">First line here</div>
 <!-- first line: end -->
+<!-- counter padding: start (as wide as 007) -->
+<style>
+@counter-style smoke-pad { system: extends decimal; pad: 3 '0'; }
+#counter-pad span { display: inline-block; font: 20px/40px inter; counter-reset: padded 7; }
+#counter-pad span::before { content: counter(padded, smoke-pad); }
+</style>
+<div class="t" id="counter-pad"><span data-size="36.16 40" data-ink></span></div>
+<!-- counter padding: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }

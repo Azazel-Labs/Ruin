@@ -414,7 +414,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   string `symbols()` systems and named `@counter-style` rules with additive systems,
   `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
-  Padding, speech and newer draft styles remain missing. See [counters](counters.md).
+  `pad: 3 "0"` fills a number up to three characters. Speech and newer draft styles remain missing. See
+  [counters](counters.md).
 - **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
   markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,
   `inline-start` and `inline-end`, or `*` for all four, makes a button where its `content` isn't `none`. It scrolls

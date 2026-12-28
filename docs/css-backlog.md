@@ -30,7 +30,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **CSS 2:** `:first`, `:left`, `:right`
-- **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **View transitions:** `@view-transition`
@@ -47,6 +46,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Content:** `string()`
 - **Text decor:** `text-decoration-inset`
 - **Box:** `margin-trim`
+- **Counter styles:** `speak-as` (@counter-style)
 - **Ruby:** `ruby-overhang`
 
 ## What half the browsers ship
@@ -234,11 +234,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:left`: selector, **most** (not Firefox)
 - `:right`: selector, **most** (not Firefox)
 
-### Counter styles (2, 1 everywhere, 1 most, 0 half)
-
-- `pad`: descriptor in @counter-style, **everywhere**, planned
-- `speak-as`: descriptor in @counter-style, **most** (not Safari)
-
 ### Media queries (14, 1 everywhere, 0 most, 3 half)
 
 - `scripting`: descriptor in @media, **everywhere**, differs
@@ -388,6 +383,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Box (1, 0 everywhere, 1 most, 0 half)
 
 - `margin-trim`: property, **most** (not Firefox)
+
+### Counter styles (1, 0 everywhere, 1 most, 0 half)
+
+- `speak-as`: descriptor in @counter-style, **most** (not Safari)
 
 ### Ruby (1, 0 everywhere, 1 most, 0 half)
 

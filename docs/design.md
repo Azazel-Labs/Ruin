@@ -3032,7 +3032,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 |---|---|
 | Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
 | Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
-| Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `pad`, `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
+| Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
 | Selectors (G17) | Column combinators. |
 | Animation (G18) | `list-style-image` doesn't animate. Animating a box from its old place to its new one (FLIP) is a proposal. |

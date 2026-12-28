@@ -966,6 +966,7 @@ css/CSS2/cascade/cascade-005.xht
 css/CSS2/cascade/cascade-007.xht
 css/CSS2/cascade/cascade-009.xht
 css/CSS2/cascade/cascade-009a.xht
+css/CSS2/cascade/cascade-009b.xht
 css/CSS2/cascade/cascade-012.xht
 css/CSS2/cascade/html-attribute-009.xht
 css/CSS2/cascade/html-attribute-028.xht
@@ -977,7 +978,10 @@ css/CSS2/cascade/specificity-001.xht
 css/CSS2/cascade/specificity-002.xht
 css/CSS2/cascade/specificity-003.xht
 css/CSS2/cascade/specificity-004.xht
+css/CSS2/cascade/specificity-005.xht
+css/CSS2/cascade/specificity-006.xht
 css/CSS2/cascade/specificity-007.xht
+css/CSS2/cascade/specificity-008.xht
 css/CSS2/cascade/specificity-011.xht
 css/CSS2/cascade/specificity-013.xht
 css/CSS2/colors/color-175.xht
@@ -1001,6 +1005,7 @@ css/CSS2/css1/c16-descendant-001.xht
 css/CSS2/css1/c16-descendant-002.xht
 css/CSS2/css1/c17-comments-000.xht
 css/CSS2/css1/c17-comments-001.xht
+css/CSS2/css1/c25-pseudo-elmnt-000.xht
 css/CSS2/css1/c31-important-000.xht
 css/CSS2/css1/c32-cascading-000.xht
 css/CSS2/css1/c412-blockw-000.xht
@@ -1744,6 +1749,8 @@ css/CSS2/linebox/empty-inline-001.xht
 css/CSS2/linebox/fractional-line-height.html
 css/CSS2/linebox/inline-formatting-context-001.xht
 css/CSS2/linebox/inline-formatting-context-005.xht
+css/CSS2/linebox/inline-formatting-context-006.xht
+css/CSS2/linebox/inline-formatting-context-007.xht
 css/CSS2/linebox/inline-formatting-context-012.xht
 css/CSS2/linebox/inline-formatting-context-013.xht
 css/CSS2/linebox/inline-formatting-context-015.xht
@@ -2901,6 +2908,7 @@ css/CSS2/normal-flow/inline-table-width-001a.xht
 css/CSS2/normal-flow/inline-table-width-001b.xht
 css/CSS2/normal-flow/inline-table-width-002a.xht
 css/CSS2/normal-flow/inline-table-width-002b.xht
+css/CSS2/normal-flow/inlines-002.xht
 css/CSS2/normal-flow/inlines-013.xht
 css/CSS2/normal-flow/inlines-016.xht
 css/CSS2/normal-flow/inlines-017.xht
@@ -3783,6 +3791,7 @@ css/CSS2/sec5/class-001.xht
 css/CSS2/sec5/class-002.xht
 css/CSS2/sec5/descendant-selector-000.xht
 css/CSS2/sec5/descendant-selector-001.xht
+css/CSS2/sec5/first-line-000.xht
 css/CSS2/sec5/grouping-000.xht
 css/CSS2/sec5/grouping-001.xht
 css/CSS2/sec5/id-000.xht
@@ -4196,10 +4205,19 @@ css/CSS2/selectors/first-letter-selector-007.xht
 css/CSS2/selectors/first-letter-selector-008.xht
 css/CSS2/selectors/first-letter-selector-019.xht
 css/CSS2/selectors/first-letter-selector-028.xht
+css/CSS2/selectors/first-line-001.xht
 css/CSS2/selectors/first-line-floats-001.xht
 css/CSS2/selectors/first-line-floats-003.xht
 css/CSS2/selectors/first-line-inherit-001.xht
+css/CSS2/selectors/first-line-pseudo-007.xht
+css/CSS2/selectors/first-line-pseudo-008.xht
+css/CSS2/selectors/first-line-pseudo-018.xht
+css/CSS2/selectors/first-line-pseudo-019.xht
+css/CSS2/selectors/first-line-pseudo-020.xht
+css/CSS2/selectors/first-line-pseudo-021.xht
+css/CSS2/selectors/first-line-selector-004.xht
 css/CSS2/selectors/first-line-selector-010.xht
+css/CSS2/selectors/first-line-selector-013.xht
 css/CSS2/selectors/grouping-002.xht
 css/CSS2/selectors/html-case-sensitivity-001.html
 css/CSS2/selectors/id-selector-001.xht
@@ -4213,6 +4231,7 @@ css/CSS2/selectors/lang-selector-002.xht
 css/CSS2/selectors/lang-selector-003.xht
 css/CSS2/selectors/lang-selector-004.xht
 css/CSS2/selectors/pseudo-001.xht
+css/CSS2/selectors/pseudo-002.xht
 css/CSS2/selectors/pseudo-006.xht
 css/CSS2/selectors/pseudo-008.xht
 css/CSS2/selectors/pseudo-014.xht
@@ -4293,6 +4312,7 @@ css/CSS2/syntax/blocks-006.xht
 css/CSS2/syntax/blocks-and-strings-001.xht
 css/CSS2/syntax/case-sensitive-000.xht
 css/CSS2/syntax/case-sensitive-001.xht
+css/CSS2/syntax/case-sensitive-003.xht
 css/CSS2/syntax/case-sensitive-005.xht
 css/CSS2/syntax/case-sensitive-006.html
 css/CSS2/syntax/characters-0080-009F-001.xht
@@ -4681,6 +4701,8 @@ css/CSS2/text/text-indent-007.xht
 css/CSS2/text/text-indent-008.xht
 css/CSS2/text/text-indent-010.xht
 css/CSS2/text/text-indent-011.xht
+css/CSS2/text/text-indent-012.xht
+css/CSS2/text/text-indent-013.xht
 css/CSS2/text/text-indent-016.xht
 css/CSS2/text/text-indent-017.xht
 css/CSS2/text/text-indent-018.xht
@@ -4730,6 +4752,7 @@ css/CSS2/text/text-indent-115-ref-inline-margin.xht
 css/CSS2/text/text-indent-115.xht
 css/CSS2/text/text-indent-applies-to-001.xht
 css/CSS2/text/text-indent-applies-to-002.xht
+css/CSS2/text/text-indent-applies-to-003.xht
 css/CSS2/text/text-indent-applies-to-005.xht
 css/CSS2/text/text-indent-applies-to-006.xht
 css/CSS2/text/text-indent-applies-to-007.xht
@@ -4801,6 +4824,8 @@ css/CSS2/text/white-space-normal-003.xht
 css/CSS2/text/white-space-normal-004.xht
 css/CSS2/text/white-space-normal-005.xht
 css/CSS2/text/white-space-normal-006.xht
+css/CSS2/text/white-space-normal-007.xht
+css/CSS2/text/white-space-normal-008.xht
 css/CSS2/text/white-space-normal-009.xht
 css/CSS2/text/white-space-nowrap-001.xht
 css/CSS2/text/white-space-nowrap-005.xht
@@ -6422,6 +6447,7 @@ css/css-conditional/container-queries/container-units-rule-cache.html
 css/css-conditional/container-queries/counters-in-container.html
 css/css-conditional/container-queries/display-in-container.html
 css/css-conditional/container-queries/flex-basis-with-container-type.html
+css/css-conditional/container-queries/inner-first-line-non-matching.html
 css/css-conditional/container-queries/multicol-inside-container.html
 css/css-conditional/container-queries/no-layout-containment-abspos.html
 css/css-conditional/container-queries/no-layout-containment-baseline.html
@@ -6699,6 +6725,7 @@ css/css-content/quotes-029.html
 css/css-content/quotes-031.html
 css/css-content/quotes-032.html
 css/css-content/quotes-035.html
+css/css-content/quotes-first-line.html
 css/css-counter-styles/arabic-indic/css3-counter-styles-101.html
 css/css-counter-styles/arabic-indic/css3-counter-styles-102.html
 css/css-counter-styles/arabic-indic/css3-counter-styles-103.html
@@ -6734,6 +6761,8 @@ css/css-counter-styles/counter-style-at-rule/descriptor-fallback-invalid.html
 css/css-counter-styles/counter-style-at-rule/descriptor-fallback.html
 css/css-counter-styles/counter-style-at-rule/descriptor-negative-invalid.html
 css/css-counter-styles/counter-style-at-rule/descriptor-negative.html
+css/css-counter-styles/counter-style-at-rule/descriptor-pad-invalid.html
+css/css-counter-styles/counter-style-at-rule/descriptor-pad.html
 css/css-counter-styles/counter-style-at-rule/descriptor-prefix-invalid.html
 css/css-counter-styles/counter-style-at-rule/descriptor-prefix.html
 css/css-counter-styles/counter-style-at-rule/descriptor-range-invalid.html
@@ -6758,6 +6787,7 @@ css/css-counter-styles/counter-style-at-rule/system-cyclic-invalid.html
 css/css-counter-styles/counter-style-at-rule/system-cyclic-negative.html
 css/css-counter-styles/counter-style-at-rule/system-cyclic.html
 css/css-counter-styles/counter-style-at-rule/system-extends-fixed.html
+css/css-counter-styles/counter-style-at-rule/system-extends-invalid.html
 css/css-counter-styles/counter-style-at-rule/system-extends-symbolic-glyph.html
 css/css-counter-styles/counter-style-at-rule/system-extends.html
 css/css-counter-styles/counter-style-at-rule/system-fixed-invalid.html
@@ -8639,6 +8669,7 @@ css/css-grid/grid-model/grid-first-letter-002.html
 css/css-grid/grid-model/grid-first-letter-003.html
 css/css-grid/grid-model/grid-first-line-001.html
 css/css-grid/grid-model/grid-first-line-002.html
+css/css-grid/grid-model/grid-first-line-003.html
 css/css-grid/grid-model/grid-float-001.html
 css/css-grid/grid-model/grid-floats-no-intrude-001.html
 css/css-grid/grid-model/grid-floats-no-intrude-002.html
@@ -8647,10 +8678,13 @@ css/css-grid/grid-model/grid-inline-first-letter-002.html
 css/css-grid/grid-model/grid-inline-first-letter-003.html
 css/css-grid/grid-model/grid-inline-first-line-001.html
 css/css-grid/grid-model/grid-inline-first-line-002.html
+css/css-grid/grid-model/grid-inline-first-line-003.html
 css/css-grid/grid-model/grid-inline-float-001.html
 css/css-grid/grid-model/grid-inline-floats-no-intrude-001.html
 css/css-grid/grid-model/grid-inline-margins-no-collapse-001.html
 css/css-grid/grid-model/grid-inline-multicol-001.html
+css/css-grid/grid-model/grid-item-first-line-001.html
+css/css-grid/grid-model/grid-item-first-line-002.html
 css/css-grid/grid-model/grid-margins-no-collapse-001.html
 css/css-grid/grid-model/grid-margins-no-collapse-002.html
 css/css-grid/grid-model/grid-max-content-size-with-max-content-item.html
@@ -8972,6 +9006,8 @@ css/css-inline/text-box-trim/text-box-trim-block-in-inline-start-002.html
 css/css-inline/text-box-trim/text-box-trim-both-with-bottom-aligned-box.html
 css/css-inline/text-box-trim/text-box-trim-end-empty-line-001.html
 css/css-inline/text-box-trim/text-box-trim-fieldset-001.html
+css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-004.html
+css/css-inline/text-box-trim/text-box-trim-first-line-pseudo-005.html
 css/css-inline/text-box-trim/text-box-trim-float-clear-br-001.html
 css/css-inline/text-box-trim/text-box-trim-float-start-001.html
 css/css-inline/text-box-trim/text-box-trim-fragmented-last-inline-box-001.html
@@ -9466,7 +9502,6 @@ css/css-overflow/line-clamp/block-ellipsis-013.html
 css/css-overflow/line-clamp/block-ellipsis-014.html
 css/css-overflow/line-clamp/block-ellipsis-015.tentative.html
 css/css-overflow/line-clamp/block-ellipsis-017.html
-css/css-overflow/line-clamp/block-ellipsis-020.html
 css/css-overflow/line-clamp/block-ellipsis-026.html
 css/css-overflow/line-clamp/block-ellipsis-031.html
 css/css-overflow/line-clamp/block-ellipsis-040.html
@@ -9611,6 +9646,7 @@ css/css-overflow/text-overflow-024.html
 css/css-overflow/text-overflow-025.html
 css/css-overflow/text-overflow-030.html
 css/css-overflow/text-overflow-ellipsis-bidi-grapheme-001.html
+css/css-overflow/text-overflow-ellipsis-multiline-001.html
 css/css-overflow/text-overflow-in-anonymous-block.html
 css/css-overflow/text-overflow-string-in-textarea-field-sizing-content-fits.html
 css/css-overflow/text-overflow-string-in-textarea-not-inherited.html
@@ -9681,13 +9717,24 @@ css/css-pseudo/first-letter-width.html
 css/css-pseudo/first-letter-with-before-after.html
 css/css-pseudo/first-letter-with-preceding-new-line.html
 css/css-pseudo/first-letter-with-span.html
+css/css-pseudo/first-line-and-marker.html
 css/css-pseudo/first-line-and-placeholder.html
+css/css-pseudo/first-line-inherited-no-transition.html
 css/css-pseudo/first-line-inherited.html
 css/css-pseudo/first-line-input-textarea.tentative.html
+css/css-pseudo/first-line-line-height-001.html
+css/css-pseudo/first-line-line-height-002.html
+css/css-pseudo/first-line-on-ancestor-block.html
 css/css-pseudo/first-line-on-list-item-with-block-children.html
 css/css-pseudo/first-line-opacity-001-ref.html
 css/css-pseudo/first-line-replaced-001.html
 css/css-pseudo/first-line-with-before-after.html
+css/css-pseudo/first-line-with-inline-block-before.html
+css/css-pseudo/first-line-with-inline-block.html
+css/css-pseudo/first-line-with-out-of-flow-and-nested-div.html
+css/css-pseudo/first-line-with-out-of-flow-and-nested-span.html
+css/css-pseudo/first-line-with-out-of-flow.html
+css/css-pseudo/first-line-with-quote.html
 css/css-pseudo/marker-and-other-pseudo-elements.html
 css/css-pseudo/marker-color.html
 css/css-pseudo/marker-content-001.html
@@ -9710,6 +9757,7 @@ css/css-pseudo/marker-hyphens.html
 css/css-pseudo/marker-inherit-line-height.html
 css/css-pseudo/marker-inherit-values.html
 css/css-pseudo/marker-line-height.html
+css/css-pseudo/marker-list-style-position.html
 css/css-pseudo/marker-tab-size.html
 css/css-pseudo/marker-text-align-002.html
 css/css-pseudo/marker-text-align-003.html
@@ -10684,6 +10732,7 @@ css/css-text/text-indent/text-indent-caret-001.html
 css/css-text/text-indent/text-indent-caret-hanging-001.html
 css/css-text/text-indent/text-indent-length-001.html
 css/css-text/text-indent/text-indent-length-002.html
+css/css-text/text-indent/text-indent-list-001.html
 css/css-text/text-indent/text-indent-min-max-content-001.html
 css/css-text/text-indent/text-indent-overflow.html
 css/css-text/text-indent/text-indent-tab-positions-001.html
@@ -12774,6 +12823,8 @@ css/selectors/dir-style-01a.html
 css/selectors/dir-style-02a.html
 css/selectors/dir-style-03a.html
 css/selectors/first-letter-flag-001.html
+css/selectors/first-line-bidi-001.html
+css/selectors/first-line-bidi-002.html
 css/selectors/floating-first-letter-05d0.html
 css/selectors/floating-first-letter-feff.html
 css/selectors/has-style-sharing-001.html
@@ -12796,6 +12847,7 @@ css/selectors/historical-xmlid.xht
 css/selectors/is-default-ns-001.html
 css/selectors/is-where-pseudo-elements.html
 css/selectors/not-default-ns-001.html
+css/selectors/not-links.html
 css/selectors/nth-child-and-nth-last-child.html
 css/selectors/nth-child-of-attribute.html
 css/selectors/nth-child-of-classname-002.html
