@@ -353,8 +353,27 @@ fn unite(lines: &[Vec<P>], rule: FillRule, work: &mut Work) -> Option<Vec<Vec<P>
     edge.dedup();
 
     let mut from: Vec<Vec<usize>> = vec![Vec::new(); points.len()];
+    // How many more pieces leave a point than come to it.
+    let mut leave = vec![0isize; points.len()];
     for (a, b) in edge {
         from[a].push(b);
+        leave[a] += 1;
+        leave[b] -= 1;
+    }
+    // Where lines run almost together, such as at the joins of a wide one along a curve, `beside` can be past a sliver
+    // between them, and a piece of the edge be missed. What's left ends there, and goes on at the nearest start.
+    let open = |way: isize| -> Vec<usize> {
+        let of = |k: usize| std::iter::repeat_n(k, (leave[k] * way).max(0) as usize);
+        (0..points.len()).flat_map(of).collect()
+    };
+    let (ends, mut starts) = (open(-1), open(1));
+    work.spend(ends.len().saturating_mul(starts.len()))?;
+    for end in ends {
+        let far = |&k: &usize| length(sub(points[k], points[end]));
+        let near = (0..starts.len()).min_by(|&a, &b| far(&starts[a]).total_cmp(&far(&starts[b])));
+        if let Some(k) = near.filter(|&k| far(&starts[k]) < 100.0 * beside) {
+            from[end].push(starts.swap_remove(k));
+        }
     }
     let mut made = Vec::new();
     for first in 0..points.len() {

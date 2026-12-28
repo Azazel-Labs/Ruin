@@ -455,6 +455,23 @@ fn holes_and_lines_that_cross_often_are_whole_solids() {
     whole(&filled(vec![line]).solid(0.005), "a woven line");
 }
 
+#[test]
+fn a_wide_line_along_fine_curves_keeps_its_hole() {
+    for n in [40, 96, 100] {
+        for width in [0.01, 0.02] {
+            let mut ring = filled(vec![bumps(n, [0.5, 0.5], 0.5)]);
+            let inside = face(&ring.solid(0.0), 0.0);
+            ring.stroke = width;
+            for bevel in [0.0, 0.002] {
+                let solid = ring.solid(bevel);
+                whole(&solid, &format!("{n} curves, {width} wide"));
+                let area = face(&solid, 0.0);
+                assert!(area < inside / 4.0, "{n} curves, {width} wide: {area} of {inside}");
+            }
+        }
+    }
+}
+
 /// Counted in steps, as they're the same on every computer.
 #[test]
 fn a_solids_work_has_a_limit() {
@@ -467,7 +484,7 @@ fn a_solids_work_has_a_limit() {
         stroke,
         ..filled(vec![bumps(n, [50.0, 50.0], 50.0)])
     };
-    for (n, stroke, most) in [(100, 0.0, 1_000_000), (400, 0.0, 15_000_000), (100, 2.0, 9_000_000)] {
+    for (n, stroke, most) in [(100, 0.0, 1_000_000), (400, 0.0, 15_000_000), (100, 2.0, 12_000_000)] {
         let (solid, steps) = counted(&round(n, stroke), 0.5);
         assert!(!solid.triangles.is_empty(), "{n} curves, {stroke} wide, make none");
         assert!(steps < most, "{n} curves, {stroke} wide, take {steps} steps");
