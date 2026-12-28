@@ -3905,7 +3905,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 25;
+        public const uint RUIN_ABI_VERSION = 26;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //
@@ -5955,7 +5955,7 @@ namespace Ruin
         public static extern RuinStatus ruin_document_enable_inspector(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool enabled);
 
         /// <summary>
-        /// Opens the inspector over the document (`open`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,
+        /// Opens the inspector over the document (`show`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,
         /// or a device without a keyboard. `RUIN_ERROR_STATE` when opening one that
         /// `ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.
         ///
@@ -5963,7 +5963,7 @@ namespace Ruin
         /// `doc` is null or a live document, used exclusively for this call.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_open_inspector(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool open);
+        public static extern RuinStatus ruin_document_show_inspector(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool show);
 
         /// <summary>
         /// The visible inspector's borrowed overlay document, or null. The owner's update

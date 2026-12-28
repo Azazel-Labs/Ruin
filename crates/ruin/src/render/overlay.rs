@@ -144,7 +144,7 @@ impl Hotkey {
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
-/// use ruin::render::{FrameCosts, PerfOverlay};
+/// use ruin::render::{CostSource, FrameCosts, PerfOverlay};
 ///
 /// let view = Viewport { width: 640.0, height: 360.0, auto_height: false };
 /// let mut page = Document::from_html("game.html", r#"<body><p id="score">0</p></body>"#);
@@ -158,7 +158,7 @@ impl Hotkey {
 ///         let list = page.current().unwrap().display_list.clone();
 ///         FrameCosts::of_list(&list, page.engine_mut())
 ///     });
-///     overlay.sync(&page, costs.as_ref(), false);
+///     overlay.sync(&page, costs.as_ref(), CostSource::List);
 ///     // Laid out over the view, and drawn over the page by a renderer of its own.
 ///     let doc = overlay.document_mut().unwrap();
 ///     let damage = doc.update(view);

@@ -150,10 +150,10 @@ mod enabled {
                 assert_eq!(ruin_core_update(core, doc), RUIN_OK);
             };
             frame();
-            assert_eq!(ruin_document_open_inspector(doc, true), RUIN_ERROR_STATE);
+            assert_eq!(ruin_document_show_inspector(doc, true), RUIN_ERROR_STATE);
             assert_eq!(ruin_document_enable_inspector(doc, true), RUIN_OK);
             // A debug menu opens it, without a keyboard.
-            assert_eq!(ruin_document_open_inspector(doc, true), RUIN_OK);
+            assert_eq!(ruin_document_show_inspector(doc, true), RUIN_OK);
             frame();
             ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
             ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
@@ -181,7 +181,7 @@ mod enabled {
             click(doc, "Close");
             frame();
             assert!(ruin_document_inspector(doc).is_null());
-            assert_eq!(ruin_document_open_inspector(doc, false), RUIN_OK);
+            assert_eq!(ruin_document_show_inspector(doc, false), RUIN_OK);
             ruin_core_free(core);
             ruin_document_free(doc);
         }

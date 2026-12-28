@@ -23,7 +23,7 @@ pub const RECORDED_FRAMES: usize = 240;
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
-/// use ruin::render::{FrameCosts, FrameRecorder};
+/// use ruin::render::{CostSource, FrameCosts, FrameRecorder};
 ///
 /// let mut doc = Document::from_html("page.html", r#"<body><p id="p">Hello</p></body>"#);
 /// let viewport = Viewport { width: 128.0, height: 64.0, auto_height: false };
@@ -34,7 +34,7 @@ pub const RECORDED_FRAMES: usize = 240;
 ///     if recorder.wants(&doc) {
 ///         let list = doc.current().unwrap().display_list.clone();
 ///         let costs = FrameCosts::of_list(&list, doc.engine_mut());
-///         recorder.record(&doc, &costs, false, 10);
+///         recorder.record(&doc, &costs, CostSource::List, 10);
 ///     }
 ///     // Asked again for the same frame, it doesn't want it.
 ///     assert!(!recorder.wants(&doc));
@@ -229,7 +229,7 @@ impl Recording {
     ///
     /// ```
     /// use ruin::document::{Document, Viewport};
-    /// use ruin::render::{FrameCosts, FrameReport, Recording};
+    /// use ruin::render::{CostSource, FrameCosts, FrameReport, Recording};
     ///
     /// let mut doc = Document::from_html("page.html", r#"<body><p>Hello</p></body>"#);
     /// doc.update(Viewport { width: 128.0, height: 64.0, auto_height: false });

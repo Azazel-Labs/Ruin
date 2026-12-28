@@ -7,7 +7,7 @@ the class string again.
 ```rust
 let selected = doc.class("selected")?;
 let card = doc.element_by_id("card").unwrap();
-let changed = doc.set_class_id(card, selected, true)?;
+let changed = doc.set_class_id(card, selected, true).changed();
 assert!(doc.has_class_id(card, selected)?);
 assert_eq!(doc.class_name(selected)?, "selected");
 ```
@@ -15,8 +15,8 @@ assert_eq!(doc.class_name(selected)?, "selected");
 Names are case-sensitive, nonempty tokens without ASCII whitespace. Unicode names are
 accepted. Registering the same name again returns the same handle and does not invalidate
 the frame. Setting an already-present class, or removing an absent one, reports no change.
-The ordinary `set_class(node, name, on)` uses the same mutation path; invalid names return
-false. Both paths keep the `class` attribute synchronized and restyle class and attribute
+The ordinary `set_class(node, name, on)` uses the same mutation path; an invalid name
+fails. Both paths keep the `class` attribute synchronized and restyle class and attribute
 selectors, including selectors on ancestors such as `[class~="selected"] .label`.
 
 Handles live as long as their document. Moving the document to another thread preserves

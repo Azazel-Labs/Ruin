@@ -1,6 +1,6 @@
 {
  "format": 1,
- "abi_version": 25,
+ "abi_version": 26,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
@@ -12,7 +12,7 @@
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 25,
+     "value": 26,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
@@ -3194,11 +3194,11 @@
     },
     {
      "kind": "function",
-     "name": "ruin_document_open_inspector",
-     "docs": "Opens the inspector over the document (`open`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,\nor a device without a keyboard. `RUIN_ERROR_STATE` when opening one that\n`ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.\n\n# Safety\n`doc` is null or a live document, used exclusively for this call.",
+     "name": "ruin_document_show_inspector",
+     "docs": "Opens the inspector over the document (`show`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,\nor a device without a keyboard. `RUIN_ERROR_STATE` when opening one that\n`ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.\n\n# Safety\n`doc` is null or a live document, used exclusively for this call.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "open", "type": "bool"}
+      {"name": "show", "type": "bool"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },

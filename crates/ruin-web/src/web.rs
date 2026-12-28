@@ -344,7 +344,7 @@ impl Playground {
         let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
         let perf = inspector.update_perf(&mut page.doc, pane, drawn);
         let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
-        let panel = inspector.update(&mut page.doc, page_changed, pane, drawn);
+        let panel = inspector.update(&mut page.doc, PageUpdate::when(page_changed), pane, drawn);
         let overlay = if perf.is_none() && panel.is_none() {
             if let Ok(gpu) = &mut self.gpu {
                 gpu.overlay_screens = [None, None];

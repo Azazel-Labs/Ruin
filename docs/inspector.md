@@ -60,7 +60,7 @@ none of what it takes reaches the page or the game.
 | [macroquad](../examples/macroquad/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
 | [Unity](../examples/unity/README.md) | In the editor and development builds, with the library `sync.py` builds | `RuinOverlay.InspectorShown` |
 | [Unreal](../examples/unreal/README.md) | In every build but Shipping | |
-| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_open_inspector` |
+| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_show_inspector` |
 
 An engine of your own, in Rust, keeps a `ruin::reflector::PageInspector` beside its page (feature `reflector`): offer it
 each input before the page (`input` says whether it took it), call `follow` after the page's update, then update and draw

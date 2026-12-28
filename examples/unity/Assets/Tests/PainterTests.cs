@@ -374,7 +374,7 @@ public sealed unsafe class PainterTests
     static void OpenInspector(Document doc)
     {
         RuinException.Check(RuinNative.ruin_document_enable_inspector(doc.Raw, true), "ruin_document_enable_inspector");
-        RuinException.Check(RuinNative.ruin_document_open_inspector(doc.Raw, true), "ruin_document_open_inspector");
+        RuinException.Check(RuinNative.ruin_document_show_inspector(doc.Raw, true), "ruin_document_show_inspector");
     }
 
     void CompareInspector(Document doc, string phase, List<string> failures)

@@ -11,7 +11,7 @@
 //! The perf overlay ([`PerfOverlay`]) shows in the same canvas, under the inspector's panel: the page's last
 //! frames, the costliest elements and why the page was last built again, as a game shows it in its own window.
 
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame, PageUpdate};
 use ruin::render::{CostSource, FrameCosts, PerfOverlay, RenderCore};
 use ruin::{Change, Modifiers};
 use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList, User, Viewport};
@@ -250,22 +250,21 @@ impl Inspector {
         open.panel.replace_page(old, page);
     }
 
-    /// Brings the open inspector up to date with `page`, after the page's update (`changed`: it changed
-    /// anything), laid out over the pane, and returns what changed in its display list; `None` when it's closed
-    /// (or the panel's Close button just closed it). `drawn` is the GPU renderer's core and the list it drew the
-    /// page's frame from, for the Cost section; without one (on the CPU) the costs are counted as the GPU would
-    /// draw the frame afresh.
+    /// Brings the open inspector up to date with `page`, after the page's `update`, laid out over the pane, and
+    /// returns what changed in its display list; `None` when it's closed (or the panel's Close button just closed it).
+    /// `drawn` is the GPU renderer's core and the list it drew the page's frame from, for the Cost section; without
+    /// one (on the CPU) the costs are counted as the GPU would draw the frame afresh.
     pub fn update(
         &mut self,
         page: &mut Document,
-        changed: bool,
+        update: PageUpdate,
         pane: Pane,
         drawn: Option<(&RenderCore, &DisplayList)>,
     ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
         let frame = PageFrame {
-            changed,
+            changed: update == PageUpdate::Changed,
             scale: pane.scale,
             scroll: self.scroll.1,
             drawn,

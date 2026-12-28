@@ -47,7 +47,7 @@ let options = Options {
 run_app("game", doc, options, Box::new(|_doc, _frame| -> FrameFn {
     Box::new(move |_doc, frame| {
         if settings.changed() {
-            frame.perf_overlay().show(settings.show_perf);
+            frame.perf_overlay().set_shown(settings.show_perf);
         }
     })
 }))?;
@@ -61,15 +61,15 @@ after updating the page, it records the frame and draws the overlay's document o
 its own:
 
 ```rust
-use ruin::render::{FrameCosts, PerfOverlay};
+use ruin::render::{CostSource, FrameCosts, PerfOverlay};
 
 let mut perf = PerfOverlay::new();
-perf.show(true);
+perf.set_shown(true);
 // Each frame, after page.update(viewport):
 let costs = perf
     .wants_costs(&page)
     .then(|| FrameCosts::of_list(&page.current().unwrap().display_list.scaled(scale), page.engine_mut()));
-perf.sync(&page, costs.as_ref(), false);
+perf.sync(&page, costs.as_ref(), CostSource::List);
 if let Some(doc) = perf.document_mut() {
     doc.set_time(page.time());
     let damage = doc.update(viewport); // draw doc's frame over the page's

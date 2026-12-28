@@ -43,7 +43,7 @@ fn frame(s: &mut Session, time: f64) -> Option<Damage> {
     let damage = page.update(pane.width, pane.height, time);
     let changed = !matches!(damage, Damage::None);
     page.doc.give_back_damage(damage);
-    s.inspector.update(&mut page.doc, changed, pane, None)
+    s.inspector.update(&mut page.doc, PageUpdate::when(changed), pane, None)
 }
 
 fn key(s: &mut Session, key: &str, down: bool, mods: u32) -> String {

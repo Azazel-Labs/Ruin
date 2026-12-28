@@ -366,7 +366,7 @@ RuinResponse ruin_document_pad_axis(RuinDocument *doc, uint32_t index, float val
 
 bool ruin_inspector_available(void);
 RuinStatus ruin_document_enable_inspector(RuinDocument *doc, bool enabled);
-RuinStatus ruin_document_open_inspector(RuinDocument *doc, bool open);
+RuinStatus ruin_document_show_inspector(RuinDocument *doc, bool show);
 RuinDocument *ruin_document_inspector(RuinDocument *doc);
 RuinNode ruin_document_inspected_node(RuinDocument *doc);
 RuinStr ruin_document_inspector_take_source(RuinDocument *doc, uint32_t *line, uint32_t *column);
@@ -1602,7 +1602,7 @@ RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uin
 ]]
 
 return {
-    RUIN_ABI_VERSION = 25,
+    RUIN_ABI_VERSION = 26,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
     RUIN_ERROR_UTF8 = 2,

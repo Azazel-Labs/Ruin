@@ -55,7 +55,7 @@ namespace Ruin.Unity
                     inspected = this;
                 }
                 RuinException.Check(
-                    RuinNative.ruin_document_open_inspector(Document.Raw, value), "ruin_document_open_inspector");
+                    RuinNative.ruin_document_show_inspector(Document.Raw, value), "ruin_document_show_inspector");
                 GC.KeepAlive(Document);
             }
         }

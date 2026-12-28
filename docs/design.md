@@ -710,7 +710,7 @@ time, for the page under the mouse.
 An engine drives all of it through `ruin::reflector::PageInspector`: it offers the page's input there first, and after
 each update hands over what changed and, when it can say, how its renderer drew the frame. So recording frames, their
 costs, frame capture, Close and the clicked source line work the same in every host, and a new host has one thing to
-connect. The C API is the same behind `ruin_document_enable_inspector`, with `ruin_document_open_inspector` for a debug
+connect. The C API is the same behind `ruin_document_enable_inspector`, with `ruin_document_show_inspector` for a debug
 menu or a device without a keyboard; `ruin_core_update` reports the drawing by itself.
 
 ### Remote inspection
@@ -2680,7 +2680,7 @@ document mutations, `ruin::bind`, immediate mode, retained widgets, or an engine
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 25). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 26). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter

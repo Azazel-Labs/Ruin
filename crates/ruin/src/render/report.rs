@@ -13,7 +13,7 @@ use crate::document::{
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
-/// use ruin::render::{FrameCosts, FrameReport};
+/// use ruin::render::{CostSource, FrameCosts, FrameReport};
 ///
 /// let mut doc = Document::from_html(
 ///     "page.html",

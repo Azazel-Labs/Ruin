@@ -1185,7 +1185,7 @@ in the display list:
 ```rust
 let card = doc.element_by_id("card").unwrap();
 doc.set_class(card, "selected", true);
-doc.set_style(card, "opacity", Some("0.5"))?; // one CSS property of its own; the rest of its `style` stays
+doc.set_style(card, "opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
@@ -1417,7 +1417,7 @@ run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
     let gpu = frame.gpu().expect("drawn on the GPU");
     let texture = gpu.device.create_texture(&view_descriptor); // RGBA8 unorm, TEXTURE_BINDING
     doc.set_image("game://view", Arc::new(Image::external(width, height, KEY)?)); // <img src="game://view">
-    frame.set_texture(KEY, Some(texture.clone()))?;
+    frame.set_texture(KEY, Some(texture.clone())).result()?;
     Box::new(move |doc, frame| {
         for input in frame.input() {
             match input {
@@ -2246,7 +2246,7 @@ use ruin::view3d::{Px, World};
 
 let scene = doc.scene3d_mut(stage).unwrap();
 let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
-scene.set_property(planet, "fill", "var(--planet)")?;
+scene.set_property(planet, "fill", "var(--planet)").result()?;
 let moon = scene.add(Shape::group());
 let ball = scene.add_to(moon, Shape::sphere([0.0; 3], World(0.5))).unwrap();
 scene.set_name(ball, Some("Lumen"));

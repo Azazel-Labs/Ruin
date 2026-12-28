@@ -61,7 +61,7 @@ has the size and offsets the JSON gives.
 ```json
 {
  "format": 1,
- "abi_version": 25,
+ "abi_version": 26,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [{"name": "document", "docs": "...", "items": [...]}, ...]
