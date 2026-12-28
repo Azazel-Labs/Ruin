@@ -22,6 +22,8 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+mod part;
+pub use part::PartTest;
 mod forms;
 pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
@@ -107,6 +109,9 @@ pub enum Pseudo {
     OutOfRange,
     /// The document's target element (`:target`).
     Target,
+    /// Which link of a `scroll-target-group` is to what's scrolled to (`:target-current`), and those before and
+    /// after it (`:target-before`, `:target-after`): one of the three `TARGET_*` states of place.
+    TargetPlace(ElementState),
     /// An element with this custom state on, which the app sets (`:state(open)`): see
     /// `ruin::Document::set_custom_state`.
     State(Atom),
@@ -168,6 +173,9 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("in-range", Pseudo::InRange),
     ("out-of-range", Pseudo::OutOfRange),
     ("target", Pseudo::Target),
+    ("target-current", Pseudo::TargetPlace(ElementState::TARGET_CURRENT)),
+    ("target-before", Pseudo::TargetPlace(ElementState::TARGET_BEFORE)),
+    ("target-after", Pseudo::TargetPlace(ElementState::TARGET_AFTER)),
 ];
 
 /// The structural pseudo-classes that take an `an+b`, with whether they count from the last and only the
@@ -266,6 +274,7 @@ impl Pseudo {
                 | Pseudo::InRange
                 | Pseudo::OutOfRange
                 | Pseudo::Target
+                | Pseudo::TargetPlace(_)
                 | Pseudo::NavBlocked(_)
                 | Pseudo::State(_)
         )
@@ -395,6 +404,23 @@ pub enum PseudoElement {
     /// `::placeholder` of a text field: the element the field shows its text in, while that's its placeholder. A
     /// selector ending in it is `:placeholder-shown > ruin-text`, and styles that element as any other.
     Placeholder = 7,
+    /// `::scroll-marker-group` of a scroll container, beside it: it holds the markers of what's in it.
+    ScrollMarkerGroup = 8,
+    /// `::scroll-marker`, in the group of the scroll container its element is in.
+    ScrollMarker = 9,
+    /// `::scroll-button()` of a scroll container, by the side it scrolls to on the page: only selectors name
+    /// buttons so, and the button itself is one of the four after these.
+    ScrollButtonUp = 10,
+    ScrollButtonRight = 11,
+    ScrollButtonDown = 12,
+    ScrollButtonLeft = 13,
+    /// `::scroll-button()`, by the side it scrolls to in the scroll container's writing mode, in box order.
+    ScrollButtonBlockStart = 14,
+    ScrollButtonInlineStart = 15,
+    ScrollButtonInlineEnd = 16,
+    ScrollButtonBlockEnd = 17,
+    /// `::scroll-button(*)`: the four of them.
+    ScrollButtons = 18,
 }
 
 impl PseudoElement {
@@ -417,6 +443,8 @@ pub struct Selector {
     pub specificity: u32,
     /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
+    /// What it asks of the pseudo-element's own state: `:hover` in `::scroll-button(right):hover`.
+    pub part: Vec<PartTest>,
 }
 
 impl Compound {
@@ -506,8 +534,16 @@ fn parse_one(
     let mut i = 0;
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
+    let mut part_tests = Vec::new();
     while i < toks.len() {
         let t = toks[i];
+        if element.has_state() && t.tok == Tok::Colon {
+            let (test, count, next) = part::test(toks, i)?;
+            classes += count;
+            part_tests.push(test);
+            i = next;
+            continue;
+        }
         if element != PseudoElement::None {
             if matches!(element, PseudoElement::Before | PseudoElement::After)
                 && matches!(toks.get(i).map(|t| t.tok), Some(Tok::Colon))
@@ -610,6 +646,20 @@ fn parse_one(
                     Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "placeholder") => {
                         Some(PseudoElement::Placeholder)
                     }
+                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker") => {
+                        Some(PseudoElement::ScrollMarker)
+                    }
+                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "scroll-marker-group") => {
+                        Some(PseudoElement::ScrollMarkerGroup)
+                    }
+                    Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "scroll-button") => {
+                        let (button, next) = part::button(toks, at)?;
+                        element = button;
+                        types += 1;
+                        i = next;
+                        cur_empty = false;
+                        continue;
+                    }
                     _ => None,
                 };
                 if let Some(e) = named {
@@ -628,7 +678,7 @@ fn parse_one(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder and ::selection; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker and ::scroll-marker-group; use a real element for anything else",
                         ),
                     ));
                 }
@@ -887,6 +937,7 @@ fn parse_one(
         parts,
         specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),
         element,
+        part: part_tests,
     })
 }
 
@@ -1087,6 +1138,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Drop => n.state.contains(ElementState::DROP),
             Pseudo::DropActive => n.state.contains(ElementState::DROP_ACTIVE),
             Pseudo::NavBlocked(sides) => n.state.intersects(*sides),
+            Pseudo::TargetPlace(place) => n.state.contains(*place),
             Pseudo::FirstChild => !element_siblings(tree, node, false),
             Pseudo::LastChild => !element_siblings(tree, node, true),
             Pseudo::OnlyChild => !element_siblings(tree, node, false) && !element_siblings(tree, node, true),

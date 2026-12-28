@@ -281,8 +281,25 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "animation-timeline",
             "animation-range-start",
             "animation-range-end",
+            "animation-trigger",
         ],
         "animation-range" => &["animation-range-start", "animation-range-end"],
+        "timeline-trigger" => &[
+            "timeline-trigger-name",
+            "timeline-trigger-source",
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
+        "timeline-trigger-activation-range" => &[
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+        ],
+        "timeline-trigger-active-range" => &[
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
         "scroll-timeline" => &["scroll-timeline-name", "scroll-timeline-axis"],
         "view-timeline" => &["view-timeline-name", "view-timeline-axis", "view-timeline-inset"],
         _ => {
@@ -409,7 +426,7 @@ pub(super) fn apply(
         "float" => copy!(float),
         "clear" => copy!(clear),
         "contain" => copy!(contain),
-        "container-type" => s.container.kind = p.container.kind,
+        "container-type" => (s.container.kind, s.container.scroll) = (p.container.kind, p.container.scroll),
         "container-name" => s.container.names.clone_from(&p.container.names),
         "overflow-x" => copy!(overflow_x),
         "overflow-y" => copy!(overflow_y),
@@ -729,6 +746,18 @@ pub(super) fn apply(
             let v = p.snap().smooth;
             s.set_snap(|n| n.smooth = v);
         }
+        "scroll-marker-group" => {
+            let v = (p.snap().markers, p.snap().tabs);
+            s.set_snap(|n| (n.markers, n.tabs) = v);
+        }
+        "scroll-target-group" => {
+            let v = p.snap().target_group;
+            s.set_snap(|n| n.target_group = v);
+        }
+        "scroll-initial-target" => {
+            let v = p.snap().initial_target;
+            s.set_snap(|n| n.initial_target = v);
+        }
         "scroll-padding-top" | "scroll-padding-right" | "scroll-padding-bottom" | "scroll-padding-left" => {
             let i = side(&name[15..]);
             let v = p.snap().padding[i].map(|l| value!(l));
@@ -765,6 +794,20 @@ pub(super) fn apply(
         "view-timeline-axis" => s.set_timelines(|t| t.view_axis.clone_from(&p.timelines().view_axis)),
         "view-timeline-inset" => s.set_timelines(|t| t.view_inset.clone_from(&p.timelines().view_inset)),
         "timeline-scope" => s.set_timelines(|t| t.scope.clone_from(&p.timelines().scope)),
+        "animation-trigger" => motion!(animations, trigger, Animations),
+        "trigger-scope" => s.set_timelines(|t| t.trigger_scope.clone_from(&p.timelines().trigger_scope)),
+        name if name.starts_with("timeline-trigger-") => {
+            let from = &p.timelines().triggers;
+            s.set_timelines(|t| match &name[17..] {
+                "name" => t.triggers.name.clone_from(&from.name),
+                "source" => t.triggers.source.clone_from(&from.source),
+                "activation-range-start" => t.triggers.activation_start.clone_from(&from.activation_start),
+                "activation-range-end" => t.triggers.activation_end.clone_from(&from.activation_end),
+                "active-range-start" => t.triggers.active_start.clone_from(&from.active_start),
+                "active-range-end" => t.triggers.active_end.clone_from(&from.active_end),
+                _ => {}
+            });
+        }
         name if name.starts_with("border-image-") => {
             let initial = crate::style::border_image::BorderImage::initial();
             let from = p.border_image.as_deref().unwrap_or(&initial);

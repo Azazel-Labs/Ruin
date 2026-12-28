@@ -170,6 +170,14 @@ impl ElementState {
     pub const NAV_BLOCKED_LEFT: ElementState = ElementState(524288);
     /// Blocked any way: the four `NAV_BLOCKED_*` states together.
     pub const NAV_BLOCKED: ElementState = ElementState(65536 | 131072 | 262144 | 524288);
+    /// A scroll marker, or a link of a `scroll-target-group`, whose target is what its scroll container is
+    /// scrolled to (`:target-current`), and one before it or after it in its group.
+    pub const TARGET_CURRENT: ElementState = ElementState(1 << 20);
+    pub const TARGET_BEFORE: ElementState = ElementState(1 << 21);
+    pub const TARGET_AFTER: ElementState = ElementState(1 << 22);
+    /// A scroll button whose scroll container can't scroll on that way (`::scroll-button():disabled`). An element
+    /// is disabled by its attribute.
+    pub const DISABLED: ElementState = ElementState(1 << 23);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -331,7 +339,7 @@ pub struct Node {
     pub state: ElementState,
     /// Which users have the states in `state` that users have.
     pub users: UserStates,
-    parent: Option<NodeId>,
+    pub(super) parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
     prev_sibling: Option<NodeId>,
@@ -399,6 +407,8 @@ pub struct Tree {
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
     generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
+    pub(super) parts: super::beside::Parts,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -410,12 +420,6 @@ pub struct Tree {
     /// The nodes that changed, once something watches ([`Tree::watch`]).
     touched: Touched,
 }
-
-/// An element's children with its generated boxes around them: [`Tree::rendered`].
-pub type Rendered<'a> = std::iter::Chain<
-    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
-    std::option::IntoIter<NodeId>,
->;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -441,6 +445,7 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
+            parts: super::beside::Parts::default(),
             states: FastMap::default(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
@@ -606,7 +611,7 @@ impl Tree {
     }
 
     #[inline]
-    fn node_mut(&mut self, id: NodeId) -> &mut Node {
+    pub(super) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.get_mut(id).expect("stale NodeId")
     }
 
@@ -637,6 +642,7 @@ impl Tree {
             None => self.node_mut(parent).first_child = Some(child),
         }
         self.node_mut(parent).last_child = Some(child);
+        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -658,6 +664,7 @@ impl Tree {
             Some(p) => self.node_mut(p).next_sibling = Some(child),
             None => self.node_mut(parent).first_child = Some(child),
         }
+        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -668,6 +675,9 @@ impl Tree {
             (n.parent, n.prev_sibling, n.next_sibling)
         };
         let Some(parent) = parent else { return };
+        if self.detach_part(id, parent) {
+            return;
+        }
         // A generated box leaves its slot, not a list of children.
         if !self.generated.is_empty()
             && let Some(slots) = self.generated.get_mut(&parent)
@@ -708,6 +718,7 @@ impl Tree {
             {
                 stack.extend(slots.into_iter().flatten());
             }
+            self.remove_parts(n);
             let slot = &mut self.slots[n.index as usize];
             if let Some(Node {
                 kind: NodeKind::Element(_),
@@ -904,38 +915,6 @@ impl Tree {
             .unwrap_or(id)
     }
 
-    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
-    #[inline]
-    pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker] = self.generated(id);
-        [marker, before]
-            .into_iter()
-            .flatten()
-            .chain(self.children(id))
-            .chain(after)
-    }
-
-    /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
-    /// generated boxes first and last.
-    #[inline]
-    pub fn next_rendered(&self, id: NodeId) -> Option<NodeId> {
-        let n = self.node(id);
-        if self.generated.is_empty() {
-            return n.next_sibling;
-        }
-        let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after, marker] = self.generated(p);
-        if marker == Some(id) {
-            before.or(self.node(p).first_child).or(after)
-        } else if before == Some(id) {
-            self.node(p).first_child.or(after)
-        } else if after == Some(id) {
-            None
-        } else {
-            n.next_sibling.or(after)
-        }
-    }
-
     /// Whether `id` is `ancestor` or under it.
     pub fn is_inside(&self, id: NodeId, ancestor: NodeId) -> bool {
         id == ancestor || self.ancestors(id).any(|a| a == ancestor)
@@ -972,6 +951,7 @@ impl Tree {
     }
 }
 
+#[derive(Clone)]
 pub struct Children<'a> {
     tree: &'a Tree,
     next: Option<NodeId>,

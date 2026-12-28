@@ -52,6 +52,58 @@
     {
       "kind": "selector",
       "names": [
+        "::scroll-button()",
+        "::scroll-marker",
+        "::scroll-marker-group"
+      ],
+      "status": "subset",
+      "note": "The physical and logical directions and *, not prev and next. Boxes beside a scroll container (overflow auto or scroll; the root element makes none, as the page's own scrolling is the host's), worked by mouse, touch, keyboard and gamepad. Focus stays on a pressed marker. No ::column::scroll-marker and no pseudo-elements inside them.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":target-current",
+        ":target-before",
+        ":target-after"
+      ],
+      "status": "subset",
+      "note": "On scroll markers, and on the links of a scroll-target-group.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "scroll-marker-group",
+        "scroll-target-group",
+        "scroll-initial-target"
+      ],
+      "status": "subset",
+      "note": "For scroll containers with overflow auto or scroll, not the page, whose scrolling is the host's. scroll-initial-target moves the nearest scroll container only.",
+      "evidence": "crates/ruin/src/document/carousel.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "animation-trigger",
+        "timeline-trigger",
+        "timeline-trigger-name",
+        "timeline-trigger-source",
+        "timeline-trigger-activation-range",
+        "timeline-trigger-activation-range-start",
+        "timeline-trigger-activation-range-end",
+        "timeline-trigger-active-range",
+        "timeline-trigger-active-range-start",
+        "timeline-trigger-active-range-end",
+        "trigger-scope"
+      ],
+      "status": "subset",
+      "note": "One timeline a trigger, not a list. A view() trigger with no scroll container around it, on a page its host scrolls, is always active. Event triggers are missing.",
+      "evidence": "crates/ruin/src/document/animate/trigger.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::marker"
       ],
       "status": "subset",
@@ -523,7 +575,7 @@
         "@container"
       ],
       "status": "subset",
-      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. style(), scroll-state() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
+      "note": "Size queries: an optional name, then width, height, inline-size, block-size, aspect-ratio and orientation with min/max and range syntax, combined with not/and/or, nested and inside nested style rules. Each is answered by the nearest ancestor container whose container-type and container-name can answer it (the element itself for its pseudo-elements), from its content box in the last layout; a frame lays out again until containers answer as their contents were styled. scroll-state() asks scrollable, scrolled and snapped of a container with container-type: scroll-state, with every keyword, none and the feature alone, as Chrome answers. scroll-state(stuck), style() and comma-separated condition lists are not supported (unknown, with a diagnostic); em in conditions uses the initial font size.",
       "evidence": "crates/ruin-css/src/style/sheet.rs"
     },
     {
@@ -579,6 +631,43 @@
       "status": "subset",
       "note": "@stylistic, @styleset, @character-variant, @swash, @ornaments and @annotation blocks, added up over a family's rules by origin, layer and source order. The font-display descriptor isn't read.",
       "evidence": "crates/ruin-css/src/style/font_rules.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "width",
+        "height",
+        "inline-size",
+        "block-size",
+        "aspect-ratio",
+        "orientation"
+      ],
+      "module": "descdef-container-",
+      "status": "supported",
+      "note": "Of the nearest container that answers the axis, with min/max and range syntax. inline-size is the width, in vertical writing too.",
+      "evidence": "crates/ruin-css/src/style/container.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "scrollable",
+        "scrolled",
+        "snapped"
+      ],
+      "module": "descdef-container-",
+      "status": "supported",
+      "note": "Every keyword, none and the feature alone, answered from the frame's layout and scroll offsets, with the logical ones by the writing mode. html answers as a box with nothing to scroll, as the page's own scrolling is the host's.",
+      "evidence": "crates/ruin/src/document/scroll_state.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "stuck"
+      ],
+      "module": "descdef-container-",
+      "status": "missing",
+      "note": "Asks of position: sticky, which Ruin doesn't have; unknown, with a diagnostic.",
+      "evidence": "crates/ruin-css/src/style/container/state.rs"
     },
     {
       "kind": "at-rule",

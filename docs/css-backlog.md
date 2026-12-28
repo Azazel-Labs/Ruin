@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 95% of the 432 every major browser ships are supported, 93% of the 460 most of them ship, 85% of the 552 at least half of them ship, and 62% of all 774.
+Properties: 95% of the 432 every major browser ships are supported, 93% of the 460 most of them ship, 87% of the 552 at least half of them ship, and 64% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -72,12 +72,10 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Images:** `object-view-box`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
-- **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
-- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Mixins:** `type()`, `@function`, `result` (@function)
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
-- **Scroll snap:** `scroll-initial-target`
+- **Overflow:** `scroll-axis-lock`
 - **Navigation:** `:navigation-source`
 - **Color adjust:** `color-adjust` (Firefox and Safari)
 - **Paint api:** `paint()`
@@ -509,63 +507,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
 
-### Animation triggers (26, 0 everywhere, 0 most, 11 half)
-
-- `animation-trigger`: property, **half** (Chrome and Edge), planned
-- `timeline-trigger`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-name`: property, **half** (Chrome and Edge)
-- `timeline-trigger-source`: property, **half** (Chrome and Edge)
-- `trigger-scope`: property, **half** (Chrome and Edge)
-- `event-trigger`: property
-- `event-trigger-name`: property
-- `event-trigger-source`: property
-- `timeline-trigger-range`: property
-- `change()`: function
-- `click()`: function
-- `dblclick()`: function
-- `focusin()`: function
-- `focusout()`: function
-- `input()`: function
-- `keypress()`: function
-- `pointerdown()`: function
-- `pointerenter()`: function
-- `pointerleave()`: function
-- `pointerup()`: function
-
-### Overflow (25, 0 everywhere, 0 most, 9 half)
-
-- `scroll-axis-lock`: property, **half** (Chrome and Edge)
-- `scroll-marker-group`: property, **half** (Chrome and Edge)
-- `scroll-target-group`: property, **half** (Chrome and Edge)
-- `::scroll-button()`: selector, **half** (Chrome and Edge)
-- `::scroll-marker`: selector, **half** (Chrome and Edge)
-- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
-- `:target-after`: selector, **half** (Chrome and Edge)
-- `:target-before`: selector, **half** (Chrome and Edge)
-- `:target-current`: selector, **half** (Chrome and Edge)
-- `overflow-clip-margin`: property
-- `block-ellipsis`: property
-- `continue`: property
-- `max-lines`: property
-- `overflow-clip-margin-block`: property
-- `overflow-clip-margin-block-end`: property
-- `overflow-clip-margin-block-start`: property
-- `overflow-clip-margin-bottom`: property
-- `overflow-clip-margin-inline`: property
-- `overflow-clip-margin-inline-end`: property
-- `overflow-clip-margin-inline-start`: property
-- `overflow-clip-margin-left`: property
-- `overflow-clip-margin-right`: property
-- `overflow-clip-margin-top`: property
-- `fade()`: function
-- `::nth-fragment()`: selector
-
 ### Mixins (7, 0 everywhere, 0 most, 3 half)
 
 - `type()`: function, **half** (Chrome and Edge)
@@ -588,14 +529,25 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `column-wrap`: property, **half** (Chrome and Edge)
 - `::column`: selector
 
-### Scroll snap (6, 0 everywhere, 0 most, 1 half)
+### Overflow (17, 0 everywhere, 0 most, 1 half)
 
-- `scroll-initial-target`: property, **half** (Chrome and Edge)
-- `:snapped`: selector
-- `:snapped-block`: selector
-- `:snapped-inline`: selector
-- `:snapped-x`: selector
-- `:snapped-y`: selector
+- `scroll-axis-lock`: property, **half** (Chrome and Edge)
+- `overflow-clip-margin`: property
+- `block-ellipsis`: property
+- `continue`: property
+- `max-lines`: property
+- `overflow-clip-margin-block`: property
+- `overflow-clip-margin-block-end`: property
+- `overflow-clip-margin-block-start`: property
+- `overflow-clip-margin-bottom`: property
+- `overflow-clip-margin-inline`: property
+- `overflow-clip-margin-inline-end`: property
+- `overflow-clip-margin-inline-start`: property
+- `overflow-clip-margin-left`: property
+- `overflow-clip-margin-right`: property
+- `overflow-clip-margin-top`: property
+- `fade()`: function
+- `::nth-fragment()`: selector
 
 ### Navigation (5, 0 everywhere, 0 most, 1 half)
 
@@ -688,23 +640,23 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `stroke-repeat`: property
 - `stroke-size`: property
 
-### Conditional (15, 0 everywhere, 0 most, 0 half)
+### Animation triggers (15, 0 everywhere, 0 most, 0 half)
 
-- `media()`: function
-- `supports()`: function
-- `@else`: at-rule
-- `@supports-condition`: at-rule
-- `@when`: at-rule
-- `aspect-ratio`: descriptor in @container
-- `block-size`: descriptor in @container
-- `height`: descriptor in @container
-- `inline-size`: descriptor in @container
-- `orientation`: descriptor in @container
-- `scrollable`: descriptor in @container
-- `scrolled`: descriptor in @container
-- `snapped`: descriptor in @container
-- `stuck`: descriptor in @container
-- `width`: descriptor in @container
+- `event-trigger`: property
+- `event-trigger-name`: property
+- `event-trigger-source`: property
+- `timeline-trigger-range`: property
+- `change()`: function
+- `click()`: function
+- `dblclick()`: function
+- `focusin()`: function
+- `focusout()`: function
+- `input()`: function
+- `keypress()`: function
+- `pointerdown()`: function
+- `pointerenter()`: function
+- `pointerleave()`: function
+- `pointerup()`: function
 
 ### Gcpm (9, 0 everywhere, 0 most, 0 half)
 
@@ -738,6 +690,15 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `rendering-intent`: descriptor in @color-profile
 - `src`: descriptor in @color-profile
 
+### Conditional (6, 0 everywhere, 0 most, 0 half)
+
+- `media()`: function
+- `supports()`: function
+- `@else`: at-rule
+- `@supports-condition`: at-rule
+- `@when`: at-rule
+- `stuck`: descriptor in @container
+
 ### Rhythm (6, 0 everywhere, 0 most, 0 half)
 
 - `block-step`: property
@@ -754,6 +715,14 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `float-reference`: property
 - `snap-block()`: function
 - `snap-inline()`: function
+
+### Scroll snap (5, 0 everywhere, 0 most, 0 half)
+
+- `:snapped`: selector
+- `:snapped-block`: selector
+- `:snapped-inline`: selector
+- `:snapped-x`: selector
+- `:snapped-y`: selector
 
 ### Pointer animations (5, 0 everywhere, 0 most, 0 half)
 

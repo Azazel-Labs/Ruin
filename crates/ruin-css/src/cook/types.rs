@@ -103,7 +103,8 @@ mod keyframes {
 mod animation_timeline {
     use super::wire;
     use crate::style::animation::{
-        AnimationTimeline, Composite, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope,
+        AnimationTimeline, AnimationTrigger, Composite, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope,
+        TriggerAction,
     };
 
     wire! {
@@ -114,6 +115,8 @@ mod animation_timeline {
         enum TimelineScope { None, All, Names(a) }
         enum Scroller { Nearest, Root, Own }
         enum RangeName { Cover, Contain, Entry, Exit, EntryCrossing, ExitCrossing }
+        struct AnimationTrigger { name, actions }
+        enum TriggerAction { None, Play, PlayOnce, PlayForwards, PlayBackwards, Pause, Reset, Replay }
     }
 }
 
@@ -150,7 +153,7 @@ mod computed {
         enum Float { None, Left, Right }
         enum Clear { None, Left, Right, Both }
         struct Contain { layout, paint, style, inline_size, block_size }
-        enum Overflow { Visible, Clip, Hidden, Scroll, Auto }
+        enum Overflow { Visible, Clip, Hidden, Held, Scroll, Auto }
         enum FlexDirection { Row, RowReverse, Column, ColumnReverse }
         enum FlexWrap { NoWrap, Wrap, WrapReverse, Balance, BalanceReverse }
         enum ContentAlign { Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
@@ -177,7 +180,7 @@ mod computed {
         enum AlignSafety { Default, Safe, Unsafe }
         enum FitMode { None, Grow, Shrink }
         enum FitLines { Consistent, PerLine, PerLineAll, Box }
-        enum ContentPart { Quote(a), Counter(a), Text(a), Attr(a) }
+        enum ContentPart { Alt, Quote(a), Counter(a), Text(a), Attr(a) }
     }
 }
 
@@ -384,11 +387,12 @@ mod computed_ruby {
 
 mod computed_snap {
     use super::wire;
-    use crate::style::computed::{SnapAlign, SnapAxis};
+    use crate::style::computed::{MarkerGroup, SnapAlign, SnapAxis};
 
     wire! {
         enum SnapAxis { None, X, Y, Both }
         enum SnapAlign { None, Start, End, Center }
+        enum MarkerGroup { None, Before, After }
     }
 }
 
@@ -639,7 +643,7 @@ mod props_decl {
             FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantAlternates(a, b),
             FontVariantNumeric(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
             Position(a), ZIndex(a), Inset(a, b), Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a),
-            MaxHeight(a), AspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a),
+            MaxHeight(a), AspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a, b),
             ContainerName(a), OverflowX(a), OverflowY(a), Margin(a, b), Padding(a, b), RowGap(a), ColumnGap(a),
             FlexDirection(a), FlexWrap(a), FlexLineCount(a), FlexGrow(a), FlexShrink(a), FlexBasis(a), Order(a),
             JustifyContent(a), AlignContent(a), AlignItems(a), AlignSelf(a), JustifyItems(a), JustifySelf(a),
@@ -657,6 +661,9 @@ mod props_decl {
             AnimationDirection(a), AnimationFillMode(a), AnimationPlayState(a), AnimationTimeline(a),
             AnimationRangeStart(a), AnimationRangeEnd(a), AnimationComposition(a), ScrollTimelineName(a),
             ScrollTimelineAxis(a), ViewTimelineName(a), ViewTimelineAxis(a), ViewTimelineInset(a), TimelineScope(a),
+            AnimationTrigger(a), TimelineTriggerName(a), TimelineTriggerSource(a), TimelineTriggerActivationStart(a),
+            TimelineTriggerActivationEnd(a), TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a),
+            TriggerScope(a),
             Transform(a), TransformOrigin(a, b), Perspective(a), PerspectiveOrigin(a, b), BackfaceVisibility(a),
             TransformStyle(a), TransformBox(a), OffsetPath(a, b), OffsetDistance(a), OffsetRotate(a),
             OffsetAnchor(a), OffsetPosition(a), Color(a), TextFillColor(a), TextStrokeColor(a), TextStrokeWidth(a),
@@ -678,6 +685,7 @@ mod props_decl {
             MaskType(a), MaskPosition(a), MaskSize(a), MaskRepeat(a), MaskOrigin(a), MaskClip(a), MaskMode(a),
             MaskComposite(a), StrokeDasharray(a), StrokeDashoffset(a), StrokeOpacity(a), PaintOrder(a),
             SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),
+            ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), Bend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
             FieldSizing(a), BorderCollapse(a),
@@ -748,19 +756,25 @@ mod quotes {
 
 mod selector {
     use super::wire;
-    use crate::style::selector::{Combinator, Compound, Pseudo, PseudoElement, Selector};
+    use crate::style::selector::{Combinator, Compound, PartTest, Pseudo, PseudoElement, Selector};
 
     wire! {
-        struct Selector { parts, specificity, element }
+        struct Selector { parts, specificity, element, part }
+        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a) }
         struct Compound { tag, id, classes, attrs, pseudos, logical, filtered_nth, languages, has, impossible }
         enum Combinator { Descendant, Child, AdjacentSibling, GeneralSibling }
-        enum PseudoElement { None, Before, After, Marker, BeforeMarker, AfterMarker, Selection, Placeholder }
+        enum PseudoElement {
+            None, Before, After, Marker, BeforeMarker, AfterMarker, Selection, Placeholder, ScrollMarkerGroup,
+            ScrollMarker, ScrollButtonUp, ScrollButtonRight, ScrollButtonDown, ScrollButtonLeft,
+            ScrollButtonBlockStart, ScrollButtonInlineStart, ScrollButtonInlineEnd, ScrollButtonBlockEnd,
+            ScrollButtons,
+        }
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,
             PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
-            OutOfRange, Target, State(a),
+            OutOfRange, Target, TargetPlace(a), State(a),
         }
     }
 }

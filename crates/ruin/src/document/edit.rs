@@ -370,6 +370,7 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.release_inside(node);
+        self.release_scroll_parts(node);
         // What's removed is let go of by the next update; its styles now, as its ids' slots may take new nodes.
         if let Some(parent) = self.tree.node(node).parent() {
             self.splices.parent(parent);
@@ -418,6 +419,7 @@ impl Document {
         #[cfg(feature = "cast")]
         self.passwords.retain(live);
         self.media.scroll.retain(|n, _| live(n));
+        self.carousels.scrolled.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
         self.looks.retain(live);

@@ -455,6 +455,9 @@ impl Document {
     /// What activating `node` does when it's a control, or a `<label>` for one: toggles a checkbox, checks a
     /// radio button. `None` when it's neither, for the caller to go on up the tree.
     pub(crate) fn activate_control(&mut self, node: NodeId) -> Option<KeyOutcome> {
+        if let Some(out) = self.activate_scroll_part(node) {
+            return Some(out);
+        }
         let target = match self.control_index(node) {
             Some(_) => node,
             None => self.label_target(node)?,

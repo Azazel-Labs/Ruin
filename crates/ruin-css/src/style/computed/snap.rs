@@ -33,7 +33,16 @@ pub enum SnapAlign {
     Center,
 }
 
-/// The scroll snap properties; [`crate::style::computed::ComputedStyle::snap`] has them, initial where unset.
+/// `scroll-marker-group`: whether a scroll container has a `::scroll-marker-group`, and which side of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkerGroup {
+    #[default]
+    None,
+    Before,
+    After,
+}
+
+/// The scroll snap properties, and the scroll navigation ones beside them (`scroll-marker-group` and the rest); [`crate::style::computed::ComputedStyle::snap`] has them, initial where unset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScrollSnap {
     pub axis: SnapAxis,
@@ -50,6 +59,14 @@ pub struct ScrollSnap {
     pub margin: [Length; 4],
     /// `scroll-behavior: smooth`: a scroll container glides where a key, the focus or the app sends it.
     pub smooth: bool,
+    /// `scroll-marker-group`: where the group of its content's markers is.
+    pub markers: MarkerGroup,
+    /// `scroll-marker-group: tabs`: its markers are tabs, of which Tab stops at one, not links.
+    pub tabs: bool,
+    /// `scroll-target-group: auto`: the links in it are markers of what they link to.
+    pub target_group: bool,
+    /// `scroll-initial-target: nearest`: its scroll container starts out scrolled to it.
+    pub initial_target: bool,
 }
 
 impl Default for ScrollSnap {
@@ -62,11 +79,20 @@ impl Default for ScrollSnap {
             always: false,
             margin: [Length::ZERO; 4],
             smooth: false,
+            markers: MarkerGroup::None,
+            tabs: false,
+            target_group: false,
+            initial_target: false,
         }
     }
 }
 
 impl ComputedStyle {
+    /// Whether it's a scroll container: its content scrolls on an axis.
+    pub fn is_scroller(&self) -> bool {
+        self.overflow_x.scrolls() || self.overflow_y.scrolls()
+    }
+
     /// The scroll snap properties' values.
     pub fn snap(&self) -> &ScrollSnap {
         static INITIAL: LazyLock<ScrollSnap> = LazyLock::new(ScrollSnap::default);
@@ -78,4 +104,13 @@ impl ComputedStyle {
         change(&mut s);
         self.scroll_snap = (s != ScrollSnap::default()).then(|| Arc::new(s));
     }
+}
+
+/// Which way the scroll buttons of an element with this style scroll, by slot: to its block start, inline start,
+/// inline end and block end.
+pub fn scroll_sides(style: &ComputedStyle) -> [crate::dom::Side; 4] {
+    use crate::dom::Side;
+    let [block_start, inline_end, block_end, inline_start] =
+        (style.writing_mode).sides(style.direction == super::TextDirection::Rtl);
+    [block_start, inline_start, inline_end, block_end].map(|s| [Side::Up, Side::Right, Side::Down, Side::Left][s])
 }

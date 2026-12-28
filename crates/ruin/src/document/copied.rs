@@ -70,8 +70,8 @@ impl Document {
             .map(|(n, (s, i))| (n, s.source, i.within.clone(), i.owner))
     }
 
-    /// How far along the page's own keyframe animations are, in order of element. Those that follow scrolling aren't
-    /// here: they're where the page is scrolled.
+    /// How far along the page's own keyframe animations are, in order of element. Those that follow scrolling, or that a
+    /// trigger starts, aren't here: the copy scrolls as the page does, so they're where they are in it.
     pub(crate) fn animation_ages(&self) -> Vec<Age> {
         self.animating.ages(&self.tree, self.media.time)
     }

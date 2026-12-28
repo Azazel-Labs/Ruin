@@ -19,6 +19,20 @@ impl Document {
         self.sync_fits();
         let live = self.catch_up_animations();
         let mut frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        // The first frame of a page never updated: its scroll buttons and markers show where it's scrolled too.
+        if self.current.is_none() && (self.tree.has_beside() || self.carousels.any()) {
+            self.carousels
+                .styled(&self.tree, &frame.styles, self.tree.descendants(self.tree.root()));
+            for _ in 0..carousel::PASSES {
+                self.current = Some((frame, PaintIndex::default()));
+                let changed = self.sync_carousels();
+                frame = self.current.take().expect("the frame just put there").0;
+                if !changed {
+                    break;
+                }
+                frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+            }
+        }
         // Cameras that keep something in view are placed for the size this layout gave their boxes.
         if self.fit_views(&frame.layout) {
             frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
@@ -28,36 +42,6 @@ impl Document {
         }
         self.show_films(&mut frame.display_list);
         frame
-    }
-
-    /// Where the clock was moved past the start or end of one of several animations of a property and there has been
-    /// no update since, puts the tracks drawn now in place, and returns the live ones, which the next update still
-    /// has to change.
-    fn catch_up_animations(&mut self) -> Option<(Vec<Track>, animate::Animating)> {
-        if !self.animating.overlap_due(self.media.time) {
-            return None;
-        }
-        let (frame, _) = self.current.as_ref()?;
-        let index = self.index.as_ref()?;
-        let live = (self.media.tracks.clone(), self.animating.clone());
-        self.animating.sync_overlaps(
-            &mut self.media,
-            &animate::Ctx {
-                styles: &frame.styles,
-                sheets: &self.sheets,
-                index,
-                tree: &self.tree,
-                #[cfg(feature = "event-trace")]
-                atoms: &self.atoms,
-                #[cfg(feature = "event-trace")]
-                frame: self.events.frame,
-                viewport: (frame.viewport.width, frame.viewport.height),
-                layout: &frame.layout,
-            },
-            &[],
-            &mut Vec::new(),
-        );
-        Some(live)
     }
 
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
@@ -85,14 +69,19 @@ impl Document {
         self.sync_fits();
         self.sync_bars();
         let mut damage = self.update_pass(viewport);
-        // `@container` queries answer from the last layout: what's in a container whose answers it changed is
-        // styled and laid out again.
-        for _ in 1..containers::PASSES {
-            if !self.sync_containers() {
+        damage = self.settle_containers(damage, viewport);
+        // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
+        for _ in 0..carousel::PASSES {
+            if damage == Damage::None && !self.carousels.stale || !self.sync_carousels() {
                 break;
             }
             damage = self.joined(damage, Self::update_pass, viewport);
         }
+        // An initial target may have scrolled what a scroll-state query asks of.
+        if self.carousels.any() && self.index.as_ref().is_some_and(RuleIndex::scroll_queries) {
+            damage = self.settle_containers(damage, viewport);
+        }
+        self.tree.parts_shown();
         if self.sync_deferred_focus() | self.sync_navigation_focus() | self.point_kept_pointers() {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
@@ -129,7 +118,12 @@ impl Document {
     }
 
     /// Runs another `pass` of an update that changed `before` so far: what both changed.
-    fn joined(&mut self, before: Damage, pass: fn(&mut Self, Viewport) -> Damage, viewport: Viewport) -> Damage {
+    pub(crate) fn joined(
+        &mut self,
+        before: Damage,
+        pass: fn(&mut Self, Viewport) -> Damage,
+        viewport: Viewport,
+    ) -> Damage {
         let after = pass(self, viewport);
         let now = self.current.as_ref().map_or(0, |f| f.0.display_list.cmds.len());
         field::join(before, after, now)
@@ -347,6 +341,7 @@ impl Document {
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
         if !frame.styles.generated.is_empty()
             || self.tree.has_generated()
+            || self.tree.has_beside()
             || !self.generated_context.owners().is_empty()
         {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
@@ -389,6 +384,7 @@ impl Document {
                         .generated_owners()
                         .flat_map(|n| self.tree.generated(n).into_iter().flatten()),
                 )
+                .chain(self.tree.scroll_parts())
                 .collect()
         } else {
             Vec::new()
@@ -597,6 +593,8 @@ impl Document {
         let size = (viewport.width, viewport.height);
         // What paint has to redo: the restyled elements, and what moved.
         nodes.extend(changes.iter().map(|c| c.node));
+        self.carousels
+            .styled(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         self.looks
             .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         // What's drawn in an svg is painted with the svg's box (in a document with one).
@@ -739,6 +737,7 @@ impl Document {
                         None,
                     );
                     self.extents_stale = false;
+                    self.carousels.laid_out();
                     // Rows added to a scroll container or taken out of it, and children added to or taken out of
                     // other boxes, are spliced into the list, with where they went, and what moved patched after.
                     if !patchable {
@@ -788,6 +787,7 @@ impl Document {
                         Some((boxes, texts.as_slice())),
                     );
                     self.extents_stale = false;
+                    self.carousels.laid_out();
                 }
                 None => {}
             }
@@ -1126,7 +1126,10 @@ impl Document {
                     &mut diagnostics,
                 )
             };
-            let owners: Vec<NodeId> = self.tree.generated_owners().collect();
+            let owners: Vec<NodeId> = (self.tree.generated_owners())
+                .chain(self.tree.beside_owners())
+                .chain(self.tree.scroll_markers().map(|(n, _)| n))
+                .collect();
             let mut quotes = generated::ContextState::default();
             generated::sync(
                 &mut self.tree,
@@ -1173,7 +1176,14 @@ impl Document {
             if !(index.container_queries() || units) || passes >= containers::PASSES {
                 break (styles, layout, diagnostics);
             }
-            let next = containers::of(&styles, &layout);
+            let scrolling = index.scroll_queries().then_some(scroll_state::Scrolling {
+                tree: &self.tree,
+                media: &self.media,
+                snapping: &self.input.snapping,
+                scrolled: &self.carousels.scrolled,
+                viewport: (viewport.width, viewport.height),
+            });
+            let next = containers::of(&styles, &layout, scrolling);
             if !index.set_containers(sheets, next, units, &mut Vec::new()) {
                 break (styles, layout, diagnostics);
             }
@@ -1190,6 +1200,7 @@ impl Document {
                     tree.generated_owners()
                         .flat_map(|n| tree.generated(n).into_iter().flatten()),
                 )
+                .chain(tree.scroll_parts())
                 .filter(|&n| styles.get(n).is_some())
                 .collect();
             nodes.extend(
@@ -1231,6 +1242,7 @@ impl Document {
                         tree.generated_owners()
                             .flat_map(|n| tree.generated(n).into_iter().flatten()),
                     )
+                    .chain(tree.scroll_parts())
                     .filter_map(|n| {
                         let old = before.styles.get(n)?;
                         let new = styles.get(n)?;
@@ -1362,6 +1374,7 @@ impl Document {
                 None,
             );
             self.extents_stale = false;
+            self.carousels.laid_out();
             // Scroll-driven animations follow their timelines as this layout has them.
             self.animating.follow(
                 &mut self.media,
@@ -1466,6 +1479,8 @@ impl Document {
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
         if live {
+            self.carousels
+                .styled(&self.tree, &styles, self.tree.descendants(self.tree.root()));
             self.looks.set_nodes(looks);
         }
         let frame = Frame {

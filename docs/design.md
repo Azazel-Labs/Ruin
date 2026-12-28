@@ -1007,9 +1007,9 @@ has only the accepted value subset shown by `ruin spec`.
 | Tables | `border-collapse`, `border-spacing` (one or two lengths), `caption-side` (`top`, `bottom`), `empty-cells`, `table-layout` (`auto`, `fixed`); on a table's parts, `visibility: collapse` (rows, columns and groups of them), `vertical-align` and the border style `hidden` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `background-position-x`/`-y` (with edge offsets), `background-clip` (`border-box`, `padding-box`, `content-box`, `text`), `background-origin`, `background-attachment` (`scroll`, `fixed`, `local`), `background-blend-mode` (all sixteen modes), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `image-set()` of those and gradients (also in `border-image-source` and `list-style-image`), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, with one radius or two (`50% / 60% 40%`), `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`, `polygon()`, `path()`, `shape()`) |
 | Text | `font` (style, small caps, weight, width, size, line height and family; resets feature settings, kerning, variants, optical sizing, size adjustment and variation settings), `font-family`, `font-size`, `font-weight`, `font-style` (`oblique` with an angle too), `font-width` (and `font-stretch`: a percentage or a keyword), `font-variation-settings`, `font-optical-sizing` (`auto`, `none`), `font-size-adjust` (`none`, or a number or `from-font`, by `ex-height`, `cap-height`, `ch-width`, `ic-width` or `ic-height`), `font-synthesis` and its `-weight`, `-style`, `-small-caps` and `-position` longhands (the last two read, with no effect: neither is synthesized), `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`, or a `white-space-collapse` and `text-wrap-mode` pair), `white-space-collapse` (`collapse`, `discard`, `preserve`, `preserve-breaks`, `preserve-spaces`, `break-spaces`), `text-wrap` and its `text-wrap-mode` (`wrap`, `nowrap`) and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`) longhands, `tab-size` (a number or a length), `text-indent` (a length, `each-line`; not `hanging` or a percentage), `word-spacing` (a length), `text-align: justify`, `text-align-last` (not `match-parent`), `text-justify` (`auto`, `none`, `inter-word`, `inter-character`, `distribute`), `hyphens` (`none`, `manual`, `auto` as `manual`), `hyphenate-character` (`auto` or one character), `hyphenate-limit-chars` (read, with no effect), `line-break` (`auto` as `strict`, `loose`, `normal`, `strict`, `anywhere`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `keep-all`, `break-all`, `break-word`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms`, `stylistic()`, `styleset()`, `character-variant()`, `swash()`, `ornaments()`, `annotation()`, named by `@font-feature-values`) longhands, `font-palette` (`normal`, `light`, `dark`, a name of `@font-palette-values`, `palette-mix()`), `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-underline-offset`, `text-underline-position`, `text-decoration-skip-ink`, `text-emphasis` (`-style`, `-color`, `-position`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `text-box`, `text-box-trim` (`none`, `trim-start`, `trim-end`, `trim-both`) and `text-box-edge` (`auto` and every `text-edge` pair, plus Ruin's `ink`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `font-width` (and `font-stretch`), `font-variation-settings`, `font-feature-settings`, `size-adjust`, `ascent-override`, `descent-override`, `line-gap-override`, `unicode-range`, `font-display`), `@font-palette-values` (`font-family`, `base-palette`, `override-colors`), `@font-feature-values`; `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
-| Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition) |
+| Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition), `animation-trigger`, `timeline-trigger` (`-name`, `-source`, `-activation-range` and `-active-range` with `-start`/`-end`), `trigger-scope` |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
-| Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
+| Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), and on `::scroll-button()` and `::scroll-marker` (with alternative text after a `/`), `scroll-marker-group` (`none`, `before`, `after`, with `links` or `tabs`), `scroll-target-group` (`none`, `auto`), `scroll-initial-target` (`none`, `nearest`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-bend` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility`, `window-drag` (`none`, `move`) and its older spelling `app-region` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
@@ -1364,6 +1364,14 @@ containment keeps a container's size independent of what's in it, so this settle
 containers whose answers changed inside others whose answers changed. A fresh frame starts with no containers, a
 live one with the last frame's, and both settle on the same styles. A page without `@container` rules doesn't
 collect containers at all.
+
+`container-type: scroll-state` makes a box answer `scroll-state()` queries, and contains nothing. When a rule has one,
+the containers a layout left are given what they answer too: which ways they can still scroll, by their range and offset;
+which way they last went (`Carousels::scrolled`: a wheel, a drag, a key, a scroll button or `scroll_by`, not
+`scroll_to`, the focus or a marker, which send one somewhere); and which areas a scroll container is snapped to, or would be from
+where it is or is gliding to, found once for each scroll container. Each keyword is a bit of `ScrollState`, so a query
+is a mask, and only a container whose answers to the sheets' groups changed is styled again. Queries of any kind aren't
+asked again until something is styled, laid out or scrolled.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -2394,6 +2402,22 @@ that ends there shows its end, as the end of a scroll timeline is inclusive. A t
 (no scroll container, one that doesn't overflow on the axis, `none`) is inactive, and the animation has no effect.
 The clock doesn't run for scroll-driven tracks (`is_animating` passes over them).
 
+**Animation triggers.** An animation with an `animation-trigger` (CSS Animation Triggers) is made with the element's
+others and held before its start, so its `backwards` fill shows and nothing runs. An element's `timeline-trigger`s
+measure a timeline as a scroll-driven animation does, after each layout and scroll, and become active inside the
+activation range and inactive outside the active one. When one changes, each animation attached to it gets its action:
+the hold is let go, taken again, or the tracks are made anew from now, reversed for `play-backwards`. From then on it's
+a clock animation like any other, so a trigger costs a measurement when its scroll container scrolls and nothing in
+between. Names are found as timelines' are, with `trigger-scope` in `timeline-scope`'s place.
+
+**Scroll buttons and markers.** `::scroll-button()` and `::scroll-marker-group` boxes are nodes kept beside the tree:
+children of the scroll container's parent that stand before or after it when children are walked (`Tree::rendered`),
+and that the document's own `children` leave out. A `::scroll-marker` is a child of its group's node that knows its
+element. What's scrolled to depends on layout, and the markers' style on what's scrolled to, so an update lays out,
+works out the current marker of each group and the buttons that have nowhere left to go (`document/carousel.rs`),
+and restyles and lays out again when one changed, three times at most. Scrolling that changes none of them costs
+the comparison alone.
+
 **Composition.** `animation-composition: add` and `accumulate` combine each keyframe's value with the element's
 own when the stops are worked out (the missing `0%` and `100%` stay the element's own): colors add channel by
 channel premultiplied, clamped; opacity, lengths (and their percentages), numbers, radii and the lengths of two clip
@@ -2981,7 +3005,10 @@ differences, not a claim of complete browser compatibility. The
   answers shows what the eighth layout made. `em` and `rem` in conditions use the initial font size rather than
   the container's. Container units are read from the same last layout: an element's style carries the size they're of,
   and once any sheet or `style` attribute uses them, a container that resizes styles everything in it again, used
-  or not. `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`, in vertical writing too.
+  or not. `inline-size` is the width and `cqi`/`cqb` are `cqw`/`cqh`, in vertical writing too. `scroll-state(stuck)`
+  is unknown, as there's no `position: sticky`. The page's own scrolling is the host's, so `html` answers
+  `scroll-state()` as a box with nothing to scroll. Of areas that snap in the same place, the first is the one snapped to, as
+  in Chrome, though the focus or a link's target should be preferred.
 - **`:has()`:** an argument is matched by walking what it can find, with no cache shared between anchors: a
   `:has()` on an element with a large subtree (`body:has(.x)`) walks that subtree each time the element is
   matched. Telling which ancestors could be anchors uses their tag, ID and classes only, so an anchor written
@@ -3043,6 +3070,20 @@ differences, not a claim of complete browser compatibility. The
   element's own, not the animations below it (only the last with an effect plays), and discrete values,
   filters, shadows and box-relative radii replace rather than add. A paused scroll-driven animation holds where it
   was; one paused before its timeline was first followed starts where the timeline is.
+- **Scroll buttons and markers:** a scroll button scrolls 87.5% of the scroll container's view, as Page Down does.
+  Focus stays on a marker that's pressed (browsers move where Tab goes next to its element), so a gamepad can go on to
+  the next one, and a button that becomes `:disabled` keeps it. The page's own scrolling is the host's, so the root
+  element makes no buttons or group. The `prev` and `next` buttons, `::column::scroll-marker`, and pseudo-elements
+  inside a button or marker are unsupported. A button reads the
+  counters its scroll container starts with and changes none, as in Chrome. In right-to-left text
+  the items overflow to the left, where nothing can be scrolled to yet, so the buttons are disabled.
+  In a virtual list, only the rows that are there have markers. A button or marker has no anchor of its own: name its scroll container with `anchor-name`. The buttons
+  are laid out after their scroll container and take Tab after its markers, as in Chrome; the draft puts them before
+  it. `scroll-initial-target` moves the nearest scroll container only.
+- **Animation triggers:** `event-trigger` and the `timeline-trigger-range` shorthand are unsupported, and a trigger has
+  one timeline, not a list. A `view()` trigger with no scroll container around it, on a page its host scrolls, is
+  always active. An animation with both a scroll-driven `animation-timeline` and a trigger ignores the trigger. A
+  trigger that's taken away leaves its animations as they were.
 - **Scrollbars that come and go:** a page with the native style has its system's (`document/bars.rs`): on Windows 11 a
   2-pixel line while the mouse is about or something scrolls, 6 pixels with a track once the mouse has been on it for
   0.4 seconds, and gone 2 seconds after; on iOS and Android a thin one while something scrolls. `scrollbar-color`
@@ -3066,7 +3107,12 @@ differences, not a claim of complete browser compatibility. The
 - **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:
   contain` and `none` both just keep the scroll; a host that draws its own effect reads the value. On the root
   it's the viewport's, which is the host's: Ruin's hosts pass nothing on past the page anyway. Only
-  `overflow: scroll | auto` boxes are scroll containers here, so the property does nothing on `overflow: hidden`.
+  a box a user scrolls keeps a scroll, so the property does nothing on `overflow: hidden`.
+- **`overflow: hidden`:** in a browser it's always a scroll container, which scripts, the focus and CSS can scroll. Here
+  it is with `scroll-snap-type`, `scroll-marker-group`, `container-type: scroll-state` or a `::scroll-button()`
+  (`Overflow::Held`), and otherwise it
+  clips and nothing more, as most do, so it needs no transform of its own. `scroll-initial-target` alone doesn't make it
+  one.
 - **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel
   precision for content around 16 million pixels long. Virtualization bounds rendered rows, not all host data.
 

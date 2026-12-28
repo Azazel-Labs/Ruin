@@ -29,6 +29,7 @@ mod overlap;
 mod scroll;
 #[cfg(feature = "event-trace")]
 mod trace;
+mod trigger;
 
 /// What keeps animations going between updates.
 #[derive(Clone, Debug, Default)]
@@ -47,12 +48,18 @@ pub(crate) struct Animating {
     #[cfg(feature = "cast")]
     pub begun: Vec<super::copied::Begun>,
     reporter: Reporter,
+    /// The elements that name triggers, in order, and those triggers as last measured.
+    triggering: Vec<NodeId>,
+    attached: Vec<trigger::Attached>,
     #[cfg(feature = "event-trace")]
     pub observers: Vec<crate::document::event_trace::Observer>,
     pub events: Vec<AnimationEvent>,
 }
 
 pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
+    if let Some(part) = crate::style::cascade::scroll_part(tree, node) {
+        return part;
+    }
     tree.get(node)
         .and_then(|n| n.parent())
         .and_then(|parent| {
@@ -222,6 +229,9 @@ impl Animating {
             }
         }
         resync.dedup();
+        if self.measure_triggers(media, cx, scrolled) {
+            resync.extend(self.fire(cx, media.time));
+        }
         for node in resync {
             self.sync_node(media, cx, node, repaint);
         }
@@ -259,6 +269,7 @@ impl Animating {
         self.begun.retain(|b| tree.get(b.age.node).is_some());
         self.custom.retain(|t| tree.get(t.node).is_some());
         self.overlaps.retain(|o| tree.get(o.node).is_some());
+        self.retain_triggers(tree);
     }
 
     /// The keyframe animations of custom properties, in order of element.
@@ -300,6 +311,7 @@ impl Animating {
         self.trace_sample(time);
         let before = repaint.len();
         let restarted = std::mem::take(&mut self.restart);
+        let mut replayed = Vec::new();
         for &node in &restarted {
             for t in media.tracks.iter_mut().filter(|t| t.node == node) {
                 if self.scroll_driven(t) {
@@ -319,6 +331,9 @@ impl Animating {
                 .filter(|t| t.node == node && t.driven.is_none())
             {
                 t.restart(time);
+                if t.triggered.is_some() {
+                    replayed.push(node);
+                }
                 for c in self.custom.iter_mut().filter(|c| c.node == node) {
                     c.follow(t);
                 }
@@ -334,7 +349,12 @@ impl Animating {
             !over
         });
         self.sync_overlaps(media, cx, &restarted, repaint);
-        for node in nodes {
+        for node in nodes.chain(replayed) {
+            self.note_triggers(cx, node);
+            self.sync_node(media, cx, node, repaint);
+        }
+        // An animation that's new answers to triggers active already.
+        for node in self.fire(cx, time) {
             self.sync_node(media, cx, node, repaint);
         }
         self.reporter
@@ -421,6 +441,8 @@ impl Animating {
                     };
                     let at = scroll::timing(media, cx.styles, cx.layout, cx.viewport, node, &driven);
                     Timeline::driven(old, node, name.clone(), timing, source, at)
+                } else if !timing.trigger.is_empty() {
+                    Timeline::triggered(old, node, name.clone(), timing, time)
                 } else {
                     Timeline::updated(old, node, name.clone(), timing, time)
                 };

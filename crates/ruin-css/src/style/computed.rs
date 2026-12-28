@@ -15,6 +15,7 @@ mod look;
 mod mask;
 mod math;
 mod multicol;
+mod overflow;
 mod ruby;
 mod rules;
 mod snap;
@@ -45,9 +46,10 @@ pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
+pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
-pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
+pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
     PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
@@ -289,27 +291,6 @@ pub enum ScrollbarGutter {
     StableBothEdges,
 }
 
-/// An axis's `overflow`. `Scroll` and `Auto` both scroll; with classic scrollbars (see
-/// `Document::set_scrollbar_width`), `Scroll` keeps room for its bar and `Auto` doesn't (a browser keeps room
-/// for an `auto` bar once the content overflows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Overflow {
-    Visible,
-    /// Cuts what overflows this way, and only this way: the box isn't a scroll container, so beside a `visible`
-    /// axis the other isn't cut.
-    Clip,
-    Hidden,
-    Scroll,
-    Auto,
-}
-
-impl Overflow {
-    /// Whether the axis scrolls: `scroll` or `auto`.
-    pub fn scrolls(self) -> bool {
-        matches!(self, Overflow::Scroll | Overflow::Auto)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexDirection {
     Row,
@@ -487,6 +468,9 @@ pub enum VerticalAlign {
 /// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContentPart {
+    /// The `/` in `"→" / "Next"`: the parts after it aren't shown, but what a screen reader says in place of those
+    /// before it.
+    Alt,
     Quote(crate::style::quotes::Quote),
     Counter(crate::style::counters::Reference),
     Text(Arc<str>),
@@ -506,11 +490,49 @@ pub enum Content {
 
 /// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
     pub marker: Option<ComputedStyle>,
+    /// Its scroll buttons, marker group and scroll marker.
+    pub scroll: Option<Box<ScrollParts>>,
+}
+
+/// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
+/// element's, but beside it, or in the group beside the scroll container it's in.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScrollParts {
+    /// The buttons to its block start, inline start, inline end and block end.
+    pub buttons: [Option<ComputedStyle>; 4],
+    pub group: Option<ComputedStyle>,
+    pub marker: Option<ComputedStyle>,
+}
+
+impl ScrollParts {
+    /// The style of the box that is pseudo-element `pseudo`.
+    pub fn of(&self, pseudo: crate::style::selector::PseudoElement) -> Option<&ComputedStyle> {
+        use crate::style::selector::PseudoElement;
+        match pseudo {
+            PseudoElement::ScrollMarkerGroup => self.group.as_ref(),
+            PseudoElement::ScrollMarker => self.marker.as_ref(),
+            button => {
+                let slot = PseudoElement::SCROLL_BUTTONS.iter().position(|b| *b == button)?;
+                self.buttons[slot].as_ref()
+            }
+        }
+    }
+}
+
+impl Generated {
+    /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
+    /// themselves.
+    pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
+        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 3] {
+            g.map_or([None; 3], |g| [g.before.as_ref(), g.after.as_ref(), g.marker.as_ref()])
+        }
+        inside(a) == inside(b)
+    }
 }
 
 /// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
@@ -629,62 +651,6 @@ pub enum ScrollbarWidth {
     Auto,
     Thin,
     None,
-}
-
-/// `overscroll-behavior`, along one axis: what a scroll container does with a scroll it can't take, being at
-/// its edge. `auto` passes it on to the scroll container around it (scroll chaining), and past the page's to the
-/// host; `contain` and `none` keep it, so nothing behind moves. Ruin draws no bounce or glow at an edge, so the
-/// two differ only for a host that draws its own.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OverscrollBehavior {
-    #[default]
-    Auto,
-    Contain,
-    None,
-}
-
-impl OverscrollBehavior {
-    /// Whether a scroll goes on past it to what's around it.
-    pub fn chains(self) -> bool {
-        self == OverscrollBehavior::Auto
-    }
-}
-
-/// `touch-action`: what a touch that starts on the element may do by itself. A drag it doesn't allow (or a
-/// pinch) is the page's pointer drag instead, as a game's on-screen stick or a drawing canvas wants. An element's
-/// own value narrows what its ancestors allow, up to the scroll container the touch would move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TouchAction {
-    /// A sideways drag scrolls.
-    pub pan_x: bool,
-    /// An up-and-down drag scrolls.
-    pub pan_y: bool,
-    /// Two fingers pinch to zoom (the host's to do).
-    pub pinch_zoom: bool,
-}
-
-impl TouchAction {
-    /// `auto`: everything.
-    pub const AUTO: TouchAction = TouchAction {
-        pan_x: true,
-        pan_y: true,
-        pinch_zoom: true,
-    };
-    /// `none`: nothing.
-    pub const NONE: TouchAction = TouchAction {
-        pan_x: false,
-        pan_y: false,
-        pinch_zoom: false,
-    };
-
-    /// What both allow.
-    pub fn and(self, other: TouchAction) -> TouchAction {
-        TouchAction {
-            pan_x: self.pan_x && other.pan_x,
-            pan_y: self.pan_y && other.pan_y,
-            pinch_zoom: self.pinch_zoom && other.pinch_zoom,
-        }
-    }
 }
 
 /// Top, right, bottom, left.
@@ -1346,33 +1312,6 @@ impl ComputedStyle {
             multicol: multicol::inherited(&parent.multicol),
             ..ComputedStyle::initial()
         }
-    }
-
-    /// Computes `overflow-x` and `overflow-y` together, as CSS has it: beside an axis that's `hidden` or scrolls,
-    /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
-    /// too wide.
-    pub fn finish_overflow(&mut self) {
-        let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
-        let beside = |o: Overflow| match o {
-            Overflow::Visible => Overflow::Auto,
-            Overflow::Clip => Overflow::Hidden,
-            o => o,
-        };
-        if contains(self.overflow_x) || contains(self.overflow_y) {
-            (self.overflow_x, self.overflow_y) = (beside(self.overflow_x), beside(self.overflow_y));
-        }
-    }
-
-    /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment.
-    pub fn clips(&self) -> bool {
-        let [x, y] = self.clip_axes();
-        x || y
-    }
-
-    /// Whether the box clips what overflows its padding box across, and down: `overflow: clip` can cut one way
-    /// alone.
-    pub fn clip_axes(&self) -> [bool; 2] {
-        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || self.contain.paint)
     }
 
     /// The used border width of a side: zero when its style is `none`.

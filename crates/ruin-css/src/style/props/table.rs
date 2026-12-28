@@ -111,7 +111,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "none | strict | content | [[size | inline-size] || layout || paint || style]",
     ),
-    p("container-type", "box", "normal | size | inline-size"),
+    p(
+        "container-type",
+        "box",
+        "normal | [[size | inline-size] || scroll-state]",
+    ),
     p("container-name", "box", "none | <custom-ident>+"),
     p("container", "box", "<'container-name'> [ / <'container-type'> ]?"),
     p("overflow", "box", "[visible | hidden | clip | scroll | auto]{1,2}"),
@@ -129,6 +133,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("scroll-snap-align", "box", "[none | start | end | center]{1,2}"),
     p("scroll-snap-stop", "box", "normal | always"),
     p("scroll-behavior", "box", "auto | smooth"),
+    p(
+        "scroll-marker-group",
+        "box",
+        "none | [[before | after] || [links | tabs]]",
+    ),
+    p("scroll-target-group", "box", "none | auto"),
+    p("scroll-initial-target", "box", "none | nearest"),
     p("scroll-padding", "box", "[auto | <length-percentage>]{1,4}"),
     p("scroll-padding-top", "box", LEN_AUTO),
     p("scroll-padding-right", "box", LEN_AUTO),
@@ -773,7 +784,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "content",
         "text",
-        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+",
+        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+ [/ [<string> | attr(<name>)]+]?",
     ),
     p(
         "counter-reset",
@@ -1035,6 +1046,53 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("view-timeline-axis", "motion", "[block | inline | x | y]#"),
     p("view-timeline-inset", "motion", "[[auto | <length-percentage>]{1,2}]#"),
     p("timeline-scope", "motion", "none | all | <dashed-ident>#"),
+    p(
+        "animation-trigger",
+        "motion",
+        "[none | [<dashed-ident> <animation-action>+]+]# where <animation-action> = none | play | play-once | play-forwards | play-backwards | pause | reset | replay",
+    ),
+    p(
+        "timeline-trigger",
+        "motion",
+        "none | [<'timeline-trigger-name'> <'timeline-trigger-source'> [<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]?]#",
+    ),
+    p("timeline-trigger-name", "motion", "[none | <dashed-ident>]#"),
+    p(
+        "timeline-trigger-source",
+        "motion",
+        "[auto | none | <dashed-ident> | scroll([<scroller> || <axis>]?) | view([<axis> || <'view-timeline-inset'>]?)]#",
+    ),
+    p(
+        "timeline-trigger-activation-range",
+        "motion",
+        "[<'timeline-trigger-activation-range-start'> <'timeline-trigger-activation-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-start",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-end",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range",
+        "motion",
+        "[<'timeline-trigger-active-range-start'> <'timeline-trigger-active-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-start",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-end",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p("trigger-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(
         "nav-right",

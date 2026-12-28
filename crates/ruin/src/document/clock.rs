@@ -87,6 +87,36 @@ impl Document {
         self.advance_input(seconds, seconds - before);
     }
 
+    /// Where the clock was moved past the start or end of one of several animations of a property and there has been
+    /// no update since, puts the tracks drawn now in place, and returns the live ones, which the next update still
+    /// has to change.
+    pub(crate) fn catch_up_animations(&mut self) -> Option<(Vec<Track>, animate::Animating)> {
+        if !self.animating.overlap_due(self.media.time) {
+            return None;
+        }
+        let (frame, _) = self.current.as_ref()?;
+        let index = self.index.as_ref()?;
+        let live = (self.media.tracks.clone(), self.animating.clone());
+        self.animating.sync_overlaps(
+            &mut self.media,
+            &animate::Ctx {
+                styles: &frame.styles,
+                sheets: &self.sheets,
+                index,
+                tree: &self.tree,
+                #[cfg(feature = "event-trace")]
+                atoms: &self.atoms,
+                #[cfg(feature = "event-trace")]
+                frame: self.events.frame,
+                viewport: (frame.viewport.width, frame.viewport.height),
+                layout: &frame.layout,
+            },
+            &[],
+            &mut Vec::new(),
+        );
+        Some(live)
+    }
+
     /// The clock's time.
     pub fn time(&self) -> f64 {
         self.media.time

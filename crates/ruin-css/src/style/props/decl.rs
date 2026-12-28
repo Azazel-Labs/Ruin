@@ -94,7 +94,8 @@ pub enum Decl {
     Float(Float),
     Clear(Clear),
     Contain(Contain),
-    ContainerType(crate::style::container::ContainerKind),
+    /// The axes it answers size queries of, and whether it answers scroll-state queries.
+    ContainerType(crate::style::container::ContainerKind, bool),
     ContainerName(crate::style::container::Names),
     OverflowX(Overflow),
     OverflowY(Overflow),
@@ -186,6 +187,16 @@ pub enum Decl {
     ViewTimelineAxis(Arc<[crate::style::animation::TimelineAxis]>),
     ViewTimelineInset(Arc<[crate::style::animation::Inset]>),
     TimelineScope(crate::style::animation::TimelineScope),
+    AnimationTrigger(Arc<[Arc<[crate::style::animation::AnimationTrigger]>]>),
+    /// `none` entries are `None`.
+    TimelineTriggerName(Arc<[Option<Arc<str>>]>),
+    TimelineTriggerSource(Arc<[crate::style::animation::AnimationTimeline]>),
+    TimelineTriggerActivationStart(Arc<[crate::style::animation::RangeEdge]>),
+    TimelineTriggerActivationEnd(Arc<[crate::style::animation::RangeEdge]>),
+    /// `auto` entries are `None`.
+    TimelineTriggerActiveStart(Arc<[Option<crate::style::animation::RangeEdge>]>),
+    TimelineTriggerActiveEnd(Arc<[Option<crate::style::animation::RangeEdge>]>),
+    TriggerScope(crate::style::animation::TimelineScope),
     Transform(Arc<[TransformFn]>),
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),
@@ -342,6 +353,12 @@ pub enum Decl {
     ScrollSnapAlign([SnapAlign; 2]),
     /// `scroll-snap-stop`: whether it's `always`.
     ScrollSnapStop(bool),
+    /// `scroll-marker-group`: where the group is, and whether its markers are tabs.
+    ScrollMarkerGroup(MarkerGroup, bool),
+    /// `scroll-target-group`: whether it's `auto`.
+    ScrollTargetGroup(bool),
+    /// `scroll-initial-target`: whether it's `nearest`.
+    ScrollInitialTarget(bool),
     /// `scroll-behavior`: whether it's `smooth`.
     ScrollBehavior(bool),
     /// A side of `scroll-padding` (top, right, bottom, left): `None` is `auto`.

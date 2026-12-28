@@ -5,11 +5,13 @@
 mod important;
 mod parts;
 mod timeline;
+mod trigger;
 pub use important::Important;
 pub(crate) use timeline::cycled;
 pub use timeline::{
     AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
 };
+pub use trigger::{AnimationTrigger, TimelineTrigger, TimelineTriggers, TriggerAction};
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -108,6 +110,8 @@ pub struct Animations {
     pub range_end: Arc<[RangeEdge]>,
     /// `animation-composition`.
     pub composition: Arc<[Composite]>,
+    /// `animation-trigger`: an empty entry is `none`.
+    pub trigger: Arc<[Arc<[AnimationTrigger]>]>,
 }
 
 /// How one animation plays.
@@ -129,6 +133,27 @@ pub struct Timing {
     pub range: (RangeEdge, RangeEdge),
     /// How its keyframes combine with the element's own value.
     pub composite: Composite,
+    /// What starts and stops it, rather than its being applied, if there's anything.
+    pub trigger: Arc<[AnimationTrigger]>,
+}
+
+impl Default for Timing {
+    /// Nothing at all, for no time.
+    fn default() -> Timing {
+        Timing {
+            duration: 0.0,
+            delay: 0.0,
+            easing: Easing::EASE,
+            iterations: 1.0,
+            direction: Direction::Normal,
+            fill: Fill::None,
+            paused: false,
+            timeline: AnimationTimeline::Auto,
+            range: (RangeEdge::Normal, RangeEdge::Normal),
+            composite: Composite::Replace,
+            trigger: Arc::from([]),
+        }
+    }
 }
 
 impl Animations {
@@ -147,6 +172,7 @@ impl Animations {
             range_start: Arc::from([RangeEdge::Normal]),
             range_end: Arc::from([RangeEdge::Normal]),
             composition: Arc::from([Composite::Replace]),
+            trigger: Arc::from([Arc::from([])]),
         }
     }
 
@@ -171,6 +197,7 @@ impl Animations {
                         cycled(&self.range_end, i, RangeEdge::Normal),
                     ),
                     composite: cycled(&self.composition, i, Composite::Replace),
+                    trigger: cycled(&self.trigger, i, Arc::from([])),
                 },
             ))
         })
@@ -730,6 +757,7 @@ mod tests {
                 timeline: AnimationTimeline::Auto,
                 range: (RangeEdge::Normal, RangeEdge::Normal),
                 composite: Composite::Replace,
+                trigger: Arc::from([]),
             }
         );
         assert_eq!(

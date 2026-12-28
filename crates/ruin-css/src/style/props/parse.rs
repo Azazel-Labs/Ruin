@@ -2,8 +2,6 @@
 
 use super::*;
 
-/// Parses `name: value` into longhand declarations. The name is lowercase; the value has no `var()` (see
-/// [`Decl::Pending`]).
 /// [`parse`] for an svg presentation attribute, where a length can be a bare number of user units (`font-size="12"`).
 pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
     if name == "font-size"
@@ -24,6 +22,8 @@ pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, D
     parse(name, toks)
 }
 
+/// Parses `name: value` into longhand declarations. The name is lowercase; the value has no `var()` (see
+/// [`Decl::Pending`]).
 pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
     let mut out = Vec::new();
     parse_onto(name, toks, &mut out)?;
@@ -73,7 +73,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
     if color_adjust::parse(name, i, out)? {
         return Ok(());
     }
-    if timeline::parse(name, i, out)? {
+    if timeline::parse(name, i, out)? || trigger::parse(name, i, out)? {
         return Ok(());
     }
     match name {
@@ -218,12 +218,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
             push(out, Decl::Contain(v));
         }
-        "container-type" => push(out, Decl::ContainerType(crate::style::container::kind(i)?)),
+        "container-type" => {
+            let (kind, scroll) = crate::style::container::kind(i)?;
+            push(out, Decl::ContainerType(kind, scroll));
+        }
         "container-name" => push(out, Decl::ContainerName(crate::style::container::names(i)?)),
         "container" => {
             let v = crate::style::container::shorthand(i)?;
             push(out, Decl::ContainerName(v.names));
-            push(out, Decl::ContainerType(v.kind));
+            push(out, Decl::ContainerType(v.kind, v.scroll));
         }
         "overflow" | "overflow-x" | "overflow-y" => {
             let x = overflow(i)?;
@@ -255,7 +258,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
             push(out, Decl::Padding(side(&name[8..]), non_negative(i).ok_or(None)?))
         }
-        "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop" | "scroll-behavior" => snap::parse(name, i, out)?,
+        "scroll-snap-type"
+        | "scroll-snap-align"
+        | "scroll-snap-stop"
+        | "scroll-behavior"
+        | "scroll-marker-group"
+        | "scroll-target-group"
+        | "scroll-initial-target" => snap::parse(name, i, out)?,
         "scroll-padding"
         | "scroll-padding-top"
         | "scroll-padding-right"
@@ -1180,59 +1189,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Quotes(value));
         }
         "content" => {
-            let content = if i.eat_ident("normal") {
-                Content::Normal
-            } else if i.eat_ident("none") {
-                Content::None
-            } else {
-                let mut parts = Vec::new();
-                while let Some(t) = i.peek() {
-                    match t {
-                        Tok::Str(s) => {
-                            i.pos += 1;
-                            parts.push(ContentPart::Text(unescape(s).into()));
-                        }
-                        Tok::Function(f) if crate::style::token::name_eq(f, "attr") => {
-                            i.pos += 1;
-                            let mut args = i.args().ok_or(None)?;
-                            let name = args.ident().ok_or(None)?;
-                            if !args.at_end() {
-                                return Err(None);
-                            }
-                            parts.push(ContentPart::Attr(lowercase(name).as_str().into()));
-                        }
-                        Tok::Ident(q) => {
-                            use crate::style::quotes::Quote;
-                            let q = match lowercase(q).as_str() {
-                                "open-quote" => Quote::Open,
-                                "close-quote" => Quote::Close,
-                                "no-open-quote" => Quote::NoOpen,
-                                "no-close-quote" => Quote::NoClose,
-                                _ => return Err(None),
-                            };
-                            i.pos += 1;
-                            parts.push(ContentPart::Quote(q));
-                        }
-                        Tok::Function(f)
-                            if crate::style::token::name_eq(f, "counter")
-                                || crate::style::token::name_eq(f, "counters") =>
-                        {
-                            i.pos += 1;
-                            let mut args = i.args().ok_or(None)?;
-                            parts.push(ContentPart::Counter(counters::reference(
-                                &mut args,
-                                crate::style::token::name_eq(f, "counters"),
-                            )?));
-                        }
-                        _ => return Err(None),
-                    }
-                }
-                if parts.is_empty() {
-                    return Err(None);
-                }
-                Content::Parts(parts.into())
-            };
-            push(out, Decl::Content(content));
+            push(out, Decl::Content(content::parse(i)?));
         }
         "vertical-align" => {
             let d = if matches!(i.peek(), Some(Tok::Ident(_))) {
