@@ -9,7 +9,7 @@ use crate::outline;
 use crate::outline::cascade::{self, CascadeAsk};
 use crate::outline::events;
 use crate::outline::motion::Motion;
-use crate::render::{FrameCosts, FrameReport, RenderCore};
+use crate::render::{CostCounter, FrameReport};
 
 use super::message::{self, Tell};
 use super::packet::{Channel, crc32, tick};
@@ -67,7 +67,7 @@ pub(super) struct Watching {
     /// The update last seen, and the frames since the last whose costs were counted.
     last: Option<u64>,
     since: u32,
-    core: Option<Box<RenderCore>>,
+    counter: CostCounter,
     /// Reports to send, oldest first, each with the polls it waited; and how many were dropped since the last sent, the
     /// link being too slow.
     kept: VecDeque<(FrameReport, u32)>,
@@ -153,7 +153,7 @@ impl Watching {
                 what: Watch::default(),
                 last: None,
                 since: 0,
-                core: None,
+                counter: CostCounter::default(),
                 kept: VecDeque::new(),
                 missed: 0,
                 elements: Told::new(),
@@ -172,7 +172,7 @@ impl Watching {
         // Asked for again, they're counted again.
         watching.since = u32::MAX;
         if what.costs == 0 {
-            watching.core = None;
+            watching.counter = CostCounter::default();
         }
         if !what.elements || !watching.what.elements {
             watching.elements = Told::new();
@@ -318,13 +318,9 @@ impl Watching {
         self.since = self.since.saturating_add(1);
         if self.what.costs > 0
             && self.since >= self.what.costs
-            && let Some(frame) = page.current()
+            && let Some(costs) = self.counter.count(page, 1.0)
         {
-            profiling::scope!("ruin remote costs");
             self.since = 0;
-            let list = frame.display_list.clone();
-            let core = self.core.get_or_insert_with(|| Box::new(RenderCore::new(8192)));
-            let costs = FrameCosts::of_list_with(core, &list, page.engine_mut());
             if let Some((last, _)) = self.kept.back_mut() {
                 *last = FrameReport::of(page, &costs, false, ROWS);
             }

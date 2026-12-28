@@ -61,14 +61,12 @@ after updating the page, it records the frame and draws the overlay's document o
 its own:
 
 ```rust
-use ruin::render::{FrameCosts, PerfOverlay};
+use ruin::render::PerfOverlay;
 
 let mut perf = PerfOverlay::new();
 perf.show(true);
 // Each frame, after page.update(viewport):
-let costs = perf
-    .wants_costs(&page)
-    .then(|| FrameCosts::of_list(&page.current().unwrap().display_list.scaled(scale), page.engine_mut()));
+let costs = perf.count_costs(&mut page, scale);
 perf.sync(&page, costs.as_ref(), false);
 if let Some(doc) = perf.document_mut() {
     doc.set_time(page.time());

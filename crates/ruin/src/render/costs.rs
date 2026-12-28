@@ -21,7 +21,7 @@
 
 use super::capture::{DrawTable, LeftOut, NONE};
 use super::*;
-use crate::document::NodeId;
+use crate::document::{Document, NodeId};
 
 /// What one command of a list costs a frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -86,16 +86,42 @@ impl RenderCore {
     }
 }
 
+/// Counts frames' costs as a GPU would draw each afresh ([`FrameCosts::of_list`]), for a host with no core that drew
+/// them, with one core kept from frame to frame: the glyphs it has aren't drawn again, which is most of a count.
+#[derive(Default)]
+pub(crate) struct CostCounter {
+    pub(super) core: Option<Box<RenderCore>>,
+    /// The document counted last: another's fonts have the same numbers, so its glyphs aren't this one's.
+    page: u64,
+}
+
+impl CostCounter {
+    /// What `page`'s live frame costs at `scale` device pixels per CSS pixel: `None` before its first update.
+    pub(crate) fn count(&mut self, page: &mut Document, scale: f32) -> Option<FrameCosts> {
+        profiling::scope!("ruin count costs");
+        let list = page.current()?.display_list.scaled(scale);
+        let core = self.core.get_or_insert_with(|| Box::new(RenderCore::new(8192)));
+        let (id, _) = page.picture();
+        if std::mem::replace(&mut self.page, id) != id {
+            core.forget_glyphs();
+        }
+        Some(FrameCosts::of_list_with(core, &list, page.engine_mut()))
+    }
+}
+
 impl FrameCosts {
     /// What `list` costs drawn afresh by a core of its own, every layer drawn: for a host that draws on the CPU,
-    /// to see what the GPU would do.
+    /// to see what the GPU would do. The core is new, so every glyph is drawn for it again: to count frame after
+    /// frame, [`PerfOverlay::count_costs`] and the inspector keep theirs.
     pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
         FrameCosts::of_list_with(&mut RenderCore::new(8192), list, engine)
     }
 
     /// [`FrameCosts::of_list`] with a core kept for it, which has the glyphs of the last list counted.
-    pub(crate) fn of_list_with(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
+    fn of_list_with(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
         core.prepare(list, engine);
+        // No backend takes what it has to upload, which would pile up frame after frame.
+        core.clear_writes();
         FrameCosts::of(&DrawTable::of(core, list, &[]))
     }
 

@@ -965,7 +965,6 @@ impl Document {
 
     /// Which document this is, of all the program made, and which of the pictures its updates came to it shows: what a
     /// renderer compares to know that it has the last one.
-    #[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
     pub(crate) fn picture(&self) -> (u64, u64) {
         (self.handle_scope, self.pictures)
     }

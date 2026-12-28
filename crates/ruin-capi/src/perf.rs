@@ -9,7 +9,7 @@
 use std::ffi::c_char;
 use std::time::Duration;
 
-use ruin::render::{FrameCosts, PerfOverlay};
+use ruin::render::PerfOverlay;
 use ruin::{Document, Input, User};
 
 use crate::document::RuinDocument;
@@ -89,11 +89,8 @@ impl Perf {
         if !self.overlay.is_shown() {
             return;
         }
-        let costs = self.overlay.wants_costs(page).then(|| {
-            let list = page.current()?.display_list.scaled(scale);
-            Some(FrameCosts::of_list(&list, page.engine_mut()))
-        });
-        self.with(|o| o.sync(page, costs.flatten().as_ref(), false));
+        let costs = self.overlay.count_costs(page, scale);
+        self.with(|o| o.sync(page, costs.as_ref(), false));
         if let Some((_, handle)) = &mut self.handle {
             handle.doc.set_time(page.time());
             handle.update_frame(size.0, size.1, scale);

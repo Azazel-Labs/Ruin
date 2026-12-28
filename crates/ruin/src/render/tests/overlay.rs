@@ -29,10 +29,7 @@ fn frame(page: &mut Document, overlay: &mut PerfOverlay, i: u32, late: bool, reb
             ..RenderNote::default()
         });
     }
-    let costs = overlay.wants_costs(page).then(|| {
-        let list = page.current().unwrap().display_list.clone();
-        FrameCosts::of_list(&list, page.engine_mut())
-    });
+    let costs = overlay.count_costs(page, 1.0);
     overlay.sync(page, costs.as_ref(), false);
     lay_out(overlay);
 }
@@ -126,6 +123,16 @@ fn a_hidden_overlay_keeps_nothing_counts_nothing_and_takes_no_input() {
         pointer: Pointer::mouse(20.0, 20.0),
         button: Button::Primary,
     }));
+}
+
+#[test]
+fn a_hidden_overlay_lets_go_of_what_counts_its_costs() {
+    let (mut page, mut overlay) = shown();
+    frame(&mut page, &mut overlay, 0, false, false);
+    assert!(overlay.counter.core.is_some());
+    overlay.show(false);
+    assert!(overlay.counter.core.is_none());
+    assert_eq!(overlay.count_costs(&mut page, 1.0), None);
 }
 
 #[test]

@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::document::{FrameDelta, RenderNote};
-use crate::render::{FrameCosts, PerfOverlay};
+use crate::render::PerfOverlay;
 
 /// An overlay's part of a frame: what changed in its document, whether it's shown, and whether it's a new
 /// document, to draw afresh.
@@ -60,12 +60,7 @@ impl Page {
             }
             return;
         }
-        let costs = if perf.overlay.wants_costs(&self.doc) {
-            let list = self.doc.current().map(|f| f.display_list.scaled(self.scale));
-            list.map(|list| FrameCosts::of_list(&list, self.doc.engine_mut()))
-        } else {
-            None
-        };
+        let costs = perf.overlay.count_costs(&mut self.doc, self.scale);
         perf.overlay.sync(&self.doc, costs.as_ref(), false);
         let now = (perf.overlay.generation(), self.scale);
         let fresh = perf.recorded.is_none_or(|(g, _)| g != now.0);

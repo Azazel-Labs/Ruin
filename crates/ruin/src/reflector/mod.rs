@@ -546,6 +546,11 @@ impl Reflector {
         self.cost.wanted(page)
     }
 
+    /// Whether the Cost section shows or records, so a frame soon may have its costs counted.
+    pub(crate) fn may_want_costs(&self) -> bool {
+        self.cost.may_want()
+    }
+
     /// Takes what each element of `page`'s live frame costs, for the Cost section to show and its recorder to
     /// keep: `costs` are the renderer's for that frame ([`crate::render::RenderCore::costs`] by the renderer that
     /// drew it, `drawn`, or else [`crate::render::FrameCosts::of_list`]).
