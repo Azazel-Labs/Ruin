@@ -199,9 +199,9 @@ mod tests {
         assert_eq!(out, [30, 20, 10, 255, 25, 50, 100, 128]);
     }
 
-    const SIZE: (u32, u32) = (240, 160);
+    const SIZE: (u32, u32) = (272, 160);
     const VIEW: Viewport = Viewport {
-        width: 240.0,
+        width: 272.0,
         height: 160.0,
         auto_height: false,
     };
