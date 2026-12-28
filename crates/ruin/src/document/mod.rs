@@ -109,6 +109,7 @@ pub(crate) use capture::{read_record, write_record};
 mod characters;
 mod classes;
 mod clock;
+mod code_made;
 mod containers;
 mod controls;
 mod cook;
@@ -276,6 +277,8 @@ pub struct Document {
     tree: Tree,
     page: SourceId,
     parse_diagnostics: Vec<Diagnostic>,
+    /// What's wrong with what code gave the page, and where that code is.
+    code_made: code_made::CodeMade,
     /// The user-agent sheet first, then markup-owned sheets in tree order, then host-added sheets.
     sheets: Vec<StyleSheet>,
     /// Parallel to `sheets`.

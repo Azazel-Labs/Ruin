@@ -56,6 +56,14 @@ impl fmt::Display for CodeSite {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SiteId(NonZeroU32);
 
+impl SiteId {
+    /// Its place among the tree's sites, in the order they were first set.
+    #[doc(hidden)]
+    pub fn index(self) -> usize {
+        self.0.get() as usize - 1
+    }
+}
+
 /// The code sites of a tree's nodes, by slot. Empty, and free, until code sets one.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sites {
@@ -77,7 +85,7 @@ impl Sites {
     }
 
     pub(crate) fn get(&self, id: SiteId) -> &CodeSite {
-        &self.list[id.0.get() as usize - 1]
+        &self.list[id.index()]
     }
 
     #[inline]

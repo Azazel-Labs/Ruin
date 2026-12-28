@@ -5,7 +5,7 @@ use crate::dom::{Atom, Atoms, Attr, Diagnostic, Element, NodeId, NodeKind, Span}
 use crate::document::{Document, find_lotties, has_svg};
 
 /// `name`'s atom, lowercased first when it has an uppercase letter (names are lowercase, as markup makes them).
-fn intern_lowercase(atoms: &mut Atoms, name: &str) -> Atom {
+pub(super) fn intern_lowercase(atoms: &mut Atoms, name: &str) -> Atom {
     if name.bytes().any(|b| b.is_ascii_uppercase()) {
         atoms.intern(&name.to_ascii_lowercase())
     } else {
@@ -126,7 +126,24 @@ impl Document {
     /// This is how a front end builds the page without markup: nothing is parsed, and what's made is what
     /// [`Document::insert_html`] makes of the same element. Names are lowercase, as markup's are; one written
     /// otherwise is lowercased. An `input` made here is a text field as one in markup is.
+    ///
+    /// A name Ruin doesn't know is in [`Document::diagnostics`], as markup's are, at the line that made it when that's
+    /// said ([`Document::set_site`]). Of an attribute given twice the first counts.
     pub fn create_element(
+        &mut self,
+        parent: NodeId,
+        before: Option<NodeId>,
+        tag: &str,
+        attrs: &[(&str, &str)],
+    ) -> Result<NodeId, EditError> {
+        let node = self.make_element(parent, before, tag, attrs)?;
+        self.check_made(node, attrs);
+        Ok(node)
+    }
+
+    /// [`Document::create_element`] without a word of what's wrong with it: for Ruin's own, and what was checked where
+    /// it came from.
+    pub(crate) fn make_element(
         &mut self,
         parent: NodeId,
         before: Option<NodeId>,
@@ -158,6 +175,11 @@ impl Document {
     pub(crate) fn build_element(&mut self, tag: &str, attrs: &[(&str, &str)]) -> NodeId {
         let mut e = Element::new(intern_lowercase(&mut self.atoms, tag));
         for &(name, value) in attrs {
+            let atom = intern_lowercase(&mut self.atoms, name);
+            // As in markup, the first counts.
+            if e.attr(atom).is_some() {
+                continue;
+            }
             // Kept read as markup keeps them, for selectors and lookups.
             if name.eq_ignore_ascii_case("id") {
                 e.id = Some(self.atoms.intern(value.trim()));
@@ -165,7 +187,7 @@ impl Document {
                 e.classes = value.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect();
             }
             e.attrs.push(Attr {
-                name: intern_lowercase(&mut self.atoms, name),
+                name: atom,
                 value: value.into(),
                 value_span: Span::default(),
             });

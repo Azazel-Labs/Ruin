@@ -119,6 +119,7 @@ impl Document {
             tree,
             page,
             parse_diagnostics: markup.diagnostics,
+            code_made: Default::default(),
             sheets,
             sheet_info,
             index: None,
@@ -1013,9 +1014,11 @@ impl Document {
         &mut self.engine
     }
 
-    /// Problems in the markup, the style sheets and the scene files.
+    /// Problems in the markup, in the elements and attributes code made ([`Document::create_element`],
+    /// [`Document::set_attr`]), while they have them, in the style sheets and in the scene files.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut all = self.parse_diagnostics.clone();
+        all.extend(self.code_problems());
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());

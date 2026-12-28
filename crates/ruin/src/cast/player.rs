@@ -126,14 +126,14 @@ impl Player {
                 tag,
                 attrs,
             } => {
-                // What a source keeps isn't taken from one that doesn't.
+                // What's wrong with it is the source's to say. What a source keeps isn't taken from one that doesn't.
                 let tag = if tag_goes(tag) { tag } else { "div" };
                 let attrs: Vec<(&str, &str)> = attrs
                     .iter()
                     .filter(|(n, _)| attr_goes(n))
                     .map(|(n, v)| (n.as_str(), v.as_str()))
                     .collect();
-                let node = doc.create_element(at(parent)?, place(before)?, tag, &attrs).ok()?;
+                let node = doc.make_element(at(parent)?, place(before)?, tag, &attrs).ok()?;
                 self.nodes.insert(*id, node);
                 self.ids.insert(node, *id);
             }

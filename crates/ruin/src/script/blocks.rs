@@ -93,7 +93,12 @@ pub(super) fn inline_text(doc: &Document, node: NodeId) -> String {
     let Some(source) = n.source else {
         return String::new();
     };
-    let text = &doc.sources().get(source).text;
+    let source = doc.sources().get(source);
+    // One that code made has no text there.
+    if source.is_code() {
+        return String::new();
+    }
+    let text = &source.text;
     let start = (n.span.end as usize).min(text.len());
     let rest = &text[start..];
     let end = rest

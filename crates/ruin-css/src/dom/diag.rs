@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 
 use crate::dom::json;
+use crate::dom::site::CodeSite;
 
 /// A byte range in a [`Source`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -36,12 +37,22 @@ impl Span {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SourceId(pub u32);
 
-/// A file Ruin read: a page, a style sheet.
+/// A file Ruin read: a page, a style sheet. Or what a node made by code is reported at ([`Source::is_code`]).
 #[derive(Clone, Debug)]
 pub struct Source {
     pub name: String,
     pub text: String,
     line_starts: Vec<u32>,
+    code: Option<Code>,
+}
+
+/// What a source that stands for code is.
+#[derive(Clone, Copy, Debug)]
+enum Code {
+    /// A place: every span in it is at this line and column.
+    At(u32, u32),
+    /// Code that didn't say where it is.
+    Somewhere,
 }
 
 impl Source {
@@ -53,11 +64,46 @@ impl Source {
             name: name.into(),
             text,
             line_starts,
+            code: None,
         }
+    }
+
+    /// The place `site` in code, which a node was made at: its text is that line of the file, or empty when that's not
+    /// known, and every span in it is at the site.
+    #[doc(hidden)]
+    pub fn of_site(site: &CodeSite, line: &str) -> Source {
+        Source {
+            code: Some(Code::At(site.line, site.column.max(1))),
+            ..Source::new(&*site.file, line)
+        }
+    }
+
+    /// Code that made a `<tag>` and didn't say where it is.
+    #[doc(hidden)]
+    pub fn of_code(tag: &str) -> Source {
+        Source {
+            code: Some(Code::Somewhere),
+            ..Source::new("made by code", format!("<{tag}>"))
+        }
+    }
+
+    /// Whether it stands for the code that made a node, rather than for a file: its text is the one line to show.
+    pub fn is_code(&self) -> bool {
+        self.code.is_some()
+    }
+
+    /// Whether it says where something is written: not for code that didn't say where it is.
+    pub fn is_placed(&self) -> bool {
+        !matches!(self.code, Some(Code::Somewhere))
     }
 
     /// One-based line and column (in characters) of a byte offset; of the character it's in, when it's inside one.
     pub fn line_col(&self, offset: u32) -> (u32, u32) {
+        match self.code {
+            Some(Code::At(line, column)) => return (line, column),
+            Some(Code::Somewhere) => return (1, 1),
+            None => {}
+        }
         let offset = self.text.floor_char_boundary(offset as usize) as u32;
         let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
         let start = self.line_starts[line] as usize;
@@ -67,6 +113,9 @@ impl Source {
 
     /// The text of a one-based line, without its line ending.
     pub fn line(&self, line: u32) -> &str {
+        if self.is_code() {
+            return &self.text;
+        }
         let i = (line as usize).saturating_sub(1).min(self.line_starts.len() - 1);
         let start = self.line_starts[i] as usize;
         let end = self.line_starts.get(i + 1).map_or(self.text.len(), |&e| e as usize);
@@ -82,8 +131,18 @@ pub struct Sources {
 
 impl Sources {
     pub fn add(&mut self, name: impl Into<String>, text: impl Into<String>) -> SourceId {
-        self.list.push(Source::new(name, text));
+        self.push(Source::new(name, text))
+    }
+
+    #[doc(hidden)]
+    pub fn push(&mut self, source: Source) -> SourceId {
+        self.list.push(source);
         SourceId(self.list.len() as u32 - 1)
+    }
+
+    #[doc(hidden)]
+    pub fn get_mut(&mut self, id: SourceId) -> &mut Source {
+        &mut self.list[id.0 as usize]
     }
 
     pub fn get(&self, id: SourceId) -> &Source {
@@ -168,11 +227,22 @@ pub fn render_text(diagnostics: &[Diagnostic], sources: &Sources) -> String {
             d.message
         );
         let text = src.line(line);
+        // A place in code whose file Ruin doesn't have.
+        if src.is_code() && text.is_empty() {
+            if let Some(help) = &d.help {
+                let _ = writeln!(out, "  help: {help}");
+            }
+            continue;
+        }
         let gutter = line.to_string().len();
         let _ = writeln!(out, "  {line:>gutter$} | {text}");
         let start_char = col as usize - 1;
         let (end_line, end_col) = src.line_col(d.span.end.max(d.span.start));
-        let len = if end_line == line {
+        let len = if src.is_code() {
+            // The word or the tag there.
+            let name = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
+            1 + text.chars().skip(col as usize).take_while(|&c| name(c)).count()
+        } else if end_line == line {
             (end_col as usize).saturating_sub(col as usize).max(1)
         } else {
             text.chars().count().saturating_sub(start_char).max(1)
@@ -281,6 +351,36 @@ mod tests {
             text,
             "page.css:2:3: warning[unknown-property]: `colr` isn't a CSS property\n  2 |   colr: red;\n    |   ^^^^\n  help: did you mean `color`?\n"
         );
+    }
+
+    #[test]
+    fn a_place_in_code_is_shown_with_its_line_when_there_is_one() {
+        let site = CodeSite {
+            file: "menu.luax".into(),
+            line: 12,
+            column: 3,
+            function: None,
+        };
+        let mut sources = Sources::default();
+        let known = sources.push(Source::of_site(&site, "  <dvi clas=\"x\">"));
+        let unknown = sources.push(Source::of_site(&site, ""));
+        let nowhere = sources.push(Source::of_code("dvi"));
+        let text = |source| {
+            render_text(
+                &[Diagnostic::warning("c", source, Span::new(0, 4), "m").with_help("h")],
+                &sources,
+            )
+        };
+        assert_eq!(
+            text(known),
+            "menu.luax:12:3: warning[c]: m\n  12 |   <dvi clas=\"x\">\n     |   ^^^^\n  help: h\n"
+        );
+        assert_eq!(text(unknown), "menu.luax:12:3: warning[c]: m\n  help: h\n");
+        assert_eq!(
+            text(nowhere),
+            "made by code:1:1: warning[c]: m\n  1 | <dvi>\n    | ^^^^\n  help: h\n"
+        );
+        assert!(sources.get(known).is_placed() && !sources.get(nowhere).is_placed());
     }
 
     #[test]

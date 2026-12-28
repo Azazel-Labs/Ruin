@@ -18,7 +18,8 @@ impl Atom {
 
     /// Its place in its [`Atoms`], counting from 0 in the order names were first interned.
     #[inline]
-    pub(crate) fn index(self) -> usize {
+    #[doc(hidden)]
+    pub fn index(self) -> usize {
         (self.0.get() - 1) as usize
     }
 }

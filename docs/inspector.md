@@ -85,6 +85,9 @@ around it with their lines: `In nav.ru-menubar (editor.rs:242:12) › div.ru-app
   reads one back. A widget built from C without a site records none (not the binding's line in Rust), and shows
   as part of the nearest container that has one.
 
+What's wrong with an element code made, such as a misspelled attribute or a property in its inline style that Ruin
+doesn't know, is reported at its site too (`Document::diagnostics`, `ruin_document_diagnostics`).
+
 Sites cost nothing on pages that don't set them. A site is kept once however many nodes it built, and copies
 keep their original's.
 

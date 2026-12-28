@@ -372,8 +372,12 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
+mod checks;
 mod cooked;
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
+pub use checks::{
+    Problem, attribute_problems, duplicate_attribute, element_problem, is_known_attribute, unknown_attribute,
+};
 
 /// SVG's mixed-case names, accepted as written and kept lowercase.
 const SVG_CASE: &[&str] = &[
@@ -544,11 +548,11 @@ impl<'a> Parser<'a> {
             self.attributes.resize(self.atoms.len(), Known::NotAsked);
         }
         if self.attributes[atom.index()] == Known::NotAsked {
-            let known = ATTRIBUTES.iter().any(|(n, _)| *n == name)
-                || PLANNED_ARIA.contains(&name)
-                || name.starts_with("data-")
-                || name.starts_with("on");
-            self.attributes[atom.index()] = if known { Known::Yes(0) } else { Known::No };
+            self.attributes[atom.index()] = if is_known_attribute(name) {
+                Known::Yes(0)
+            } else {
+                Known::No
+            };
         }
         self.attributes[atom.index()] != Known::No
     }
@@ -565,6 +569,11 @@ impl<'a> Parser<'a> {
     fn warn(&mut self, code: &'static str, span: Span, msg: impl Into<String>) -> &mut Diagnostic {
         self.diags.push(Diagnostic::warning(code, self.src, span, msg));
         self.diags.last_mut().unwrap()
+    }
+
+    fn problem(&mut self, p: Problem, name: Span, value: Span) {
+        let span = if p.in_value { value } else { name };
+        self.warn(p.code, span, p.message).help = Some(p.help);
     }
 
     fn starts_with(&self, s: &str) -> bool {
@@ -751,32 +760,9 @@ impl<'a> Parser<'a> {
         self.pos = name_end;
 
         let tag = self.atoms.intern(&name);
-        match self.spec(tag, &name) {
-            None if is_custom_element_name(&name) => {}
-            None => {
-                let typo = (!NOT_TYPOS.contains(&&*name))
-                    .then(|| suggest(&name, ELEMENTS.iter().map(|e| e.name)))
-                    .flatten();
-                let help = typo.map_or_else(
-                    || "it renders as an inline text run; `ruin spec` lists the elements Ruin knows".to_string(),
-                    |s| format!("did you mean `<{s}>`?"),
-                );
-                self.warn(
-                    "unknown-element",
-                    name_span,
-                    format!("`<{name}>` isn't an element Ruin knows"),
-                )
-                .help = Some(help);
-            }
-            Some(ElementSpec {
-                status: Status::Planned(m),
-                ..
-            }) => {
-                let m = *m;
-                self.warn("planned-element", name_span, format!("`<{name}>` is planned for {m}"))
-                    .help = Some("it's kept in the tree but renders nothing yet".into());
-            }
-            Some(_) => {}
+        let spec = self.spec(tag, &name);
+        if let Some(p) = checks::element_problem_of(&name, spec) {
+            self.problem(p, name_span, name_span);
         }
 
         let mut element = Element::new(tag);
@@ -975,50 +961,13 @@ impl<'a> Parser<'a> {
         let atom = self.atoms.intern(&name);
         // Asked for every tag's, which notes that the page has it (see [`Markup::read_attribute`]).
         if !self.known_attribute(atom, &name) && !is_custom_element_name(tag) {
-            let help = suggest(&name, ATTRIBUTES.iter().map(|(n, _)| *n)).map_or_else(
-                || "use a `data-` attribute for your own data".to_string(),
-                |s| format!("did you mean `{s}`?"),
-            );
-            self.warn(
-                "unknown-attribute",
-                name_span,
-                format!("`{name}` isn't an attribute Ruin knows on `<{tag}>`"),
-            )
-            .help = Some(help);
-        }
-        if PLANNED_ARIA.contains(&&*name) {
-            self.warn(
-                "planned-attribute",
-                name_span,
-                format!("`{name}` isn't in Ruin's accessibility tree yet"),
-            )
-            .help = Some("assistive technology reads the element without it for now".into());
-        }
-        if &*name == "role" {
-            for token in value.split_ascii_whitespace() {
-                if !ARIA_ROLES.iter().any(|r| r.eq_ignore_ascii_case(token)) {
-                    let help = suggest(token, ARIA_ROLES.iter().copied()).map_or_else(
-                        || "use one of ARIA's roles".to_string(),
-                        |s| format!("did you mean `{s}`?"),
-                    );
-                    self.warn("unknown-role", value_span, format!("`{token}` isn't a role Ruin knows"))
-                        .help = Some(help);
-                }
-            }
+            self.problem(unknown_attribute(&name, tag), name_span, value_span);
         }
         if element.attr(atom).is_some() {
-            self.warn("duplicate-attribute", name_span, format!("`{name}` is given twice"))
-                .help = Some("the first one counts".into());
+            self.problem(duplicate_attribute(&name), name_span, value_span);
             return true;
         }
-        if &*name == "dir" && value.eq_ignore_ascii_case("auto") {
-            self.warn(
-                "planned-attribute-value",
-                value_span,
-                "automatic paragraph direction (`dir=\"auto\"`) is not implemented",
-            )
-            .help = Some("set `dir=\"ltr\"` or `dir=\"rtl\"` explicitly".into());
-        }
+        attribute_problems(&name, &value, |p| self.problem(p, name_span, value_span));
         match &*name {
             "id" => element.id = Some(self.atoms.intern(value.trim())),
             "class" => element.classes = value.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),

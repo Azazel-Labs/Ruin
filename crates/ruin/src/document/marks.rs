@@ -55,7 +55,7 @@ impl Document {
         let mut found: Vec<(String, (SourceId, Span), usize, String)> = Vec::new();
         for (node, kind, mark) in marks {
             let n = self.tree.node(node);
-            // Those a script made have no place to point at.
+            // Ruin's own have no place to point at.
             let (Some(source), Some(why)) = (n.source, self.unseen(&off, &on, node, mark)) else {
                 continue;
             };

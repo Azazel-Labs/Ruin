@@ -381,7 +381,7 @@ impl Document {
         let tag = PARTS.get(part).map_or(PICTURE, |p| p.1);
         let all = [(NAME, name), ("class", classes), ("style", &style)];
         let attrs: Vec<(&str, &str)> = all.into_iter().filter(|(_, v)| !v.is_empty()).collect();
-        self.create_element(parent, None, tag, &attrs)
+        self.make_element(parent, None, tag, &attrs)
             .expect("a place for a view transition's box")
     }
 

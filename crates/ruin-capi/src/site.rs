@@ -42,8 +42,10 @@ pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
     })
 }
 
-/// Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,
-/// RUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.
+/// Records that the app's code at `site` built `node`, for the inspector and for
+/// [`ruin_document_diagnostics`](crate::document::ruin_document_diagnostics), which tells what's wrong with a node code
+/// made at its site: `ruin_document_set_site(doc, node, RUIN_HERE)`. Copies keep their original's site; it changes
+/// nothing drawn.
 ///
 /// # Safety
 ///
