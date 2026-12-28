@@ -4,6 +4,7 @@
 //! Positions are in target pixels, as given to [`ruin_document_update`](crate::document::ruin_document_update).
 
 #![cfg_attr(abi, values(RuinButton = RUIN_BUTTON_*, RuinPointerKind = RUIN_POINTER_*, RuinPhase = RUIN_PHASE_*))]
+#![cfg_attr(abi, values(RuinPadButton = RUIN_PAD_BUTTON_*, RuinPadAxis = RUIN_PAD_AXIS_*))]
 #![cfg_attr(abi, flags(RuinMods = RUIN_MOD_*))]
 
 use std::ffi::c_char;
@@ -56,6 +57,51 @@ pub const RUIN_MOD_ALT: u32 = 4;
 pub const RUIN_MOD_META: u32 = 8;
 /// AltGr, which types a layout's third character.
 pub const RUIN_MOD_ALT_GRAPH: u32 = 16;
+
+/// A gamepad's button, by where it is on the standard layout, as [`ruin_document_pad_button`] takes it: the bottom face
+/// button (A, Cross). It presses what's focused.
+pub const RUIN_PAD_BUTTON_SOUTH: u32 = 0;
+/// The right face button (B, Circle). It goes back.
+pub const RUIN_PAD_BUTTON_EAST: u32 = 1;
+/// The left face button (X, Square).
+pub const RUIN_PAD_BUTTON_WEST: u32 = 2;
+/// The top face button (Y, Triangle).
+pub const RUIN_PAD_BUTTON_NORTH: u32 = 3;
+/// The left bumper (LB, L1).
+pub const RUIN_PAD_BUTTON_LEFT_BUMPER: u32 = 4;
+/// The right bumper (RB, R1).
+pub const RUIN_PAD_BUTTON_RIGHT_BUMPER: u32 = 5;
+/// The left trigger (LT, L2).
+pub const RUIN_PAD_BUTTON_LEFT_TRIGGER: u32 = 6;
+/// The right trigger (RT, R2).
+pub const RUIN_PAD_BUTTON_RIGHT_TRIGGER: u32 = 7;
+/// The smaller middle button on the left: Back, View, Share or Select.
+pub const RUIN_PAD_BUTTON_SELECT: u32 = 8;
+/// The smaller middle button on the right: Start, Menu or Options.
+pub const RUIN_PAD_BUTTON_START: u32 = 9;
+/// The left stick, pressed in.
+pub const RUIN_PAD_BUTTON_LEFT_STICK: u32 = 10;
+/// The right stick, pressed in.
+pub const RUIN_PAD_BUTTON_RIGHT_STICK: u32 = 11;
+/// The d-pad, up.
+pub const RUIN_PAD_BUTTON_UP: u32 = 12;
+/// The d-pad, down.
+pub const RUIN_PAD_BUTTON_DOWN: u32 = 13;
+/// The d-pad, left.
+pub const RUIN_PAD_BUTTON_LEFT: u32 = 14;
+/// The d-pad, right.
+pub const RUIN_PAD_BUTTON_RIGHT: u32 = 15;
+/// The logo button.
+pub const RUIN_PAD_BUTTON_HOME: u32 = 16;
+
+/// A gamepad's stick axis, as [`ruin_document_pad_axis`] takes it: the left stick's, positive to the right.
+pub const RUIN_PAD_AXIS_LEFT_X: u32 = 0;
+/// The left stick's, positive **down**: Unity, Unreal and Bevy have up positive, so send the negation of theirs.
+pub const RUIN_PAD_AXIS_LEFT_Y: u32 = 1;
+/// The right stick's, positive to the right.
+pub const RUIN_PAD_AXIS_RIGHT_X: u32 = 2;
+/// The right stick's, positive **down**.
+pub const RUIN_PAD_AXIS_RIGHT_Y: u32 = 3;
 
 /// A pointer event of any kind, for [`ruin_document_pointer_event`].
 #[repr(C)]
@@ -272,7 +318,8 @@ pub unsafe extern "C" fn ruin_document_wheel_lines(doc: *mut RuinDocument, dx: f
 
 /// A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
 /// `"Enter"`, `"ArrowLeft"`); `code` is which key it is whatever the layout (`"KeyA"`), or empty. `mods` is
-/// [`RUIN_MOD_SHIFT`] and the rest, or'd. Send what it types after it, with [`ruin_document_text`].
+/// [`RUIN_MOD_SHIFT`] and the rest, or'd. Send what it types after it, with [`ruin_document_text`]. A name spelled another
+/// way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
 ///
 /// # Safety
 ///
@@ -342,12 +389,14 @@ pub unsafe extern "C" fn ruin_document_blur(doc: *mut RuinDocument) -> RuinRespo
     unsafe { with(doc, FAILED, |d| Ok(d.send(Input::Blur))) }
 }
 
-/// A gamepad's button went down or up, by its index on the standard layout (0 is the bottom face button).
+/// A gamepad's button went down or up: `index` is [`RUIN_PAD_BUTTON_SOUTH`] and the rest, the standard layout's order
+/// (a browser's `Gamepad.buttons`).
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(index = RuinPadButton))]
 pub unsafe extern "C" fn ruin_document_pad_button(doc: *mut RuinDocument, index: u32, down: bool) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -359,13 +408,15 @@ pub unsafe extern "C" fn ruin_document_pad_button(doc: *mut RuinDocument, index:
     }
 }
 
-/// A gamepad's stick moved, by its axis' index on the standard layout (0 left x, 1 left y, 2 right x, 3 right y),
-/// to `value` from -1 to 1.
+/// A gamepad's stick moved: `index` is [`RUIN_PAD_AXIS_LEFT_X`] and the rest, and `value` goes from -1 to 1, right and
+/// **down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of
+/// their y.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(index = RuinPadAxis))]
 pub unsafe extern "C" fn ruin_document_pad_axis(doc: *mut RuinDocument, index: u32, value: f32) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

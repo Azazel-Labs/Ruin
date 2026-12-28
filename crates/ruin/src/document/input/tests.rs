@@ -1017,3 +1017,47 @@ fn links_in_text_are_hit_where_their_glyphs_are() {
     // The paragraph's own text can be selected.
     assert_eq!((doc.hovered(u), doc.cursor(u)), (Some(id(&doc, "p")), "text"));
 }
+
+#[test]
+fn a_key_by_a_name_no_key_has_is_a_problem_told_once() {
+    let told = |doc: &Document| -> Vec<(String, Option<String>)> {
+        doc.diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "unknown-key")
+            .map(|d| (d.message.clone(), d.help.clone()))
+            .collect()
+    };
+    let mut doc = page();
+    doc.update(viewport());
+    let u = User::FIRST;
+    // Right names, whatever they do, and names nobody can guess at.
+    for name in [
+        "Enter",
+        "Esc",
+        "Insert",
+        "ContextMenu",
+        "a",
+        "F5",
+        "Dead",
+        "Unidentified",
+        "MediaPlay",
+        "",
+    ] {
+        doc.input(u, key(name, ""));
+    }
+    assert_eq!(told(&doc), []);
+    for name in ["enter", "enter", "Return"] {
+        doc.input(u, key(name, ""));
+    }
+    let told = told(&doc);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(
+        told[0].0.contains("`enter`") && told[1].0.contains("`Return`"),
+        "{told:?}"
+    );
+    assert!(
+        told.iter()
+            .all(|t| t.1.as_deref().is_some_and(|h| h.contains("\"Enter\""))),
+        "{told:?}"
+    );
+}

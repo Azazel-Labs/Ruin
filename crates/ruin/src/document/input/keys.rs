@@ -7,6 +7,7 @@
 use super::{KeyEvent, Modifiers, Response};
 use crate::document::Document;
 use crate::document::focus::{Key, User};
+use crate::dom::{Diagnostic, Span};
 
 /// The navigation key a named key is, by its UI Events `key` (or `code`, for the few whose names match).
 fn named(name: &str) -> Option<Key> {
@@ -30,6 +31,43 @@ fn named(name: &str) -> Option<Key> {
         "Paste" => Key::Paste,
         _ => return None,
     })
+}
+
+/// The name `key` was likely meant to be, for one that names no key: another case (`"enter"`, `"arrowleft"`), or
+/// another system's word for it (`"Return"`). `None` for a name that's right, and for one that's anyone's guess.
+fn meant(key: &str) -> Option<&'static str> {
+    const NAMES: &[(&str, &str)] = &[
+        ("tab", "Tab"),
+        ("enter", "Enter"),
+        ("return", "Enter"),
+        ("space", " "),
+        ("arrowup", "ArrowUp"),
+        ("up", "ArrowUp"),
+        ("arrowdown", "ArrowDown"),
+        ("down", "ArrowDown"),
+        ("arrowleft", "ArrowLeft"),
+        ("left", "ArrowLeft"),
+        ("arrowright", "ArrowRight"),
+        ("right", "ArrowRight"),
+        ("backspace", "Backspace"),
+        ("delete", "Delete"),
+        ("del", "Delete"),
+        ("insert", "Insert"),
+        ("home", "Home"),
+        ("end", "End"),
+        ("pageup", "PageUp"),
+        ("pagedown", "PageDown"),
+        ("escape", "Escape"),
+        ("esc", "Escape"),
+        ("contextmenu", "ContextMenu"),
+    ];
+    if named(key).is_some() || NAMES.iter().any(|&(_, name)| name == key) {
+        return None;
+    }
+    NAMES
+        .iter()
+        .find(|(wrong, _)| wrong.eq_ignore_ascii_case(key))
+        .map(|&(_, name)| name)
 }
 
 /// The letter of a key for a shortcut: `key`'s, lowercased, while it's a Latin letter; else the letter of its
@@ -134,6 +172,28 @@ impl Document {
                 return r;
             }
         }
+        if k.down
+            && let Some(name) = meant(k.key)
+        {
+            self.unknown_key(k.key, name);
+        }
         Response::over(k.down && (self.editing(user).is_some() || self.select_takes_text(user)) && types(&k))
+    }
+
+    /// Reports a key sent by a name that no key has, once for each name.
+    fn unknown_key(&mut self, key: &str, name: &str) {
+        const CODE: &str = "unknown-key";
+        let message = format!("the key `{key}` was sent, which names no key, so it does nothing");
+        if self
+            .parse_diagnostics
+            .iter()
+            .any(|d| d.code == CODE && d.message == message)
+        {
+            return;
+        }
+        self.parse_diagnostics.push(
+            Diagnostic::warning(CODE, self.page, Span::default(), message)
+                .with_help(format!("send it as browsers name it: \"{name}\"")),
+        );
     }
 }

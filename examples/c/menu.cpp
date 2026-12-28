@@ -41,8 +41,8 @@ const char STYLE[] =
     "        animation: glow 2s linear infinite alternate; }"
     "@keyframes glow { from { opacity: 0.2; } to { opacity: 1; } }";
 
-// Buttons of the standard gamepad: the bottom face button, and the d-pad.
-const uint32_t CONFIRM = 0, UP = 12, DOWN = 13;
+// The buttons this menu is played with.
+const uint32_t CONFIRM = RUIN_PAD_BUTTON_SOUTH, UP = RUIN_PAD_BUTTON_UP, DOWN = RUIN_PAD_BUTTON_DOWN;
 
 struct Menu {
     RuinDocument *doc = nullptr;

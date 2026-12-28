@@ -5498,6 +5498,112 @@ namespace Ruin
         public const uint RUIN_MOD_ALT_GRAPH = 16;
 
         /// <summary>
+        /// A gamepad's button, by where it is on the standard layout, as `ruin_document_pad_button` takes it: the bottom face
+        /// button (A, Cross). It presses what's focused.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_SOUTH = 0;
+
+        /// <summary>
+        /// The right face button (B, Circle). It goes back.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_EAST = 1;
+
+        /// <summary>
+        /// The left face button (X, Square).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_WEST = 2;
+
+        /// <summary>
+        /// The top face button (Y, Triangle).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_NORTH = 3;
+
+        /// <summary>
+        /// The left bumper (LB, L1).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_LEFT_BUMPER = 4;
+
+        /// <summary>
+        /// The right bumper (RB, R1).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_RIGHT_BUMPER = 5;
+
+        /// <summary>
+        /// The left trigger (LT, L2).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_LEFT_TRIGGER = 6;
+
+        /// <summary>
+        /// The right trigger (RT, R2).
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_RIGHT_TRIGGER = 7;
+
+        /// <summary>
+        /// The smaller middle button on the left: Back, View, Share or Select.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_SELECT = 8;
+
+        /// <summary>
+        /// The smaller middle button on the right: Start, Menu or Options.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_START = 9;
+
+        /// <summary>
+        /// The left stick, pressed in.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_LEFT_STICK = 10;
+
+        /// <summary>
+        /// The right stick, pressed in.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_RIGHT_STICK = 11;
+
+        /// <summary>
+        /// The d-pad, up.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_UP = 12;
+
+        /// <summary>
+        /// The d-pad, down.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_DOWN = 13;
+
+        /// <summary>
+        /// The d-pad, left.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_LEFT = 14;
+
+        /// <summary>
+        /// The d-pad, right.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_RIGHT = 15;
+
+        /// <summary>
+        /// The logo button.
+        /// </summary>
+        public const uint RUIN_PAD_BUTTON_HOME = 16;
+
+        /// <summary>
+        /// A gamepad's stick axis, as `ruin_document_pad_axis` takes it: the left stick's, positive to the right.
+        /// </summary>
+        public const uint RUIN_PAD_AXIS_LEFT_X = 0;
+
+        /// <summary>
+        /// The left stick's, positive **down**: Unity, Unreal and Bevy have up positive, so send the negation of theirs.
+        /// </summary>
+        public const uint RUIN_PAD_AXIS_LEFT_Y = 1;
+
+        /// <summary>
+        /// The right stick's, positive to the right.
+        /// </summary>
+        public const uint RUIN_PAD_AXIS_RIGHT_X = 2;
+
+        /// <summary>
+        /// The right stick's, positive **down**.
+        /// </summary>
+        public const uint RUIN_PAD_AXIS_RIGHT_Y = 3;
+
+        /// <summary>
         /// Sets who the input sent from now on comes from: user 1 (the default) to 8, each with their own pointer, focus
         /// and hover (`:hover-by(n)` in CSS).
         ///
@@ -5582,7 +5688,8 @@ namespace Ruin
         /// <summary>
         /// A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
         /// `"Enter"`, `"ArrowLeft"`); `code` is which key it is whatever the layout (`"KeyA"`), or empty. `mods` is
-        /// `RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`.
+        /// `RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`. A name spelled another
+        /// way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
         ///
         /// Safety:
         /// `doc` is null or a live document; `key` and `code` point to as many readable bytes as their lengths say.
@@ -5609,7 +5716,8 @@ namespace Ruin
         public static extern RuinResponse ruin_document_blur(RuinDocument* doc);
 
         /// <summary>
-        /// A gamepad's button went down or up, by its index on the standard layout (0 is the bottom face button).
+        /// A gamepad's button went down or up: `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest, the standard layout's order
+        /// (a browser's `Gamepad.buttons`).
         ///
         /// Safety:
         /// `doc` is null or a live document.
@@ -5618,8 +5726,9 @@ namespace Ruin
         public static extern RuinResponse ruin_document_pad_button(RuinDocument* doc, uint index, [MarshalAs(UnmanagedType.U1)] bool down);
 
         /// <summary>
-        /// A gamepad's stick moved, by its axis' index on the standard layout (0 left x, 1 left y, 2 right x, 3 right y),
-        /// to `value` from -1 to 1.
+        /// A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and
+        /// **down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of
+        /// their y.
         ///
         /// Safety:
         /// `doc` is null or a live document.
@@ -8578,8 +8687,8 @@ namespace Ruin
         //
         // ## A host's window
         //
-        // Help for a host that has a window of its own. The UI Events name of a key from GLFW's, SDL's or Win32's codes,
-        // for `ruin_document_key`; and the density of the screen a native window
+        // Help for a host that has a window of its own. The UI Events name and code of a key from GLFW's, SDL's or Win32's
+        // numbers, for `ruin_document_key`; and the density of the screen a native window
         // is on, for `ruin_document_set_screen_density`.
         //
         // A key's name is what it means on a US layout: GLFW and Win32 name keys by where they are, so `;` on a layout
@@ -8608,6 +8717,31 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_key_name_win32(uint vk);
+
+        /// <summary>
+        /// The UI Events code of GLFW key `key`, which says where the key is whatever the layout (`GLFW_KEY_A` gives `"KeyA"`,
+        /// `GLFW_KEY_KP_1` gives `"Numpad1"`), or an empty string: `ruin_document_key`'s `code`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_key_code_glfw(int key);
+
+        /// <summary>
+        /// The UI Events code of SDL scancode `scancode` (an `SDL_Scancode`, SDL 2's or SDL 3's: the event's `scancode`, not its
+        /// `key`), which says where the key is whatever the layout (`SDL_SCANCODE_A` gives `"KeyA"`), or an empty string:
+        /// `ruin_document_key`'s `code`. SDL's keycodes follow the layout, so a shortcut such
+        /// as Ctrl+C needs it where the layout's letters aren't Latin.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_key_code_sdl(uint scancode);
+
+        /// <summary>
+        /// The UI Events code of the key with Win32 scan code `scan_code`, which says where the key is whatever the layout
+        /// (0x1E gives `"KeyA"`), or an empty string: `ruin_document_key`'s `code`. From a
+        /// `WM_KEYDOWN`'s `lParam` it's `(lParam &gt;&gt; 16) &amp; 0x1FF`, whose top bit tells the arrows from the keypad; a scan code
+        /// written with the prefix 0xE0 (0xE04B) is taken too.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_key_code_win32(uint scan_code);
 
         /// <summary>
         /// The density of the screen native window `window` is mostly on, measured from the screen's report of its size

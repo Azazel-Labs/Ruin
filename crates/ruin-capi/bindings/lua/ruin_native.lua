@@ -729,6 +729,9 @@ RuinStr ruin_document_cursor(RuinDocument *doc);
 RuinStr ruin_key_name_glfw(int32_t key);
 RuinStr ruin_key_name_sdl(uint32_t key);
 RuinStr ruin_key_name_win32(uint32_t vk);
+RuinStr ruin_key_code_glfw(int32_t key);
+RuinStr ruin_key_code_sdl(uint32_t scancode);
+RuinStr ruin_key_code_win32(uint32_t scan_code);
 float ruin_screen_density_for_window(void *window, uint32_t *source);
 
 RuinString *ruin_string_new(const char *text, size_t len);
@@ -1801,6 +1804,27 @@ return {
     RUIN_MOD_ALT = 4,
     RUIN_MOD_META = 8,
     RUIN_MOD_ALT_GRAPH = 16,
+    RUIN_PAD_BUTTON_SOUTH = 0,
+    RUIN_PAD_BUTTON_EAST = 1,
+    RUIN_PAD_BUTTON_WEST = 2,
+    RUIN_PAD_BUTTON_NORTH = 3,
+    RUIN_PAD_BUTTON_LEFT_BUMPER = 4,
+    RUIN_PAD_BUTTON_RIGHT_BUMPER = 5,
+    RUIN_PAD_BUTTON_LEFT_TRIGGER = 6,
+    RUIN_PAD_BUTTON_RIGHT_TRIGGER = 7,
+    RUIN_PAD_BUTTON_SELECT = 8,
+    RUIN_PAD_BUTTON_START = 9,
+    RUIN_PAD_BUTTON_LEFT_STICK = 10,
+    RUIN_PAD_BUTTON_RIGHT_STICK = 11,
+    RUIN_PAD_BUTTON_UP = 12,
+    RUIN_PAD_BUTTON_DOWN = 13,
+    RUIN_PAD_BUTTON_LEFT = 14,
+    RUIN_PAD_BUTTON_RIGHT = 15,
+    RUIN_PAD_BUTTON_HOME = 16,
+    RUIN_PAD_AXIS_LEFT_X = 0,
+    RUIN_PAD_AXIS_LEFT_Y = 1,
+    RUIN_PAD_AXIS_RIGHT_X = 2,
+    RUIN_PAD_AXIS_RIGHT_Y = 3,
     RUIN_WHEEL_LINE = 40.0,
     RUIN_DRAG_ENTER = 0,
     RUIN_DRAG_OVER = 1,

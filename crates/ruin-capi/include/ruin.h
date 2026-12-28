@@ -1728,6 +1728,70 @@ RuinStatus ruin_document_set_image_texture_as(
 // AltGr, which types a layout's third character.
 #define RUIN_MOD_ALT_GRAPH 16u
 
+// A gamepad's button, by where it is on the standard layout, as `ruin_document_pad_button` takes it: the bottom face
+// button (A, Cross). It presses what's focused.
+#define RUIN_PAD_BUTTON_SOUTH 0u
+
+// The right face button (B, Circle). It goes back.
+#define RUIN_PAD_BUTTON_EAST 1u
+
+// The left face button (X, Square).
+#define RUIN_PAD_BUTTON_WEST 2u
+
+// The top face button (Y, Triangle).
+#define RUIN_PAD_BUTTON_NORTH 3u
+
+// The left bumper (LB, L1).
+#define RUIN_PAD_BUTTON_LEFT_BUMPER 4u
+
+// The right bumper (RB, R1).
+#define RUIN_PAD_BUTTON_RIGHT_BUMPER 5u
+
+// The left trigger (LT, L2).
+#define RUIN_PAD_BUTTON_LEFT_TRIGGER 6u
+
+// The right trigger (RT, R2).
+#define RUIN_PAD_BUTTON_RIGHT_TRIGGER 7u
+
+// The smaller middle button on the left: Back, View, Share or Select.
+#define RUIN_PAD_BUTTON_SELECT 8u
+
+// The smaller middle button on the right: Start, Menu or Options.
+#define RUIN_PAD_BUTTON_START 9u
+
+// The left stick, pressed in.
+#define RUIN_PAD_BUTTON_LEFT_STICK 10u
+
+// The right stick, pressed in.
+#define RUIN_PAD_BUTTON_RIGHT_STICK 11u
+
+// The d-pad, up.
+#define RUIN_PAD_BUTTON_UP 12u
+
+// The d-pad, down.
+#define RUIN_PAD_BUTTON_DOWN 13u
+
+// The d-pad, left.
+#define RUIN_PAD_BUTTON_LEFT 14u
+
+// The d-pad, right.
+#define RUIN_PAD_BUTTON_RIGHT 15u
+
+// The logo button.
+#define RUIN_PAD_BUTTON_HOME 16u
+
+// A gamepad's stick axis, as `ruin_document_pad_axis` takes it: the left stick's, positive to the right.
+#define RUIN_PAD_AXIS_LEFT_X 0u
+
+// The left stick's, positive **down**: Unity, Unreal and Bevy have up positive, so send the negation of theirs.
+#define RUIN_PAD_AXIS_LEFT_Y 1u
+
+// The right stick's, positive to the right.
+#define RUIN_PAD_AXIS_RIGHT_X 2u
+
+// The right stick's, positive **down**.
+#define RUIN_PAD_AXIS_RIGHT_Y 3u
+
 // A pointer event of any kind, for `ruin_document_pointer_event`.
 typedef struct RuinPointerEvent {
     // `RUIN_PHASE_MOVE` and the rest.
@@ -1806,7 +1870,8 @@ RuinResponse ruin_document_wheel_lines(RuinDocument *doc, float dx, float dy);
 
 // A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
 // `"Enter"`, `"ArrowLeft"`); `code` is which key it is whatever the layout (`"KeyA"`), or empty. `mods` is
-// `RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`.
+// `RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`. A name spelled another
+// way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
 //
 // Safety:
 // `doc` is null or a live document; `key` and `code` point to as many readable bytes as their lengths say.
@@ -1832,14 +1897,16 @@ RuinResponse ruin_document_text(RuinDocument *doc, const char *text, size_t len)
 // `doc` is null or a live document.
 RuinResponse ruin_document_blur(RuinDocument *doc);
 
-// A gamepad's button went down or up, by its index on the standard layout (0 is the bottom face button).
+// A gamepad's button went down or up: `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest, the standard layout's order
+// (a browser's `Gamepad.buttons`).
 //
 // Safety:
 // `doc` is null or a live document.
 RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, bool down);
 
-// A gamepad's stick moved, by its axis' index on the standard layout (0 left x, 1 left y, 2 right x, 3 right y),
-// to `value` from -1 to 1.
+// A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and
+// **down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of
+// their y.
 //
 // Safety:
 // `doc` is null or a live document.
@@ -4333,8 +4400,8 @@ RuinStr ruin_document_cursor(RuinDocument *doc);
 //
 // ## A host's window
 //
-// Help for a host that has a window of its own. The UI Events name of a key from GLFW's, SDL's or Win32's codes,
-// for `ruin_document_key`; and the density of the screen a native window
+// Help for a host that has a window of its own. The UI Events name and code of a key from GLFW's, SDL's or Win32's
+// numbers, for `ruin_document_key`; and the density of the screen a native window
 // is on, for `ruin_document_set_screen_density`.
 //
 // A key's name is what it means on a US layout: GLFW and Win32 name keys by where they are, so `;` on a layout
@@ -4354,6 +4421,22 @@ RuinStr ruin_key_name_sdl(uint32_t key);
 // The UI Events name of Win32 virtual key `vk` (`VK_ESCAPE` gives `"Escape"`, `'A'` gives `"a"`), or an empty
 // string. The punctuation keys (`VK_OEM_1` and the rest) name what they type on a US layout.
 RuinStr ruin_key_name_win32(uint32_t vk);
+
+// The UI Events code of GLFW key `key`, which says where the key is whatever the layout (`GLFW_KEY_A` gives `"KeyA"`,
+// `GLFW_KEY_KP_1` gives `"Numpad1"`), or an empty string: `ruin_document_key`'s `code`.
+RuinStr ruin_key_code_glfw(int32_t key);
+
+// The UI Events code of SDL scancode `scancode` (an `SDL_Scancode`, SDL 2's or SDL 3's: the event's `scancode`, not its
+// `key`), which says where the key is whatever the layout (`SDL_SCANCODE_A` gives `"KeyA"`), or an empty string:
+// `ruin_document_key`'s `code`. SDL's keycodes follow the layout, so a shortcut such
+// as Ctrl+C needs it where the layout's letters aren't Latin.
+RuinStr ruin_key_code_sdl(uint32_t scancode);
+
+// The UI Events code of the key with Win32 scan code `scan_code`, which says where the key is whatever the layout
+// (0x1E gives `"KeyA"`), or an empty string: `ruin_document_key`'s `code`. From a
+// `WM_KEYDOWN`'s `lParam` it's `(lParam >> 16) & 0x1FF`, whose top bit tells the arrows from the keypad; a scan code
+// written with the prefix 0xE0 (0xE04B) is taken too.
+RuinStr ruin_key_code_win32(uint32_t scan_code);
 
 // The density of the screen native window `window` is mostly on, measured from the screen's report of its size
 // (its EDID), in CSS pixels an inch at the window's scale, with `RUIN_DENSITY_MEASURED` in `source` if it isn't

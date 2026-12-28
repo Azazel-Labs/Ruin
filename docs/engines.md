@@ -484,8 +484,10 @@ The engine plugins do all of it, given a name and a texture:
   would show the last frame's pixels.
 - **A canvas may go into a layer,** which is RGBA8 when your root may not be. `RuinHostPlace::target` says which target
   it's drawn in, 0 for your own, so pick the pipeline by it.
-- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them, and
-  `ruin_document_wheel_lines` takes a wheel's notches.
+- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them,
+  `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
+  aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
+- **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
 - **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
   gives unknown.
 
