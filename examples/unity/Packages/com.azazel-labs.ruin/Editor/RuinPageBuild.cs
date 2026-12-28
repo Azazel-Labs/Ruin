@@ -76,7 +76,8 @@ namespace Ruin.Unity
 
         string IUnityLinkerProcessor.GenerateAdditionalLinkXmlFile(BuildReport report, UnityLinkerBuildPipelineData data)
         {
-            var kept = new HashSet<Type>();
+            // A dictionary's entries: only the page reads their Key and Value.
+            var kept = new HashSet<Type> { typeof(KeyValuePair<,>) };
             foreach (var type in Classes)
             {
                 Keep(type, kept);

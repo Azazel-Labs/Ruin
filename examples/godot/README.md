@@ -343,6 +343,10 @@ is `godot --path project res://shop.tscn`.
   changes, and `bool Low => Health < 20` works. You can set them before the page is open, or without one.
 - **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `Name`.
 - **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
+- **`buy(row)` gives its place,** an `int`: `data-for="item, row in items"` names it. It's the place of what was pressed, even if
+  the list has changed since it was drawn, and nothing is called for an item that's gone.
+- **A `Dictionary`** is a list of its entries: `data-for="entry in prices"`, then `{{entry.key}}`, and `{{entry.value}}` or
+  `{{entry.value.price}}`. `buy(entry.key)` gives the key.
 - **`{{percent(health, max)}}`** shows what your `Percent` returns.
 - **`data-value="volume"`** goes both ways: a slider moves, and `Volume` is set. If its setter clamps it, the slider follows.
 - **`data-style-width="health + '%'"`** sets a style, every frame if you like ([how](../../docs/binding.md#what-markup-can-say)).

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use godot::builtin::VariantType;
 use godot::prelude::*;
-use ruin::bind::{BindError, Binding, Bindings, Data, Model, Record as _, Use, Used, Var};
+use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used, Var};
 use ruin::{Document, Event, EventCursor};
 
 use crate::view::RuinView;
@@ -79,8 +79,8 @@ impl RuinView {
 
     /// Finds the page's values in `follower`, a script object of another language that has them under the names markup
     /// uses. It's called with what is wanted and an argument: `uses`, the names the page that opened uses; `frame`, to
-    /// `_give` what changed; `typed`, a name and what the user made of it; `call`, a name and the arguments of a
-    /// function or a handler that `_give_call` said it has.
+    /// `_give` what changed; `typed`, a name and what the user made of it; `call`, a name, the arguments of a function or
+    /// a handler that `_give_call` said it has, and where a handler's are from.
     #[func(rename = _follow)]
     fn follow(&mut self, follower: Callable) {
         self.data.follower = Some(follower);
@@ -134,15 +134,18 @@ impl RuinView {
             return;
         }
         if handler {
-            let (called, named) = (self.data.called.clone(), name.clone());
+            let (called, named, origins) = (self.data.called.clone(), name.clone(), self.data.model.origins());
             self.data.model.handler_with(&name, None, move |args| {
-                called.borrow_mut().push(Called::Follower(named.clone(), args.to_vec()));
+                let origins = origins.borrow().iter().map(origin).collect();
+                called
+                    .borrow_mut()
+                    .push(Called::Follower(named.clone(), args.to_vec(), origins));
                 Ok(())
             });
         } else {
             let named = name.clone();
             self.data.model.function_with(&name, None, move |args| {
-                Ok(to_data(&follower.call(&call(&named, args)), 0).value())
+                Ok(to_data(&follower.call(&call(&named, args, &VarArray::new())), 0).value())
             });
         }
     }
@@ -153,10 +156,29 @@ fn call_of(name: &str) -> String {
     format!("{name}()")
 }
 
-/// What a follower is called with for its function or handler `name`.
-fn call(name: &str, args: &[Data]) -> [Variant; 2] {
-    let named = varray![&name.to_variant(), &arguments(args).to_variant()];
+/// What a follower is called with for its function or handler `name`. `origins` is where a handler's arguments are from.
+fn call(name: &str, args: &[Data], origins: &VarArray) -> [Variant; 2] {
+    let named = varray![&name.to_variant(), &arguments(args).to_variant(), &origins.to_variant()];
     ["call".to_variant(), named.to_variant()]
+}
+
+/// Which of the page's values an argument is from: what it is of it, the value's name, the row, and the field.
+fn origin(of: &Option<Origin>) -> Variant {
+    let Some(o) = of else { return Variant::nil() };
+    let (part, field) = match &o.part {
+        Part::Row => ("row", ""),
+        Part::Item => ("item", ""),
+        Part::Field(f) => ("field", &**f),
+        Part::Value(f) => ("value", &**f),
+    };
+    let row = i64::try_from(o.row).unwrap_or(-1);
+    varray![
+        &part.to_variant(),
+        &o.name.to_string().to_variant(),
+        &row.to_variant(),
+        &field.to_variant()
+    ]
+    .to_variant()
 }
 
 impl RuinView {
@@ -188,7 +210,9 @@ impl RuinView {
             for c in called {
                 match (c, &follower) {
                     (Called::Game(handler, args), _) => _ = handler.callv(&arguments(&args)),
-                    (Called::Follower(name, args), Some(follower)) => _ = follower.call(&call(&name, &args)),
+                    (Called::Follower(name, args, origins), Some(follower)) => {
+                        _ = follower.call(&call(&name, &args, &origins));
+                    }
                     (Called::Follower(..), None) => {}
                 }
             }
@@ -221,8 +245,8 @@ fn arguments(args: &[Data]) -> VarArray {
 /// A handler an event called, and its arguments.
 enum Called {
     Game(Callable, Vec<Data>),
-    /// One of the follower's, by its name.
-    Follower(String, Vec<Data>),
+    /// One of the follower's, by its name, and where its arguments are from.
+    Follower(String, Vec<Data>, VarArray),
 }
 
 /// A name the page uses, as a follower is told of it.

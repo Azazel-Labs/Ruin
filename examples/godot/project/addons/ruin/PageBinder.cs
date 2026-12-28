@@ -70,7 +70,7 @@ internal sealed class PageBinder
                 break;
             case "call":
                 var call = argument.AsGodotArray();
-                return Call(call[0].AsString(), call[1].AsGodotArray());
+                return Call(call[0].AsString(), call[1].AsGodotArray(), call[2].AsGodotArray());
         }
         return default;
     }
@@ -106,6 +106,7 @@ internal sealed class PageBinder
                 }
                 _shown[name] = shown = new Shown(this, name, member);
             }
+            shown.Listed |= what == "list";
             string at = use["field"].AsString();
             if (at.Length > 0)
             {
@@ -182,7 +183,21 @@ internal sealed class PageBinder
 
     // Calling its methods.
 
-    private Variant Call(string name, Godot.Collections.Array given)
+    /// <summary>Which of the page's values an argument is from: see <c>origin</c> in data.rs.</summary>
+    private readonly record struct Origin(string Part, string Name, int Row, string Field)
+    {
+        public static Origin Of(Godot.Collections.Array all, int i)
+        {
+            if (i >= all.Count || all[i].VariantType == Variant.Type.Nil)
+            {
+                return new Origin("", "", -1, "");
+            }
+            var from = all[i].AsGodotArray();
+            return new Origin(from[0].AsString(), from[1].AsString(), from[2].AsInt32(), from[3].AsString());
+        }
+    }
+
+    private Variant Call(string name, Godot.Collections.Array given, Godot.Collections.Array origins)
     {
         if (!_methods.TryGetValue(name, out var method))
         {
@@ -192,13 +207,28 @@ internal sealed class PageBinder
         var arguments = new object?[takes.Length];
         for (int i = 0; i < takes.Length; i++)
         {
+            var from = Origin.Of(origins, i);
             if (i >= given.Count)
             {
                 arguments[i] = takes[i].DefaultValue;
+                continue;
             }
-            else if (!Read(given[i], takes[i].ParameterType, out arguments[i]))
+            if (from.Part == "row" && _shown.TryGetValue(from.Name, out var list))
             {
-                Say("", name + "()", $"was given {given[i]}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}");
+                // The class may have changed its list since the page was drawn, and what was pressed may be gone.
+                int now = list.RowNow(from.Row);
+                if (now < 0)
+                {
+                    return default;
+                }
+                given[i] = now;
+            }
+            if (!Read(given[i], from, takes[i].ParameterType, out arguments[i]))
+            {
+                bool whole = arguments[i] is not null && Values.IsNumber(takes[i].ParameterType);
+                object what = arguments[i]?.GetType().Name ?? (object)given[i];
+                Say("", name + "()", $"was given {what}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}"
+                    + (whole ? ". For its row, name it, data-for=\"item, row in items\", and give it row" : ""));
                 return default;
             }
         }
@@ -206,15 +236,27 @@ internal sealed class PageBinder
     }
 
     /// <summary>A value of the page's as a <paramref name="type"/>. A record is the game's own object that it shows.</summary>
-    private bool Read(Variant value, Type type, out object? read)
+    private bool Read(Variant value, Origin from, Type type, out object? read)
     {
-        if (value.VariantType == Variant.Type.Dictionary && value.AsGodotDictionary().TryGetValue(Tag, out var tag))
+        if (IsRecord(value, out string tag))
         {
-            string[] at = tag.AsString().Split(':');
+            string[] at = tag.Split(':');
             read = _shown.TryGetValue(at[0], out var shown) ? shown.Object(at.Length > 1 ? int.Parse(at[1]) : -1) : null;
-            return read is null || type.IsInstanceOfType(read);
+            return read is null ? !type.IsValueType : type.IsInstanceOfType(read);
+        }
+        if (from.Part is "field" or "value" && _shown.TryGetValue(from.Name, out var of)
+            && of.Object(from.Row, from.Field) is object own && !Values.IsPlain(own.GetType()))
+        {
+            read = own;
+            return type.IsInstanceOfType(own);
         }
         return Values.Read(value, type, out read);
+    }
+
+    private static bool IsRecord(Variant value, out string tag)
+    {
+        tag = value.VariantType == Variant.Type.Dictionary && value.AsGodotDictionary().TryGetValue(Tag, out var v) ? v.AsString() : "";
+        return tag.Length > 0;
     }
 
     /// <summary>What the page is to be given: nothing, all of a value, or some fields of a list's rows.</summary>
@@ -252,8 +294,94 @@ internal sealed class PageBinder
             }
         }
 
+        /// <summary>Whether the page goes through it with <c>data-for</c>, as it can a dictionary's entries.</summary>
+        public bool Listed;
+
         /// <summary>The object of a record, or of row <paramref name="i"/>.</summary>
         public object? Object(int i) => _records.ElementAtOrDefault(Math.Max(i, 0));
+
+        /// <summary>The class's own at a field of a row, or for a value that's no list, of that.</summary>
+        public object? Object(int i, string field)
+        {
+            object? own = _kind == Kind.Plain ? Member.Get(_of._page) : Object(i);
+            return own is null || field.Length == 0 ? own : ReadField(own, field, Member.Find(own.GetType(), field));
+        }
+
+        /// <summary>
+        /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1: the object itself, or in a list that's
+        /// made anew each time, one that shows the same.
+        /// </summary>
+        public int RowNow(int row)
+        {
+            if (Member.Get(_of._page) is not IEnumerable list || row < 0 || row >= _records.Count)
+            {
+                return -1;
+            }
+            var now = list.Cast<object?>().ToList();
+            object? was = _records[row];
+            bool objects = was is not null and not string && !was.GetType().IsValueType;
+            if (objects && Nearest(now.Count, row, i => ReferenceEquals(now[i], was)) is >= 0 and int same)
+            {
+                return same;
+            }
+            if ((!objects || !now.Any(n => n is not null && _records.Any(r => ReferenceEquals(r, n))))
+                && Nearest(now.Count, row, i => Alike(now[i], row) == Width) is >= 0 and int alike)
+            {
+                return alike;
+            }
+            // It changed where it is, unless what's there now is another.
+            if (row >= now.Count
+                || Enumerable.Range(0, _records.Count).Any(i => objects ? ReferenceEquals(_records[i], now[row]) : Alike(now[row], i) == Width))
+            {
+                return -1;
+            }
+            // A cheaper lamp is still that lamp, and a bell isn't.
+            return Width == 1 && !objects || Alike(now[row], row) * 2 >= Width ? row : -1;
+        }
+
+        private int Width => Math.Max(_fields.Count, 1);
+
+        /// <summary>How many of what the page shows of row <paramref name="row"/> is so of <paramref name="record"/> too.</summary>
+        private int Alike(object? record, int row)
+        {
+            if (_fields.Count == 0)
+            {
+                return Equals(Values.Plain(record), _cells[row]) ? 1 : 0;
+            }
+            return Enumerable.Range(0, Width).Count(f => Equals(Values.Plain(ReadField(record, f)), _cells[row * Width + f]));
+        }
+
+        private static int Nearest(int count, int row, Func<int, bool> isIt)
+        {
+            for (int by = 0; by <= Math.Max(row, count); by++)
+            {
+                foreach (int at in new[] { row - by, row + by })
+                {
+                    if (at >= 0 && at < count && isIt(at))
+                    {
+                        return at;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>Field <paramref name="f"/> of a record.</summary>
+        private object? ReadField(object? record, int f)
+        {
+            if (record?.GetType() is Type type && type != _type)
+            {
+                FindFields(type, record);
+            }
+            return record is null ? null : ReadField(record, _fields[f].Name, _members[f]);
+        }
+
+        private static object? ReadField(object record, string name, Member? member) => record switch
+        {
+            Godot.Collections.Dictionary d => d.TryGetValue(name, out var v) ? v.Obj : null,
+            IDictionary d => d[name],
+            _ => member?.Get(record),
+        };
 
         /// <summary>Reads it, and says whether the page is to be given another value.</summary>
         public Change Changed(out Variant value)
@@ -273,7 +401,7 @@ internal sealed class PageBinder
             {
                 now = v.Obj;
             }
-            if (now is IEnumerable list and not string and not IDictionary and not Godot.Collections.Dictionary)
+            if (now is IEnumerable list and not string && (Listed || now is not IDictionary and not Godot.Collections.Dictionary))
             {
                 bool all = ReadList(list) || _kind != Kind.List || _changed.Count > _records.Count / 2 + 1;
                 _kind = Kind.List;
@@ -357,20 +485,9 @@ internal sealed class PageBinder
                 Keep(ref cell, Values.Plain(record));
                 return more;
             }
-            if (record?.GetType() is Type type && type != _type)
-            {
-                FindFields(type, record);
-            }
             for (int f = 0; f < _fields.Count; f++)
             {
-                object? now = record switch
-                {
-                    null => null,
-                    Godot.Collections.Dictionary d => d.TryGetValue(_fields[f].Name, out var v) ? v.Obj : null,
-                    IDictionary d => d[_fields[f].Name],
-                    _ => _members[f]?.Get(record),
-                };
-                Keep(ref cell, Values.Plain(now));
+                Keep(ref cell, Values.Plain(ReadField(record, f)));
             }
             return more;
         }
@@ -400,12 +517,23 @@ internal sealed class PageBinder
             for (int f = 0; f < _fields.Count; f++)
             {
                 var (name, place) = _fields[f];
-                _members[f] = Member.Find(type, typeof(object), name, publicOnly: true);
+                _members[f] = Member.Find(type, name);
                 if (_members[f] is not null)
                 {
                     continue;
                 }
                 string wrong;
+                string whole = name;
+                // Of `value.price`, the first that isn't there.
+                for (int dot; (dot = name.IndexOf('.')) >= 0; name = name[(dot + 1)..])
+                {
+                    if (Member.Find(type, name[..dot]) is not Member outer)
+                    {
+                        name = name[..dot];
+                        break;
+                    }
+                    type = outer.Type;
+                }
                 if (type.FullName!.StartsWith("System.ValueTuple`"))
                 {
                     wrong = "C# forgets the names in a tuple. Make it a record: record Item(string Name, int Price)";
@@ -418,7 +546,8 @@ internal sealed class PageBinder
                 {
                     wrong = $"{type.Name} has no public {Names.Pascal(name)}";
                 }
-                _of.Say(place, "." + name, wrong);
+                _of.Say(place, "." + whole, wrong);
+                type = record.GetType();
             }
         }
 
@@ -469,6 +598,8 @@ internal sealed class PageBinder
     {
         private readonly PropertyInfo? _property;
         private readonly FieldInfo? _field;
+        /// <summary>For a field of a field, <c>value.price</c>, the first.</summary>
+        private Member? _outer;
 
         private Member(PropertyInfo property) => _property = property;
 
@@ -480,9 +611,20 @@ internal sealed class PageBinder
 
         public bool CanSet => _property?.SetMethod is not null || _field is { IsInitOnly: false, IsLiteral: false };
 
-        public object? Get(object of) => _property is not null
-            ? _property.GetValue(of, BindingFlags.DoNotWrapExceptions, null, null, null)
-            : _field!.GetValue(of);
+        public object? Get(object of)
+        {
+            if (_outer is not null)
+            {
+                if (_outer.Get(of) is not object inner)
+                {
+                    return null;
+                }
+                of = inner;
+            }
+            return _property is not null
+                ? _property.GetValue(of, BindingFlags.DoNotWrapExceptions, null, null, null)
+                : _field!.GetValue(of);
+        }
 
         public void Set(object of, object? value)
         {
@@ -494,6 +636,22 @@ internal sealed class PageBinder
             {
                 _field!.SetValue(of, value);
             }
+        }
+
+        /// <summary>A public one of a record's, or of one of those: <c>price</c>, or <c>value.price</c>.</summary>
+        public static Member? Find(Type type, string path)
+        {
+            Member? outer = null;
+            foreach (string name in path.Split('.'))
+            {
+                if (Find(outer?.Type ?? type, typeof(object), name, publicOnly: true) is not Member member)
+                {
+                    return null;
+                }
+                member._outer = outer;
+                outer = member;
+            }
+            return outer;
         }
 
         /// <summary>
@@ -592,6 +750,9 @@ internal sealed class PageBinder
     {
         public static bool IsPlain(Type type) =>
             type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal);
+
+        public static bool IsNumber(Type type) =>
+            type.IsPrimitive && type != typeof(bool) && type != typeof(char) || type == typeof(decimal);
 
         /// <summary>A value as it's compared and shown: anything that isn't text, a number or a bool is what it says it is.</summary>
         public static object? Plain(object? value) => value switch

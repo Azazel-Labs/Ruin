@@ -253,7 +253,7 @@ object. In Unity and Godot, a class that inherits `RuinPage` is all of it, with 
 | `data-style-PROPERTY="expr"` | that CSS property in the element's `style`: `data-style-width="health + '%'"`. `false` or nothing leaves it to the page's CSS |
 | `data-value="expr"` | what a text field, slider, select or text area holds |
 | `data-checked="expr"` | whether a checkbox or radio button is checked |
-| `data-for="item in items"` | the element is copied for each record of a list; `"item, i in items"` names its index too, from 0 |
+| `data-for="item in items"` | the element is copied for each record of a list; `"item, row in items"` names its row too, from 0 |
 | `data-on-EVENT="name(expr, ...)"` | the event calls a handler |
 | `data-t="key"` | the element's text is a translation: [localization.md](localization.md) |
 
@@ -284,7 +284,7 @@ An expression is a name, a value, or some of them put together:
 
 | | |
 |---|---|
-| Names | `gold`, and a record's field: `item.price` |
+| Names | `gold`, and a record's field: `item.price`, or a field's own: `entry.value.price` |
 | Numbers | `12`, `0.5` |
 | Text | `'sold out'` or `"sold out"`: whichever quote the attribute doesn't use. There are no escapes |
 | True and false | `true`, `false` |
@@ -336,6 +336,18 @@ of it. The copies stand where the element stood, in the list's order.
 - In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
   fields it's a list of plain values. `ruin_model_set_list_value` changes a single value.
 - In a script, it's whatever the language calls an array, of maps or plain values.
+
+**`item` is always the item itself, in its own type.** `pick(item)` in a list of numbers gives the number, and in a list of your
+structs the struct: your own object in C#, a clone in Rust, and in C the list's name and the row. For its row, name
+that, `data-for="item, row in items"`: `buy(row)` gives the number.
+
+**A press reaches what was drawn.** Your program may have changed the list since. In Rust, Unity and C#, and in Godot's C#, the row
+a method is given is the one the item is in now, and nothing is called for an item that's gone. In C,
+`ruin_model_call_origin` says which list and row an argument is from, to look for it.
+
+**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`) and C# (`Dictionary`): `data-for="entry in prices"`, then
+`{{entry.key}}` and `{{entry.value}}`, or `{{entry.value.price}}`. `buy(entry.key)` gives the key, which finds the entry
+whatever else has changed.
 
 One record by itself is `Model::record`, `ruin_model_set_record` or a map: `{{hero.name}}`.
 

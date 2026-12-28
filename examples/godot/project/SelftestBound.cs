@@ -34,6 +34,8 @@ public partial class SelftestBound : RuinPage
     public string[] Tags = ["a", "b"];
     public IEnumerable<string> Cheap => Shop.Where(t => t.Price < 10).Select(t => t.Name);
     private int _secret = 42;
+    public Dictionary<string, Thing> Stock { get; } = new() { ["b"] = new("Axe", 7), ["a"] = new("Saw", 8) };
+    public Dictionary<string, int> Prices { get; } = new() { ["Oil"] = 4, ["Ink"] = 9 };
 
     /// <summary>The game gives this one itself.</summary>
     public int Given { get; set; } = 1;
@@ -48,6 +50,10 @@ public partial class SelftestBound : RuinPage
         Shop.Remove(thing);
         Health -= _secret;
     }
+
+    private void Drop(int row) => Calls.Add($"drop {row}");
+
+    private void Take(string key, Thing thing, int price) => Calls.Add($"take {key} {thing.Name} {price}");
 
     private void Heal(Hero hero, int by = 5) => hero.Health += by;
 

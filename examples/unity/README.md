@@ -125,6 +125,10 @@ Add the script to a GameObject and press Play. That's all of it.
 - **`Start`, `Update` and the rest are yours,** with no `base` to call.
 - **Lists** are anything C# can go through: a `List<T>`, an array, a LINQ query. `{{item.name}}` is the object's `name`.
 - **`buy(item)` gives your method the object itself,** out of your list. Numbers, texts and bools go as they are.
+- **`buy(row)` gives its place,** an `int`: `data-for="item, row in items"` names it. It's the place of what was pressed, even if
+  the list has changed since it was drawn, and nothing is called for an item that's gone.
+- **A `Dictionary`** is a list of its entries: `data-for="entry in prices"`, then `{{entry.key}}`, and `{{entry.value}}` or
+  `{{entry.value.price}}`. `buy(entry.key)` gives the key.
 - **`{{percent(health, max)}}`** shows what your `Percent` returns.
 - **`data-value="volume"`** goes both ways: a slider moves, and `volume` is set.
 - **A wrong name is an error** in the console, with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``

@@ -116,6 +116,7 @@ public partial class BindingSelftest : Node
         Check("a list", page["shop"].Text, "Lamp 12BuyRope 3Buy");
         Check("a field that's an array", page["tags"].Text, "a;b;");
         Check("a query", page["cheap"].Text, "Rope;");
+        Check("dictionaries", (page["stock"].Text, page["prices"].Text), ("0 b Axe 7;1 a Saw 8;", "Oil 4;Ink 9;"));
         Check("what the game gives itself", page["given"].Text, "the game's");
 
         page.Health = 10;
@@ -146,6 +147,20 @@ public partial class BindingSelftest : Node
         Check("the row that was pressed", string.Join(",", page.Calls), "buy Map 1");
         page.Calls.Clear();
         page.Health = 10;
+
+        // What's pressed is what was drawn, though the class has changed its list since.
+        page.Shop.Clear();
+        page.Shop.AddRange([new("Lamp", 12), new("Rope", 3), new("Map", 4)]);
+        await Frames();
+        page.Shop.RemoveAt(0);
+        page["drop-Rope"].Activate();
+        await Frames();
+        page.Shop.RemoveAt(0);
+        page["drop-Rope"].Activate();
+        page["take-a"].Activate();
+        await Frames();
+        Check("the rows and entries that were pressed", string.Join(",", page.Calls), "drop 0,take a Saw 8");
+        page.Calls.Clear();
 
         page["heal"].Activate();
         page["hit"].Activate();
