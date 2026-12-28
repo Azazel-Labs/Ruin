@@ -371,6 +371,11 @@ fn tables_sort_size_select_and_build_only_the_rows_in_view() {
     g.frame(&mut doc, &mut cx);
     assert_eq!(g.selected, Some(2));
     assert!(has_class(&doc, rows[2], "on"));
+    // So does one on the text in its cell.
+    let text = with_class(&doc, rows[1], "ru-text")[0];
+    click_on(&mut doc, text);
+    g.frame(&mut doc, &mut cx);
+    assert_eq!(g.selected, Some(1));
     // A fresh page of the same table draws the same.
     hover(&mut doc, (890.0, 590.0));
     g.frame(&mut doc, &mut cx);

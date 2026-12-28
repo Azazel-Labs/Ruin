@@ -178,6 +178,13 @@ fn a_divider_moves_every_row() {
         m.view.peek()
     );
     assert!(!has_class(&doc, grid, "dividing"));
+    // It lights up under a pointer that only rests on it, too.
+    let on = doc.drawn_rect(divider).unwrap();
+    for (x, lit) in [(on.x + 3.0, true), (on.x + 40.0, false)] {
+        doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(x, on.y + 2.0)));
+        run(&mut ui, &mut doc);
+        assert_eq!(has_class(&doc, grid, "dividing"), lit);
+    }
     assert!(m.view.peek().split.is_some());
 }
 
@@ -223,8 +230,15 @@ fn a_search_opens_what_it_finds() {
     search("more");
     run(&mut ui, &mut doc);
     assert_eq!(names(&doc), ["Name", "(wide)"]);
+    // It says so when it finds none, for as long as it finds none.
+    for _ in 0..2 {
+        search("nothing like it");
+        run(&mut ui, &mut doc);
+        assert!(names(&doc).is_empty() && all(&doc, "ru-none").len() == 1);
+    }
     search("");
     run(&mut ui, &mut doc);
+    assert!(all(&doc, "ru-none").is_empty());
     assert_eq!(names(&doc), ["Speed", "Fog", "Position"]);
     let funnel = part(&doc, all(&doc, "ru-propbar")[0], "ru-tool");
     click(&mut doc, funnel);

@@ -122,8 +122,6 @@ struct Input {
     released: bool,
     edited: bool,
     submitted: bool,
-    /// The deepest element a press went down on, on any of its parts: a tree row's arrow, say.
-    pressed: Option<NodeId>,
     /// Where a secondary press asked for a context menu.
     context: Option<(f32, f32)>,
     /// The focus came to it.
@@ -598,9 +596,7 @@ impl Context {
                 EventKind::Press { x, y } if part == HANDLE => {
                     slot.held = true;
                     i.press = Some((x, y));
-                    i.pressed = Some(e.node);
                 }
-                EventKind::Press { .. } => i.pressed = Some(e.node),
                 EventKind::Drag { x, y } if slot.held => i.drag = Some((x, y)),
                 EventKind::Release if slot.held => {
                     slot.held = false;

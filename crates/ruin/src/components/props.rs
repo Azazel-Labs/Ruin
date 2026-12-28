@@ -103,15 +103,37 @@ pub fn stripe_props(doc: &mut Document, grid: NodeId) {
 
 /// Shows the rows of property grid `grid` that `view` leaves, and stripes them ([`stripe_props`]): the others get the
 /// class `off`, and the groups and rows that hold one it finds get `found`, which opens them. A row's name is its text,
-/// and it's changed from its default with the class `modified`. For a grid whose rows a builder doesn't filter itself.
+/// and it's changed from its default with the class `modified`. When the search finds none, the grid says so. For a grid whose rows a builder doesn't filter itself.
 pub fn filter_props(doc: &mut Document, grid: NodeId, view: &PropsView) {
     let mut marks = Vec::new();
-    find(doc, grid, view, false, &mut marks);
+    let any = find(doc, grid, view, false, &mut marks);
     for (n, off, found) in marks {
         doc.set_class(n, "off", off);
         doc.set_class(n, "found", found);
     }
+    say_none(doc, grid, !any && !view.filter.is_empty());
     stripe_props(doc, grid);
+}
+
+/// What a property grid says when its search finds no row.
+pub(crate) const NO_MATCH: &str = "No properties match";
+
+/// Puts [`NO_MATCH`] at the end of property grid `grid`, or takes it away.
+fn say_none(doc: &mut Document, grid: NodeId, none: bool) {
+    let tree = doc.tree();
+    let class = doc.atoms().get("ru-none");
+    let is = |n: &NodeId| class.is_some_and(|c| tree.element(*n).is_some_and(|e| e.has_class(c)));
+    let there = tree.children(grid).find(is);
+    let last = there.is_some_and(|n| tree.children(grid).last() == Some(n));
+    match there {
+        // Rows came after it, or it's not to be said now.
+        Some(n) if !none || !last => _ = doc.remove(n),
+        None => {}
+        Some(_) => return,
+    }
+    if none && let Ok(n) = doc.create_element(grid, None, "p", &[("class", "ru-text ru-none")]) {
+        _ = doc.create_text(n, None, NO_MATCH);
+    }
 }
 
 /// Notes in `marks` which of the rows in `at` are left out, and which opened: whether one shows. `named` when a group

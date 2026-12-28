@@ -86,6 +86,7 @@ kinds! {
     DockFlyoutBar => c::DOCK_FLYOUT_BAR, "dock flyout bar";
     App => c::APP, "app";
     Props => c::PROPS, "property grid";
+    PropsBar => c::PROPS_BAR, "property bar";
     Prop => c::PROP, "property";
     PropGroup => c::PROP_GROUP, "property group";
     PropHead => c::PROP_HEAD, "property";
