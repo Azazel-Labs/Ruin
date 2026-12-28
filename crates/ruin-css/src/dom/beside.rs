@@ -237,10 +237,11 @@ impl Tree {
     }
 
     /// What's rendered in element `id`, in order: its marker and `::before`, its children, each with the boxes
-    /// beside it, its `::after`, and what's on its way out of it.
+    /// beside it, its `::after`, and what's on its way out of it; and a `::first-letter` box before what has the
+    /// letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker] = self.generated(id);
+        let [before, after, marker, _] = self.generated(id);
         Rendered {
             tree: self,
             first: [marker, before],
@@ -249,6 +250,11 @@ impl Tree {
             at: 7,
             last: after,
             leaving: self.leaving(id).iter(),
+            letter: self.letter_in(id).map(|(letter, before)| Awaited {
+                letter,
+                before,
+                held: None,
+            }),
         }
     }
 
@@ -259,6 +265,7 @@ impl Tree {
             first: [None; 2],
             last: None,
             leaving: [].iter(),
+            letter: None,
             ..self.rendered(id)
         }
     }
@@ -272,7 +279,18 @@ impl Tree {
             return n.next_sibling();
         }
         let Some(p) = n.parent() else { return n.next_sibling() };
-        let [before, after, marker] = self.generated(p);
+        match self.letter_in(p) {
+            Some((letter, before)) if letter == id => Some(before),
+            Some((letter, before)) => self
+                .next_in(id, p)
+                .map(|next| if next == before { letter } else { next }),
+            None => self.next_in(id, p),
+        }
+    }
+
+    /// What's rendered after `id` in its parent `p`, but for a `::first-letter` box.
+    fn next_in(&self, id: NodeId, p: NodeId) -> Option<NodeId> {
+        let [before, after, marker, _] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
         // What's on its way out comes last.
         let leaving = self.leaving(p);
@@ -348,6 +366,16 @@ pub struct Rendered<'a> {
     last: Option<NodeId>,
     /// What's on its way out of the element ([`Tree::leaving`]).
     leaving: std::slice::Iter<'a, NodeId>,
+    /// A `::first-letter` box still to come.
+    letter: Option<Awaited>,
+}
+
+/// A `::first-letter` box to come before `before`, which is `held` once the box has come.
+#[derive(Clone)]
+struct Awaited {
+    letter: NodeId,
+    before: NodeId,
+    held: Option<NodeId>,
 }
 
 impl Iterator for Rendered<'_> {
@@ -355,6 +383,29 @@ impl Iterator for Rendered<'_> {
 
     #[inline]
     fn next(&mut self) -> Option<NodeId> {
+        if self.letter.is_some() {
+            return self.next_by_letter();
+        }
+        self.next_box()
+    }
+}
+
+impl Rendered<'_> {
+    fn next_by_letter(&mut self) -> Option<NodeId> {
+        if let Some(held) = self.letter.as_ref().and_then(|l| l.held) {
+            self.letter = None;
+            return Some(held);
+        }
+        let next = self.next_box()?;
+        if let Some(l) = self.letter.as_mut().filter(|l| l.before == next) {
+            l.held = Some(next);
+            return Some(l.letter);
+        }
+        Some(next)
+    }
+
+    #[inline]
+    fn next_box(&mut self) -> Option<NodeId> {
         if self.first != [None, None] {
             return self.first[0].take().or_else(|| self.first[1].take());
         }

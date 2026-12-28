@@ -860,14 +860,15 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 `:in-range` and `:out-of-range`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
 `:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), for drag and drop `:dragging`, `:drop` (`:drop(valid)`) and `:drop(active)`, and Ruin's `:nav-blocked` and `:nav-blocked()` (see [input](input.md)).
-The pseudo-elements are `::before`, `::after` and `::marker`. Sibling combinators follow
+Sibling combinators follow
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
 The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the element a field shows its text in, while
-that's its placeholder) and `::selection` (`color` and `background-color`; it's no box, so its rules are matched when a
-selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last two keeps the
-declarations that apply to it, and warns about the rest.
+that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
+document: `Tree::laid_text` says what of a text is laid out in its own place) and `::selection` (`color` and
+`background-color`; it's no box, so its rules are matched when a selection is drawn, for the elements it's in, and never
+when styles are computed). A rule for the last three keeps the declarations that apply to it, and warns about the rest.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -3306,6 +3307,11 @@ differences, not a claim of complete browser compatibility. The
 
 ### Text, controls and focus
 
+- **First letters:** when an outer block and an inner one that starts with the same letter both have a `::first-letter`
+  rule, the inner one's applies alone, where CSS nests them. The letter inherits from the element its text is in, but a
+  value its rule sets to just what the block has counts as inherited, and lengths in `em` stay as they were measured in
+  the block. Punctuation in another element than its letter (`<q>`'s marks) is styled without the letter. A text field's
+  text has none.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
   with no padding or border between) but not inline boxes, which warn; and not vertical lines, which are left as
   they are. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own
@@ -3558,7 +3564,8 @@ differences, not a claim of complete browser compatibility. The
 - **Line clamping:** `line-clamp` counts the lines of a block's own text, not those of blocks inside it, and
   the lines it cuts are dropped (as the standard property's `continue: discard`), the box as tall as the lines it
   keeps. An inline box on a cut line sits just below the text, hidden only where the block clips. Its ellipsis
-  is always `…` (no `block-ellipsis` string). `display: -webkit-box` and `-webkit-box-orient`, which the prefixed
+  is always `…` (no `block-ellipsis` string), and comes after the last letter with room for it, where the standard
+  goes back to where the line may break. `display: -webkit-box` and `-webkit-box-orient`, which the prefixed
   property needed in browsers, aren't supported and are warnings: the clamp works on a block without them.
 - **Individual transforms:** `translate`, `rotate` and `scale` animate as one transform with `transform`: a
   transition on any of the four starts for a change to any of them, and `!important` on one keeps animations off

@@ -1,11 +1,40 @@
-//! Rules for `::placeholder` and `::selection`, which only some properties apply to: a rule for one keeps those of
-//! its declarations, the others reported, apart from the rule for the elements its other selectors style.
+//! Rules for `::placeholder`, `::selection` and `::first-letter`, which only some properties apply to: a rule for one
+//! keeps those of its declarations, the others reported, apart from the rule for the elements its other selectors style.
 
 use super::{Declaration, Moment, Rule};
 use crate::dom::{Diagnostic, SourceId};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{PseudoElement, Selector};
 use crate::style::token::lowercase;
+
+/// The pseudo-elements only some properties apply to.
+const LIMITED: [PseudoElement; 3] = [
+    PseudoElement::Placeholder,
+    PseudoElement::Selection,
+    PseudoElement::FirstLetter,
+];
+
+/// What `::first-letter` takes besides `color`, `float` and `opacity`, or those they're the longhands of: what a
+/// letter in its line has, and what a box around it does.
+const FIRST_LETTER: [&str; 17] = [
+    "background",
+    "border",
+    "box-shadow",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "margin",
+    "padding",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
+    "vertical-align",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
 
 /// Appends `rule` to `rules`: as it is, or as a rule for each kind of what its selectors style where declarations of
 /// its don't apply to one. `text` is the sheet's, from byte `base` of `source`.
@@ -43,25 +72,20 @@ pub(super) fn push(
             }
         }
     }
-    let limited = |s: &Selector| matches!(s.element, PseudoElement::Placeholder | PseudoElement::Selection);
+    let limited = |s: &Selector| LIMITED.contains(&s.element);
     if !rule.selectors.iter().any(limited) {
         rules.push(rule);
         return;
     }
     let (special, own): (Vec<_>, Vec<_>) = std::mem::take(&mut rule.selectors).into_iter().partition(limited);
-    let (placeholder, selection): (Vec<_>, Vec<_>) = special
-        .into_iter()
-        .partition(|s| s.element == PseudoElement::Placeholder);
     if !own.is_empty() {
         rules.push(Rule {
             selectors: own,
             ..rule.clone()
         });
     }
-    for (selectors, element) in [
-        (placeholder, PseudoElement::Placeholder),
-        (selection, PseudoElement::Selection),
-    ] {
+    for element in LIMITED {
+        let selectors: Vec<_> = special.iter().filter(|s| s.element == element).cloned().collect();
         if selectors.is_empty() {
             continue;
         }
@@ -90,6 +114,10 @@ pub(super) fn push(
                     "::placeholder",
                     "it takes the font, text, color, background and opacity properties, transitions and animations; the field's own rule sets the rest",
                 ),
+                PseudoElement::FirstLetter => (
+                    "::first-letter",
+                    "it takes color, opacity, float, and the font, text, background, margin, padding and border properties",
+                ),
                 _ => ("::selection", "it takes `color` and `background-color`"),
             };
             diags.push(
@@ -110,7 +138,7 @@ pub(super) fn push(
     }
 }
 
-/// Whether a declaration applies to `element`, a `::placeholder` or `::selection`.
+/// Whether a declaration applies to `element`, one of [`LIMITED`].
 fn applies(element: PseudoElement, decl: &Decl) -> bool {
     if matches!(decl, Decl::Custom(..) | Decl::CustomWide(..)) {
         return true;
@@ -119,6 +147,14 @@ fn applies(element: PseudoElement, decl: &Decl) -> bool {
     if element == PseudoElement::Selection {
         // A `background` with a `var()` is read for its color once that's known.
         return matches!(name, "color" | "background-color" | "background");
+    }
+    if element == PseudoElement::FirstLetter {
+        let of = |p: &str| {
+            name.strip_prefix(p)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        };
+        return matches!(name, "color" | "float" | "opacity")
+            || FIRST_LETTER.into_iter().any(of) && !matches!(name, "border-collapse" | "border-spacing");
     }
     match props::lookup(&lowercase(name)).map(|p| p.group) {
         Ok("text") => !matches!(

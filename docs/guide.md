@@ -398,6 +398,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
   generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  `::first-letter` styles the letter a block's text starts with and the punctuation around it: with `float: left` it's
+  a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
+  margin, padding and border properties; anything else is a warning.
   `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
   `::selection` the text a user selected, on the page or in a field: its `color` and `background-color`, each from the
   nearest element that sets it. With either set, a selection shows only what the page says; with neither, it's in the

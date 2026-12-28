@@ -20,12 +20,12 @@ those engines, and the standard spelling of each is listed instead. The report s
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
-- **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
+- **Pseudo:** `::details-content`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
+- **CSS 2:** `:first`, `:first-line`, `:left`, `:right`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
@@ -110,10 +110,9 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### Pseudo (9, 5 everywhere, 2 most, 1 half)
+### Pseudo (8, 4 everywhere, 2 most, 1 half)
 
 - `::details-content`: selector, **everywhere**
-- `::first-letter`: selector, **everywhere**
 - `::first-line`: selector, **everywhere**
 - `::highlight()`: selector, **everywhere**
 - `::target-text`: selector, **everywhere**
@@ -138,14 +137,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### CSS 2 (5, 3 everywhere, 2 most, 0 half)
-
-- `:first`: selector, **everywhere**
-- `:first-letter`: selector, **everywhere**
-- `:first-line`: selector, **everywhere**
-- `:left`: selector, **most** (not Firefox)
-- `:right`: selector, **most** (not Firefox)
 
 ### Page (23, 3 everywhere, 1 most, 0 half)
 
@@ -180,6 +171,13 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `text-rendering`: property, **everywhere**
 - `d`: property, **most** (not Safari)
 - `path-length`: property
+
+### CSS 2 (4, 2 everywhere, 2 most, 0 half)
+
+- `:first`: selector, **everywhere**
+- `:first-line`: selector, **everywhere**
+- `:left`: selector, **most** (not Firefox)
+- `:right`: selector, **most** (not Firefox)
 
 ### Inline (8, 2 everywhere, 1 most, 1 half)
 

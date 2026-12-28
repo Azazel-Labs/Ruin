@@ -31,7 +31,8 @@ impl Builder<'_> {
         let inline = match &self.tree.node(run.0).kind {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
-                let as_written = block.text_transform == TextTransform::None
+                let as_written = self.tree.laid_text(run.0).1 == 0
+                    && block.text_transform == TextTransform::None
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());
                 if !as_written {

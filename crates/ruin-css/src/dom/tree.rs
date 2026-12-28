@@ -6,6 +6,7 @@
 
 use std::num::NonZeroU32;
 
+use super::letter::{LETTER, Letter};
 use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
@@ -406,12 +407,14 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    generated: FastMap<NodeId, [Option<NodeId>; 4]>,
     /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
     pub(super) parts: super::beside::Parts,
     /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
     /// the rest ([`Tree::leaving`]).
     pub(super) leaving: FastMap<NodeId, Vec<NodeId>>,
+    /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
+    pub(super) letters: FastMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -450,6 +453,7 @@ impl Tree {
             generated: FastMap::default(),
             parts: super::beside::Parts::default(),
             leaving: FastMap::default(),
+            letters: FastMap::default(),
             states: FastMap::default(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
@@ -688,7 +692,10 @@ impl Tree {
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
-            if *slots == [None, None, None] {
+            if slots[LETTER].is_none() {
+                self.letters.remove(&parent);
+            }
+            if *slots == [None; 4] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -733,6 +740,7 @@ impl Tree {
                 && let Some(slots) = self.generated.remove(&n)
             {
                 stack.extend(slots.into_iter().flatten());
+                self.letters.remove(&n);
             }
             self.remove_parts(n);
             if !self.leaving.is_empty() {
@@ -892,11 +900,12 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).
+    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, and the `::first-letter` box of
+    /// the text in it (in slot order).
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 3] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 4] {
         if self.generated.is_empty() {
-            return [None, None, None];
+            return [None; 4];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }

@@ -16,6 +16,7 @@ mod mask;
 mod math;
 mod multicol;
 mod overflow;
+mod rebase;
 mod ruby;
 mod rules;
 mod skipping;
@@ -501,7 +502,7 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker` and `::first-letter` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Generated {
@@ -510,6 +511,9 @@ pub struct Generated {
     pub marker: Option<ComputedStyle>,
     /// Its scroll buttons, marker group and scroll marker.
     pub scroll: Option<Box<ScrollParts>>,
+    /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
+    /// ([`ComputedStyle::rebased`]).
+    pub first_letter: Option<ComputedStyle>,
 }
 
 /// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
@@ -541,8 +545,10 @@ impl Generated {
     /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
     /// themselves.
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
-        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 3] {
-            g.map_or([None; 3], |g| [g.before.as_ref(), g.after.as_ref(), g.marker.as_ref()])
+        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 4] {
+            g.map_or([None; 4], |g| {
+                [&g.before, &g.after, &g.marker, &g.first_letter].map(Option::as_ref)
+            })
         }
         inside(a) == inside(b)
     }

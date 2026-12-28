@@ -1,0 +1,85 @@
+//! `::first-letter` boxes: nodes, as `::before` is, that have the start of a text node, which itself stays whole in the
+//! document's structure.
+
+use super::tree::{NodeId, Tree};
+
+/// The slot of [`Tree::generated`] with the `::first-letter` box.
+pub const LETTER: usize = 3;
+
+/// Where a `::first-letter` box is and what's in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Letter {
+    /// The element whose rules style it.
+    pub owner: NodeId,
+    /// What it's rendered right before, in the element it's in: the text, or what the text is in.
+    pub before: NodeId,
+    /// The text node its letter starts, and how many bytes of that are the box's.
+    pub text: NodeId,
+    pub len: usize,
+}
+
+impl Tree {
+    /// Makes detached node `node` the `::first-letter` box in element `parent`, where `letter` says: what it says of
+    /// a text node is laid out in the box, and only the rest of the text in the text's place.
+    pub fn set_first_letter(&mut self, parent: NodeId, node: NodeId, letter: Letter) {
+        self.set_generated(parent, LETTER, node);
+        self.letters.insert(parent, letter);
+    }
+
+    /// Changes what's in the `::first-letter` box in element `parent`.
+    pub fn move_first_letter(&mut self, parent: NodeId, letter: Letter) {
+        if let Some(l) = self.letters.get_mut(&parent) {
+            *l = letter;
+        }
+    }
+
+    /// The `::first-letter` boxes: what each is in, the box, and what's in it, in no order.
+    pub fn first_letters(&self) -> impl Iterator<Item = (NodeId, NodeId, Letter)> + '_ {
+        self.letters
+            .iter()
+            .filter_map(|(&p, &l)| Some((p, self.generated(p)[LETTER]?, l)))
+    }
+
+    /// The `::first-letter` box that has the start of text node `text`, and what's in it.
+    pub fn letter_of(&self, text: NodeId) -> Option<(NodeId, Letter)> {
+        if self.letters.is_empty() {
+            return None;
+        }
+        self.ancestors(text)
+            .find_map(|p| self.letters.get(&p).filter(|l| l.text == text).map(|&l| (p, l)))
+            .and_then(|(p, l)| Some((self.generated(p)[LETTER]?, l)))
+    }
+
+    /// The letter in `node`, if it's a `::first-letter` box.
+    pub fn first_letter(&self, node: NodeId) -> Option<Letter> {
+        if self.letters.is_empty() {
+            return None;
+        }
+        let p = self.get(node)?.parent?;
+        self.letters
+            .get(&p)
+            .copied()
+            .filter(|_| self.generated(p)[LETTER] == Some(node))
+    }
+
+    /// What's laid out of text node `node` in its own place, and how many bytes before it aren't: all of it and
+    /// none, but for what's in a `::first-letter` box.
+    #[inline]
+    pub fn laid_text(&self, node: NodeId) -> (&str, usize) {
+        let text = self.node(node).text().unwrap_or_default();
+        if self.letters.is_empty() {
+            return (text, 0);
+        }
+        let len = self.letter_of(node).map_or(0, |(_, l)| l.len);
+        text.get(len..).map_or((text, 0), |rest| (rest, len))
+    }
+
+    /// The `::first-letter` box in element `parent`, and what it's rendered right before.
+    #[inline]
+    pub(super) fn letter_in(&self, parent: NodeId) -> Option<(NodeId, NodeId)> {
+        if self.letters.is_empty() {
+            return None;
+        }
+        Some((self.generated(parent)[LETTER]?, self.letters.get(&parent)?.before))
+    }
+}

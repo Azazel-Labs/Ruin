@@ -318,7 +318,7 @@ impl Document {
         if !frame.styles.generated.is_empty()
             || self.tree.has_generated()
             || self.tree.has_beside()
-            || !self.generated_context.owners().is_empty()
+            || !self.generated_context.is_idle()
         {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
             generated::sync(

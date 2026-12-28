@@ -873,6 +873,16 @@
     {
       "kind": "selector",
       "names": [
+        ":first-letter",
+        "::first-letter"
+      ],
+      "status": "subset",
+      "note": "The first letter of a block's text with the punctuation around it, in its line or floated as a drop cap. Of nested blocks with rules, the innermost's applies alone. Punctuation in another element than its letter is styled without it.",
+      "evidence": "crates/ruin/src/document/tests/first_letter.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::placeholder"
       ],
       "status": "subset",

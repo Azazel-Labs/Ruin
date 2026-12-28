@@ -685,6 +685,15 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touched"><p id="touch-word" style="margin: 4px">Marmalade</p><i data-color="c #00aa00"></i></div>
 <!-- touch selection: end -->
+<!-- first letter: start -->
+<style>
+#first-letter { color: #f00; font: 16px/1 sans-serif; }
+#first-letter span { color: #222; }
+#first-letter::first-letter { float: left; padding-left: 10px; font-size: 48px; line-height: 48px; color: #0000ff;
+                              background: #00aa00; }
+</style>
+<div class="t" id="first-letter" data-color="4 4 #00aa00; 4 44 #00aa00; 4 60 #ffffff">I<span>t starts</span></div>
+<!-- first letter: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }

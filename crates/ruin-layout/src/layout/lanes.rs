@@ -226,7 +226,7 @@ impl Built {
         let NodeKind::Text(s) = &tree.node(n).kind else {
             return Laned::No;
         };
-        if !plain_text(s.as_bytes()) {
+        if !plain_text(s.as_bytes()) || tree.laid_text(n).1 != 0 {
             return Laned::No;
         }
         if !planned {

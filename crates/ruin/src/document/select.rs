@@ -617,13 +617,13 @@ impl Document {
         let (frame, _) = self.current.as_ref()?;
         let styles = &frame.styles;
         let mut out = String::new();
-        let mut any = false;
+        let mut goes_on = true;
         for (i, range) in ranges(&frame.layout, styles, &s) {
             let t = &frame.layout.texts[i];
-            if any {
+            if !goes_on {
                 out.push('\n');
             }
-            any = true;
+            goes_on = self.starts_next(t.owner);
             for run in t.content.runs.iter() {
                 let Some(style) = t.content.run_styles.get(run.style as usize) else {
                     continue;
@@ -639,6 +639,11 @@ impl Document {
             }
         }
         (!out.is_empty()).then_some(out)
+    }
+
+    /// Whether the text in box `owner` goes on in the next text laid out: it's a floated `::first-letter`.
+    fn starts_next(&self, owner: NodeId) -> bool {
+        self.tree.first_letter(owner).is_some()
     }
 
     /// Whether `user`'s pointer is over text they can select in `node`, the element it hovers.
