@@ -620,12 +620,12 @@ impl<M: Measure> View<'_, M> {
     /// Where the baseline is that inline box `k`, just laid out in a block `parent_size` big as `out`, sits on its line
     /// with, from its top; `None` for its bottom margin edge.
     ///
-    /// An inline-block sits on its last line's, an inline-flex or inline-grid on its first; one that hides or scrolls
-    /// its overflow on its bottom margin edge.
+    /// An inline-block sits on its last line's, or, when it hides or scrolls its overflow, on its bottom margin edge;
+    /// an inline-flex or inline-grid on its first line's.
     fn object_baseline(&mut self, k: NodeId, parent_size: Size<Option<f32>>, out: &LayoutOutput) -> Option<f32> {
         let ks = self.boxes.style_at(k);
         let last = ks.display == crate::flow::Display::FlowRoot;
-        let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
+        let clips = last && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
         let own_lines = matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
         let size = out.size;
         let line = ks.line_baseline;
@@ -728,7 +728,7 @@ impl<M: Measure> View<'_, M> {
     /// The baseline of the first (or `last`) line of text in box `k`, laid out, from the top of its border box:
     /// its first (or last) child in flow that has text, looked for `depth` boxes deep. With `item`, only its first
     /// child in flow is looked in, as a flex or grid container's first item is: one with no text has its bottom
-    /// edge for a baseline. The last line of a box that clips or scrolls is taken to be at its bottom margin edge.
+    /// edge for a baseline. The last line of a block that clips or scrolls is taken to be at its bottom margin edge.
     fn text_baseline(&mut self, k: NodeId, last: bool, item: bool, depth: u8) -> Option<f32> {
         let n = self.boxes.kids_of(k).len();
         for i in 0..n {
@@ -739,7 +739,9 @@ impl<M: Measure> View<'_, M> {
             let l = *self.boxes.layout(kid);
             let kind = self.boxes.nodes[index(kid)].kind;
             let ks = self.boxes.style_at(kid);
-            let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
+            // Only a block's: a flex or grid container that scrolls keeps the baseline of its items.
+            let clips = matches!(ks.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
+                && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
             let found = if last && clips && self.boxes.strut_baseline(kid).is_none() {
                 // Its lines may be scrolled away: its bottom margin edge stands for the last of them.
                 Some(l.size.height + l.margin.bottom)
