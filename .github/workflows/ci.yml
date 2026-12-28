@@ -197,6 +197,7 @@ jobs:
       - name: Count the crates a window brings in, against the fewest
         run: |
           git worktree add "$RUNNER_TEMP/last" "$(python3 -B scripts/careful/common.py)"
+          python3 -B scripts/careful/costs.py came "$RUNNER_TEMP/last" .
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" dependencies > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . dependencies > "$RUNNER_TEMP/new.json"
           python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"

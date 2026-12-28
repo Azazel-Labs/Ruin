@@ -3,6 +3,7 @@
 
     python3 scripts/careful/costs.py measure CHECKOUT GROUP... > numbers.json   # for each of the two checkouts, built
     python3 scripts/careful/costs.py compare OLD.json NEW.json [FOUND.json]
+    python3 scripts/careful/costs.py came OLD NEW   # the crates that came and went from one checkout to another
 
 None of these depend on how fast the machine is. Each number has a mark, the least any release had (best.json), and each
 group a limit on how far over its marks it may be: over all releases together, not in each. A change that's worth more
@@ -11,7 +12,7 @@ needs its mark raised, which takes the maintainer's OK (best.py). FOUND.json get
 They're Ruin's own: what an app that uses it gets. The playground and the `ruin` command have every sample in them, so
 they grow with each: `samples` says by how much, with no limit.
 """
-import functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error
+import collections, functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error
 
 import best, common
 from fetch import fetch
@@ -80,14 +81,27 @@ def files(root, paths):
     return {os.path.basename(p): os.path.getsize(f"{root}/{p}") for p in paths if os.path.exists(f"{root}/{p}")}
 
 
+def building(root, features):
+    """The crates that building `ruin` with `features` brings in, as "name version"."""
+    tree = subprocess.run(["cargo", "tree", "-p", "ruin", "--no-default-features", *(["--features", features] if features else []),
+                           "--edges", "normal,build", "--prefix", "none", "--format", "{p}", "--locked"],
+                          cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+    return {line.removesuffix(" (*)") for line in tree.splitlines() if line}
+
+
 def dependencies(root):
-    out = {}
+    return {name: len(building(root, features)) for name, features in USES.items()}
+
+
+def came(old, new):
+    """What `new`, a checkout, brings in that `old` doesn't, and the other way round, a line for each way of using Ruin.
+    A crate that's there in two versions counts twice, as it's built twice."""
+    def names(root, features):
+        return collections.Counter(line.split()[0] for line in building(root, features))
     for name, features in USES.items():
-        tree = subprocess.run(["cargo", "tree", "-p", "ruin", "--no-default-features", *(["--features", features] if features else []),
-                               "--edges", "normal,build", "--prefix", "none", "--format", "{p}", "--locked"],
-                              cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
-        out[name] = len({line.removesuffix(" (*)") for line in tree.splitlines() if line})
-    return out
+        a, b = names(old, features), names(new, features)
+        moved = [f"+{n}" for n in sorted((b - a).elements())] + [f"-{n}" for n in sorted((a - b).elements())]
+        print(f"{name}: {' '.join(moved) or 'the same crates'}")
 
 
 def work(root):
@@ -136,6 +150,9 @@ def main():
     args = sys.argv[1:]
     if args[:1] == ["measure"] and len(args) > 2:
         json.dump({group: MEASURE[group](os.path.abspath(args[1])) for group in args[2:]}, sys.stdout, indent=1)
+        return
+    if args[:1] == ["came"] and len(args) == 3:
+        came(*map(os.path.abspath, args[1:]))
         return
     if args[:1] != ["compare"] or len(args) not in (3, 4):
         sys.exit(__doc__)
