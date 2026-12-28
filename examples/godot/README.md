@@ -274,7 +274,9 @@ func _ready() -> void:
 
 Set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
 and changed in place. A function works out what to show from its arguments, and a handler does something when an element
-is used. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
+is used. Both are given what you gave `set_data`: an int is an int, and `buy(item)` gets your own Dictionary, so
+`shop.erase(item)` works. For its place in the Array write `data-for="item, row in shop"` and `buy(row)`: it's the place
+the item has now, even if the Array changed after the page was drawn. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.
 
 A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_process`, `_draw` and `_gui_input`

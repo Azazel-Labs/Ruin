@@ -9,7 +9,6 @@ use crate::document::EventCursor;
 
 mod given;
 mod lists;
-use given::find_row;
 pub use given::{Given, Gives, Own, wrong};
 use lists::own_at;
 

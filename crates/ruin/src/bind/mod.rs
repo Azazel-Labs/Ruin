@@ -56,7 +56,7 @@ pub use model::{
 pub use unbound::unbound;
 
 #[doc(hidden)]
-pub use model::{Origin, Origins, Part};
+pub use model::{Origin, Origins, Part, find_row};
 
 #[cfg(feature = "derive")]
 pub use page_of::{Bind, Game, PageOf, calls};

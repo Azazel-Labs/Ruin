@@ -36,6 +36,12 @@ const BOUND := """<p id=gold>{{gold}} gold</p>
 	<input id=sound type=checkbox data-checked=sound>"""
 const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
 	<div data-for="i, at in shop"><button id=buy data-on-activated="buy(i, at + 1)">{{i.name}}</button></div>"""
+const OWN := """<p id=half>{{half(three)}} {{half(three_and_no_more)}} {{half(1 + 2)}}</p>
+	<p id=weigh><i data-for="i in shop">{{weigh(i)}};</i></p><p id=day>{{day}} {{prices.Oil}}</p>
+	<div data-for="i, row in shop"><button data-attr-id="'buy-' + i.name" data-on-activated="buy(i)">Buy</button>
+	<button data-attr-id="'look-' + i.name" data-on-activated="look(i.price, i.weight, i.kind, i.kind.of)">Look</button>
+	<button data-attr-id="'drop-' + i.name" data-on-activated="drop(row)">Drop</button></div>
+	<i data-for="n in numbers"><button data-attr-id="'n' + n" data-on-activated="pick(n)">{{n}}</button></i>"""
 
 var checks := 0
 var failures := 0
@@ -69,6 +75,64 @@ func check(what: String, got: Variant, want: Variant) -> void:
 
 func money(value: Variant) -> String:
 	return "%d %s" % [value.size(), value[0].name] if value is Array else "%d g" % value
+
+
+## A function and a handler are given what `set_data` was: the same Dictionary, and an int that's still one.
+func the_games_own_values(view: Hud) -> void:
+	var lamp := {"name": "Lamp", "price": 12, "weight": 2.0, "kind": {"of": "light"}}
+	var rope := {"name": "Rope", "price": 3, "weight": 1.5, "kind": {"of": "tool"}}
+	var bell := {"name": "Bell", "price": 5, "weight": 1.0, "kind": {"of": "tool"}}
+	var shop: Array[Dictionary] = [lamp, rope]
+	var by_price := {12: "twelve", 3: "three"}
+	view.load_html(OWN)
+	view.set_data("shop", shop)
+	view.set_data("three", 3)
+	view.set_data("three_and_no_more", 3.0)
+	view.set_data("day", &"Monday")
+	var prices: Dictionary[String, int] = {"Oil": 4}
+	view.set_data("prices", prices)
+	view.set_data("numbers", PackedInt32Array([7, 8]))
+	view.set_function("half", func(n): return n / 2)
+	view.set_function("weigh", func(item): return "same" if is_same(item, lamp) or is_same(item, rope) else "another")
+	view.set_handler("buy", func(item): heard.append(item); shop.erase(item))
+	view.set_handler("look", func(price, weight, kind, of):
+		heard.append([by_price.get(price), typeof(weight) == TYPE_FLOAT, is_same(kind, lamp.kind), of]))
+	view.set_handler("drop", func(row): heard.append(row))
+	view.set_handler("pick", func(n): heard.append(n))
+	await frames()
+	check("an int is divided as one, and a float isn't", view.get_element_text("half"), "1 1.5 1")
+	check("a function gets the game's own Dictionary", view.get_element_text("weigh"), "same;same;")
+	check("a StringName, and a Dictionary that says its types", view.get_element_text("day"), "Monday 4")
+	var own: Array = view.get_data("shop")
+	check("get_data", [is_same(own, shop), view.get_data("three"), view.get_data("three_and_no_more"), view.get_data("day")],
+		[true, 3, 3.0, &"Monday"])
+	heard.clear()
+	view.activate_element("look-Lamp")
+	view.activate_element("n8")
+	check("a handler gets what they are", heard, [["twelve", true, true, "light"], ["activated", "look-Lamp"], 8, ["activated", "n8"]])
+
+	# The game changes its list between two frames, with set_data and without.
+	heard.clear()
+	shop.push_front(bell)
+	view.activate_element("drop-Rope")
+	view.set_data("shop", shop)
+	view.activate_element("drop-Lamp")
+	view.activate_element("buy-Rope")
+	view.activate_element("buy-Rope")
+	view.activate_element("drop-Rope")
+	heard = heard.filter(func(h): return h is not Array)
+	check("what was pressed is what was drawn", [heard.size(), heard.slice(0, 2)], [3, [2, 1]])
+	check("and erases itself, once", [is_same(heard[2], rope), shop.map(func(i): return i.name)], [true, ["Bell", "Lamp"]])
+
+	# A list that's made anew each time has no Dictionary of before.
+	view.set_data("shop", [lamp, rope])
+	await frames()
+	heard.clear()
+	view.set_data("shop", [bell.duplicate(true), lamp.duplicate(true), rope.duplicate(true)])
+	view.activate_element("drop-Rope")
+	view.set_data("shop", [bell.duplicate(true)])
+	view.activate_element("drop-Rope")
+	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
 
 func frames(n := 2) -> void:
@@ -260,7 +324,7 @@ func play() -> void:
 	view.set_data("gold", 2)
 	await frames()
 	check("changed", [view.get_element_text("gold"), view.get_element_text("shop")], ["2 gold", "Rope 3!;"])
-	check("get_data", view.get_data("shop"), [{"name": "Rope", "price": 3.0}])
+	check("get_data", view.get_data("shop"), [{"name": "Rope", "price": 3}])
 	check("no such value", view.get_data("nothing"), null)
 	view.reload()
 	await frames()
@@ -274,13 +338,14 @@ func play() -> void:
 	check("a function of a list", view.get_element_text("count"), "1 Rope")
 	heard.clear()
 	view.activate_element("buy")
-	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3.0}, 1.0, true], ["activated", "buy"]])
+	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3}, 1, true], ["activated", "buy"]])
 	await frames()
 	check("a handler's change", view.get_element_text("gold"), "1 g")
 	# The page shows it of a list too.
 	view.set_function("money", func(n): return "%d in all" % n.size() if n is Array else "%d s" % n)
 	await frames()
 	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
+	await the_games_own_values(view)
 	view.page = PAGE
 	await frames()
 

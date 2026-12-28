@@ -99,7 +99,7 @@ impl expr::Names for Names {
         self.value(name, field).into()
     }
 
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, _: &[Expr]) -> Value {
         let args: Vec<String> = args.iter().map(|a| a.shown().to_string()).collect();
         Value::from(format!("{name}{site}({})", args.join(",")))
     }
@@ -134,6 +134,48 @@ fn expressions_read_names_and_work_out_values() {
     ] {
         assert!(parse(bad).is_err(), "`{bad}` is refused");
     }
+}
+
+/// For a host whose own values say more than a [`Data`] can: whether a number is an int, and which object a record is.
+#[test]
+fn a_function_can_ask_where_its_arguments_are_from() {
+    let mut doc = open(
+        "<p>{{see(gold, 2)}}</p><i data-for='item, row in shop'>{{see(item.price, row + 1)}}{{see(item, row)}}</i>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let item = |price: f64| Data::map([("price", price.into())]);
+    model.data("gold", &binds.var(Data::Num(5.0)));
+    model.data("shop", &binds.var(Data::List(vec![item(1.0), item(2.0)])));
+    let (origins, seen) = (model.origins(), Rc::new(RefCell::new(Vec::new())));
+    model.function_origins(true);
+    let keep = seen.clone();
+    model.function_with("see", Some(2), move |_| {
+        for o in origins.borrow().iter() {
+            let o = o.as_ref().map(|o| format!("{} {} {:?}", o.name, o.row, o.part));
+            keep.borrow_mut().push(o.unwrap_or_else(|| "nowhere".into()));
+        }
+        Ok(Value::from(""))
+    });
+    bind(&model, &mut binds, &mut doc);
+    let mut seen = seen.take();
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            "gold 0 Value(\"\")",
+            "nowhere",
+            "nowhere",
+            "nowhere",
+            "shop 0 Field(\"price\")",
+            "shop 0 Item",
+            "shop 0 Row",
+            "shop 1 Field(\"price\")",
+            "shop 1 Item",
+            "shop 1 Row",
+        ]
+    );
+    assert_eq!(model.origins().borrow().len(), 0, "they're a call's alone");
 }
 
 #[test]

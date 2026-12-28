@@ -294,10 +294,16 @@ impl Model {
         )
     }
 
-    /// Where the arguments of a handler are from, while it runs.
+    /// Where the arguments of a handler are from, while it runs, and of a function after [`Model::function_origins`].
     #[doc(hidden)]
     pub fn origins(&self) -> super::Origins {
         self.shared.origins.clone()
+    }
+
+    /// Whether [`Model::origins`] says where a function's arguments are from too, which costs a little for each call.
+    #[doc(hidden)]
+    pub fn function_origins(&self, on: bool) {
+        self.shared.function_origins.set(on);
     }
 
     /// Whether a function or handler can have this name: as [`Model::is_name`] has it, and none of Ruin's own
@@ -387,7 +393,7 @@ impl Shared {
     }
 
     /// What function `name` answers `args`: what it did last time from this call, if it would again.
-    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, env: &Env<'_>) -> Value {
+    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr], env: &Env<'_>) -> Value {
         let (node, memos) = (env.node, env.memos);
         let nothing = || Value::from("");
         let function = self.functions.borrow().get(name).cloned();
@@ -414,10 +420,17 @@ impl Shared {
                 return m.answer.clone();
             }
         }
+        if self.function_origins.get() {
+            let item = env.item.as_ref().map(|i| (i.name, i.index));
+            self.origins.replace(origins(from, item));
+        }
         let (answer, reads) = rt.capture(|| {
             f.changed.with(|_| ());
             (f.run)(&args, env.game)
         });
+        if self.function_origins.get() {
+            self.origins.borrow_mut().clear();
+        }
         let answer = answer.unwrap_or_else(|message| {
             self.problem(node, format!("`{name}` failed: {message}"));
             nothing()
@@ -469,25 +482,30 @@ impl Calls {
 
     /// Where each argument is from, in the list and the row that the call is in.
     pub fn origins(&self, item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
-        let origin = |a: &Expr| {
-            let Expr::Name(name, field) = a else { return None };
-            let field = field.as_deref();
-            let part = match (name.place.get(), field) {
-                (Place::Index, _) => Part::Row,
-                (Place::Item, None) => Part::Item,
-                (Place::Item, Some(f)) => Part::Field(f.into()),
-                (Place::Model(_), f) => {
-                    let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
-                    return Some(Origin { name, row: 0, part });
-                }
-            };
-            let (list, row) = item?;
-            Some(Origin {
-                name: list.clone(),
-                row,
-                part,
-            })
-        };
-        self.args.iter().map(origin).collect()
+        origins(&self.args, item)
     }
+}
+
+/// Where each of `args` is from, for a call in row `item` of a list.
+fn origins(args: &[Expr], item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
+    let origin = |a: &Expr| {
+        let Expr::Name(name, field) = a else { return None };
+        let field = field.as_deref();
+        let part = match (name.place.get(), field) {
+            (Place::Index, _) => Part::Row,
+            (Place::Item, None) => Part::Item,
+            (Place::Item, Some(f)) => Part::Field(f.into()),
+            (Place::Model(_), f) => {
+                let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
+                return Some(Origin { name, row: 0, part });
+            }
+        };
+        let (list, row) = item?;
+        Some(Origin {
+            name: list.clone(),
+            row,
+            part,
+        })
+    };
+    args.iter().map(origin).collect()
 }

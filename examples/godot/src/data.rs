@@ -2,14 +2,14 @@
 //! functions it calls: `{{money(gold)}}` and `data-on-activated="buy(item.id)"`.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use godot::builtin::VariantType;
 use godot::prelude::*;
-use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used, Var};
+use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used};
 use ruin::{Document, Event, EventCursor};
 
+use crate::given::{AllGiven, Given, to_data, to_variant};
 use crate::view::RuinView;
 
 #[godot_api(secondary)]
@@ -22,23 +22,24 @@ impl RuinView {
     #[func]
     pub fn set_data(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        let taken = self.data.set(&name, to_data(&value, 0));
+        let taken = self.data.set(&name, value, false);
         self.data.own.insert(name);
         taken
     }
 
-    /// The value `set_data` gave this `name`, or what the user made of it since, in a control bound to it. Its numbers
-    /// are floats. Null when it has none.
+    /// The value `set_data` gave this `name`, the same Array or Dictionary if it's one, or what the user made of it since
+    /// in a control bound to it. Null when it has none.
     #[func]
     pub fn get_data(&mut self, name: GString) -> Variant {
-        let value = self.data.given.get(&name.to_string());
-        value.map_or_else(Variant::nil, |v| v.with(to_variant))
+        let given = self.data.given.borrow();
+        given.get(&name.to_string()).map_or_else(Variant::nil, Given::value)
     }
 
-    /// Gives the page's markup a function: `{{money(gold)}}` shows what it returns. Its numbers are floats. It works its
-    /// answer out from its arguments and changes nothing, this view included: it's called as the page is drawn, and
-    /// again only when an argument is different, or when it's set again. False when no page can call this `name`: it
-    /// takes letters, digits and `_`, and `t`, `t_attr`, `fixed` and `round` are Ruin's own.
+    /// Gives the page's markup a function: `{{money(gold)}}` shows what it returns. It's given what `set_data` was: an int
+    /// is an int, and `weight(item)` gets your own Dictionary. It works its answer out from its arguments and changes
+    /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
+    /// when it's set again. False when no page can call this `name`: it takes letters, digits and `_`, and `t`, `t_attr`,
+    /// `fixed` and `round` are Ruin's own.
     #[func]
     pub fn set_function(&mut self, name: GString, function: Callable) -> bool {
         let name = name.to_string();
@@ -49,30 +50,36 @@ impl RuinView {
         self.data.named = true;
         self.data.asked.remove(&name);
         self.data.own.insert(call_of(&name));
+        let (given, origins) = (self.data.given.clone(), self.data.model.origins());
         self.data.model.function_with(&name, None, move |args| {
             if !function.is_valid() {
                 return Err(missing.clone());
             }
-            Ok(to_data(&function.callv(&arguments(args)), 0).value())
+            let args = given.borrow().shown(args, &origins.borrow());
+            Ok(to_data(&function.callv(&args), 0).value())
         });
         true
     }
 
     /// Gives the page's markup a handler: `data-on-activated="buy(item.name)"` calls it when the element is activated,
-    /// `data-on-submitted` when Enter is pressed in it, with the values of its arguments then. Its numbers are floats. It
-    /// can do anything, `set_data` included, and is called before the view's signals. False for a `name` that
-    /// `set_function` refuses.
+    /// `data-on-submitted` when Enter is pressed in it, with the values of its arguments then. It's given what `set_data`
+    /// was: an int is an int, and `buy(item)` gets your own Dictionary, for `shop.erase(item)`. `buy(row)` gets the row
+    /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, `set_data`
+    /// included, and is called before the view's signals. False for a `name` that `set_function` refuses.
     #[func]
     pub fn set_handler(&mut self, name: GString, handler: Callable) -> bool {
         let name = name.to_string();
         if !Model::is_function_name(&name) {
             return false;
         }
-        let called = self.data.called.clone();
+        let (called, origins) = (self.data.called.clone(), self.data.model.origins());
         self.data.named = true;
         self.data.own.insert(call_of(&name));
         self.data.model.handler_with(&name, None, move |args| {
-            called.borrow_mut().push(Called::Game(handler.clone(), args.to_vec()));
+            let from = origins.borrow().clone();
+            called
+                .borrow_mut()
+                .push(Called::Game(handler.clone(), args.to_vec(), from));
             Ok(())
         });
         true
@@ -91,7 +98,7 @@ impl RuinView {
     #[func(rename = _give)]
     fn give(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        !self.data.own.contains(&name) && self.data.set(&name, to_data(&value, 0))
+        !self.data.own.contains(&name) && self.data.set(&name, value, true)
     }
 
     /// `_give` for a few fields of a list it gave before: a row, a field (empty for the row itself) and a value, for each.
@@ -99,11 +106,16 @@ impl RuinView {
     #[func(rename = _give_fields)]
     fn give_fields(&mut self, name: GString, changed: VarArray) -> bool {
         let name = name.to_string();
-        let Some(var) = self.data.given.get(&name).filter(|_| !self.data.own.contains(&name)) else {
+        if self.data.own.contains(&name) {
+            return false;
+        }
+        let mut given = self.data.given.borrow_mut();
+        let Some(given) = given.get_mut(&name) else {
             return false;
         };
+        given.show();
         let changed: Vec<Variant> = changed.iter_shared().collect();
-        var.update(|data| {
+        given.var.update(|data| {
             let Data::List(rows) = data else { return false };
             changed.chunks_exact(3).all(|c| {
                 let row = usize::try_from(c[0].to::<i64>()).ok().and_then(|i| rows.get_mut(i));
@@ -204,7 +216,7 @@ impl RuinView {
         if called.is_empty() && typed.is_empty() {
             return;
         }
-        let follower = self.data.follower.clone();
+        let (follower, given) = (self.data.follower.clone(), self.data.given.clone());
         self.with_host(|_| {
             if let Some(follower) = &follower {
                 for (name, value) in typed {
@@ -214,7 +226,13 @@ impl RuinView {
             }
             for c in called {
                 match (c, &follower) {
-                    (Called::Game(handler, args), _) => _ = handler.callv(&arguments(&args)),
+                    (Called::Game(handler, args, from), _) => {
+                        // One before it may have given the page other values.
+                        let args = given.borrow().pressed(&args, &from);
+                        if let Some(args) = args {
+                            handler.callv(&args);
+                        }
+                    }
                     (Called::Follower(name, args, origins), Some(follower)) => {
                         _ = follower.call(&call(&name, &args, &origins));
                     }
@@ -243,13 +261,15 @@ impl RuinView {
     }
 }
 
+/// Arguments for the follower.
 fn arguments(args: &[Data]) -> VarArray {
     args.iter().map(to_variant).collect()
 }
 
 /// A handler an event called, and its arguments.
 enum Called {
-    Game(Callable, Vec<Data>),
+    /// One of the game's, its arguments, and where they're from.
+    Game(Callable, Vec<Data>, Vec<Option<Origin>>),
     /// One of the follower's, by its name, and where its arguments are from.
     Follower(String, Vec<Data>, VarArray),
 }
@@ -288,7 +308,7 @@ fn use_of(u: &Use, own: &HashSet<String>) -> VarDictionary {
 pub struct PageData {
     binds: Bindings,
     model: Model,
-    given: HashMap<String, Var<Data>>,
+    given: Rc<RefCell<AllGiven>>,
     /// Whether the game has named anything: a page it named nothing for stays as it's written.
     named: bool,
     /// The handlers events called, to call once the view is let go of.
@@ -317,10 +337,11 @@ impl Default for PageData {
         let binds = Bindings::new();
         let model = Model::new(&binds);
         model.accept_late_names(true);
+        model.function_origins(true);
         PageData {
             binds,
             model,
-            given: HashMap::new(),
+            given: Rc::default(),
             named: false,
             called: Rc::default(),
             bound: None,
@@ -337,20 +358,19 @@ impl Default for PageData {
 }
 
 impl PageData {
-    fn set(&mut self, name: &str, value: Data) -> bool {
-        if let Some(var) = self.given.get(name) {
-            if var.with(|old| *old != value) {
-                var.set(value);
-            }
+    fn set(&mut self, name: &str, value: Variant, follower: bool) -> bool {
+        let mut all = self.given.borrow_mut();
+        if let Some(given) = all.get_mut(name) {
+            given.set(value, follower);
             return true;
         }
         if !Model::is_name(name) {
             return false;
         }
-        let var = self.binds.var(value);
+        let given = Given::new(value, follower, |data| self.binds.var(data));
         self.named = true;
-        self.model.data(name, &var);
-        self.given.insert(name.to_owned(), var);
+        self.model.data(name, &given.var);
+        all.insert(name, given);
         true
     }
 
@@ -372,15 +392,15 @@ impl PageData {
 
     /// Takes what the user changed into its values, and keeps which those are when there's a follower to tell.
     fn take_events(&mut self, doc: &Document, events: &[Event]) {
-        if self.follower.is_none() || events.is_empty() {
-            return self.binds.take_events(doc, events);
+        if events.is_empty() {
+            return;
         }
-        let before: Vec<u64> = self.given.values().map(Var::version).collect();
+        let before = self.given.borrow().versions();
         self.binds.take_events(doc, events);
-        for ((name, var), before) in self.given.iter().zip(before) {
-            if var.version() != before && !self.own.contains(name) {
-                self.typed.push((name.clone(), var.peek()));
-            }
+        let typed = self.given.borrow_mut().typed(&before);
+        if self.follower.is_some() {
+            let its = typed.into_iter().filter(|(name, _)| !self.own.contains(name));
+            self.typed.extend(its);
         }
     }
 
@@ -400,6 +420,7 @@ impl PageData {
         if !self.named {
             return Vec::new();
         }
+        self.given.borrow_mut().show();
         let mut wrong = Vec::new();
         if self.bound.is_none() {
             let root = doc.tree().root();
@@ -413,68 +434,5 @@ impl PageData {
         self.binds.flush(doc);
         wrong.append(&mut self.model.take_problems());
         wrong
-    }
-}
-
-/// How deep a value's arrays and dictionaries go. Markup reads a list, its records and their fields; an Array can
-/// have itself in it.
-const DEEPEST: usize = 8;
-
-fn to_data(value: &Variant, depth: usize) -> Data {
-    let list = |items: &mut dyn Iterator<Item = Variant>| {
-        if depth == DEEPEST {
-            return Data::Null;
-        }
-        Data::List(items.map(|v| to_data(&v, depth + 1)).collect())
-    };
-    match value.get_type() {
-        VariantType::NIL => Data::Null,
-        VariantType::BOOL => Data::Bool(value.to()),
-        VariantType::INT => Data::Num(value.to::<i64>() as f64),
-        VariantType::FLOAT => Data::Num(value.to()),
-        VariantType::DICTIONARY if depth == DEEPEST => Data::Null,
-        VariantType::DICTIONARY => {
-            let fields = value.to::<VarDictionary>();
-            Data::map(
-                fields
-                    .iter_shared()
-                    .map(|(k, v)| (k.stringify().to_string(), to_data(&v, depth + 1))),
-            )
-        }
-        // Whatever its elements' type.
-        VariantType::ARRAY => list(&mut value.to::<AnyArray>().iter_shared()),
-        VariantType::PACKED_INT32_ARRAY => list(&mut numbers(value.to::<PackedInt32Array>().as_slice())),
-        VariantType::PACKED_INT64_ARRAY => {
-            let all = value.to::<PackedInt64Array>();
-            list(&mut all.as_slice().iter().map(|n| n.to_variant()))
-        }
-        VariantType::PACKED_FLOAT32_ARRAY => list(&mut numbers(value.to::<PackedFloat32Array>().as_slice())),
-        VariantType::PACKED_FLOAT64_ARRAY => list(&mut numbers(value.to::<PackedFloat64Array>().as_slice())),
-        VariantType::PACKED_STRING_ARRAY => {
-            let all = value.to::<PackedStringArray>();
-            list(&mut all.as_slice().iter().map(|s| s.to_variant()))
-        }
-        _ => Data::Str(value.stringify().to_string()),
-    }
-}
-
-fn numbers<'a, N: Copy + Into<f64>>(all: &'a [N]) -> impl Iterator<Item = Variant> + 'a {
-    all.iter().map(|&n| n.into().to_variant())
-}
-
-fn to_variant(value: &Data) -> Variant {
-    match value {
-        Data::Null => Variant::nil(),
-        Data::Bool(b) => b.to_variant(),
-        Data::Num(n) => n.to_variant(),
-        Data::Str(s) => s.to_variant(),
-        Data::List(all) => all.iter().map(to_variant).collect::<VarArray>().to_variant(),
-        Data::Map(fields) => {
-            let mut out = VarDictionary::new();
-            for (name, v) in fields {
-                out.set(name.as_str(), &to_variant(v));
-            }
-            out.to_variant()
-        }
     }
 }

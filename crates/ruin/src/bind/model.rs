@@ -6,7 +6,7 @@ mod expr;
 mod names;
 mod translation;
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
-pub use data::Data;
+pub use data::{Data, find_row};
 pub use translation::{Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};
@@ -295,6 +295,8 @@ struct Shared {
     found: RefCell<Vec<BindError>>,
     /// Where the arguments of the handler that's running now are from.
     origins: Origins,
+    /// Whether functions are told too.
+    function_origins: Cell<bool>,
     translate: RefCell<Option<Rc<Translate>>>,
     /// Written when the locale changes, so that translations run again.
     locale: Var<u64>,
@@ -496,6 +498,7 @@ impl Model {
                 told: RefCell::default(),
                 found: RefCell::default(),
                 origins: Origins::default(),
+                function_origins: Cell::new(false),
                 translate: RefCell::default(),
                 locale: binds.var(0),
             }),
@@ -1264,7 +1267,11 @@ impl ListCopies {
                     let env = Env {
                         shared,
                         node,
-                        item: Some(Item { list: &*list, index }),
+                        item: Some(Item {
+                            name: &self.scope.list,
+                            list: &*list,
+                            index,
+                        }),
                         memos: &c.memos,
                         game,
                     };
@@ -1292,7 +1299,11 @@ impl ListCopies {
         let args = calls.arguments(&Env {
             shared,
             node,
-            item: Some(Item { list: &*list, index }),
+            item: Some(Item {
+                name: &self.scope.list,
+                list: &*list,
+                index,
+            }),
             memos: &Memos::default(),
             game,
         });
@@ -1320,6 +1331,8 @@ struct Env<'a> {
 }
 
 struct Item<'a> {
+    /// The list's.
+    name: &'a Rc<str>,
     list: &'a dyn List,
     index: usize,
 }
@@ -1367,8 +1380,8 @@ impl expr::Names for Env<'_> {
         }
     }
 
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
-        self.shared.call(name, site, args, self)
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr]) -> Value {
+        self.shared.call(name, site, args, from, self)
     }
 
     fn translate(&self, request: Translation<'_>) -> String {
