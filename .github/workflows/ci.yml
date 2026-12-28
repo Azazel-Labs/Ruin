@@ -91,12 +91,12 @@ jobs:
           for _ in 1 2 3 4 5 6 7 8; do
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc.yml/runs?branch=hopper&per_page=1" --jq '
               .workflow_runs[0] | if .status != "completed" then "waits"
-              elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "done" else "none" end') || last=none
+              elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "ran" else "none" end') || last=none
             echo "The PC's last empty jobs: $last"
             if [ "$last" != waits ]; then break; fi
             sleep 5
           done
-          if [ "$last" = done ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
+          if [ "$last" = ran ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
 
   # Until our PC has begun all it was given. When it doesn't, this stops the run, and the hopper asks GitHub's machines
   # for the rest (scripts/pc.py).
