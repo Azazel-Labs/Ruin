@@ -132,6 +132,32 @@ fn biggest_first(r: [i32; 4], j: u32) -> u64 {
     u64::from(!area) << 32 | u64::from(j)
 }
 
+/// Sorts `list`, each of its numbers once, with `spare` for what's on the way: what moved was taken out and found again,
+/// after what stayed, so it's most often in order already or two runs that are.
+pub(super) fn in_order(list: &mut Vec<u32>, spare: &mut Vec<u32>) {
+    let run = |list: &[u32]| list.windows(2).position(|w| w[0] > w[1]).map_or(list.len(), |i| i + 1);
+    let (a, b) = list.split_at(run(list));
+    if !b.is_empty() {
+        if run(b) == b.len() {
+            spare.clear();
+            let (mut a, mut b) = (a.iter().peekable(), b.iter().peekable());
+            while let (Some(&&x), Some(&&y)) = (a.peek(), b.peek()) {
+                spare.push(x.min(y));
+                if x <= y {
+                    a.next();
+                } else {
+                    b.next();
+                }
+            }
+            spare.extend(a.chain(b));
+            std::mem::swap(list, spare);
+        } else {
+            list.sort_unstable();
+        }
+    }
+    list.dedup();
+}
+
 /// Whether instance `i` is opaque wherever its rectangle covers a whole pixel, and big, whatever clips it: what
 /// a candidate occluder is, before its clips and its transform are looked at.
 fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> bool {
@@ -350,6 +376,8 @@ pub(crate) struct Scratch {
     near: Vec<u64>,
     moving: Vec<u8>,
     placed: Vec<Placed>,
+    /// For [`in_order`].
+    merged: Vec<u32>,
     showing: Vec<[i32; 4]>,
     spare: Vec<[i32; 4]>,
     /// The candidates that hid little when last looked at, how many times that's left out in a row since, and how
@@ -466,16 +494,15 @@ impl RenderCore {
     /// what they do hide is drawn, under them. It's worked out again after a few times, more of them each time it
     /// finds little.
     fn still_barren(&mut self) -> bool {
-        // Moved ones were taken out and found again, after those that stayed: runs in order, which this sort merges.
-        self.occluder_candidates.sort();
-        self.occluder_candidates.dedup();
-        let mut s = std::mem::take(&mut self.occlusion);
-        let rests = s.resting > 0 && self.cpu_hot.len() >= MANY && {
-            s.moving.clear();
-            self.little_more(&self.occluder_candidates, &s.barren, &mut s.moving)
-        };
-        s.resting = if rests { s.resting - 1 } else { 0 };
-        self.occlusion = s;
+        in_order(&mut self.occluder_candidates, &mut self.occlusion.merged);
+        let resting = self.occlusion.resting;
+        let mut moving = std::mem::take(&mut self.occlusion.moving);
+        moving.clear();
+        let rests = resting > 0
+            && self.cpu_hot.len() >= MANY
+            && self.little_more(&self.occluder_candidates, &self.occlusion.barren, &mut moving);
+        self.occlusion.moving = moving;
+        self.occlusion.resting = if rests { resting - 1 } else { 0 };
         rests
     }
 
@@ -562,18 +589,18 @@ impl RenderCore {
             t.clear();
         }
         let mut candidates = std::mem::take(&mut self.occluder_candidates);
-        candidates.sort();
-        candidates.dedup();
+        in_order(&mut candidates, &mut self.occlusion.merged);
         candidates.retain(|&i| {
             let i = i as usize;
             i < self.cpu_hot.len()
                 && opaque_rect(&self.cpu_hot[i], self.cpu_colors[i], &self.cpu_colds, &self.cpu_stops)
         });
         if !candidates.is_empty() {
-            let mut scratch = std::mem::take(&mut self.occlusion);
+            // What's in the box, not the box: taking that would leave a new one in its place.
+            let mut scratch = std::mem::take(&mut *self.occlusion);
             self.place_occluders(&candidates, &mut scratch);
             // The biggest, a few of them, still in paint order.
-            let Scratch { occluders, sizes, .. } = &mut *scratch;
+            let Scratch { occluders, sizes, .. } = &mut scratch;
             if occluders.len() > OCCLUDERS {
                 sizes.clear();
                 sizes.extend(occluders.iter().map(|o| biggest_first(o.covers, o.index)));
@@ -594,7 +621,7 @@ impl RenderCore {
                 scratch.resting = scratch.rest;
                 scratch.barren.clone_from(&candidates);
             }
-            self.occlusion = scratch;
+            *self.occlusion = scratch;
         }
         self.occluder_candidates = candidates;
     }

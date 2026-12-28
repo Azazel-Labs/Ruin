@@ -639,3 +639,27 @@ fn small_cards_on_a_big_page_leave_it_drawn_whole() {
     }
     assert_eq!(core.occlusions - was, 2);
 }
+
+/// The candidates come out sorted, each once, whether they were in order, two runs that are, or neither.
+#[test]
+fn candidates_are_put_in_order() {
+    let mut spare = vec![9; 3];
+    for list in [
+        vec![],
+        vec![4],
+        vec![1, 2, 2, 5],
+        vec![3, 5, 8, 1, 4, 5, 9],
+        vec![5, 6, 1, 2],
+        vec![5, 5, 5, 1, 1],
+        vec![7, 3, 9, 2, 2, 8, 0],
+        (0..3000).rev().collect(),
+        (500..2000).chain(0..900).collect(),
+    ] {
+        let mut want = list.clone();
+        want.sort_unstable();
+        want.dedup();
+        let mut got = list;
+        crate::render::occlusion::in_order(&mut got, &mut spare);
+        assert_eq!(got, want);
+    }
+}
