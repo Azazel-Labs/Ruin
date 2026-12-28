@@ -1,8 +1,16 @@
 //! An [`Outline`] with thickness: the triangles of a letter, an icon or a border as a solid thing, with its front edge
 //! sloped so that it catches the light.
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use super::{Contour, FillRule, Outline};
 use crate::paint::vector::{self, IDENTITY, PathBuilder, Polylines};
+use near::{Bands, Points};
+
+mod near;
+
+pub(crate) use near::Work;
 
 /// A point, or a way: as `f64`, since lines that nearly touch have to be told apart.
 type P = [f64; 2];
@@ -30,25 +38,34 @@ impl Outline {
     /// It with thickness. Its front's edge slopes in by `bevel`, in its own units, and by less in corners too tight for
     /// that; 0 leaves the edge square. A line with a width ([`Outline::stroke`]) is as wide as that, with square ends.
     ///
-    /// It takes a moment (up to a few milliseconds), so make it once for each [`key`](super::Shape::key), on a
-    /// thread the frame doesn't wait for: an outline needs no document.
+    /// It takes longer the more curves there are, up to a few milliseconds for a hundred, and a line with a width takes
+    /// several times that. So make it once for each [`key`](super::Shape::key), on a thread the frame doesn't wait for: an
+    /// outline needs no document. An outline with far more in it than a letter or an icon, such as a line that crosses
+    /// itself thousands of times, is too much: its solid is empty.
     pub fn solid(&self, bevel: f32) -> Solid {
+        self.solid_in(bevel, &mut Work::new()).unwrap_or_default()
+    }
+
+    /// The same, or nothing when it takes more than what's left of `work`.
+    pub(crate) fn solid_in(&self, bevel: f32, work: &mut Work) -> Option<Solid> {
+        let curves: usize = self.contours.iter().map(|c| c.points.len() / 3).sum();
+        work.spend(curves.saturating_mul(STEPS))?;
         let mut lines: Vec<Vec<P>> = self.contours.iter().map(flat).collect();
         let mut rule = self.rule;
         if self.stroke > 0.0 {
             lines = stroked(&self.contours, &lines, self.stroke);
             rule = FillRule::NonZero;
         }
-        lines.retain(|l| l.len() > 2);
-        let rims = unite(&lines, rule);
-        let fronts = moved_in(&rims, f64::from(bevel.max(0.0)));
+        lines.retain(|l| l.len() > 2 && l.iter().flatten().all(|v| v.is_finite()));
+        let rims = unite(&lines, rule, work)?;
+        let fronts = moved_in(&rims, f64::from(bevel.max(0.0)), work)?;
         let mut made = Solid::default();
         for (rim, front) in rims.iter().zip(&fronts) {
             made.side(rim, front);
         }
-        made.face(&fronts, 1.0);
-        made.face(&rims, 0.0);
-        made
+        made.face(&fronts, 1.0, work)?;
+        made.face(&rims, 0.0, work)?;
+        Some(made)
     }
 }
 
@@ -97,16 +114,17 @@ impl Solid {
     }
 
     /// The flat inside of the lines, at `z`: the front, or the back.
-    fn face(&mut self, lines: &[Vec<P>], z: f32) {
+    fn face(&mut self, lines: &[Vec<P>], z: f32, work: &mut Work) -> Option<()> {
         let up = if z > 0.0 { 1.0 } else { -1.0 };
         let first = self.places.len() as u32;
         for &p in lines.iter().flatten() {
             self.corner(p, z, [0.0; 2], up);
         }
-        for [a, b, c] in fill(lines) {
+        for [a, b, c] in fill(lines, work)? {
             let (b, c) = if z > 0.0 { (b, c) } else { (c, b) };
             self.triangles.push([first + a, first + b, first + c]);
         }
+        Some(())
     }
 }
 
@@ -133,6 +151,24 @@ fn cross(a: P, b: P) -> f64 {
 
 fn length(a: P) -> f64 {
     a[0].hypot(a[1])
+}
+
+/// From the lower to the higher of the values at `axis` of some points.
+fn reach<const N: usize>(of: [P; N], axis: usize) -> [f64; 2] {
+    let each = |[low, high]: [f64; 2], p: P| [low.min(p[axis]), high.max(p[axis])];
+    of.into_iter().fold([f64::MAX, f64::MIN], each)
+}
+
+/// Whether two reaches have something in common, or are no more than `by` apart.
+fn meet(a: [f64; 2], b: [f64; 2], by: f64) -> bool {
+    a[0] - by <= b[1] && b[0] - by <= a[1]
+}
+
+/// The two ends of each side of closed lines.
+fn sides_of(lines: &[Vec<P>]) -> impl Iterator<Item = [P; 2]> {
+    lines
+        .iter()
+        .flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)).map(|(&a, &b)| [a, b]))
 }
 
 fn unit(a: P) -> P {
@@ -214,12 +250,8 @@ fn area(line: &[P]) -> f64 {
 
 /// Closed lines around what `lines` fill, none of which cross, with the inside to the left of each. A variable font's
 /// letters are often shapes laid over each other, and some lines cross themselves.
-fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
-    let sides: Vec<[P; 2]> = lines
-        .iter()
-        .flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)).map(|(&a, &b)| [a, b]))
-        .filter(|[a, b]| a != b)
-        .collect();
+fn unite(lines: &[Vec<P>], rule: FillRule, work: &mut Work) -> Option<Vec<Vec<P>>> {
+    let sides: Vec<[P; 2]> = sides_of(lines).filter(|[a, b]| a != b).collect();
     let mut around = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for [[x, y], _] in &sides {
         around = [
@@ -231,34 +263,37 @@ fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
     }
     let size = (around[2] - around[0]).max(around[3] - around[1]);
     if sides.is_empty() || size <= 0.0 {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let (snap, beside) = (size * 1e-7, size * 1e-5);
-    let mut points: Vec<P> = Vec::new();
-    let mut point_at = |p: P| {
-        let has = points.iter().position(|q| length(sub(*q, p)) <= snap);
-        has.unwrap_or_else(|| {
-            points.push(p);
-            points.len() - 1
-        })
-    };
+    let mut points = Points::new(snap);
+    let reaches = |axis: usize| -> Vec<[f64; 2]> { sides.iter().map(|&s| reach(s, axis)).collect() };
+    let (wide, high) = (reaches(0), reaches(1));
+    let bands = Bands::new(&high, work)?;
 
     // Where each side is met by the others, from its start to its end.
-    let mut met: Vec<Vec<(f64, usize)>> = sides
-        .iter()
-        .map(|[a, b]| vec![(0.0, point_at(*a)), (1.0, point_at(*b))])
-        .collect();
+    let mut met: Vec<Vec<(f64, usize)>> = Vec::with_capacity(sides.len());
+    for &[a, b] in &sides {
+        met.push(vec![(0.0, points.at(a, work)?), (1.0, points.at(b, work)?)]);
+    }
+    let mut others = Vec::new();
     for (i, &[a, b]) in sides.iter().enumerate() {
         let along = sub(b, a);
-        for (j, &[c, d]) in sides.iter().enumerate() {
-            if i == j {
-                continue;
-            }
+        let near = [high[i][0] - 2.0 * snap, high[i][1] + 2.0 * snap];
+        others.clear();
+        others.extend(
+            bands
+                .between(near, work)?
+                .filter(|&j| j != i && meet(wide[i], wide[j], 2.0 * snap)),
+        );
+        others.sort_unstable();
+        for &j in &others {
+            let [c, d] = sides[j];
             let (to, other) = (sub(c, a), sub(d, c));
             // Another's start on this one.
             let t = dot(to, along) / dot(along, along);
             if t > 0.0 && t < 1.0 && length(sub(times(along, t), to)) <= snap {
-                met[i].push((t, point_at(c)));
+                met[i].push((t, points.at(c, work)?));
             }
             let turn = cross(along, other);
             if j < i || turn.abs() < 1e-12 * size * size {
@@ -266,27 +301,37 @@ fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
             }
             let (t, u) = (cross(to, other) / turn, cross(to, along) / turn);
             if t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0 {
-                let p = point_at(add(a, times(along, t)));
+                // It makes both sides longer to go through, and takes room.
+                work.spend(70)?;
+                let p = points.at(add(a, times(along, t)), work)?;
                 met[i].push((t, p));
                 met[j].push((u, p));
             }
         }
     }
 
-    // The pieces with the inside on one side only are its edge.
-    let inside = |p: P| {
-        let mut winds = 0i32;
-        for &[a, b] in &sides {
+    let points = points.all;
+
+    // Whether each of two points is inside, in one look at the sides.
+    let mut inside = |two: [P; 2]| {
+        let mut winds = [0i32; 2];
+        let around = |winds: &mut i32, side: usize, p: P| {
+            let [a, b] = sides[side];
             if (a[1] <= p[1]) != (b[1] <= p[1]) {
                 let left = side_of(a, b, p);
-                winds += i32::from(b[1] > a[1] && left > 0.0) - i32::from(b[1] < a[1] && left < 0.0);
+                *winds += i32::from(b[1] > a[1] && left > 0.0) - i32::from(b[1] < a[1] && left < 0.0);
             }
+        };
+        for side in bands.between(reach(two, 1), work)? {
+            around(&mut winds[0], side, two[0]);
+            around(&mut winds[1], side, two[1]);
         }
-        match rule {
+        Some(winds.map(|winds| match rule {
             FillRule::NonZero => winds != 0,
             FillRule::EvenOdd => winds & 1 != 0,
-        }
+        }))
     };
+    // The pieces with the inside on one side only are its edge.
     let mut edge: Vec<(usize, usize)> = Vec::new();
     for on in &mut met {
         on.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -297,9 +342,9 @@ fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
             }
             let [x, y] = unit(sub(points[b], points[a]));
             let (middle, left) = (times(add(points[a], points[b]), 0.5), times([-y, x], beside));
-            match (inside(add(middle, left)), inside(sub(middle, left))) {
-                (true, false) => edge.push((a, b)),
-                (false, true) => edge.push((b, a)),
+            match inside([add(middle, left), sub(middle, left)])? {
+                [true, false] => edge.push((a, b)),
+                [false, true] => edge.push((b, a)),
                 _ => {}
             }
         }
@@ -321,6 +366,7 @@ fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
                     let to = sub(points[next], points[at]);
                     cross(way, to).atan2(dot(way, to))
                 };
+                work.spend(from[at].len())?;
                 let best = (0..from[at].len())
                     .max_by(|&a, &b| turn(&from[at][a]).total_cmp(&turn(&from[at][b])))
                     .unwrap_or(0);
@@ -334,16 +380,27 @@ fn unite(lines: &[Vec<P>], rule: FillRule) -> Vec<Vec<P>> {
             }
         }
     }
-    made
+    Some(made)
 }
 
 /// The lines moved in by `by`. In a tight corner, or beside a side shorter than that, a moved line would fold over
 /// itself or cross another, and a front filled along it be torn: there it moves less, down to not at all.
-fn moved_in(lines: &[Vec<P>], by: f64) -> Vec<Vec<P>> {
-    let mut far: Vec<Vec<f64>> = lines
-        .iter()
-        .map(|line| (0..line.len()).map(|i| room(lines, line, i, by)).collect())
-        .collect();
+fn moved_in(lines: &[Vec<P>], by: f64, work: &mut Work) -> Option<Vec<Vec<P>>> {
+    let sides: Vec<[P; 2]> = sides_of(lines).collect();
+    let high: Vec<[f64; 2]> = sides.iter().map(|&s| reach(s, 1)).collect();
+    let bands = Bands::new(&high, work)?;
+    // No corner is further than this from what's across from it.
+    let whole = |axis: usize| {
+        let each = |[low, high]: [f64; 2], p: &P| [low.min(p[axis]), high.max(p[axis])];
+        let [low, high] = lines.iter().flatten().fold([f64::MAX, f64::MIN], each);
+        high - low
+    };
+    let size = whole(0) + whole(1);
+    let mut far: Vec<Vec<f64>> = Vec::with_capacity(lines.len());
+    for line in lines {
+        let of = (0..line.len()).map(|i| room(&sides, &bands, size, line, i, by, work));
+        far.push(of.collect::<Option<_>>()?);
+    }
     for round in 0.. {
         let moved: Vec<Vec<P>> = lines
             .iter()
@@ -358,33 +415,32 @@ fn moved_in(lines: &[Vec<P>], by: f64) -> Vec<Vec<P>> {
                 (0..n).map(corner).collect()
             })
             .collect();
-        let sides: Vec<(usize, usize)> = (0..lines.len())
-            .flat_map(|l| (0..lines[l].len()).map(move |i| (l, i)))
-            .collect();
-        let ends = |of: &[Vec<P>], (l, i): (usize, usize)| [of[l][i], of[l][(i + 1) % of[l].len()]];
+        let new: Vec<[P; 2]> = sides_of(&moved).collect();
+        let high: Vec<[f64; 2]> = new.iter().map(|&s| reach(s, 1)).collect();
+        let bands = Bands::new(&high, work)?;
         let mut tight = vec![false; sides.len()];
-        for (k, &side) in sides.iter().enumerate() {
-            let ([a, b], [c, d]) = (ends(lines, side), ends(&moved, side));
+        for (k, (&[a, b], &[c, d])) in sides.iter().zip(&new).enumerate() {
             tight[k] |= dot(sub(b, a), sub(d, c)) < 0.0;
-            for (m, &other) in sides.iter().enumerate().skip(k + 1) {
-                let [e, f] = ends(&moved, other);
-                if across(c, d, e, f) {
+            let wide = reach([c, d], 0);
+            for m in bands.between(high[k], work)?.filter(|&m| m > k) {
+                let [e, f] = new[m];
+                if meet(wide, reach([e, f], 0), 0.0) && across(c, d, e, f) {
                     (tight[k], tight[m]) = (true, true);
                 }
             }
         }
         if !tight.contains(&true) {
-            return moved;
+            return Some(moved);
         }
         // Not moved at all, no line crosses another.
         if round == 40 {
-            return lines.to_vec();
+            return Some(lines.to_vec());
         }
-        let mut ease = vec![Vec::new(); lines.len()];
-        for (&(l, i), _) in sides.iter().zip(&tight).filter(|t| *t.1) {
-            ease[l].extend([i, (i + 1) % lines[l].len()]);
-        }
-        for (far, mut corners) in far.iter_mut().zip(ease) {
+        let mut tight = tight.into_iter();
+        for far in &mut far {
+            let n = far.len();
+            let own = tight.by_ref().take(n).enumerate().filter(|t| t.1);
+            let mut corners: Vec<usize> = own.flat_map(|(i, _)| [i, (i + 1) % n]).collect();
             corners.sort_unstable();
             corners.dedup();
             for i in corners {
@@ -395,33 +451,34 @@ fn moved_in(lines: &[Vec<P>], by: f64) -> Vec<Vec<P>> {
     unreachable!()
 }
 
-/// How far corner `i` of a line can move in, up to `by`: not quite halfway to what's across from it.
-fn room(lines: &[Vec<P>], line: &[P], i: usize, by: f64) -> f64 {
+/// How far corner `i` of a line can move in, up to `by`: not quite halfway to what's across from it. Nothing in the
+/// outline is further away than `size`.
+fn room(sides: &[[P; 2]], bands: &Bands, size: f64, line: &[P], i: usize, by: f64, work: &mut Work) -> Option<f64> {
     let from = line[i];
     let into = times(
         unit(add(out_of(line, (i + line.len() - 1) % line.len()), out_of(line, i))),
         -1.0,
     );
-    let mut room = by;
-    for other in lines {
-        for (&a, &b) in other.iter().zip(other.iter().cycle().skip(1)) {
-            let (to, along) = (sub(a, from), sub(b, a));
-            let turn = cross(into, along);
-            if a == from || b == from || turn.abs() < 1e-12 {
-                continue;
-            }
-            let (far, at) = (cross(to, along) / turn, cross(to, into) / turn);
-            if far > 0.0 && (0.0..=1.0).contains(&at) {
-                room = room.min(far * 0.45);
-            }
+    let mut room = by.min(size);
+    let furthest = add(from, times(into, (room / 0.45).min(size) * 1.001));
+    for side in bands.between(reach([from, furthest], 1), work)? {
+        let [a, b] = sides[side];
+        let (to, along) = (sub(a, from), sub(b, a));
+        let turn = cross(into, along);
+        if a == from || b == from || turn.abs() < 1e-12 {
+            continue;
+        }
+        let (far, at) = (cross(to, along) / turn, cross(to, into) / turn);
+        if far > 0.0 && (0.0..=1.0).contains(&at) {
+            room = room.min(far * 0.45);
         }
     }
-    room
+    Some(room)
 }
 
 /// Triangles that fill the lines, none of which cross, with the inside to the left of each: three corners each,
 /// counterclockwise, counted through all the lines.
-fn fill(lines: &[Vec<P>]) -> Vec<[u32; 3]> {
+fn fill(lines: &[Vec<P>], work: &mut Work) -> Option<Vec<[u32; 3]>> {
     let points: Vec<P> = lines.iter().flatten().copied().collect();
     let mut first = 0;
     let (mut outer, mut holes) = (Vec::new(), Vec::new());
@@ -438,37 +495,62 @@ fn fill(lines: &[Vec<P>]) -> Vec<[u32; 3]> {
     // Each hole is in the smallest line around it.
     outer.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut inside: Vec<Vec<Vec<usize>>> = vec![Vec::new(); outer.len()];
-    for hole in holes {
-        let around = |ring: &[usize]| {
-            let within = hole.iter().filter(|&&k| within(&points, ring, points[k])).count();
-            within * 2 > hole.len()
+    if !holes.is_empty() {
+        // The sides of the outer lines, each with its line's number.
+        let next = |ring: &Vec<usize>| {
+            ring.iter()
+                .copied()
+                .cycle()
+                .skip(1)
+                .take(ring.len())
+                .collect::<Vec<_>>()
         };
-        if let Some(k) = outer.iter().position(|(_, ring)| around(ring)) {
-            inside[k].push(hole);
+        let sides: Vec<([P; 2], usize)> = outer
+            .iter()
+            .enumerate()
+            .flat_map(|(o, (_, ring))| ring.iter().zip(next(ring)).map(move |(&a, b)| ([a, b], o)))
+            .map(|(side, o)| (side.map(|k| points[k]), o))
+            .collect();
+        let high: Vec<[f64; 2]> = sides.iter().map(|s| reach(s.0, 1)).collect();
+        let bands = Bands::new(&high, work)?;
+        let mut odd = vec![false; outer.len()];
+        let mut crossed: Vec<usize> = Vec::new();
+        for hole in holes {
+            work.spend(outer.len())?;
+            // How many of its corners are in each: those that a line from the corner to one side crosses an odd number of
+            // times.
+            let mut within = vec![0usize; outer.len()];
+            for &k in &hole {
+                let p = points[k];
+                for &side in bands.at(p[1], work)? {
+                    let ([a, b], o) = sides[side as usize];
+                    if (a[1] <= p[1]) != (b[1] <= p[1]) && (side_of(a, b, p) > 0.0) == (b[1] > a[1]) {
+                        odd[o] = !odd[o];
+                        crossed.push(o);
+                    }
+                }
+                for o in crossed.drain(..) {
+                    within[o] += usize::from(std::mem::take(&mut odd[o]));
+                }
+            }
+            if let Some(k) = within.iter().position(|&n| n * 2 > hole.len()) {
+                inside[k].push(hole);
+            }
         }
     }
     let mut made = Vec::new();
-    for ((_, mut ring), mut holes) in outer.into_iter().zip(inside) {
+    for ((_, mut ring), holes) in outer.into_iter().zip(inside) {
         // The rightmost first: nothing but the outer line is to its right.
         let right = |ring: &[usize]| ring.iter().map(|&k| points[k][0]).fold(f64::MIN, f64::max);
-        holes.sort_by(|a, b| right(b).total_cmp(&right(a)));
-        while !holes.is_empty() {
-            let hole = holes.remove(0);
-            join(&points, &mut ring, &hole, &holes);
+        let mut holes: Vec<_> = holes.into_iter().map(|h| (right(&h), h)).collect();
+        holes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let holes: Vec<Vec<usize>> = holes.into_iter().map(|h| h.1).collect();
+        for (i, hole) in holes.iter().enumerate() {
+            join(&points, &mut ring, hole, &holes[i + 1..], work)?;
         }
-        clip(&points, ring, &mut made);
+        clip(&points, &ring, &mut made, work)?;
     }
-    made
-}
-
-/// Whether `p` is inside a closed line.
-fn within(points: &[P], ring: &[usize], p: P) -> bool {
-    let next = ring.iter().cycle().skip(1);
-    let crossed = ring.iter().zip(next).filter(|&(&a, &b)| {
-        let (a, b) = (points[a], points[b]);
-        (a[1] <= p[1]) != (b[1] <= p[1]) && (side_of(a, b, p) > 0.0) == (b[1] > a[1])
-    });
-    crossed.count() % 2 == 1
+    Some(made)
 }
 
 /// Whether `p` is on the inside of the line's corner `b`, between its sides from `a` and to `c`.
@@ -482,84 +564,149 @@ fn in_corner([a, b, c]: [P; 3], p: P) -> bool {
 }
 
 /// Makes a hole part of the line around it, by a cut from its rightmost corner to the nearest corner that sees it.
-fn join(points: &[P], ring: &mut Vec<usize>, hole: &[usize], others: &[Vec<usize>]) {
-    let Some(start) = (0..hole.len()).max_by(|&a, &b| points[hole[a]][0].total_cmp(&points[hole[b]][0])) else {
-        return;
-    };
+fn join(points: &[P], ring: &mut Vec<usize>, hole: &[usize], others: &[Vec<usize>], work: &mut Work) -> Option<()> {
+    let start = (0..hole.len()).max_by(|&a, &b| points[hole[a]][0].total_cmp(&points[hole[b]][0]))?;
     let from = points[hole[start]];
     let n = ring.len();
-    let mut near: Vec<usize> = (0..n).collect();
-    let far = |i: usize| length(sub(points[ring[i]], from));
-    near.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+    // About what sorting them costs.
+    work.spend(n * 8)?;
+    let mut near: Vec<(f64, usize)> = (0..n).map(|i| (length(sub(points[ring[i]], from)), i)).collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
     let crosses = |line: &[usize], to: P| {
         let next = line.iter().cycle().skip(1);
         line.iter()
             .zip(next)
             .any(|(&a, &b)| across(from, to, points[a], points[b]))
     };
-    let sees = |&&i: &&usize| {
+    let looks = n + hole.len() + others.iter().map(Vec::len).sum::<usize>();
+    let mut at = near[0].1;
+    for &(_, i) in &near {
+        work.spend(1)?;
         let corner = [(i + n - 1) % n, i, (i + 1) % n].map(|k| points[ring[k]]);
-        in_corner(corner, from)
-            && !crosses(ring, corner[1])
-            && !crosses(hole, corner[1])
-            && !others.iter().any(|o| crosses(o, corner[1]))
-    };
-    let at = near.iter().find(sees).or(near.first()).copied().unwrap_or(0);
+        if !in_corner(corner, from) {
+            continue;
+        }
+        work.spend(looks)?;
+        let to = corner[1];
+        if !crosses(ring, to) && !crosses(hole, to) && !others.iter().any(|o| crosses(o, to)) {
+            at = i;
+            break;
+        }
+    }
     let cut = hole[start..].iter().chain(&hole[..=start]).copied();
     let cut: Vec<usize> = cut.chain([ring[at]]).collect();
     ring.splice(at + 1..at + 1, cut);
+    Some(())
+}
+
+/// A line whose corners are cut off one by one.
+struct Ring<'a> {
+    points: &'a [P],
+    ring: &'a [usize],
+    /// The places before and after each in what's left.
+    around: Vec<[usize; 2]>,
+    gone: Vec<bool>,
+    bands: Bands,
+    /// The corners that can go, the roundest last. One counts only with its newest number.
+    free: BinaryHeap<(u64, Reverse<usize>, u32)>,
+    number: Vec<u32>,
+    /// The corners whose triangle holds each: they're looked at again once it's gone.
+    held: Vec<Vec<(usize, u32)>>,
+}
+
+impl Ring<'_> {
+    fn corner(&self, i: usize) -> [P; 3] {
+        let [before, after] = self.around[i];
+        [before, i, after].map(|k| self.points[self.ring[k]])
+    }
+
+    /// Finds out whether corner `i` can go, which is when none of the others is in its triangle.
+    fn look(&mut self, i: usize, work: &mut Work) -> Option<()> {
+        self.number[i] += 1;
+        let [a, b, c] = self.corner(i);
+        let twice = side_of(a, b, c);
+        if twice <= 0.0 {
+            return Some(());
+        }
+        let wide = reach([a, b, c], 0);
+        let holds = |&k: &usize| {
+            let p = self.points[self.ring[k]];
+            !self.gone[k]
+                && (wide[0]..=wide[1]).contains(&p[0])
+                && p != a
+                && p != b
+                && p != c
+                && side_of(a, b, p) >= 0.0
+                && side_of(b, c, p) >= 0.0
+                && side_of(c, a, p) >= 0.0
+        };
+        let held = self.bands.between(reach([a, b, c], 1), work)?.find(holds);
+        if let Some(k) = held {
+            self.held[k].push((i, self.number[i]));
+        } else {
+            let sides = [sub(b, a), sub(c, b), sub(a, c)].map(|s| dot(s, s));
+            // More than 0, where a number's bits are in the order of its size.
+            let round = twice / sides.into_iter().fold(0.0, f64::max);
+            self.free.push((round.to_bits(), Reverse(i), self.number[i]));
+        }
+        Some(())
+    }
+
+    /// The corner to cut next: the roundest that can go. Thin ones would leave thinner ones. When only flat corners are
+    /// left, or lines that touch, the flattest goes, with no area to miss.
+    fn next(&mut self, work: &mut Work) -> Option<usize> {
+        while let Some((_, Reverse(i), number)) = self.free.pop() {
+            if !self.gone[i] && self.number[i] == number {
+                return Some(i);
+            }
+        }
+        work.spend(self.ring.len())?;
+        let flat = |&i: &usize| {
+            let [a, b, c] = self.corner(i);
+            side_of(a, b, c).abs()
+        };
+        let left = (0..self.ring.len()).filter(|&i| !self.gone[i]);
+        left.min_by(|a, b| flat(a).total_cmp(&flat(b)))
+    }
 }
 
 /// Cuts a line's corners off, one triangle at a time, until none is left.
-fn clip(points: &[P], mut ring: Vec<usize>, made: &mut Vec<[u32; 3]>) {
-    let at = |k: usize| points[k];
-    while ring.len() > 3 {
-        let n = ring.len();
-        let corner = |i: usize| [ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]];
-        // The roundest corner whose triangle has none of the others in it. Thin ones would leave thinner ones.
-        let mut best: Option<(f64, usize)> = None;
+fn clip(points: &[P], ring: &[usize], made: &mut Vec<[u32; 3]>, work: &mut Work) -> Option<()> {
+    let n = ring.len();
+    let high: Vec<[f64; 2]> = ring.iter().map(|&k| [points[k][1]; 2]).collect();
+    let mut left = Ring {
+        points,
+        ring,
+        around: (0..n).map(|i| [(i + n - 1) % n, (i + 1) % n]).collect(),
+        gone: vec![false; n],
+        bands: Bands::new(&high, work)?,
+        free: BinaryHeap::with_capacity(n),
+        number: vec![0; n],
+        held: vec![Vec::new(); n],
+    };
+    if n > 3 {
         for i in 0..n {
-            let [a, b, c] = corner(i).map(at);
-            let twice = side_of(a, b, c);
-            if twice <= 0.0 {
-                continue;
-            }
-            let longest = [sub(b, a), sub(c, b), sub(a, c)]
-                .map(|s| dot(s, s))
-                .into_iter()
-                .fold(0.0, f64::max);
-            let round = twice / longest;
-            if best.is_some_and(|(r, _)| r >= round) {
-                continue;
-            }
-            let holds = |&k: &usize| {
-                let p = at(k);
-                p != a
-                    && p != b
-                    && p != c
-                    && side_of(a, b, p) >= 0.0
-                    && side_of(b, c, p) >= 0.0
-                    && side_of(c, a, p) >= 0.0
-            };
-            if !ring.iter().any(holds) {
-                best = Some((round, i));
+            left.look(i, work)?;
+        }
+    }
+    for _ in 3..n {
+        let i = left.next(work)?;
+        let [before, after] = left.around[i];
+        made.push([before, i, after].map(|k| ring[k] as u32));
+        left.gone[i] = true;
+        left.around[before][1] = after;
+        left.around[after][0] = before;
+        left.look(before, work)?;
+        left.look(after, work)?;
+        for (held, number) in std::mem::take(&mut left.held[i]) {
+            if !left.gone[held] && left.number[held] == number {
+                left.look(held, work)?;
             }
         }
-        // Only flat corners are left, or lines that touch: the flattest goes, with no area to miss.
-        let i = best.map_or_else(
-            || {
-                let flat = |i: usize| {
-                    let [a, b, c] = corner(i).map(at);
-                    side_of(a, b, c).abs()
-                };
-                (0..n).min_by(|&a, &b| flat(a).total_cmp(&flat(b))).unwrap_or(0)
-            },
-            |b| b.1,
-        );
-        made.push(corner(i).map(|k| k as u32));
-        ring.remove(i);
     }
-    if let [a, b, c] = ring[..] {
-        made.push([a, b, c].map(|k| k as u32));
+    if let Some(i) = left.gone.iter().position(|gone| !gone).filter(|_| n > 2) {
+        let [before, after] = left.around[i];
+        made.push([i, after, before].map(|k| ring[k] as u32));
     }
+    Some(())
 }

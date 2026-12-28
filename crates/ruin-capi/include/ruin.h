@@ -8587,8 +8587,9 @@ bool ruin_world_trace(
 //         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
 //     }
 //
-// For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the
-// outline and call it on a thread that no frame waits for, and show the letter once it's there.
+// For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds for a hundred
+// curves and longer for more, so copy the outline and call it on a thread that no frame waits for, and show the letter once
+// it's there.
 
 // A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
 #define RUIN_SHAPE_LETTER 0u
@@ -8698,8 +8699,10 @@ typedef struct RuinSolid {
 // by `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0
 // leaves it square. A line with a width (`stroke`) is as wide as that.
 //
-// It needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame
-// waits for, and keep them by their shape's `key`.
+// It needs no document, and any thread may call it. It takes up to a few milliseconds for a hundred curves and longer for
+// more, so make them on a thread that no frame waits for, and keep them by their shape's `key`. An outline with far more in
+// it than a letter or an icon, such as a line that crosses itself thousands of times, is too much: `corner_count` and
+// `index_count` are then 0, as for one with nothing to fill.
 //
 // Safety:
 // `outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.

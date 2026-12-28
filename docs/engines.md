@@ -415,8 +415,10 @@ for (size_t i = 0; i < count; i++) {
 ```
 
 `ruin_shape_outline_solid` gives such an outline thickness: the corners and triangles of a front, a back and the sides between
-them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds and
-needs no document, so copy the outline and call it on a thread that no frame waits for.
+them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds for
+a hundred curves and longer for more, and needs no document, so copy the outline and call it on a thread that no frame waits
+for. An outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times,
+has no triangles.
 
 ### Screen readers
 

@@ -47,7 +47,8 @@ namespace Ruin
         /// <summary>
         /// It with thickness, as triangles for a mesh: a front whose edge slopes in by <paramref name="bevel"/> (in the outline's own
         /// units, and by less in corners too tight for that), a back, and the sides between them. Any thread may call it. It
-        /// takes up to a few milliseconds, so do it on one that no frame waits for.
+        /// takes up to a few milliseconds for a hundred curves and longer for more, so do it on one that no frame waits for.
+        /// An outline with far more in it than a letter or an icon has no triangles.
         /// </summary>
         public unsafe ShapeSolid Solid(float bevel)
         {

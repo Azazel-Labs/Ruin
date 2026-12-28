@@ -336,7 +336,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	FRuinOutline GetOutline(int32 Shape);
 	/** A solid thing of an outline: its front, whose edge slopes in by Bevel (in the outline's own units), its back and its
-	 * sides. Any thread may call it. It takes up to a few milliseconds, so do it on one that no frame waits for. */
+	 * sides. Any thread may call it. It takes up to a few milliseconds for a hundred curves and longer for more, so do it on
+	 * one that no frame waits for. An outline with far more in it than a letter or an icon has no triangles. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	static FRuinSolid MakeSolid(const FRuinOutline& Outline, float Bevel);
 	/** Where a point of a shape's outline is on the page, in CSS pixels. */

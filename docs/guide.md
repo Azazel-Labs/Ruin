@@ -2772,7 +2772,9 @@ for shape in doc.shapes() {
   line drawn along them, or 0 when they're filled.
 - `outline.solid(bevel)` gives it thickness: the triangles of a front, a back and the sides between them, with the front's edge
   sloped by `bevel` so that it catches the light. Its z goes from 0 to 1, to scale to any thickness. It needs no document, and
-  takes up to a few milliseconds, so make them on a thread that no frame waits for.
+  takes up to a few milliseconds for a hundred curves and longer for more, so make them on a thread that no frame waits for. An
+  outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times, gives an
+  empty one.
 - `shape.clip` is where a shape shows when a list that scrolls, say, cuts it off. One that's cut off whole isn't listed.
 - One with a gradient has the average of its colors. Shadows, blurred text, pictures and emoji, effects and what's drawn in
   perspective aren't listed, and a `filter` or a `mask` doesn't change what is.
