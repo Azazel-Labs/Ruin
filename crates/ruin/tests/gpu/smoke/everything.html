@@ -798,5 +798,21 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <style>@import "imports/main.css";</style>
 <div class="t" id="imported"><i data-size="60 60" data-color="c #00aa00; 2 2 #00aa00; 57 57 #00aa00"></i></div>
 <!-- a sheet that imports another: end -->
+<!-- everyday properties: start -->
+<style>
+#grid-short { display: grid; grid: 40px 48px / auto-flow 52px; gap: 8px; }
+#will-change { background: #f00; will-change: opacity; }
+#will-change i { position: absolute; z-index: -1; left: 0; top: 0; width: 112px; height: 96px; background: #00aa00; }
+#fits textarea { display: block; field-sizing: content; box-sizing: content-box; width: 60px; padding: 0; border: 0; font-size: 8px; line-height: 10px; background: #00aa00; }
+#fits div { overflow-inline: clip; width: 40px; height: 20px; }
+#fits i { width: 40px; height: 20px; border-right: 60px solid #f00; background: #0000ff; }
+</style>
+<div class="t" id="grid-short"><i class="g" data-size="52 40" data-at="0 0"></i><i class="u" data-size="52 48" data-at="0 48"></i><i class="y" data-size="52 40" data-at="60 0"></i></div>
+<div class="t" id="will-change" data-color="c #00aa00"><i></i></div>
+<div class="t" id="fits"><textarea data-size="60 40">1
+2
+3
+4</textarea><div><i data-color="20 10 #0000ff"></i></div></div>
+<!-- everyday properties: end -->
 </body>
 </html>

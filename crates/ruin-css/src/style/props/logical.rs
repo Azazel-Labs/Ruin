@@ -58,6 +58,8 @@ const LONGHANDS: &[(&str, &str)] = &[
     ("min-block-size", "min-height"),
     ("max-inline-size", "max-width"),
     ("max-block-size", "max-height"),
+    ("overflow-inline", "overflow-x"),
+    ("overflow-block", "overflow-y"),
     ("overscroll-behavior-inline", "overscroll-behavior-x"),
     ("overscroll-behavior-block", "overscroll-behavior-y"),
 ];
@@ -112,6 +114,7 @@ const SIZES: &[[&str; 2]] = &[
     ["width", "height"],
     ["min-width", "min-height"],
     ["max-width", "max-height"],
+    ["overflow-x", "overflow-y"],
     ["overscroll-behavior-x", "overscroll-behavior-y"],
 ];
 
@@ -308,6 +311,8 @@ pub(crate) fn mapped(d: &Decl, sides: Sides) -> Decl {
         Decl::MinHeight(v) if swap => Decl::MinWidth(v),
         Decl::MaxWidth(v) if swap => Decl::MaxHeight(v),
         Decl::MaxHeight(v) if swap => Decl::MaxWidth(v),
+        Decl::OverflowX(v) if swap => Decl::OverflowY(v),
+        Decl::OverflowY(v) if swap => Decl::OverflowX(v),
         Decl::Overscroll(axis, v) if swap => Decl::Overscroll(1 - axis, v),
         other => other,
     }

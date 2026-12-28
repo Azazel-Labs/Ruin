@@ -785,7 +785,7 @@ impl<M: Measure> View<'_, M> {
     /// The baseline of the first (or `last`) line of text in box `k`, laid out, from the top of its border box:
     /// its first (or last) child in flow that has text, looked for `depth` boxes deep. With `item`, only its first
     /// child in flow is looked in, as a flex or grid container's first item is: one with no text has its bottom
-    /// edge for a baseline.
+    /// edge for a baseline. The last baseline of a block that hides or scrolls its overflow is its bottom margin edge.
     fn text_baseline(&mut self, k: NodeId, last: bool, item: bool, depth: u8) -> Option<f32> {
         let n = self.boxes.kids_of(k).len();
         for i in 0..n {
@@ -794,6 +794,17 @@ impl<M: Measure> View<'_, M> {
                 continue;
             }
             let l = *self.boxes.layout(kid);
+            let style = self.boxes.style_at(kid);
+            if last
+                && matches!(
+                    style.display,
+                    crate::flow::Display::Block | crate::flow::Display::FlowRoot
+                )
+                && (style.overflow.x.is_scroll_container() || style.overflow.y.is_scroll_container())
+                && self.boxes.strut_baseline(kid).is_none()
+            {
+                return Some(l.location.y + l.size.height + l.margin.bottom);
+            }
             let kind = self.boxes.nodes[index(kid)].kind;
             let found = if matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
                 let inner = l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right;

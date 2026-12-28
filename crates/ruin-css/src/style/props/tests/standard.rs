@@ -133,3 +133,147 @@ fn overflow_beside_a_scroll_container_axis_computes_to_one() {
     assert_eq!(axes("hidden visible"), (Hidden, Auto));
     assert_eq!(axes("visible scroll"), (Auto, Scroll));
 }
+
+#[test]
+fn the_grid_shorthand_takes_a_template_or_a_flow() {
+    taken(
+        "grid",
+        &[
+            "none",
+            "auto / auto",
+            "[a] 10px / none",
+            "[a] 'a' 10px [a]",
+            "'a a a' / 20%",
+            "100px / auto-flow dense 100px",
+            "100px / dense auto-flow 100px",
+            "dense auto-flow 1fr 2fr / 100px",
+            "none / auto-flow",
+            "auto-flow / none",
+        ],
+    );
+    refused(
+        "grid",
+        &[
+            "10px",
+            "none none",
+            "'a' / none",
+            "none / 'a'",
+            "auto-flow 100px",
+            "auto-flow / auto-flow",
+            "dense / 10px",
+            "auto-flow dense dense / 10px",
+            "auto / auto-flow foo()",
+            "auto / auto-flow / 10px",
+        ],
+    );
+    let after = |css: &[(&str, &str)]| {
+        let mut s = ComputedStyle::default();
+        for (name, v) in css {
+            for d in parse_str(name, v).unwrap() {
+                apply(&mut s, &d, &ComputedStyle::default(), Root::default(), (800.0, 600.0));
+            }
+        }
+        s
+    };
+    // What it doesn't name goes back to its initial value.
+    let first = [
+        ("grid-auto-flow", "column dense"),
+        ("grid-auto-rows", "5px"),
+        ("grid-template-areas", "'a'"),
+    ];
+    let s = after(&[&first[..], &[("grid", "10px / auto-flow 20px")]].concat());
+    let parts = after(&[
+        ("grid-template-rows", "10px"),
+        ("grid-auto-flow", "column"),
+        ("grid-auto-columns", "20px"),
+    ]);
+    assert_eq!(s, parts);
+    assert_eq!(
+        after(&[&first[..], &[("grid", "none")]].concat()),
+        ComputedStyle::default()
+    );
+    assert_eq!(
+        after(&[&first[..], &[("grid", "initial")]].concat()),
+        ComputedStyle::default()
+    );
+}
+
+#[test]
+fn a_grid_flow_has_its_words_in_either_order() {
+    let flow = |v: &str| match parse_str("grid-auto-flow", v).as_deref() {
+        Ok([Decl::GridAutoFlow(f)]) => Some(*f),
+        _ => None,
+    };
+    assert_eq!(flow("dense column"), Some(GridAutoFlow::ColumnDense));
+    assert_eq!(flow("column dense"), Some(GridAutoFlow::ColumnDense));
+    assert_eq!(flow("dense"), Some(GridAutoFlow::RowDense));
+    assert_eq!(flow("row"), Some(GridAutoFlow::Row));
+    refused("grid-auto-flow", &["dense dense", "row column", "dense row dense", ""]);
+}
+
+#[test]
+fn overflow_goes_by_the_lines_direction() {
+    let axes = |css: &[(&str, &str)]| {
+        let mut s = ComputedStyle::default();
+        for (name, v) in css {
+            for d in parse_str(name, v).unwrap() {
+                apply(&mut s, &d, &ComputedStyle::default(), Root::default(), (800.0, 600.0));
+            }
+        }
+        (s.overflow_x, s.overflow_y)
+    };
+    use Overflow::*;
+    let both = [("overflow-inline", "hidden"), ("overflow-block", "scroll")];
+    assert_eq!(axes(&both), (Hidden, Scroll));
+    assert_eq!(
+        axes(&[&[("writing-mode", "vertical-rl")], &both[..]].concat()),
+        (Scroll, Hidden)
+    );
+    refused("overflow-block", &["hidden scroll", "none"]);
+}
+
+#[test]
+fn will_change_lists_names() {
+    taken(
+        "will-change",
+        &[
+            "auto",
+            "scroll-position, contents",
+            "TRANSFORM, transform",
+            "Not-A-Property, --var",
+        ],
+    );
+    refused(
+        "will-change",
+        &[
+            "auto, transform",
+            "contents auto",
+            "none",
+            "all",
+            "will-change",
+            "transform, initial",
+            "transform,",
+            "",
+        ],
+    );
+}
+
+#[test]
+fn gutters_and_fields_have_their_words() {
+    taken(
+        "scrollbar-gutter",
+        &["auto", "stable", "stable both-edges", "both-edges stable"],
+    );
+    refused(
+        "scrollbar-gutter",
+        &[
+            "both-edges",
+            "auto stable",
+            "stable stable",
+            "stable both-edges stable",
+            "none",
+        ],
+    );
+    taken("field-sizing", &["fixed", "content"]);
+    refused("field-sizing", &["auto", "fixed content"]);
+}

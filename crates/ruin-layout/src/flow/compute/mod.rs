@@ -134,29 +134,29 @@ pub fn compute_root_layout(
     // containing block is the containing block for `position: fixed` boxes and for
     // `position: absolute` boxes with no positioned ancestor.
     if !candidates.is_empty() {
-        let overflow = tree.get_core_container_style(root).overflow();
+        let (overflow, gutter) = {
+            let style = tree.get_core_container_style(root);
+            (style.overflow(), style.scrollbar_gutter())
+        };
 
         // The initial containing block has the dimensions of the viewport (the available space) and is
         // anchored at the canvas origin. In an axis where the available space is indefinite, fall back
         // to the root's padding box.
-        let area_inset = layout.border
-            + crate::flow::geometry::Rect {
-                left: 0.0,
-                right: layout.scrollbar_size.width,
-                top: 0.0,
-                bottom: layout.scrollbar_size.height,
-            };
+        let area_inset = layout.border + gutter;
         let root_padding_box_size = layout.size
             - Size {
                 width: area_inset.horizontal_axis_sum(),
                 height: area_inset.vertical_axis_sum(),
             };
         let (area_width, area_x) = match icb_size.width {
-            Some(width) => ((width - layout.scrollbar_size.width).max(0.0), -layout.location.x),
+            Some(width) => (
+                (width - gutter.horizontal_axis_sum()).max(0.0),
+                gutter.left - layout.location.x,
+            ),
             None => (root_padding_box_size.width, area_inset.left),
         };
         let (area_height, area_y) = match icb_size.height {
-            Some(height) => ((height - layout.scrollbar_size.height).max(0.0), -layout.location.y),
+            Some(height) => ((height - gutter.vertical_axis_sum()).max(0.0), -layout.location.y),
             None => (root_padding_box_size.height, area_inset.top),
         };
         let area_size = Size {
@@ -298,18 +298,7 @@ fn compute_in_flow_root_layout(
     let margin = style
         .margin()
         .resolve_or_zero(available_space.width.into_option(), |val, basis| tree.calc(val, basis));
-    let scrollbar_size = Size {
-        width: if style.overflow().y == Overflow::Scroll {
-            style.scrollbar_width()
-        } else {
-            0.0
-        },
-        height: if style.overflow().x == Overflow::Scroll {
-            style.scrollbar_width()
-        } else {
-            0.0
-        },
-    };
+    let scrollbar_size = style.scrollbar_gutter().sum_axes();
     let is_rtl = style.direction().is_rtl();
 
     // The root's margin box is placed at the origin of the initial containing block

@@ -72,6 +72,7 @@ pub(crate) fn length_auto(l: &LengthAuto) -> String {
 pub(crate) fn size(s: &Size) -> String {
     match s {
         Size::Length(l) => length(l),
+        Size::TwoRows => "auto".to_owned(),
         other => keyword(other),
     }
 }

@@ -96,6 +96,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("inset-inline-end", "box", LEN_AUTO),
     p("aspect-ratio", "box", "auto | <number> | <number> / <number>"),
     p("box-sizing", "box", "content-box | border-box"),
+    p("field-sizing", "box", "fixed | content"),
     p("float", "box", "none | left | right"),
     p("clear", "box", "none | left | right | both"),
     p(
@@ -109,7 +110,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("overflow", "box", "[visible | hidden | clip | scroll | auto]{1,2}"),
     p("overflow-x", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-y", "box", "visible | hidden | clip | scroll | auto"),
+    p("overflow-inline", "box", "visible | hidden | clip | scroll | auto"),
+    p("overflow-block", "box", "visible | hidden | clip | scroll | auto"),
     p("scrollbar-width", "box", "auto | thin | none"),
+    p("scrollbar-gutter", "box", "auto | stable && both-edges?"),
     p(
         "scroll-snap-type",
         "box",
@@ -306,6 +310,12 @@ pub const PROPERTIES: &[PropSpec] = &[
         "grid",
         "none | <rows> / <columns> | [<line-names>? <string> <track-size>? <line-names>?]+ [/ <columns>]?",
     ),
+    p(
+        "grid",
+        "grid",
+        "<'grid-template'> | <rows> / [auto-flow && dense?] <'grid-auto-columns'>? | [auto-flow && dense?] \
+         <'grid-auto-rows'>? / <columns>",
+    ),
     p("grid-area", "grid", "<line> [/ <line>]{0,3}"),
     p("grid-column", "grid", "<line> [/ <line>]?"),
     p("grid-row", "grid", "<line> [/ <line>]?"),
@@ -313,7 +323,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("grid-column-end", "grid", LINE),
     p("grid-row-start", "grid", LINE),
     p("grid-row-end", "grid", LINE),
-    p("grid-auto-flow", "grid", "row | column | row dense | column dense"),
+    p("grid-auto-flow", "grid", "[row | column] || dense"),
     p("justify-items", "grid", ITEMS),
     p(
         "justify-self",
@@ -887,6 +897,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
     inh("window-drag", "interaction", "none | move"),
+    p(
+        "will-change",
+        "paint",
+        "auto | [scroll-position | contents | <custom-ident>]#",
+    ),
     inh("app-region", "interaction", "none | drag | no-drag"),
     inh("-webkit-app-region", "interaction", "none | drag | no-drag"),
     inh("caret-color", "interaction", "auto | <color>"),

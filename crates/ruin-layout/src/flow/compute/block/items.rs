@@ -110,7 +110,7 @@ pub(crate) fn generate_item_list(
                     .maybe_apply_aspect_ratio(aspect_ratio)
                     .maybe_add(box_sizing_adjustment),
                 overflow,
-                scrollbar_width: child_style.scrollbar_width(),
+                scrollbar_size: child_style.scrollbar_gutter().sum_axes(),
                 position,
                 direction: child_style.direction(),
                 align_self: child_style.align_self(),

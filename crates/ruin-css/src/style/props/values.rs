@@ -1002,3 +1002,59 @@ pub(crate) fn take_image(i: &mut Input<'_, '_>) -> Result<Option<Option<BgImage>
     }
     Ok(None)
 }
+
+/// What a `grid` shorthand sets: all of a grid's tracks and how it's filled, with what it doesn't say initial.
+pub(super) fn grid_parts(i: &mut Input<'_, '_>) -> Option<[Decl; 6]> {
+    let g = grid(i)?;
+    Some([
+        Decl::GridTemplateRows(g.template.rows.into()),
+        Decl::GridTemplateColumns(g.template.columns.into()),
+        Decl::GridTemplateAreas(g.template.areas),
+        Decl::GridAutoRows(g.auto_rows.into()),
+        Decl::GridAutoColumns(g.auto_columns.into()),
+        Decl::GridAutoFlow(auto_flow(g.by_column, g.dense)),
+    ])
+}
+
+/// A `grid-auto-flow`: by column or by row, dense or not.
+pub(super) fn auto_flow(by_column: bool, dense: bool) -> GridAutoFlow {
+    match (by_column, dense) {
+        (false, false) => GridAutoFlow::Row,
+        (true, false) => GridAutoFlow::Column,
+        (false, true) => GridAutoFlow::RowDense,
+        (true, true) => GridAutoFlow::ColumnDense,
+    }
+}
+
+/// A `will-change` value: `auto`, or a list of names, of which those that make the box a stacking context or a
+/// containing block count.
+pub(super) fn will_change(i: &mut Input<'_, '_>) -> Result<WillChange, Option<DeclError>> {
+    let mut all = WillChange::default();
+    if i.eat_ident("auto") {
+        return Ok(all);
+    }
+    loop {
+        let name = lowercase(i.ident().ok_or(None)?);
+        let reserved = matches!(
+            &*name,
+            "auto"
+                | "none"
+                | "all"
+                | "will-change"
+                | "default"
+                | "initial"
+                | "inherit"
+                | "unset"
+                | "revert"
+                | "revert-layer"
+                | "revert-rule"
+        );
+        if reserved {
+            return Err(None);
+        }
+        all.add(&name);
+        if !i.eat(Tok::Comma) {
+            return Ok(all);
+        }
+    }
+}

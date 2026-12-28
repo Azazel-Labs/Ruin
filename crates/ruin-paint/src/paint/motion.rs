@@ -5,7 +5,7 @@ use super::*;
 use crate::paint::clip::{circle, corner_radii, ellipse, inset_box};
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
-    holds_fixed,
+    holds_absolute, holds_fixed,
 };
 use crate::style::transition::{AnimatedValue, LayoutValue};
 
@@ -133,7 +133,7 @@ fn holder_box<'l>(tree: &Tree, styles: &Styles, layout: &'l LayoutResult, node: 
     let own = layout.box_index(node).map(Item::Box);
     let position = styles.get(node).map_or(Position::Static, |s| s.position);
     if matches!(position, Position::Absolute | Position::Fixed) {
-        let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && s.position.positioned());
+        let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && holds_absolute(s));
         let block = tree
             .ancestors(node)
             .find(|&a| layout.box_index(a).is_some() && styles.get(a).is_some_and(holds));

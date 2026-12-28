@@ -88,6 +88,7 @@ impl Lengths<'_> {
             Size::FitContent => crate::flow::Dimension::fit_content(),
             Size::Stretch => crate::flow::Dimension::stretch(),
             Size::Content => crate::flow::Dimension::content(),
+            Size::TwoRows => self.dimension(Size::Length(Size::TWO_ROWS)),
         }
     }
 
@@ -537,9 +538,23 @@ pub(crate) fn style_to_flow(
             BoxSizing::ContentBox => crate::flow::BoxSizing::ContentBox,
             BoxSizing::BorderBox => crate::flow::BoxSizing::BorderBox,
         },
-        overflow: crate::flow::Point {
-            x: overflow(s.overflow_x),
-            y: overflow(s.overflow_y),
+        overflow: {
+            let mut o = crate::flow::Point {
+                x: overflow(s.overflow_x),
+                y: overflow(s.overflow_y),
+            };
+            // One that keeps room for a bar it may not have is laid out as one that has it.
+            if s.scrollbar_gutter != crate::style::computed::ScrollbarGutter::Auto {
+                let down = if s.writing_mode.is_vertical() {
+                    &mut o.x
+                } else {
+                    &mut o.y
+                };
+                if *down == crate::flow::Overflow::Hidden {
+                    *down = crate::flow::Overflow::Scroll;
+                }
+            }
+            o
         },
         scrollbar_width: 0.0,
         position: match s.position {
@@ -640,6 +655,12 @@ pub(crate) fn style_to_flow(
             // A transform, a filter or an effect holds out-of-flow descendants, as in CSS a transform or a filter does.
             if holds_fixed(s) {
                 c |= crate::flow::Contain::POSITIONED;
+            }
+            if s.scrollbar_gutter == crate::style::computed::ScrollbarGutter::StableBothEdges {
+                c |= crate::flow::Contain::BOTH_GUTTERS;
+            }
+            if s.will_change.position() {
+                c |= crate::flow::Contain::HOLDS_ABSOLUTE;
             }
             if s.line_clamp.is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;

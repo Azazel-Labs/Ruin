@@ -100,6 +100,7 @@ impl LayoutValue {
     pub fn of_size(s: Size, ctx: &LengthCtx) -> LayoutValue {
         match s {
             Size::Length(l) => Self::of_length(l, ctx),
+            Size::TwoRows => Self::of_length(Size::TWO_ROWS, ctx),
             s => Self::Size(s),
         }
     }

@@ -134,7 +134,7 @@ input {
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
 textarea {
-  display: inline-block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
+  display: inline-block; height: -ruin-two-rows; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
   line-height: 1.2; cursor: text;
 }
@@ -479,7 +479,8 @@ mod tests {
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
     // 1528: `-ruin-bend`, an angle about y or none.
     // 1536: the table properties that are inherited, in one group.
-    const SIZE_BOUND: usize = 1536;
+    // 1544: the one-byte `will-change`, `scrollbar-gutter` and `field-sizing` take one more 8-byte step.
+    const SIZE_BOUND: usize = 1544;
 
     #[test]
     fn user_agent_sheet_is_clean() {

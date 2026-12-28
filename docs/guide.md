@@ -385,7 +385,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. See
   [tables](tables.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
-  flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
+  flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
@@ -417,14 +417,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `rule-visibility-items` whether it's drawn where there's no item beside it, and `rule-overlap` which are on top; a
   line takes no room, and scrolls with what it's between; a page's lines go between up to 262,144 cells, empty ones
   too, and a box past that has none, with a warning), `overflow`
-  (`clip` can cut one way alone, as `overflow-x: clip` does),
+  (`clip` can cut one way alone, as `overflow-x: clip` does; `overflow-inline` and `overflow-block` go by the
+  lines' direction), `field-sizing: content` (a text field or a `<textarea>` as big as its text, growing as it's typed
+  in, between its `min-*` and `max-*` sizes), `will-change` (a stacking context and a containing block at once where a
+  property it names would make one, and nothing else: Ruin needs no hint),
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`
-  content instead, as a browser on Windows or Linux does. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
+  content instead, as a browser on Windows or Linux does, and `scrollbar-gutter: stable` keeps it beside `auto` and
+  `hidden` content too, or on both sides with `both-edges`. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would

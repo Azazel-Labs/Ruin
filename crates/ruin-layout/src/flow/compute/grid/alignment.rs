@@ -6,7 +6,7 @@ use crate::flow::compute::common::alignment::{
 use crate::flow::geometry::{InBothAbsAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
     AlignContent, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CoreStyle, Dimension, GridItemStyle,
-    Overflow, Position,
+    Position,
 };
 use crate::flow::tree::{
     Layout, LayoutInput, LayoutPartialTreeExt, NodeId, OofCandidates, RequestedAxis, RunMode, SizingMode,
@@ -128,7 +128,7 @@ pub(super) fn align_and_position_item(
     let style = tree.get_grid_child_style(node);
 
     let overflow = style.overflow();
-    let scrollbar_width = style.scrollbar_width();
+    let scrollbar_size = style.scrollbar_gutter().sum_axes();
     let aspect_ratio = style.aspect_ratio();
     let is_replaced = style.is_replaced();
     // Fall back to the container's justify-items/align-items if unset (`None`), and then resolve
@@ -463,19 +463,6 @@ pub(super) fn align_and_position_item(
     // returned y position, without the offset)
     let x = x + relative_offset(position, inset_horizontal, direction);
     let y = y_without_relative_offset + relative_offset(position, inset_vertical, Direction::Ltr);
-
-    let scrollbar_size = Size {
-        width: if overflow.y == Overflow::Scroll {
-            scrollbar_width
-        } else {
-            0.0
-        },
-        height: if overflow.x == Overflow::Scroll {
-            scrollbar_width
-        } else {
-            0.0
-        },
-    };
 
     let resolved_margin = Rect {
         left: x_margin.start,

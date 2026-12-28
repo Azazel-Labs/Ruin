@@ -364,6 +364,14 @@ pub enum Size {
     Stretch,
     /// `content`, for flex bases only: the item's content size, ignoring its width or height.
     Content,
+    /// The height of a `textarea` that's given none, which only Ruin's own style sheet sets: two rows of text, or
+    /// as many as there are with `field-sizing: content`.
+    TwoRows,
+}
+
+impl Size {
+    /// [`Size::TwoRows`], as Ruin's own style sheet has a row.
+    pub const TWO_ROWS: Length = Length::Em(2.4);
 }
 
 /// A margin or inset.

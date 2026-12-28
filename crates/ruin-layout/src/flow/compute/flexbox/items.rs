@@ -113,36 +113,9 @@ pub(crate) fn compute_constants(
     };
     let layout_direction = style.direction();
 
-    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
-    // However, the axis are switched (transposed) because a node that scrolls vertically needs
-    // *horizontal* space to be reserved for a scrollbar
-    let scrollbar_gutter = style.overflow().transpose().map(|overflow| match overflow {
-        Overflow::Scroll => style.scrollbar_width(),
-        _ => 0.0,
-    });
-    let mut content_box_inset = padding + border;
-    content_box_inset.bottom += scrollbar_gutter.y;
-
-    match layout_direction {
-        Direction::Ltr => content_box_inset.right += scrollbar_gutter.x,
-        Direction::Rtl => content_box_inset.left += scrollbar_gutter.x,
-    };
-
-    let padding_box_inset = border
-        + Rect {
-            left: if layout_direction.is_rtl() {
-                scrollbar_gutter.x
-            } else {
-                0.0
-            },
-            right: if layout_direction.is_rtl() {
-                0.0
-            } else {
-                scrollbar_gutter.x
-            },
-            top: 0.0,
-            bottom: scrollbar_gutter.y,
-        };
+    let scrollbar_gutter = style.scrollbar_gutter();
+    let content_box_inset = padding + border + scrollbar_gutter;
+    let padding_box_inset = border + scrollbar_gutter;
 
     let node_outer_size = known_dimensions;
     let node_inner_size = node_outer_size.maybe_sub(content_box_inset.sum_axes());
@@ -316,7 +289,7 @@ pub(crate) fn generate_anonymous_flex_items(
                 align_self: resolve_normal_alignment(child_style.align_self().unwrap_or(constants.align_items))
                     .resolve_self_relative(child_style.direction(), constants.layout_direction, constants.is_column),
                 overflow: child_style.overflow(),
-                scrollbar_width: child_style.scrollbar_width(),
+                scrollbar_size: child_style.scrollbar_gutter().sum_axes(),
                 flex_grow: child_style.flex_grow(),
                 flex_shrink: child_style.flex_shrink(),
                 flex_basis_is_definite: false,

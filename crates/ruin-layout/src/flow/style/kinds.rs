@@ -268,6 +268,10 @@ impl Contain {
     /// Not containment either: the box has a formatting context of its own, but its height doesn't grow to hold the
     /// floats in it, as one whose lines are clamped doesn't.
     pub const FLOATS_OUT: Contain = Contain(1 << 5);
+    /// Nor this: the box is the containing block of `absolute` boxes, though it isn't positioned itself.
+    pub const HOLDS_ABSOLUTE: Contain = Contain(1 << 6);
+    /// Nor this: the room a box keeps at the end of its lines for a scrollbar, it keeps at their start too.
+    pub const BOTH_GUTTERS: Contain = Contain(1 << 7);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

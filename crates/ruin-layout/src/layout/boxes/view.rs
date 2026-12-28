@@ -357,6 +357,7 @@ where
             && self.node(n).len == 0
             && self.boxes.style_at(n).display != crate::flow::Display::None
             && !self.boxes.is_table(n)
+            && !self.empty_tracks(n)
         {
             self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
             let kind = self.boxes.nodes[index(n)].kind;
@@ -406,6 +407,15 @@ where
             self.boxes.forget_layouts(n);
         }
         output
+    }
+
+    /// Whether `n` is a grid with nothing in it that has rows or columns all the same, which take their room.
+    fn empty_tracks(&self, n: NodeId) -> bool {
+        let style = self.boxes.style_at(n);
+        style.display == crate::flow::Display::Grid
+            && self.node(n).len == 0
+            && matches!(self.boxes.kind(n), Kind::Element(_))
+            && !(style.grid_template_rows.is_empty() && style.grid_template_columns.is_empty())
     }
 
     /// Lays `n` out as its display has it (see [`View::uncached_layout`]).
@@ -465,6 +475,7 @@ where
                 Some(output) => output,
                 None => crate::flow::compute_grid_layout(self, n, inputs),
             },
+            _ if self.empty_tracks(n) => crate::flow::compute_grid_layout(self, n, inputs),
             (_, false, ..) => {
                 let kind = self.boxes.nodes[index(n)].kind;
                 let mut bands = std::mem::take(&mut self.boxes.bands);

@@ -155,6 +155,9 @@ fn every_supported_property_parses_something() {
         ("column-rule-style", "solid, repeat(auto, dashed), double"),
         ("row-rule", "1px solid red, repeat(2, blue)"),
         ("rule-inset", "1px 10% / overlap-join"),
+        ("field-sizing", "content"),
+        ("scrollbar-gutter", "stable both-edges"),
+        ("will-change", "transform, opacity"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);

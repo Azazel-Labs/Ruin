@@ -86,18 +86,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             let item_non_auto_margin = item_margin.map(|m| m.unwrap_or(0.0));
             let item_non_auto_x_margin_sum = item_non_auto_margin.horizontal_axis_sum();
 
-            let scrollbar_size = Size {
-                width: if item.overflow.y == Overflow::Scroll {
-                    item.scrollbar_width
-                } else {
-                    0.0
-                },
-                height: if item.overflow.x == Overflow::Scroll {
-                    item.scrollbar_width
-                } else {
-                    0.0
-                },
-            };
+            let scrollbar_size = item.scrollbar_size;
 
             // Handle floated boxes
             if let Some(float_direction) = item.float.float_direction() {

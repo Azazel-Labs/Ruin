@@ -289,7 +289,7 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
             .contain
             .intersects(Contain::LAYOUT.union(Contain::PAINT).union(Contain::POSITIONED));
         ContainingBlockClaims {
-            absolute: all || self.position.is_positioned(),
+            absolute: all || self.position.is_positioned() || self.contain.intersects(Contain::HOLDS_ABSOLUTE),
             fixed: all,
         }
     }

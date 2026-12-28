@@ -74,25 +74,13 @@ pub(crate) fn calculate_flex_item(
             y: offset_main,
         }
     };
-    let scrollbar_size = Size {
-        width: if item.overflow.y == Overflow::Scroll {
-            item.scrollbar_width
-        } else {
-            0.0
-        },
-        height: if item.overflow.x == Overflow::Scroll {
-            item.scrollbar_width
-        } else {
-            0.0
-        },
-    };
 
     tree.set_unrounded_layout(
         item.node,
         &Layout {
             order: item.order,
             size,
-            scrollbar_size,
+            scrollbar_size: item.scrollbar_size,
             location,
             padding: item.padding,
             border: item.border,

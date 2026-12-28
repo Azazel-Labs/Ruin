@@ -23,11 +23,12 @@ mod text_box;
 mod text_spacing;
 mod transforms;
 mod user_select;
+mod will_change;
 mod window_drag;
 mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
-pub use changes::{affects_layout, holds_fixed, may_fade, stacks};
+pub use changes::{affects_layout, holds_absolute, holds_fixed, may_fade, stacks};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
@@ -60,6 +61,7 @@ pub use transforms::{
     TransformBox,
 };
 pub use user_select::UserSelect;
+pub use will_change::WillChange;
 pub use window_drag::WindowDrag;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
@@ -270,6 +272,19 @@ pub enum Clear {
     Left,
     Right,
     Both,
+}
+
+/// `scrollbar-gutter`: whether a box that scrolls down its lines, or hides what overflows that way, keeps room at
+/// their end for a classic scrollbar (see `Document::set_scrollbar_width`) when it has none. Bars drawn over the
+/// content, as Ruin's are unless told otherwise, take no room, so it changes nothing with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarGutter {
+    /// Only an `overflow: scroll` one keeps it.
+    #[default]
+    Auto,
+    Stable,
+    /// As `Stable`, with as much room at the start of its lines.
+    StableBothEdges,
 }
 
 /// An axis's `overflow`. `Scroll` and `Auto` both scroll; with classic scrollbars (see
@@ -928,8 +943,14 @@ pub struct ComputedStyle {
     pub math: Math,
     /// `text-box-trim` (not inherited) and `text-box-edge` (inherited).
     pub text_box: TextBox,
+    /// What `will-change` makes of the box ahead of time (not inherited).
+    pub will_change: WillChange,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
+    /// `field-sizing: content`: a text field or a textarea is as big as its text (not inherited).
+    pub field_fits: bool,
+    /// The element's own `scrollbar-gutter` (not inherited).
+    pub scrollbar_gutter: ScrollbarGutter,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
     /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
@@ -1230,6 +1251,9 @@ impl ComputedStyle {
             navigation_inherit: 0,
             user_select: UserSelect::Text,
             window_drag: WindowDrag::None,
+            will_change: WillChange::default(),
+            field_fits: false,
+            scrollbar_gutter: ScrollbarGutter::Auto,
             ruby: Ruby::default(),
             table_style: None,
             math: Math::default(),

@@ -375,7 +375,7 @@ struct BlockItem {
     /// The overflow style of the item
     overflow: Point<Overflow>,
     /// The width of the item's scrollbars (if it has scrollbars)
-    scrollbar_width: f32,
+    scrollbar_size: Size<f32>,
 
     /// The position style of the item
     position: Position,
@@ -584,29 +584,7 @@ fn compute_inner(
     let border = raw_border.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let direction = style.direction();
 
-    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
-    // However, the axis are switched (transposed) because a node that scrolls vertically needs
-    // *horizontal* space to be reserved for a scrollbar
-    let scrollbar_gutter = {
-        let offsets = style.overflow().transpose().map(|overflow| match overflow {
-            Overflow::Scroll => style.scrollbar_width(),
-            _ => 0.0,
-        });
-        match direction {
-            Direction::Ltr => Rect {
-                top: 0.0,
-                left: 0.0,
-                right: offsets.x,
-                bottom: offsets.y,
-            },
-            Direction::Rtl => Rect {
-                top: 0.0,
-                left: offsets.x,
-                right: 0.0,
-                bottom: offsets.y,
-            },
-        }
-    };
+    let scrollbar_gutter = style.scrollbar_gutter();
     let padding_border = padding + border;
     let padding_border_size = padding_border.sum_axes();
     let content_box_inset = padding_border + scrollbar_gutter;

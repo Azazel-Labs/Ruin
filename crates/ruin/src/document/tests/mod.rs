@@ -47,6 +47,7 @@ mod device_media;
 mod effect_inputs;
 mod epaper;
 mod escapes;
+mod everyday;
 mod fallback_fonts;
 mod films;
 mod filter_animation;

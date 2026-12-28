@@ -439,6 +439,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             }
         }
         Decl::WindowDrag(v) => s.window_drag = *v,
+        Decl::WillChange(v) => s.will_change = *v,
+        Decl::ScrollbarGutter(v) => s.scrollbar_gutter = *v,
+        Decl::FieldSizing(fits) => s.field_fits = *fits,
         Decl::TouchAction(v) => s.touch_action = *v,
         Decl::ScrollbarWidth(v) => s.scrollbar_width = *v,
         Decl::Overscroll(axis, v) => s.overscroll[*axis] = *v,

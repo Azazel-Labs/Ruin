@@ -253,6 +253,7 @@ impl<'t, 'a> Input<'t, 'a> {
             "max-content" => Size::MaxContent,
             "fit-content" => Size::FitContent,
             "stretch" => Size::Stretch,
+            "-ruin-two-rows" if !allow_none => Size::TwoRows,
             _ => {
                 self.pos = save;
                 return None;

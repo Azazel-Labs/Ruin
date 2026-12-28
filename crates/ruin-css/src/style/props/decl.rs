@@ -279,6 +279,10 @@ pub enum Decl {
     /// `None` for `auto`: the parent's.
     UserSelect(Option<UserSelect>),
     WindowDrag(WindowDrag),
+    WillChange(WillChange),
+    ScrollbarGutter(ScrollbarGutter),
+    /// Whether it's `content`.
+    FieldSizing(bool),
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),

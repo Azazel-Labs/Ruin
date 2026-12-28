@@ -131,6 +131,7 @@ impl Near {
         let lifted = |n: NodeId| {
             styles.get(n).is_some_and(|st| {
                 st.z_index.is_some()
+                    || st.will_change.z_index()
                     || matches!(st.position, Position::Absolute | Position::Fixed)
                     || ((st.position.positioned() || stacks(st)) && !held(n))
             })

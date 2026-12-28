@@ -141,13 +141,20 @@ impl Boxes {
             return None;
         }
         let l = self.own_layout(n);
+        let rtl = self.style(n).direction == crate::flow::Direction::Rtl;
+        // Bars are at the end of a line, or have half their room at each (see `CoreStyle::scrollbar_gutter`).
+        let bars = l.scrollbar_size.width;
+        let (before, after) = match self.style(n).contain.intersects(crate::flow::Contain::BOTH_GUTTERS) {
+            true => (bars / 2.0, bars / 2.0),
+            false if rtl => (bars, 0.0),
+            false => (0.0, bars),
+        };
         let content = [
-            l.border.left + l.padding.left,
+            l.border.left + l.padding.left + before,
             l.border.top + l.padding.top,
-            l.size.width - l.border.right - l.padding.right - l.scrollbar_size.width,
+            l.size.width - l.border.right - l.padding.right - after,
             l.size.height - l.border.bottom - l.padding.bottom - l.scrollbar_size.height,
         ];
-        let rtl = self.style(n).direction == crate::flow::Direction::Rtl;
         let mut gaps = if self.multicol(n).is_some() {
             let plan = self.plans().iter().find(|p| p.dom == dom)?;
             plan.gaps.laid_out(room)

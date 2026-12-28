@@ -40,7 +40,6 @@ pub const NOT_YET: &[&str] = &[
     "corner-top-shape",
     "d",
     "dynamic-range-limit",
-    "field-sizing",
     "fit-tolerance",
     "flood-color",
     "flood-opacity",
@@ -48,7 +47,6 @@ pub const NOT_YET: &[&str] = &[
     "font-variant-emoji",
     "frame-sizing",
     "glyph-orientation-vertical",
-    "grid",
     "hanging-punctuation",
     "initial-letter",
     "interactivity",
@@ -66,9 +64,7 @@ pub const NOT_YET: &[&str] = &[
     "mask-border-width",
     "object-view-box",
     "overflow-anchor",
-    "overflow-block",
     "overflow-clip-margin",
-    "overflow-inline",
     "overlay",
     "page",
     "reading-flow",
@@ -79,7 +75,6 @@ pub const NOT_YET: &[&str] = &[
     "scroll-initial-target",
     "scroll-marker-group",
     "scroll-target-group",
-    "scrollbar-gutter",
     "shape-image-threshold",
     "shape-margin",
     "shape-outside",
@@ -105,7 +100,6 @@ pub const NOT_YET: &[&str] = &[
     "view-transition-class",
     "view-transition-name",
     "view-transition-scope",
-    "will-change",
     "zoom",
 ];
 
@@ -117,9 +111,7 @@ pub fn not_yet(name: &str) -> bool {
 /// What to do in place of the `name`d property, one of [`NOT_YET`].
 pub(crate) fn instead(name: &str) -> &'static str {
     match name {
-        "grid" => "set grid-template and the grid-auto-* properties by name",
         "clip" => "use clip-path",
-        "will-change" => "it only hints to a browser what to get ready: leave it out",
         _ => "a browser reads it; `ruin spec` lists the properties Ruin supports",
     }
 }

@@ -358,7 +358,7 @@ pub(crate) fn determine_container_main_size(
             constants.min_size.main(constants.dir),
             constants.max_size.main(constants.dir),
         )
-        .max(main_content_box_inset - constants.scrollbar_gutter.main(constants.dir));
+        .max(main_content_box_inset - constants.scrollbar_gutter.main_axis_sum(constants.dir));
 
     // let outer_main_size = inner_main_size + constants.padding_border.main_axis_sum(constants.dir);
     let inner_main_size = f32_max(outer_main_size - main_content_box_inset, 0.0);

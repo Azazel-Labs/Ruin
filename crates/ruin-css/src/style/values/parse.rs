@@ -585,6 +585,8 @@ pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
     let areas = area_rows(&strings.iter().map(String::as_str).collect::<Vec<_>>())?;
     let columns = if input.at_end() {
         Vec::new()
+    } else if input.eat_ident("none") {
+        return None;
     } else {
         let columns = track_list(input)?;
         let auto = |t: &Track| matches!(t, Track::Repeat(Repeat::AutoFill | Repeat::AutoFit, _));
@@ -603,6 +605,71 @@ pub struct GridTemplate {
     pub rows: Vec<Track>,
     pub columns: Vec<Track>,
     pub areas: Option<Arc<GridAreas>>,
+}
+
+/// The `grid` shorthand: what `grid-template` takes, or the tracks of one axis and `auto-flow` (with `dense` or
+/// not) and the sizes of the tracks made as needed on the other: `auto-flow 40px / 1fr 1fr`, `100px / auto-flow`.
+pub fn grid(input: &mut Input<'_, '_>) -> Option<Grid> {
+    let mut after = input.clone();
+    let mut before = after.until_slash();
+    let flow = |part: &mut Input<'_, '_>| {
+        let dense = part.eat_ident("dense");
+        part.eat_ident("auto-flow").then(|| dense || part.eat_ident("dense"))
+    };
+    let sizes = |part: &mut Input<'_, '_>| {
+        if part.at_end() {
+            Some(Vec::new())
+        } else {
+            track_sizes(part)
+        }
+    };
+    if let Some(dense) = flow(&mut before.clone()) {
+        flow(&mut before);
+        let auto_rows = sizes(&mut before)?;
+        let columns = track_list(&mut after)?;
+        *input = after;
+        return Some(Grid {
+            template: GridTemplate {
+                columns,
+                ..GridTemplate::default()
+            },
+            auto_rows,
+            dense,
+            ..Grid::default()
+        });
+    }
+    if let Some(dense) = flow(&mut after.clone()) {
+        flow(&mut after);
+        let auto_columns = sizes(&mut after)?;
+        let rows = track_list(&mut before)?;
+        *input = after;
+        return Some(Grid {
+            template: GridTemplate {
+                rows,
+                ..GridTemplate::default()
+            },
+            auto_columns,
+            by_column: true,
+            dense,
+            ..Grid::default()
+        });
+    }
+    Some(Grid {
+        template: grid_template(input)?,
+        ..Grid::default()
+    })
+}
+
+/// What [`grid`] sets: every other grid property of a container goes back to its initial value.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Grid {
+    pub template: GridTemplate,
+    /// The sizes of the rows and of the columns made as needed; none is `auto`.
+    pub auto_rows: Vec<TrackSize>,
+    pub auto_columns: Vec<TrackSize>,
+    /// Items fill column after column, rather than row after row.
+    pub by_column: bool,
+    pub dense: bool,
 }
 
 /// The areas `rows` (one string each) make: see [`grid_areas`].

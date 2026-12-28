@@ -135,14 +135,19 @@ impl Replaced {
     /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
     /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
     /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
-    /// A checkbox's or radio button's is its style's 13px, which it keeps.
-    pub(crate) fn control_width(&self, tree: &Tree, node: NodeId) -> Option<crate::flow::Dimension> {
+    /// A checkbox's or radio button's is its style's 13px, which it keeps. A field with `field-sizing: content` is
+    /// as wide as its text, or its placeholder (`fits`).
+    pub(crate) fn control_width(&self, tree: &Tree, node: NodeId, fits: bool) -> Option<crate::flow::Dimension> {
         let e = tree.element(node)?;
         let tag = Some(e.tag);
         if tag == self.button || tag == self.select {
             Some(crate::flow::Dimension::fit_content())
         } else if tag == self.textarea {
-            Some(crate::flow::Dimension::length(180.0))
+            Some(if fits {
+                crate::flow::Dimension::fit_content()
+            } else {
+                crate::flow::Dimension::length(180.0)
+            })
         } else if self.is_input(tree, node) {
             let kind = self
                 .type_attr
@@ -153,6 +158,8 @@ impl Replaced {
                 Some(crate::flow::Dimension::length(13.0))
             } else if kind.eq_ignore_ascii_case("range") {
                 Some(crate::flow::Dimension::length(129.0))
+            } else if fits {
+                Some(crate::flow::Dimension::fit_content())
             } else {
                 Some(crate::flow::Dimension::length(150.0))
             }
@@ -169,9 +176,12 @@ impl Replaced {
 
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
-    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, t: &mut crate::flow::Style) {
+    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        if style.field_fits && style.height == Size::TwoRows {
+            t.size.height = crate::flow::Dimension::auto();
+        }
         if t.size.width.is_auto()
-            && let Some(width) = self.control_width(tree, node)
+            && let Some(width) = self.control_width(tree, node, style.field_fits)
         {
             t.size.width = width;
             // A checkbox or radio button keeps its 13px; any other control stretches as an `auto` width would.
@@ -213,7 +223,7 @@ impl Replaced {
                 .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
             || self.is_input(tree, node)
             || self.is_img(tree, node)
-            || (self.control_width(tree, node).is_some() && !self.fits_content(tree, node))
+            || (self.control_width(tree, node, false).is_some() && !self.fits_content(tree, node))
     }
 
     /// What part of a table `node` is, if it's one: not a replaced element or a field, whatever its display.
@@ -253,7 +263,7 @@ impl Replaced {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
         }
-        self.control_size(tree, node, &mut t);
+        self.control_size(tree, node, style, &mut t);
         if self.is_input(tree, node)
             && matches!(t.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
         {
@@ -426,14 +436,14 @@ impl Builder<'_> {
             let samples = self.styles.layout_samples.of(node);
             // So has a form control's whose width is by its attributes.
             let fits = self.replaced.fits_content(self.tree, node);
-            let control = !fits && self.replaced.control_width(self.tree, node).is_some();
+            let control = !fits && self.replaced.control_width(self.tree, node, false).is_some();
             let liked = self.liked((style, fits), part);
             let (styled, key) = match liked.filter(|_| samples.is_empty() && !control) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     ts.scrollbar_width = self.replaced.gutter(style);
-                    self.replaced.control_size(self.tree, node, &mut ts);
+                    self.replaced.control_size(self.tree, node, style, &mut ts);
                     self.fit_part(node, part, style, &ctx, &mut ts);
                     let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                     self.built
@@ -1030,7 +1040,7 @@ impl Builder<'_> {
                 if before != 0.0 {
                     b.edge(false, before);
                 }
-                let holds = style.position.positioned();
+                let holds = style.position.positioned() || style.will_change.position();
                 if holds {
                     b.holders.push(node);
                 }

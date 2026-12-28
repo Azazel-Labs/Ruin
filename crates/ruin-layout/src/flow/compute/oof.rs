@@ -594,10 +594,8 @@ struct OofPlacement {
     padding: Rect<f32>,
     /// Its border, resolved
     border: Rect<f32>,
-    /// Its overflow, per axis
-    overflow: Point<Overflow>,
     /// The room its scrollbars take
-    scrollbar_width: f32,
+    scrollbar_size: Size<f32>,
 }
 
 impl OofPlacement {
@@ -769,8 +767,7 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
         .align_self()
         .unwrap_or(AlignSelf::NORMAL)
         .resolve_self_relative(item_direction, direction, false);
-    let overflow = child_style.overflow();
-    let scrollbar_width = child_style.scrollbar_width();
+    let scrollbar_size = child_style.scrollbar_gutter().sum_axes();
 
     drop(child_style);
 
@@ -958,8 +955,7 @@ fn place_oof_box<Tree: LayoutContainingBlock>(
         area_offset,
         padding,
         border,
-        overflow,
-        scrollbar_width,
+        scrollbar_size,
     }
 }
 
@@ -978,8 +974,7 @@ fn finish_oof_box<Tree: LayoutContainingBlock>(
         area_offset,
         padding,
         border,
-        overflow,
-        scrollbar_width,
+        scrollbar_size,
     } = placed;
     before_layout(tree, &layout_input);
     let mut layout_output = tree.compute_child_layout(candidate.node, layout_input);
@@ -998,21 +993,6 @@ fn finish_oof_box<Tree: LayoutContainingBlock>(
     let location = Point {
         x: horizontal.position(final_size.width, horizontal_margin) + area_offset.x,
         y: vertical.position(final_size.height, vertical_margin) + area_offset.y,
-    };
-
-    // Note: axis intentionally switched here as scrollbars take up space in the opposite axis
-    // to the axis in which scrolling is enabled.
-    let scrollbar_size = Size {
-        width: if overflow.y == Overflow::Scroll {
-            scrollbar_width
-        } else {
-            0.0
-        },
-        height: if overflow.x == Overflow::Scroll {
-            scrollbar_width
-        } else {
-            0.0
-        },
     };
 
     let layout = Layout {

@@ -372,6 +372,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::GridTemplateColumns(t.columns.into()));
             push(out, Decl::GridTemplateAreas(t.areas));
         }
+        "grid" => {
+            for d in grid_parts(i).ok_or(None)? {
+                push(out, d);
+            }
+        }
         "grid-area" => {
             let mut lines = vec![grid_line(i).ok_or(None)?];
             while lines.len() < 4 && i.eat(Tok::Delim('/')) {
@@ -409,22 +414,18 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "grid-row-start" => push(out, Decl::GridRowStart(grid_line(i).ok_or(None)?)),
         "grid-row-end" => push(out, Decl::GridRowEnd(grid_line(i).ok_or(None)?)),
         "grid-auto-flow" => {
-            let col = match i.ident().map(lowercase).as_deref() {
-                Some("row") => false,
-                Some("column") => true,
-                Some("dense") => false,
-                _ => return Err(None),
+            // The axis and `dense`, in either order, or one of them.
+            let first = i.eat_ident("dense");
+            let axis = if i.eat_ident("column") {
+                Some(true)
+            } else {
+                i.eat_ident("row").then_some(false)
             };
-            let dense = i.eat_ident("dense");
-            push(
-                out,
-                Decl::GridAutoFlow(match (col, dense) {
-                    (false, false) => GridAutoFlow::Row,
-                    (true, false) => GridAutoFlow::Column,
-                    (false, true) => GridAutoFlow::RowDense,
-                    (true, true) => GridAutoFlow::ColumnDense,
-                }),
-            );
+            if !first && axis.is_none() {
+                return Err(None);
+            }
+            let dense = first || i.eat_ident("dense");
+            push(out, Decl::GridAutoFlow(auto_flow(axis == Some(true), dense)));
         }
         "background-color" => push(out, Decl::BackgroundColor(i.color().ok_or(None)?)),
         "background" | "background-image" => backgrounds::shorthand(name, i, out)?,
@@ -1444,6 +1445,24 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             ),
         ),
         "touch-action" => push(out, Decl::TouchAction(touch_action(i)?)),
+        "will-change" => push(out, Decl::WillChange(will_change(i)?)),
+        "field-sizing" => push(out, Decl::FieldSizing(kw!("fixed" => false, "content" => true))),
+        "scrollbar-gutter" => {
+            let v = if i.eat_ident("auto") {
+                ScrollbarGutter::Auto
+            } else {
+                let both = i.eat_ident("both-edges");
+                if !i.eat_ident("stable") {
+                    return Err(None);
+                }
+                if both || i.eat_ident("both-edges") {
+                    ScrollbarGutter::StableBothEdges
+                } else {
+                    ScrollbarGutter::Stable
+                }
+            };
+            push(out, Decl::ScrollbarGutter(v));
+        }
         "scrollbar-width" => push(
             out,
             Decl::ScrollbarWidth(

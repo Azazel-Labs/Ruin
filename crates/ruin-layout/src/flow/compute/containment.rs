@@ -10,7 +10,7 @@ use crate::flow::style::CalcHandle;
 use crate::flow::tree::{LayoutInput, SizingMode};
 use crate::flow::util::MaybeMath;
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
-use crate::flow::{BoxSizing, Contain, CoreStyle, Overflow};
+use crate::flow::{BoxSizing, Contain, CoreStyle};
 
 /// The known dimensions to lay a box out with: `inputs.known_dimensions`, with the sizes size containment gives
 /// in the axes where `style` has it and none was known.
@@ -33,14 +33,7 @@ pub fn size_contained(
     let border = style.border().resolve_or_zero(parent.width, &resolve_calc_value);
     let pb = (padding + border).sum_axes();
     // An empty box still has room for its scrollbars, beside its padding: across for the one that scrolls down.
-    let gutter = style.overflow().transpose().map(|o| match o {
-        Overflow::Scroll => style.scrollbar_width(),
-        _ => 0.0,
-    });
-    let bare = Size {
-        width: pb.width + gutter.x,
-        height: pb.height + gutter.y,
-    };
+    let bare = pb + style.scrollbar_gutter().sum_axes();
     let empty = match inputs.sizing_mode {
         // Asked for its content's size, a box with no content has only its padding, border and gutters.
         SizingMode::ContentSize => bare,

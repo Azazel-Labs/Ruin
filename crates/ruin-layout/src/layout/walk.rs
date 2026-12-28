@@ -342,7 +342,7 @@ impl Walk<'_> {
                     let style = self.styles.get(dom);
                     let is_positioned = style.is_some_and(|s| s.position.positioned());
                     let mut z = style
-                        .and_then(|s| s.z_index)
+                        .and_then(|s| s.z_index.or(s.will_change.z_index().then_some(0)))
                         .filter(|_| is_positioned || (items_stack && !boxes.out_of_flow(child)));
                     // One that isn't positioned, but draws a box that is, goes where CSS has every stacking context:
                     // among the positioned boxes.

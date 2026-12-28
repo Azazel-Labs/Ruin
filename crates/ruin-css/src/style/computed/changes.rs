@@ -19,6 +19,7 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.clip_path != ClipPathValue::None
         || !matches!(s.mask, MaskValue::None)
         || s.animations.is_some()
+        || s.will_change.stacks()
 }
 
 /// Whether a box with this style is faded, or may come to be with its style as it is: its opacity is below 1, or
@@ -30,15 +31,26 @@ pub fn may_fade(s: &ComputedStyle) -> bool {
 }
 
 /// Whether a box with this style, positioned or not, is the containing block of the absolute and fixed boxes in it: a
-/// transform, a filter, an effect, or layout or paint containment makes it one.
+/// transform, a perspective, `transform-style: preserve-3d`, a filter, an effect, or layout or paint containment
+/// makes it one, and so does a `will-change` that names one of these. A perspective and `preserve-3d` don't apply to
+/// inline text.
 pub fn holds_fixed(s: &ComputedStyle) -> bool {
     let contain = s.containment();
+    let inline = s.display == Display::Inline;
     s.has_transform()
         || !s.filter.is_empty()
         || !s.backdrop_filter.is_empty()
         || s.effect.is_some()
+        || (!inline && (s.perspective.is_some() || s.transform_style == TransformStyle::Preserve3d))
+        || s.will_change.holds_fixed()
         || contain.layout
         || contain.paint
+}
+
+/// Whether a box with this style is the containing block of the absolute boxes in it: a positioned one, or one that
+/// `will-change: position` says may be, or one that [holds fixed ones](holds_fixed) too.
+pub fn holds_absolute(s: &ComputedStyle) -> bool {
+    s.position.positioned() || s.will_change.position() || holds_fixed(s)
 }
 
 /// Whether the borders of a box with this style may be shared with the cells around it (`border-collapse: collapse`):
@@ -65,6 +77,8 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || may_fade(a) != may_fade(b)
         || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
+        || holds_fixed(a) != holds_fixed(b)
+        || a.will_change != b.will_change
         || a.inset != b.inset
         || a.anchoring != b.anchoring
         || a.width != b.width
@@ -86,6 +100,8 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.line_clamp != b.line_clamp
         || a.overflow_y != b.overflow_y
         || a.scrollbar_width != b.scrollbar_width
+        || a.scrollbar_gutter != b.scrollbar_gutter
+        || a.field_fits != b.field_fits
         || a.margin != b.margin
         || a.padding != b.padding
         || a.row_gap != b.row_gap

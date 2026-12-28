@@ -68,7 +68,7 @@ struct FlexItem {
     /// The overflow style of the item
     overflow: Point<Overflow>,
     /// The width of the scrollbars (if it has any)
-    scrollbar_width: f32,
+    scrollbar_size: Size<f32>,
     /// The flex shrink style of the item
     flex_shrink: f32,
     /// The flex grow style of the item
@@ -260,7 +260,7 @@ struct AlgoConstants {
     /// The border and scrollbar gutters surrounding the padding box.
     padding_box_inset: Rect<f32>,
     /// The size reserved for scrollbar gutters in each axis
-    scrollbar_gutter: Point<f32>,
+    scrollbar_gutter: Rect<f32>,
     /// The gap of this section
     gap: Size<f32>,
     /// The align_items property of this node

@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 93% of the 432 every major browser ships are supported, 91% of the 460 most of them ship, 83% of the 552 at least half of them ship, and 61% of all 774.
+Properties: 94% of the 432 every major browser ships are supported, 92% of the 460 most of them ship, 84% of the 552 at least half of them ship, and 62% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -29,18 +29,16 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
-- **Overflow:** `overflow-block`, `overflow-inline`, `scrollbar-gutter`
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
-- **Forms:** `field-sizing`, `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
+- **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **Position:** `::backdrop`
-- **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
 - **Cascade:** `@scope`
 - **Contain:** `content-visibility`
@@ -48,7 +46,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
 - **Viewport:** `zoom`
-- **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
 - **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
@@ -67,7 +64,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
-- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
 - **Images:** `object-view-box`, `type()`
@@ -78,6 +74,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
+- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Mixins:** `type()`, `@function`, `result` (@function)
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
@@ -236,37 +233,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### Overflow (28, 3 everywhere, 0 most, 9 half)
-
-- `overflow-block`: property, **everywhere**
-- `overflow-inline`: property, **everywhere**
-- `scrollbar-gutter`: property, **everywhere**
-- `scroll-axis-lock`: property, **half** (Chrome and Edge)
-- `scroll-marker-group`: property, **half** (Chrome and Edge)
-- `scroll-target-group`: property, **half** (Chrome and Edge)
-- `::scroll-button()`: selector, **half** (Chrome and Edge)
-- `::scroll-marker`: selector, **half** (Chrome and Edge)
-- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
-- `:target-after`: selector, **half** (Chrome and Edge)
-- `:target-before`: selector, **half** (Chrome and Edge)
-- `:target-current`: selector, **half** (Chrome and Edge)
-- `overflow-clip-margin`: property
-- `block-ellipsis`: property
-- `continue`: property
-- `max-lines`: property
-- `overflow-clip-margin-block`: property
-- `overflow-clip-margin-block-end`: property
-- `overflow-clip-margin-block-start`: property
-- `overflow-clip-margin-bottom`: property
-- `overflow-clip-margin-inline`: property
-- `overflow-clip-margin-inline-end`: property
-- `overflow-clip-margin-inline-start`: property
-- `overflow-clip-margin-left`: property
-- `overflow-clip-margin-right`: property
-- `overflow-clip-margin-top`: property
-- `fade()`: function
-- `::nth-fragment()`: selector
-
 ### Values (18, 2 everywhere, 3 most, 3 half)
 
 - `inherit()`: function, **everywhere**
@@ -288,9 +254,26 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `transform-interpolate()`: function
 - `transform-mix()`: function
 
-### Forms (23, 2 everywhere, 3 most, 0 half)
+### Inline (8, 2 everywhere, 1 most, 1 half)
 
-- `field-sizing`: property, **everywhere**
+- `alignment-baseline`: property, **everywhere**
+- `baseline-shift`: property, **everywhere**
+- `baseline-source`: property, **most** (not Safari)
+- `initial-letter`: property, **half** (Chrome and Edge)
+- `initial-letter-align`: property
+- `initial-letter-wrap`: property
+- `inline-sizing`: property
+- `line-fit-edge`: property
+
+### Webvtt (4, 2 everywhere, 0 most, 0 half)
+
+- `::cue`: selector, **everywhere**
+- `::cue()`: selector, **everywhere**
+- `::cue-region`: selector
+- `::cue-region()`: selector
+
+### Forms (22, 1 everywhere, 3 most, 0 half)
+
 - `::file-selector-button`: selector, **everywhere**
 - `::checkmark`: selector, **most** (not Firefox)
 - `::picker-icon`: selector, **most** (not Firefox)
@@ -313,24 +296,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:high-value`: selector
 - `:low-value`: selector
 - `:optimal-value`: selector
-
-### Inline (8, 2 everywhere, 1 most, 1 half)
-
-- `alignment-baseline`: property, **everywhere**
-- `baseline-shift`: property, **everywhere**
-- `baseline-source`: property, **most** (not Safari)
-- `initial-letter`: property, **half** (Chrome and Edge)
-- `initial-letter-align`: property
-- `initial-letter-wrap`: property
-- `inline-sizing`: property
-- `line-fit-edge`: property
-
-### Webvtt (4, 2 everywhere, 0 most, 0 half)
-
-- `::cue`: selector, **everywhere**
-- `::cue()`: selector, **everywhere**
-- `::cue-region`: selector
-- `::cue-region()`: selector
 
 ### Fonts (11, 1 everywhere, 2 most, 0 half)
 
@@ -403,11 +368,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::backdrop`: selector, **everywhere**
 - `overlay`: property, **half** (Chrome and Edge)
 
-### Grid (2, 1 everywhere, 0 most, 0 half)
-
-- `grid`: property, **everywhere**
-- `fit-tolerance`: property
-
 ### Writing modes (2, 1 everywhere, 0 most, 0 half)
 
 - `unicode-bidi`: property, **everywhere**
@@ -436,10 +396,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Viewport (1, 1 everywhere, 0 most, 0 half)
 
 - `zoom`: property, **everywhere**
-
-### Will change (1, 1 everywhere, 0 most, 0 half)
-
-- `will-change`: property, **everywhere**
 
 ### Masking (9, 0 everywhere, 2 most, 0 half)
 
@@ -595,6 +551,34 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `pointerenter()`: function
 - `pointerleave()`: function
 - `pointerup()`: function
+
+### Overflow (25, 0 everywhere, 0 most, 9 half)
+
+- `scroll-axis-lock`: property, **half** (Chrome and Edge)
+- `scroll-marker-group`: property, **half** (Chrome and Edge)
+- `scroll-target-group`: property, **half** (Chrome and Edge)
+- `::scroll-button()`: selector, **half** (Chrome and Edge)
+- `::scroll-marker`: selector, **half** (Chrome and Edge)
+- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
+- `:target-after`: selector, **half** (Chrome and Edge)
+- `:target-before`: selector, **half** (Chrome and Edge)
+- `:target-current`: selector, **half** (Chrome and Edge)
+- `overflow-clip-margin`: property
+- `block-ellipsis`: property
+- `continue`: property
+- `max-lines`: property
+- `overflow-clip-margin-block`: property
+- `overflow-clip-margin-block-end`: property
+- `overflow-clip-margin-block-start`: property
+- `overflow-clip-margin-bottom`: property
+- `overflow-clip-margin-inline`: property
+- `overflow-clip-margin-inline-end`: property
+- `overflow-clip-margin-inline-start`: property
+- `overflow-clip-margin-left`: property
+- `overflow-clip-margin-right`: property
+- `overflow-clip-margin-top`: property
+- `fade()`: function
+- `::nth-fragment()`: selector
 
 ### Mixins (7, 0 everywhere, 0 most, 3 half)
 
@@ -868,6 +852,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Gaps (1, 0 everywhere, 0 most, 0 half)
 
 - `repeat()`: function
+
+### Grid (1, 0 everywhere, 0 most, 0 half)
+
+- `fit-tolerance`: property
 
 ### Lists (1, 0 everywhere, 0 most, 0 half)
 

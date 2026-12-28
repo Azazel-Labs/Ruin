@@ -2,7 +2,7 @@
 //! <https://www.w3.org/TR/css-grid-1>
 use crate::flow::geometry::{AbsoluteAxis, AbstractAxis, InBothAbsAxis};
 use crate::flow::geometry::{Line, Point, Rect, Size};
-use crate::flow::style::{AlignContent, AlignItems, AvailableSpace, Contain, ContainingBlockClaims, Overflow};
+use crate::flow::style::{AlignContent, AlignItems, AvailableSpace, Contain, ContainingBlockClaims};
 use crate::flow::tree::{
     AxisStaticPosition, Baselines, Layout, LayoutInput, LayoutOutput, LayoutPartialTreeExt, NodeId, OofCandidate,
     OofCandidates, OofPositioningArea, RunMode, SizingMode,
@@ -67,7 +67,7 @@ struct GridContainerConstants {
     /// The container's border-box preferred size, if definite
     preferred_size: Size<Option<f32>>,
     /// The space reserved for scrollbars in each axis
-    scrollbar_gutter: Point<f32>,
+    scrollbar_gutter: Rect<f32>,
     /// Padding, border and scrollbar gutter combined
     content_box_inset: Rect<f32>,
     /// The container's `align-content` style
@@ -144,20 +144,8 @@ fn compute_container_constants<Tree: LayoutGridContainer>(
         Size::NONE
     };
 
-    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
-    // However, the axis are switched (transposed) because a node that scrolls vertically needs
-    // *horizontal* space to be reserved for a scrollbar
-    let scrollbar_gutter = style.overflow().transpose().map(|overflow| match overflow {
-        Overflow::Scroll => style.scrollbar_width(),
-        _ => 0.0,
-    });
-    let mut content_box_inset = padding_border;
-    content_box_inset.bottom += scrollbar_gutter.y;
-
-    match direction {
-        Direction::Ltr => content_box_inset.right += scrollbar_gutter.x,
-        Direction::Rtl => content_box_inset.left += scrollbar_gutter.x,
-    };
+    let scrollbar_gutter = style.scrollbar_gutter();
+    let content_box_inset = padding_border + scrollbar_gutter;
 
     // `normal` behaves as `stretch` for grid containers
     let align_content = style.grid_align_content(AbstractAxis::Block);
@@ -739,22 +727,13 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
 
     // Align columns
     let inline_size_without_scrollbar = f32_max(container_border_box.width - padding_border_size.width, 0.0);
-    let inline_scrollbar_gutter_for_alignment = f32_min(scrollbar_gutter.x, inline_size_without_scrollbar);
+    let left_gutter = f32_min(scrollbar_gutter.left, inline_size_without_scrollbar);
+    let right_gutter = f32_min(scrollbar_gutter.right, inline_size_without_scrollbar - left_gutter);
     align_tracks(
         container_content_box.get(AbstractAxis::Inline),
         Line {
-            start: padding.left
-                + if direction.is_rtl() {
-                    inline_scrollbar_gutter_for_alignment
-                } else {
-                    0.0
-                },
-            end: padding.right
-                + if direction.is_rtl() {
-                    0.0
-                } else {
-                    inline_scrollbar_gutter_for_alignment
-                },
+            start: padding.left + left_gutter,
+            end: padding.right + right_gutter,
         },
         Line {
             start: border.left,
@@ -792,13 +771,7 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         vertical: align_items,
     };
 
-    let padding_box_inset = border
-        + Rect {
-            left: if direction.is_rtl() { scrollbar_gutter.x } else { 0.0 },
-            right: if direction.is_rtl() { 0.0 } else { scrollbar_gutter.x },
-            top: 0.0,
-            bottom: scrollbar_gutter.y,
-        };
+    let padding_box_inset = border + scrollbar_gutter;
 
     // Position in-flow children (stored in items vector)
     for (index, item) in items.iter_mut().enumerate() {
@@ -905,13 +878,10 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                 )
             } else {
                 Rect {
-                    left: border.left + padding.left + if direction.is_rtl() { scrollbar_gutter.x } else { 0.0 },
-                    right: container_border_box.width
-                        - border.right
-                        - padding.right
-                        - if direction.is_rtl() { 0.0 } else { scrollbar_gutter.x },
+                    left: border.left + padding.left + scrollbar_gutter.left,
+                    right: container_border_box.width - border.right - padding.right - scrollbar_gutter.right,
                     top: border.top + padding.top,
-                    bottom: container_border_box.height - border.bottom - padding.bottom - scrollbar_gutter.y,
+                    bottom: container_border_box.height - border.bottom - padding.bottom - scrollbar_gutter.bottom,
                 }
             };
             drop(child_style);
@@ -1032,7 +1002,7 @@ fn resolve_static_position_grid_area<S: CheapCloneStr>(
     columns: &[GridTrack],
     direction: Direction,
     border: Rect<f32>,
-    scrollbar_gutter: Point<f32>,
+    scrollbar_gutter: Rect<f32>,
     container_border_box: Size<f32>,
 ) -> Rect<f32> {
     // Convert grid-col-{start/end} into Option's of indexes into the columns vector
@@ -1101,22 +1071,22 @@ fn resolve_static_position_grid_area<S: CheapCloneStr>(
             maybe_col_indexes
                 .end
                 .map(|index| rtl_line_as_end_edge(columns, index))
-                .unwrap_or(border.left + scrollbar_gutter.x),
+                .unwrap_or(border.left + scrollbar_gutter.left),
             maybe_col_indexes
                 .start
                 .map(|index| rtl_line_as_start_edge(columns, index))
-                .unwrap_or(container_border_box.width - border.right),
+                .unwrap_or(container_border_box.width - border.right - scrollbar_gutter.right),
         )
     } else {
         (
             maybe_col_indexes
                 .start
                 .map(|index| line_as_start_edge(columns, index))
-                .unwrap_or(border.left),
+                .unwrap_or(border.left + scrollbar_gutter.left),
             maybe_col_indexes
                 .end
                 .map(|index| line_as_end_edge(columns, index))
-                .unwrap_or(container_border_box.width - border.right - scrollbar_gutter.x),
+                .unwrap_or(container_border_box.width - border.right - scrollbar_gutter.right),
         )
     };
 
@@ -1128,7 +1098,7 @@ fn resolve_static_position_grid_area<S: CheapCloneStr>(
         bottom: maybe_row_indexes
             .end
             .map(|index| line_as_end_edge(rows, index))
-            .unwrap_or(container_border_box.height - border.bottom - scrollbar_gutter.y),
+            .unwrap_or(container_border_box.height - border.bottom - scrollbar_gutter.bottom),
         left: grid_area_left,
         right: grid_area_right,
     }
