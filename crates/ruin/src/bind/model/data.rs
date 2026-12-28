@@ -42,6 +42,15 @@ impl Data {
         }
     }
 
+    /// The field at `path`: its name, or `value.price` for a field of a field. A field with the whole of it as its name
+    /// goes first, as a host may give it so.
+    pub(in crate::bind) fn at(&self, path: &str) -> Option<&Data> {
+        self.get(path).or_else(|| {
+            let (first, rest) = path.split_once('.')?;
+            self.get(first)?.at(rest)
+        })
+    }
+
     /// Sets field `name` of a record, or of [`Data::Null`], which becomes one. False for anything else.
     pub fn set(&mut self, name: &str, value: Data) -> bool {
         if *self == Data::Null {
@@ -85,7 +94,7 @@ impl Data {
 
 impl Record for Data {
     fn field(&self, name: &str) -> Option<Value> {
-        self.get(name).map(Data::shown)
+        self.at(name).map(Data::shown)
     }
 
     fn value(&self) -> Value {
@@ -116,7 +125,7 @@ impl List for Var<Data> {
         let whole = |d: &Data| {
             let Data::List(l) = d else { return None };
             match field {
-                Some(f) => l.get(i)?.get(f).cloned(),
+                Some(f) => l.get(i)?.at(f).cloned(),
                 None => l.get(i).cloned(),
             }
         };

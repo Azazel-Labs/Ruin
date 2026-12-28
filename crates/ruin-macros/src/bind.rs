@@ -121,10 +121,38 @@ fn derive(input: &DeriveInput) -> Result<TokenStream> {
             }
         }
     });
+    // What markup has of an enum is its name, `mood('Angry')`, so a method can take one made of that.
+    let named = match &input.data {
+        Data::Enum(data) => {
+            let variants: Vec<_> = data.variants.iter().map(|v| &v.ident).collect();
+            let names = variants.iter().map(|v| v.unraw().to_string());
+            Some(quote! {
+                #[automatically_derived]
+                impl #ruin::bind::Argument for #name {
+                    fn from_data(value: &#ruin::bind::Data) -> ::std::option::Option<Self> {
+                        let #ruin::bind::Data::Str(name) = value else { return ::std::option::Option::None };
+                        match name.as_str() {
+                            #(#names => ::std::option::Option::Some(Self::#variants),)*
+                            _ => ::std::option::Option::None,
+                        }
+                    }
+                }
+            })
+        }
+        _ => None,
+    };
     Ok(quote! {
         #[automatically_derived]
-        impl #ruin::bind::Bind for #name { #methods }
+        impl #ruin::bind::Bind for #name {
+            #methods
+            fn own(&self) -> ::std::option::Option<::std::boxed::Box<dyn ::std::any::Any>> {
+                #[allow(unused_imports)]
+                use #ruin::bind::probe::NotCloned as _;
+                #ruin::bind::probe::Of(self).cloned()
+            }
+        }
         #game
+        #named
     })
 }
 
@@ -215,13 +243,25 @@ fn call(f: &ImplItemFn, ruin: &TokenStream) -> Option<TokenStream> {
             Type::Reference(r) if r.mutability.is_none() && is_str(&r.elem) => {
                 (quote!(::std::string::String), quote!(&#a))
             }
+            // One of the program's own, `&Item`.
+            Type::Reference(r) if r.mutability.is_none() && matches!(&*r.elem, Type::Path(_)) => {
+                let elem = &r.elem;
+                (quote!(::std::boxed::Box<#elem>), quote!(&#a))
+            }
             Type::Reference(_) => return None,
             ty => (quote!(#ty), quote!(#a)),
+        };
+        let asked = match &*arg.ty {
+            Type::Reference(r) if !is_str(&r.elem) => {
+                let elem = &r.elem;
+                quote!(#ruin::bind::probe::Borrowed::<#elem>)
+            }
+            _ => quote!(#ruin::bind::probe::Type::<#ty>),
         };
         let said = tidy(&arg.ty);
         written.push(format!("{}: {said}", tidy(&arg.pat)));
         takes.push(quote! {
-            let #a: #ty = match #ruin::bind::probe::Type::<#ty>(::std::marker::PhantomData).argument(args.get(#i)) {
+            let #a: #ty = match #asked(::std::marker::PhantomData).argument(args.get(#i)) {
                 ::std::option::Option::Some(v) => v,
                 ::std::option::Option::None => {
                     return ::std::result::Result::Err(#ruin::bind::wrong(args.get(#i), #said));
@@ -241,16 +281,18 @@ fn call(f: &ImplItemFn, ruin: &TokenStream) -> Option<TokenStream> {
     );
     let uses = quote! {
         #[allow(unused_imports)]
-        use #ruin::bind::probe::{NoAnswer as _, NoOutcome as _, NotArgument as _, NotBound as _};
+        use #ruin::bind::probe::{NoAnswer as _, NoOutcome as _, NotArgument as _, NotBound as _, NotSized as _};
     };
     let count = takes.len();
     let run = match (receiver, gives) {
         (Some(false), Some(_)) if takes.is_empty() => {
             quote! {
-                Value(|of| {
+                Value(|of, to| {
                     #uses
                     let value = of.#method();
-                    #ruin::bind::probe::Of(&value).bound().map(#ruin::bind::Bind::data)
+                    if let ::std::option::Option::Some(value) = #ruin::bind::probe::Of(&value).bound() {
+                        to(value);
+                    }
                 })
             }
         }

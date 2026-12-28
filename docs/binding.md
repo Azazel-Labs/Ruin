@@ -104,7 +104,12 @@ self.page.flush(&mut self.doc, &self.shop); // the page is given what changed
 - **`fn total(&self) -> u32` is a value too,** `{{total}}`. It runs each frame, but only if the page shows it.
 - **A method without `self` is a function,** `{{money(gold)}}`, and any other is a handler. One that returns an `Err` is a
   problem in `take_problems`.
-- **`buy(item)` gives the item's row** in its list, as a `usize`.
+- **`buy(item)` gives the item itself:** a number or a text as it is, a struct as an `Item` or an `&Item`, which is a clone
+  (derive `Clone` for it).
+- **`buy(i)` gives its row,** a `usize`, to change or remove your own: `data-for="item, i in shop"` names it. It's the row of
+  what was pressed, even if the list has changed since it was drawn, and nothing is called for an item that's gone.
+- **A `HashMap` or a `BTreeMap`** is a list of its entries, `data-for="entry in prices"`, in the order of their keys:
+  `{{entry.key}}`, and `{{entry.value}}` or `{{entry.value.price}}`. `buy(entry.key)` gives the key.
 - **`data-value="name"`** goes both ways: what's typed is in the field before the handlers run.
 - **A wrong name is a problem** with its line: ``hud.html:3:4: `helth`: Hud has no `helth`. Did you mean `health`?``
 

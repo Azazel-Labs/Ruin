@@ -116,7 +116,7 @@ those, by their names:
 
 ```html
 <h1>{{gold}} gold</h1>
-<div data-for="item in items">{{item.name}} <button data-on-activated="buy(item)">Buy</button></div>
+<div data-for="item, row in items">{{item.name}} <button data-on-activated="buy(row)">Buy</button></div>
 ```
 ```rust
 use bevy_ruin::bind::{Bind, calls};
@@ -135,8 +135,8 @@ struct Item {
 
 #[calls]
 impl Shop {
-    fn buy(&mut self, i: usize) {
-        self.gold -= self.items.remove(i).price;
+    fn buy(&mut self, row: usize) {
+        self.gold -= self.items.remove(row).price;
     }
 }
 

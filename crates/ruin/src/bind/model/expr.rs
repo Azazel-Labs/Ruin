@@ -290,7 +290,14 @@ impl Parser<'_> {
             }
             return Ok(Expr::Call(func, args));
         }
-        let field = if self.eat(".") { Some(self.name()?) } else { None };
+        let mut field = if self.eat(".") { Some(self.name()?) } else { None };
+        // A field of a field, `entry.value.price`, is one name with its dots.
+        while let Some(f) = &mut field
+            && self.eat(".")
+        {
+            f.push('.');
+            f.push_str(&self.name()?);
+        }
         // Nowhere, until the expression is bound.
         let place = Cell::new(Place::Model(u32::MAX));
         Ok(Expr::Name(Name { text: name, place }, field))
@@ -378,7 +385,7 @@ pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
 
 /// What an expression reads.
 pub(crate) trait Names {
-    /// The value of a name, or of a field of it.
+    /// The value of a name, or of a field of it: `price`, or `value.price` for a field's field.
     fn value(&self, name: &Name, field: Option<&str>) -> Value;
     /// The same with a list or a record whole, for a function's argument.
     fn data(&self, name: &Name, field: Option<&str>) -> Data;

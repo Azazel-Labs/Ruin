@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
 
 use super::*;
 use crate::document::{Button, FocusFrom, Input, NodeId, Pointer, User, Viewport};
@@ -103,6 +104,14 @@ fn shown(doc: &Document, node: NodeId) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+fn press(doc: &mut Document, node: NodeId) {
+    let r = doc.element_rect(node).unwrap();
+    let (pointer, button) = (Pointer::mouse(r.x + r.w / 2.0, r.y + r.h / 2.0), Button::Primary);
+    doc.input(User::FIRST, Input::PointerMove(pointer));
+    doc.input(User::FIRST, Input::PointerDown { pointer, button });
+    doc.input(User::FIRST, Input::PointerUp { pointer, button });
+}
+
 struct Page {
     doc: Document,
     game: Shop,
@@ -133,11 +142,7 @@ impl Page {
 
     fn press(&mut self, id: &str) {
         let node = self.doc.element_by_id(id).unwrap();
-        let r = self.doc.element_rect(node).unwrap();
-        let (pointer, button) = (Pointer::mouse(r.x + r.w / 2.0, r.y + r.h / 2.0), Button::Primary);
-        self.doc.input(User::FIRST, Input::PointerMove(pointer));
-        self.doc.input(User::FIRST, Input::PointerDown { pointer, button });
-        self.doc.input(User::FIRST, Input::PointerUp { pointer, button });
+        press(&mut self.doc, node);
         self.frame();
     }
 }
@@ -148,7 +153,7 @@ fn a_struct_is_its_pages_values_and_handlers() {
         r#"<p id="gold">{{money(gold)}} of {{total}}, {{maxHealth}} {{max_health}} {{mood}}</p>
         <p id="near">{{near.name}}</p><p id="first">{{first}}</p>
         <div id="items"><div data-for="item, i in items">{{i}} {{item.name}}
-          <button data-attr-id="item.name" data-on-activated="buy(item)">Buy</button></div></div>
+          <button data-attr-id="item.name" data-on-activated="buy(i)">Buy</button></div></div>
         <button id="second" data-on-activated="buy(1)">Second</button>"#,
     );
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
@@ -169,6 +174,211 @@ fn a_struct_is_its_pages_values_and_handlers() {
     assert_eq!(page.text("gold"), "22 g of 52, 0.1 0.1 Angry");
     page.press("second");
     assert_eq!(page.bound.take_problems(), ["`buy()`: Map costs too much"]);
+}
+
+/// What's pressed is what was drawn, though the program has changed its list since.
+#[test]
+fn a_handler_gets_the_row_that_was_pressed() {
+    let html = r#"<div data-for="item, row in items"><button data-attr-id="item.name" data-on-activated="buy(row)">{{item.name}}
+        {{item.price}}</button></div>"#;
+    let names = |page: &Page| {
+        page.game
+            .items
+            .iter()
+            .map(|i| i.name.clone())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+
+    // One before it is gone, or one has come.
+    let mut page = Page::new(html);
+    page.game.items.remove(0);
+    page.press("Rope");
+    assert_eq!((names(&page), page.game.gold), ("Map".into(), 22));
+    let mut page = Page::new(html);
+    page.game.items.insert(0, item("Bell", 1));
+    page.press("Rope");
+    assert_eq!(names(&page), "Bell Lamp Map");
+
+    // It's gone itself: the last one, or one with another in its place now.
+    let mut page = Page::new(html);
+    page.game.items.truncate(1);
+    page.press("Rope");
+    assert_eq!(names(&page), "Lamp");
+    let mut page = Page::new(html);
+    page.game.items.remove(1);
+    page.game.items.push(item("Bell", 1));
+    page.press("Rope");
+    assert_eq!(names(&page), "Lamp Map Bell");
+
+    // It's cheaper than it was drawn, and still that one.
+    let mut page = Page::new(html);
+    page.game.items[1].price = 2;
+    page.press("Rope");
+    assert_eq!((names(&page), page.game.gold), ("Lamp Map".into(), 23));
+    assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+}
+
+/// Lists and maps of all kinds, and methods that take what's in them.
+#[derive(Bind)]
+struct Bag {
+    items: Vec<Item>,
+    numbers: Vec<i32>,
+    words: Vec<String>,
+    moods: Vec<Mood>,
+    prices: BTreeMap<String, i32>,
+    stock: HashMap<i32, Item>,
+    rocks: Vec<Rock>,
+    held: Option<Item>,
+    got: String,
+}
+
+/// One that can't be cloned.
+#[derive(Bind)]
+struct Rock {
+    weight: i32,
+}
+
+#[calls]
+impl Bag {
+    fn cheap(&self) -> Vec<&Item> {
+        self.items.iter().filter(|i| i.price < 10).collect()
+    }
+
+    fn take(&mut self, item: Item) {
+        self.got = format!("{item:?}");
+    }
+
+    fn look(&mut self, item: &Item) {
+        self.got = format!("looked at {}", item.name);
+    }
+
+    fn number(&mut self, n: i32) {
+        self.got = format!("number {n}");
+    }
+
+    fn word(&mut self, word: &str) {
+        self.got = format!("word {word}");
+    }
+
+    fn mood(&mut self, mood: Mood) {
+        self.got = format!("mood {mood:?}");
+    }
+
+    fn throw(&mut self, rock: &Rock) {
+        self.got = format!("threw {}", rock.weight);
+    }
+
+    /// What no page can give, which is no reason not to compile.
+    fn load(&mut self, from: &std::path::Path) {
+        self.got = from.display().to_string();
+    }
+}
+
+impl Bag {
+    fn page(html: &str) -> (Document, Bag, PageOf<Bag>) {
+        let bag = Bag {
+            items: vec![item("Lamp", 12), item("Rope", 3)],
+            numbers: vec![70, 80],
+            words: vec!["a".into(), "b".into()],
+            moods: vec![Mood::Calm, Mood::Angry],
+            prices: BTreeMap::from([("Oil".into(), 4), ("Ink".into(), 9)]),
+            stock: HashMap::from([(30, item("Axe", 7)), (4, item("Saw", 8)), (12, item("Jug", 2))]),
+            rocks: vec![Rock { weight: 5 }],
+            held: Some(item("Bow", 20)),
+            got: String::new(),
+        };
+        let mut doc = Document::from_html("bag.html", html);
+        doc.set_event_log(true);
+        let bound = PageOf::new(&mut doc, &bag);
+        (doc, bag, bound)
+    }
+
+    /// What `call` gives a method, for the last row of `list`.
+    fn given(list: &str, call: &str) -> String {
+        let (mut doc, mut bag, mut bound) = Bag::page(&format!(
+            r#"<div data-for="{list}"><button data-on-activated="{call}">Press</button></div>"#
+        ));
+        let mut frame = |doc: &mut Document, bag: &mut Bag| {
+            bound.take_events(doc, bag);
+            bound.flush(doc, bag);
+            doc.update(VIEW);
+            bound.take_problems().join(", ")
+        };
+        let before = frame(&mut doc, &mut bag);
+        let tree = doc.tree();
+        let last = tree.children(tree.root()).last().unwrap();
+        let last = tree.children(last).next().unwrap();
+        press(&mut doc, last);
+        let after = frame(&mut doc, &mut bag);
+        format!("{before}{}{after}", bag.got)
+    }
+}
+
+/// `item` is always the item, in its own type, whatever the list is of.
+#[test]
+fn an_item_is_given_as_what_it_is() {
+    assert_eq!(Bag::given("n in numbers", "number(n)"), "number 80");
+    assert_eq!(Bag::given("n, row in numbers", "number(row)"), "number 1");
+    assert_eq!(Bag::given("w in words", "word(w)"), "word b");
+    assert_eq!(Bag::given("m in moods", "mood(m)"), "mood Angry");
+    let rope = r#"Item { name: "Rope", price: 3 }"#;
+    assert_eq!(Bag::given("item in items", "take(item)"), rope);
+    assert_eq!(Bag::given("item in items", "look(item)"), "looked at Rope");
+    assert_eq!(Bag::given("item in items", "word(item.name)"), "word Rope");
+    assert_eq!(Bag::given("item in cheap", "take(item)"), rope);
+
+    // What isn't of a list is itself too.
+    assert_eq!(Bag::given("item in items", "look(held)"), "looked at Bow");
+    assert_eq!(Bag::given("item in items", "mood('Calm')"), "mood Calm");
+
+    assert_eq!(Bag::given("e in prices", "word(e.key)"), "word Oil");
+    assert_eq!(Bag::given("e in prices", "number(e.value)"), "number 4");
+    assert_eq!(Bag::given("e in stock", "number(e.key)"), "number 30");
+    assert_eq!(Bag::given("e in stock", "look(e.value)"), "looked at Axe");
+    assert_eq!(Bag::given("e in stock", "number(e.value.price)"), "number 7");
+}
+
+#[test]
+fn an_item_that_a_method_cant_take_says_what_to_write() {
+    let of = Bag::given;
+    assert_eq!(
+        of("item in items", "number(item)"),
+        "`number()`: was given a whole item, and takes a `i32`. For its row, name it, \
+         `data-for=\"item, row in items\"`, and give it `row`"
+    );
+    assert_eq!(
+        of("rock in rocks", "throw(rock)"),
+        "`throw()`: was given a whole item, and takes a `&Rock`. A method can take an item as its own type, when that \
+         has `#[derive(Clone)]`"
+    );
+    assert_eq!(
+        of("rock in rocks", "look(rock)"),
+        of("rock in rocks", "throw(rock)")
+            .replace("throw", "look")
+            .replace("Rock", "Item")
+    );
+}
+
+#[test]
+fn a_map_is_a_list_of_its_entries() {
+    let (mut doc, mut bag, mut bound) = Bag::page(
+        r#"<p id="all"><span data-for="e, i in prices">{{i}} {{e.key}} {{e.value}}, </span></p>
+        <p id="stock"><span data-for="e in stock">{{e.key}} {{e.value.name}} {{e.value.price}}, </span></p>"#,
+    );
+    let mut show = |bag: &Bag| {
+        bound.flush(&mut doc, bag);
+        doc.update(VIEW);
+        assert_eq!(bound.take_problems(), Vec::<String>::new());
+        ["all", "stock"].map(|id| shown(&doc, doc.element_by_id(id).unwrap()))
+    };
+    assert_eq!(show(&bag), ["0 Ink 9,1 Oil 4,", "4 Saw 8,12 Jug 2,30 Axe 7,"]);
+    bag.prices.insert("Nut".into(), 1);
+    bag.stock.remove(&12);
+    if let Some(i) = bag.stock.get_mut(&30) {
+        i.price = 6;
+    }
+    assert_eq!(show(&bag), ["0 Ink 9,1 Nut 1,2 Oil 4,", "4 Saw 8,30 Axe 6,"]);
 }
 
 #[test]

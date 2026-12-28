@@ -19,8 +19,8 @@ struct Item {
 
 #[calls]
 impl Shop {
-    fn buy(&mut self, i: usize) {
-        self.gold -= self.items.remove(i).price;
+    fn buy(&mut self, row: usize) {
+        self.gold -= self.items.remove(row).price;
     }
 }
 
@@ -29,7 +29,7 @@ impl Shop {
 struct Changes(usize);
 
 const PAGE: &str = "<body><p id='gold'>{{gold}} gold</p>\
-    <p id='items'><span data-for='item in items'>{{item.name}} <button data-on-activated='buy(item)'>Buy</button></span></p></body>";
+    <p id='items'><span data-for='item, row in items'>{{item.name}} <button data-on-activated='buy(row)'>Buy</button></span></p></body>";
 
 #[test]
 fn a_component_is_what_its_page_shows_and_calls() {

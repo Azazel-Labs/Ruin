@@ -293,10 +293,39 @@ struct Shared {
     told: RefCell<HashSet<String>>,
     /// Those of the binding running now, which has no page to find their places in until it's done.
     found: RefCell<Vec<BindError>>,
+    /// Where the arguments of the handler that's running now are from.
+    origins: Origins,
     translate: RefCell<Option<Rc<Translate>>>,
     /// Written when the locale changes, so that translations run again.
     locale: Var<u64>,
 }
+
+/// Which of the model's names an argument of a handler is from, and what it is of it.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub name: Rc<str>,
+    /// For a list, its row.
+    pub row: usize,
+    pub part: Part,
+}
+
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Its number: `row` in `item, row in items`.
+    Row,
+    /// The item itself.
+    Item,
+    /// A field of it.
+    Field(Rc<str>),
+    /// What the name is itself, outside any list, or the field of it that isn't empty.
+    Value(Rc<str>),
+}
+
+/// The origin of each argument of the handler that's running now, for those that are a name's.
+#[doc(hidden)]
+pub type Origins = Rc<RefCell<Vec<Option<Origin>>>>;
 
 type Translate = dyn Fn(Translation<'_>) -> Option<String>;
 
@@ -466,6 +495,7 @@ impl Model {
                 problems: RefCell::default(),
                 told: RefCell::default(),
                 found: RefCell::default(),
+                origins: Origins::default(),
                 translate: RefCell::default(),
                 locale: binds.var(0),
             }),
@@ -699,8 +729,10 @@ impl Model {
                 let (shared, list, calls) = (self.shared.clone(), list.clone(), calls.clone());
                 binds.add_listener(calls.event.clone(), b, move |doc, node| {
                     let args = list.borrow().arguments(i, &calls, node, &shared);
-                    if let Some(args) = args {
+                    if let Some((args, origins)) = args {
+                        shared.origins.replace(origins);
                         shared.handle(doc, &calls.handler, &args, node);
+                        shared.origins.borrow_mut().clear();
                     }
                 });
             }
@@ -718,7 +750,9 @@ impl Model {
                             item: None,
                             memos: &Memos::default(),
                         });
+                        shared.origins.replace(calls.origins(None));
                         shared.handle(doc, &calls.handler, &args, node);
+                        shared.origins.borrow_mut().clear();
                     }
                 });
                 bound.bindings.push(b);
@@ -967,6 +1001,14 @@ impl Model {
                     name.place.set(Place::Item);
                     let what = field.map_or(Used::Item, |f| Used::ItemField(f.to_owned()));
                     self.used(doc, node, &s.list, what);
+                    let known = self.shared.names.borrow();
+                    if let (Some(f), Some(Source::List(_))) = (field, known.at(s.slot))
+                        && f.contains('.')
+                    {
+                        return Err(format!(
+                            "`{name}.{f}`: a field's own fields are read of a list that's `Data`, or a struct's with `PageOf`"
+                        ));
+                    }
                     continue;
                 }
                 if s.index.as_deref() == Some(&**name) {
@@ -989,6 +1031,12 @@ impl Model {
                 Some(Source::Value { .. }) if field.is_some() => {
                     return Err(format!(
                         "`{name}` is a value, with no fields: name it with `Model::record`"
+                    ));
+                }
+                Some(Source::Record(_)) if field.is_some_and(|f| f.contains('.')) => {
+                    return Err(format!(
+                        "`{name}.{}`: a field's own fields are read of a record that's `Data`, or a struct's with `PageOf`",
+                        field.unwrap_or_default()
                     ));
                 }
                 Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
@@ -1218,18 +1266,25 @@ impl ListCopies {
 
     /// The arguments of the call step `step` makes for the copy whose element for it is `node`; `None` for a node
     /// that's none's.
-    fn arguments(&self, step: usize, calls: &Calls, node: NodeId, shared: &Rc<Shared>) -> Option<Vec<Data>> {
+    fn arguments(
+        &self,
+        step: usize,
+        calls: &Calls,
+        node: NodeId,
+        shared: &Rc<Shared>,
+    ) -> Option<(Vec<Data>, Vec<Option<Origin>>)> {
         let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
         let (Source::List(list) | Source::Data(_, list)) = shared.source(self.scope.slot, &self.scope.list, node)?
         else {
             return None;
         };
-        Some(calls.arguments(&Env {
+        let args = calls.arguments(&Env {
             shared,
             node,
             item: Some(Item { list: &*list, index }),
             memos: &Memos::default(),
-        }))
+        });
+        Some((args, calls.origins(Some((&self.scope.list, index)))))
     }
 }
 
@@ -1292,7 +1347,7 @@ impl expr::Names for Env<'_> {
         };
         match source {
             Some(Source::Data(var, _)) => var.with(|d| match field {
-                Some(f) => d.get(f).cloned().unwrap_or_default(),
+                Some(f) => d.at(f).cloned().unwrap_or_default(),
                 None => d.clone(),
             }),
             _ => self.value(name, field).into(),

@@ -1,12 +1,19 @@
 //! A page whose values and handlers are a struct of the program's own, by name: [`Bind`] and [`PageOf`].
 
-use std::cell::RefCell;
+use std::any::Any;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::fmt::Display;
 use std::rc::Rc;
 
+use super::model::{Origin, Part};
 use super::{Bindings, Data, Document, Model, Used, Value, Var};
 use crate::document::EventCursor;
+
+mod given;
+mod lists;
+use given::find_row;
+pub use given::{Given, Gives, wrong};
+use lists::own_at;
 
 pub use ruin_macros::{Bind, calls};
 
@@ -47,6 +54,19 @@ pub trait Bind {
         _ = i;
         None
     }
+
+    /// A clone of it, as its own type, for a method that takes one: of a derived type that has `Clone`.
+    #[doc(hidden)]
+    fn own(&self) -> Option<Box<dyn Any>> {
+        None
+    }
+
+    /// A list's row `i`, or what's at `path` in it, as [`Bind::own`] has it.
+    #[doc(hidden)]
+    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+        _ = (i, path);
+        None
+    }
 }
 
 /// A struct whose page is made by [`PageOf`]: `#[derive(Bind)]` has it.
@@ -70,14 +90,17 @@ pub struct Call<T: 'static> {
     pub run: CallRun<T>,
 }
 
+/// Where a method's answer goes.
+type Show<'a> = &'a mut dyn FnMut(&dyn Bind);
+
 #[doc(hidden)]
 pub enum CallRun<T: 'static> {
-    /// `fn total(&self) -> i32`: a value.
-    Value(fn(&T) -> Option<Data>),
+    /// `fn total(&self) -> i32`: a value, which it gives to what it's given, if a page can read it.
+    Value(fn(&T, Show<'_>)),
     /// `fn money(gold: i32) -> String`: a function.
     Function(fn(&[Data]) -> Result<Value, String>),
     /// `fn buy(&mut self, i: usize)`: a handler.
-    Handler(fn(&mut T, &[Data]) -> Result<(), String>),
+    Handler(fn(&mut T, &[Given]) -> Result<(), String>),
 }
 
 /// The struct has an `impl` with `#[calls]`.
@@ -175,6 +198,12 @@ impl<T: Bind> Bind for Option<T> {
             None => matches!(data, Data::Null),
         }
     }
+    fn own(&self) -> Option<Box<dyn Any>> {
+        self.as_ref()?.own()
+    }
+    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+        self.as_ref()?.own_row(i, path)
+    }
     fn take(&mut self, value: &Value) -> bool {
         // An emptied field is nothing. Of what's nothing yet, the type can't be asked for one.
         match self {
@@ -188,22 +217,6 @@ impl<T: Bind> Bind for Option<T> {
     }
 }
 
-/// Gives `Self`'s values one at a time, for the types a list can have.
-macro_rules! lists {
-    ($([$($g:tt)*] $t:ty),* $(,)?) => {$(
-        impl<$($g)*> Bind for $t {
-            fn data(&self) -> Data {
-                Data::List(self.iter().map(T::data).collect())
-            }
-            fn is(&self, data: &Data) -> bool {
-                let Data::List(rows) = data else { return false };
-                self.len() == rows.len() && self.iter().zip(rows).all(|(v, d)| v.is(d))
-            }
-        }
-    )*};
-}
-lists!([T: Bind] &[T], [T: Bind] Vec<T>, [T: Bind] std::collections::VecDeque<T>, [T: Bind, const N: usize] [T; N]);
-
 macro_rules! pointers {
     ($($p:ty),*) => {$(
         impl<T: Bind> Bind for $p {
@@ -212,6 +225,12 @@ macro_rules! pointers {
             }
             fn is(&self, data: &Data) -> bool {
                 (**self).is(data)
+            }
+            fn own(&self) -> Option<Box<dyn Any>> {
+                (**self).own()
+            }
+            fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+                (**self).own_row(i, path)
             }
         }
     )*};
@@ -227,6 +246,12 @@ impl<T: Bind> Bind for Box<T> {
     }
     fn take(&mut self, value: &Value) -> bool {
         (**self).take(value)
+    }
+    fn own(&self) -> Option<Box<dyn Any>> {
+        (**self).own()
+    }
+    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+        (**self).own_row(i, path)
     }
 }
 
@@ -294,24 +319,52 @@ pub mod probe {
     }
     impl<T: 'static> NoCalls<T> for Type<T> {}
 
-    impl<T: super::super::Argument> Type<T> {
-        /// An argument, from what the page gives: for a whole record of a list (`buy(item)`), its row will do.
-        pub fn argument(self, given: Option<&Data>) -> Option<T> {
-            let given = given.unwrap_or(&Data::Null);
-            match row(given) {
-                Some(row) if std::any::type_name::<T>() != std::any::type_name::<Data>() => {
-                    T::from_data(&Data::Num(row))
-                }
-                _ => T::from_data(given),
-            }
+    impl<T: Clone + 'static> Of<&T> {
+        pub fn cloned(self) -> Option<Box<dyn Any>> {
+            Some(Box::new(self.0.clone()))
         }
     }
-    pub trait NotArgument<T>: Sized {
-        fn argument(self, _: Option<&Data>) -> Option<T> {
+    pub trait NotCloned: Sized {
+        fn cloned(self) -> Option<Box<dyn Any>> {
             None
         }
     }
+    impl<T> NotCloned for Of<&T> {}
+
+    impl<T: super::super::Argument> Type<T> {
+        /// An argument, from what the page gives.
+        pub fn argument<G: Gives>(self, given: Option<&G>) -> Option<T> {
+            let data = given.map_or(&Data::Null, Gives::data);
+            // What's shown of a record is that there is one, and no number or text is that.
+            let whole = matches!(data, Data::Map(_)) && std::any::type_name::<T>() != std::any::type_name::<Data>();
+            if whole { None } else { T::from_data(data) }
+        }
+    }
+    pub trait NotArgument<T>: Sized {
+        /// One of the program's own types: the item that the page's row shows.
+        fn argument<G: Gives>(self, given: Option<&G>) -> Option<T>
+        where
+            T: 'static,
+        {
+            given?.own()?.downcast().ok().map(|own| *own)
+        }
+    }
     impl<T> NotArgument<T> for Type<T> {}
+
+    /// The type of an argument that's borrowed, `&Item`.
+    pub struct Borrowed<T: ?Sized>(pub std::marker::PhantomData<T>);
+
+    impl<T: 'static> Borrowed<T> {
+        pub fn argument<G: Gives>(self, given: Option<&G>) -> Option<Box<T>> {
+            given?.own()?.downcast().ok()
+        }
+    }
+    pub trait NotSized<T: ?Sized>: Sized {
+        fn argument<G: Gives>(self, _: Option<&G>) -> Option<Box<T>> {
+            None
+        }
+    }
+    impl<T: ?Sized> NotSized<T> for Borrowed<T> {}
 
     impl<T: super::super::Answer> Of<T> {
         pub fn answer(self) -> Result<Value, String> {
@@ -337,27 +390,6 @@ pub mod probe {
         }
     }
     impl<T> NoOutcome for Of<T> {}
-}
-
-/// The field that says which row of its list a record is. Markup can't name it.
-const ROW: &str = "#";
-
-fn row(record: &Data) -> Option<f64> {
-    match record.get(ROW)? {
-        Data::Num(row) => Some(*row),
-        _ => None,
-    }
-}
-
-/// Says each record of a list which row it is.
-fn number_rows(data: &mut Data) {
-    if let Data::List(rows) = data {
-        for (i, r) in rows.iter_mut().enumerate() {
-            if let Data::Map(fields) = r {
-                fields.push((ROW.to_owned(), Data::Num(i as f64)));
-            }
-        }
-    }
 }
 
 /// Where a name's value is in the struct.
@@ -411,6 +443,7 @@ impl Held {
 }
 
 struct Shown {
+    name: String,
     at: At,
     var: Held,
     /// The value's version as the program last had it: another one is what someone typed.
@@ -420,8 +453,8 @@ struct Shown {
     typed: Option<Data>,
 }
 
-/// A handler an event named, by its number, and what it was given.
-type Called = (usize, Vec<Data>);
+/// A handler an event named, by its number, what it was given, and which rows that's from.
+type Called = (usize, Vec<Data>, Vec<Option<Origin>>);
 
 /// A page bound to a struct of the program's own. The page says which names it uses, and each is a field of the struct, or
 /// a method that `#[calls]` found. There's nothing to register, and nothing to tell when a value changes: each
@@ -445,14 +478,14 @@ type Called = (usize, Vec<Data>);
 ///
 /// #[calls]
 /// impl Shop {
-///     fn buy(&mut self, i: usize) {
-///         self.gold -= self.items.remove(i).price;
+///     fn buy(&mut self, row: usize) {
+///         self.gold -= self.items.remove(row).price;
 ///     }
 /// }
 ///
 /// let mut page = Document::from_html("shop.html", r#"
 ///     <h1>{{gold}} gold</h1>
-///     <div data-for="item in items">{{item.name}} <button data-on-activated="buy(item)">Buy</button></div>"#);
+///     <div data-for="item, row in items">{{item.name}} <button data-on-activated="buy(row)">Buy</button></div>"#);
 /// let mut shop = Shop { gold: 25, items: vec![Item { name: "Lamp".into(), price: 12 }] };
 /// let mut bound = PageOf::new(&mut page, &shop);
 /// assert!(bound.take_problems().is_empty());
@@ -466,7 +499,12 @@ type Called = (usize, Vec<Data>);
 /// - What someone types into a field that shows a value (`data-value="name"`) is set on it.
 /// - `fn total(&self) -> i32` is a value too, `{{total}}`; `fn money(gold: i32) -> String`, without `self`, is a function,
 ///   `{{money(gold)}}`; and a method that takes more, or `&mut self`, is a handler.
-/// - A handler that's given a whole record, `buy(item)`, takes its row in the list, as a `usize`.
+/// - `buy(item)` gives a handler the item itself: a number or a text as it is, and a struct as a clone, for a method that
+///   takes an `Item` or an `&Item` (derive `Clone` for it). To change or remove the program's own, name its row,
+///   `data-for="item, row in items"`: `buy(row)` gives a `usize`. It's what was pressed that a handler gets, though the
+///   list has changed since the page was drawn: the row it's in now. A handler isn't called for one that's gone.
+/// - A `BTreeMap` or a `HashMap` is a list of its entries, `data-for="entry in prices"`, in the order of their keys:
+///   `{{entry.key}}` and `{{entry.value}}`, or `{{entry.value.price}}` when they're structs. `buy(entry.key)` gives the key.
 /// - What the page names that the struct doesn't have is a problem ([`take_problems`](PageOf::take_problems)), with its
 ///   place in the page and what to write. The rest of the page works.
 pub struct PageOf<T: Game> {
@@ -531,7 +569,13 @@ impl<T: Game> PageOf<T> {
             }
         }
         // A handler can't make more of them: nothing's typed while it runs.
-        for (i, args) in std::mem::take(&mut *self.calls.borrow_mut()) {
+        for (i, args, origins) in std::mem::take(&mut *self.calls.borrow_mut()) {
+            let mut origins = origins.into_iter();
+            let given = args.into_iter().map(|a| self.given(a, origins.next().flatten(), game));
+            // What was pressed may be gone by now, and then there's nothing to do to it.
+            let Some(args) = given.collect::<Option<Vec<Given>>>() else {
+                continue;
+            };
             gave = true;
             let call = &T::calls()[i];
             if let CallRun::Handler(run) = call.run
@@ -543,6 +587,52 @@ impl<T: Game> PageOf<T> {
         gave
     }
 
+    /// What a handler is given for an argument, or `None` when it's an item, or the row of one, that its list no longer
+    /// has. The program may have changed the list since the page was drawn, and what was pressed is what was drawn.
+    fn given(&self, data: Data, from: Option<Origin>, game: &T) -> Option<Given> {
+        let as_drawn = |data| Some(Given { data, own: None });
+        let shown = from.and_then(|f| Some((self.shown.iter().find(|s| s.name == *f.name)?, f)));
+        let Some((shown, Origin { row, part, .. })) = shown else {
+            return as_drawn(data);
+        };
+        let path = match &part {
+            Part::Row => None,
+            // A plain value is itself, wherever it came from.
+            _ if !matches!(data, Data::Map(_)) => return as_drawn(data),
+            Part::Item => Some(""),
+            Part::Field(path) | Part::Value(path) => Some(&**path),
+        };
+        let mut now = value(game, shown.at, None)?;
+        let row = if let Part::Value(_) = part {
+            None
+        } else {
+            let Data::List(mut rows) = now else { return None };
+            let row = shown.var.with(|drawn| match drawn {
+                Data::List(drawn) => find_row(drawn, &rows, row),
+                _ => None,
+            })?;
+            now = rows.swap_remove(row);
+            Some(row)
+        };
+        let Some(path) = path else {
+            return as_drawn(Data::Num(row? as f64));
+        };
+        let mut own = None;
+        let mut find = |of: &dyn Bind| {
+            own = match row {
+                Some(row) => of.own_row(row, path),
+                None => own_at(of, path),
+            }
+        };
+        match shown.at {
+            At::Field(i) => find(game.field(i)?),
+            At::Call(i) => answer(game, i, &mut find),
+        }
+        let data = if path.is_empty() { now } else { now.at(path)?.clone() };
+        let own = Some(Cell::new(own));
+        Some(Given { data, own })
+    }
+
     /// Gives the page what changed in `game`: before each of its updates.
     pub fn flush(&mut self, page: &mut Document, game: &T) {
         for s in &mut self.shown {
@@ -552,8 +642,7 @@ impl<T: Game> PageOf<T> {
             }
             s.typed = None;
             let now = value(game, s.at, Some(&s.var));
-            if let Some(mut data) = now {
-                number_rows(&mut data);
+            if let Some(data) = now {
                 s.var.set(data);
                 s.given = s.var.version();
             }
@@ -597,8 +686,7 @@ impl<T: Game> PageOf<T> {
             }
             match place_of(game, &u.name) {
                 Ok(at) => {
-                    let mut data = value(game, at, None).unwrap_or_default();
-                    number_rows(&mut data);
+                    let data = value(game, at, None).unwrap_or_default();
                     let var = if edited.contains(&u.name) {
                         let var = binds.var(Written(data));
                         self.model.value(&u.name, &var);
@@ -610,6 +698,7 @@ impl<T: Game> PageOf<T> {
                     };
                     let given = var.version();
                     self.shown.push(Shown {
+                        name: u.name.clone(),
                         at,
                         var,
                         given,
@@ -659,9 +748,9 @@ impl<T: Game> PageOf<T> {
         let wrong = match &call.run {
             _ if call.takes != given => format!("it's given {given} here, and `{}` takes {}", call.written, call.takes),
             CallRun::Handler(_) if handler => {
-                let calls = self.calls.clone();
+                let (calls, origins) = (self.calls.clone(), self.model.origins());
                 self.model.handler_with(name, Some(given), move |args| {
-                    calls.borrow_mut().push((i, args.to_vec()));
+                    calls.borrow_mut().push((i, args.to_vec(), origins.borrow().clone()));
                     Ok(())
                 });
                 return Ok(());
@@ -721,13 +810,18 @@ fn value<T: Game>(game: &T, at: At, had: Option<&Held>) -> Option<Data> {
             (!had.is_some_and(|h| h.with(|d| field.is(d)))).then(|| field.data())
         }
         At::Call(i) => {
-            let CallRun::Value(f) = T::calls()[i].run else {
-                return None;
-            };
-            let mut now = f(game)?;
-            number_rows(&mut now);
+            let mut now = None;
+            answer(game, i, &mut |v| now = Some(v.data()));
+            let now = now?;
             (!had.is_some_and(|h| h.with(|d| *d == now))).then_some(now)
         }
+    }
+}
+
+/// Gives `to` what the method that's call `i`, a value, answers, if a page can read it.
+fn answer<T: Game>(game: &T, i: usize, to: &mut dyn FnMut(&dyn Bind)) {
+    if let CallRun::Value(f) = T::calls()[i].run {
+        f(game, to);
     }
 }
 
@@ -761,18 +855,6 @@ fn closest<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a s
     let name = bare(name);
     let close = crate::dom::diag::suggest(&name, known.iter().map(|(k, _)| k.as_str()))?.to_owned();
     known.iter().find(|(k, _)| *k == close).map(|&(_, k)| k)
-}
-
-/// What a call was given for an argument it doesn't take.
-#[doc(hidden)]
-pub fn wrong(given: Option<&Data>, takes: &str) -> String {
-    let given: &dyn Display = match given {
-        None | Some(Data::Null) => &"nothing",
-        Some(Data::Map(_)) => &"a record",
-        Some(Data::List(_)) => &"a list",
-        Some(d) => return format!("was given {:?}, and takes a `{takes}`", d.shown()),
-    };
-    format!("was given {given}, and takes a `{takes}`")
 }
 
 #[cfg(test)]

@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::fmt::Display;
 use std::rc::Rc;
 
-use super::{BindError, Data, Env, Model, Shared, ToValue, Value};
+use super::expr::{Expr, Place};
+use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
 use crate::bind::{Runtime, Var};
 use crate::document::{Document, NodeId};
 
@@ -273,6 +274,12 @@ impl Model {
         self.name_call(&self.shared.handlers, name, takes, Rc::new(handler))
     }
 
+    /// Where the arguments of a handler are from, while it runs.
+    #[doc(hidden)]
+    pub fn origins(&self) -> super::Origins {
+        self.shared.origins.clone()
+    }
+
     /// Whether a function or handler can have this name: as [`Model::is_name`] has it, and none of Ruin's own
     /// functions'.
     pub fn is_function_name(name: &str) -> bool {
@@ -430,12 +437,36 @@ impl Shared {
 pub(super) struct Calls {
     pub event: Rc<str>,
     pub handler: Rc<str>,
-    pub args: Vec<super::expr::Expr>,
+    pub args: Vec<Expr>,
 }
 
 impl Calls {
     /// The arguments, as `env` has their values now.
     pub fn arguments(&self, env: &Env<'_>) -> Vec<Data> {
         self.args.iter().map(|a| super::expr::argument(a, env)).collect()
+    }
+
+    /// Where each argument is from, in the list and the row that the call is in.
+    pub fn origins(&self, item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
+        let origin = |a: &Expr| {
+            let Expr::Name(name, field) = a else { return None };
+            let field = field.as_deref();
+            let part = match (name.place.get(), field) {
+                (Place::Index, _) => Part::Row,
+                (Place::Item, None) => Part::Item,
+                (Place::Item, Some(f)) => Part::Field(f.into()),
+                (Place::Model(_), f) => {
+                    let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
+                    return Some(Origin { name, row: 0, part });
+                }
+            };
+            let (list, row) = item?;
+            Some(Origin {
+                name: list.clone(),
+                row,
+                part,
+            })
+        };
+        self.args.iter().map(origin).collect()
     }
 }
