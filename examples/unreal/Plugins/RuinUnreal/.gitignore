@@ -9,6 +9,7 @@
 /Shaders/Private/RuinPaintMath.ush
 /Shaders/Private/RuinWorldMath.ush
 /Shaders/Private/RuinFxMath.ush
+/Shaders/Private/RuinView3DMath.ush
 /Source/RuinUnreal/Public/Ferreal/
 /Source/RuinUnreal/Private/Ferreal/
 /Source/RuinUnrealExporter/bin/

@@ -127,10 +127,23 @@ float4 ruin_picture(float2 p, uint source)
 }
 #endif";
 
-/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with only a uniform,
-/// which every engine binds.
+/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with only uniforms,
+/// which an engine binds, or with `RUIN_OWN_UNIFORMS` defined sets itself.
 pub fn whole_hlsl(wgsl: &str, header: &str) -> Result<String, String> {
-    let lines: Vec<String> = hlsl(wgsl)?.lines().map(single_parens).collect();
+    let lines: Vec<String> = hlsl(wgsl)?
+        .lines()
+        .map(|l| {
+            let l = single_parens(l);
+            // `cbuffer cam : register(b0) { Camera cam; }`, or the engine's own way to it.
+            match l.strip_prefix("cbuffer ").and_then(|c| c.split_once("{ ")) {
+                Some((_, inside)) => {
+                    let own = inside.trim_end_matches(" }");
+                    format!("#ifdef RUIN_OWN_UNIFORMS\nstatic {own}\n#else\n{l}\n#endif")
+                }
+                None => l,
+            }
+        })
+        .collect();
     Ok(format!("{}\n{}\n", comment(header), lines.join("\n").trim_end()))
 }
 

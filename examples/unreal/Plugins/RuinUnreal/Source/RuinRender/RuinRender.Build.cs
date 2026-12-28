@@ -18,10 +18,12 @@ public class RuinRender : ModuleRules
 		CopyShaderMath("paint", "Paint");
 		CopyShaderMath("world", "World");
 		CopyShaderMath("fx", "Fx");
+		CopyShaderMath("view3d", "View3D");
 	}
 
 	/// <summary>
-	/// Copies generated math from crates/ruin-capi/shaders into RuinPaintMath.ush, RuinWorldMath.ush or RuinFxMath.ush.
+	/// Copies generated math from crates/ruin-capi/shaders into RuinPaintMath.ush, RuinWorldMath.ush, RuinFxMath.ush or
+	/// RuinView3DMath.ush.
 	/// They come from the WGSL the wgpu renderer runs through ruin-capi-gen. Unreal compiles only
 	/// .usf and .ush files from a mapped folder. The copy is rewritten only when the math changed. Outside Ruin's
 	/// repository (the plugin copied elsewhere), the copy already there is used.

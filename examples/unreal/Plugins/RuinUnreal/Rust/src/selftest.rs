@@ -1,6 +1,6 @@
 //! The selftest: Ruin's test pages drawn by Unreal's GPU, through the plugin's render-graph backend, and compared
 //! pixel by pixel with Ruin's CPU renderer, the reference every renderer is held to: by [`ruin::test`], as Ruin's own
-//! wgpu renderer is.
+//! wgpu renderer is. 3D views are smoothed another way, so more pixels along their edges may differ.
 
 use std::fmt::Write as _;
 
@@ -10,6 +10,7 @@ use ruin::{Document, Image, Viewport};
 mod canvases;
 mod effects;
 mod pictures;
+mod views;
 
 use crate::ViewBase;
 use crate::frame::Surface;
@@ -21,12 +22,17 @@ const FIRST_SLOT: i32 = 100;
 struct Outcome {
     name: String,
     compared: Option<Comparison>,
+    /// The share of pixels that may be off and how large their mean difference may be, for what's smoothed another way.
+    within: Option<(f64, f64)>,
     upload: u64,
 }
 
 impl Outcome {
     fn passed(&self) -> bool {
-        self.compared.as_ref().is_some_and(Comparison::matches)
+        self.compared.as_ref().is_some_and(|c| match self.within {
+            Some((off, mean)) => c.within(off, mean),
+            None => c.matches(),
+        })
     }
 }
 
@@ -45,6 +51,7 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     outcomes.extend(effects::run(base, slot));
     outcomes.extend(canvases::run(base));
     outcomes.extend(pictures::run(base, slot + 1));
+    outcomes.extend(views::run(base, slot + 3));
     if let Some((doc, surface, size, scale)) = live {
         outcomes.push(live_frame(base, doc, surface, size, scale));
     }
@@ -101,6 +108,7 @@ fn compare(base: &impl ViewBase, slot: i32, name: &str, surface: &mut Surface, c
     Outcome {
         name: name.to_string(),
         compared: Some(Drawing::premultiplied(size.0, size.1, &gpu).compare(cpu)),
+        within: None,
         upload,
     }
 }
@@ -114,6 +122,7 @@ fn failure(name: &str) -> Outcome {
     Outcome {
         name: format!("{name} (no frame)"),
         compared: None,
+        within: None,
         upload: 0,
     }
 }

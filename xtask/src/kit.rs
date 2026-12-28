@@ -75,11 +75,14 @@ const RENDERER: &str = "examples/unreal/Plugins/RuinUnreal/";
 const RENDERER_FILES: &[&str] = &[
     "Shaders/Private/RuinFx.usf",
     "Shaders/Private/RuinPaint.usf",
+    "Shaders/Private/RuinView3D.usf",
     "Source/RuinRender/Private/RuinEffects.cpp",
     "Source/RuinRender/Private/RuinEffects.h",
     "Source/RuinRender/Private/RuinRenderModule.cpp",
     "Source/RuinRender/Private/RuinRenderer.cpp",
     "Source/RuinRender/Private/RuinShaders.h",
+    "Source/RuinRender/Private/RuinViews.cpp",
+    "Source/RuinRender/Private/RuinViews.h",
     "Source/RuinRender/Public/RuinCanvas.h",
     "Source/RuinRender/Public/RuinRenderer.h",
     "Source/RuinRender/RuinRender.Build.cs",
@@ -90,6 +93,7 @@ const UNREAL_MATH: &[(&str, &str)] = &[
     ("RuinPaintMath.ush", "shaders/ruin_paint.hlsl"),
     ("RuinWorldMath.ush", "shaders/ruin_world.hlsl"),
     ("RuinFxMath.ush", "shaders/ruin_fx.hlsl"),
+    ("RuinView3DMath.ush", "shaders/ruin_view3d.hlsl"),
 ];
 
 /// The shaders, and the function of the library that returns the same text.

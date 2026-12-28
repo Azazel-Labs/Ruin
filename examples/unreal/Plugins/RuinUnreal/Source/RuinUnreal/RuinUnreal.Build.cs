@@ -15,7 +15,7 @@ public class RuinUnreal : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "SlateCore", "RuinRender" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
 
 		// Ruin's C API, whose functions are in the Rust library: beside it in the plugin people download, or in Ruin's repository.
 		string Api = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-capi", "include");

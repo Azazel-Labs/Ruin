@@ -140,6 +140,7 @@ namespace Ruin.Unity
         {
             own?.Close();
             StopInput();
+            RemoveTouchDevice();
             CloseKeyboard();
             model?.Dispose();
             model = null;
@@ -195,6 +196,7 @@ namespace Ruin.Unity
             {
                 ReadInput(doc, height);
             }
+            PlayTouch(doc);
 
             SyncKeyboard(doc);
 

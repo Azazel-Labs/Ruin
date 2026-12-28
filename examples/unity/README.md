@@ -14,10 +14,11 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
     `RuinOverlay.InputSystem.cs` reads Unity's Input System package, and `RuinOverlay.InputManager.cs` the old Input
     Manager.
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
-    `Runtime/Resources/Ruin`.
+    `Runtime/Resources/Ruin`. `Runtime/RuinViews.cs` draws the page's 3D views for it.
   - `Runtime/RuinPanel.cs`: a page that stands in the world (see [Pages in the world](#pages-in-the-world)).
     `RuinPanels.cs` draws them all, with `Universal` and `HighDefinition` for those pipelines' cameras.
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
+  - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -244,6 +245,12 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
 - `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or
   its key for the keyboard and mouse. A page that leaves the gamepad to the game (`gamepad` off) is told with
   `Document.SetPlayingWith`.
+- [Touch controls](../../docs/touch-controls.md), the page's elements with a `touch-control`, are a gamepad of the Input
+  System's, "Ruin touch controls", from the first touch on one: the game's actions and `Gamepad.current` have them, a frame
+  after the touch, as Unity's own on-screen controls are. `overlay.TakeLook()` is what a camera turns by, and the `TouchTick`
+  event is when to tick the phone's motor. The old Input Manager can't be given input: read `overlay.TouchPad` there. They
+  hide while the player uses a gamepad or a keyboard. Tried with the tests' touches and one button in the editor, not on a
+  phone, and neither `TakeLook` nor `TouchTick` has been.
 - Losing the window's focus blurs the page, so what was pressed is let go unclicked.
 
 - A text field opens the system's own keyboard on a phone or a tablet, of the kind the field asks for, and its Done key
@@ -317,6 +324,11 @@ read `Texture` when it returns true.
 - In the editor each shader compiles in the background when a page first needs it, and the CPU draws that page until it's
   done. On Direct3D 11 that's two or three minutes for a usual page after the first import, and about as long again the
   first time one has an SVG path, a filter or a curved `clip-path`. `RuinPainter.IsReady` starts them all.
+
+3D views ([docs/csharp.md](../../docs/csharp.md#3d-views)) are drawn on the GPU too, by `RuinViews`: what's in a view stays in
+buffers there, so a camera that moves sends a few vectors and no picture. Each is drawn into a texture of its own, with depth
+and as many samples as the view asks for, before the page that shows it. `RuinPainter.DrawsViews` says whether it is: until the
+editor has compiled the shader, or where it can't run, Ruin draws each view on the CPU whenever it changes.
 
 Where the GPU can't draw a page (WebGL 2, OpenGL ES, or no graphics device), Ruin's CPU renderer
 (`ruin_document_render_cpu`) draws it into a `Texture2D`, and the console says why. It looks the same and costs a

@@ -23,7 +23,7 @@ runtime = root / "examples" / "unity" / "Packages" / "com.azazel-labs.ruin" / "R
 # crates/ruin-capi, and which. scripts/plugins.py puts the same in the bundle people download.
 MADE = {
     "Bindings": ("bindings/csharp", ("Ruin.g.cs", "Ruin.cs", "Model.cs", "ByName.cs", "View3D.cs", "Drawing.cs")),
-    "Shaders": ("shaders", ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl")),
+    "Shaders": ("shaders", ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl", "ruin_view3d.hlsl")),
 }
 
 

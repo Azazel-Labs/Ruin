@@ -17,7 +17,9 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - Ruin's paint and effect shaders as global shaders. `Shaders/Private/RuinPaint.usf` and `RuinFx.usf`
       bind the shared records as byte-address buffers. `RuinPaintMath.ush`, `RuinWorldMath.ush` and `RuinFxMath.ush`
       come from `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; all are generated from the
-      WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
+      WGSL the wgpu renderer runs. CI compiles the Unreal wrappers against that generated math.
+    - The shaders of 3D views, `RuinView3D.usf`, and `RuinViews.cpp`, which adds a pass to the render graph for each view that
+      changed: its buffers stay on the GPU, so a camera that moves sends a few vectors.
     - `FRuinRenderer`, a render-graph backend for `ruin::render::RenderCore`. It follows the contract in
       `crates/ruin-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
       only the byte ranges and atlas rectangles that the core's writes name. Layers, masks and filters each draw
@@ -37,10 +39,12 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
     - `src/files.rs` reads a page and what it links to through Unreal's file system, and says when one changed.
+    - `src/scenes.rs` has the 3D scenes the game puts in the page.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/controls.rs` has the elements the game draws itself, and `src/textures.rs` the game's textures.
     - `src/keys.rs` maps `FKey` names to UI Events names.
     - `src/inspector.rs` has the development inspector over the page.
+    - `src/touch.rs` has the fingers, and what the page's touch controls hold.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
@@ -187,6 +191,25 @@ Value)` take Unreal's own names, so the d-pad and the left stick move the focus,
 button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
 cursor too (`bShowMouseCursor`).
 
+## Touch controls
+
+[Sticks, buttons and d-pads](../../docs/touch-controls.md) on a page in the viewport are a gamepad to the game, so Enhanced
+Input's mappings hear them as they are: `Gamepad_LeftX`, `Gamepad_FaceButton_Bottom`, the triggers as buttons and as axes.
+Each finger is its own, and what a finger does beside the controls stays the game's. `Page->SetTouchGamepad(false)` leaves
+them out, for a game that reads the page itself.
+
+```cpp
+const FVector2D Moved = Page->TakeLook();   // the right thumb's `look`: a distance, not a stick
+AddControllerYawInput(Moved.X * 0.15f);
+AddControllerPitchInput(Moved.Y * 0.15f);
+if (Page->TakeTouchTick()) { PlayerController->ClientPlayForceFeedback(Tick); }  // a control was pressed
+```
+
+Set **Default Touch Interface** to None in the project's input settings, or Unreal's own sticks show as well. In the editor,
+**Use Mouse for Touch** there tries it with the mouse, one finger at a time.
+
+It builds in Unreal 5.9, and nobody has played with it there or on a phone yet. A phone's keyboard doesn't open for a page's text field yet.
+
 ## Controls the game draws
 
 A control of the page can be a thing in the world: a lever, a button under a glass cover, a gauge. The page asks for that
@@ -268,6 +291,23 @@ for (const FRuinShape& Shape : Page->GetShapes())
 Blueprints have the same: *Get Shapes*, *Get Outline*, and *Point on Page*, which says where a point of an outline is on the page.
 `Clip` is where a shape shows when a list that scrolls cuts it off. Shadows, pictures, emoji, effects and what's drawn in
 perspective aren't among them.
+
+## 3D scenes on the page
+
+An element of the page can show a scene of its own, a map or a ship say, drawn by the graphics card with the page's corners,
+masks and filters over it:
+
+```cpp
+Page->SetElementScene(TEXT("map"), Markup);  // <scene> ... </scene>, in place of the one it had
+Page->SetElementCamera(TEXT("map"), FVector(0, 7, 13), FVector::ZeroVector, 38);  // eye, target, degrees from top to bottom
+Page->PlaceSceneNode(TEXT("map"), TEXT("ship"), FVector(4, 0, 0), FVector::YAxisVector, 30, FVector::OneVector);
+Page->SetSceneProperty(TEXT("map"), TEXT("ship"), TEXT("fill"), TEXT("gold"));
+FString Name = Page->SceneNodeAt(TEXT("map"), X, Y);  // what's drawn there, in the page's CSS pixels
+```
+
+[The guide](../../docs/guide.md) has the markup. Places are in the scene's own space, not the level's: y is up, and a unit is
+what you make it. The nodes are found by their `name`s. What's wrong in a scene goes to the log, and the rest of it shows. Views have
+four samples a pixel. The plugin's selftest compares them with the CPU's drawing, in Unreal 5.9 on Windows so far.
 
 ## The game's textures on the page
 
@@ -474,6 +514,9 @@ pages are:
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
 - a picture on a page in each way it can be there, from an RGBA file, BC1 to BC5 and BC7 ones, a texture of the game's with
   mip levels, and a render target drawn again between two frames;
+- two 3D views, with a mesh, models as they are and faded, lines behind them and text, as the camera moves, one changes size
+  inside a faded layer, and one goes and comes back. Their edges are smoothed in other places than the CPU's, so up to 1.8% of
+  the pixels may differ;
 - the live demo page, as the view last drew it;
 - native canvases at 1x and 1.5x, with rounded corners, transforms, clipping, masks, opacity, filters and
   backdrop ordering; movement and radius mutations match fresh cores (eight CPU/GPU comparisons). The native
