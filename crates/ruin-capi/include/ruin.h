@@ -2758,6 +2758,16 @@ RuinNode ruin_document_first_child(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 RuinNode ruin_document_next_sibling(RuinDocument *doc, RuinNode node);
 
+// The `id` of `node` or, when it has none, of the nearest element around it that has one; empty when none has. An
+// event's or a response's node is the deepest element there, such as the icon in a button, so this is how a program
+// tells which of its buttons that was. A node that's gone fails with
+// `RUIN_ERROR_RANGE` and gives an empty string. Valid until the next call on the
+// document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_closest_id(RuinDocument *doc, RuinNode node);
+
 // An element's tag name, lowercase (`div`); empty for a text node or the document node. Valid until the next
 // call on the document.
 //

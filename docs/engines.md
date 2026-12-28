@@ -488,6 +488,8 @@ The engine plugins do all of it, given a name and a texture:
   `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
   aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
 - **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
+- **An event's node is the deepest one there,** such as the icon in a button. `ruin_document_closest_id` gives the nearest
+  id, so `buy` for all of `<button id=buy><img ...> Buy</button>`.
 - **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
   gives unknown.
 

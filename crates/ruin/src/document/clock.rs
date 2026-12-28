@@ -288,4 +288,27 @@ impl Document {
         let a = self.atoms.get(name)?;
         self.tree.element(node)?.attr(a).map(|a| a.value.as_str())
     }
+
+    /// An element's `id`: `None` when it has none, or isn't an element.
+    pub fn id(&self, node: NodeId) -> Option<&str> {
+        let id = self.tree.element(node)?.id?;
+        Some(self.atoms.name(id)).filter(|id| !id.is_empty())
+    }
+
+    /// The `id` of `node` or, when it has none, of the nearest element around it that has one. An event's or a
+    /// response's node is the deepest element there, such as the icon in a button, so this is how a program
+    /// tells which of its buttons that was.
+    ///
+    /// ```
+    /// use ruin::Document;
+    /// let doc = Document::from_html("shop.html", "<body><button id=buy><b>Buy</b> now</button></body>");
+    /// let buy = doc.element_by_id("buy").unwrap();
+    /// let icon = doc.tree().children(buy).next().unwrap();
+    /// assert_eq!((doc.id(icon), doc.closest_id(icon)), (None, Some("buy")));
+    /// ```
+    pub fn closest_id(&self, node: NodeId) -> Option<&str> {
+        self.tree.get(node)?;
+        self.id(node)
+            .or_else(|| self.tree.ancestors(node).find_map(|n| self.id(n)))
+    }
 }

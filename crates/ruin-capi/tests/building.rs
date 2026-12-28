@@ -613,3 +613,24 @@ fn an_empty_element_takes_text_and_one_of_elements_says_no() {
         ruin_document_free(doc);
     }
 }
+
+#[test]
+fn the_nearest_id_names_what_was_pressed() {
+    let doc = page("<body><button id=buy><b>Buy</b></button><i>x</i></body>", 1.0);
+    // SAFETY: `doc` is live until freed once at the end, and strings are NUL-terminated.
+    unsafe {
+        let id = |node| text(ruin_document_closest_id(doc, node));
+        let buy = ruin_document_element(doc, c"buy".as_ptr(), RUIN_NUL);
+        let bold = ruin_document_first_child(doc, buy);
+        let letters = ruin_document_first_child(doc, bold);
+        assert_eq!(
+            (id(buy), id(bold), id(letters)),
+            ("buy".into(), "buy".into(), "buy".into())
+        );
+        assert_eq!(id(ruin_document_next_sibling(doc, buy)), "");
+        assert_eq!(ruin_document_remove(doc, bold), RUIN_OK);
+        assert_eq!(id(bold), "");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        ruin_document_free(doc);
+    }
+}

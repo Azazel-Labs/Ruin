@@ -495,6 +495,7 @@ RuinStatus ruin_document_drop_template(RuinDocument *doc, RuinTemplate source);
 RuinNode ruin_document_parent(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_first_child(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_next_sibling(RuinDocument *doc, RuinNode node);
+RuinStr ruin_document_closest_id(RuinDocument *doc, RuinNode node);
 RuinStr ruin_document_tag(RuinDocument *doc, RuinNode node);
 
 struct RuinClass {

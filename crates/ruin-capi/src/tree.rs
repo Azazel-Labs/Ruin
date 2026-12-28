@@ -347,6 +347,27 @@ pub unsafe extern "C" fn ruin_document_next_sibling(doc: *mut RuinDocument, node
     unsafe { with(doc, RUIN_NO_NODE, |d| d.step(node, |n| n.next_sibling())) }
 }
 
+/// The `id` of `node` or, when it has none, of the nearest element around it that has one; empty when none has. An
+/// event's or a response's node is the deepest element there, such as the icon in a button, so this is how a program
+/// tells which of its buttons that was. A node that's gone fails with
+/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) and gives an empty string. Valid until the next call on the
+/// document.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_closest_id(doc: *mut RuinDocument, node: RuinNode) -> RuinStr {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, RuinStr::EMPTY, |d| {
+            let n = d.node(node)?;
+            let RuinDocument { doc, out, .. } = d;
+            Ok(keep(out, doc.closest_id(n).unwrap_or("")))
+        })
+    }
+}
+
 /// An element's tag name, lowercase (`div`); empty for a text node or the document node. Valid until the next
 /// call on the document.
 ///
