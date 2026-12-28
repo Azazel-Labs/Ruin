@@ -63,6 +63,7 @@ mod classes;
 mod color;
 mod dock;
 mod dock_side;
+mod elements;
 mod fields;
 mod inspect;
 mod kinds;
@@ -71,6 +72,8 @@ mod lists;
 mod log;
 mod menus;
 mod prop_list;
+#[doc(hidden)]
+pub use prop_list::{ListEdit, prop_list_edits};
 mod props;
 mod spin;
 #[cfg(test)]
@@ -82,19 +85,29 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
+mod tests_elements;
+#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
 #[cfg(test)]
 mod tests_props;
 #[cfg(test)]
+mod tests_toasts;
+#[cfg(test)]
 mod tests_tools;
+mod toasts;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
-pub use crate::components::{Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, set_flavor};
+pub use crate::components::{
+    Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, Toast, ToastId, Toasts, set_flavor,
+};
 use classes::ClassSets;
 pub use dock::DockApp;
+use elements::Styles;
+#[doc(hidden)]
+pub use elements::element_tag;
 pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::{Prop, PropResponse};
@@ -123,8 +136,6 @@ struct Input {
     released: bool,
     edited: bool,
     submitted: bool,
-    /// The deepest element a press went down on, on any of its parts: a tree row's arrow, say.
-    pressed: Option<NodeId>,
     /// Where a secondary press asked for a context menu.
     context: Option<(f32, f32)>,
     /// The focus came to it.
@@ -263,6 +274,20 @@ pub struct Response {
 }
 
 impl Response {
+    /// The response of the widget whose element is `node`, with no input but the pointer's: the C API keeps the node
+    /// alone.
+    #[doc(hidden)]
+    pub fn of_node(doc: &Document, node: NodeId) -> Self {
+        Self {
+            node,
+            clicked: false,
+            changed: false,
+            hovered: hovers(doc, node),
+            held: false,
+            submitted: false,
+        }
+    }
+
     /// The widget's element: style it, scroll to it, or read its place with
     /// [`Document::drawn_rect`].
     pub fn node(&self) -> NodeId {
@@ -293,6 +318,12 @@ impl Response {
     pub fn submitted(&self) -> bool {
         self.submitted
     }
+}
+
+/// Whether element `node` is under a pointer.
+fn hovers(doc: &Document, node: NodeId) -> bool {
+    let node = doc.tree().get(node);
+    node.is_some_and(|n| n.state.contains(ElementState::HOVER))
 }
 
 /// The slot of the container the context is mounted on.
@@ -326,6 +357,9 @@ pub struct Context {
     scratch: String,
     class_sets: ClassSets,
     pending_classes: String,
+    styles: Styles,
+    /// The tag of the [`Kind::Element`] placed next.
+    pending_tag: String,
     pending_id: Option<u64>,
     pending_open: bool,
     pending_at: Option<(f32, f32)>,
@@ -359,6 +393,8 @@ pub struct Context {
     pending_select: Option<u64>,
     /// The text typed into each picker's search box, by its id.
     filters: FastMap<u64, String>,
+    /// How long the toasts have left, by the id of what shows them.
+    toasts: FastMap<u64, crate::components::ToastClock>,
     /// The next widget's icon, from [`Ui::icon`].
     pending_icon: String,
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
@@ -455,6 +491,8 @@ impl Context {
             dock_tabs: Vec::new(),
             class_sets: ClassSets::default(),
             pending_classes: String::new(),
+            styles: Styles::default(),
+            pending_tag: String::new(),
             pending_id: None,
             pending_open: false,
             pending_at: None,
@@ -474,6 +512,7 @@ impl Context {
             tree_depth: 0,
             pending_select: None,
             filters: FastMap::default(),
+            toasts: FastMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
             placed: Vec::new(),
@@ -608,9 +647,7 @@ impl Context {
                 EventKind::Press { x, y } if part == HANDLE => {
                     slot.held = true;
                     i.press = Some((x, y));
-                    i.pressed = Some(e.node);
                 }
-                EventKind::Press { .. } => i.pressed = Some(e.node),
                 EventKind::Drag { x, y } if slot.held => i.drag = Some((x, y)),
                 EventKind::Release if slot.held => {
                     slot.held = false;
@@ -673,6 +710,7 @@ impl Context {
         slot.held = false;
         let classes = std::mem::replace(&mut slot.classes, NO_CLASSES);
         self.class_sets.release(classes);
+        self.styles.forget(s);
         if remove {
             _ = doc.remove(node);
         }
@@ -763,9 +801,12 @@ impl Context {
                         t
                     }
                 };
-                let node = doc
-                    .insert_template(body, before, &template)
-                    .expect("ruin::im's elements stay in the page");
+                let node = if kind == Kind::Element {
+                    doc.create_element(body, before, &self.pending_tag, &[])
+                } else {
+                    doc.insert_template(body, before, &template)
+                }
+                .expect("ruin::im's elements stay in the page");
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,
@@ -860,6 +901,7 @@ impl Context {
             self.slots[s as usize].classes = new;
         }
         self.pending_classes.clear();
+        self.apply_style(doc, s);
         self.pending_at = None;
         self.pending_hints = None;
         // The icon from `Ui::icon`, shown with the class `with-icon`.
@@ -1101,10 +1143,7 @@ impl Ui<'_> {
 
     /// Whether element `node` is under a pointer.
     fn hovered(&self, node: NodeId) -> bool {
-        self.doc
-            .tree()
-            .get(node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER))
+        hovers(self.doc, node)
     }
 
     /// Places popup `popup` beside `anchor`, away from the popups placed before it this frame: see
@@ -1146,16 +1185,11 @@ impl Ui<'_> {
 
     fn response(&self, s: u32, clicked: bool, changed: bool) -> Response {
         let slot = self.slot(s);
-        let hovered = self
-            .doc
-            .tree()
-            .get(slot.node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER));
         Response {
             node: slot.node,
             clicked,
             changed,
-            hovered,
+            hovered: self.hovered(slot.node),
             held: slot.held,
             submitted: slot.input.submitted,
         }

@@ -2720,43 +2720,64 @@ control is one component in `ruin::components` (markup, its named parts, and the
 that isn't markup (a drag field's scrubbing and parsing, a tree's arrow keys) is plain functions there too
 (`DragSpec`, `tree_key`), so immediate mode and the retained widgets build the same elements and act the same.
 
-The table lists the Rust front ends, control by control. "im" is `ruin::im`, "widgets" is `ruin::widgets`; a dash
-means no dedicated wrapper is built. Core markup may already provide the underlying control (for example,
-`textarea`). The final column records remaining work, not a release schedule.
+The table lists every control in each way of writing: immediate mode (`ruin::im`), the retained widgets
+(`ruin::widgets`), `ui!`'s markup, and C, whose functions start with `ruin_ui_`. It's written from the list in
+`crates/ruin-capi/src/parity`, whose tests build each control all four ways, take each through the same clicks, drags
+and keys, and fail when one shows another page, tells a screen reader something else or leaves another value. A way of
+writing that lacks a control says why there, and so does a new function that comes to one of them alone. "Next" is
+what's still to come to all of them, not a release schedule.
 
-| Control | Ruin im | Ruin widgets | Next |
-| --- | --- | --- | --- |
-| Drag field (min, max, step, format) | `drag`, `drag_int` with `DragSpec`: Shift ×10, Alt ×0.1, click or Enter to type, Escape cancels | `drag`, `drag_int` |  |
-| Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |
-| Slider | `slider` | `slider` |  |
-| Spin box (arrows) | `spin` with validated `SpinSpec`, f64 values, commit/cancel and keyboard stepping; C: `ruin_ui_spin` | `spin` bound to `Var<f64>`, including `ui!` | pointer-hold repetition, wheel stepping; [behavior](spin.md) |
-| Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |
-| Combo, searchable | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` |  |
-| Color swatch and picker (HSV, alpha, hex) | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |
-| Text input, placeholder, search box | `input_text`, `search` | `field`, `search` |  |
-| Multiline text | `input_text_multiline` (C: `ruin_ui_input_text_multiline`) | `textarea`, including `ui!` |  |
-| Collapsing header | `collapsing` | `collapse` |  |
-| Tree view (selection, keys, lazy children) | `tree_view`, `tree_item`: arrows, Home, End; children built only while open | `tree_view`, `tree_item` | multi-selection |
-| List box (single, multiple) | `list_box`, `list_box_multi`: a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | `list_box`, `list_box_multi` | virtual rows for long lists |
-| Table (resizable, sortable, virtual rows) | `table`: a heading's click sorts, its edge sizes its column, a press selects a row; only the rows in view built, and a cell holds any widgets | `table` with `TableVars`, on `VirtualList`: text cells, the rows shown in the order a compare function puts them | keys through rows; widgets' cells holding widgets |
-| Tabs | `tabs` | `tabs` |  |
-| Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
-| Docking | `dock` draws a `DockLayout` (stacks of tabs in splits, and floating windows over them): a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, with a hint of where; panels keep their widgets' state when moved; the layout saves as a line of text | `dock` on a `Var<DockLayout>`: the same drags; each panel built once, moved with its panel, kept while it's closed; the frame built again only when the layout's shape changes | C: `ruin_ui_dock` on the layout's text in a `RuinString`, rewritten when the user changes it; floating windows in all three: a tab let go over its own panel's middle or off the dock floats, a window's bar moves it (kept in the dock) and its edges and corners size it, a let-go bar puts it on top, and an empty dock takes a panel back; per-panel options (closable, floatable, auto-hide to side tabs with flyouts, movable, reorderable, groups), a layout lock, and tab menus with close actions, app items and a close veto (C: `ruin_ui_dock_with`) | windows outside the app's window (OS windows) |
-| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit, per-user label type-ahead | same shared navigation |  |
-| Context menu | `context_menu`, Context Menu / Shift+F10 invocation, keyboard navigation and focus restoration | same |  |
-| Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
-| Status bar | `status_bar` | `status_bar` |  |
-| Tooltip | `tooltip` (after half a second of hover) | `tooltip` | the core's `title` |
-| Modal, popup | popups inside pickers and menus | — | next: modal |
-| Toasts | — | — | next |
-| Progress bar | `progress` | `progress` |  |
-| Breadcrumbs | — | — | next |
-| [Property grid](properties.md), inspector | `props` with one divider for every row, `props_with` and `props_bar` (search, changed only), `prop`, `prop_row`, `prop_or`, `prop_many`, `prop_wide`, `prop_node`, `prop_list`, `prop_group`; `inspect` and `#[derive(Inspect)]` | `props`, `props_with`, `props_bar`, `prop`, `prop_or`, `prop_when`, `prop_wide`, `prop_node`, `prop_group`; C: `ruin_ui_props_view`, `ruin_ui_prop_row`, `ruin_ui_prop_node`, `ruin_ui_prop_wide` | widgets' `inspect` and lists, headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
-| Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
-| Asset browser grid | — | — | later |
-| Curve, gradient editor | — | — | later |
-| Keyboard focus and navigation | Tab, arrows, Enter; trees, pickers and menus move their own focus | same | see [menu behavior and differences](menus.md) |
-| Disabled, hover, active, focus states | theme rules for each, `:focus-visible` rings | same |  |
+<!-- controls: written by `RUIN_PARITY_WRITE=1 cargo test -p ruin-capi parity` -->
+| Control | `ruin::im` | `ruin::widgets` | `ui!` | C | What it does | Next |
+| --- | --- | --- | --- | --- | --- | --- |
+| Text | `text` | `text`, `text_with`, `label` | `text`, `label` | `text` |  |  |
+| Button | `button` | `button` | `button` | `button` |  |  |
+| The page's own classes, on any widget | `class` | `class`, `class_when` | `class` | `class` | `ui!` names them after a widget's arguments: `button("Save", class = "big", class:busy = saving.get())` |  |
+| Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |  |
+| Progress bar | `progress` | `progress` | `progress` | `progress` |  |  |
+| Plot | `plot_lines` | `plot` | `plot` | `plot_lines` |  |  |
+| Markup in a widget's place | `html` | `html` | `html` | `html` |  |  |
+| Elements of the page's own | `element`, `style` | `element` | a tag, as it is | `element`, `style` | any tag, with a style that follows the app's values |  |
+| Rows, groups, grids, lines and gaps | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` |  |  |
+| Window | `window` | `window` | `window` | `window` |  |  |
+| Collapsing header | `collapsing`, `tree_node` | `collapse`, `tree` | `collapse`, `tree` | `collapsing`, `tree_node` |  |  |
+| Tooltip | `tooltip` | `tooltip` | `tooltip` | `tooltip` | after half a second of hover | the core's `title` |
+| Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
+| Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |  |
+| Slider | `slider` | `slider` | `slider` | `slider` |  | keys |
+| Spin box (arrows) | `spin` | `spin` | `spin` | `spin`, `spin_defaults` | a checked `SpinSpec`, commit and cancel, and stepping by keys; [behavior](spin.md) | repeating while the pointer holds, stepping by the wheel |
+| Color swatch and picker (HSV, alpha, hex) | `color`, `color3` | `color`, `color3` | `color`, `color3` | `color`, `color3` | a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | eyedropper, saved colors |
+| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items | choosing by keys |
+| Text input, placeholder, search box | `input_text`, `search` | `field`, `search` | `field`, `search` | `input_text`, `search` |  |  |
+| Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
+| Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
+| List box (single, multiple) | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | building only the rows in view of a long list |
+| Table (resizable, sortable, virtual rows) | `table` | `table`, `table_with` | `table`, `table_with` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built, and a cell holds any widgets. In im and C the app sorts; `ruin::widgets` sorts by a compare function, and `table` there is the quick one for text | keys through the rows |
+| Log, console | `log` | `log` | `log` | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
+| Tabs | `tabs` | `tabs` | `tabs` | `tabs` |  |  |
+| Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | `split_h`, `pane`, `split_v` | `split_h`, `pane`, `split_v` |  |  |
+| App frame, panel, pane | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` |  |  |
+| Docking | `dock`, `dock_with` | `dock`, `dock_with` | `dock`, `hooks` | `dock`, `dock_with` | a `DockLayout` of stacks of tabs in splits, and floating windows over them: a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, and off the dock floats. Panels keep their state when moved, and the layout saves as a line of text. What each panel may do, a lock, and tabs' menus with the app's own items | windows outside the app's window |
+| Toolbar, icon buttons | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `toolbar`, `tool`, `tool_separator`, `icon` | `icon` before a tool gives it one: text, a glyph or inline SVG |  |
+| Status bar | `status_bar` | `status_bar` | `status_bar` | `status_bar` |  |  |
+| Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | arrows, Home and End, Enter, Escape a level at a time, Tab out, and typing a label's start; [menu behavior](menus.md) |  |
+| Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
+| Toasts | `toasts` | `toasts` | `toasts` | `toasts` | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
+| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `tip`, `enabled`, `mixed`, `prop_many`, `prop_list` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node`, `prop_list` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
+| Modal | — | — | — | — |  | next |
+| Breadcrumbs | — | — | — | — |  | next |
+| Asset browser grid | — | — | — | — |  | later |
+| Curve, gradient editor | — | — | — | — |  | later |
+
+What one of them lacks, and why:
+
+- **combo of an enum**: C, C's enums are numbers: `ruin_ui_combo` takes the index.
+- **rows made of a Rust type**: `ruin::widgets`, to come: each field needs a `Var`, which `#[derive(Bind)]` could make; `ui!`, to come, with the widgets; C, a C struct doesn't say what its fields are: build a row for each.
+<!-- controls end -->
+
+Tab, the arrows and Enter reach all of them, and trees, pickers and menus move their own focus ([menu behavior and
+differences](menus.md)). The theme has rules for each one's disabled, hovered, active and focused state, with
+`:focus-visible` rings.
 
 A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--ru-bg`,
 `--ru-accent`, `--ru-row`, `--ru-font-size` and the rest, set on `.ru-root`), applied after the theme, so
@@ -3305,6 +3326,8 @@ differences, not a claim of complete browser compatibility. The
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
   Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
   [List selection](input.md#selecting-list-box-ranges) records Ruin's gesture and event-timing policy.
+- **`:hover` under a pointer that rests:** when the page moves or changes under it, what it hovers is found again once the
+  pointer moves or scrolls. A browser finds it again after the layout.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing

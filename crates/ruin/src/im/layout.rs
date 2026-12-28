@@ -60,14 +60,13 @@ impl Ui<'_> {
         *fraction = at.fraction;
         // The first pane's share, as the splitter left it.
         if let Some(p) = at.first {
-            let pane = self.slot(p).node;
             let f = split_percent(at.fraction);
             if self.slot(p).shown != f {
                 self.cx.slots[p as usize].shown = f;
                 let mut buf = std::mem::take(&mut self.cx.scratch);
                 buf.clear();
                 _ = write!(buf, "flex-basis: {f}%");
-                self.doc.set_attr(pane, "style", Some(&buf));
+                self.cx.set_own_style(self.doc, p, &buf);
                 self.cx.scratch = buf;
             }
         }

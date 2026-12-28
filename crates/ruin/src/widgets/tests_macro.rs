@@ -303,3 +303,65 @@ fn scene_nodes_take_handlers_their_clicks_and_presses_bubble_up_their_groups() {
     frame(&mut doc, &mut ui);
     assert_eq!(ui.counts().1, before - 2);
 }
+
+/// A row that holds an `if` and a list straight in it, not in an element of its own.
+#[test]
+fn a_lists_rows_keep_the_parts_in_them_where_they_are() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let list = ui.var(vec![1u32, 2, 3]);
+    let more = ui.var(true);
+    let parts = ui.var(vec![7u32]);
+    ui! { &mut ui, &mut doc, root; [more, parts]
+        for n in list by *n {
+            p { "row" text("{}", n.get()) }
+            if more.get() {
+                p { "more" text("{}", n.get()) }
+                for part in parts by *part { p { "part" text("{}.{}", n.get(), part.get()) } }
+            }
+            p { "end" text("{}", n.get()) }
+        }
+        p { "last" }
+    }
+    let page = |doc: &Document| -> Vec<String> {
+        let tree = doc.tree();
+        let text = |n| {
+            tree.descendants(n)
+                .filter_map(|n| tree.node(n).text())
+                .collect::<String>()
+        };
+        tree.children(root).map(text).filter(|t| !t.is_empty()).collect()
+    };
+    let want = |rows: &[u32], more: bool, parts: &[u32]| -> Vec<String> {
+        let mut out = Vec::new();
+        for n in rows {
+            out.push(format!("row{n}"));
+            if more {
+                out.push(format!("more{n}"));
+                out.extend(parts.iter().map(|p| format!("part{n}.{p}")));
+            }
+            out.push(format!("end{n}"));
+        }
+        out.push("last".to_owned());
+        out
+    };
+    ui.update(&mut doc);
+    assert_eq!(page(&doc), want(&[1, 2, 3], true, &[7]));
+    // Added to, turned around, taken from, and changed inside, with the parts there, gone and back.
+    for (rows, shown, inner) in [
+        (vec![1, 2, 3, 4], true, vec![7]),
+        (vec![4, 3, 2, 1], true, vec![7]),
+        (vec![4, 1, 2], true, vec![8, 7]),
+        (vec![2, 5, 4], false, vec![8]),
+        (vec![5, 4, 2], true, vec![9, 8, 7]),
+        (vec![], true, vec![9]),
+        (vec![6, 1], true, vec![]),
+        (vec![1, 6, 2], true, vec![3, 4]),
+    ] {
+        list.set(rows.clone());
+        more.set(shown);
+        parts.set(inner.clone());
+        ui.update(&mut doc);
+        assert_eq!(page(&doc), want(&rows, shown, &inner));
+    }
+}

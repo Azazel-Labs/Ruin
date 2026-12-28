@@ -372,9 +372,13 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
+mod built;
 mod checks;
 mod cooked;
+
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
+#[doc(hidden)]
+pub use built::BUILT;
 pub use checks::{
     Problem, attribute_problems, duplicate_attribute, element_problem, is_known_attribute, unknown_attribute,
 };

@@ -86,7 +86,25 @@ use popups::Popups;
 ///   `menu_item("Open", "Ctrl+O") => open()`, `menu_check("Grid", "", grid)`, and the containers `app()`,
 ///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `props_with(view)`, `prop("Name")`,
 ///   `prop_or("Name", value, default)`, `prop_when("Name", on)`, `prop_wide()`, `prop_group("Name", open)` and
-///   `status_bar()`; `props_bar(view)` searches a grid.
+///   `status_bar()`; `props_bar(view)` searches a grid, and `toasts(list)` shows a [`Toasts`].
+/// - `split_h(share) { pane() { .. } pane() { .. } }` and `split_v`, two panes side by side or one over the other;
+///   `pane()` alone fills the room it's given. `tree_view(chosen) { tree_item(world.name, world.id, open) { .. } }`: a
+///   row's second value is its key, what `chosen` holds when it's selected. A row with rows under it takes the
+///   `Var<bool>` that opens it, and `tree_item(sun.name, sun.id)` is one without.
+///   `prop_node("Body", open) { value() { .. } rows() { .. } }`, a property with rows of its own; `value`, what's
+///   beside its name, can be left out. `prop_many("Mass", [a, b]) { mass => { drag("", mass, spec) } }` edits
+///   several values as one, and `prop_list("Waves", waves, || 1) { wave => { .. } }` a `Var<Vec<T>>`, each item named
+///   as its row builds it; items with rows of their own hold `value() { .. } rows() { .. }`. `dock(layout) { "Scene" => { .. } name => { label(name) } }` builds each
+///   panel by its name, as a `match` does.
+/// - `tooltip(of, "What it does")` and `context_menu(on) { .. }`, for something named with `@`.
+///   `combo_enum("Mode", mode, &NAMES)`; `combo_with("Mode", shown) { option("Fast", chosen) => pick() }`.
+///   `table(rows, vars, |row, column, out| .., |a, b, column| ..)` and `log(lines, |line, out| ..)`;
+///   `table_with(rows, vars, |a, b, column| ..) { |row, column| if column == 0 { .. } }` builds widgets in its cells,
+///   `row` a `Var` of the row's item ([`Ui::table_with`]). A `table` or an `option` that's given no values, `table { .. }`, is the plain element.
+/// - After any widget's arguments, classes of the page's own: `button("Go", class = "big", class:busy = on.get())`
+///   ([`Ui::class`]). A `tool` or a `tree_item` takes `icon = "+"`, a `field`, a `textarea` or a `search`
+///   `hints = TextInputHints { .. }`, and a `dock` `hooks = DockHooks::new()..`. A property's row takes
+///   `tip = "What it does"`, `enabled = cond` and `mixed = cond` ([`Prop`]).
 /// - Plain elements: `div.card(id = "hp", title = name.get(), class:low = health.get() < 20) { .. }`. Classes
 ///   after dots and attributes given as string literals are written into the element's markup; other attributes
 ///   follow their expressions, and `class:name = on` keeps a class while `on` is true. `=> handler` after one
@@ -166,6 +184,13 @@ use popups::Popups;
 /// # use ruin::widgets::{Ui, ui};
 /// # fn f(ui: &mut Ui, doc: &mut ruin::document::Document, root: ruin::document::NodeId) {
 /// ui! { ui, doc, root; [] separator } // `separator` is a widget, written as a call: `separator()`
+/// # }
+/// ```
+///
+/// ```compile_fail
+/// # use ruin::widgets::{Ui, ui};
+/// # fn f(ui: &mut Ui, doc: &mut ruin::document::Document, root: ruin::document::NodeId) {
+/// ui! { ui, doc, root; [] button("Go", icon = "+") } // `button` takes no `icon`: `tool`, `tree_item` can
 /// # }
 /// ```
 ///
@@ -337,11 +362,13 @@ mod lists;
 mod log;
 mod menus;
 mod popups;
+mod prop_list;
 mod props;
 mod scene_events;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
+mod table_with;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -357,19 +384,30 @@ mod tests_menus;
 #[cfg(test)]
 mod tests_places;
 #[cfg(test)]
+mod tests_prop_list;
+#[cfg(test)]
 mod tests_props;
 #[cfg(test)]
+mod tests_table_with;
+#[cfg(test)]
+mod tests_toasts;
+#[cfg(test)]
 mod tests_tools;
+#[cfg(test)]
+mod tests_words;
+mod toasts;
 mod tools;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
-    Column, DragSpec, Edge, Level, Sort, SpinSpec, TreeMove, TreeRow, icons, resize_rect, tree_key,
+    Column, DragSpec, Edge, Level, Sort, SpinSpec, Toast, ToastId, Toasts, TreeMove, TreeRow, icons, resize_rect,
+    tree_key,
 };
 pub use dock::DockHooks;
 pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};
 pub use lists::TableVars;
+pub use props::Prop;
 pub use tree::TreeView;
 
 /// What a handler did with an event: [`Reply::Handled`] stops it going further up the tree.
@@ -416,11 +454,16 @@ pub struct Ui {
     icon: Option<String>,
     /// The keyboard hints the next text field gets ([`Ui::input_hints`]).
     hints: Option<crate::document::TextInputHints>,
+    /// The page's own classes for the next widget ([`Ui::class`]), each kept while its closure says so if it has one.
+    classes: Vec<(String, Option<While>)>,
     /// Counts the property grids' rows' comings and goings, once there is a grid ([`Ui::props`]).
     prop_rows: Option<Var<u32>>,
     /// While a widget builds parts of its own, where its method was called ([`Ui::parts_at`]).
     outer: Option<&'static Location<'static>>,
 }
+
+/// Says whether a class is on.
+type While = Box<dyn FnMut() -> bool>;
 
 /// What handlers ask the UI to do once the events are handled.
 #[derive(Default)]
@@ -499,6 +542,7 @@ impl Ui {
             shared: Rc::default(),
             icon: None,
             hints: None,
+            classes: Vec::new(),
             prop_rows: None,
             outer: None,
         })
@@ -710,7 +754,27 @@ impl Ui {
             .expect("a widget's parent is an element of the page");
         doc.set_site(made.node, self.site());
         self.made(parent, made.node);
+        for (class, on) in std::mem::take(&mut self.classes) {
+            match on {
+                Some(on) => _ = self.bind_class(doc, made.node, &class, on),
+                None => _ = doc.set_class(made.node, &class, true),
+            }
+        }
         made
+    }
+
+    /// Puts classes of the page's own (separated by spaces) on the next widget, as well as its `ru-` one: on the
+    /// widget itself, where the methods of some return a part inside it (a window's body, a menu's popup).
+    pub fn class(&mut self, classes: &str) -> &mut Self {
+        self.classes
+            .extend(classes.split_whitespace().map(|c| (c.to_owned(), None)));
+        self
+    }
+
+    /// Keeps class `class` on the next widget while `on` is true, as [`Ui::class`] puts one there for good.
+    pub fn class_when(&mut self, class: &str, on: impl FnMut() -> bool + 'static) -> &mut Self {
+        self.classes.push((class.to_owned(), Some(Box::new(on))));
+        self
     }
 
     /// Puts an element of markup `markup` into `parent` (one element, parsed once however often it's put) and

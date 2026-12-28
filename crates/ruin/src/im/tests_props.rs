@@ -341,6 +341,11 @@ fn searches_the_rows() {
     build(&mut doc, &mut cx, &mut view);
     assert_eq!(names(&doc).len(), 7, "the closed group is closed again");
     let funnel = part(&doc, all(&doc, "ru-propbar")[0], "ru-tool");
+    let title = doc.atoms().get("title").unwrap();
+    assert!(
+        doc.tree().element(funnel).unwrap().attr(title).is_some(),
+        "a reader's name"
+    );
     click_on(&mut doc, funnel);
     build(&mut doc, &mut cx, &mut view);
     build(&mut doc, &mut cx, &mut view);

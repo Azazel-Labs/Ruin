@@ -8544,6 +8544,149 @@
    ]
   },
   {
+   "name": "immediate_list",
+   "docs": "A property grid's lists for C immediate-mode hosts, which keep the items and do what the user asked for.",
+   "default_feature": "im",
+   "items": [
+    {
+     "kind": "callback",
+     "name": "RuinItemBuild",
+     "docs": "Builds what edits item `item` of a list, with RuinBuild's scoped-builder contract.",
+     "from": "host",
+     "called": "during",
+     "threads": "caller",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "never"},
+      {"name": "item", "type": "usize"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinListAction",
+     "type": "u32",
+     "docs": "What the user asked of a list.",
+     "in_c": true,
+     "constants": [
+      "RUIN_LIST_NONE",
+      "RUIN_LIST_INSERT",
+      "RUIN_LIST_DUPLICATE",
+      "RUIN_LIST_REMOVE",
+      "RUIN_LIST_MOVE",
+      "RUIN_LIST_CLEAR",
+      "RUIN_LIST_RESET"
+     ]
+    },
+    {"kind": "constant", "name": "RUIN_LIST_NONE", "type": "RuinListAction", "value": 0, "docs": "Nothing."},
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_INSERT",
+     "type": "RuinListAction",
+     "value": 1,
+     "docs": "A new item at `item`, which is the list's count for one after the last."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_DUPLICATE",
+     "type": "RuinListAction",
+     "value": 2,
+     "docs": "A copy of `item`, right after it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_REMOVE",
+     "type": "RuinListAction",
+     "value": 3,
+     "docs": "`item` taken out."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_MOVE",
+     "type": "RuinListAction",
+     "value": 4,
+     "docs": "`item` moved to `to`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_CLEAR",
+     "type": "RuinListAction",
+     "value": 5,
+     "docs": "Every item taken out."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIST_RESET",
+     "type": "RuinListAction",
+     "value": 6,
+     "docs": "The whole list put back to its default. Only for a RuinProp with `has_default`."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinListEdit",
+     "docs": "What the user asked of a list in a frame, for the host to do once ruin_ui_prop_list has returned.",
+     "size": {"64": 24, "32": 12},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {"name": "action", "type": "RuinListAction", "offset": {"64": 0, "32": 0}},
+      {
+       "name": "item",
+       "type": "usize",
+       "offset": {"64": 8, "32": 4},
+       "docs": "The item it's about, counted from 0. 0 for RUIN_LIST_CLEAR and RUIN_LIST_RESET, which are about them all."
+      },
+      {
+       "name": "to",
+       "type": "usize",
+       "offset": {"64": 16, "32": 8},
+       "docs": "For RUIN_LIST_MOVE alone: the place the item has afterwards, so counted without it. 0 for the others."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_prop_list",
+     "docs": "A property grid's list of `count` items the host keeps: a row that says how many there are, with buttons that add\none and empty it, and a row an item, dragged by its grip to another place, taken out by its cross, and inserted at,\ncopied and moved from its menu. `value` builds what's beside an item's number. `rows` builds the rows under it while\nits arrow has it open, or is null for items with no rows of their own.\n\nRuin changes nothing: `edit` says what the user asked for, for the host to do after the call (ruin_list_edit_apply\ndoes it to an array). It's always written, and is RUIN_LIST_NONE when there's nothing to do or the call fails.\n\n# Safety\n`ui` is the current callback's builder; `prop` is readable, its strings readable for their lengths and its `when`\nnull or writable; `edit` is writable. The callbacks follow RuinBuild's rules. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {
+       "name": "prop",
+       "type": {"pointer": "RuinProp", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["prop"]},
+      {"name": "value", "type": "RuinItemBuild", "is": "callback", "null": "refused"},
+      {"name": "rows", "type": "RuinItemBuild", "is": "callback", "null": "none"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"},
+      {"name": "edit", "type": {"pointer": "RuinListEdit"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_list_edit_apply",
+     "docs": "Does what `edit` says to an array of `capacity` items of `item_size` bytes, the first `*count` of them in use, and\nsets `*count`. RUIN_LIST_INSERT copies its item from `new_item`, or makes one of zeros when that's null. Fails, with\nthe array as it was, when it's full or has no such item.\n\n```c\nWave waves[16]; // the first wave_count are in use\nruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);\n```\n\nItems are copied as bytes. So after RUIN_LIST_DUPLICATE, two items own what a pointer in one pointed to, and\nRUIN_LIST_REMOVE and RUIN_LIST_CLEAR free nothing: a host whose items own something does the edit itself. So does one\nfor RUIN_LIST_RESET, before this call, which fails for it: only the host knows the list's default.\n\n# Safety\n`edit` is readable; `items` is readable and writable for `capacity * item_size` bytes, or null when that's 0; `count`\nis readable and writable; `new_item` is null or readable for `item_size` bytes that aren't in `items`.",
+     "params": [
+      {
+       "name": "edit",
+       "type": {"pointer": "RuinListEdit", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {"name": "items", "type": {"pointer": "void"}, "is": "host", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "inout", "null": "refused"},
+      {"name": "capacity", "type": "usize"},
+      {"name": "item_size", "type": "usize"},
+      {"name": "new_item", "type": {"pointer": "void", "const": true}, "is": "host", "null": "none"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    }
+   ]
+  },
+  {
    "name": "immediate_layout",
    "docs": "Containers, stable IDs and styling for the C immediate-mode builder.",
    "default_feature": "im",
@@ -8555,6 +8698,16 @@
      "params": [
       {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
       {"name": "classes", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_style",
+     "docs": "Gives the next widget declarations of the page's own, as its style attribute has them\n(`width: 40%; color: gold`): they win over the widget's own and over the style sheets'. Given twice, both are the\nwidget's. They're gone in the first frame that doesn't give them. One that can't be read is left out.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -8637,6 +8790,18 @@
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_element",
+     "docs": "Builds an element of the page's own, with what the callback builds in it. `tag` is its name, such as `li` or\n`section`, not markup, and is part of which widget it is: with another, it's another widget. It has no look of\nRuin's: give it classes with `ruin_ui_class`, or a style with `ruin_ui_style`.\n\n`clicked` is for a `button`, or an `a` with an address, wherever in it the click was: make a card that's clicked\na `button`, which a key or a gamepad can press too. A `tag` that isn't an element's name, or that holds nothing\n(`br`, `hr`, `img`, `input`), fails with `RUIN_ERROR_RANGE`.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "tag", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "build", "type": "RuinBuild", "is": "callback", "null": "refused"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ],
+     "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
     {
      "kind": "function",
@@ -8898,6 +9063,17 @@
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
      "returns": {"type": "RuinUiResponse", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_tooltip",
+     "docs": "A tooltip of `text` for widget `on`, a response's node, shown under it once the pointer has rested on it a moment.\nCall it right after the widget, in every frame.\n\n# Safety\n`ui` is the current callback's builder and `text` is readable for its length. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "on", "type": "RuinNode"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
@@ -9300,6 +9476,119 @@
       "RUIN_DOCK_ACTION_FLOAT",
       "RUIN_DOCK_ACTION_AUTO_HIDE"
      ]
+    }
+   ]
+  },
+  {
+   "name": "immediate_toasts",
+   "docs": "Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.",
+   "default_feature": "im",
+   "items": [
+    {
+     "kind": "enum",
+     "name": "RuinToastLevel",
+     "type": "u32",
+     "docs": "How much a toast says, one of `RUIN_TOAST_LEVEL_*`: its color, and whether a screen reader says it at once.",
+     "in_c": true,
+     "constants": ["RUIN_TOAST_LEVEL_INFO", "RUIN_TOAST_LEVEL_DEBUG", "RUIN_TOAST_LEVEL_WARN", "RUIN_TOAST_LEVEL_ERROR"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_INFO",
+     "type": "RuinToastLevel",
+     "value": 0,
+     "docs": "Something to know: what ruin_toasts_show says."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_DEBUG",
+     "type": "RuinToastLevel",
+     "value": 1,
+     "docs": "Of use to who makes the program."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_WARN",
+     "type": "RuinToastLevel",
+     "value": 2,
+     "docs": "Something to look at."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_ERROR",
+     "type": "RuinToastLevel",
+     "value": 3,
+     "docs": "Something went wrong."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_SECONDS",
+     "type": "u32",
+     "value": 5,
+     "docs": "How long ruin_toasts_show shows a toast, in seconds."
+    },
+    {
+     "kind": "handle",
+     "name": "RuinToasts",
+     "docs": "The toasts a host shows. The host owns it, adds to it whenever it likes, and frees it with `ruin_toasts_free`.",
+     "free": "ruin_toasts_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_new",
+     "docs": "An empty list of toasts, or null on failure.",
+     "params": [],
+     "returns": {"type": {"pointer": "RuinToasts"}, "is": "handle", "free": "ruin_toasts_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_free",
+     "docs": "Frees a list of toasts; null does nothing.\n\n# Safety\n`toasts` is null or a live list not in use by another call.",
+     "params": [{"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_show",
+     "docs": "Shows `text` under the other toasts for RUIN_TOAST_SECONDS. Can be called outside a frame.\n\n# Safety\n`toasts` is null or a live list used by this call alone; `text` is readable UTF-8.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_show_with",
+     "docs": "Shows `text` under the other toasts in its level's color, for `seconds`: infinity to stay until it's dismissed.\n`id`, unless it's null, is set to the toast's own, never 0 and never used again, for ruin_toasts_dismiss.\n\n# Safety\n`toasts` is null or a live list used by this call alone; `text` is readable UTF-8; `id` is null or writable.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "level", "type": "RuinToastLevel"},
+      {"name": "seconds", "type": "f64"},
+      {"name": "id", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "none"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_dismiss",
+     "docs": "Takes toast `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out\nfails.\n\n# Safety\n`toasts` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_toasts",
+     "docs": "Draws `toasts` over the page's bottom right corner, the newest last, and takes away those whose time is up or that\nthe user closed. Their time stops while the pointer is over them or the focus is in them. Call it in every frame,\nwherever in the UI, even with none to show.\n\n# Safety\n`ui` is the current callback's builder; `toasts` is a live list used by this call alone.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
     }
    ]
   },

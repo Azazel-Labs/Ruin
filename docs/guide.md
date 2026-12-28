@@ -2452,7 +2452,8 @@ the others without one; `ui.scope(key, ..)` keys a list's rows by item. Two widg
 the line that built the second (`im.problems()`). Every widget is one of Ruin's components (`ruin::components`,
 feature `components`), a plain element with an `ru-` class, and their default theme is plain CSS: restyle it from
 the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on the next widget with
-`ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
+`ui.class("danger")`, or declarations with `ui.style("width: 40%")`. `ui.element("ul", |ui| ..)` builds any element
+of the page's own, with what's in it. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
@@ -2460,13 +2461,13 @@ axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shar
 and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), tree views that follow the arrow keys, logs that build only the lines in view,
 [property grids](properties.md) (`props`: one divider for every row, groups, lists, defaults, a search, and
 `#[derive(Inspect)]` to build one from a struct), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
-tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
+`table` on `VirtualList` with text in its cells, and `table_with` with any widgets. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
@@ -2634,6 +2635,32 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
     }
 }
 ui.update(&mut doc); // once a frame, before update: handles input, then changes only what follows a write
+```
+
+What holds more than one place says which is which, and what's built by name is a `match`. Classes of the page's
+own, an icon or a phone keyboard's hints are named after a widget's arguments:
+
+```rust
+ui! { &mut ui, &mut doc, app; [open, sun, saving]
+    split_h(share) {
+        pane(class = "side") {
+            tree_view(chosen) {
+                tree_item(world.name, world.id, open, icon = "◉") { // `open`, a Var<bool>, opens it
+                    tree_item(sun.name, sun.id)          // chosen, `chosen` holds its id
+                }
+            }
+        }
+        pane() {
+            dock(layout) {
+                "Scene" => { p { "The scene" } }
+                "Log" => { log(lines, |line, out| { out.push_str(line); Level::Info }) }
+                name => { label(name) }                      // any other name the saved layout has
+            }
+        }
+    }
+    save @ button("Save", class:busy = saving.get()) => saving.set(true)
+    tooltip(save, "Writes the file")
+}
 ```
 
 A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,

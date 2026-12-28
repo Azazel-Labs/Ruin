@@ -5,8 +5,17 @@ use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, finite, s
 use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
 use crate::immediate_widgets::{RuinSelected, chosen, value};
 use crate::input_hints::{RuinInputHints, hints_of};
-use ruin::im::TreeNode;
+use ruin::im::{Response, TreeNode, Ui};
 use std::ffi::c_void;
+
+/// The live node `on` names, in the page `ui` builds.
+fn node_in(ui: &mut Ui<'_>, on: RuinNode) -> Result<ruin::NodeId, Fail> {
+    let node = ruin::NodeId::from_bits(on).ok_or_else(|| Fail::range("invalid node"))?;
+    if ui.document().tree().get(node).is_none() {
+        return Err(Fail::range("the node is stale"));
+    }
+    Ok(node)
+}
 
 /// Configures the next widget.
 ///
@@ -19,6 +28,24 @@ pub unsafe extern "C" fn ruin_ui_class(ui: *mut RuinUi, classes: RuinStr) -> Rui
     unsafe {
         with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
             ui.class(string(classes)?);
+            Ok(RUIN_OK)
+        })
+    }
+}
+
+/// Gives the next widget declarations of the page's own, as its style attribute has them
+/// (`width: 40%; color: gold`): they win over the widget's own and over the style sheets'. Given twice, both are the
+/// widget's. They're gone in the first frame that doesn't give them. One that can't be read is left out.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_style(ui: *mut RuinUi, css: RuinStr) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            ui.style(string(css)?);
             Ok(RUIN_OK)
         })
     }
@@ -154,6 +181,35 @@ pub unsafe extern "C" fn ruin_ui_group(ui: *mut RuinUi, build: RuinBuild, data: 
             require_build(build)?;
             ui.group(|child| invoke(child, build, data, _error));
             Ok(_error.get())
+        })
+    }
+}
+
+/// Builds an element of the page's own, with what the callback builds in it. `tag` is its name, such as `li` or
+/// `section`, not markup, and is part of which widget it is: with another, it's another widget. It has no look of
+/// Ruin's: give it classes with [`ruin_ui_class`], or a style with [`ruin_ui_style`].
+///
+/// `clicked` is for a `button`, or an `a` with an address, wherever in it the click was: make a card that's clicked
+/// a `button`, which a key or a gamepad can press too. A `tag` that isn't an element's name, or that holds nothing
+/// (`br`, `hr`, `img`, `input`), fails with [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE).
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+/// pointers are aligned and exclusively writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_element(
+    ui: *mut RuinUi,
+    tag: RuinStr,
+    build: RuinBuild,
+    data: *mut c_void,
+) -> RuinUiResponse {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RuinUiResponse::default(), |ui, _error| {
+            require_build(build)?;
+            let tag = string(tag)?;
+            ruin::im::element_tag(tag).map_err(Fail::range)?;
+            Ok(ui.element(tag, |child| invoke(child, build, data, _error)).0.into())
         })
     }
 }
@@ -587,6 +643,24 @@ pub unsafe extern "C" fn ruin_ui_tree_item(
     }
 }
 
+/// A tooltip of `text` for widget `on`, a response's node, shown under it once the pointer has rested on it a moment.
+/// Call it right after the widget, in every frame.
+///
+/// # Safety
+/// `ui` is the current callback's builder and `text` is readable for its length. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tooltip(ui: *mut RuinUi, on: RuinNode, text: RuinStr) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable text.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, error| {
+            let on = node_in(ui, on)?;
+            let of = Response::of_node(ui.document(), on);
+            ui.tooltip(&of, string(text)?);
+            Ok(error.get())
+        })
+    }
+}
+
 /// A context menu attached to a node in this document.
 ///
 /// # Safety
@@ -603,10 +677,7 @@ pub unsafe extern "C" fn ruin_ui_context_menu(
     unsafe {
         with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
             require_build(build)?;
-            let node = ruin::NodeId::from_bits(on).ok_or_else(|| Fail::range("invalid node"))?;
-            if ui.document().tree().get(node).is_none() {
-                return Err(Fail::range("context menu node is stale"));
-            }
+            let node = node_in(ui, on)?;
             ui.context_menu(node, |child| invoke(child, build, data, _error));
             Ok(_error.get())
         })

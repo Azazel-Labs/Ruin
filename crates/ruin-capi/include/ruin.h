@@ -4900,6 +4900,88 @@ RuinUiResponse ruin_ui_menu_item(RuinUi *ui, RuinText label, RuinText shortcut);
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinUiResponse ruin_ui_menu_check(RuinUi *ui, RuinText label, RuinText shortcut, bool *current);
 
+// immediate_list ------------------------------------------------------------------------------------------------------
+//
+// A property grid's lists for C immediate-mode hosts, which keep the items and do what the user asked for.
+
+// Builds what edits item `item` of a list, with RuinBuild's scoped-builder contract.
+typedef void (*RuinItemBuild)(RuinUi *ui, size_t item, void *data);
+
+// What the user asked of a list.
+typedef uint32_t RuinListAction;
+
+// Nothing.
+#define RUIN_LIST_NONE 0u
+
+// A new item at `item`, which is the list's count for one after the last.
+#define RUIN_LIST_INSERT 1u
+
+// A copy of `item`, right after it.
+#define RUIN_LIST_DUPLICATE 2u
+
+// `item` taken out.
+#define RUIN_LIST_REMOVE 3u
+
+// `item` moved to `to`.
+#define RUIN_LIST_MOVE 4u
+
+// Every item taken out.
+#define RUIN_LIST_CLEAR 5u
+
+// The whole list put back to its default. Only for a RuinProp with `has_default`.
+#define RUIN_LIST_RESET 6u
+
+// What the user asked of a list in a frame, for the host to do once ruin_ui_prop_list has returned.
+typedef struct RuinListEdit {
+    RuinListAction action;
+    // The item it's about, counted from 0. 0 for RUIN_LIST_CLEAR and RUIN_LIST_RESET, which are about them all.
+    size_t item;
+    // For RUIN_LIST_MOVE alone: the place the item has afterwards, so counted without it. 0 for the others.
+    size_t to;
+} RuinListEdit;
+
+// A property grid's list of `count` items the host keeps: a row that says how many there are, with buttons that add
+// one and empty it, and a row an item, dragged by its grip to another place, taken out by its cross, and inserted at,
+// copied and moved from its menu. `value` builds what's beside an item's number. `rows` builds the rows under it while
+// its arrow has it open, or is null for items with no rows of their own.
+//
+// Ruin changes nothing: `edit` says what the user asked for, for the host to do after the call (ruin_list_edit_apply
+// does it to an array). It's always written, and is RUIN_LIST_NONE when there's nothing to do or the call fails.
+//
+// Safety:
+// `ui` is the current callback's builder; `prop` is readable, its strings readable for their lengths and its `when`
+// null or writable; `edit` is writable. The callbacks follow RuinBuild's rules. No pointers are retained.
+RuinStatus ruin_ui_prop_list(
+    RuinUi *ui,
+    const RuinProp *prop,
+    size_t count,
+    RuinItemBuild value,
+    RuinItemBuild rows,
+    void *data,
+    RuinListEdit *edit);
+
+// Does what `edit` says to an array of `capacity` items of `item_size` bytes, the first `*count` of them in use, and
+// sets `*count`. RUIN_LIST_INSERT copies its item from `new_item`, or makes one of zeros when that's null. Fails, with
+// the array as it was, when it's full or has no such item.
+//
+//     Wave waves[16]; // the first wave_count are in use
+//     ruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);
+//
+// Items are copied as bytes. So after RUIN_LIST_DUPLICATE, two items own what a pointer in one pointed to, and
+// RUIN_LIST_REMOVE and RUIN_LIST_CLEAR free nothing: a host whose items own something does the edit itself. So does one
+// for RUIN_LIST_RESET, before this call, which fails for it: only the host knows the list's default.
+//
+// Safety:
+// `edit` is readable; `items` is readable and writable for `capacity * item_size` bytes, or null when that's 0; `count`
+// is readable and writable; `new_item` is null or readable for `item_size` bytes that aren't in `items`.
+RuinChange ruin_list_edit_apply(
+    const RuinListEdit *edit,
+    void *items,
+    size_t *count,
+    size_t capacity,
+    size_t item_size,
+    const void *new_item);
+
 // immediate_layout ----------------------------------------------------------------------------------------------------
 //
 // Containers, stable IDs and styling for the C immediate-mode builder.
@@ -4910,6 +4992,15 @@ RuinUiResponse ruin_ui_menu_check(RuinUi *ui, RuinText label, RuinText shortcut,
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinStatus ruin_ui_class(RuinUi *ui, RuinText classes);
+
+// Gives the next widget declarations of the page's own, as its style attribute has them
+// (`width: 40%; color: gold`): they win over the widget's own and over the style sheets'. Given twice, both are the
+// widget's. They're gone in the first frame that doesn't give them. One that can't be read is left out.
+//
+// Safety:
+// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+// pointers are aligned and exclusively writable for the call. No pointers are retained.
+RuinStatus ruin_ui_style(RuinUi *ui, RuinText css);
 
 // Configures the next widget.
 //
@@ -4967,6 +5058,19 @@ RuinStatus ruin_ui_row(RuinUi *ui, RuinBuild build, void *data);
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinStatus ruin_ui_group(RuinUi *ui, RuinBuild build, void *data);
+
+// Builds an element of the page's own, with what the callback builds in it. `tag` is its name, such as `li` or
+// `section`, not markup, and is part of which widget it is: with another, it's another widget. It has no look of
+// Ruin's: give it classes with `ruin_ui_class`, or a style with `ruin_ui_style`.
+//
+// `clicked` is for a `button`, or an `a` with an address, wherever in it the click was: make a card that's clicked
+// a `button`, which a key or a gamepad can press too. A `tag` that isn't an element's name, or that holds nothing
+// (`br`, `hr`, `img`, `input`), fails with `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
+// pointers are aligned and exclusively writable for the call. No pointers are retained.
+RuinUiResponse ruin_ui_element(RuinUi *ui, RuinText tag, RuinBuild build, void *data);
 
 // Builds a app; the callback is called only when its contents are visible.
 //
@@ -5122,6 +5226,13 @@ RuinUiResponse ruin_ui_tree_item(
     RuinTreeNode node,
     RuinBuild build,
     void *data);
+
+// A tooltip of `text` for widget `on`, a response's node, shown under it once the pointer has rested on it a moment.
+// Call it right after the widget, in every frame.
+//
+// Safety:
+// `ui` is the current callback's builder and `text` is readable for its length. No pointers are retained.
+RuinStatus ruin_ui_tooltip(RuinUi *ui, RuinNode on, RuinText text);
 
 // A context menu attached to a node in this document.
 //
@@ -5324,6 +5435,68 @@ RuinUiResponse ruin_ui_dock_with(
     const RuinDockOptions *options,
     RuinDockPanel panel,
     void *data);
+
+// immediate_toasts ----------------------------------------------------------------------------------------------------
+//
+// Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.
+
+// How much a toast says, one of `RUIN_TOAST_LEVEL_*`: its color, and whether a screen reader says it at once.
+typedef uint32_t RuinToastLevel;
+
+// Something to know: what ruin_toasts_show says.
+#define RUIN_TOAST_LEVEL_INFO 0u
+
+// Of use to who makes the program.
+#define RUIN_TOAST_LEVEL_DEBUG 1u
+
+// Something to look at.
+#define RUIN_TOAST_LEVEL_WARN 2u
+
+// Something went wrong.
+#define RUIN_TOAST_LEVEL_ERROR 3u
+
+// How long ruin_toasts_show shows a toast, in seconds.
+#define RUIN_TOAST_SECONDS 5u
+
+// The toasts a host shows. The host owns it, adds to it whenever it likes, and frees it with `ruin_toasts_free`.
+typedef struct RuinToasts RuinToasts;
+
+// An empty list of toasts, or null on failure.
+RuinToasts *ruin_toasts_new(void);
+
+// Frees a list of toasts; null does nothing.
+//
+// Safety:
+// `toasts` is null or a live list not in use by another call.
+void ruin_toasts_free(RuinToasts *toasts);
+
+// Shows `text` under the other toasts for RUIN_TOAST_SECONDS. Can be called outside a frame.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8.
+RuinStatus ruin_toasts_show(RuinToasts *toasts, RuinText text);
+
+// Shows `text` under the other toasts in its level's color, for `seconds`: infinity to stay until it's dismissed.
+// `id`, unless it's null, is set to the toast's own, never 0 and never used again, for ruin_toasts_dismiss.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8; `id` is null or writable.
+RuinStatus ruin_toasts_show_with(RuinToasts *toasts, RuinText text, RuinToastLevel level, double seconds, uint64_t *id);
+
+// Takes toast `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out
+// fails.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone.
+RuinChange ruin_toasts_dismiss(RuinToasts *toasts, uint64_t id);
+
+// Draws `toasts` over the page's bottom right corner, the newest last, and takes away those whose time is up or that
+// the user closed. Their time stops while the pointer is over them or the focus is in them. Call it in every frame,
+// wherever in the UI, even with none to show.
+//
+// Safety:
+// `ui` is the current callback's builder; `toasts` is a live list used by this call alone.
+RuinStatus ruin_ui_toasts(RuinUi *ui, RuinToasts *toasts);
 
 // site ----------------------------------------------------------------------------------------------------------------
 //

@@ -57,6 +57,8 @@ ruin.workspace = true
 ruin-emoji = { path = "../ruin-emoji", optional = true }
 
 [dev-dependencies]
+# The retained widgets, which C has none of: src/parity holds the front ends to the same controls.
+ruin = { workspace = true, features = ["im", "widgets"] }
 # The header generator, so a test fails when include/ruin.h is stale.
 ruin-capi-gen = { path = "gen" }
 

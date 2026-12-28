@@ -110,7 +110,7 @@ impl Ui<'_> {
     /// A table of `rows` rows under `columns`' headings: `cell` builds each cell in view, given the row and the
     /// column, so a table of a hundred thousand rows costs what a screenful does. A click on a sortable column's
     /// heading sets `sort` (sort the rows by it before the next frame), dragging a heading's edge sets its
-    /// column's width, and a press on a row (outside what's built in its cells) sets `selected`. Give it a
+    /// column's width, and a press on a row, or on what's in its cells, sets `selected`. Give it a
     /// height (it fills a panel's body); the columns scroll sideways when they're wider than it.
     #[track_caller]
     pub fn table(
@@ -190,28 +190,23 @@ impl Ui<'_> {
                                 ui.inside(td, |ui| ui.app_code(|ui| cell(ui, r, c)));
                             }
                         });
-                        let pressed = ui.slot(row).input.pressed.is_some()
-                            || ui
-                                .slot(row)
-                                .children
-                                .iter()
-                                .any(|&c| ui.slot(c).input.pressed.is_some());
+                        let n = ui.slot(row).node;
+                        // A press on what a cell holds chooses its row as well.
+                        let pressed = ui.cx.presses.iter().any(|&p| ui.contains(n, p));
                         if pressed && *selected != Some(r) {
                             *selected = Some(r);
                             changed = true;
                         }
-                        let n = ui.slot(row).node;
                         ui.doc.set_class(n, "on", *selected == Some(r));
                     }
                     ui.space((rows - to) as f32 * line);
                 });
             })
         });
-        let node = self.slot(t).node;
         let mut buf = std::mem::take(&mut self.cx.scratch);
         buf.clear();
         write_column_widths(columns, &mut buf);
-        self.doc.set_attr(node, "style", Some(&buf));
+        self.cx.set_own_style(self.doc, t, &buf);
         self.cx.scratch = buf;
         let mut r = self.response(t, false, changed);
         r.held |= held;

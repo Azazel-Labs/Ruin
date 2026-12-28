@@ -4,7 +4,7 @@
 use crate::components::PropsView;
 use crate::document::{Button, Input, Pointer, User};
 
-use super::tests_tools::{mounted, run};
+use super::tests_tools::{mounted, run, viewport};
 use super::*;
 
 fn has_class(doc: &Document, n: NodeId, class: &str) -> bool {
@@ -12,14 +12,14 @@ fn has_class(doc: &Document, n: NodeId, class: &str) -> bool {
     atom.is_some_and(|a| doc.tree().element(n).is_some_and(|e| e.has_class(a)))
 }
 
-fn all(doc: &Document, class: &str) -> Vec<NodeId> {
+pub(super) fn all(doc: &Document, class: &str) -> Vec<NodeId> {
     let tree = doc.tree();
     tree.descendants(tree.root())
         .filter(|&n| has_class(doc, n, class))
         .collect()
 }
 
-fn part(doc: &Document, n: NodeId, class: &str) -> NodeId {
+pub(super) fn part(doc: &Document, n: NodeId, class: &str) -> NodeId {
     let tree = doc.tree();
     tree.descendants(n)
         .find(|&n| has_class(doc, n, class))
@@ -45,11 +45,11 @@ fn rows(doc: &Document) -> Vec<(String, NodeId)> {
     rows
 }
 
-fn names(doc: &Document) -> Vec<String> {
+pub(super) fn names(doc: &Document) -> Vec<String> {
     rows(doc).into_iter().map(|r| r.0).collect()
 }
 
-fn row(doc: &Document, name: &str) -> NodeId {
+pub(super) fn row(doc: &Document, name: &str) -> NodeId {
     rows(doc).into_iter().find(|r| r.0 == name).expect(name).1
 }
 
@@ -178,6 +178,13 @@ fn a_divider_moves_every_row() {
         m.view.peek()
     );
     assert!(!has_class(&doc, grid, "dividing"));
+    // It lights up under a pointer that only rests on it, too.
+    let on = doc.drawn_rect(divider).unwrap();
+    for (x, lit) in [(on.x + 3.0, true), (on.x + 40.0, false)] {
+        doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(x, on.y + 2.0)));
+        run(&mut ui, &mut doc);
+        assert_eq!(has_class(&doc, grid, "dividing"), lit);
+    }
     assert!(m.view.peek().split.is_some());
 }
 
@@ -223,8 +230,15 @@ fn a_search_opens_what_it_finds() {
     search("more");
     run(&mut ui, &mut doc);
     assert_eq!(names(&doc), ["Name", "(wide)"]);
+    // It says so when it finds none, for as long as it finds none.
+    for _ in 0..2 {
+        search("nothing like it");
+        run(&mut ui, &mut doc);
+        assert!(names(&doc).is_empty() && all(&doc, "ru-none").len() == 1);
+    }
     search("");
     run(&mut ui, &mut doc);
+    assert!(all(&doc, "ru-none").is_empty());
     assert_eq!(names(&doc), ["Speed", "Fog", "Position"]);
     let funnel = part(&doc, all(&doc, "ru-propbar")[0], "ru-tool");
     click(&mut doc, funnel);
@@ -234,4 +248,118 @@ fn a_search_opens_what_it_finds() {
     m.speed.set(1.0);
     run(&mut ui, &mut doc);
     assert!(names(&doc).is_empty());
+}
+
+#[test]
+fn a_row_takes_any_name() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let grid = ui.props(&mut doc, root);
+    let owned = String::from("Owned");
+    let on = ui.var(true);
+    ui.prop(&mut doc, grid, "Plain");
+    ui.prop(&mut doc, grid, &owned);
+    ui.prop(&mut doc, grid, owned.clone());
+    for name in &["Listed", "Another"] {
+        ui.prop(&mut doc, grid, name);
+    }
+    ui.prop_or(&mut doc, grid, &owned, &on, true);
+    ui.prop_when(&mut doc, grid, owned.clone(), &on);
+    ui.prop_node(&mut doc, grid, owned, &on);
+    ui.prop(&mut doc, grid, Prop::new("Made"));
+    run(&mut ui, &mut doc);
+    assert_eq!(
+        names(&doc),
+        [
+            "Plain", "Owned", "Owned", "Listed", "Another", "Owned", "Owned", "Owned", "Made"
+        ]
+    );
+}
+
+fn disabled(doc: &Document, n: NodeId) -> bool {
+    let atom = doc.atoms().get("disabled");
+    atom.is_some_and(|a| doc.tree().element(n).unwrap().attr(a).is_some())
+}
+
+#[test]
+fn a_row_with_a_tip_that_turns_off() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let (usable, on, value) = (ui.var(true), ui.var(true), ui.var(2.0f32));
+    let grid = ui.props(&mut doc, root);
+    let (u, v, back) = (usable.clone(), value.clone(), value.clone());
+    let prop = Prop::new("Density")
+        .tip("How thick it is")
+        .enabled(move || u.get())
+        .modified(move || v.get() != 1.0, move || back.set(1.0))
+        .when(&on);
+    let at = ui.prop(&mut doc, grid, prop);
+    ui.drag(&mut doc, at, "", &value, DragSpec::default());
+    run(&mut ui, &mut doc);
+    let density = row(&doc, "Density");
+    let (name, field) = (part(&doc, density, "ru-key"), part(&doc, density, "ru-input"));
+    let arrow = part(&doc, density, "ru-reset");
+    assert!(has_class(&doc, density, "on") && has_class(&doc, density, "modified"));
+    assert!(!disabled(&doc, field) && !has_class(&doc, density, "disabled"));
+
+    // Turned off by the app, nothing in it answers, its checkbox and arrow included.
+    usable.set(false);
+    run(&mut ui, &mut doc);
+    assert!(disabled(&doc, field) && has_class(&doc, density, "disabled"));
+    assert!(doc.drawn_rect(arrow).is_none_or(|r| r.w == 0.0));
+    click(&mut doc, name);
+    run(&mut ui, &mut doc);
+    assert!(on.peek());
+
+    usable.set(true);
+    run(&mut ui, &mut doc);
+    assert!(!disabled(&doc, field));
+    click(&mut doc, name);
+    run(&mut ui, &mut doc);
+    assert!(!on.peek() && disabled(&doc, field));
+    click(&mut doc, arrow);
+    run(&mut ui, &mut doc);
+    assert_eq!(value.peek(), 1.0);
+    assert!(!has_class(&doc, density, "modified"));
+
+    // The tip comes once the pointer has rested on the name.
+    let tip = all(&doc, "ru-tooltip")[0];
+    let r = doc.drawn_rect(name).unwrap();
+    doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(r.x + 8.0, r.y + 8.0)));
+    for _ in 0..200 {
+        ui.update(&mut doc);
+        doc.update(viewport());
+    }
+    assert!(has_class(&doc, tip, "open"));
+    run(&mut ui, &mut doc);
+    // With nothing written, nothing runs.
+    assert_eq!(ui.update(&mut doc), 0);
+}
+
+#[test]
+fn one_row_edits_several_objects() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let speeds = [ui.var(1.0f32), ui.var(1.0), ui.var(3.0)];
+    let grid = ui.props(&mut doc, root);
+    let (at, one) = ui.prop_many(&mut doc, grid, "Speed", &speeds).unwrap();
+    ui.drag(&mut doc, at, "", &one, DragSpec::default());
+    let values = |v: &[Var<f32>]| v.iter().map(Var::peek).collect::<Vec<_>>();
+    run(&mut ui, &mut doc);
+    let speed = row(&doc, "Speed");
+    assert!(has_class(&doc, speed, "mixed"));
+    assert_eq!(values(&speeds), [1.0, 1.0, 3.0], "showing them changes none");
+    // The app's change to one is that one's alone.
+    speeds[0].set(2.0);
+    run(&mut ui, &mut doc);
+    assert_eq!((one.peek(), values(&speeds)), (2.0, vec![2.0, 1.0, 3.0]));
+    one.set(5.0);
+    run(&mut ui, &mut doc);
+    assert_eq!(values(&speeds), [5.0; 3]);
+    assert!(!has_class(&doc, speed, "mixed"));
+    speeds[2].set(4.0);
+    run(&mut ui, &mut doc);
+    assert!(has_class(&doc, speed, "mixed"));
+    assert_eq!(ui.update(&mut doc), 0);
+    assert!(ui.prop_many::<f32>(&mut doc, grid, "None", &[]).is_none());
 }

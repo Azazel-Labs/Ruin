@@ -404,6 +404,10 @@ impl<'a> Cascader<'a> {
         styles: &mut Styles,
         diags: &mut Vec<Diagnostic>,
     ) -> Option<crate::style::transition::AnimatedValues> {
+        // Most elements have none, and matching all of their rules again costs as much as it did before.
+        if !self.matches_any(node, &self.index.starting) {
+            return None;
+        }
         let own = self.gather(node, Moment::Starting);
         let starting =
             |&(s, r): &(u32, u32)| self.sheets[s as usize].rules[(r & RULE_BITS) as usize].moment == Moment::Starting;
@@ -469,6 +473,10 @@ impl<'a> Cascader<'a> {
         styles: &mut Styles,
         diags: &mut Vec<Diagnostic>,
     ) -> Option<ComputedStyle> {
+        // Most elements have none, and matching all of their rules again costs as much as it did before.
+        if !self.matches_any(node, &self.index.exiting) {
+            return None;
+        }
         let own = self.gather(node, Moment::Exit);
         let sheets = self.sheets;
         let exits = |&(s, r): &(u32, u32)| {
