@@ -21,9 +21,11 @@ LIMIT, FLOOR_US = 1.10, 1.0
 # How much faster one has to be for its mark to move: a small gain could be the machine's, and would hold the next
 # release to a time that was luck.
 GAIN = 0.95
-# Scenes with rounds that take 1.4 to 2 times as long as others of the same build, in every release: how many of those a
-# build gets is luck. So their fastest rounds are compared, and not the middle ones.
-UNEVEN = {"hover", "scrolling", "long-list", "feed"}
+# Short scenes with rounds that take 1.4 to 2 times as long as others of the same build, in every release: when the bench
+# and the software renderer's own thread get the two halves of one core. How many of those a build gets is luck, so their
+# fastest rounds are compared, and not the middle ones.
+# DEBT(until the bench waits for its copies before it times the next frame): then the middle ones are right here too.
+UNEVEN = {"idle", "hover", "scrolling", "long-list", "feed"}
 
 
 def time(bench, scene=None):

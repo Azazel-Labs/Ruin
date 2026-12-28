@@ -128,7 +128,7 @@ class Speed(unittest.TestCase):
         # More slow rounds than the other had is luck, and doesn't hide what's really slower either.
         self.assertEqual(wrong([10, 10, 10, 18, 10], [18, 18, 10.2, 18, 18]), [])
         self.assertEqual(len(wrong([10, 10, 10, 18, 10], [12, 21, 12, 21, 12])), 1)
-        self.assertEqual(wrong([10, 10, 10, 18, 10], [12, 21, 12, 21, 12], "idle"), [])
+        self.assertEqual(wrong([10, 10, 10, 18, 10], [12, 21, 12, 21, 12], "resize"), [])
 
     def test_a_new_scene_starts_at_this_release(self):
         rows, wrong, found = speed.compare({"0.5.0": {self.KEY: [10, 10]}}, {self.KEY: [10, 10]}, {}, "0.5.0", None)
