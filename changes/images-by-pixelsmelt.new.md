@@ -1,3 +1,3 @@
 - Pictures can be ICO files too, and DDS and KTX2 files whose blocks are BC6H, ETC2, EAC, ASTC or PVRTC, which are decoded as they load. A KTX2 may be compressed with Zstandard or zlib, and have had its blocks rearranged by mipple to be smaller. [pixelsmelt](https://github.com/Azazel-Labs/pixelsmelt) reads all of Ruin's image files now. An app that depends on it as well and turns on its `tiff` or `psd` feature has those kinds in Ruin.
 - A picture file that's cut short shows the part it has, as in browsers, where it showed nothing.
-- A picture that can't be read says more about why: that it's an AVIF, say. <!-- allow: dependencies -->
+- A picture that can't be read says more about why: that it's an AVIF, say.

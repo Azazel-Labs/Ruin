@@ -1,11 +1,11 @@
 {
- "until": "0.219.0",
+ "until": "0.220.0",
  "counted": {
   "crate": {
    "ruin": 2232346,
    "ruin-css": 464100,
    "ruin-layout": 1229469,
-   "ruin-macros": 29655,
+   "ruin-macros": 29606,
    "ruin-paint": 570937,
    "ruin-precompiled": 65711
   },
@@ -16,10 +16,10 @@
    "libruin_capi.so": 16611912
   },
   "dependencies": {
-   "document only": 60,
-   "a window": 276,
-   "widgets in a window": 277,
-   "a window without a GPU": 214
+   "document only": 59,
+   "a window": 217,
+   "widgets in a window": 218,
+   "a window without a GPU": 148
   },
   "work": {
    "Idle (Ruin), allocations": 0,

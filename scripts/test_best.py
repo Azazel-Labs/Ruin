@@ -121,6 +121,15 @@ class Speed(unittest.TestCase):
         self.assertEqual(self.compare([10, 10, 11], [9, 9, 9])[2], {"idle (ruin)": 0.9})
         self.assertEqual(self.compare([10, 10, 11], [9.8, 9.8, 9.8])[2], {})
 
+    def test_a_scene_with_two_speeds_goes_by_its_fastest_rounds(self):
+        def wrong(old, new, scene="feed"):
+            key, held = (scene, "ruin"), {f"{scene} (ruin)": "0.5.0"}
+            return speed.compare({"0.5.0": {key: old}}, {key: new}, held, "0.5.0", lambda version, key: (old, new))[1]
+        # More slow rounds than the other had is luck, and doesn't hide what's really slower either.
+        self.assertEqual(wrong([10, 10, 10, 18, 10], [18, 18, 10.2, 18, 18]), [])
+        self.assertEqual(len(wrong([10, 10, 10, 18, 10], [12, 21, 12, 21, 12])), 1)
+        self.assertEqual(wrong([10, 10, 10, 18, 10], [12, 21, 12, 21, 12], "idle"), [])
+
     def test_a_new_scene_starts_at_this_release(self):
         rows, wrong, found = speed.compare({"0.5.0": {self.KEY: [10, 10]}}, {self.KEY: [10, 10]}, {}, "0.5.0", None)
         self.assertEqual((wrong, found, rows[0][1]), ([], {"idle (ruin)": None}, "0.5.0"))

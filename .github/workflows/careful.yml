@@ -322,7 +322,14 @@ jobs:
         if: success() || failure()
         run: >-
           xargs python3 -B scripts/careful/speed.py --new bench/target/release/ruin-bench --found "$RUNNER_TEMP/speed.json"
-          --old < "$RUNNER_TEMP/benches"
+          --keep "$RUNNER_TEMP/rounds.json" --old < "$RUNNER_TEMP/benches"
+      # Every round, for when one seems slower and it isn't clear why.
+      - if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rounds
+          path: ${{ runner.temp }}/rounds.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: best-speed

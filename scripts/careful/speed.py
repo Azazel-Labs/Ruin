@@ -2,7 +2,7 @@
 """Times each of the bench's scenes in this release and in the one that did it fastest, by turns on one machine, and fails
 when one got slower.
 
-    python3 scripts/careful/speed.py --new BENCH --old VERSION=BENCH... [--rounds N] [--found FOUND.json]
+    python3 scripts/careful/speed.py --new BENCH --old VERSION=BENCH... [--rounds N] [--found FOUND.json] [--keep ROUNDS.json]
 
 BENCH is a built ruin-bench; all have this commit's scenes. best.json says which release each scene is held to; one with
 no mark yet is timed against the last VERSION given. Machines and moments differ by more than most changes do, so a scene
@@ -10,7 +10,7 @@ counts as slower only when it's slower by LIMIT and every one of its rounds is s
 What seems slower is timed again on its own before it's believed. LIMIT is over all releases together, as the release a
 scene is held to stays the same until one is faster. Only the maintainer's OK lets a slower one through (best.py).
 
-FOUND.json gets what's clearly faster, whose mark becomes this release.
+FOUND.json gets what's clearly faster, whose mark becomes this release. ROUNDS.json gets every round's time.
 """
 import argparse, json, os, statistics, subprocess, tempfile
 
@@ -21,6 +21,9 @@ LIMIT, FLOOR_US = 1.10, 1.0
 # How much faster one has to be for its mark to move: a small gain could be the machine's, and would hold the next
 # release to a time that was luck.
 GAIN = 0.95
+# Scenes with rounds that take 1.4 to 2 times as long as others of the same build, in every release: how many of those a
+# build gets is luck. So their fastest rounds are compared, and not the middle ones.
+UNEVEN = {"hover", "scrolling", "long-list", "feed"}
 
 
 def time(bench, scene=None):
@@ -44,10 +47,16 @@ def rounds(benches, n, scene=None):
     return out
 
 
-def slower(old, new, limit=LIMIT):
+def typical(scene, times):
+    """The round that stands for all of a scene's."""
+    return min(times) if scene in UNEVEN else statistics.median(times)
+
+
+def slower(scene, old, new, limit=LIMIT):
     """How many times slower `new`'s rounds are than `old`'s, or None when that isn't clear."""
-    ratio = statistics.median(new) / max(statistics.median(old), 1e-9)
-    return ratio if ratio > limit and min(new) > max(old) and statistics.median(new) > FLOOR_US else None
+    before, after = typical(scene, old), typical(scene, new)
+    ratio = after / max(before, 1e-9)
+    return ratio if ratio > limit and (scene in UNEVEN or min(new) > max(old)) and after > FLOOR_US else None
 
 
 def compare(old, new, held, last, again):
@@ -62,19 +71,19 @@ def compare(old, new, held, last, again):
             if name in held:
                 wrong.append(f"{name} is held to {version}, which couldn't be timed")
             continue
-        if slower(before, after) or slower(after, before, 1 / GAIN):
+        if slower(key[0], before, after) or slower(key[0], after, before, 1 / GAIN):
             more_old, more_new = again(version, key)
             before, after = before + more_old, after + more_new
-            if ratio := slower(before, after):
+            if ratio := slower(key[0], before, after):
                 said = "slower"
                 wrong.append(f"{name} takes {ratio:.2f} times as long as in {version}, the fastest it has been")
-            elif ratio := slower(after, before, 1 / GAIN):
+            elif ratio := slower(key[0], after, before, 1 / GAIN):
                 said = "faster"
                 found[name] = round(1 / ratio, 3)
         if name not in held and name not in found:
             # This one is as good a start as the last release.
             found[name] = None
-        a, b = statistics.median(before), statistics.median(after)
+        a, b = typical(key[0], before), typical(key[0], after)
         rows.append((name, version, f"{a:.1f}", f"{b:.1f}", f"{b / max(a, 1e-9) - 1:+.0%}", said))
     return rows, wrong, found
 
@@ -85,16 +94,20 @@ def main():
     ap.add_argument("--old", required=True, nargs="+", metavar="VERSION=BENCH")
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--found")
+    ap.add_argument("--keep")
     args = ap.parse_args()
     new, old = os.path.abspath(args.new), dict(o.split("=", 1) for o in args.old)
     old = {v: os.path.abspath(p) for v, p in old.items()}
     report = common.Report("Speed, against the fastest release of each scene")
     versions = list(old)
     *timed, now = rounds([*old.values(), new], args.rounds)
+    kept = [{"version": version, "scene": f"{s} ({library})", "us": times} for version, side in zip([*versions, "new"], [*timed, now])
+            for (s, library), times in side.items()]
 
     def again(version, key):
-        a, b = rounds([old[version], new], args.rounds, key[0])
-        return a.get(key, []), b.get(key, [])
+        a, b = (side.get(key, []) for side in rounds([old[version], new], args.rounds, key[0]))
+        kept.extend({"version": v, "scene": f"{key[0]} ({key[1]})", "us": times, "again": True} for v, times in ((version, a), ("new", b)))
+        return a, b
 
     held = {scene: mark["release"] for scene, mark in best.load()["speed"].items()}
     rows, wrong, found = compare(dict(zip(versions, timed)), now, held, versions[-1], again)
@@ -106,6 +119,9 @@ def main():
     if args.found:
         with open(args.found, "w", encoding="utf-8") as f:
             json.dump({"speed": found}, f)
+    if args.keep:
+        with open(args.keep, "w", encoding="utf-8") as f:
+            json.dump(kept, f, indent=1)
     report.end()
 
 
