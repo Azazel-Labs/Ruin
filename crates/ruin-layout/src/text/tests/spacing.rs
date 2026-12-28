@@ -191,7 +191,7 @@ fn text_that_breaks_at_spaces_breaks_nowhere_else() {
             let text: String = (0..len)
                 .map(|i| kinds[n / kinds.len().pow(i) % kinds.len()] as char)
                 .collect();
-            let Some(inside) = breaks_at_spaces(text.as_bytes()) else {
+            let Some(inside) = words::breaks_at_spaces(text.as_bytes()) else {
                 continue;
             };
             quick += 1;
