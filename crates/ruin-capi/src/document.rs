@@ -39,6 +39,8 @@ pub struct RuinDocument {
     pub(crate) templates: Vec<Template>,
     /// Registered class handles, addressed by the C class value.
     pub(crate) classes: Vec<ruin::ClassId>,
+    /// What it was last cooked to.
+    pub(crate) cooked: Vec<u8>,
     /// The files the host said it can't have.
     pub(crate) refused: crate::files::Refused,
     /// The strings of the last dropped item handed out.
@@ -81,6 +83,7 @@ impl RuinDocument {
             out: String::new(),
             templates: Vec::new(),
             classes: Vec::new(),
+            cooked: Vec::new(),
             refused: Default::default(),
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
@@ -363,7 +366,7 @@ pub unsafe extern "C" fn ruin_document_open(path: *const c_char, len: usize) -> 
 
 /// A page of the host's, with the emoji the library was built with.
 #[cfg_attr(not(feature = "emoji"), allow(unused_mut))]
-fn opened(mut doc: Document) -> *mut RuinDocument {
+pub(crate) fn opened(mut doc: Document) -> *mut RuinDocument {
     #[cfg(feature = "emoji")]
     ruin_emoji::add_to(&mut doc);
     Box::into_raw(Box::new(RuinDocument::new(doc)))

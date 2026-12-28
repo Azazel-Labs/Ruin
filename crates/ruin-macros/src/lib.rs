@@ -18,6 +18,7 @@ use syn::{Expr, Ident, LitStr, Token, braced, bracketed, parenthesized};
 mod bind;
 mod css;
 mod inspect;
+mod page;
 mod scene;
 mod specs;
 
@@ -117,6 +118,12 @@ pub fn bind(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_attribute]
 pub fn calls(args: proc_macro::TokenStream, input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     bind::calls(args, input)
+}
+
+/// A page put in the program and cooked as it compiles: see `ruin::page!`.
+#[proc_macro]
+pub fn page(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    page::expand(input)
 }
 
 /// Builds nodes of a 3D view's scene: see `ruin::widgets::scene!`.

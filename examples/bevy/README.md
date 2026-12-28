@@ -89,6 +89,10 @@ A `RuinPage` is a component, on an entity of its own. Despawn the entity and the
 | `RuinPage::from_html(name, html)` | HTML the game has. |
 | `RuinPage::from_document(doc)` | A `ruin::Document` made some other way. |
 
+When you make a release, run `ruin cook assets` (`cargo install ruin --features cli`, of the same version as your game's): it parses each page and puts what it
+found beside it, as `hud.html.cooked`, and the game reads that rather than parse the page. A page that changed since, or was
+cooked by another version of Ruin, is parsed as ever. On the web they aren't looked for yet.
+
 Emoji are drawn in Google's Noto Color Emoji, which is built in, unless a font of the page's has them. It
 adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SIL Open Font License: ship [its text](../../crates/ruin-emoji/OFL.txt) with your game. A
 `Document` you made yourself gets it from `ruin_emoji::add_to`.

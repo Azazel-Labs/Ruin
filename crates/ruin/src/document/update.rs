@@ -73,6 +73,7 @@ impl Document {
             self.timing.last = UpdateTimings::default();
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
+        self.done_reading();
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();

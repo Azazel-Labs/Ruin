@@ -18,6 +18,8 @@ pub use imports::{Import, MOST_IMPORTS, Place};
 #[doc(hidden)]
 pub use inline::with_declaration;
 pub use numbers::{MOST_NUMBERS, NumberValue, ReadStyle};
+#[doc(hidden)]
+pub use shared::read_sheet_in;
 pub use shared::{SharedSheet, parse_sheet_in, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
@@ -125,7 +127,7 @@ pub fn parse_sheet(
 }
 
 /// [`parse_sheet`], for a sheet in `place`.
-fn parse_sheet_at(
+pub(crate) fn parse_sheet_at(
     place: &Place,
     text: &str,
     source: SourceId,
@@ -134,6 +136,8 @@ fn parse_sheet_at(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
+    #[cfg(test)]
+    crate::cook::tests::check_parsed(place, text, base, origin);
     let mut parse = || parse_any_sheet(place, text, source, base, origin, atoms, diags);
     crate::style::address::within(place.address(), || match origin {
         Origin::UserAgent => props::user_agent(parse),

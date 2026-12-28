@@ -155,6 +155,42 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// <see cref="FromHtml"/> for a page that was cooked when the game was built: <paramref name="cooked"/>, what
+        /// <see cref="Cook"/> gave, is read rather than parse the HTML and the style sheets the page is given. It makes the same
+        /// page. What isn't as it was cooked, or was by another build of Ruin, is parsed; so is all of it without
+        /// <paramref name="cooked"/>.
+        /// </summary>
+        public static Document FromCooked(string html, byte[] cooked)
+        {
+            var bytes = Utf8.Bytes(html);
+            fixed (byte* p = bytes)
+            fixed (byte* c = cooked)
+            {
+                return new Document(
+                    RuinNative.ruin_document_from_cooked(p, (nuint)(bytes.Length - 1), c, (nuint)(cooked?.Length ?? 0)),
+                    "ruin_document_from_cooked");
+            }
+        }
+
+        /// <summary>
+        /// Cooks the page, for a game's build: bytes that <see cref="FromCooked"/> opens it from without parsing it. Load its
+        /// files first, or its style sheets aren't in them. Keep nothing cooked from one build of Ruin to the next, or keep
+        /// <see cref="CookBuild"/> with it.
+        /// </summary>
+        public byte[] Cook()
+        {
+            RuinBytes bytes;
+            RuinException.Check(RuinNative.ruin_document_cook(Raw, &bytes), "ruin_document_cook");
+            return Keep(new ReadOnlySpan<byte>(bytes.data, checked((int)bytes.len)).ToArray());
+        }
+
+        /// <summary>Whether the page's HTML was read from what was cooked of it, rather than parsed.</summary>
+        public bool WasCooked => Keep(RuinNative.ruin_document_was_cooked(Raw));
+
+        /// <summary>Which build of Ruin's parser this is: what another one cooked isn't read.</summary>
+        public static string CookBuild => RuinNative.ruin_cook_build().ToString();
+
         /// <summary>A document from an HTML file, with the style sheets it links, read from beside it.</summary>
         public static Document Open(string path)
         {

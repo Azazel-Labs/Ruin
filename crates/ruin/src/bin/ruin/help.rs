@@ -22,6 +22,7 @@ usage:
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
   ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin cook   <page.html | folder> [-o DIR]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
@@ -63,6 +64,10 @@ check    reports every problem in the markup and styles; exits 1 if any is an er
          screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
          on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
 dump     prints the laid-out boxes and text with their positions
+cook     parses each page now, for a game to open it without doing so: writes page.html.cooked beside it, or into -o's
+         folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
+         are parsed as ever when they or Ruin changed since: cook again with each build of the game. Prints what's
+         wrong with the pages, and exits 1 if any of it is an error
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
 
@@ -137,6 +142,7 @@ const COMMANDS: &[&str] = &[
     "inspect",
     "check",
     "dump",
+    "cook",
     "playground",
     "spec",
 ];

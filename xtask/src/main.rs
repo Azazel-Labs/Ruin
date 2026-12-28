@@ -37,6 +37,10 @@ cargo xtask TASK
                           it. A real phone takes only what's signed with a Huawei account
         --abi ABI         arm64-v8a (phones) or x86_64 (the emulator on a PC); the connected one's with --run
 
+  own-sheets
+      Parses Ruin's own style sheets into crates/ruin-css/src/cook/own.bin, which Ruin carries so that no page has to.
+      Commit it with the change that made it old: a test says when it is.
+
   tracy [--fetch | --capture FILE [--seconds N]] [PAGE [VIEW OPTIONS]]
       Opens Tracy, the profiler, downloading the version Ruin's markers talk to the first time (about 16 MB, from
       its GitHub releases, into target/tracy). It connects to a program on this machine built with Ruin's
@@ -64,6 +68,7 @@ fn main() -> ExitCode {
         Some("harmony") => harmony::run(args),
         Some("ios") => ios::run(args),
         Some("kit") => kit::kit(args),
+        Some("own-sheets") => own_sheets(),
         Some("package") => kit::package(args),
         Some("sdks") => sdks::run(args),
         Some("tracy") => tracy::run(args),
@@ -100,6 +105,39 @@ fn wrappers(args: impl Iterator<Item = String>) -> Result<(), String> {
         .success()
         .then_some(())
         .ok_or("the wrappers aren't made".to_owned())
+}
+
+/// A test of `ruin-css` does it, as it has the parser. With `inspect`, which keeps more of a sheet than other builds do.
+fn own_sheets() -> Result<(), String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let test = |bless: bool| {
+        let mut cmd = Command::new(&cargo);
+        cmd.args([
+            "test",
+            "--quiet",
+            "--manifest-path",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.toml"),
+        ])
+        .args([
+            "-p",
+            "ruin-css",
+            "--features",
+            "inspect",
+            "--lib",
+            "ruins_own_sheets_are_cooked",
+        ]);
+        if bless {
+            cmd.env("RUIN_BLESS", "1");
+        } else {
+            cmd.env_remove("RUIN_BLESS");
+        }
+        ran(&mut cmd)
+    };
+    test(true)?;
+    // Again with the new file in it, to see that it reads as what it was made from.
+    test(false)?;
+    println!("crates/ruin-css/src/cook/own.bin is up to date: commit it if it changed");
+    Ok(())
 }
 
 /// Runs `cmd`, whose own output says what went wrong.

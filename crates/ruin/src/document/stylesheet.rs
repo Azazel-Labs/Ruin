@@ -1,9 +1,9 @@
 //! Stylesheet occurrences retain their markup owner, condition and source order through host edits.
 
 use super::*;
-use crate::style::GRID_CSS;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
+use crate::style::{GRID_CSS, read_sheet_in};
 
 pub(crate) fn condition(
     tree: &Tree,
@@ -34,7 +34,16 @@ impl Document {
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
         let place = linked.map_or_else(Place::default, |l| Place::at(&l.href));
-        let (mut sheet, shared) = parse_sheet_in(&place, css, source, 0, origin, &mut self.atoms, &mut diagnostics);
+        let (mut sheet, shared) = read_sheet_in(
+            self.imports.cooked(),
+            &place,
+            css,
+            source,
+            0,
+            origin,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
         let id = self.imports.id();
         let mut info = SheetInfo {
             place: Arc::new(place),
@@ -78,7 +87,9 @@ impl Document {
         }
         let source = self.sources.add(NAME, GRID_CSS);
         let mut diagnostics = Vec::new();
-        let (sheet, shared) = parse_sheet_shared(
+        let (sheet, shared) = read_sheet_in(
+            crate::cook::own(),
+            &Place::default(),
             GRID_CSS,
             source,
             0,

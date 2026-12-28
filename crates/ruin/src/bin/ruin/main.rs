@@ -508,6 +508,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "render" | "check" | "dump" => draw(&args),
+        "cook" => cook(&args),
         other => Err(help::unknown_command(other)),
     }
 }
@@ -599,6 +600,29 @@ fn view(args: Args) -> Result<ExitCode, String> {
         ruin::window::run(&page, options)?;
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// `ruin cook`.
+fn cook(args: &Args) -> Result<ExitCode, String> {
+    let from = args
+        .page
+        .as_ref()
+        .ok_or_else(|| help::mistake("cook", "cook needs a page, or a folder of them"))?;
+    let made =
+        ruin::cook::folder(from, args.out.as_deref()).map_err(|e| format!("can't cook {}: {e}", from.display()))?;
+    if made.is_empty() {
+        return Err(format!("there's no page in {}", from.display()));
+    }
+    for page in &made {
+        if !page.problems.is_empty() {
+            eprintln!("{}", page.problems.trim_end());
+        }
+        println!("wrote {}", page.cooked.display());
+    }
+    Ok(match made.iter().any(|p| p.has_errors) {
+        true => ExitCode::FAILURE,
+        false => ExitCode::SUCCESS,
+    })
 }
 
 /// `ruin record`.

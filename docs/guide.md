@@ -52,6 +52,8 @@ ruin check  page.html [--json]                                        report eve
                                                                        --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
+ruin cook   page.html | folder [-o DIR]                               parse pages now, for a game to open them without
+                                                                       doing so (see "Pages cooked for a build")
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -1177,6 +1179,24 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### Pages cooked for a build
+
+A page's HTML and CSS can be parsed when a game or an app is built, so that opening the page there doesn't. That's `cook`ing
+it, as engines call it. What's cooked goes along with the page and its style sheets, never in place of them: it's read only for
+the very text it was made from, by the very build of Ruin that made it, and anything else is parsed. So the page looks the
+same either way, a page can change while it's made, and a fix to Ruin's parser leaves nothing old in use. Ruin never cooks by
+itself while a program runs.
+
+| In | |
+|---|---|
+| [Godot](../examples/godot/README.md) | The extension does it whenever you export the game, and says what's wrong with a page in the export's log. There's nothing to turn on. |
+| A Rust program with its pages in it | `let mut doc = ruin::page!("menu.html");` (feature `components`), a path from the source file as for `include_str!`. It takes the style sheets along, and an error in the page is a compile error. Images and fonts are given to it as to any page. |
+| Pages beside a program, and [Bevy](../examples/bevy/README.md) | `ruin cook assets/ui` when you make a release, or `ruin::cook::folder` in a build script. It puts `menu.html.cooked` beside each `menu.html`, where `Document::open` and Bevy's loader find it. Ship both, and keep `*.cooked` out of your repository. |
+| Files kept some other way | `doc.cook()` on a page with its files loaded gives the bytes, and `PageFiles::open_cooked` or `Document::from_cooked` takes them (`ruin::cook::Cooked::read`). |
+| C, C# | `ruin_document_cook` and `ruin_document_from_cooked`; `Document.Cook` and `Document.FromCooked`. |
+
+A cache of cooked pages has to know Ruin's build besides the page's files: `ruin::cook::BUILD`, or `ruin_cook_build` in C.
 
 ### The native style
 

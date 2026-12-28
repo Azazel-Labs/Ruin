@@ -7,6 +7,7 @@
 
 #[doc(hidden)]
 pub mod atomic;
+pub mod cook;
 pub mod dom;
 #[doc(hidden)]
 pub mod grapheme;

@@ -31,6 +31,7 @@ static unsafe class Program
         Run("a click on a button activates it", Click);
         Run("touch controls are a gamepad", Touches);
         Run("text set is read back", Text);
+        Run("a page is cooked, and opened from that", Cooked);
         Run("a page's letters and boxes are shapes", Shapes);
         Run("typing edits a text field", Typing);
         Run("markup shows a model's values and lists", Markup);
@@ -217,6 +218,19 @@ input { width: 200px; }
         Check(!doc.TouchAway, "shown");
         doc.SetPlayingWith(1, RUIN_PAD_XBOX);
         Check(doc.TouchAway, "put away for a gamepad");
+    }
+
+    static void Cooked()
+    {
+        using var made = Document.FromHtml(Page);
+        Check(!made.WasCooked, "made from its text");
+        byte[] cooked = made.Cook();
+        using var read = Document.FromCooked(Page, cooked);
+        Check(read.WasCooked && read.Cook().AsSpan().SequenceEqual(cooked), "read from what was cooked");
+        using var changed = Document.FromCooked(Page + "<p>More</p>", cooked);
+        Check(!changed.WasCooked, "another text is parsed");
+        using var without = Document.FromCooked(Page, null);
+        Check(!without.WasCooked && Document.CookBuild.Length == 32, "nothing cooked is fine too");
     }
 
     static void Shapes()

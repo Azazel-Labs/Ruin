@@ -57,6 +57,7 @@
 extern crate self as ruin;
 
 #[doc(hidden)]
+pub mod cook;
 pub mod document;
 #[doc(hidden)]
 pub use ruin_css::atomic;
@@ -109,6 +110,28 @@ pub mod gpu;
 
 #[cfg(feature = "components")]
 pub use ruin_macros::css;
+#[cfg(feature = "components")]
+#[doc(hidden)]
+pub use ruin_macros::page as __page;
+
+/// A [`Document`] of a page that's in the program: `ruin::page!("menu.html")`, a path from the source file as
+/// `include_str!` takes it.
+///
+/// The page, and the style sheets it links to or that those import, are put in the program and cooked as it compiles
+/// ([`cook`]), so opening it parses nothing. An error in any of them is a compile error, with its file and line. Give it
+/// its images, animations and fonts as one from [`Document::from_html`]: [`Document::wanted_images`] and its kin name them.
+///
+/// ```no_run
+/// # #[cfg(any())]
+/// let mut doc = ruin::page!("../ui/menu.html");
+/// ```
+#[cfg(feature = "components")]
+#[macro_export]
+macro_rules! page {
+    ($path:literal) => {
+        $crate::__page! { $crate; $path }
+    };
+}
 
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;

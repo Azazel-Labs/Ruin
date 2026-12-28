@@ -1,5 +1,6 @@
 //! Pages: a document as a component, made when its asset is loaded and updated every frame.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy::asset::AssetEvent;
@@ -10,6 +11,7 @@ use bevy::platform::cell::SyncCell;
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{PrimaryWindow, RequestRedraw};
+use ruin::cook::Cooked;
 use ruin::document::RenderNote;
 use ruin::dom::NodeKind;
 use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport};
@@ -162,7 +164,7 @@ impl RuinPage {
 
     /// A page from HTML the game has. `name` is what its diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> RuinPage {
-        let doc = document(name, html);
+        let doc = document(name, html, None);
         report(&doc);
         RuinPage::from_document(doc)
     }
@@ -551,8 +553,8 @@ fn place(
 
 /// The document of `html`, with emoji to draw.
 #[cfg_attr(not(feature = "emoji"), allow(unused_mut))]
-pub(crate) fn document(name: &str, html: &str) -> Document {
-    let mut doc = Document::from_html(name, html);
+pub(crate) fn document(name: &str, html: &str, cooked: Option<&Arc<Cooked>>) -> Document {
+    let mut doc = Document::from_cooked(name, html, cooked);
     #[cfg(feature = "emoji")]
     ruin_emoji::add_to(&mut doc);
     doc

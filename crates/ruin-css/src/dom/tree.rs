@@ -194,6 +194,8 @@ impl ElementState {
 /// How many users (players, people) a document tells apart: each has their own pointer, hover, press and focus.
 pub const USERS: u8 = 8;
 
+crate::cook::wire::wire! { struct ElementState(a) }
+
 /// Which users have each interaction state on an element, one bit per user (user `n`'s is bit `n - 1`), for
 /// `:hover-by(n)` and the like. The element's own [`ElementState`] is on while any user's is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -512,6 +514,47 @@ impl Tree {
                 generation: NonZeroU32::MIN,
             }
         }
+    }
+
+    /// Adds a node of `source` as the last child of the one at `parent`, an index, of a tree that nothing was taken out
+    /// of: what [`Tree::create`] and [`Tree::append`] do, in one step. `None` when there's no such node.
+    pub(crate) fn grow(&mut self, parent: usize, kind: NodeKind, source: SourceId, span: Span) -> Option<NodeId> {
+        self.slots.get(parent)?.node.as_ref()?;
+        let child = self.create(kind, span);
+        let above = self.slots[parent].node.as_mut()?;
+        let last = above.last_child.replace(child);
+        if last.is_none() {
+            above.first_child = Some(child);
+        }
+        let above = NodeId {
+            index: parent as u32,
+            generation: self.slots[parent].generation,
+        };
+        if let Some(last) = last {
+            self.slots[last.index()].node.as_mut()?.next_sibling = Some(child);
+        }
+        let node = self.slots[child.index()].node.as_mut()?;
+        node.source = Some(source);
+        node.parent = Some(above);
+        node.prev_sibling = last;
+        Some(child)
+    }
+
+    /// The node at an index, if there's one.
+    pub(crate) fn at(&self, index: usize) -> Option<NodeId> {
+        let slot = self.slots.get(index)?;
+        slot.node.as_ref()?;
+        Some(NodeId {
+            index: index as u32,
+            generation: slot.generation,
+        })
+    }
+
+    /// Every node, by index: in the order they were made, while none was removed.
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        (0..self.slots.len())
+            .filter_map(|i| self.at(i))
+            .map(|id| (id, self.node(id)))
     }
 
     #[inline]

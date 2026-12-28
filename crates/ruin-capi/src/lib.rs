@@ -44,6 +44,9 @@ pub mod records;
 
 pub mod document;
 pub mod files;
+
+pub mod cook;
+
 pub mod textures;
 
 pub mod input;

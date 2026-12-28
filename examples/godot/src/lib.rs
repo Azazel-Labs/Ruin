@@ -10,6 +10,7 @@ mod background;
 mod baked;
 mod data;
 mod elements;
+mod export_pages;
 mod files;
 mod gpu;
 mod input;

@@ -98,6 +98,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the
   core's writes and replays its passes. New GPU work goes in the core unless it is a GPU call, so every backend
   gets it; nothing in `ruin::render` may name wgpu.
+- **Pages are cooked ahead** (`ruin_css::cook`, "Cooked pages" in design.md), so a type that a parsed sheet is made of is
+  listed in `cook/types.rs`: Ruin doesn't compile until a new variant or field is there too. When
+  `ruins_own_sheets_are_cooked` fails, run `cargo xtask own-sheets` and commit `cook/own.bin`; after a merge conflict in
+  it, take either side and do the same.
 - **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
   `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
   patched instances. A new mutation, cache or in-place update gets the same kind of test.

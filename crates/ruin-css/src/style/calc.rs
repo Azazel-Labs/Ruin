@@ -592,6 +592,48 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
     Some(Length::Calc(Calc(id as u32)))
 }
 
+/// Its unit, then how many.
+impl crate::cook::wire::Wire for Length {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        if let Length::Calc(c) = self {
+            w.count(UNITS as u32);
+            return c.write(w);
+        }
+        let (u, v) = unit(*self);
+        w.count(u as u32);
+        v.write(w);
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        match r.count()? as usize {
+            UNITS => Some(Length::Calc(<_>::read(r)?)),
+            u if u < UNITS => Some(of_unit(u, <_>::read(r)?)),
+            _ => None,
+        }
+    }
+}
+
+/// As its program, interned again by whoever reads it.
+impl crate::cook::wire::Wire for Calc {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        let ops = &self.program().ops;
+        w.count(ops.len() as u32);
+        ops.iter().for_each(|op| op.write(w));
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        match intern(Vec::read(r)?) {
+            Some(Length::Calc(c)) => Some(c),
+            // The table is full, where the parser refuses the declaration.
+            _ => None,
+        }
+    }
+}
+
+crate::cook::wire::wire! {
+    enum Op {
+        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a)
+    }
+}
+
 #[derive(Default)]
 struct Parser {
     ops: Vec<Op>,

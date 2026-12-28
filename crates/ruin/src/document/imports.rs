@@ -2,8 +2,9 @@
 //! it's read again when that one changes, and goes with it.
 
 use super::*;
+use crate::cook::Cooked;
 use crate::hash::FastSet;
-use crate::style::{Import, MOST_IMPORTS as MOST, parse_sheet_in};
+use crate::style::{Import, MOST_IMPORTS as MOST, read_sheet_in};
 
 // A sheet that two others import is there twice, so a few small ones could otherwise make any number: a page has at most
 // `MOST`, and there's a limit to what else each brings again.
@@ -38,9 +39,27 @@ pub(super) struct Imports {
     pub waiting: Vec<Waiting>,
     /// The last [`SheetInfo::id`] given.
     last: u32,
+    /// The page cooked, until its sheets are read.
+    cooked: Option<Arc<Cooked>>,
+    /// Whether the page's markup was read from it.
+    pub was_cooked: bool,
 }
 
 impl Imports {
+    /// For a page that `cooked` may have, and whether its markup was there.
+    pub fn reading(cooked: Option<&Arc<Cooked>>, was_cooked: bool) -> Imports {
+        Imports {
+            was_cooked,
+            cooked: cooked.cloned(),
+            ..Imports::default()
+        }
+    }
+
+    /// Where to read a sheet from rather than parse it.
+    pub fn cooked(&self) -> Option<&Cooked> {
+        self.cooked.as_deref()
+    }
+
     /// An id for a sheet.
     pub fn id(&mut self) -> u32 {
         self.last += 1;
@@ -58,6 +77,13 @@ impl Imports {
 }
 
 impl Document {
+    /// Lets the cooked page go once the page's sheets are all here.
+    pub(super) fn done_reading(&mut self) {
+        if self.imports.cooked.is_some() && self.pending_links.is_empty() && self.imports.waiting.is_empty() {
+            self.imports.cooked = None;
+        }
+    }
+
     fn sheet_at(&self, id: u32) -> Option<usize> {
         self.sheet_info.iter().position(|s| s.id == id)
     }
@@ -200,7 +226,17 @@ impl Document {
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
         let origin = self.sheets[at].origin;
-        let (mut sheet, shared) = parse_sheet_in(&place, css, source, 0, origin, &mut self.atoms, &mut diagnostics);
+        let cooked = self.imports.cooked.as_deref();
+        let (mut sheet, shared) = read_sheet_in(
+            cooked,
+            &place,
+            css,
+            source,
+            0,
+            origin,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
         sheet.condition = self.sheets[at].condition.clone();
         let id = self.imports.id();
         let info = SheetInfo {
@@ -261,7 +297,17 @@ impl Document {
         self.imports.waiting.retain(|w| !gone.contains(&w.importer));
         let place = Arc::clone(&self.sheet_info[left].place);
         let mut diagnostics = Vec::new();
-        let (mut sheet, shared) = parse_sheet_in(&place, css, source, 0, origin, &mut self.atoms, &mut diagnostics);
+        let cooked = self.imports.cooked.as_deref();
+        let (mut sheet, shared) = read_sheet_in(
+            cooked,
+            &place,
+            css,
+            source,
+            0,
+            origin,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
         sheet.condition = self.sheets[left].condition.take();
         self.sheets[left] = sheet;
         let info = &mut self.sheet_info[left];

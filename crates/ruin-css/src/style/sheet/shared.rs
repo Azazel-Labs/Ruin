@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
+use crate::cook::Cooked;
 use crate::dom::{Atom, AtomMap, Atoms, Diagnostic, SourceId};
 
 use super::{Origin, Place, StyleSheet, parse_sheet_at};
@@ -72,8 +73,30 @@ pub fn parse_sheet_in(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> (StyleSheet, Option<Arc<SharedSheet>>) {
+    read_sheet_in(None, place, text, source, base, origin, atoms, diags)
+}
+
+/// [`parse_sheet_in`], reading the sheet from `cooked` when it's there.
+#[expect(clippy::too_many_arguments, reason = "a sheet, where it is and what it goes into")]
+pub fn read_sheet_in(
+    cooked: Option<&Cooked>,
+    place: &Place,
+    text: &str,
+    source: SourceId,
+    base: u32,
+    origin: Origin,
+    atoms: &mut Atoms,
+    diags: &mut Vec<Diagnostic>,
+) -> (StyleSheet, Option<Arc<SharedSheet>>) {
+    let read = |atoms: &mut Atoms, diags: &mut Vec<Diagnostic>| {
+        if let Some((sheet, found)) = cooked.and_then(|c| c.sheet(place, text, source, base, origin, atoms)) {
+            diags.extend(found);
+            return sheet;
+        }
+        parse_sheet_at(place, text, source, base, origin, atoms, diags)
+    };
     if text.len() < SHARED_FROM || !place.is_plain() {
-        return (parse_sheet_at(place, text, source, base, origin, atoms, diags), None);
+        return (read(atoms, diags), None);
     }
     let address = place.address();
     let found = {
@@ -96,15 +119,12 @@ pub fn parse_sheet_in(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Arc::downgrade(&shared));
-        return (
-            parse_sheet_at(place, text, source, base, origin, atoms, diags),
-            Some(shared),
-        );
+        return (read(atoms, diags), Some(shared));
     };
     let parsed = shared.parsed.get_or_init(|| {
         let mut atoms = Atoms::default();
         let mut diagnostics = Vec::new();
-        let sheet = parse_sheet_at(place, text, source, base, origin, &mut atoms, &mut diagnostics);
+        let sheet = read(&mut atoms, &mut diagnostics);
         Parsed {
             sheet,
             atoms,

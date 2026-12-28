@@ -6,6 +6,8 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WillChange(u8);
 
+crate::cook::wire::wire! { struct WillChange(a) }
+
 impl WillChange {
     const STACKS: u8 = 1;
     const HOLDS_FIXED: u8 = 1 << 1;

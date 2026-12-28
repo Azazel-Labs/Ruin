@@ -9,3 +9,5 @@
 *.ttf binary
 *.otf binary
 *.pvs binary
+# Made by `cargo xtask own-sheets`: never merged, but made again.
+crates/ruin-css/src/cook/own.bin binary

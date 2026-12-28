@@ -282,3 +282,13 @@ fn fallback_walks_stop_after_their_own_component_not_the_whole_registry() {
         [3, 2, 2, 3, 1, 2, 1]
     );
 }
+
+/// The cascade makes these from a sheet's rules: a sheet has none.
+impl crate::cook::wire::Wire for Resolved {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        w.refuse("a resolved counter style");
+    }
+    fn read(_: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        None
+    }
+}

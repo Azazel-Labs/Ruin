@@ -1,9 +1,12 @@
 //! A page: a Ruin document opened from Godot's files, updated each frame and drawn on the GPU (with
 //! [`Gpu`]) or by Ruin's CPU renderer into an [`ImageTexture`].
 
+use std::sync::Arc;
+
 use godot::classes::image::Format;
 use godot::classes::{Image, ImageTexture, ProjectSettings, Texture2D};
 use godot::prelude::*;
+use ruin::cook::Cooked;
 use ruin::document::SceneEvent;
 use ruin::render::WorldView;
 use ruin::view3d::scene::SceneNode;
@@ -87,7 +90,7 @@ impl Page {
     /// to draw on the GPU when `gpu` is on and the device has a RenderingDevice, else on the CPU.
     pub fn open(path: &str, gpu: bool) -> Result<Page, String> {
         let html = String::from_utf8(files::read(path)?).map_err(|_| format!("{path} isn't UTF-8"))?;
-        Ok(Self::with_files(path, path, &html, gpu))
+        Ok(Self::with_files(path, path, &html, files::cooked(path).as_ref(), gpu))
     }
 
     /// Opens `html` as [`Page::open`] does a file's, with what it links to read from folder `base`.
@@ -97,12 +100,12 @@ impl Page {
         } else {
             "/"
         };
-        Self::with_files("markup", &format!("{base}{slash}"), html, gpu)
+        Self::with_files("markup", &format!("{base}{slash}"), html, None, gpu)
     }
 
     /// The page of `html`, which diagnostics call `name`, with what it links to read from beside `path`.
-    fn with_files(name: &str, path: &str, html: &str, gpu: bool) -> Page {
-        let mut doc = Document::from_html(name, html);
+    fn with_files(name: &str, path: &str, html: &str, cooked: Option<&Arc<Cooked>>, gpu: bool) -> Page {
+        let mut doc = Document::from_cooked(name, html, cooked);
         #[cfg(feature = "emoji")]
         ruin_emoji::add_to(&mut doc);
         let mut files = PageFiles::new(path, &doc);

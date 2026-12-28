@@ -3,6 +3,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
+use crate::cook::Cooked;
 use crate::document::Document;
 use crate::paint::image::Image;
 
@@ -117,10 +118,23 @@ impl PageFiles {
     /// [diagnostics](Document::diagnostics), where it's named.
     pub fn open(
         path: &str,
+        read: impl FnMut(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<(Document, PageFiles), String> {
+        PageFiles::open_cooked(path, None, read)
+    }
+
+    /// [`PageFiles::open`], reading what `cooked` has of the page rather than parse it ([`Document::from_cooked`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`PageFiles::open`]'s.
+    pub fn open_cooked(
+        path: &str,
+        cooked: Option<&Arc<Cooked>>,
         mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
     ) -> Result<(Document, PageFiles), String> {
         let html = String::from_utf8(read(path)?).map_err(|_| NOT_TEXT.to_owned())?;
-        let mut doc = Document::from_html(path, &html);
+        let mut doc = Document::from_cooked(path, &html, cooked);
         let mut files = PageFiles::new(path, &doc);
         files.load(&mut doc, read);
         Ok((doc, files))

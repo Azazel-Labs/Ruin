@@ -8,6 +8,8 @@ use std::fmt;
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Language([u8; 8]);
 
+crate::cook::wire::wire! { struct Language(a) }
+
 impl Language {
     /// No language known: no `lang`, or an empty one.
     pub const UNKNOWN: Language = Language([0; 8]);

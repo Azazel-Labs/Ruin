@@ -474,6 +474,26 @@ Each background layer is an instance of its own. Drawing a box's gradient layers
 slower: 1.13 to 1.46 times in the page shader and up to 1.85 times in the whole one. It would need a small pipeline of
 its own.
 
+### Cooked pages
+
+`ruin_css::cook` writes what the parser made of a page and its style sheets as bytes, and reads it again in place of parsing
+(guide.md, "Pages cooked for a build"). What holds it together:
+
+- **The text stays the truth.** It always ships, and a piece is found by its text's hash, its length, its origin, its place (the
+  address, and what an `@import` puts around it) and its offset. So there's nothing to invalidate: another text finds nothing.
+- **One build reads what it wrote.** `cook::BUILD` is a hash of `ruin-css`'s own source, made by its build script, so that a
+  fix to the parser counts without a new version number. There's no format version to forget.
+- **No cache at run time.** A cache a program fills by itself could keep the output of a parser that's since been fixed. Only
+  a build cooks, and the engines' hooks cook every page anew each time.
+- **What's cooked is checked as it's made:** each piece is read back and written again, and one that isn't the same is left out
+  and parsed. The tests do so with every sheet that `ruin-css`'s tests parse, and open every example both ways to compare trees,
+  rules, diagnostics and display lists.
+- **A type that gains a field doesn't compile until it's written too** (`cook/types.rs` destructures them all).
+- **Ruin's own sheets are cooked in `cook/own.bin`,** which `cargo xtask own-sheets` makes. It's old when they changed, or what
+  the parser makes of them did (a type it's made of gained a variant or a field), and not after every change to `ruin-css`. A
+  test fails then and says so, and a debug build parses the sheets meanwhile. It isn't made while Ruin is built, as a build
+  script would have to compile `ruin-css` a second time for that, in every build of everyone's.
+
 ## Bindless Advantage
 
 **In Ruin's wgpu renderer.** Where the device has `TEXTURE_BINDING_ARRAY` and

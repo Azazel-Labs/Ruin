@@ -1,10 +1,13 @@
 //! A page's files, read from Godot's file system, and looked at again while the game is made.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use godot::classes::{FileAccess, Os};
+use godot::global::godot_warn;
 use godot::obj::Singleton;
 use ruin::PageFiles;
+use ruin::cook::{self, Cooked};
 
 /// The time between two looks at a page's files.
 const LOOK_EVERY: Duration = Duration::from_millis(500);
@@ -47,6 +50,18 @@ pub fn read(path: &str) -> Result<Vec<u8>, String> {
         return Err(format!("no file at {path}"));
     }
     Ok(FileAccess::get_file_as_bytes(path).to_vec())
+}
+
+/// What exporting the game cooked of the page at `path` ([`crate::export_pages`]). Another build of Ruin's isn't used.
+pub fn cooked(path: &str) -> Option<Arc<Cooked>> {
+    let bytes = read(&cook::beside(path)).ok()?;
+    match Cooked::read(bytes) {
+        Ok(cooked) => Some(Arc::new(cooked)),
+        Err(why) => {
+            godot_warn!("Ruin parses {path}, though it's cooked: {why}");
+            None
+        }
+    }
 }
 
 fn modified(path: &str) -> u64 {

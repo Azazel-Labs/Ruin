@@ -753,6 +753,18 @@ namespace Ruin
         public nuint len;
     }
 
+    // cook --------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// `len` bytes from `data`, which belong to Ruin: the function that returns them says how long they stay valid.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinBytes
+    {
+        public byte* data;
+        public nuint len;
+    }
+
     // input -------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -4927,6 +4939,67 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_file_failed(RuinDocument* doc, uint kind, byte* name, nuint name_len, byte* why, nuint why_len);
+
+        // cook ----------------------------------------------------------------------------------------------------
+        //
+        // Pages cooked when a game is built: what parsing a page's HTML and CSS gives, as bytes to package beside them, so that
+        // opening the page in the game doesn't parse it.
+        //
+        //     // When the game is built, with the library that the game will have: open the page and give it its files, as the game does.
+        //     RuinDocument *doc = ruin_document_from_html(html, html_len);
+        //     give_files(doc);
+        //     report(ruin_document_diagnostics(doc));
+        //     RuinBytes cooked;
+        //     ruin_document_cook(doc, &cooked);
+        //     write_file("menu.html.cooked", cooked.data, cooked.len);
+        //     
+        //     // In the game: the same, with those bytes.
+        //     RuinDocument *doc = ruin_document_from_cooked(html, html_len, cooked, cooked_len);
+        //     give_files(doc);
+
+        /// <summary>
+        /// Cooks the page: what parsing its HTML and its style sheets gave, for `ruin_document_from_cooked`. Give it its files
+        /// first (`ruin_document_wanted_file`), or its style sheets aren't in it. It's
+        /// the page as it was opened, without what changed on it since. The bytes written to `out` are valid until the document is
+        /// cooked again or freed.
+        ///
+        /// Keep nothing cooked across builds of Ruin: cook at each build of the game, or keep `ruin_cook_build` with it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_cook(RuinDocument* doc, RuinBytes* @out);
+
+        /// <summary>
+        /// `ruin_document_from_html` for a page that was cooked: what
+        /// `ruin_document_cook` gave (`cooked_len` bytes, copied before this returns) is read rather than parse the HTML and the
+        /// style sheets the page is given. It makes the same page. Whatever isn't what was cooked, to the byte, is parsed, and all
+        /// of it is when another build of Ruin cooked it or there are no bytes: `ruin_document_was_cooked` tells. Returns null on a
+        /// failure (the HTML isn't UTF-8).
+        ///
+        /// Safety:
+        /// `html` and `cooked` point to as many readable bytes as their lengths say (`html` to a NUL byte, for `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinDocument* ruin_document_from_cooked(byte* html, nuint len, byte* cooked, nuint cooked_len);
+
+        /// <summary>
+        /// Whether the page's HTML was read from what was cooked of it, rather than parsed: see `ruin_document_from_cooked`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_was_cooked(RuinDocument* doc);
+
+        /// <summary>
+        /// Which build of Ruin's parser the library has, as a hash of its code: what another one cooked isn't read. For the key of
+        /// a cache of cooked pages, with the page's own files. Valid for as long as the library is loaded.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_cook_build();
 
         // textures ------------------------------------------------------------------------------------------------
         //

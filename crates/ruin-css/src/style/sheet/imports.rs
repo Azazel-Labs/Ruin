@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 
 use super::*;
+use crate::cook::wire::{Chain, Reader, Wire, Writer, read_chain, write_chain};
 use crate::hash::FastSet;
 use crate::style::address;
 use crate::style::media::{Group, QueryList};
@@ -68,6 +69,15 @@ fn size(layer: &[Arc<str>], media: Option<&Arc<Condition>>) -> u64 {
 }
 
 impl Around {
+    fn new(outer: Option<Arc<Around>>, media: Option<Arc<Condition>>, layer: Vec<Arc<str>>) -> Around {
+        Around {
+            size: size(&layer, media.as_ref()).saturating_add(outer.as_ref().map_or(0, |a| a.size)),
+            outer,
+            media,
+            layer,
+        }
+    }
+
     /// `around` and what's around it, the outermost first.
     fn all(around: Option<&Arc<Around>>) -> Vec<&Around> {
         let mut all: Vec<_> = std::iter::successors(around, |a| a.outer.as_ref())
@@ -79,6 +89,23 @@ impl Around {
 }
 
 impl Earlier {
+    fn new(
+        before: Option<Arc<Earlier>>,
+        around: Option<Arc<Around>>,
+        media: Option<Arc<Condition>>,
+        path: Vec<Arc<str>>,
+    ) -> Earlier {
+        Earlier {
+            size: size(&path, media.as_ref())
+                .saturating_add(around.as_ref().map_or(0, |a| a.size))
+                .saturating_add(before.as_ref().map_or(0, |e| e.size)),
+            before,
+            around,
+            media,
+            path,
+        }
+    }
+
     /// `last` and the layers before it, the first first.
     fn all(last: Option<&Arc<Earlier>>) -> Vec<&Earlier> {
         let mut all: Vec<_> = std::iter::successors(last, |e| e.before.as_ref())
@@ -196,6 +223,88 @@ impl Place {
         }
         put(self.around(), Some(&text));
         out.into()
+    }
+}
+
+crate::cook::wire::wire! {
+    struct Import { address, span, place }
+}
+
+impl Wire for Place {
+    fn write(&self, w: &mut Writer<'_>) {
+        let Place {
+            address,
+            around,
+            earlier,
+        } = self;
+        address.write(w);
+        write_chain(around.as_ref(), w);
+        write_chain(earlier.as_ref(), w);
+    }
+    fn read(r: &mut Reader<'_>) -> Option<Self> {
+        Some(Place {
+            address: <_>::read(r)?,
+            around: read_chain(r)?,
+            earlier: read_chain(r)?,
+        })
+    }
+}
+
+impl Chain for Condition {
+    fn before(&self) -> Option<&Arc<Self>> {
+        None
+    }
+    fn write_own(&self, w: &mut Writer<'_>) {
+        let Condition { query, text } = self;
+        query.write(w);
+        text.write(w);
+    }
+    fn read_own(_: Option<Arc<Self>>, r: &mut Reader<'_>) -> Option<Self> {
+        Some(Condition {
+            query: <_>::read(r)?,
+            text: <_>::read(r)?,
+        })
+    }
+}
+
+impl Chain for Around {
+    fn before(&self) -> Option<&Arc<Self>> {
+        self.outer.as_ref()
+    }
+    fn write_own(&self, w: &mut Writer<'_>) {
+        // `new` works the size out.
+        let Around {
+            outer: _,
+            media,
+            layer,
+            size: _,
+        } = self;
+        write_chain(media.as_ref(), w);
+        layer.write(w);
+    }
+    fn read_own(outer: Option<Arc<Self>>, r: &mut Reader<'_>) -> Option<Self> {
+        Some(Around::new(outer, read_chain(r)?, <_>::read(r)?))
+    }
+}
+
+impl Chain for Earlier {
+    fn before(&self) -> Option<&Arc<Self>> {
+        self.before.as_ref()
+    }
+    fn write_own(&self, w: &mut Writer<'_>) {
+        let Earlier {
+            before: _,
+            around,
+            media,
+            path,
+            size: _,
+        } = self;
+        write_chain(around.as_ref(), w);
+        write_chain(media.as_ref(), w);
+        path.write(w);
+    }
+    fn read_own(before: Option<Arc<Self>>, r: &mut Reader<'_>) -> Option<Self> {
+        Some(Earlier::new(before, read_chain(r)?, read_chain(r)?, <_>::read(r)?))
     }
 }
 
@@ -330,16 +439,7 @@ impl<'p> Imports<'p> {
         }
         let around = self.place.around.clone();
         let before = self.earlier.take();
-        let size = size(path, media)
-            .saturating_add(around.as_ref().map_or(0, |a| a.size))
-            .saturating_add(before.as_ref().map_or(0, |e| e.size));
-        self.earlier = Some(Arc::new(Earlier {
-            before,
-            around,
-            media: media.cloned(),
-            path: path.to_vec(),
-            size,
-        }));
+        self.earlier = Some(Arc::new(Earlier::new(before, around, media.cloned(), path.to_vec())));
     }
 
     /// Reads the `@import` of `toks`, its tokens up to the `;`.
@@ -410,12 +510,7 @@ impl<'p> Imports<'p> {
             let mut around = self.place.around.clone();
             if media.is_some() || path.is_some() {
                 let layer = path.clone().unwrap_or_default();
-                around = Some(Arc::new(Around {
-                    size: size(&layer, media.as_ref()).saturating_add(around.as_ref().map_or(0, |a| a.size)),
-                    outer: around,
-                    media: media.clone(),
-                    layer,
-                }));
+                around = Some(Arc::new(Around::new(around, media.clone(), layer)));
             }
             self.list.push(Import {
                 address: Arc::clone(&address),

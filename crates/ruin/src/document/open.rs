@@ -1,8 +1,10 @@
 //! Opening a document: from markup, with its style sheets, images, animations, fonts and effects.
 
 use super::*;
+use crate::cook::{self, Cooked};
 use crate::style::computed::ShapeOutside;
 use crate::style::props::ShapeDecl;
+use crate::style::read_sheet_in;
 
 impl Document {
     /// An empty page: an `<html>` with an empty `<body>` ([`Document::body`]), for an app that builds all its UI
@@ -13,12 +15,21 @@ impl Document {
 
     /// Parses a page. `name` is what diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> Document {
+        Document::from_cooked(name, html, None)
+    }
+
+    /// [`Document::from_html`], reading what `cooked` has of the page and of the sheets it loads before its first frame
+    /// rather than parse them ([`ruin::cook`]). The page is the same either way: a text that isn't the one that was
+    /// cooked, to the byte, is parsed.
+    pub fn from_cooked(name: &str, html: &str, cooked: Option<&Arc<Cooked>>) -> Document {
         profiling::scope!("ruin read page");
         let mut sources = Sources::default();
         let mut atoms = Atoms::default();
         let ua_source = sources.add("<user-agent>", USER_AGENT_CSS);
         let mut ua_diags = Vec::new();
-        let (ua, ua_shared) = parse_sheet_shared(
+        let (ua, ua_shared) = read_sheet_in(
+            cook::own(),
+            &Place::default(),
             USER_AGENT_CSS,
             ua_source,
             0,
@@ -30,14 +41,17 @@ impl Document {
 
         let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
-        let markup = crate::dom::parse(page, html, &mut atoms);
+        let markup = cooked.and_then(|c| c.markup(page, html, &mut atoms));
+        let mut imports = imports::Imports::reading(cooked, markup.is_some());
+        let markup = markup.unwrap_or_else(|| crate::dom::parse(page, html, &mut atoms));
         let mut sheets = vec![ua];
-        let mut imports = imports::Imports::default();
         let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
         let mut importers = Vec::new();
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
-            let (mut sheet, shared) = parse_sheet_shared(
+            let (mut sheet, shared) = read_sheet_in(
+                imports.cooked(),
+                &Place::default(),
                 &block.text,
                 page,
                 block.offset,
@@ -195,11 +209,16 @@ impl Document {
         doc
     }
 
-    /// Reads a page from disk, with the style sheets it links to (relative to the page).
+    /// Reads a page from disk, with the style sheets it links to (relative to the page), and what [`crate::cook::folder`] put
+    /// beside it, if it did.
     pub fn open(path: impl AsRef<Path>) -> std::io::Result<Document> {
         let path = path.as_ref();
         let html = std::fs::read_to_string(path)?;
-        let mut doc = Document::from_html(&path.display().to_string(), &html);
+        let mut cooked = path.as_os_str().to_owned();
+        cooked.push(".cooked");
+        // One of another build of Ruin is as good as none.
+        let cooked = std::fs::read(cooked).ok().and_then(|bytes| Cooked::read(bytes).ok());
+        let mut doc = Document::from_cooked(&path.display().to_string(), &html, cooked.map(Arc::new).as_ref());
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         doc.load_links(&dir);
         doc.load_animations(&dir);

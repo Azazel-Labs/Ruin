@@ -3,12 +3,14 @@
 use godot::classes::{EditorExportPlugin, EditorPlugin, IEditorExportPlugin, IEditorPlugin, ProjectSettings};
 
 use super::*;
+use crate::export_pages::RuinPageExport;
 
-/// Gives the editor [`RuinShaderExport`].
+/// Gives the editor [`RuinShaderExport`], and what cooks the game's pages.
 #[derive(GodotClass)]
 #[class(tool, internal, init, base = EditorPlugin)]
 struct RuinEditorPlugin {
     export: Option<Gd<RuinShaderExport>>,
+    pages: Option<Gd<RuinPageExport>>,
     base: Base<EditorPlugin>,
 }
 
@@ -18,11 +20,17 @@ impl IEditorPlugin for RuinEditorPlugin {
         let export = RuinShaderExport::new_gd();
         self.base_mut().add_export_plugin(&export);
         self.export = Some(export);
+        let pages = RuinPageExport::new_gd();
+        self.base_mut().add_export_plugin(&pages);
+        self.pages = Some(pages);
     }
 
     fn exit_tree(&mut self) {
         if let Some(export) = self.export.take() {
             self.base_mut().remove_export_plugin(&export);
+        }
+        if let Some(pages) = self.pages.take() {
+            self.base_mut().remove_export_plugin(&pages);
         }
     }
 }

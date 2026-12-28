@@ -77,10 +77,13 @@ release export never looks.
 
 ## Exporting your game
 
-Export as you do any Godot game. Two things to know:
+Export as you do any Godot game. Three things to know:
 
 - **Pages.** Godot leaves files it doesn't know out of a game, so add `*.html, *.css` (and what else your pages load
   that Godot doesn't import) to the preset's "Filters to export non-resource files".
+- **Pages are read ahead.** The extension parses each page while the game is exported and puts what it found in the game, as
+  `menu.html.cooked` beside the page, so the game doesn't parse it. There's nothing to turn on, and the export's log says
+  what's wrong with a page, with its file and line. A page that changed since is parsed, as while you make the game.
 - **Shaders.** The extension puts Ruin's shaders in the game already compiled, as Godot's Shader Baker does for the
   engine's own; there's nothing to turn on. On Direct3D 12, which new projects use on Windows, a game without them spends
   seconds compiling them the first time it starts. Godot compiles for the driver the editor runs on, and can't with

@@ -32,6 +32,7 @@ typedef uint32_t RuinDamage;
 typedef struct RuinResponse RuinResponse;
 typedef struct RuinRect RuinRect;
 typedef struct RuinImage RuinImage;
+typedef struct RuinBytes RuinBytes;
 typedef struct RuinPointerEvent RuinPointerEvent;
 typedef struct RuinDragItem RuinDragItem;
 typedef struct RuinUpdateTimings RuinUpdateTimings;
@@ -297,6 +298,15 @@ void ruin_image_free(RuinImage *image);
 uint32_t ruin_document_wanted_file(RuinDocument *doc, RuinStr *out);
 RuinStatus ruin_document_load_file(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const uint8_t *bytes, size_t len);
 RuinStatus ruin_document_file_failed(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const char *why, size_t why_len);
+
+struct RuinBytes {
+    const uint8_t *data;
+    size_t len;
+};
+RuinStatus ruin_document_cook(RuinDocument *doc, RuinBytes *out);
+RuinDocument *ruin_document_from_cooked(const char *html, size_t len, const uint8_t *cooked, size_t cooked_len);
+bool ruin_document_was_cooked(RuinDocument *doc);
+RuinStr ruin_cook_build(void);
 
 RuinStatus ruin_document_set_image_texture(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, const uint8_t *reference, size_t reference_len);
 RuinStatus ruin_document_set_image_texture_as(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, uint32_t levels, uint32_t flags, const uint8_t *reference, size_t reference_len);
@@ -1990,6 +2000,7 @@ return {
         RuinResponse = { 24, 24 },
         RuinRect = { 16, 16 },
         RuinImage = { 24, 16 },
+        RuinBytes = { 16, 8 },
         RuinPointerEvent = { 48, 48 },
         RuinDragItem = { 72, 36 },
         RuinUpdateTimings = { 48, 48 },

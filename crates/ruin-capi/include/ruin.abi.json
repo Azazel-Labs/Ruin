@@ -2473,6 +2473,80 @@
    ]
   },
   {
+   "name": "cook",
+   "docs": "Pages cooked when a game is built: what parsing a page's HTML and CSS gives, as bytes to package beside them, so that\nopening the page in the game doesn't parse it.\n\n```c\n// When the game is built, with the library that the game will have: open the page and give it its files, as the game does.\nRuinDocument *doc = ruin_document_from_html(html, html_len);\ngive_files(doc);\nreport(ruin_document_diagnostics(doc));\nRuinBytes cooked;\nruin_document_cook(doc, &cooked);\nwrite_file(\"menu.html.cooked\", cooked.data, cooked.len);\n\n// In the game: the same, with those bytes.\nRuinDocument *doc = ruin_document_from_cooked(html, html_len, cooked, cooked_len);\ngive_files(doc);\n```",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinBytes",
+     "docs": "`len` bytes from `data`, which belong to Ruin: the function that returns them says how long they stay valid.",
+     "size": {"64": 16, "32": 8},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "data",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "len",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0}
+      },
+      {"name": "len", "type": "usize", "is": "count", "of": ["data"], "offset": {"64": 8, "32": 4}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_cook",
+     "docs": "Cooks the page: what parsing its HTML and its style sheets gave, for `ruin_document_from_cooked`. Give it its files\nfirst (`ruin_document_wanted_file`), or its style sheets aren't in it. It's\nthe page as it was opened, without what changed on it since. The bytes written to `out` are valid until the document is\ncooked again or freed.\n\nKeep nothing cooked across builds of Ruin: cook at each build of the game, or keep `ruin_cook_build` with it.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinBytes"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_from_cooked",
+     "docs": "`ruin_document_from_html` for a page that was cooked: what\n`ruin_document_cook` gave (`cooked_len` bytes, copied before this returns) is read rather than parse the HTML and the\nstyle sheets the page is given. It makes the same page. Whatever isn't what was cooked, to the byte, is parsed, and all\nof it is when another build of Ruin cooked it or there are no bytes: `ruin_document_was_cooked` tells. Returns null on a\nfailure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` and `cooked` point to as many readable bytes as their lengths say (`html` to a NUL byte, for `RUIN_NUL`).",
+     "params": [
+      {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["html"]},
+      {
+       "name": "cooked",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "cooked_len",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "cooked_len", "type": "usize", "is": "count", "of": ["cooked"]}
+     ],
+     "returns": {"type": {"pointer": "RuinDocument"}, "is": "handle", "free": "ruin_document_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_was_cooked",
+     "docs": "Whether the page's HTML was read from what was cooked of it, rather than parsed: see `ruin_document_from_cooked`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_cook_build",
+     "docs": "Which build of Ruin's parser the library has, as a hash of its code: what another one cooked isn't read. For the key of\na cache of cooked pages, with the page's own files. Valid for as long as the library is loaded.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    }
+   ]
+  },
+  {
    "name": "textures",
    "docs": "Engine-owned texture sources for markup images, backgrounds and nine-slice borders.",
    "items": [

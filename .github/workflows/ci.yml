@@ -83,6 +83,8 @@ jobs:
       # All features include Linux with no window system, which builds with these libraries' headers.
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - name: Check that Ruin's own style sheets are cooked as they are now (cargo xtask own-sheets)
+        run: cargo test -p ruin-css --features inspect --lib ruins_own_sheets_are_cooked --locked
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test `cargo xtask`, and that its list of SDKs has the versions used here
         run: cargo test -p xtask --locked
