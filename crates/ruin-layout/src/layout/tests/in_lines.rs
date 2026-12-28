@@ -315,6 +315,28 @@ fn a_box_shrinks_to_its_room_or_its_widest_word() {
     );
 }
 
+/// A box as wide as it's set to breaks its lines there, however wide its widest word is: a word that may break breaks, and
+/// one that may not reaches out of it with the rest on lines of their own.
+#[test]
+fn a_box_narrower_than_its_widest_word_breaks_lines_at_its_width() {
+    let p = laid(
+        r#"<div id="a" style="width:50px;overflow-wrap:break-word">XXXXXXXXXXXX</div>
+<div id="b" style="width:10px">XX XXXX X</div>
+<div style="width:50px"><div id="c" style="overflow-wrap:break-word;border:5px solid">XXXXXXXX</div></div>
+<div id="d" style="width:50px;padding:5px;overflow-wrap:break-word;overflow:hidden">XXXXXXXXXXXX</div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 50.0, 120.0]),
+            ("b", [0.0, 120.0, 10.0, 60.0]),
+            ("c", [0.0, 180.0, 50.0, 90.0]),
+            ("d", [0.0, 270.0, 60.0, 130.0]),
+        ],
+    );
+}
+
 /// Text beside a textarea sits on its bottom edge whatever its display and overflow, and beside a table on its first
 /// row's text, which its overflow doesn't change.
 #[test]

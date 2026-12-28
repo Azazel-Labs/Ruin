@@ -706,10 +706,11 @@ impl Leaf {
                 };
             }
             let width = self.flex_width(engine, w);
-            let height = if width_only {
-                0.0
-            } else {
-                self.measured(engine, Some(width)).1
+            // `w` may be the width its box is set to, narrower than its widest word: that's where its lines break.
+            let height = match width_only {
+                true => 0.0,
+                false if self.place.is_some() => self.measured(engine, Some(width)).1,
+                false => self.measured(engine, Some(w)).1,
             };
             return crate::flow::Size {
                 width: known.width.unwrap_or(width),
