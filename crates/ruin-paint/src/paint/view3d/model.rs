@@ -52,6 +52,11 @@ impl PartialEq for Mesh {
 }
 
 impl Mesh {
+    /// Whether it has colors of its own.
+    pub(crate) fn colored(&self) -> bool {
+        !self.colors.is_empty()
+    }
+
     /// `triangles` of `points`, three of them each by their place in the list. Both sides are drawn, so the order
     /// round doesn't matter. A triangle that names a point there isn't is left out.
     pub fn new(points: Vec<Vec3>, triangles: Vec<[u32; 3]>) -> Mesh {

@@ -993,17 +993,26 @@ impl<'a> Draw3d<'a> {
         })
     }
 
-    /// `mesh`'s triangles, their colors tinted by the fill, lit by the light where they have normals. An opaque one
-    /// hides what's behind it, as a block does. It has no stroke.
+    /// `mesh`'s triangles, their colors tinted by the fill (as they are with no fill), lit by the light where they have
+    /// normals. One with no colors of its own is the fill's color, and with no fill isn't drawn. An opaque one hides what's
+    /// behind it, as a block does. It has no stroke.
     pub fn mesh(&mut self, mesh: &Arc<Mesh>) -> Added<'_> {
-        if self.fill.is_none() {
+        let light = self.light;
+        // Its colors are what's seen: with no fill to tint them, they're as they are.
+        let before = self.fill;
+        if before.is_none() && !mesh.colored() {
             return Added { shape: None };
         }
-        let light = self.light;
+        self.fill = before.or(mesh.colored().then_some(Color::WHITE));
+        let shape = self.shapes.len();
         self.add(Geometry::Mesh {
             mesh: mesh.clone(),
             light,
-        })
+        });
+        self.fill = before;
+        Added {
+            shape: self.shapes.get_mut(shape),
+        }
     }
 
     /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::turn`], [`Added::stretch`] and [`Added::fade`]

@@ -1169,6 +1169,33 @@ fn whats_on_top_is_drawn_and_picked_over_what_is_in_front_of_it() {
 }
 
 #[test]
+fn a_mesh_draws_in_its_own_colors_with_no_fill() {
+    let corners = [[-3.0, -3.0, 0.0], [3.0, -3.0, 0.0], [0.0, 3.0, 0.0]];
+    let plain = Arc::new(Mesh::new(corners.to_vec(), vec![[0, 1, 2]]));
+    let colored = Arc::new(Mesh::new(corners.to_vec(), vec![[0, 1, 2]]).colors(vec![GREEN; 3]));
+    let middle = [BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0 + 5.0];
+    let seen = |mesh: &Arc<Mesh>, fill: Option<Color>| {
+        let v = record(front(), |d| {
+            d.no_stroke();
+            if let Some(c) = fill {
+                d.fill(c);
+            }
+            d.mesh(mesh);
+            // What comes after has no fill still.
+            if fill.is_none() {
+                d.sphere([0.0, 0.0, 3.0], World(1.0));
+            }
+        });
+        let [r, g, b, a] = shot(&v).at(middle[0], middle[1]);
+        (r > 0.1, g > 0.1, b > 0.1, a > 0.5)
+    };
+    assert_eq!(seen(&colored, None), (false, true, false, true));
+    assert_eq!(seen(&colored, Some(Color::WHITE)), (false, true, false, true));
+    assert_eq!(seen(&plain, None), (false, false, false, false));
+    assert_eq!(seen(&plain, Some(RED)), (true, false, false, true));
+}
+
+#[test]
 fn a_grid_is_not_seen_through_what_stands_on_it() {
     let shown = |f: &dyn Fn(&mut Draw3d<'_>)| {
         let v = record(front(), |d| {
