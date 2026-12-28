@@ -1258,7 +1258,7 @@ next frame's. A reader that runs more than once a frame keeps an `EventCursor` a
 ```rust
 doc.set_event_log(true);
 // ... doc.input(user, input) as input comes in ...
-for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .. }
+for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .., .. }
 let mut cursor = EventCursor::default();
 let new = cursor.read(&doc); // what's come in since this cursor last read
 doc.update(viewport);

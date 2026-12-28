@@ -18,8 +18,11 @@ use crate::paint::view3d::scene::SceneNode;
 
 use crate::document::{Document, KeyOutcome, Response, SceneEvent, User};
 
-/// Something one user's input did to an element: see [`Document::events`].
+/// Something one user's input did to an element: see [`Document::events`]. [`Event::new`] makes one, for an
+/// app that tells its handlers (`Ui::dispatch`) of something that wasn't input. A later release may give it more
+/// fields.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Event {
     /// Whose input it was.
     pub user: User,
@@ -27,6 +30,21 @@ pub struct Event {
     /// pointer when it went down, and the caller looks up from it for what it cares about.
     pub node: NodeId,
     pub kind: EventKind,
+}
+
+impl Event {
+    /// What `user` did to `node`, as an app that takes input of its own tells it.
+    ///
+    /// ```
+    /// use ruin::{Document, Event, EventKind, User};
+    /// let doc = Document::from_html("shop.html", "<body><button id=buy>Buy</button></body>");
+    /// let buy = doc.element_by_id("buy").unwrap();
+    /// let event = Event::new(User::FIRST, buy, EventKind::Activated);
+    /// assert_eq!((event.node, event.kind), (buy, EventKind::Activated));
+    /// ```
+    pub fn new(user: User, node: NodeId, kind: EventKind) -> Event {
+        Event { user, node, kind }
+    }
 }
 
 /// What an [`Event`] was.
@@ -319,14 +337,14 @@ impl Document {
         if !self.events.enabled() || !element || !name.contains('-') || name.contains(char::is_whitespace) {
             return false;
         }
-        self.emit_event(Event {
+        self.emit_event(Event::new(
             user,
             node,
-            kind: EventKind::Custom {
+            EventKind::Custom {
                 name: name.into(),
                 detail: detail.into(),
             },
-        });
+        ));
         true
     }
 
@@ -365,7 +383,7 @@ impl Document {
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
         let button_down = u.button_down;
-        let mut push = |node, kind| self.emit_event(Event { user, node, kind });
+        let mut push = |node, kind| self.emit_event(Event::new(user, node, kind));
         if let Some(n) = pressed
             && now != pressed
         {

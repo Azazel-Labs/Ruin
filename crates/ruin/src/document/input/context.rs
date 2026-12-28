@@ -24,11 +24,7 @@ impl Document {
             y.clamp(sy, sy + frame.viewport.height.max(0.0)),
         );
         if self.events.enabled() {
-            self.emit_event(Event {
-                user,
-                node,
-                kind: EventKind::ContextMenu { x, y, keyboard: true },
-            });
+            self.emit_event(Event::new(user, node, EventKind::ContextMenu { x, y, keyboard: true }));
         }
         self.key_edit_menu(user);
         KeyOutcome::Pressed

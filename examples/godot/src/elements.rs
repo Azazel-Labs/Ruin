@@ -271,7 +271,7 @@ impl RuinView {
             return false;
         };
         let user = User::FIRST;
-        self.give_page_event(Event { user, node, kind });
+        self.give_page_event(Event::new(user, node, kind));
         self.tell(vec![happened]);
         true
     }

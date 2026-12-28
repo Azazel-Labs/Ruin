@@ -1075,7 +1075,7 @@ impl Document {
         };
         if let (Some(kind), KeyOutcome::Activated(at) | KeyOutcome::Edited(at) | KeyOutcome::Focused(at)) = (kind, out)
         {
-            self.emit_event(crate::document::Event { user, node: at, kind });
+            self.emit_event(crate::document::Event::new(user, at, kind));
         }
         out
     }
