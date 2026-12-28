@@ -499,6 +499,14 @@ pub fn compute_block_layout(
         .or(min_max_definite_size)
         .or(clamped_style_size)
         .maybe_max(padding_border_size);
+    // Whoever asks says whether the height they give is definite. One the box's own style gives is.
+    let inputs = LayoutInput {
+        known_dimensions_are_definite: Size {
+            height: inputs.known_dimensions_are_definite.height || known_dimensions.height.is_none(),
+            ..inputs.known_dimensions_are_definite
+        },
+        ..inputs
+    };
 
     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
     // is ComputeSize (and thus the container's size is all that we're interested in). A block in its parent's
@@ -707,8 +715,9 @@ fn compute_inner(
     // 2. Compute container width
     let container_outer_width = known_dimensions.width.unwrap_or_else(|| {
         let available_width = available_space.width.maybe_sub(content_box_inset.horizontal_axis_sum());
-        let intrinsic_width = determine_content_based_container_width(tree, &items, available_width)
-            + content_box_inset.horizontal_axis_sum();
+        let intrinsic_width =
+            determine_content_based_container_width(tree, &items, available_width, container_content_box_size.height)
+                + content_box_inset.horizontal_axis_sum();
         intrinsic_width
             .maybe_clamp(min_size.width, max_size.width)
             .maybe_max(Some(padding_border_size.width))

@@ -3275,6 +3275,9 @@ differences, not a claim of complete browser compatibility. The
   and the content box's height (with no height of its own, the width alone), found by halving to within 0.2%.
   Inline boxes keep their size, and a text with inline boxes fits its width alone, as it's measured. `grow` never shrinks, so
   text too tall at its size stays so with `grow box`.
+- **Heights in percent, deep in lines:** an inline block, flex, grid or table box in the lines of more than eight
+  others in each other's lines takes a percentage of a height as of one that isn't known, as `auto`. Its width may
+  follow from its height (by `aspect-ratio`, or vertical text), and each level would then double the work.
 - **Line clamping:** `line-clamp` counts the lines of a block's own text, not those of blocks inside it, and
   the lines it cuts are dropped (as the standard property's `continue: discard`), the box as tall as the lines it
   keeps. An inline box on a cut line sits just below the text, hidden only where the block clips. Its ellipsis

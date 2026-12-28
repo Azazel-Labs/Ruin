@@ -70,6 +70,16 @@ impl Boxes {
         }
     }
 
+    /// Lets go of the oldest of what inline boxes came out as measured (see [`Boxes::measured`]) past what's kept.
+    fn trim_measured(&mut self) {
+        while let Some(i) = self.grown.pop() {
+            if let Some(kept) = self.measured.get_mut(&i) {
+                let more = kept.len().saturating_sub(inline::MEASURED);
+                kept.drain(..more);
+            }
+        }
+    }
+
     /// Starts or stops keeping the boxes [`Boxes::compute`] lays out differently (see [`Boxes::changed`]); starting
     /// forgets those kept before.
     pub(crate) fn track_changes(&mut self, on: bool) {
@@ -124,6 +134,7 @@ impl Boxes {
             avail
         };
         self.dirty_call = 0;
+        self.trim_measured();
         let mut view = View { boxes: self, measure };
         crate::flow::compute_root_layout(&mut view, root, avail);
         // Lay the boxes of a fixed size that changed inside out again on their own, as they were last laid out,
@@ -339,7 +350,7 @@ where
                 self.measure.clear_bands(kind);
                 self.note_bands(n);
             }
-            return crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
+            return self.cached_layout(n, inputs, |tree, n, inputs| {
                 tree.inline_layout(n, inputs, &mut Vec::new(), None)
             });
         }
@@ -379,9 +390,27 @@ where
         {
             return self.uncached_layout(n, inputs, block_ctx);
         }
-        crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
-            tree.uncached_layout(n, inputs, block_ctx)
-        })
+        self.cached_layout(n, inputs, |tree, n, inputs| tree.uncached_layout(n, inputs, block_ctx))
+    }
+
+    /// Lays `n` out from `inputs` through `ruin::flow`'s cache, which keeps no layout of a box that not all in it was
+    /// laid out for (see `Boxes::skipped`).
+    fn cached_layout(
+        &mut self,
+        n: NodeId,
+        inputs: LayoutInput,
+        lay_out: impl FnOnce(&mut Self, NodeId, LayoutInput) -> LayoutOutput,
+    ) -> LayoutOutput {
+        let skipped = self.boxes.skipped;
+        let output = crate::flow::compute_cached_layout(self, n, inputs, lay_out);
+        if self.boxes.skipped != skipped && inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.unstretch(index(n));
+            let cache = self.node(n).cache;
+            if let Some(c) = self.boxes.caches.get_mut(cache as usize) {
+                c.forget_layout();
+            }
+        }
+        output
     }
 
     /// Lays `n` out from `inputs`, past `ruin::flow`'s cache.
@@ -391,6 +420,10 @@ where
         inputs: LayoutInput,
         block_ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
+        #[cfg(test)]
+        {
+            self.boxes.runs += 1;
+        }
         let before = self.boxes.laid_out;
         let output = self.layout_of_its_kind(n, inputs, block_ctx);
         if inputs.run_mode == RunMode::PerformLayout {

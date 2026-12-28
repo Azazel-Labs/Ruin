@@ -15,6 +15,7 @@ mod inline_edges;
 mod lanes;
 mod leaves;
 mod multicol;
+mod nested;
 mod nowrap;
 mod pages;
 mod ruby;

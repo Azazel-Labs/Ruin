@@ -410,6 +410,8 @@ impl<M: Measure> View<'_, M> {
             // Percentages of its height made its content taller, perhaps.
             let reach = self.content_bottom(k);
             natural = natural.max(reach.min(rect.h));
+        } else if p.rough {
+            out = self.lay_out_cell(k, p.width, None, table, false);
         }
         let room = rect.h - natural;
         let shift = match p.align {

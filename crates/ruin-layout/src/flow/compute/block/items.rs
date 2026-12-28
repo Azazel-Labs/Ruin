@@ -193,11 +193,14 @@ pub(crate) fn resolve_relative_offset(
 }
 
 /// Compute the content-based width in the case that the width of the container is not known
+///
+/// An item in it may be as wide as its height makes it, and that a percentage of the container's height, if it's known.
 #[inline]
 pub(crate) fn determine_content_based_container_width(
     tree: &mut impl LayoutPartialTree,
     items: &[BlockItem],
     available_width: AvailableSpace,
+    container_percentage_resolution_height: Option<f32>,
 ) -> f32 {
     let available_space = Size {
         width: available_width,
@@ -227,7 +230,10 @@ pub(crate) fn determine_content_based_container_width(
             let width = tree.measure_child_size(
                 item.node_id,
                 known_dimensions,
-                Size::NONE,
+                Size {
+                    width: None,
+                    height: container_percentage_resolution_height,
+                },
                 Size {
                     width: item_available_width,
                     height: available_space.height,
