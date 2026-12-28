@@ -471,3 +471,75 @@ fn colors_lists_and_tables_leave_nothing_behind() {
     assert!(ui.ticks.is_empty() && ui.popups.list.is_empty());
     assert_eq!(doc.tree().children(root).count(), 1, "only the anchor");
 }
+
+/// Rows a list and a condition build under a tree's row, some of them only at a later update.
+#[test]
+fn rows_that_come_later_to_a_tree_are_as_deep_as_what_they_are_under() {
+    let mut doc = Document::from_html("tree.html", r#"<body><div id="ui"></div></body>"#);
+    let root = doc.element_by_id("ui").unwrap();
+    let mut ui = Ui::mount(&mut doc, root).unwrap();
+    let (chosen, open, lit) = (ui.var(None::<u32>), ui.var(true), ui.var(false));
+    let kids = ui.var(vec![(1u32, "Sun")]);
+    let tree = ui.tree_view(&mut doc, root, &chosen);
+    let (o, l, k) = (open.clone(), lit.clone(), kids.clone());
+    ui.tree_item(&mut doc, &tree, "World", 0, Some(&open), move |ui, doc, under| {
+        let (o, l, tree) = (o.clone(), l.clone(), under.clone());
+        ui.each(
+            doc,
+            under.node(),
+            &k,
+            |k| k.0,
+            move |ui, doc, _, kid| {
+                let (id, name) = kid.get();
+                let l = l.clone();
+                ui.tree_item(doc, &tree, name, id, Some(&o), move |ui, doc, under| {
+                    let (l, tree) = (l.clone(), under.clone());
+                    ui.show_if(
+                        doc,
+                        under.node(),
+                        move || l.get(),
+                        move |ui, doc, _| {
+                            ui.tree_item(doc, &tree, "Light", 100 + id, None, |_, _, _| {});
+                        },
+                    );
+                });
+            },
+        );
+    });
+    ui.tree_item(&mut doc, &tree, "Last", 9, None, |_, _, _| {});
+    // The rows' depths and names, in the page's order.
+    let rows = |doc: &Document| -> Vec<String> {
+        let page = doc.tree();
+        let style = doc.atoms().get("style").unwrap();
+        page.children(tree.node())
+            .filter_map(|n| {
+                let depth = page.element(n)?.attr(style)?.value.to_string();
+                let label = page.children(n).last()?;
+                let text = page.children(label).find_map(|n| page.node(n).text())?;
+                Some(format!("{depth} {text}"))
+            })
+            .collect()
+    };
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), ["--d: 0 World", "--d: 1 Sun", "--d: 0 Last"]);
+    kids.update(|k| k.push((2, "Moon")));
+    ui.update(&mut doc);
+    lit.set(true);
+    ui.update(&mut doc);
+    let want = [
+        "--d: 0 World",
+        "--d: 1 Sun",
+        "--d: 2 Light",
+        "--d: 1 Moon",
+        "--d: 2 Light",
+        "--d: 0 Last",
+    ];
+    assert_eq!(rows(&doc), want);
+    // Closed and opened again, it's the same.
+    open.set(false);
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), ["--d: 0 World", "--d: 0 Last"]);
+    open.set(true);
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), want);
+}

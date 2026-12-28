@@ -15,8 +15,8 @@ use crate::widgets::{Reply, Ui};
 pub struct TreeView<K> {
     body: NodeId,
     selected: Var<Option<K>>,
-    /// How deep the rows being built are.
-    depth: Rc<Cell<u16>>,
+    /// How deep the rows built into it are.
+    depth: u16,
     rows: Rc<RefCell<HashMap<NodeId, Entry<K>>>>,
 }
 
@@ -25,7 +25,7 @@ impl<K> Clone for TreeView<K> {
         TreeView {
             body: self.body,
             selected: self.selected.clone(),
-            depth: self.depth.clone(),
+            depth: self.depth,
             rows: self.rows.clone(),
         }
     }
@@ -61,7 +61,7 @@ impl Ui {
         let tree = TreeView {
             body,
             selected: selected.clone(),
-            depth: Rc::default(),
+            depth: 0,
             rows: Rc::default(),
         };
         let t = tree.clone();
@@ -122,7 +122,7 @@ impl Ui {
         open: Option<&Var<bool>>,
         mut children: impl FnMut(&mut Ui, &mut Document, &TreeView<K>) + 'static,
     ) -> NodeId {
-        let depth = tree.depth.get();
+        let depth = tree.depth;
         let made = self.component(doc, tree.body, &c::TREE_ITEM);
         set_label(doc, &made, label);
         self.take_icon(doc, &made);
@@ -172,16 +172,16 @@ impl Ui {
         if let Some(o) = open {
             let c = o.clone();
             self.bind_class(doc, node, "open", move || c.get());
-            let (c, t) = (o.clone(), tree.clone());
+            let c = o.clone();
+            let under = TreeView {
+                depth: depth + 1,
+                ..tree.clone()
+            };
             self.show_if(
                 doc,
                 tree.body,
                 move || c.get(),
-                move |ui, doc, _| {
-                    let d = t.depth.replace(depth + 1);
-                    children(ui, doc, &t);
-                    t.depth.set(d);
-                },
+                move |ui, doc, _| children(ui, doc, &under),
             );
         }
         node
