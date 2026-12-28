@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::capture::FrameCapture;
 
 const STACKED: &str = r#"<html><head><style>
     body { margin: 0; background: white }
@@ -424,4 +425,80 @@ fn what_groups_and_moves_hold_is_plain() {
         !turned.is_empty() && plain(&turned).iter().all(|&p| !p),
         "turned: {turned:?}"
     );
+}
+
+/// A page of 640 by 480 with one 80 by 60 box at (400, 300), styled with `css`: its core, just built, and a capture.
+fn one_box(css: &str) -> (RenderCore, FrameCapture) {
+    let mut doc = Document::from_html(
+        "box.html",
+        &format!(
+            r#"<html><head><style>
+            body {{ margin: 0 }}
+            @keyframes blurs {{ from {{ filter: blur(16px) }} to {{ filter: blur(40px) }} }}
+            #b {{ position: absolute; left: 400px; top: 300px; width: 80px; height: 60px; {css} }}
+            </style></head><body><div id="b"></div></body></html>"#
+        ),
+    );
+    let viewport = Viewport {
+        width: 640.0,
+        height: 480.0,
+        auto_height: false,
+    };
+    let frame = doc.frame(viewport);
+    let mut core = RenderCore::new(4096);
+    core.prepare(&frame.display_list, doc.engine_mut());
+    (core, FrameCapture::next_frame(&mut doc, viewport, 1.0))
+}
+
+#[test]
+fn a_blurs_shrunk_passes_count_where_the_blurred_box_is() {
+    // A blur of 8px shrinks what it blurs by 2, one of 16px by 4 and one of 32px by 8, into passes whose pixels
+    // aren't the page's: nothing is shaded but the blurred box, and around it as far as the blur reaches. An animated
+    // blur has a chain of passes for each factor.
+    let mut wrong = Vec::new();
+    for (css, sigma) in [
+        ("background: teal; filter: blur(2px)", 2),
+        ("background: teal; filter: blur(8px)", 8),
+        ("background: teal; filter: blur(16px)", 16),
+        ("background: teal; filter: blur(32px)", 32),
+        ("background: rgb(0 128 128 / 0.5); backdrop-filter: blur(8px)", 8),
+        ("background: rgb(0 128 128 / 0.5); backdrop-filter: blur(32px)", 32),
+        ("background: teal; animation: blurs 1s infinite", 40),
+    ] {
+        let (core, capture) = one_box(css);
+        // Three sigma for the blur of the box and as much for what it reads, and a few shrunk pixels for its edges.
+        let reach = 2 * (3 * sigma + 16);
+        let near = |x: i32, y: i32| (400 - reach..480 + reach).contains(&x) && (300 - reach..360 + reach).contains(&y);
+        for (of, map) in [("the core", core.overdraw()), ("a capture", capture.overdraw())] {
+            let stray = (0..640 * 480).find(|&i| !near(i % 640, i / 640) && map.counts[i as usize] > 0);
+            if let Some(i) = stray {
+                wrong.push(format!(
+                    "{css}: {of} counts {} at {}, {}",
+                    map.counts[i as usize],
+                    i % 640,
+                    i / 640
+                ));
+            }
+        }
+        // Nor does a pixel's stack list them where the box, shrunk, would be on the page.
+        for f in [2, 4, 8] {
+            let (x, y) = (440 / f, 330 / f);
+            if !near(x, y) && !capture.pixel_stack(x as u32, y as u32).is_empty() {
+                wrong.push(format!("{css}: the stack at {x}, {y}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_blurs_shrunk_passes_count_their_part_of_a_fragment() {
+    // In the middle of the box: its fill, the blur's passes and the blurred box's composite. At full size the passes
+    // are two. Shrunk by `f`, they're four: across, a fragment for each `f` pixels; down and then the blur's two, one
+    // for each `f * f`. That's 1.25 in all by 2, 0.44 by 4 and 0.17 by 8.
+    let at = |css: &str| one_box(css).0.overdraw().counts[330 * 640 + 440];
+    assert_eq!(at("background: teal; filter: blur(2px)"), 1 + 2 + 1);
+    assert_eq!(at("background: teal; filter: blur(8px)"), 1 + 1 + 1);
+    assert_eq!(at("background: teal; filter: blur(16px)"), 1 + 1);
+    assert_eq!(at("background: teal; filter: blur(32px)"), 1 + 1);
 }
