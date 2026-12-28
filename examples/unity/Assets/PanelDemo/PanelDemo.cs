@@ -6,6 +6,7 @@ using Ruin;
 using Ruin.Unity;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 public sealed class PanelDemo : MonoBehaviour
 {
@@ -13,6 +14,10 @@ public sealed class PanelDemo : MonoBehaviour
     {
         ("red", new Color(1, 0.42f, 0.37f), 0.42f), ("gold", new Color(1, 0.77f, 0.3f), 0.34f), ("teal", new Color(0.24f, 0.81f, 0.68f), 0.26f),
     };
+
+    // Unity's own, for the built-in pipeline. The scene has it, or a built game would be without its shader, and what's made
+    // here pink: a build has only what a scene or a resource refers to.
+    [SerializeField] Material material;
 
     readonly Dictionary<string, Transform> parcels = new Dictionary<string, Transform>();
     RuinPanel panel;
@@ -64,7 +69,12 @@ public sealed class PanelDemo : MonoBehaviour
         made.SetParent(transform);
         made.position = at;
         made.localScale = size;
-        made.GetComponent<Renderer>().material.color = color;
+        var look = made.GetComponent<Renderer>();
+        if (material != null && GraphicsSettings.currentRenderPipeline == null)
+        {
+            look.sharedMaterial = material;
+        }
+        look.material.color = color;
         return made;
     }
 
