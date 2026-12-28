@@ -76,6 +76,10 @@ such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
 When all that's in the hopper and not yet on main is documents, only the jobs that read them run, and main moves on in a
 few minutes ([scripts/look.py](scripts/look.py) lists which). A file that it doesn't list runs them all.
 
+Most of the quick jobs run on a PC of ours when it has a machine free, and on GitHub's machines otherwise. When it goes off
+before it has begun them all, the run is stopped after a quarter of an hour and goes on at GitHub
+([scripts/pc.py](scripts/pc.py)). Deleting the repository's variable `RUIN_BUILDER` sends everything to GitHub.
+
 ### Branches
 
 | | |

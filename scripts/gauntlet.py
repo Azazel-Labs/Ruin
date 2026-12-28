@@ -383,6 +383,10 @@ class GitHub:
                 return
         sys.exit(f"GitHub took {workflow}'s run on {branch} and doesn't list it")
 
+    def resume(self, run):
+        """Runs what's left of a run that was stopped. False when GitHub won't, as when nothing of it had begun."""
+        return not subprocess.run(["gh", "run", "rerun", str(run), "--repo", REPO, "--failed"]).returncode
+
     def publish(self, sha, version):
         """Tags `sha`; the workflow makes the release of the tag it's told of (GITHUB_OUTPUT)."""
         if REHEARSAL:
@@ -409,6 +413,10 @@ class Watcher:
 
     def start(self, workflow, branch, sha):
         self.say(f"Would run {workflow} on {branch}")
+
+    def resume(self, run):
+        self.say(f"Would run what's left of {run}")
+        return True
 
     def alarm(self, sha, why=None):
         self.say("Would raise the alarm, if it hasn't been")

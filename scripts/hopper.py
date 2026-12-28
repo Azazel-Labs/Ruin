@@ -59,8 +59,13 @@ def step(repo, say):
         return
     say(f"The hopper has {len(waiting)} commits that main doesn't")
     runs = repo.api(f"actions/workflows/ci.yml/runs?branch={repo.prefix}hopper&per_page=50")["workflow_runs"]
-    runs = [r for r in runs if r["event"] != "pull_request" and r["conclusion"] != "cancelled"]
+    runs = [repo.ended(r) if r["head_sha"] == tip else r for r in runs if r["event"] != "pull_request"]
+    stopped = next((r for r in runs if r["head_sha"] == tip and r["conclusion"] == "cancelled"), None)
+    runs = [r for r in runs if r["conclusion"] != "cancelled"]
     if not any(r["status"] != "completed" or r["head_sha"] == tip for r in runs):
+        # One that our PC didn't get to (scripts/pc.py) goes on at GitHub from where it stopped, twice at most.
+        if stopped and stopped["run_attempt"] < 3 and repo.resume(stopped["id"]):
+            return say("Its quick checks were stopped, and go on at GitHub")
         repo.start("ci.yml", "hopper", tip)
     for sha in waiting:
         run = next((repo.ended(r) for r in runs if r["head_sha"] == sha), None)

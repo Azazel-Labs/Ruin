@@ -30,6 +30,8 @@ class Repos(unittest.TestCase):
         repo.alarm = lambda sha, why=None: self.alarms.append(sha) or len(self.alarms) == 1
         repo.learn = lambda tree: None
         repo.api = self.api
+        repo.resume = lambda run: self.started.append(("resume", run)) or self.resumes
+        self.resumes = True
         self.real = subprocess.run
         patch = unittest.mock.patch("subprocess.run", self.run_)
         patch.start()
@@ -243,6 +245,23 @@ class Main(Repos):
         self.runs[0]["run_attempt"] = 3
         with self.assertRaisesRegex(SystemExit, "three times"):
             self.step()
+
+    def test_one_that_was_stopped_goes_on(self):
+        """As when our PC didn't begin its jobs."""
+        a = self.check_in("a.txt")
+        self.checked(conclusion="cancelled")
+        self.step()
+        self.assertEqual(self.started, [("resume", 0)])
+        self.resumes = False
+        self.step()
+        self.assertEqual(self.started[1:], [("resume", 0), ("ci.yml", "hopper", a)], "nothing of it had begun")
+        self.runs[0]["run_attempt"] = 3
+        self.step()
+        self.assertEqual(self.started[3:], [("ci.yml", "hopper", a)])
+        # Newer work is checked by its own run.
+        b = self.check_in("b.txt")
+        self.step()
+        self.assertEqual(self.started[4:], [("ci.yml", "hopper", b)])
 
     def test_what_fails_on_main_too_blames_nobody(self):
         self.good = lambda commit: False

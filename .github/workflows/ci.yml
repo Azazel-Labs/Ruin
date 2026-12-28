@@ -79,7 +79,7 @@ jobs:
         if: endsWith(github.ref, '/hopper')
         run: python3 -B scripts/look.py "refs/remotes/origin/${GITHUB_REF_NAME%hopper}main" >> "$GITHUB_OUTPUT" || true
       # The name to ask for our PC by, or nothing, and then GitHub's machines are used. Each push to the hopper gives the PC
-      # an empty job too (pc.yml). It's off, or has no machine free, when it hasn't done the last of those by now.
+      # three empty jobs too (pc.yml). It's off, or hasn't three machines free, when it hasn't done the last of those by now.
       - id: pc
         if: >-
           vars.RUIN_BUILDER && github.ref == 'refs/heads/hopper' && contains('push workflow_dispatch', github.event_name) &&
@@ -92,11 +92,31 @@ jobs:
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc.yml/runs?branch=hopper&per_page=1" --jq '
               .workflow_runs[0] | if .status != "completed" then "waits"
               elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "done" else "none" end') || last=none
-            echo "The PC's last empty job: $last"
+            echo "The PC's last empty jobs: $last"
             if [ "$last" != waits ]; then break; fi
             sleep 5
           done
           if [ "$last" = done ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
+
+  # Until our PC has begun all it was given. When it doesn't, this stops the run, and the hopper asks GitHub's machines
+  # for the rest (scripts/pc.py).
+  pc:
+    needs: look
+    if: ${{ (!inputs.jobs || contains(inputs.jobs, ' pc ')) && needs.look.outputs.pc && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ needs.look.outputs.pc }}
+        run: python3 -B scripts/pc.py "$GITHUB_RUN_ID" "$PC"
 
   # What's written, rather than what's built, so whatever changed.
   words:
@@ -1332,9 +1352,11 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [look, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
+    needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
       web, playdate, gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
-    if: always() && github.actor == 'github-actions[bot]' && !inputs.commit
+    if: >-
+      always() && !inputs.commit &&
+      (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
