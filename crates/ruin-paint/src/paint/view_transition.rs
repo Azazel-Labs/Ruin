@@ -12,6 +12,23 @@ pub struct Snapshot {
     glyphs: Vec<GlyphPos>,
     /// Where its box's top-left corner is in the coordinates its commands are in.
     at: (f32, f32),
+    /// The older pictures in it, of a transition that ran when it was taken.
+    fades: Vec<Fade>,
+}
+
+/// How many pictures deep a [`Snapshot`] is at most: one taken in a transition has that one's old pictures in it, which
+/// have the one before's, and so on for as long as a page starts one before the last is over.
+const DEEPEST: usize = 8;
+
+/// An old picture on its way out in a [`Snapshot`].
+#[derive(Clone, Debug, PartialEq)]
+struct Fade {
+    /// Its commands.
+    old: Range<usize>,
+    /// The layer or the opacity that what took its place comes in through.
+    new: Option<usize>,
+    /// When its transition would have been over.
+    end: f64,
 }
 
 impl Snapshot {
@@ -27,7 +44,26 @@ impl Snapshot {
         without: &[NodeId],
         at: (f32, f32),
     ) -> Option<Snapshot> {
-        Self::part(list, index, layout, of, without, at, false)
+        Self::part(list, index, layout, of, without, at, false, None)
+    }
+
+    /// [`Snapshot::of`] while `view` runs, which would be over at `end`. The old pictures it has in it are let go of
+    /// once their own transitions would have been over, or when they're too deep, so that a page that keeps starting
+    /// transitions draws no more for it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn during(
+        list: &DisplayList,
+        index: &PaintIndex,
+        layout: &LayoutResult,
+        of: Option<NodeId>,
+        without: &[NodeId],
+        at: (f32, f32),
+        view: &ViewTransition,
+        end: f64,
+    ) -> Option<Snapshot> {
+        let mut picture = Self::part(list, index, layout, of, without, at, false, Some((view, end)))?;
+        picture.let_go(list.time);
+        Some(picture)
     }
 
     /// What box `node` and all it holds drew, but for the transform, opacity, clip path and filter the whole was drawn
@@ -42,7 +78,7 @@ impl Snapshot {
         let bc = index.boxes.get(layout.box_index(node)?)?;
         let filtered = bc.filter().is_some() && bc.mask().is_some();
         Some((
-            Self::part(list, index, layout, Some(node), &[], (0.0, 0.0), true)?,
+            Self::part(list, index, layout, Some(node), &[], (0.0, 0.0), true, None)?,
             filtered,
         ))
     }
@@ -53,6 +89,7 @@ impl Snapshot {
         i.and_then(|i| index.boxes.get(i)).is_some_and(BoxCmds::projected)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn part(
         list: &DisplayList,
         index: &PaintIndex,
@@ -61,6 +98,7 @@ impl Snapshot {
         without: &[NodeId],
         at: (f32, f32),
         bare: bool,
+        view: Option<(&ViewTransition, f64)>,
     ) -> Option<Snapshot> {
         let place = |node: NodeId| {
             let i = layout.box_index(node)?;
@@ -97,6 +135,8 @@ impl Snapshot {
             .collect();
         cuts.sort_unstable_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
         let (mut cmds, mut glyphs) = (Vec::with_capacity(range.len()), Vec::new());
+        // Where each command went, for the old pictures among them.
+        let mut went = vec![None; if view.is_some() { range.len() } else { 0 }];
         let mut cuts = cuts.into_iter().peekable();
         let mut i = range.start;
         while i < range.end {
@@ -128,10 +168,78 @@ impl Snapshot {
                 }
                 _ => {}
             }
+            if let Some(went) = went.get_mut(i - range.start) {
+                *went = Some(cmds.len());
+            }
             cmds.push(cmd);
             i += 1;
         }
-        Some(Snapshot { cmds, glyphs, at })
+        let mut fades = Vec::new();
+        if let Some((view, end)) = view {
+            let went = |i: usize| went.get(i.checked_sub(range.start)?).copied().flatten();
+            for f in &view.fading {
+                f.found(index, layout, view, end, &list.cmds, &went, &mut fades);
+            }
+        }
+        Some(Snapshot {
+            cmds,
+            glyphs,
+            at,
+            fades,
+        })
+    }
+
+    /// Lets go of the old pictures whose transitions would be over at `time`, and of those [`DEEPEST`] down: what came
+    /// in their place is all there.
+    fn let_go(&mut self, time: f64) {
+        self.fades
+            .sort_unstable_by_key(|f| (f.old.start, std::cmp::Reverse(f.old.end)));
+        let mut gone: Vec<Range<usize>> = Vec::new();
+        // Where those around the next one end.
+        let mut around: Vec<usize> = Vec::new();
+        let cmds = &mut self.cmds;
+        self.fades.retain(|f| {
+            if gone.last().is_some_and(|g| f.old.start < g.end) {
+                return false;
+            }
+            while around.last().is_some_and(|&end| end <= f.old.start) {
+                around.pop();
+            }
+            if f.end > time && around.len() < DEEPEST {
+                around.push(f.old.end);
+                return true;
+            }
+            if let Some(Cmd::PushLayer { opacity, .. } | Cmd::PushOpacity { opacity }) = f.new.map(|n| &mut cmds[n]) {
+                *opacity = 1.0;
+            }
+            gone.push(f.old.clone());
+            false
+        });
+        if gone.is_empty() {
+            return;
+        }
+        let (all, runs) = (std::mem::take(&mut self.cmds), std::mem::take(&mut self.glyphs));
+        let mut next = gone.iter().peekable();
+        for (i, mut cmd) in all.into_iter().enumerate() {
+            while next.next_if(|g| g.end <= i).is_some() {}
+            if next.peek().is_some_and(|g| g.contains(&i)) {
+                continue;
+            }
+            if let Cmd::Glyphs { glyphs: run, .. } = &mut cmd {
+                let start = self.glyphs.len() as u32;
+                self.glyphs.extend_from_slice(&runs[wide(&(run.start..run.end))]);
+                *run = GlyphRun {
+                    start,
+                    end: self.glyphs.len() as u32,
+                };
+            }
+            self.cmds.push(cmd);
+        }
+        let now = |i: usize| i - gone.iter().take_while(|g| g.end <= i).map(|g| g.len()).sum::<usize>();
+        for f in &mut self.fades {
+            f.old = now(f.old.start)..now(f.old.end);
+            f.new = f.new.map(now);
+        }
     }
 
     /// How many commands it draws.
@@ -147,6 +255,10 @@ impl Snapshot {
     pub fn over(mut self, canvas: Color, rect: Rect) -> Snapshot {
         if !canvas.is_transparent() {
             self.cmds.insert(0, canvas_fill(canvas, rect));
+            for f in &mut self.fades {
+                f.old = f.old.start + 1..f.old.end + 1;
+                f.new = f.new.map(|n| n + 1);
+            }
         }
         self
     }
@@ -172,6 +284,57 @@ pub enum ViewPicture {
     Page(Rect),
 }
 
+/// An old picture a view transition shows going out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fading {
+    /// The box that fades, and the one in it that has the picture.
+    pub old: NodeId,
+    pub picture: NodeId,
+    /// The box of what comes in its place, when there's any.
+    pub new: Option<NodeId>,
+}
+
+impl Fading {
+    /// Adds this one, and those in its picture, to the `fades` of a [`Snapshot`] of what `cmds` are `went` to it, if
+    /// it's there.
+    #[allow(clippy::too_many_arguments)]
+    fn found(
+        &self,
+        index: &PaintIndex,
+        layout: &LayoutResult,
+        view: &ViewTransition,
+        end: f64,
+        cmds: &[Cmd],
+        went: &dyn Fn(usize) -> Option<usize>,
+        fades: &mut Vec<Fade>,
+    ) {
+        let drawn = |node: NodeId| index.boxes.get(layout.box_index(node)?).filter(|b| b.is_painted());
+        // All of a range goes together: what's cut out of a snapshot is boxes, whole.
+        let place = |r: Range<usize>| Some(went(r.start)?..went(r.end.checked_sub(1)?)? + 1);
+        let Some(old) = drawn(self.old).and_then(|b| place(wide(&b.extent()))) else {
+            return;
+        };
+        let new = self.new.and_then(drawn).and_then(|b| went(b.layer()?));
+        fades.push(Fade { old, new, end });
+        // In its picture's box: the way to where it is, its commands, and the way back.
+        let (Some(b), Some(ViewPicture::Old(picture))) = (drawn(self.picture), view.pictures.get(&self.picture)) else {
+            return;
+        };
+        let at = b.content().start as usize;
+        let back = at + 1 + picture.cmds.len();
+        if !matches!(cmds.get(at), Some(Cmd::PushTransform(_))) || !matches!(cmds.get(back), Some(Cmd::PopTransform)) {
+            debug_assert!(false, "a view transition's picture is where its box has its content");
+            return;
+        }
+        let Some(first) = went(at + 1) else { return };
+        fades.extend(picture.fades.iter().map(|f| Fade {
+            old: f.old.start + first..f.old.end + first,
+            new: f.new.map(|n| n + first),
+            end: f.end,
+        }));
+    }
+}
+
 /// A view transition as it's drawn: over the page, in boxes of its own, with what those show taken out of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewTransition {
@@ -182,6 +345,8 @@ pub struct ViewTransition {
     /// The boxes that hold two pictures of one thing, an old and a new.
     pub pairs: Vec<NodeId>,
     pub pictures: FastMap<NodeId, ViewPicture>,
+    /// The old ones of those.
+    pub fading: Vec<Fading>,
     /// The elements it shows, in order: drawn in their pictures alone.
     pub shown: Vec<NodeId>,
     /// Whether it shows the page too, rather than what it shows being over the page.

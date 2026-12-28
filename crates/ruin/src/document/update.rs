@@ -639,8 +639,10 @@ impl Document {
         nodes.append(repainted);
         // A view transition draws the page's boxes elsewhere than they're laid out, which a patch follows only while
         // they stay where they are.
-        let viewing = self.media.view_transition.is_some();
-        let mut patchable = !viewing || !relayout;
+        let running = self.media.view_transition.is_some();
+        // One that just ended is still in the list, its pictures among what they show: nothing there is patched.
+        let viewing = running || paint_index.shows_view();
+        let mut patchable = !viewing || (running && !relayout);
         // Why the list is built again, if it is.
         let mut why = (!patchable).then_some(Fallback::ViewTransition);
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
@@ -705,7 +707,7 @@ impl Document {
                 texts,
             );
             // Text of another wording where nothing moves is patched during a view transition too.
-            if viewing && made.is_none() && nodes.len() == boxes && !resized && !spliced {
+            if running && made.is_none() && nodes.len() == boxes && !resized && !spliced {
                 (patchable, why) = (true, None);
             }
             match made {
@@ -848,7 +850,11 @@ impl Document {
                 );
             }
             watch.lap(Stage::Animate);
-        } else if !restyled && !followed && !self.selections.stale && (patchable || scrolled.is_empty()) {
+        } else if !restyled
+            && !followed
+            && !self.selections.stale
+            && (patchable || (scrolled.is_empty() && viewing == running))
+        {
             if scrolled.is_empty() {
                 self.history.path(PaintPath::None, None);
                 return Damage::None;
