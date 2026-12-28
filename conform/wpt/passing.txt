@@ -6053,6 +6053,8 @@ css/css-conditional/at-supports-selector-002.html
 css/css-conditional/at-supports-selector-003.html
 css/css-conditional/at-supports-selector-004.html
 css/css-conditional/at-supports-selector-detecting-invalid-in-logical-combinations.html
+css/css-conditional/at-supports-selector-picker-icon.html
+css/css-conditional/at-supports-selector-picker.html
 css/css-conditional/at-supports-selector-placeholder.html
 css/css-conditional/container-queries/chrome-legacy-skip-recalc.html
 css/css-conditional/container-queries/container-units-gradient.html
@@ -6306,7 +6308,6 @@ css/css-content/attr-case-sensitivity-001.html
 css/css-content/attr-chained-pseudo-001.html
 css/css-content/element-replacement-display-contents.html
 css/css-content/element-replacement-display-none.html
-css/css-content/pseudo-element-replaced-checkmark.html
 css/css-content/quotes-004.html
 css/css-content/quotes-005.html
 css/css-content/quotes-006.html
