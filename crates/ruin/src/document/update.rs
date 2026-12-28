@@ -624,6 +624,7 @@ impl Document {
             && let Some(svg) = self.atoms.get("svg")
         {
             svg_roots(&self.tree, svg, nodes, path, svgs_changed);
+            svg_roots(&self.tree, svg, &unboxed(translated, &frame.layout), path, svgs_changed);
             // What reads from an svg (a use, a clip path, a gradient) is repainted when any svg changes.
             let readers = paint_index.readers();
             if !readers.is_empty()
