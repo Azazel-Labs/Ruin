@@ -1,4 +1,4 @@
-<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Trang này được dịch máy từ [README tiếng Anh](../../README.md) ngày 2026-12-27. Nếu có khác biệt, bản tiếng Anh là đúng. Thấy lỗi? [Hãy báo cho chúng tôi](https://github.com/Azazel-Labs/Ruin/issues) hoặc sửa trực tiếp trang này.
+> Trang này được dịch máy từ [README tiếng Anh](../../README.md) ngày 2026-12-28. Nếu có khác biệt, bản tiếng Anh là đúng. Thấy lỗi? [Hãy báo cho chúng tôi](https://github.com/Azazel-Labs/Ruin/issues) hoặc sửa trực tiếp trang này.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -100,16 +100,16 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 | | Nơi nó chạy |
 |---|---|
 | 🖥️ **Máy tính** | Windows, macOS và Linux, kể cả [Linux hoàn toàn không có màn hình nền](../../examples/installer/README.md) cho ki-ốt và trình cài đặt |
-| 📱 **Điện thoại và máy tính bảng** | [Android](../../docs/guide.md#an-android-app) và [iOS](../../docs/guide.md#an-ios-app), với bàn phím, bảng nhớ tạm, phông chữ và cỡ chữ của chính hệ thống, cùng [những điện thoại chạy chính Linux](../../examples/linux-phone/README.md), với Phosh hoặc Plasma Mobile |
-| 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), trên WebGPU nếu trình duyệt có hỗ trợ |
+| 📱 **Điện thoại và máy tính bảng** | [Android](../../docs/guide.md#an-android-app) và [iOS](../../docs/guide.md#an-ios-app), với bàn phím, bảng nhớ tạm, phông chữ và cỡ chữ của chính hệ thống, [HarmonyOS](../../examples/harmony/README.md), hiện có đủ trừ bảng nhớ tạm, cùng [những điện thoại chạy chính Linux](../../examples/linux-phone/README.md), với Phosh hoặc Plasma Mobile |
+| 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), trên WebGPU hoặc WebGL 2, hoặc trên CPU nếu không có cả hai |
 | 🎮 **Engine game** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), hoặc [engine của riêng bạn](../../docs/engines.md), từ Rust hoặc C |
 | ⌚ **Đồng hồ và ô tô** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) và [Android Automotive](../../examples/car/README.md), bằng cảm ứng, núm xoay đồng hồ hoặc núm điều khiển trên xe |
 | 🥽 **Kính thực tế ảo** | [VR trong trình duyệt](../../docs/guide.md#in-a-headset), bằng tay cầm, bàn tay hoặc cử động đầu, và [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro), với ứng dụng iPad trong một cửa sổ, bằng mắt và động tác chụm ngón tay |
 | 🎹 **Plugin âm thanh** | [VST3 và CLAP](../../examples/audio-plugin/README.md), ngay trong cửa sổ của chính chương trình làm nhạc, với các núm gắn vào tham số của plugin |
 | 📟 **Terminal** | [Dưới dạng chữ](../../examples/terminal/README.md), hoặc điểm ảnh thật trong những terminal hiển thị được hình, qua SSH cũng được |
-| 👾 **Máy chơi game cầm tay** | [Máy của Anbernic và các máy khác chạy Linux](../../examples/handheld/README.md), bằng chính các nút của máy, không cần desktop lẫn GPU |
+| 👾 **Máy chơi game cầm tay** | [Nintendo 3DS](../../examples/3ds/README.md), mỗi màn hình một trang và màn hình trên có chiều sâu thật, [PS Vita](../../examples/vita/README.md), bằng cảm ứng và bằng nút, [PSP](../../examples/psp/README.md), cùng [máy của Anbernic và các máy khác chạy Linux](../../examples/handheld/README.md), bằng chính các nút của máy, không cần desktop lẫn GPU |
 | 🎛️ **Stream Deck** | [Một trang duy nhất phía sau mọi phím](../../examples/streamdeck/README.md): hình chạy liền từ phím này sang phím kia, và chỉ chỗ thay đổi mới được gửi qua USB |
-| 🕹️ **Mấy thứ tí hon** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md) và giấy điện tử, [ngủ bằng pin](../../examples/epaper/README.md) hoặc [chuyển động dưới ngón tay](../../examples/papers3/README.md). Trang được biên dịch từ trước, và cả chương trình chỉ nặng từ 57 đến 240 KB |
+| 🕹️ **Mấy thứ tí hon** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md), [TI-89](../../examples/calculator/README.md) và giấy điện tử, [ngủ bằng pin](../../examples/epaper/README.md) hoặc [chuyển động dưới ngón tay](../../examples/papers3/README.md). Trang được biên dịch từ trước, và cả chương trình chỉ nặng từ 57 đến 240 KB |
 
 Ứng dụng điện thoại, đồng hồ, ô tô, kính, máy chơi game cầm tay, Stream Deck và mấy thứ tí hon đến nay mới chỉ chạy trong trình giả lập và mô phỏng, và chưa ai thử tay cầm thật hay Steam Deck. Bạn có không? [Kể cho chúng tôi nghe nó chạy thế nào](#tried-by-humans).
 
@@ -119,7 +119,7 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 - ⚡ **Nhanh, và nhanh ở mọi khung hình.** Kiểu dáng, dàn trang và vẽ chỉ làm lại ở nơi thay đổi chạm tới. Chuyển tiếp, keyframe và lật 3D chạy theo đồng hồ của GPU, hoàn toàn không phải dàn trang lại. Khung hình không có gì thay đổi tốn chưa đến một micro giây.
 - 🎮 **Làm ra cho game.** Cửa sổ của chính Ruin [đọc được tay cầm](../../docs/guide.md#gamepads-in-the-window), và trang hiển thị đúng [các nút](../../docs/input.md#pictures-of-the-buttons) của tay cầm mà người chơi đang giữ. Khi chia màn hình, mỗi người chơi có con trỏ văn bản và bàn phím ảo riêng, còn `ruin check --deck` tìm ra chữ quá nhỏ trên Steam Deck. Trong engine của bạn, nó có thể dùng hệ thống job và trình kết xuất của bạn.
 - 🛰️ **UI đứng ngay trong thế giới game.** Trong [mọi engine ở trên trừ macroquad](../../docs/world.md), một trang có thể treo trong cảnh 3D của bạn: được vẽ thẳng vào khung hình của cảnh mà không qua texture trung gian, nên sắc nét từ mọi khoảng cách, uốn cong quanh người đọc, với các lớp lơ lửng và đồ vật của game che phía trước. Trong Unreal, cần gạt hay đồng hồ đo có thể là [vật thể thật của thế giới đó](../../examples/unreal/README.md#controls-the-game-draws). [Cold Berth](../../examples/unreal/README.md#cold-berth) là một game không có HUD nào khác.
-- 🏠 **Hệ điều hành nào cũng như ở nhà.** Một kiểu duy nhất, `ruin:native`, trông như Windows 11, macOS, GNOME, KDE, iOS hoặc Android tùy nơi nó chạy, và theo chế độ tối của người dùng. Trên máy tính, trình đọc màn hình đọc được các trang trong cửa sổ Ruin. Hoặc cứ mặc kệ hệ điều hành và làm cho nó không giống bất cứ thứ gì.
+- 🏠 **Hệ điều hành nào cũng như ở nhà.** Một kiểu duy nhất, `ruin:native`, trông như Windows 11, macOS, GNOME, KDE, iOS hoặc Android tùy nơi nó chạy, và theo chế độ tối của người dùng. Trình đọc màn hình đọc được trang trong cửa sổ Ruin trên máy tính, và cả trên web. Hoặc cứ mặc kệ hệ điều hành và làm cho nó không giống bất cứ thứ gì.
 - 🔌 **Không cần GPU.** Trình kết xuất CPU của Ruin vẽ cùng những trang đó và, giống như bản GPU, chỉ vẽ lại những gì thay đổi. Khi dựng mà bỏ mã GPU, nó hợp với các thiết bị Linux nhúng: ki-ốt, bảng điều khiển, bo mạch nhỏ.
 - 🌍 **Chữ đúng nghĩa là chữ.** Tạo hình chữ cho mọi hệ chữ viết, trang từ phải sang trái với cùng một stylesheet, emoji màu, công thức toán, chữ MSDF sắc nét ở mọi mức phóng, và chữ tự co lại hoặc lớn lên cho vừa khung trong mọi ngôn ngữ.
 - ✨ **Toàn đồ ngon.** Làm mờ nền, bộ lọc, biến đổi 3D và khung nhìn 3D, viền bằng hình ảnh, SVG, Lottie, gradient, hiệu ứng GPU của riêng bạn viết bằng Rust và đặt từ CSS, ghép bảng (docking), bảng ảo 100.000 dòng, kéo và thả.
@@ -131,7 +131,7 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 
 <a href="https://azazel-labs.github.io/Ruin/film/#lang=vi"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Phát phim**](https://azazel-labs.github.io/Ruin/film/#lang=vi): 24 phút về việc một cái nút đi từ mã đánh dấu đến điểm ảnh ra sao, và một cú nhấp quay về trang thế nào. Đây không phải video: Ruin vẽ từng khung hình trong lúc bạn xem. Phim, người dẫn chuyện, âm thanh và trình phát là [một tệp HTML duy nhất](../../examples/film/player), không cần thêm thứ gì khác.
+[**▶ Phát phim**](https://azazel-labs.github.io/Ruin/film/#lang=vi): 29 phút về việc một cái nút đi từ mã đánh dấu đến điểm ảnh ra sao, và một cú nhấp quay về trang thế nào. Đây không phải video: Ruin vẽ từng khung hình trong lúc bạn xem. Phim, người dẫn chuyện, âm thanh và trình phát là [một tệp HTML duy nhất](../../examples/film/player), không cần thêm thứ gì khác.
 
 <a id="see-it-in-action"></a>
 
@@ -314,16 +314,21 @@ Với Unreal, Unity, Godot, Bevy, macroquad và Lumina, [mỗi bản phát hành
 - **Điện thoại Linux:** vẫn cửa sổ ấy trên điện thoại dùng Phosh hoặc Plasma Mobile, mang giao diện của điện thoại đó và dùng bàn phím của nó. Nó chạy trên điện thoại ảo mỗi đêm, và chưa chạy trên máy thật nào ([ví dụ](../../examples/linux-phone/README.md), [cách làm](../../docs/guide.md#a-linux-phone-app)).
 - **Terminal:** cùng những trang đó dưới dạng chữ, khung và ký tự khối, có chuột, qua SSH cũng được, hoặc điểm ảnh thật trong một terminal hiển thị được hình ([ví dụ](../../examples/terminal/README.md), [cách làm](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** một trang duy nhất phía sau cả mười lăm phím, phần nằm giữa các phím được ẩn đi, và chỉ chỗ thay đổi mới được gửi qua USB. Nó chạy với một thiết bị ảo mà Linux tưởng là đang cắm, chưa chạy trên máy thật ([ví dụ](../../examples/streamdeck/README.md)).
+- **Nintendo 3DS:** toàn bộ Ruin, vẽ bằng CPU rồi được chip đồ họa của máy đưa lên cả hai màn hình, màn hình trên có chiều sâu. Một trình giả lập chơi nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/3ds/README.md)).
+- **PS Vita:** toàn bộ Ruin, vẽ bằng CPU, còn những hình trượt và lớn dần thì giao cho chip đồ họa của máy. Một trình giả lập chơi nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/vita/README.md)).
+- **Sony PSP:** toàn bộ Ruin trên một máy chơi game từ năm 2004. Một trình giả lập chơi nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/psp/README.md)).
 - **Playdate:** một máy chơi game quá nhỏ cho toàn bộ Ruin, nên [các trang được biên dịch từ trước](../../examples/small/README.md), rồi bộ dàn flexbox của Ruin và một trình vẽ nhỏ hiển thị chúng trong 66 KB. Nó chạy trong trình mô phỏng của Panic, chưa chạy trên Playdate thật ([ví dụ](../../examples/playdate/README.md)).
 - **Game Boy Advance:** cũng theo cách đó, trong 116 KB ở 60 khung hình mỗi giây. Một trình giả lập chơi nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/gba/README.md)).
 - **ESP32-C3:** một màn hình cảm ứng trên con chip có 400 KB bộ nhớ và không có hệ điều hành, cũng theo cách đó, khoảng 125 KB. Nó chạy mỗi đêm trong trình mô phỏng Wokwi, chưa chạy trên bo mạch thật ([ví dụ](../../examples/esp32/README.md)).
 - **Raspberry Pi Pico:** cũng theo cách đó, trong 76 KB, trên một màn hình cắm thêm có bốn nút. Trình giả lập chip của nó chạy chương trình ở mỗi lần thay đổi, và nó chưa chạy trên một chiếc Pico thật ([ví dụ](../../examples/pico/README.md)).
+- **TI-89:** bảng tuần hoàn trên một máy tính đồ thị từ năm 1998, làm theo cùng cách đó cho bộ xử lý 68000 và 256 KB bộ nhớ của nó. Một trình giả lập chạy nó mỗi đêm, máy thật thì chưa ([ví dụ](../../examples/calculator/README.md)).
 - **Giấy điện tử:** một bảng thông tin gia đình trên tấm nền 7,5 inch, cũng theo cách đó, cho một ESP32-C3 chạy pin và ngủ giữa các lần làm mới. Ruin vẽ bằng vài màu mực ít ỏi của tấm nền và chỉ làm mới những gì thay đổi. Nó chạy trong trình mô phỏng, chưa chạy trên tấm nền thật ([ví dụ](../../examples/epaper/README.md), [cách làm](../../docs/guide.md#electronic-paper)).
 - **Giấy điện tử biết chuyển động:** một danh sách mua sắm cho M5Stack PaperS3, cuộn dưới ngón tay bạn rồi tiếp tục trượt. Chương trình tự điều khiển tấm nền, nên mỗi chấm mực có thể quay đầu ngay tại chỗ, không phải chờ một lần làm mới. Nó chạy trên tấm nền mô phỏng, chưa chạy trên máy thật ([ví dụ](../../examples/papers3/README.md)).
 - **Pebble Time 2:** một ứng dụng đồng hồ cũng theo cách đó, có cảm ứng, trong 57 KB. Nó chạy trong trình giả lập của Pebble, chưa chạy trên đồng hồ ([ví dụ](../../examples/pebble/README.md)).
 - **Apple Watch:** một trang trong ứng dụng SwiftUI, vẽ bằng CPU vì Apple Watch không cho ứng dụng dùng Metal, và cuộn bằng núm xoay. Nó đã chạy trong trình mô phỏng của Apple, chưa chạy trên đồng hồ ([ví dụ](../../examples/apple-watch/README.md)).
 - **Nền tảng:** CI kiểm thử Ruin trên Windows (x86-64 và ARM), macOS (Apple silicon và Intel), Linux (x86-64, ARM 64 bit và 32 bit, glibc và musl) và web. Mỗi đêm, nó còn chạy ứng dụng trong trình mô phỏng iPhone và trong trình giả lập đồng hồ và ô tô của Android. Trên Linux RISC-V và FreeBSD, nó chỉ kiểm tra rằng Ruin biên dịch được. Ruin có thể vẽ cả một ứng dụng trên [Android](../../examples/android/README.md) và [iPhone](../../examples/ios/README.md) với dáng vẻ của chính điện thoại đó, cũng như trên [đồng hồ Wear OS](../../examples/wear/README.md) và [màn hình ô tô](../../examples/car/README.md). Ứng dụng iPhone cũng mở được trên iPad, và trong một cửa sổ trên [Apple Vision Pro](../../docs/guide.md#an-ios-app): ở đó nó đã chạy trong trình mô phỏng của Apple, chưa chạy trên máy thật.
-- **Web:** cùng một trình kết xuất dưới dạng WebAssembly, trên WebGPU nếu trình duyệt có hỗ trợ ([sân chơi](https://azazel-labs.github.io/Ruin/)).
+- **HarmonyOS:** một ứng dụng đúng kiểu riêng của hệ thống, không có chút Android nào bên trong: trang nhận cảm ứng, dùng bàn phím của điện thoại, phông chữ, emoji và chế độ tối của nó. Nó chạy trong trình giả lập của OpenHarmony, hệ thống mã nguồn mở nằm dưới HarmonyOS, và chưa chạy trên điện thoại Huawei nào ([ví dụ](../../examples/harmony/README.md)).
+- **Web:** cùng một trình kết xuất dưới dạng WebAssembly, trên WebGPU hoặc WebGL 2, hoặc trên CPU nếu không có cả hai ([sân chơi](https://azazel-labs.github.io/Ruin/)).
 
 [`docs/engines.md`](../../docs/engines.md) hướng dẫn từng bước đưa Ruin vào engine của riêng bạn, và [`docs/input.md`](../../docs/input.md) hướng dẫn nối phần nhập liệu.
 
@@ -338,8 +343,10 @@ Trong năm engine, Ruin vẽ trang và game lo phần còn lại:
 <b>Godot 4</b>, trên bản demo Third Person Shooter</td>
 <td width="50%"><a href="../../examples/bevy/README.md"><img src="../../examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>, trên Alien Cake Addict</td></tr>
-<tr><td colspan="2"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
-<b>Lumina</b>, trang đứng trong thế giới game, phía sau mô hình hệ mặt trời mà nó theo dõi</td></tr>
+<tr><td width="50%"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, trang đứng trong thế giới game, phía sau mô hình hệ mặt trời mà nó theo dõi</td>
+<td width="50%"><a href="../../examples/lumina/README.md#a-hud-and-a-menu"><img src="../../examples/lumina/wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved"></a><br>
+Lại là <b>Lumina</b>, với HUD và menu tạm dừng của một trò chơi nhỏ</td></tr>
 </table>
 
 Bốn bản demo đầu tiên thuộc về tác giả của chúng. README của mỗi ví dụ ghi rõ nó là của ai, theo giấy phép nào, và trang được đặt lên trên ra sao.
@@ -389,16 +396,33 @@ Mấy thứ tí hon, điện thoại, đồng hồ, ô tô và kính, mỗi th�
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="400" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>Nintendo 3DS</b></td>
+<td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
+<b>PS Vita</b></td>
+</tr>
+<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<b>Sony PSP</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="26%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="20%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="17%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="16%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<td width="14%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
 <b>M5Stack PaperS3</b></td>
-<td width="16%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<td width="14%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
 <b>iPhone</b></td>
-<td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="14%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+<td width="15%"><a href="../../examples/harmony/README.md"><img src="../../examples/harmony/market.webp" width="100%" alt="A shopping list in the emulator: a finger puts the bread and the lemons in the basket, kiwis are typed on the system's keyboard and join the list, and Clear empties the basket"></a><br>
+<b>HarmonyOS</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<b>Điện thoại Linux</b></td>
 </tr>
 </table>
 <table>
@@ -406,6 +430,8 @@ Mấy thứ tí hon, điện thoại, đồng hồ, ô tô và kính, mỗi th�
 <b>Raspberry Pi Pico</b></td>
 <td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
 <b>Stream Deck</b></td>
+<td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>TI-89</b></td>
 </tr>
 </table>
 <table>
@@ -462,13 +488,19 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
-<td rowspan="1"><b>📱 Điện thoại và máy tính bảng</b></td>
+<td rowspan="2"><b>📱 Điện thoại và máy tính bảng</b></td>
 <td nowrap>Ứng dụng Android<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>Ứng dụng iPhone hoặc iPad<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
 <td nowrap>Điện thoại Linux<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Ứng dụng HarmonyOS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20HarmonyOS%20app&amp;place=HarmonyOS%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony-dark.svg"><img alt="Rating for HarmonyOS app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>
@@ -537,7 +569,15 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <td></td>
 </tr>
 <tr>
-<td rowspan="1"><b>👾 Máy chơi game cầm tay</b></td>
+<td rowspan="2"><b>👾 Máy chơi game cầm tay</b></td>
+<td nowrap>Nintendo 3DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
+<td nowrap>PS Vita<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Máy retro chạy Linux<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
@@ -557,13 +597,14 @@ Các bài kiểm tra cho ta biết Ruin chạy được ở đâu đó, nhưng k
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>TI-89<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>Giấy điện tử<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>

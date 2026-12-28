@@ -1,4 +1,4 @@
-<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> 本頁由機器翻譯自 2026-12-27 的[英文 README](../../README.md)。如有出入，以英文版為準。發現錯誤？[請告訴我們](https://github.com/Azazel-Labs/Ruin/issues)，或直接修改本頁。
+> 本頁由機器翻譯自 2026-12-28 的[英文 README](../../README.md)。如有出入，以英文版為準。發現錯誤？[請告訴我們](https://github.com/Azazel-Labs/Ruin/issues)，或直接修改本頁。
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -100,16 +100,16 @@ HUD、除錯面板、編輯器和應用程式共用一套 UI 系統，你在哪�
 | | 能在哪裡執行 |
 |---|---|
 | 🖥️ **電腦** | Windows、macOS 和 Linux，還有[完全沒有桌面的 Linux](../../examples/installer/README.md)，適合自助機台和安裝程式 |
-| 📱 **手機和平板** | [Android](../../docs/guide.md#an-android-app) 和 [iOS](../../docs/guide.md#an-ios-app)，用系統自己的鍵盤、剪貼簿、字型和文字大小；還有[本身就執行 Linux 的手機](../../examples/linux-phone/README.md)，用 Phosh 或 Plasma Mobile |
-| 🌐 **網頁** | [WebAssembly](https://azazel-labs.github.io/Ruin/)，瀏覽器支援時用 WebGPU |
+| 📱 **手機和平板** | [Android](../../docs/guide.md#an-android-app) 和 [iOS](../../docs/guide.md#an-ios-app)，用系統自己的鍵盤、剪貼簿、字型和文字大小；[HarmonyOS](../../examples/harmony/README.md)，目前只差剪貼簿；還有[本身就執行 Linux 的手機](../../examples/linux-phone/README.md)，用 Phosh 或 Plasma Mobile |
+| 🌐 **網頁** | [WebAssembly](https://azazel-labs.github.io/Ruin/)，用 WebGPU 或 WebGL 2，兩者都沒有時用 CPU |
 | 🎮 **遊戲引擎** | [Unreal](../../examples/unreal/README.md)、[Unity](../../examples/unity/README.md)、[Godot](../../examples/godot/README.md)、[Bevy](../../examples/bevy/README.md)、[Lumina](../../examples/lumina/README.md)、[macroquad](../../examples/macroquad/README.md)，或是[你自己的引擎](../../docs/engines.md)，從 Rust 或 C 都行 |
 | ⌚ **手錶和汽車** | [Wear OS](../../examples/wear/README.md)、[Apple Watch](../../examples/apple-watch/README.md) 和 [Android Automotive](../../examples/car/README.md)，用觸控、錶冠或車上的旋鈕操作 |
 | 🥽 **頭戴裝置** | [瀏覽器裡的 VR](../../docs/guide.md#in-a-headset)，用控制器、雙手或轉頭操作；[Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro)，iPad 應用程式放在視窗裡，用眼睛和捏合手勢操作 |
 | 🎹 **音訊外掛** | [VST3 和 CLAP](../../examples/audio-plugin/README.md)，就在音樂軟體自己的視窗裡，旋鈕和外掛參數連在一起 |
 | 📟 **終端機** | [用文字](../../examples/terminal/README.md)，或者在能顯示圖片的終端機裡用真正的像素，透過 SSH 也行 |
-| 👾 **掌機** | [Anbernic 等執行 Linux 的掌機](../../examples/handheld/README.md)，用機身按鍵操作，不需要桌面，也不需要 GPU |
+| 👾 **掌機** | [Nintendo 3DS](../../examples/3ds/README.md)，兩個螢幕各顯示一個頁面，上螢幕有真正的立體縱深；[PS Vita](../../examples/vita/README.md)，觸控和按鍵都行；[PSP](../../examples/psp/README.md)；還有 [Anbernic 等執行 Linux 的掌機](../../examples/handheld/README.md)。都能用機身按鍵操作，不需要桌面，也不需要 GPU |
 | 🎛️ **Stream Deck** | [所有按鍵背後是同一個頁面](../../examples/streamdeck/README.md)，畫面從一個鍵延續到下一個鍵，只有變化的地方才透過 USB 傳送 |
-| 🕹️ **小不點** | [Playdate](../../examples/playdate/README.md)、[Game Boy Advance](../../examples/gba/README.md)、[ESP32](../../examples/esp32/README.md)、[Raspberry Pi Pico](../../examples/pico/README.md)、[Pebble](../../examples/pebble/README.md) 和電子紙，可以[靠電池休眠](../../examples/epaper/README.md)，也可以[跟著手指動](../../examples/papers3/README.md)。頁面事先編譯好，整個程式只有 57 到 240 KB |
+| 🕹️ **小不點** | [Playdate](../../examples/playdate/README.md)、[Game Boy Advance](../../examples/gba/README.md)、[ESP32](../../examples/esp32/README.md)、[Raspberry Pi Pico](../../examples/pico/README.md)、[Pebble](../../examples/pebble/README.md)、[TI-89](../../examples/calculator/README.md) 和電子紙，可以[靠電池休眠](../../examples/epaper/README.md)，也可以[跟著手指動](../../examples/papers3/README.md)。頁面事先編譯好，整個程式只有 57 到 240 KB |
 
 手機應用程式、手錶、汽車、頭戴裝置、掌機、Stream Deck 和小不點們，目前都只在模擬器裡跑過，也還沒有人試過真正的遊戲手把或 Steam Deck。你有嗎？[告訴我們效果怎麼樣](#tried-by-humans)。
 
@@ -119,7 +119,7 @@ HUD、除錯面板、編輯器和應用程式共用一套 UI 系統，你在哪�
 - ⚡ **快，每一幀都快。** 只有變動波及的地方才會重新計算樣式、排版和繪製。轉場、關鍵影格和 3D 翻轉跟著 GPU 的時鐘走，完全不用重新排版。什麼都沒變的一幀用不到 1 微秒。
 - 🎮 **為遊戲而生。** Ruin 自己的視窗[能讀取遊戲手把](../../docs/guide.md#gamepads-in-the-window)，頁面會顯示玩家手上那支手把的[按鍵](../../docs/input.md#pictures-of-the-buttons)。分割畫面時，每位玩家都有自己的文字游標和螢幕鍵盤；`ruin check --deck` 能找出在 Steam Deck 上太小的文字。在你的引擎裡，它可以用你的工作系統和你的算繪器。
 - 🛰️ **立在遊戲世界裡的 UI。** 在[上面除了 macroquad 以外的所有引擎](../../docs/world.md)裡，頁面都可以掛在 3D 場景中：直接畫進場景的那一幀，中間沒有紋理，所以從多遠看都清晰。它可以環繞著讀它的人彎曲，圖層可以懸浮，遊戲裡的東西可以擋在它前面。在 Unreal 裡，拉桿或儀表可以是[那個世界裡真正的物體](../../examples/unreal/README.md#controls-the-game-draws)。[Cold Berth](../../examples/unreal/README.md#cold-berth) 就是一款沒有其他 HUD 的遊戲。
-- 🏠 **在哪裡都像自家人。** 一套樣式 `ruin:native`，會依執行環境呈現 Windows 11、macOS、GNOME、KDE、iOS 或 Android 的樣子，並跟隨使用者的深色模式。在電腦上，螢幕閱讀器能讀出 Ruin 視窗裡的頁面。當然，你也可以不管系統，做成世上獨一無二的樣子。
+- 🏠 **在哪裡都像自家人。** 一套樣式 `ruin:native`，會依執行環境呈現 Windows 11、macOS、GNOME、KDE、iOS 或 Android 的樣子，並跟隨使用者的深色模式。在電腦上和網頁上，螢幕閱讀器都能讀出 Ruin 視窗裡的頁面。當然，你也可以不管系統，做成世上獨一無二的樣子。
 - 🔌 **不需要 GPU。** Ruin 的 CPU 算繪器畫出同樣的頁面，而且和 GPU 算繪器一樣，只重畫有變動的地方。拿掉 GPU 程式碼來建置，它就適合嵌入式 Linux 裝置：自助機台、控制面板、小型開發板。
 - 🌍 **真正的文字。** 任何文字系統都能正確成形，同一份樣式表就能做由右至左的頁面，還有彩色表情符號、數學式、任何縮放都清晰的 MSDF 文字，以及在任何語言裡都會縮小或放大來貼合方框的文字。
 - ✨ **好東西都有。** 背景模糊、濾鏡、3D 變形和 3D 檢視、圖片邊框、SVG、Lottie、漸層、用 Rust 撰寫並在 CSS 裡設定的自訂 GPU 特效、停駐面板、100,000 列的虛擬化表格、拖放。
@@ -131,7 +131,7 @@ HUD、除錯面板、編輯器和應用程式共用一套 UI 系統，你在哪�
 
 <a href="https://azazel-labs.github.io/Ruin/film/#lang=zh-Hant"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ 播放電影**](https://azazel-labs.github.io/Ruin/film/#lang=zh-Hant)： 24 分鐘，講一個按鈕怎樣從標記變成像素，一次點擊又怎樣回到頁面。它不是影片：你看的時候，每一格都是 Ruin 現畫的。電影、旁白、聲音和播放器，全在[一個 HTML 檔案](../../examples/film/player)裡，不需要其他任何東西。
+[**▶ 播放電影**](https://azazel-labs.github.io/Ruin/film/#lang=zh-Hant)： 29 分鐘，講一個按鈕怎樣從標記變成像素，一次點擊又怎樣回到頁面。它不是影片：你看的時候，每一格都是 Ruin 現畫的。電影、旁白、聲音和播放器，全在[一個 HTML 檔案](../../examples/film/player)裡，不需要其他任何東西。
 
 <a id="see-it-in-action"></a>
 
@@ -314,16 +314,21 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Linux 手機：** 同一個視窗，開在用 Phosh 或 Plasma Mobile 的手機上，外觀隨那支手機，用它自己的鍵盤。它每天晚上都在虛擬手機上執行，還沒有在真機上跑過（[範例](../../examples/linux-phone/README.md)、[怎麼做](../../docs/guide.md#a-linux-phone-app)）。
 - **終端機：** 同樣的頁面，用文字、邊框和方塊字元畫出來，支援滑鼠，透過 SSH 也能用。終端機能顯示圖片的話，就用真正的像素（[範例](../../examples/terminal/README.md)、[怎麼做](../../docs/guide.md#in-a-terminal)）。
 - **Stream Deck：** 十五個按鍵背後是同一個頁面，按鍵之間的部分被遮住，只有變化的地方才透過 USB 傳送。它在一個讓 Linux 以為已經插上的虛擬裝置上執行，還沒在真機上跑過（[範例](../../examples/streamdeck/README.md)）。
+- **Nintendo 3DS：** 完整的 Ruin，由 CPU 繪製，再由遊戲機的圖形晶片送上兩個螢幕，上螢幕帶立體縱深。每天晚上都有模擬器來玩一遍，還沒在實機上跑過（[範例](../../examples/3ds/README.md)）。
+- **PS Vita：** 完整的 Ruin，由 CPU 繪製，滑動和放大的圖片則交給遊戲機的圖形晶片。每天晚上都有模擬器來玩一遍，還沒在實機上跑過（[範例](../../examples/vita/README.md)）。
+- **Sony PSP：** 完整的 Ruin，跑在一台 2004 年的遊戲機上。每天晚上都有模擬器來玩一遍，還沒在實機上跑過（[範例](../../examples/psp/README.md)）。
 - **Playdate：** 這台遊戲機太小，裝不下整個 Ruin，所以[頁面事先編譯好](../../examples/small/README.md)，由 Ruin 的彈性盒版面和一個小小的繪製程式顯示出來，一共 66 KB。它在 Panic 的模擬器裡能跑，還沒在真的 Playdate 上跑過（[範例](../../examples/playdate/README.md)）。
 - **Game Boy Advance：** 同樣的辦法，116 KB，每秒 60 幀。每天晚上都有模擬器來玩一遍，還沒在實機上跑過（[範例](../../examples/gba/README.md)）。
 - **ESP32-C3：** 一塊觸控螢幕，接在只有 400 KB 記憶體、沒有作業系統的晶片上，同樣的辦法，大約 125 KB。它每天晚上在 Wokwi 模擬器裡執行，還沒在真正的板子上跑過（[範例](../../examples/esp32/README.md)）。
 - **Raspberry Pi Pico：** 同樣的辦法，76 KB，顯示在一塊插上去、帶四個按鍵的螢幕上。每次改動都會在它晶片的模擬器裡跑一遍，還沒在真正的 Pico 上跑過（[範例](../../examples/pico/README.md)）。
+- **TI-89：** 一張元素週期表，顯示在 1998 年的繪圖計算機上，用同樣的辦法為它的 68000 處理器和 256 KB 記憶體做成。每天晚上都有模擬器來玩一遍，還沒在實機上跑過（[範例](../../examples/calculator/README.md)）。
 - **電子紙：** 7.5 吋面板上的家庭儀表板，用同樣的辦法做給一塊靠電池供電、兩次刷新之間會休眠的 ESP32-C3。Ruin 用面板僅有的幾種墨色來畫，只刷新有變動的地方。它在模擬器裡能跑，還沒在真正的面板上跑過（[範例](../../examples/epaper/README.md)、[怎麼做](../../docs/guide.md#electronic-paper)）。
 - **會動的電子紙：** 給 M5Stack PaperS3 做的購物清單，跟著手指捲動，放手還會繼續滑。程式自己驅動面板，所以每個墨點在哪裡都能當場掉頭，不用等一次刷新。它在模擬的面板上能跑，還沒在實機上跑過（[範例](../../examples/papers3/README.md)）。
 - **Pebble Time 2：** 同樣的辦法，一個支援觸控的手錶應用程式，57 KB。它在 Pebble 的模擬器裡能跑，還沒在手錶上跑過（[範例](../../examples/pebble/README.md)）。
 - **Apple Watch：** SwiftUI 應用程式裡的一個頁面，用 CPU 繪製，因為 Apple Watch 不向應用程式開放 Metal，用錶冠捲動。它在 Apple 的模擬器裡跑過，還沒在手錶上跑過（[範例](../../examples/apple-watch/README.md)）。
 - **平台：** CI 在 Windows（x86-64 和 ARM）、macOS（Apple 晶片和 Intel）、Linux（x86-64、64 位元和 32 位元 ARM，glibc 和 musl）以及網頁上測試 Ruin。每天夜裡，它還會在 iPhone 模擬器以及 Android 的手錶和汽車模擬器裡執行應用程式。在 RISC-V Linux 和 FreeBSD 上，只檢查它能不能編譯。Ruin 可以在 [Android](../../examples/android/README.md) 和 [iPhone](../../examples/ios/README.md) 上畫出整個應用程式，樣子就像手機自己的；在 [Wear OS 手錶](../../examples/wear/README.md)和[汽車螢幕](../../examples/car/README.md)上也行。iPhone 應用程式在 iPad 上也能打開，在 [Apple Vision Pro](../../docs/guide.md#an-ios-app) 上則開在一個視窗裡：那是在 Apple 的模擬器裡跑的，還沒在實機上跑過。
-- **網頁：** 同一個算繪器編譯成 WebAssembly，瀏覽器支援時用 WebGPU（[遊樂場](https://azazel-labs.github.io/Ruin/)）。
+- **HarmonyOS：** 系統自己的原生應用程式，裡面沒有一點 Android：頁面支援觸控，用手機的鍵盤、字型和表情符號，也跟隨它的深色模式。它在 OpenHarmony（HarmonyOS 底層的開源系統）的模擬器裡能跑，還沒在華為手機上跑過（[範例](../../examples/harmony/README.md)）。
+- **網頁：** 同一個算繪器編譯成 WebAssembly，用 WebGPU 或 WebGL 2，兩者都沒有時用 CPU（[遊樂場](https://azazel-labs.github.io/Ruin/)）。
 
 [`docs/engines.md`](../../docs/engines.md) 一步步講怎麼把 Ruin 放進你自己的引擎，[`docs/input.md`](../../docs/input.md) 講怎麼接上輸入。
 
@@ -338,8 +343,10 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <b>Godot 4</b>，疊在 Third Person Shooter 示範上</td>
 <td width="50%"><a href="../../examples/bevy/README.md"><img src="../../examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>，疊在 Alien Cake Addict 上</td></tr>
-<tr><td colspan="2"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
-<b>Lumina</b>，頁面立在遊戲世界裡，就在它追蹤的太陽系儀後面</td></tr>
+<tr><td width="50%"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>，頁面立在遊戲世界裡，就在它追蹤的太陽系儀後面</td>
+<td width="50%"><a href="../../examples/lumina/README.md#a-hud-and-a-menu"><img src="../../examples/lumina/wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved"></a><br>
+還是 <b>Lumina</b>，這次是一個小遊戲的 HUD 和暫停選單</td></tr>
 </table>
 
 前四個示範屬於它們各自的作者。每個範例的 README 都寫明了它是誰的、用什麼授權，以及怎樣把頁面疊上去。
@@ -389,16 +396,33 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="400" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>Nintendo 3DS</b></td>
+<td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
+<b>PS Vita</b></td>
+</tr>
+<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<b>Sony PSP</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="26%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="20%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="17%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="16%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<td width="14%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
 <b>M5Stack PaperS3</b></td>
-<td width="16%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<td width="14%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
 <b>iPhone</b></td>
-<td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="14%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+<td width="15%"><a href="../../examples/harmony/README.md"><img src="../../examples/harmony/market.webp" width="100%" alt="A shopping list in the emulator: a finger puts the bread and the lemons in the basket, kiwis are typed on the system's keyboard and join the list, and Clear empties the basket"></a><br>
+<b>HarmonyOS</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<b>Linux 手機</b></td>
 </tr>
 </table>
 <table>
@@ -406,6 +430,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <b>Raspberry Pi Pico</b></td>
 <td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
 <b>Stream Deck</b></td>
+<td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>TI-89</b></td>
 </tr>
 </table>
 <table>
@@ -462,13 +488,19 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
-<td rowspan="1"><b>📱 手機和平板</b></td>
+<td rowspan="2"><b>📱 手機和平板</b></td>
 <td nowrap>Android 應用程式<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone 或 iPad 應用程式<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
 <td nowrap>Linux 手機<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>HarmonyOS 應用程式<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20HarmonyOS%20app&amp;place=HarmonyOS%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony-dark.svg"><img alt="Rating for HarmonyOS app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 網頁</b></td>
@@ -537,7 +569,15 @@ cargo add ruin --features window,im,widgets
 <td></td>
 </tr>
 <tr>
-<td rowspan="1"><b>👾 掌機</b></td>
+<td rowspan="2"><b>👾 掌機</b></td>
+<td nowrap>Nintendo 3DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
+<td nowrap>PS Vita<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Linux 復古掌機<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
@@ -557,13 +597,14 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>TI-89<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>電子紙<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>

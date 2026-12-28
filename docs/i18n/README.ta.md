@@ -1,4 +1,4 @@
-<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> இந்தப் பக்கம் 2026-12-27 தேதியிட்ட [ஆங்கில README](../../README.md)-இன் இயந்திர மொழிபெயர்ப்பு. வேறுபாடு இருந்தால் ஆங்கிலப் பதிப்பே சரியானது. பிழை ஏதும் கண்டீர்களா? [எங்களுக்குத் தெரிவியுங்கள்](https://github.com/Azazel-Labs/Ruin/issues) அல்லது இந்தப் பக்கத்தை நீங்களே திருத்துங்கள்.
+> இந்தப் பக்கம் 2026-12-28 தேதியிட்ட [ஆங்கில README](../../README.md)-இன் இயந்திர மொழிபெயர்ப்பு. வேறுபாடு இருந்தால் ஆங்கிலப் பதிப்பே சரியானது. பிழை ஏதும் கண்டீர்களா? [எங்களுக்குத் தெரிவியுங்கள்](https://github.com/Azazel-Labs/Ruin/issues) அல்லது இந்தப் பக்கத்தை நீங்களே திருத்துங்கள்.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -100,16 +100,16 @@ HUD, டீபக் பேனல்கள், எடிட்டர், ஆப�
 | | எங்கெல்லாம் ஓடும் |
 |---|---|
 | 🖥️ **கணினிகள்** | Windows, macOS, Linux, மேலும் கியோஸ்க்குகளுக்கும் இன்ஸ்டாலர்களுக்கும் [டெஸ்க்டாப்பே இல்லாத Linux](../../examples/installer/README.md) |
-| 📱 **ஃபோன்களும் டேப்லெட்களும்** | [Android](../../docs/guide.md#an-android-app), [iOS](../../docs/guide.md#an-ios-app), சிஸ்டத்தின் சொந்த கீபோர்டு, கிளிப்போர்டு, ஃபான்ட்கள், எழுத்தளவு ஆகியவற்றோடு; Phosh அல்லது Plasma Mobile கொண்ட, [Linux-ஐயே இயக்கும் ஃபோன்களும்](../../examples/linux-phone/README.md) |
-| 🌐 **வெப்** | [WebAssembly](https://azazel-labs.github.io/Ruin/), பிரவுசரில் WebGPU இருந்தால் அதன் மேல் |
+| 📱 **ஃபோன்களும் டேப்லெட்களும்** | [Android](../../docs/guide.md#an-android-app), [iOS](../../docs/guide.md#an-ios-app), சிஸ்டத்தின் சொந்த கீபோர்டு, கிளிப்போர்டு, ஃபான்ட்கள், எழுத்தளவு ஆகியவற்றோடு; [HarmonyOS](../../examples/harmony/README.md), இப்போதைக்கு கிளிப்போர்டு தவிர மற்ற எல்லாவற்றோடும்; Phosh அல்லது Plasma Mobile கொண்ட, [Linux-ஐயே இயக்கும் ஃபோன்களும்](../../examples/linux-phone/README.md) |
+| 🌐 **வெப்** | [WebAssembly](https://azazel-labs.github.io/Ruin/), WebGPU அல்லது WebGL 2 மேல், இரண்டும் இல்லையென்றால் CPU-வில் |
 | 🎮 **கேம் எஞ்சின்கள்** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md), அல்லது [உங்கள் சொந்த எஞ்சின்](../../docs/engines.md), Rust அல்லது C-இலிருந்து |
 | ⌚ **கடிகாரங்களும் கார்களும்** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md), [Android Automotive](../../examples/car/README.md), தொடுதலாலோ, கடிகாரத்தின் கிரவுனாலோ, காரின் சொந்தக் குமிழாலோ |
 | 🥽 **ஹெட்செட்கள்** | [பிரவுசரில் VR](../../docs/guide.md#in-a-headset), கன்ட்ரோலர், கை அல்லது தலையைத் திருப்பி, மேலும் [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro)-வில் ஒரு விண்டோவில் iPad ஆப், கண்களாலும் விரல் சிட்டிகையாலும் |
 | 🎹 **ஆடியோ ப்ளக்இன்கள்** | [VST3, CLAP](../../examples/audio-plugin/README.md), இசை ஆப்பின் சொந்த விண்டோவிலேயே, ப்ளக்இனின் அளவுருக்களோடு இணைந்த குமிழ்களோடு |
 | 📟 **டெர்மினல்கள்** | [எழுத்துகளாக](../../examples/terminal/README.md), அல்லது டெர்மினல் படங்களைக் காட்டினால் உண்மையான பிக்சல்களாக, SSH வழியாகவும் |
-| 👾 **கையடக்க கன்சோல்கள்** | [Anbernic-உம் Linux ஓடும் மற்றவையும்](../../examples/handheld/README.md), அவற்றின் பட்டன்களாலேயே, டெஸ்க்டாப்பும் GPU-வும் இல்லாமல் |
+| 👾 **கையடக்க கன்சோல்கள்** | [Nintendo 3DS](../../examples/3ds/README.md), ஒவ்வொரு திரையிலும் ஒரு பக்கம், மேல் திரையில் உண்மையான ஆழத்தோடு; [PS Vita](../../examples/vita/README.md), தொடுதலாலும் பட்டன்களாலும்; [PSP](../../examples/psp/README.md); மேலும் [Anbernic-உம் Linux ஓடும் மற்றவையும்](../../examples/handheld/README.md), அவற்றின் பட்டன்களாலேயே, டெஸ்க்டாப்பும் GPU-வும் இல்லாமல் |
 | 🎛️ **Stream Deck** | [அதன் எல்லா விசைகளுக்கும் பின்னால் ஒரே பக்கம்](../../examples/streamdeck/README.md), அதனால் அதில் உள்ளது விசைக்கு விசை தொடர்ந்து செல்லும்; மாறியது மட்டுமே USB வழியாக அனுப்பப்படும் |
-| 🕹️ **குட்டிப் பொருட்கள்** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md), மேலும் மின்னணுக் காகிதம், [பேட்டரியில் உறங்கியபடி](../../examples/epaper/README.md) அல்லது [விரலுக்கு அடியில்](../../examples/papers3/README.md): பக்கம் முன்கூட்டியே கம்பைல் செய்யப்படுகிறது, முழு ப்ரோகிராமும் 57 முதல் 240 KB வரைதான் |
+| 🕹️ **குட்டிப் பொருட்கள்** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md), [TI-89](../../examples/calculator/README.md), மேலும் மின்னணுக் காகிதம், [பேட்டரியில் உறங்கியபடி](../../examples/epaper/README.md) அல்லது [விரலுக்கு அடியில்](../../examples/papers3/README.md): பக்கம் முன்கூட்டியே கம்பைல் செய்யப்படுகிறது, முழு ப்ரோகிராமும் 57 முதல் 240 KB வரைதான் |
 
 ஃபோன் ஆப்கள், கடிகாரங்கள், கார்கள், ஹெட்செட்கள், கையடக்க கன்சோல்கள், Stream Deck, குட்டிப் பொருட்கள் எல்லாம் இதுவரை எமுலேட்டர்களிலும் சிமுலேட்டர்களிலும் மட்டுமே ஓடியுள்ளன; உண்மையான கேம்பேடையோ Steam Deck-ஐயோ இன்னும் யாரும் முயன்று பார்க்கவில்லை. உங்களிடம் இருக்கிறதா? [எப்படி இருந்தது என்று சொல்லுங்கள்](#tried-by-humans).
 
@@ -119,7 +119,7 @@ HUD, டீபக் பேனல்கள், எடிட்டர், ஆப�
 - ⚡ **வேகம், ஒவ்வொரு ஃப்ரேமிலும் வேகம்.** ஒரு மாற்றம் எட்டும் பகுதி மட்டுமே மீண்டும் ஸ்டைல் பெறும், அடுக்கப்படும், வரையப்படும். ட்ரான்சிஷன்கள், கீஃப்ரேம்கள், 3D திருப்பங்கள் GPU-வின் கடிகாரத்தில் ஓடுகின்றன, எதையும் மீண்டும் அடுக்க வேண்டியதில்லை. எதுவும் நடக்காத ஃப்ரேமுக்கு ஒரு மைக்ரோ விநாடிகூட ஆகாது.
 - 🎮 **கேம்களுக்காக உருவானது.** Ruin-இன் சொந்த விண்டோ [கேம்பேட்களைப் படிக்கும்](../../docs/guide.md#gamepads-in-the-window), வீரர் கையில் இருக்கும் கேம்பேடின் [பட்டன்களைப்](../../docs/input.md#pictures-of-the-buttons) பக்கங்கள் காட்டும். பிரிந்த திரையில் ஒவ்வொரு வீரருக்கும் தனி எழுத்துக் கர்சரும் திரைக் கீபோர்டும் கிடைக்கும், Steam Deck-க்கு மிகச் சிறியதாக இருக்கும் எழுத்தை `ruin check --deck` கண்டுபிடிக்கும். உங்கள் எஞ்சினில் Ruin உங்கள் ஜாப் சிஸ்டத்தையும் உங்கள் ரெண்டரரையும் பயன்படுத்தலாம்.
 - 🛰️ **உலகுக்குள்ளேயே நிற்கும் UI.** [macroquad தவிர மேலே உள்ள எல்லா எஞ்சின்களிலும்](../../docs/world.md) ஒரு பக்கம் 3D காட்சிக்குள் தொங்கலாம், இடையில் டெக்ஸ்ச்சர் ஏதுமின்றி நேராக அதன் ஃப்ரேமுக்குள்ளேயே வரையப்படும்: எந்தத் தொலைவிலிருந்தும் கூர்மையாக, படிப்பவரைச் சுற்றி வளைந்து, அடுக்குகள் அதிலிருந்து எழுந்து நிற்க, கேமின் பொருட்கள் அதற்கு முன்னால் வரலாம். Unreal-இல் அதன் நெம்புகோலோ அளவுமானியோ [அங்கேயே உள்ள உண்மையான ஒன்றாக](../../examples/unreal/README.md#controls-the-game-draws) இருக்கலாம்: [Cold Berth](../../examples/unreal/README.md#cold-berth) வேறு HUD எதுவுமே இல்லாத ஒரு கேம்.
-- 🏠 **எந்த சிஸ்டத்திலும் சொந்த வீடு போல.** `ruin:native` என்ற ஒரே ஸ்டைல், ஓடும் இடத்துக்கேற்ப Windows 11, macOS, GNOME, KDE, iOS அல்லது Android போலத் தோன்றும், பயனரின் டார்க் மோடையும் பின்பற்றும். கணினிகளில் Ruin விண்டோவில் உள்ள பக்கத்தை ஸ்கிரீன் ரீடர்கள் படிக்கும். அல்லது சிஸ்டத்தைக் கண்டுகொள்ளாமல், வேறெதையும் போல் இல்லாத தோற்றத்தைக் கொடுங்கள்.
+- 🏠 **எந்த சிஸ்டத்திலும் சொந்த வீடு போல.** `ruin:native` என்ற ஒரே ஸ்டைல், ஓடும் இடத்துக்கேற்ப Windows 11, macOS, GNOME, KDE, iOS அல்லது Android போலத் தோன்றும், பயனரின் டார்க் மோடையும் பின்பற்றும். கணினிகளில் Ruin விண்டோவில் உள்ள பக்கத்தை ஸ்கிரீன் ரீடர்கள் படிக்கும், வெப்பிலும் படிக்கும். அல்லது சிஸ்டத்தைக் கண்டுகொள்ளாமல், வேறெதையும் போல் இல்லாத தோற்றத்தைக் கொடுங்கள்.
 - 🔌 **GPU தேவையில்லை.** Ruin-இன் CPU ரெண்டரரும் அதே பக்கங்களை வரைகிறது, GPU ரெண்டரரைப் போலவே மாறியதை மட்டும் மீண்டும் வரைகிறது. GPU கோடு இல்லாமல் பில்ட் செய்தால் எம்பெடெட் Linux கருவிகளுக்கும் ஏற்றது: கியோஸ்க்குகள், கட்டுப்பாட்டுப் பேனல்கள், சிறு போர்டுகள்.
 - 🌍 **உண்மையான எழுத்து.** எந்த எழுத்துமுறையிலும் சரியான வடிவில் எழுத்து, அதே ஸ்டைல் ஷீட்டிலிருந்து வலமிருந்து இடமாகச் செல்லும் பக்கங்கள், வண்ண இமோஜி, கணிதம், எந்த அளவிலும் கூர்மையாக இருக்கும் MSDF எழுத்து, எல்லா மொழியிலும் தன் பெட்டிக்குள் அடங்கச் சுருங்கவோ வளரவோ செய்யும் எழுத்து.
 - ✨ **சுவையான விஷயங்கள்.** பின்னணி மங்கல், ஃபில்டர்கள், 3D ட்ரான்ஸ்ஃபார்ம்கள், 3D வியூக்கள், பட எல்லைகள், SVG, Lottie, கிரேடியன்ட்கள், Rust-இல் எழுதி CSS-இலிருந்து அமைக்கும் உங்கள் சொந்த GPU எஃபெக்ட்கள், டாக்கிங், 100,000 வரிசைகள் கொண்ட வர்ச்சுவலைஸ்டு டேபிள்கள், இழுத்துப் போடுதல்.
@@ -131,7 +131,7 @@ HUD, டீபக் பேனல்கள், எடிட்டர், ஆப�
 
 <a href="https://azazel-labs.github.io/Ruin/film/#lang=ta"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ படத்தை ஓட்டுங்கள்**](https://azazel-labs.github.io/Ruin/film/#lang=ta): ஒரு பட்டன் மார்க்அப்பிலிருந்து பிக்சல்களாக எப்படி ஆகிறது, ஒரு கிளிக் எப்படிப் பக்கத்துக்குத் திரும்பி வருகிறது என்பதைப் பற்றி இருபத்து நான்கு நிமிடங்கள். இது வீடியோ அல்ல. நீங்கள் பார்க்கப் பார்க்க Ruin ஒவ்வொரு ஃப்ரேமையும் வரைகிறது; படம், அதன் கதைசொல்லி, ஒலிகள், பிளேயர் எல்லாம் வேறெதுவும் தேவைப்படாத [ஒரே HTML ஃபைல்](../../examples/film/player).
+[**▶ படத்தை ஓட்டுங்கள்**](https://azazel-labs.github.io/Ruin/film/#lang=ta): ஒரு பட்டன் மார்க்அப்பிலிருந்து பிக்சல்களாக எப்படி ஆகிறது, ஒரு கிளிக் எப்படிப் பக்கத்துக்குத் திரும்பி வருகிறது என்பதைப் பற்றி இருபத்தொன்பது நிமிடங்கள். இது வீடியோ அல்ல. நீங்கள் பார்க்கப் பார்க்க Ruin ஒவ்வொரு ஃப்ரேமையும் வரைகிறது; படம், அதன் கதைசொல்லி, ஒலிகள், பிளேயர் எல்லாம் வேறெதுவும் தேவைப்படாத [ஒரே HTML ஃபைல்](../../examples/film/player).
 
 <a id="see-it-in-action"></a>
 
@@ -314,16 +314,21 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
 - **Linux ஃபோன்கள்:** Phosh அல்லது Plasma Mobile கொண்ட ஃபோனில் அதே விண்டோ, அந்த ஃபோனின் தோற்றத்தில், அதன் சொந்த கீபோர்டோடு. ஒவ்வொரு இரவும் விர்ச்சுவல் ஃபோன்களில் ஓடுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/linux-phone/README.md), [எப்படி](../../docs/guide.md#a-linux-phone-app)).
 - **டெர்மினல்:** அதே பக்கம் எழுத்து, எல்லைக் கோடுகள், பிளாக் எழுத்துகளால் வரையப்படும், மவுஸோடு, SSH வழியாகவும், அல்லது டெர்மினல் படங்களைக் காட்டினால் உண்மையான பிக்சல்களில் ([எடுத்துக்காட்டு](../../examples/terminal/README.md), [எப்படி](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** பதினைந்து விசைகளுக்கும் பின்னால் ஒரே பக்கம், விசைகளுக்கு இடையே உள்ள பகுதி மறைந்திருக்கும், மாறியது மட்டுமே USB வழியாகச் செல்லும். செருகியிருப்பதாக Linux நம்பும் ஒரு விர்ச்சுவல் ஒன்றோடு ஓடுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/streamdeck/README.md)).
+- **Nintendo 3DS:** முழு Ruin-உம், CPU-வில் வரையப்பட்டு, கன்சோலின் கிராபிக்ஸ் சிப்பால் இரண்டு திரைகளிலும் காட்டப்படுகிறது, மேல் திரையில் ஆழத்தோடு. ஓர் எமுலேட்டர் ஒவ்வொரு இரவும் ஓட்டுகிறது, கன்சோலிலேயே இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/3ds/README.md)).
+- **PS Vita:** முழு Ruin-உம், CPU-வில் வரையப்படுகிறது; நகர்ந்து பெரிதாகும் படங்கள் மட்டும் கன்சோலின் கிராபிக்ஸ் சிப்பிடம் விடப்படுகின்றன. ஓர் எமுலேட்டர் ஒவ்வொரு இரவும் ஓட்டுகிறது, கன்சோலிலேயே இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/vita/README.md)).
+- **Sony PSP:** 2004-ஆம் ஆண்டின் கன்சோலில் முழு Ruin-உம். ஓர் எமுலேட்டர் ஒவ்வொரு இரவும் ஓட்டுகிறது, கன்சோலிலேயே இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/psp/README.md)).
 - **Playdate:** முழு Ruin-க்கும் போதாத அளவுக்குச் சிறிய கன்சோல், எனவே [பக்கம் முன்கூட்டியே கம்பைல் செய்யப்படுகிறது](../../examples/small/README.md), Ruin-இன் flexbox லேஅவுட்டும் ஒரு சிறிய பெயின்டரும் அதை 66 KB-இல் காட்டுகின்றன. Panic-இன் சிமுலேட்டரில் ஓடுகிறது, Playdate-இல் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/playdate/README.md)).
 - **Game Boy Advance:** அதே வழியில், 116 KB-இல், விநாடிக்கு 60 ஃப்ரேம்கள். ஓர் எமுலேட்டர் ஒவ்வொரு இரவும் ஓட்டுகிறது, கன்சோலிலேயே இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/gba/README.md)).
 - **ESP32-C3:** 400 KB மெமரி கொண்ட, ஆபரேட்டிங் சிஸ்டம் இல்லாத சிப்பில் ஒரு தொடுதிரை, அதே வழியில் சுமார் 125 KB-இல் உருவானது. ஒவ்வொரு இரவும் Wokwi சிமுலேட்டரில் ஓடுகிறது, உண்மையான போர்டில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/esp32/README.md)).
 - **Raspberry Pi Pico:** அதே வழியில், 76 KB-இல், நான்கு பட்டன்கள் கொண்ட செருகு-திரையில். அதன் சிப்பின் எமுலேட்டர் ஒவ்வொரு மாற்றத்திலும் ஓட்டுகிறது, உண்மையான Pico-வில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/pico/README.md)).
+- **TI-89:** 1998-ஆம் ஆண்டின் கிராஃபிங் கால்குலேட்டரில் ஒரு தனிம அட்டவணை, அதன் 68000-க்கும் 256 KB நினைவகத்துக்கும் ஏற்ப அதே வழியில் செய்யப்பட்டது. ஓர் எமுலேட்டர் ஒவ்வொரு இரவும் ஓட்டுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/calculator/README.md)).
 - **மின்னணுக் காகிதம்:** 7.5 அங்குலப் பேனலில் ஒரு வீட்டு டாஷ்போர்டு, புதுப்பிப்புகளுக்கு இடையே உறங்கும் பேட்டரி ESP32-C3-க்காக அதே வழியில் உருவானது. Ruin பேனலின் சில மைகளாலேயே வரைந்து, மாறியதை மட்டும் புதுப்பிக்கிறது. சிமுலேட்டரில் ஓடுகிறது, உண்மையான பேனலில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/epaper/README.md), [எப்படி](../../docs/guide.md#electronic-paper)).
 - **அசையும் மின்னணுக் காகிதம்:** M5Stack PaperS3-க்கான கடைச் சாமான் பட்டியல், விரலுக்கு அடியில் ஸ்க்ரோல் ஆகி, விட்ட பிறகும் வழுக்கிச் செல்லும். ப்ரோகிராம் வெறும் பேனலைத் தானே இயக்குகிறது, மையின் ஒவ்வொரு புள்ளியும் எங்கே இருந்தாலும் அங்கிருந்தே திரும்பும், புதுப்பிப்புக்காகக் காத்திருப்பதில்லை. பாவனைப் பேனலில் ஓடுகிறது, உண்மையான ஒன்றில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/papers3/README.md)).
 - **Pebble Time 2:** அதே வழியில், 57 KB-இல் தொடுதலோடு ஒரு கடிகார ஆப். Pebble-இன் எமுலேட்டரில் ஓடுகிறது, கடிகாரத்தில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/pebble/README.md)).
 - **Apple Watch:** ஒரு SwiftUI ஆப்பில் ஒரு பக்கம், Apple Watch ஆப்களுக்கு Metal தராததால் CPU வரைகிறது, கிரவுனால் ஸ்க்ரோல் ஆகும். Apple-இன் சிமுலேட்டரில் ஓடியுள்ளது, ஆனால் கடிகாரத்தில் இன்னும் இல்லை ([எடுத்துக்காட்டு](../../examples/apple-watch/README.md)).
 - **பிளாட்ஃபார்ம்கள்:** CI, Ruin-ஐ Windows (x86-64, ARM), macOS (Apple silicon, Intel), Linux (x86-64, 64-பிட் மற்றும் 32-பிட் ARM, glibc, musl), வெப் ஆகியவற்றில் சோதிக்கிறது. ஒவ்வொரு இரவும் iPhone சிமுலேட்டரிலும் Android-இன் கடிகார, கார் எமுலேட்டர்களிலும் ஆப்களை ஓட்டுகிறது. RISC-V Linux, FreeBSD ஆகியவற்றுக்கு Ruin கம்பைல் ஆகிறதா என்று மட்டுமே பார்க்கிறது. Ruin ஒரு முழு ஆப்பையும் வரையும்: [Android](../../examples/android/README.md), [iPhone](../../examples/ios/README.md) ஆகியவற்றில் ஃபோனின் சொந்தத் தோற்றத்தில், [ஒரு Wear OS கடிகாரத்தில்](../../examples/wear/README.md), [காரின் சொந்தத் திரையில்](../../examples/car/README.md). iPhone ஆப் iPad-இலும், [Apple Vision Pro](../../docs/guide.md#an-ios-app)-வில் ஒரு விண்டோவிலும் திறக்கும். அங்கே அது Apple-இன் சிமுலேட்டரில் ஓடியுள்ளது, ஆனால் உண்மையான Vision Pro-வில் இன்னும் இல்லை.
-- **வெப்:** அதே ரெண்டரர் WebAssembly-ஆக, பிரவுசரில் WebGPU இருந்தால் அதன் மேல் ([ப்ளேகிரவுண்டு](https://azazel-labs.github.io/Ruin/)).
+- **HarmonyOS:** சிஸ்டத்தின் சொந்த வகை ஆப், அதில் Android எதுவும் இல்லை: பக்கம் தொடுதலை ஏற்கிறது, ஃபோனின் கீபோர்டு, ஃபான்ட், எமோஜி, டார்க் மோடு ஆகியவற்றைப் பயன்படுத்துகிறது. HarmonyOS-க்கு அடியில் உள்ள ஓப்பன் சோர்ஸ் சிஸ்டமான OpenHarmony-இன் எமுலேட்டரில் ஓடுகிறது, Huawei ஃபோனில் இன்னும் ஓடவில்லை ([எடுத்துக்காட்டு](../../examples/harmony/README.md)).
+- **வெப்:** அதே ரெண்டரர் WebAssembly-ஆக, WebGPU அல்லது WebGL 2 மேல், இரண்டும் இல்லையென்றால் CPU-வில் ([ப்ளேகிரவுண்டு](https://azazel-labs.github.io/Ruin/)).
 
 உங்கள் சொந்த எஞ்சினில் Ruin-ஐச் சேர்ப்பதை [`docs/engines.md`](../../docs/engines.md) படிப்படியாகக் காட்டும், அதன் உள்ளீட்டை இணைப்பதை [`docs/input.md`](../../docs/input.md) காட்டும்.
 
@@ -338,8 +343,10 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
 <b>Godot 4</b>, Third Person Shooter டெமோவின் மேல்</td>
 <td width="50%"><a href="../../examples/bevy/README.md"><img src="../../examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>, Alien Cake Addict-இன் மேல்</td></tr>
-<tr><td colspan="2"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
-<b>Lumina</b>, பக்கம் உலகுக்குள் நிற்கிறது, தான் பின்பற்றும் கோள் மாதிரியின் பின்னால்</td></tr>
+<tr><td width="50%"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, பக்கம் உலகுக்குள் நிற்கிறது, தான் பின்பற்றும் கோள் மாதிரியின் பின்னால்</td>
+<td width="50%"><a href="../../examples/lumina/README.md#a-hud-and-a-menu"><img src="../../examples/lumina/wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved"></a><br>
+மீண்டும் <b>Lumina</b>, ஒரு சிறிய கேமின் HUD-உம் பாஸ் மெனுவும்</td></tr>
 </table>
 
 முதல் நான்கு டெமோக்களும் அவற்றை உருவாக்கியவர்களுக்கே சொந்தம்: யாருடையது, எந்த உரிமத்தில், அதன் மேல் பக்கத்தை எப்படி வைப்பது என்று ஒவ்வொரு எடுத்துக்காட்டின் README-உம் சொல்லும்.
@@ -389,16 +396,33 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="400" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>Nintendo 3DS</b></td>
+<td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
+<b>PS Vita</b></td>
+</tr>
+<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<b>Sony PSP</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="26%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="20%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="17%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="16%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<td width="14%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
 <b>M5Stack PaperS3</b></td>
-<td width="16%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<td width="14%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
 <b>iPhone</b></td>
-<td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="14%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+<td width="15%"><a href="../../examples/harmony/README.md"><img src="../../examples/harmony/market.webp" width="100%" alt="A shopping list in the emulator: a finger puts the bread and the lemons in the basket, kiwis are typed on the system's keyboard and join the list, and Clear empties the basket"></a><br>
+<b>HarmonyOS</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<b>Linux ஃபோன்கள்</b></td>
 </tr>
 </table>
 <table>
@@ -406,6 +430,8 @@ Unreal, Unity, Godot, Bevy, macroquad, Lumina ஆகியவற்றுக்�
 <b>Raspberry Pi Pico</b></td>
 <td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
 <b>Stream Deck</b></td>
+<td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>TI-89</b></td>
 </tr>
 </table>
 <table>
@@ -462,13 +488,19 @@ Ruin ஓர் இடத்தில் இயங்குகிறது என
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
-<td rowspan="1"><b>📱 ஃபோன்களும் டேப்லெட்களும்</b></td>
+<td rowspan="2"><b>📱 ஃபோன்களும் டேப்லெட்களும்</b></td>
 <td nowrap>Android ஆப்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone அல்லது iPad ஆப்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
 <td nowrap>Linux ஃபோன்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>HarmonyOS ஆப்<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20HarmonyOS%20app&amp;place=HarmonyOS%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony-dark.svg"><img alt="Rating for HarmonyOS app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 வெப்</b></td>
@@ -537,7 +569,15 @@ Ruin ஓர் இடத்தில் இயங்குகிறது என
 <td></td>
 </tr>
 <tr>
-<td rowspan="1"><b>👾 கையடக்க கன்சோல்கள்</b></td>
+<td rowspan="2"><b>👾 கையடக்க கன்சோல்கள்</b></td>
+<td nowrap>Nintendo 3DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
+<td nowrap>PS Vita<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Linux ஓடும் ரெட்ரோ கையடக்க கன்சோல்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
@@ -557,13 +597,14 @@ Ruin ஓர் இடத்தில் இயங்குகிறது என
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>TI-89<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>மின்னணுக் காகிதம்<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>

@@ -1,4 +1,4 @@
-<!-- From README.md 101800f63998d64d86f212391ab19e82a8f9dcd5, 2026-12-27. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2026-12-27 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
+> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2026-12-28 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -100,16 +100,16 @@ HUD, hata ayıklama panelleri, editör ve uygulama için tek bir UI sistemi, ür
 | | Nerede çalışır |
 |---|---|
 | 🖥️ **Bilgisayarlar** | Windows, macOS ve Linux, ayrıca kiosklar ve kurulum programları için [hiç masaüstü olmayan Linux](../../examples/installer/README.md) |
-| 📱 **Telefonlar ve tabletler** | [Android](../../docs/guide.md#an-android-app) ve [iOS](../../docs/guide.md#an-ios-app), sistemin kendi klavyesi, panosu, yazı tipleri ve metin boyutuyla; bir de Phosh ya da Plasma Mobile kullanan, [doğrudan Linux çalıştıran telefonlar](../../examples/linux-phone/README.md) |
-| 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), tarayıcıda varsa WebGPU üzerinde |
+| 📱 **Telefonlar ve tabletler** | [Android](../../docs/guide.md#an-android-app) ve [iOS](../../docs/guide.md#an-ios-app), sistemin kendi klavyesi, panosu, yazı tipleri ve metin boyutuyla; [HarmonyOS](../../examples/harmony/README.md), şimdilik pano dışında hepsiyle; bir de Phosh ya da Plasma Mobile kullanan, [doğrudan Linux çalıştıran telefonlar](../../examples/linux-phone/README.md) |
+| 🌐 **Web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), WebGPU ya da WebGL 2 üzerinde, ikisi de yoksa CPU’da |
 | 🎮 **Oyun motorları** | [Unreal](../../examples/unreal/README.md), [Unity](../../examples/unity/README.md), [Godot](../../examples/godot/README.md), [Bevy](../../examples/bevy/README.md), [Lumina](../../examples/lumina/README.md), [macroquad](../../examples/macroquad/README.md) ya da [kendi motorunuz](../../docs/engines.md), Rust’tan veya C’den |
 | ⌚ **Saatler ve arabalar** | [Wear OS](../../examples/wear/README.md), [Apple Watch](../../examples/apple-watch/README.md) ve [Android Automotive](../../examples/car/README.md), dokunarak, kurma koluyla ya da arabanın kendi düğmesiyle |
 | 🥽 **Başlıklar** | [Tarayıcıda VR](../../docs/guide.md#in-a-headset), kumandayla, elle ya da başı çevirerek, ve [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro) üzerinde bir pencerede iPad uygulaması, gözle ve parmak kıstırarak |
 | 🎹 **Ses eklentileri** | [VST3 ve CLAP](../../examples/audio-plugin/README.md), müzik programının kendi penceresinde, eklentinin parametrelerine bağlı düğmelerle |
 | 📟 **Terminaller** | [Karakterlerle](../../examples/terminal/README.md), ya da terminal görüntü gösterebiliyorsa gerçek piksellerle, SSH üzerinden de |
-| 👾 **El konsolları** | [Anbernic’inkiler ve Linux çalıştıran diğerleri](../../examples/handheld/README.md), kendi düğmeleriyle, masaüstü ve GPU olmadan |
+| 👾 **El konsolları** | [Nintendo 3DS](../../examples/3ds/README.md), her ekranda bir sayfa ve üsttekinde gerçek derinlikle; [PS Vita](../../examples/vita/README.md), dokunarak ve düğmelerle; [PSP](../../examples/psp/README.md); bir de [Anbernic’inkiler ve Linux çalıştıran diğerleri](../../examples/handheld/README.md), kendi düğmeleriyle, masaüstü ve GPU olmadan |
 | 🎛️ **Stream Deck** | [Bütün tuşlarının arkasında tek bir sayfa](../../examples/streamdeck/README.md): üzerindekiler tuştan tuşa sürer, USB’den yalnızca değişen yer gönderilir |
-| 🕹️ **Minik şeyler** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md) ve elektronik kâğıt, [pille uykuda](../../examples/epaper/README.md) ya da [parmağın altında](../../examples/papers3/README.md): sayfa önceden derlenir ve programın tamamı 57 ile 240 KB arasındadır |
+| 🕹️ **Minik şeyler** | [Playdate](../../examples/playdate/README.md), [Game Boy Advance](../../examples/gba/README.md), [ESP32](../../examples/esp32/README.md), [Raspberry Pi Pico](../../examples/pico/README.md), [Pebble](../../examples/pebble/README.md), [TI-89](../../examples/calculator/README.md) ve elektronik kâğıt, [pille uykuda](../../examples/epaper/README.md) ya da [parmağın altında](../../examples/papers3/README.md): sayfa önceden derlenir ve programın tamamı 57 ile 240 KB arasındadır |
 
 Telefon uygulamaları, saatler, arabalar, başlıklar, el konsolları, Stream Deck ve minik şeyler şimdiye kadar yalnızca emülatör ve simülatörlerde çalıştı, gerçek bir oyun kolunu ya da Steam Deck’i de henüz kimse denemedi. Sizde var mı? [Nasıl gittiğini anlatın](#tried-by-humans).
 
@@ -119,7 +119,7 @@ Telefon uygulamaları, saatler, arabalar, başlıklar, el konsolları, Stream De
 - ⚡ **Hızlı, hem de her karede.** Yalnızca değişikliğin ulaştığı yerin stili, yerleşimi ya da boyası yenilenir. Geçişler, anahtar kareler ve 3B dönüşler GPU’nun saatiyle işler, hiçbir şey yeniden yerleştirilmez. Hiçbir şeyin değişmediği bir kare bir mikrosaniyeden az sürer.
 - 🎮 **Oyunlar için yapıldı.** Ruin’in kendi penceresi [oyun kollarını okur](../../docs/guide.md#gamepads-in-the-window), sayfalar da oyuncunun elindekinin [düğmelerini](../../docs/input.md#pictures-of-the-buttons) gösterir. Bölünmüş ekranda her oyuncunun kendi metin imleci ve kendi ekran klavyesi olur, `ruin check --deck` ise Steam Deck için fazla küçük metinleri bulur. Motorunuzda Ruin, sizin iş sisteminizi ve sizin çizicinizi kullanabilir.
 - 🛰️ **Dünyanın içinde duran UI.** [macroquad dışında yukarıdaki her motorda](../../docs/world.md) bir sayfa 3B sahnede asılı durabilir, arada bir doku olmadan doğrudan sahnenin karesine çizilir: her mesafeden keskin, okuyanın çevresinde kıvrılmış, katmanları öne çıkmış ve oyunun nesneleri önünde. Unreal’da kolu ya da göstergesi [oradaki gerçek bir nesne](../../examples/unreal/README.md#controls-the-game-draws) olabilir: [Cold Berth](../../examples/unreal/README.md#cold-berth), başka HUD’ı olmayan bir oyundur.
-- 🏠 **Her sistemde kendi evinde.** Tek bir stil, `ruin:native`, nerede çalışıyorsa ona göre Windows 11, macOS, GNOME, KDE, iOS ya da Android gibi görünür ve kullanıcının koyu modunu izler. Bilgisayarlarda ekran okuyucular sayfayı Ruin’in penceresinde okur. Ya da sistemi boş verin, hiçbir şeye benzemeyen bir görünüm verin.
+- 🏠 **Her sistemde kendi evinde.** Tek bir stil, `ruin:native`, nerede çalışıyorsa ona göre Windows 11, macOS, GNOME, KDE, iOS ya da Android gibi görünür ve kullanıcının koyu modunu izler. Ekran okuyucular sayfayı bilgisayarlarda Ruin’in penceresinde, ayrıca web’de okur. Ya da sistemi boş verin, hiçbir şeye benzemeyen bir görünüm verin.
 - 🔌 **GPU gerekmez.** Ruin’in CPU çizicisi aynı sayfaları çizer ve GPU’nunki gibi yalnızca değişeni yeniden çizer. GPU kodu olmadan derlendiğinde gömülü Linux cihazlarına da uyar: kiosklar, kontrol panelleri, küçük kartlar.
 - 🌍 **Gerçek metin.** Her yazı sisteminde doğru dizilen metin, aynı stil sayfasından sağdan sola sayfalar, renkli emoji, matematik, her ölçekte keskin kalan MSDF metin ve her dilde kutusuna sığmak için küçülen ya da büyüyen metin.
 - ✨ **Güzel şeyler.** Arka plan bulanıklığı, filtreler, 3B dönüşümler ve 3B görünümler, görselli kenarlıklar, SVG, Lottie, gradyanlar, Rust’ta yazılıp CSS’ten ayarlanan özel GPU efektleri, yanaştırılabilir paneller, 100.000 satırlık sanallaştırılmış tablolar ve sürükle bırak.
@@ -131,7 +131,7 @@ Telefon uygulamaları, saatler, arabalar, başlıklar, el konsolları, Stream De
 
 <a href="https://azazel-labs.github.io/Ruin/film/#lang=tr"><img src="../../docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, a letter is made of distances, a mouse, a key and a gamepad each send the button a letter, and a sunset closes over the word Ruin"></a>
 
-[**▶ Filmi oynatın**](https://azazel-labs.github.io/Ruin/film/#lang=tr): bir düğmenin işaretlemeden piksellere nasıl geldiğine ve bir tıklamanın sayfaya nasıl geri döndüğüne dair yirmi dört dakika. Bu bir video değil. Siz izlerken her kareyi Ruin çizer; film, anlatıcısı, sesleri ve oynatıcı, başka hiçbir dosyaya ihtiyaç duymayan [tek bir HTML dosyasıdır](../../examples/film/player).
+[**▶ Filmi oynatın**](https://azazel-labs.github.io/Ruin/film/#lang=tr): bir düğmenin işaretlemeden piksellere nasıl geldiğine ve bir tıklamanın sayfaya nasıl geri döndüğüne dair yirmi dokuz dakika. Bu bir video değil. Siz izlerken her kareyi Ruin çizer; film, anlatıcısı, sesleri ve oynatıcı, başka hiçbir dosyaya ihtiyaç duymayan [tek bir HTML dosyasıdır](../../examples/film/player).
 
 <a id="see-it-in-action"></a>
 
@@ -314,16 +314,21 @@ Unreal, Unity, Godot, Bevy, macroquad ve Lumina için [her sürümde](https://gi
 - **Linux’lu telefonlar:** aynı pencere, Phosh ya da Plasma Mobile kullanan bir telefonda, o telefonun görünümüyle ve kendi klavyesiyle. Her gece sanal telefonlarda çalışıyor, gerçek bir telefonda ise henüz çalışmadı ([örnek](../../examples/linux-phone/README.md), [nasıl](../../docs/guide.md#a-linux-phone-app)).
 - **Bir terminal:** aynı sayfa metin, kenarlık ve blok karakterleriyle çizilir, fareyle çalışır, SSH üzerinden de; ya da terminal görüntü gösterebiliyorsa gerçek piksellerle ([örnek](../../examples/terminal/README.md), [nasıl](../../docs/guide.md#in-a-terminal)).
 - **Stream Deck:** on beş tuşun hepsinin arkasında tek bir sayfa, tuşların arasında kalanlar gizli, USB’den yalnızca değişen yer gönderilir. Linux’un takılı sandığı sanal bir aygıtla çalışıyor, gerçeğinde henüz çalışmadı ([örnek](../../examples/streamdeck/README.md)).
+- **Nintendo 3DS:** Ruin’in tamamı; CPU’da çizilir, konsolun grafik yongası onu iki ekrana da yansıtır, üsttekine derinlikle. Her gece bir emülatör onu oynuyor, konsolun kendisinde henüz çalışmadı ([örnek](../../examples/3ds/README.md)).
+- **PS Vita:** Ruin’in tamamı; CPU’da çizilir, kayan ve büyüyen resimler konsolun grafik yongasına bırakılır. Her gece bir emülatör onu oynuyor, konsolun kendisinde henüz çalışmadı ([örnek](../../examples/vita/README.md)).
+- **Sony PSP:** 2004’ten kalma bir konsolda Ruin’in tamamı. Her gece bir emülatör onu oynuyor, konsolun kendisinde henüz çalışmadı ([örnek](../../examples/psp/README.md)).
 - **Playdate:** Ruin’in tamamı için fazla küçük bir konsol, bu yüzden [sayfa önceden derlenir](../../examples/small/README.md), Ruin’in flexbox yerleşimi ve küçük bir çizici onu 66 KB’de gösterir. Panic’in simülatöründe çalışıyor, henüz bir Playdate’te çalışmadı ([örnek](../../examples/playdate/README.md)).
 - **Game Boy Advance:** aynı yolla, 116 KB’de, saniyede 60 kareyle. Her gece bir emülatör onu oynuyor, konsolun kendisinde henüz çalışmadı ([örnek](../../examples/gba/README.md)).
 - **ESP32-C3:** 400 KB belleği olan, işletim sistemsiz bir çipte dokunmatik ekran, aynı yolla yaklaşık 125 KB’de yapıldı. Her gece Wokwi simülatöründe çalışıyor, gerçek bir kartta henüz çalışmadı ([örnek](../../examples/esp32/README.md)).
 - **Raspberry Pi Pico:** aynı yolla, 76 KB’de, dört düğmeli takılabilir bir ekranda. Yongasının emülatörü onu her değişiklikte çalıştırıyor, gerçek bir Pico’da henüz çalışmadı ([örnek](../../examples/pico/README.md)).
+- **TI-89:** 1998’den kalma bir grafik hesap makinesinde periyodik tablo; makinenin 68000 işlemcisi ve 256 KB belleği için aynı yolla yapıldı. Her gece bir emülatör onu çalıştırıyor, gerçek bir makinede henüz çalışmadı ([örnek](../../examples/calculator/README.md)).
 - **Elektronik kâğıt:** 7,5 inçlik bir panelde ev panosu; yenilemeler arasında uyuyan, pille çalışan bir ESP32-C3 için aynı yolla yapıldı. Ruin, panelin birkaç mürekkebiyle çizer ve yalnızca değişeni yeniler. Bir simülatörde çalışıyor, gerçek bir panelde henüz çalışmadı ([örnek](../../examples/epaper/README.md), [nasıl](../../docs/guide.md#electronic-paper)).
 - **Hareket eden elektronik kâğıt:** M5Stack PaperS3 için, parmağın altında kayan ve süzülmeye devam eden bir alışveriş listesi. Program çıplak paneli kendisi sürer ve her mürekkep noktası, yenileme beklemeden, nerede olursa olsun geri döner. Simüle edilmiş bir panelde çalışıyor, gerçeğinde henüz çalışmadı ([örnek](../../examples/papers3/README.md)).
 - **Pebble Time 2:** aynı yolla, 57 KB’de dokunmatik bir saat uygulaması. Pebble’ın emülatöründe çalışıyor, bir saatte henüz çalışmadı ([örnek](../../examples/pebble/README.md)).
 - **Apple Watch:** bir SwiftUI uygulamasındaki sayfa; Apple Watch uygulamalara Metal vermediği için CPU çizer, kurma koluyla kaydırılır. Apple’ın simülatöründe çalıştı, ama henüz bir saatte çalışmadı ([örnek](../../examples/apple-watch/README.md)).
 - **Platformlar:** CI, Ruin’i Windows (x86-64 ve ARM), macOS (Apple çipleri ve Intel), Linux (x86-64, 64 bit ve 32 bit ARM, glibc ve musl) ve web üzerinde test eder. Her gece ayrıca iPhone simülatöründe ve Android’in saat ve araba emülatörlerinde uygulamalar çalıştırır. RISC-V Linux ve FreeBSD için yalnızca Ruin’in derlendiğini denetler. Ruin, [Android](../../examples/android/README.md) ve [iPhone](../../examples/ios/README.md) üzerinde telefonun kendi görünümüyle, [bir Wear OS saatinde](../../examples/wear/README.md) ve [bir arabanın kendi ekranında](../../examples/car/README.md) koca bir uygulama çizebilir. iPhone uygulaması iPad’de ve [Apple Vision Pro](../../docs/guide.md#an-ios-app) üzerinde bir pencerede de açılır. Orada Apple’ın simülatöründe çalıştı, ama henüz gerçek bir Vision Pro’da çalışmadı.
-- **Web:** WebAssembly olarak aynı çizici, tarayıcıda varsa WebGPU üzerinde ([deneme alanı](https://azazel-labs.github.io/Ruin/)).
+- **HarmonyOS:** sistemin kendi türünden, içinde hiç Android olmayan bir uygulama: sayfa dokunmaya yanıt verir, telefonun klavyesini, yazı tipini, emojilerini ve koyu modunu kullanır. HarmonyOS’un altındaki açık kaynaklı sistem olan OpenHarmony’nin bir emülatöründe çalışıyor, henüz bir Huawei telefonda çalışmadı ([örnek](../../examples/harmony/README.md)).
+- **Web:** WebAssembly olarak aynı çizici, WebGPU ya da WebGL 2 üzerinde, ikisi de yoksa CPU’da ([deneme alanı](https://azazel-labs.github.io/Ruin/)).
 
 [`docs/engines.md`](../../docs/engines.md), Ruin’i kendi motorunuza koymayı adım adım anlatır, [`docs/input.md`](../../docs/input.md) ise girdisini bağlamayı.
 
@@ -338,8 +343,10 @@ Beş motorda. Sayfayı Ruin çizer, gerisini oyun yapar:
 <b>Godot 4</b>, Third Person Shooter demosunun üzerinde</td>
 <td width="50%"><a href="../../examples/bevy/README.md"><img src="../../examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>, Alien Cake Addict’in üzerinde</td></tr>
-<tr><td colspan="2"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
-<b>Lumina</b>, sayfa dünyanın içinde, izlediği mekanik gezegen modelinin arkasında duruyor</td></tr>
+<tr><td width="50%"><a href="../../examples/lumina/README.md#a-page-in-a-world"><img src="../../examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, sayfa dünyanın içinde, izlediği mekanik gezegen modelinin arkasında duruyor</td>
+<td width="50%"><a href="../../examples/lumina/README.md#a-hud-and-a-menu"><img src="../../examples/lumina/wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved"></a><br>
+Yine <b>Lumina</b>, küçük bir oyunun HUD’u ve duraklatma menüsüyle</td></tr>
 </table>
 
 İlk dört demo kendi yapımcılarınındır: her örneğin README’si kimin olduğunu, hangi lisansta olduğunu ve sayfanın üzerine nasıl konacağını söyler.
@@ -389,16 +396,33 @@ Minikler, telefonlar, saatler, bir araba ve bir başlık, her biri kendi emülat
 </tr>
 </table>
 <table>
-<tr><td width="32%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<tr><td><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="400" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>Nintendo 3DS</b></td>
+<td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
+<b>PS Vita</b></td>
+</tr>
+<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<b>Sony PSP</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="26%"><a href="../../examples/esp32/README.md"><img src="../../examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="20%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="17%"><a href="../../examples/pebble/README.md"><img src="../../examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
-<td width="16%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<td width="14%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="100%" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
 <b>M5Stack PaperS3</b></td>
-<td width="16%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
+<td width="14%"><a href="../../examples/ios/README.md"><img src="../../examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone to its dark appearance and back"></a><br>
 <b>iPhone</b></td>
-<td width="16%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<td width="14%"><a href="../../examples/android/README.md"><img src="../../examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
 <b>Android</b></td>
+<td width="15%"><a href="../../examples/harmony/README.md"><img src="../../examples/harmony/market.webp" width="100%" alt="A shopping list in the emulator: a finger puts the bread and the lemons in the basket, kiwis are typed on the system's keyboard and join the list, and Clear empties the basket"></a><br>
+<b>HarmonyOS</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<b>Linux’lu telefonlar</b></td>
 </tr>
 </table>
 <table>
@@ -406,6 +430,8 @@ Minikler, telefonlar, saatler, bir araba ve bir başlık, her biri kendi emülat
 <b>Raspberry Pi Pico</b></td>
 <td><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="380" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
 <b>Stream Deck</b></td>
+<td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>TI-89</b></td>
 </tr>
 </table>
 <table>
@@ -462,13 +488,19 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Elgato%20Stream%20Deck&amp;place=Elgato%20Stream%20Deck"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck-dark.svg"><img alt="Rating for Elgato Stream Deck" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/stream-deck.svg"></picture></a></td>
 </tr>
 <tr>
-<td rowspan="1"><b>📱 Telefonlar ve tabletler</b></td>
+<td rowspan="2"><b>📱 Telefonlar ve tabletler</b></td>
 <td nowrap>Android uygulaması<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20app&amp;place=Android%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android-dark.svg"><img alt="Rating for Android app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/android.svg"></picture></a></td>
 <td nowrap>iPhone ya da iPad uygulaması<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20iPhone%20or%20iPad%20app&amp;place=iPhone%20or%20iPad%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios-dark.svg"><img alt="Rating for iPhone or iPad app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ios.svg"></picture></a></td>
 <td nowrap>Linux’lu telefon<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20phone&amp;place=Linux%20phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone-dark.svg"><img alt="Rating for Linux phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/linux-phone.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>HarmonyOS uygulaması<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20HarmonyOS%20app&amp;place=HarmonyOS%20app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony-dark.svg"><img alt="Rating for HarmonyOS app" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/harmony.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>🌐 Web</b></td>
@@ -537,7 +569,15 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <td></td>
 </tr>
 <tr>
-<td rowspan="1"><b>👾 El konsolları</b></td>
+<td rowspan="2"><b>👾 El konsolları</b></td>
+<td nowrap>Nintendo 3DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
+<td nowrap>PS Vita<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Linux’lu retro konsol<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
@@ -557,13 +597,14 @@ Testler Ruin’in bir yerde çalıştığını söyleyebilir, ama orada iyi olup
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>TI-89<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>Elektronik kâğıt<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>
