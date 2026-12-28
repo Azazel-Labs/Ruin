@@ -48,8 +48,9 @@ const RETRY_MS = [500, 2000];
 // Ruin's files, by what they draw with: WebGPU, and WebGL 2 for a browser without it, which the most of them never
 // download. Either draws on the CPU as well.
 const FILES = { webgpu: "ruin_web", webgl2: "ruin_webgl", cpu: "ruin_web" };
-// Whether their WebAssembly is there packed too, as .br and .gz: scripts/web-pack.mjs, which packs it, writes true here.
-const PACKED = false;
+// The bytes of each file their WebAssembly is packed in too, .br and .gz, by name: scripts/web-pack.mjs, which packs them,
+// writes this. A server may pack those once more on the way, and then says how much it sends, not how much arrives.
+const PACKED = null;
 
 const scratch = () => typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
 
@@ -342,7 +343,7 @@ export class Host {
       wasm = await fetchWasm(file, PACKED, progress, signal).then(compile).catch((e) => {
         if (!PACKED || signal.aborted) throw e;
         console.warn("Ruin's packed download didn't work:", e);
-        return fetchWasm(file, false, progress, signal).then(compile);
+        return fetchWasm(file, null, progress, signal).then(compile);
       });
       // Another is wanted by now.
       if (FILES[this.draws] !== name) throw new Error(`${name} isn't wanted any more`);
@@ -736,15 +737,16 @@ async function fetchWasm(name, packed, progress, signal) {
     : [[".br", unpacker("brotli")], [".gz", unpacker("gzip")]].find(([, by]) => by) ?? ["", null];
   const response = await fetch(new URL(name + end, site), { signal });
   if (!response.ok || !response.body || !streams) return response;
-  let body = counted(response, progress);
+  let body = counted(response, progress, packed?.[name.slice(2) + end]);
   if (unpack) body = body.pipeThrough(unpack);
   return new Response(body, { headers: { "Content-Type": "application/wasm" } });
 }
 
-// A response's body, telling `progress` as `fetchWasm` does. `total` is 0 where the size isn't known: the length of a
-// download that the server packed counts the bytes sent, not the ones read.
-function counted(response, progress) {
-  const total = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
+// A response's body, telling `progress` as `fetchWasm` does. `total` is its `size` where that's known, or what the server
+// says, or 0: the length of a download that the server packed counts the bytes sent, not the ones read.
+function counted(response, progress, size) {
+  const said = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
+  const total = size ?? said;
   let loaded = 0, told = 0;
   return response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
