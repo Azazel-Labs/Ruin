@@ -229,8 +229,9 @@ pub(crate) fn apply(
         let new_boxes = index.drawn_boxes.split_off(db);
         let new_texts = index.drawn_texts.split_off(dt);
         let new_scenes = index.scenes.split_off(ds);
-        // A scene that drew as many commands as it did is written over what it drew, as a patch is.
-        let over = r.scene && n == e - s && s < e;
+        // A scene that drew as many commands as it did is written over what it drew, as a patch is, unless a group
+        // starts or ends elsewhere among them: one box lost its background as the next one got its own.
+        let over = r.scene && s < e && in_step(&list.cmds[s as usize..e as usize], &b.cmds);
         if over {
             changed.retain(|c| c.end <= s as usize || c.start >= e as usize);
             write_over(list, index, &mut b.cmds, s as usize, glyphs_before, changed);
@@ -314,6 +315,16 @@ fn spliceable(cmds: &[Cmd], layout: &LayoutResult, i: u32, why: &mut Option<Node
         *why = layout.boxes.get(i as usize).map(|b| b.node);
     }
     ok
+}
+
+/// Whether `now` can be written over `was`, one command for each: only draws go over other kinds of draws, so each
+/// group and clip starts and ends where it did, and what's drawn is in the ones it was in.
+fn in_step(was: &[Cmd], now: &[Cmd]) -> bool {
+    was.len() == now.len()
+        && was
+            .iter()
+            .zip(now)
+            .all(|(a, b)| std::mem::discriminant(a) == std::mem::discriminant(b) || (a.draws_only() && b.draws_only()))
 }
 
 /// Writes the commands a scene drew again, `cmds`, over those it drew at `s`, as many: those that differ go in
