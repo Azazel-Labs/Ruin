@@ -310,6 +310,57 @@ fn opaque_gradients_tiled_and_turned_hide_what_they_cover() {
     }
 }
 
+/// Boxes under panels, around a pane of frosted glass that reads what's drawn before it: one drawn with its panel
+/// before the glass is hidden, and one drawn with its panel after it, but not one before it whose panel comes after,
+/// which the glass shows. The page's background is left out under the first panel alone.
+const FROSTED: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    div { position: absolute }
+    .box { width: 40px; height: 30px; background: #c33 }
+    .panel { width: 100px; height: 80px; background: #eee }
+    #glass { left: 0; top: 100px; width: 400px; height: 200px; backdrop-filter: blur(4px); background: #fff2 }
+</style></head><body>
+    <div class="box" style="left: 30px; top: 30px"></div><div class="panel" style="left: 10px; top: 10px"></div>
+    <div class="box" style="left: 160px; top: 150px"></div>
+    <div id="glass"></div>
+    <div class="panel" style="left: 130px; top: 130px"></div>
+    <div class="box" style="left: 290px; top: 150px"></div><div class="panel" style="left: 260px; top: 130px"></div>
+</body></html>"##;
+
+#[test]
+fn what_a_backdrop_reads_is_drawn_and_the_rest_left_out() {
+    let mut doc = Document::from_html("frosted.html", FROSTED);
+    doc.update(VIEW);
+    for scale in [1.0, 1.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&list, doc.engine_mut());
+        let boxes: Vec<u32> = (0..core.instance_count())
+            .filter(|&i| core.cpu_hot[i as usize].kind & KIND == FILL && core.cpu_colors[i as usize] == 0xff33_33cc)
+            .collect();
+        let hidden: Vec<bool> = boxes
+            .iter()
+            .map(|b| core.hidden(0).iter().any(|r| r.contains(b)))
+            .collect();
+        assert_eq!(hidden, [true, false, true], "@{scale}x: {:?}", core.hidden(0));
+        let mut trimmed: Vec<u32> = core.trimmed(0).iter().map(|t| t.0).collect();
+        trimmed.dedup();
+        assert_eq!(trimmed[0], 0, "@{scale}x: the canvas color is trimmed");
+        // Around the first panel and the box the glass shows, not the panels over the glass.
+        let around: u64 = (core.trimmed(0).iter().filter(|t| t.0 == 0))
+            .map(|&(_, [_, _, w, h])| u64::from(w) * u64::from(h))
+            .sum();
+        let px = |v: f32| (v * scale) as u64;
+        let shown = px(100.0) * px(80.0) + px(40.0) * px(30.0);
+        assert_eq!(around, px(400.0) * px(300.0) - shown, "@{scale}x");
+        // Looked at one by one, the same.
+        let quick = (core.hidden.clone(), core.trims.clone());
+        core.occlusion.plainly = true;
+        core.occlude();
+        assert_eq!(quick, (core.hidden.clone(), core.trims.clone()), "@{scale}x");
+    }
+}
+
 /// Cards over a page, as a dashboard is, switched to a dark theme and back, and one turned translucent: a patch that
 /// only recolors leaves what's hidden as it was without working it out again, and one that turns an occluder
 /// translucent works it out again. Either way what's left out is a fresh core's.
@@ -401,7 +452,7 @@ fn a_theme_switch_keeps_what_is_hidden() {
 #[test]
 fn what_is_hidden_is_what_looking_at_each_against_all_finds() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let mut pages: Vec<(String, Document)> = ["dashboard", "loadout", "settings"]
+    let mut pages: Vec<(String, Document)> = ["dashboard", "loadout", "settings", "newspaper", "map"]
         .map(|name| {
             (
                 name.to_owned(),

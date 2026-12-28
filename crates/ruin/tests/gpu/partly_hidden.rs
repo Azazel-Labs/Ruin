@@ -43,9 +43,27 @@ const VIEWPORT: Viewport = Viewport {
 
 #[test]
 fn partly_hidden_backgrounds_draw_what_the_cpu_draws() {
+    // The cover hides the page's background whole.
+    panels_change("partly-hidden", PANELS, true);
+}
+
+/// The same with frosted glass drawn after the first two panels and before the rest: the page's background is left out
+/// under those two, and drawn under the others, which come after the glass that shows it, blurred, around them.
+#[test]
+fn backgrounds_partly_hidden_under_frosted_glass_draw_what_the_cpu_draws() {
+    let glass = r##"<div style="left: 90px; top: 20px; width: 330px; height: 280px; backdrop-filter: blur(5px);
+        background: #fff3"></div><div id="main">"##;
+    let html = PANELS.replace(r#"<div id="main">"#, glass);
+    assert_ne!(html, PANELS);
+    panels_change("partly-hidden-glass", &html, false);
+}
+
+/// Draws the page `html` of panels as they change, each step patched, fresh and on the CPU: all the same. `covers` is
+/// whether the cover over everything leaves nothing trimmed in the root pass.
+fn panels_change(page: &str, html: &str, covers: bool) {
     let Some(mut gpu) = gpu() else { return };
     for scale in [1.0, 1.5, 1.25] {
-        let mut doc = Document::from_html("partly-hidden.html", PANELS);
+        let mut doc = Document::from_html(&format!("{page}.html"), html);
         assert_eq!(doc.update(VIEWPORT), Damage::Full);
         let mut list = doc.current().unwrap().display_list.scaled(scale);
         gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
@@ -80,19 +98,23 @@ fn partly_hidden_backgrounds_draw_what_the_cpu_draws() {
                     }
                 }
             }
-            // The cover hides the page's background whole; the layer's panel, drawn apart, stays trimmed.
+            // The layer's panel, drawn apart, stays trimmed under the cover.
             let core = gpu.renderer.core();
             let layers: usize = (1..core.passes().len()).map(|p| core.trimmed(p).len()).sum();
-            let page = core.trimmed(0).len();
-            assert_eq!(page == 0, name == "cover", "{name} @{scale}x: {page} trimmed");
+            let trimmed = core.trimmed(0).len();
+            assert_eq!(
+                trimmed == 0,
+                covers && name == "cover",
+                "{name} @{scale}x: {trimmed} trimmed"
+            );
             assert!(layers > 0, "{name} @{scale}x: trimmed in the layer");
             let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
             let image = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
             let whole = fresh.render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-            assert_within_rounding(&format!("partly-hidden-{name}: patched and fresh"), &whole, &image);
+            assert_within_rounding(&format!("{page}-{name}: patched and fresh"), &whole, &image);
             let frame = doc.current().unwrap().clone();
             let cpu = doc.render(&frame, scale);
-            check(&format!("partly-hidden-{name}"), &cpu, &image, scale);
+            check(&format!("{page}-{name}"), &cpu, &image, scale);
         }
     }
 }
