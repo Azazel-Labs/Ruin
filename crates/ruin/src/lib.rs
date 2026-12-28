@@ -82,6 +82,8 @@ pub use document::*;
 #[doc(inline)]
 pub use ruin_css::dom;
 #[doc(inline)]
+pub use ruin_css::{Change, SetError};
+#[doc(inline)]
 pub use ruin_layout::jobs;
 #[doc(inline)]
 pub use ruin_layout::layout;

@@ -1,0 +1,9 @@
+id: cpp-no-todo
+language: Cpp
+severity: error
+message: "Write `DEBT(until what has to happen first): what the shortcut is` rather than TODO, FIXME, HACK or XXX."
+note: |
+  A TODO doesn't say when it's due. scripts/debt.py lists the DEBT ones, with what has to happen before each can go.
+rule:
+  kind: comment
+  regex: \b(TODO|FIXME|HACK|XXX)\b

@@ -1,0 +1,60 @@
+id: rust-shortcut-comment
+valid:
+  - |
+    // DEBT(until winit 0.31 is out): asks twice
+    fn a() {}
+  - |
+    // DEBT(until wgpu 31 (or 32) is out): draws it twice
+    fn a() {}
+  - |
+    // DEBT(until wgpu 31 (or 32)
+    // is out): draws it twice
+    fn a() {}
+  - |
+    // DEBT(until wgpu 31 (or
+    // 32) is out): draws it twice
+    fn a() {}
+  - |
+    /* DEBT(until it's
+     * out): draws it twice */
+    fn a() {}
+  - |
+    // Pays off the DEBT it had
+    fn a() {}
+  - |
+    const DEBT: u32 = 3;
+  - |
+    /// DEBT(until winit 0.31 is out): asks twice
+    fn a() {}
+invalid:
+  - |
+    // DEBT: asks twice
+    fn a() {}
+  - |
+    // DEBT asks twice
+    fn a() {}
+  - |
+    // Asks twice. DEBT(later): once is enough
+    fn a() {}
+  - |
+    // DEBT(until ): asks twice
+    fn a() {}
+  - |
+    // DEBT(until winit 0.31 is out):
+    fn a() {}
+  - |
+    // DEBT(until winit 0.31 is out) asks twice
+    fn a() {}
+  - |
+    // DEBT(until winit 0.31
+    // is out)
+    fn a() {}
+  - |
+    // DEBT(until winit 0.31
+    fn a() {}
+  - |
+    /* DEBT: asks twice */
+    fn a() {}
+  - |
+    /// DEBT: asks twice
+    fn a() {}

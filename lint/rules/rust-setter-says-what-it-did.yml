@@ -1,0 +1,41 @@
+id: rust-setter-says-what-it-did
+language: Rust
+severity: error
+message: "`$NAME` has to say what it did: return `Change` (changed, unchanged or failed)."
+note: |
+  Every setter answers alike, so a caller needs to learn it once: `Change::Changed`, `Change::Unchanged` when it was so
+  already, or `Change::Failed` with the reason. A builder, which takes `self` and returns it, isn't a setter.
+files:
+  - "crates/**"
+  - "plugins/**"
+ignores:
+  # Its C functions are checked in ruin.h.
+  - "crates/ruin-capi/**"
+  # What's inside the libraries: `pub` there is for Ruin's other crates, and nobody using Ruin calls it.
+  - "crates/ruin-css/src/style/**"
+  - "crates/ruin-css/src/dom/**"
+  - "crates/ruin-layout/src/flow/**"
+  # Swift and Kotlin call this, where a function throws what went wrong.
+  - "crates/ruin-app/**"
+  - "**/tests/**"
+  - "**/tests.rs"
+  - "**/benches/**"
+rule:
+  kind: function_item
+  all:
+    - has:
+        kind: visibility_modifier
+        regex: ^pub$
+    - has:
+        field: name
+        pattern: $NAME
+        regex: ^set_
+    - has:
+        field: parameters
+        has:
+          kind: self_parameter
+          regex: ^&
+    - not:
+        has:
+          field: return_type
+          regex: ^((ruin(_css)?|crate)::)?Change(<.*>)?$

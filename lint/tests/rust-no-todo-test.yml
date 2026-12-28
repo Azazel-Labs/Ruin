@@ -1,0 +1,12 @@
+id: rust-no-todo
+valid:
+  - |
+    // Mentions a TODOLIST
+    fn a() {}
+invalid:
+  - |
+    // TODO: ask once
+    fn a() {}
+  - |
+    /* a HACK */
+    fn a() {}

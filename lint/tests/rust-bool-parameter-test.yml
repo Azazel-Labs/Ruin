@@ -1,0 +1,16 @@
+id: rust-bool-parameter
+valid:
+  - "impl D { pub fn set_visible(&mut self, on: bool) -> Change {} }"
+  - "impl D { pub fn set_class(&mut self, node: NodeId, class: &str, on: bool) -> Change {} }"
+  - "impl D { pub fn show_grid(&mut self, on: bool) {} }"
+  - "impl P { pub fn closable(mut self, on: bool) -> P {} }"
+  - "impl D { pub fn key_down(&mut self, user: User, key: Key, press: Press) {} }"
+  - "impl D { pub(crate) fn walk(&self, back: bool) {} }"
+  - "impl D { pub fn hidden(&self) -> bool {} }"
+invalid:
+  - "impl D { pub fn focus_next(&mut self, user: User, back: bool) {} }"
+  - "impl D { pub fn set_loop(&mut self, on: bool, times: u32) -> Change {} }"
+  - "impl D { pub fn set_edges(&mut self, left: bool, right: bool) -> Change {} }"
+  - "impl M { pub fn new(shift: bool, ctrl: bool) -> M {} }"
+  - "impl P { pub fn sides(self, left: bool, right: bool) -> P {} }"
+  - "pub fn arc(large: bool, to: Point) {}"
