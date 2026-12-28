@@ -327,7 +327,7 @@ pub fn rebuild(
 }
 
 /// CSS propagates the root's background to the canvas, or the body's when the root has none. A page may leave out its
-/// `html` tag, which a browser would put around the body.
+/// `html` tag, which a browser would put around the body. One that isn't displayed gives none.
 pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> (Color, Option<NodeId>) {
     let tag = |n: NodeId, name: &str| tree.element(n).is_some_and(|e| Some(e.tag) == atoms.get(name));
     let child = |of: NodeId, name: &str| tree.children(of).find(|&n| tag(n, name));
@@ -337,13 +337,22 @@ pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> 
             .map(|s| s.background_color.resolve(s.color))
             .filter(|c| !c.is_transparent())
     };
+    let hidden = |n: NodeId| {
+        styles
+            .get(n)
+            .is_some_and(|s| s.display == crate::style::computed::Display::None)
+    };
     let html = child(tree.root(), "html");
+    if html.is_some_and(hidden) {
+        return (Color::TRANSPARENT, None);
+    }
     if let Some(html) = html
         && let Some(c) = bg(html)
     {
         return (c, Some(html));
     }
     if let Some(body) = child(html.unwrap_or(tree.root()), "body")
+        && !hidden(body)
         && let Some(c) = bg(body)
     {
         return (c, Some(body));

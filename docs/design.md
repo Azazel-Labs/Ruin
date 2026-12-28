@@ -1962,7 +1962,7 @@ each four times as many floats. A paragraph with floats among its text keeps eac
 page whose floats have no shapes lays them out as before. [Chrome's lines](fixtures/shape-outside-oracle.txt) for 92 floats are laid out beside Ruin's by a test.
 
 **Clip paths and reuse.** `clip-path` clips a box, or an svg element, to a shape in one of its boxes, or to one of
-them with its rounded corners. On a box, a box alone, `inset()` and `circle()` use rounded-rectangle clip records, as does `overflow: hidden`. `ellipse()`, `polygon()`,
+them with its corners, round or shaped. On a box, a box alone, `inset()` and `circle()` use rounded-rectangle clip records, as does `overflow: hidden`. `ellipse()`, `polygon()`,
 `path()`, `shape()` and `url(#id)` are a `PushClipPath`: a few parts, each a path with its fill rule, combined in order
 (union, subtract, intersect or difference, inverted or not, at an opacity), and a transform to the page. A part
 made from a basic shape (an ellipse or circle, a rounded or plain rectangle, a polygon) keeps that shape too.
@@ -3516,7 +3516,10 @@ differences, not a claim of complete browser compatibility. The
   takes the clip after the images', as CSS's last layer, and a longhand clip list longer than the images does
   too (CSS ignores the extra entries). `background-position-inline`/`-block` and `box-decoration-break` are
   unsupported: an inline element's fragments are sliced, each placing its background in its own box rather than
-  as one box laid end to end. The canvas takes the root's background color whatever its clip.
+  as one box laid end to end. The canvas takes the root's background color whatever its clip,
+  or the body's when the root has none, but not a background image, which stays in its element's box; nor does the
+  root's `filter` reach the canvas's color. A `backdrop-filter` on the root filters what's behind the page, such as
+  the game it's drawn over, where CSS gives it no effect.
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
   their independently antialiased edges. Outline `auto` is solid currentColor; `invert` is unsupported.

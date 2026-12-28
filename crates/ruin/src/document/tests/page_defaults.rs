@@ -51,6 +51,27 @@ fn a_body_with_no_html_tag_gains_and_loses_its_background_live() {
     }
 }
 
+/// A root or a body that isn't displayed has no background to give the page, live as in a fresh frame.
+#[test]
+fn a_hidden_page_has_no_background() {
+    let page = "<html id=\"h\"><body id=\"b\" style=\"background: #102030\"><p>Text</p></body></html>";
+    let mut doc = Document::from_html("page.html", page);
+    let (h, b) = (doc.element_by_id("h").unwrap(), doc.element_by_id("b").unwrap());
+    let (shown, hidden) = ("background: #405060", "background: #405060; display: none");
+    for (node, style, want) in [
+        (h, "display: none", None),
+        (h, "", Some([16, 32, 48])),
+        (h, shown, Some([64, 80, 96])),
+        (h, hidden, None),
+        (h, "", Some([16, 32, 48])),
+        (b, hidden, None),
+        (b, shown, Some([64, 80, 96])),
+    ] {
+        doc.set_attr(node, "style", Some(style));
+        assert_eq!(canvas(&mut doc), want, "{style}");
+    }
+}
+
 #[test]
 fn a_button_has_black_text_unless_the_page_says_otherwise() {
     let mut doc = Document::from_html(
