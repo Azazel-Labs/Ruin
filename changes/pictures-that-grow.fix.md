@@ -1,1 +1,0 @@
-A picture or emoji inside something that animates from a small size, such as a card that pops in from `scale(0)`, is drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.

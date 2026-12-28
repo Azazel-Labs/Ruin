@@ -1956,7 +1956,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -1983,14 +1983,14 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "ruin-layout"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "pixelsmelt",
  "profiling",
@@ -2013,7 +2013,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "naga",
  "wgpu",

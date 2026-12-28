@@ -1,2 +1,0 @@
-- Text beside a `<button>`, or an `inline-flex` or `inline-grid` box, with `overflow: hidden`, `auto` or `scroll` is lined up with the text in it, as the standard says. It sat on the bottom edge of the box, which is for an `inline-block` alone.
-- Text beside a `<textarea>` sits on its bottom edge whatever the `display` of the textarea, and beside an `inline-table` with `overflow: hidden` it's lined up with the first row.

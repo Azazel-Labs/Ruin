@@ -1308,7 +1308,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "ruin"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "bytemuck",
  "image-webp",
@@ -1317,7 +1317,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "ruin-macros",
- "ruin-paint 0.220.0",
+ "ruin-paint 0.220.1",
  "ruin-precompiled",
  "wgpu",
 ]
@@ -1339,14 +1339,14 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "ruin-layout"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -1359,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "pixelsmelt",
  "profiling",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "naga 31.0.1",
  "wgpu",

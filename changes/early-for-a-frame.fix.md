@@ -1,1 +1,0 @@
-What waits for its `animation-delay` stays hidden when something else on the page changes size. Drawn on the GPU, a page whose animations had been running for a while could show, for one frame, everything still to come in it.
