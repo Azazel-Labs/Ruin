@@ -803,6 +803,42 @@ fn keys_scroll() {
     assert_eq!(doc.scroll_offset(list), (0.0, 0.0));
 }
 
+/// Each step a slider takes while the d-pad or the stick is held is an edit in the log, which is how an app hears of it.
+#[test]
+fn a_held_direction_logs_each_edit() {
+    let mut doc = Document::from_html("slider.html", "<input id=s type=range min=0 max=10 value=2>");
+    doc.set_event_log(true);
+    doc.update(viewport());
+    let (u, s) = (User::FIRST, id(&doc, "s"));
+    doc.focus(u, Some(s), FocusFrom::Script);
+    let stick = |value| Input::Axis {
+        axis: PadAxis::LeftX,
+        value,
+    };
+    let mut now = 0.0;
+    for (hold, release, ends) in [
+        (pad(PadButton::Right, true), pad(PadButton::Right, false), "5"),
+        (stick(1.0), stick(0.0), "8"),
+    ] {
+        doc.update(viewport());
+        assert_eq!(doc.input(u, hold).outcome, KeyOutcome::Edited(s));
+        for _ in 0..2 {
+            doc.update(viewport());
+            now += 0.45;
+            doc.set_time(now);
+            assert!(doc.events().is_empty(), "a repeat is the next frame's");
+            doc.update(viewport());
+            let edits = doc
+                .events()
+                .iter()
+                .filter(|e| e.node == s && e.kind == crate::EventKind::Edited);
+            assert_eq!(edits.count(), 1);
+        }
+        doc.input(u, release);
+        assert_eq!(doc.value(s), Some(ends));
+    }
+}
+
 /// A gamepad moves the focus with the d-pad and the left stick (repeating while held), presses and
 /// activates with South, goes back with East, steps the Tab order with the bumpers, and scrolls with the right
 /// stick.

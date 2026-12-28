@@ -197,10 +197,15 @@ impl Document {
                 // What a repeat does is the next frame's, as it comes in with the clock.
                 self.events.carry = true;
                 let r = self.nav(user, key, true, false, true);
-                if let KeyOutcome::Focused(node) = r.outcome
+                // The focus moves on, or a slider steps on.
+                let did = match r.outcome {
+                    KeyOutcome::Focused(node) => Some((node, crate::document::EventKind::Focused)),
+                    KeyOutcome::Edited(node) => Some((node, crate::document::EventKind::Edited)),
+                    _ => None,
+                };
+                if let Some((node, kind)) = did
                     && self.events.enabled()
                 {
-                    let kind = crate::document::EventKind::Focused;
                     self.emit_event(crate::document::Event { user, node, kind });
                 }
                 self.events.carry = false;
