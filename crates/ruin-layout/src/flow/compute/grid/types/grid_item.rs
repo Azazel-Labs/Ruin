@@ -1,5 +1,6 @@
 //! Contains GridItem used to represent a single grid item during layout
 use super::GridTrack;
+use crate::flow::compute::common::alignment::child_first_baseline;
 use crate::flow::compute::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 use crate::flow::compute::grid::OriginZeroLine;
 use crate::flow::geometry::AbstractAxis;
@@ -736,6 +737,56 @@ impl GridItem {
             }
         }
         adjusted
+    }
+
+    /// Where the item's first line sits, from the top of its border box, laid out as wide as `columns` have it: the
+    /// bottom of the box if it has no line.
+    pub fn first_baseline(
+        &self,
+        tree: &mut impl LayoutPartialTree,
+        columns: &[GridTrack],
+        rows: &[GridTrack],
+        inner_node_size: Size<Option<f32>>,
+    ) -> f32 {
+        let width = columns[self.track_range_excluding_lines(AbstractAxis::Inline)]
+            .iter()
+            .map(|track| track.base_size + track.content_alignment_adjustment)
+            .sum::<f32>();
+        // The rows aren't sized yet: how tall the item's area is is known where they all have a fixed height.
+        let height = rows[self.track_range_excluding_lines(AbstractAxis::Block)]
+            .iter()
+            .map(|track| {
+                let calc = |val, basis| tree.calc(val, basis);
+                let least = track
+                    .min_track_sizing_function
+                    .definite_value(inner_node_size.height, calc)?;
+                let most = track
+                    .max_track_sizing_function
+                    .definite_value(inner_node_size.height, calc)?;
+                (least == most).then_some(least)
+            })
+            .sum::<Option<f32>>();
+        let area = Size {
+            width: Some(width),
+            height,
+        };
+        let known_dimensions = self.known_dimensions(tree, area);
+        let room = self
+            .available_space_minus_margins(area, area, tree)
+            .map(|opt| match opt {
+                Some(size) => AvailableSpace::Definite(size),
+                None => AvailableSpace::MinContent,
+            });
+        let room = self.keyword_adjusted_available_space(area, room, tree);
+        let laid = tree.perform_child_layout(
+            self.node,
+            known_dimensions,
+            area,
+            room,
+            SizingMode::InherentSize,
+            Line::FALSE,
+        );
+        child_first_baseline(laid.baselines.first, laid.size.height, self.overflow.y).unwrap_or(laid.size.height)
     }
 
     /// Retrieve the item's max content contribution from the cache or compute it using the provided parameters
