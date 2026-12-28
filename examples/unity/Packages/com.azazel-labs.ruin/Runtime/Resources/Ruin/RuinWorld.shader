@@ -10,7 +10,7 @@ Shader "Hidden/Ruin/World"
     HLSLINCLUDE
     #pragma target 4.5
     #pragma exclude_renderers gles3
-    #pragma use_dxc dx12
+    #pragma use_dxc dx12 vulkan
     // The High Definition pipeline's depth is an array.
     #pragma multi_compile_local_fragment _ RUIN_HD
     #define RUIN_WORLD 1

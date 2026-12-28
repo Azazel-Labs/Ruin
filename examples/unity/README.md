@@ -311,8 +311,9 @@ read `Texture` when it returns true.
 - That quad is drawn in `OnGUI`, after everything the cameras drew, so no render pipeline has to know about it.
 - Colors blend in sRGB, as in a browser, in the page's texture whatever the project's color space is.
 - The shaders are in `Runtime/Resources/Ruin`, and bind Ruin's math (`Runtime/Shaders`, copied in by `sync.py`). Unity
-  compiles them for each graphics API when it builds the game: in seconds for Direct3D 12, whose DXC compiler they ask
-  for, and in minutes for the others, whose FXC is slow. It keeps what it compiled, so only the first build waits.
+  compiles them for each graphics API when it builds the game: in seconds for Direct3D 12 and Vulkan, where they
+  ask for the DXC compiler, and in minutes for the others, whose FXC is slow. It keeps what it compiled, so only the
+  first build waits.
 - In the editor each shader compiles in the background when a page first needs it, and the CPU draws that page until it's
   done. On Direct3D 11 that's two or three minutes for a usual page after the first import, and about as long again the
   first time one has an SVG path, a filter or a curved `clip-path`. `RuinPainter.IsReady` starts them all.
