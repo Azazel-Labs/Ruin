@@ -1,5 +1,6 @@
 // A page whose values and handlers are the UPROPERTY()s and UFUNCTION()s of an object, or a Blueprint's variables and
-// functions, found by their names in what Unreal's reflection knows of its class: what URuinViewBase::Bind uses.
+// functions, found by their names in what Unreal's reflection knows of its class: what URuinViewBase::Bind uses, and FRuinPage::Bind in the plugin
+// that's C++ alone, to which `cargo xtask kit` copies this file.
 //
 //     {{gold}}                               UPROPERTY() int32 Gold;
 //     {{total}}                              UFUNCTION() int32 Total() const;

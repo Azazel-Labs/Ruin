@@ -10,8 +10,10 @@
 #include "Misc/FileHelper.h"
 #include "RenderingThread.h"
 #include "TextureResource.h"
+#include "UObject/StrongObjectPtr.h"
 
 #include "RuinPage.h"
+#include "RuinShop.h"
 
 namespace
 {
@@ -128,6 +130,37 @@ namespace
 		T.Check(Menu->GetValue(TEXT("name")) == TEXT("Mirabel") && Menu->HasFocus(1, TEXT("play")), TEXT("and nothing in it was lost"));
 	}
 
+	/** A page whose values and handlers are an object's of the game's, found by their names. */
+	void CheckBinding(FChecks& T)
+	{
+		const TStrongObjectPtr<URuinShop> Shop(NewObject<URuinShop>());
+		Shop->Items = { { TEXT("Lamp"), 12 }, { TEXT("Rope"), 5 } };
+		TSharedPtr<FRuinPage> Page = FRuinPage::FromMemory(TEXT(R"html(<!doctype html><body>
+<ul><li data-for="item, row in items">{{item.name}} {{item.price}} <button data-on-activated="buy(row)">Buy</button></li></ul>
+<input id="gold" data-value="gold"></body>)html"), {});
+		if (!T.Check(Page.IsValid() && Page->Bind(Shop.Get()), TEXT("a page is bound to an object"))) { return; }
+		const FIntPoint Size(320, 200);
+		T.Frame(*Page, TEXT("the shop"), Size, 1, 0);
+		T.Check(Page->GetValue(TEXT("gold")) == TEXT("25"), TEXT("it shows the object's value"));
+		T.Check(Page->Update(Size, 1, 0) && Page->GetUploaded() == 0 && !Page->HasDrawn(), TEXT("with nothing changed, it uploads and draws nothing"));
+
+		Press(*Page, 1, EKeys::Tab);
+		Press(*Page, 1, EKeys::Gamepad_FaceButton_Bottom);
+		T.Check(Shop->Items.Num() == 2, TEXT("a press waits for the update"));
+		T.Frame(*Page, TEXT("the lamp is bought"), Size, 1, 0);
+		T.Check(Shop->Items.Num() == 1 && Shop->Items[0].Name == TEXT("Rope") && Shop->Gold == 13, TEXT("a press calls the object's function"));
+		T.Check(Page->GetValue(TEXT("gold")) == TEXT("13"), TEXT("what it changed shows in the same frame"));
+
+		Page->Focus(1, TEXT("gold"));
+		Page->CommitField(1, TEXT("40"), false);
+		T.Frame(*Page, TEXT("the gold is typed"), Size, 1, 0);
+		T.Check(Shop->Gold == 40, TEXT("what's typed is set on the object"));
+
+		Shop->MarkAsGarbage();
+		T.Frame(*Page, TEXT("the object is gone"), Size, 1, 0);
+		T.Check(Page->GetValue(TEXT("gold")) == TEXT("40"), TEXT("the page keeps what it showed"));
+	}
+
 	/** Clips that curve, layers, filters, backdrops, an effect, a texture of the game's, and an atlas that has to grow. */
 	void CheckDrawing(FChecks& T)
 	{
@@ -138,7 +171,7 @@ namespace
 			for (int32 I = 0; I < 24; ++I)
 			{
 				const double A = I * UE_TWO_PI / 24, R = I % 2 == 0 ? 290 : 250 - 4 * K;
-				Points += FString::Printf(TEXT("%s%d %d"), I == 0 ? TEXT("M") : TEXT("L"), FMath::RoundToInt(295 + R * FMath::Cos(A)), FMath::RoundToInt(295 + R * FMath::Sin(A)));
+				Points += FString::Printf(TEXT("%s%d %d"), I == 0 ? TEXT("M") : TEXT("L"), FMath::RoundToInt32(295 + R * FMath::Cos(A)), FMath::RoundToInt32(295 + R * FMath::Sin(A)));
 			}
 			const TCHAR* const Colors[] = { TEXT("#c33"), TEXT("#36c"), TEXT("#3a6"), TEXT("#b80") };
 			Shapes += FString::Printf(TEXT("<div class='more'><svg width='800' height='600' viewBox='%d 0 800 600'><clipPath id='c%d'><path d='%sZ'/></clipPath>")
@@ -203,6 +236,7 @@ FString RunRuinKitSelftest(const FString& Pictures, bool& bOutPassed)
 	FChecks T;
 	T.Pictures = Pictures;
 	CheckMenu(T);
+	CheckBinding(T);
 	CheckDrawing(T);
 	bOutPassed = T.Failed == 0;
 	T.Report += FString::Printf(TEXT("RUIN SELFTEST: %s\n"), bOutPassed ? TEXT("PASS") : TEXT("FAIL"));

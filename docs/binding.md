@@ -207,7 +207,8 @@ An engine that knows the members of its classes can have what C# has: `{{gold}}`
 calls its `Buy`. [`ruin_by_name.hpp`](../crates/ruin-capi/include/ruin_by_name.hpp) does it, over a dozen questions that the
 engine answers, such as which members a class has and what one is now ([a small one](../examples/c/by_name.cpp)). In
 [Unreal](../examples/unreal/README.md#your-class-is-the-page) and [Lumina](../examples/lumina/README.md#your-class-is-the-page)
-that's done, and a page over the game takes a line or two.
+that's done, and a page over the game takes a line or two. The integration kit's plugin for Unreal, which needs no Rust, has
+`Page->Bind(this)` ([docs/consoles.md](consoles.md#in-unreal-engine)).
 
 ### A script
 

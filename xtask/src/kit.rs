@@ -34,6 +34,7 @@ const FILES: &[(&str, &str)] = &[
     ("cmake/RuinPackage.cmake", "crates/ruin-capi/kit/RuinPackage.cmake"),
     ("include/ruin.h", "crates/ruin-capi/include/ruin.h"),
     ("include/ruin.abi.json", "crates/ruin-capi/include/ruin.abi.json"),
+    (BY_NAME, "crates/ruin-capi/include/ruin_by_name.hpp"),
     ("samples/CMakeLists.txt", "crates/ruin-capi/kit/CMakeLists.txt"),
     ("samples/first.c", "examples/c/first.c"),
     ("samples/first_files.h", "examples/c/first_files.h"),
@@ -41,7 +42,11 @@ const FILES: &[(&str, &str)] = &[
     ("samples/main.c", "examples/c/main.c"),
     ("samples/menu.cpp", "examples/c/menu.cpp"),
     ("samples/backend.h", "examples/c/backend.h"),
+    ("samples/by_name.cpp", "examples/c/by_name.cpp"),
 ];
+
+/// Finds a page's values in the classes of an engine in C++.
+const BY_NAME: &str = "include/ruin_by_name.hpp";
 
 /// The Unreal project in the kit, and where each file is in the repository.
 const UNREAL: &str = "crates/ruin-capi/kit/unreal/";
@@ -66,6 +71,7 @@ const UNREAL_FILES: &[&str] = &[
     "Source/RuinKitSample/Private/RuinKitSelftest.cpp",
     "Source/RuinKitSample/Private/RuinMenu.cpp",
     "Source/RuinKitSample/Private/RuinMenu.h",
+    "Source/RuinKitSample/Private/RuinShop.h",
     "Source/RuinKitSample/RuinKitSample.Build.cs",
     "Source/RuinKitSampleEditor.Target.cs",
 ];
@@ -87,6 +93,12 @@ const RENDERER_FILES: &[&str] = &[
     "Source/RuinRender/Public/RuinRenderer.h",
     "Source/RuinRender/RuinRender.Build.cs",
 ];
+
+/// What Unreal's reflection says to `BY_NAME`, which both plugins ask.
+const REFLECTION: (&str, &str) = (
+    "Source/RuinKit/Private/RuinByName.h",
+    "examples/unreal/Plugins/RuinUnreal/Source/RuinUnreal/Private/RuinByName.h",
+);
 
 /// The shaders it includes, by the names Unreal compiles.
 const UNREAL_MATH: &[(&str, &str)] = &[
@@ -202,6 +214,8 @@ pub(crate) fn kit(mut args: impl Iterator<Item = String>) -> Result<(), String> 
     for name in RENDERER_FILES {
         write(&plugin.join(name), text(&root.join(RENDERER).join(name))?.as_bytes())?;
     }
+    let (name, from) = REFLECTION;
+    write(&plugin.join(name), text(&root.join(from))?.as_bytes())?;
     for (name, from) in UNREAL_MATH {
         write(
             &plugin.join("Shaders/Private").join(name),
@@ -214,6 +228,8 @@ pub(crate) fn kit(mut args: impl Iterator<Item = String>) -> Result<(), String> 
     let header = text(&root.join("crates/ruin-capi/include/ruin.h"))?;
     write(&plugin.join("Kit/include/ruin.h"), header.as_bytes())?;
     write(&plugin.join("Kit/include/ruin_kit.h"), check.as_bytes())?;
+    let by_name = text(&root.join("crates/ruin-capi").join(BY_NAME))?;
+    write(&plugin.join("Kit").join(BY_NAME), by_name.as_bytes())?;
     write(&plugin.join("Kit/ruin-kit.json"), json.as_bytes())?;
     println!("{}", to.display());
     Ok(())
@@ -664,10 +680,22 @@ mod tests {
         for (_, from) in FILES {
             assert!(root.join(from).is_file(), "{from}");
         }
+        assert!(root.join(REFLECTION.1).is_file(), "{}", REFLECTION.1);
         for (folder, files) in [(UNREAL, UNREAL_FILES), (RENDERER, RENDERER_FILES)] {
             for name in files {
                 assert!(root.join(folder).join(name).is_file(), "{folder}{name}");
             }
+        }
+        // The plugin's build checks that each copy of a shader is still the kit's.
+        let build = text(
+            &root
+                .join(UNREAL)
+                .join("Plugins/RuinKit/Source/RuinKit/RuinKit.Build.cs"),
+        )
+        .unwrap();
+        for (name, from) in UNREAL_MATH {
+            let copy = format!("case \"{from}\": return Path.Combine(Kit, \"Shaders\", \"Private\", \"{name}\");");
+            assert!(build.contains(&copy), "{copy}");
         }
         // A new file of the renderer's or the plugin's is in the kit too.
         for (folder, files, code) in [

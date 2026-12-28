@@ -129,9 +129,14 @@ A page needs a few lines, and a new package needs none of them changed:
 
 ```cpp
 TSharedPtr<FRuinPage> Page = FRuinPage::FromMemory(Html, [](const FString& Name, TArray<uint8>& Bytes) { return FindMine(Name, Bytes); });
-Page->OnActivated.AddLambda([](int32 Player, const FString& Id) { /* a button was pressed */ });
+Page->Bind(this);
 GEngine->GameViewport->AddViewportWidgetContent(SNew(SRuinPage).Page(Page));
 ```
+
+`Bind` is all that joins the page to the game: `{{gold}}` shows this object's `UPROPERTY() int32 Gold`, and
+`data-on-activated="buy(row)"` calls its `UFUNCTION() void Buy(int32 Row)`. A Blueprint's variables, functions and events
+are found the same way, as [the other plugin finds them](../examples/unreal/README.md#your-class-is-the-page). A game that
+would rather do it by hand has `SetText`, `SetClass`, and `OnActivated`, which says which player pressed what.
 
 `Page->Cook()` gives the page as bytes to keep, which `FromMemory(Html, Files, Cooked)` opens it from without parsing it
 ([pages cooked for a build](guide.md#pages-cooked-for-a-build)). Call it where the game's own content is built, with the
@@ -142,8 +147,8 @@ them. `SRuinPage` hands it Slate's input, each user as a player of their own. Fo
 `IsTyping` and give what the player wrote to `CommitField`. It doesn't show pages in the 3D world yet, as the plugin in
 Rust does.
 
-The sample is a menu for two players. To see whether Unreal draws Ruin right on a platform, run it with
-`-RuinSelftest -RuinReport=<file>`: it uses the menu as they would, draws clips, layers, filters, an effect, a texture of
+The sample is a menu for two players, made by hand. To see whether Unreal draws Ruin right on a platform, run it with
+`-RuinSelftest -RuinReport=<file>`: it uses the menu as they would, buys in a shop whose page is bound to an object, draws clips, layers, filters, an effect, a texture of
 the game's and an atlas that has to grow, compares each frame with Ruin's own CPU renderer, writes what held and what
 didn't, and quits with 0 or 1. It works in a Shipping build too.
 

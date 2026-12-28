@@ -10,6 +10,7 @@
 #include "RenderingThread.h"
 #include "TextureResource.h"
 
+#include "RuinByName.h"
 #include "RuinCoreFrame.h"
 #include "RuinKeys.h"
 #include "RuinRenderer.h"
@@ -45,6 +46,22 @@ namespace
 		return false;
 	}
 }
+
+/** An object of the game's, and the page's names that are found in it. */
+struct FRuinBinding
+{
+	FRuinBinding(UObject* InGame, RuinDocument* Page)
+		: Game(InGame)
+		, Reflection(InGame->GetClass())
+		, Names(Reflection, Page, ruin::Object{ static_cast<const UStruct*>(InGame->GetClass()), InGame, true },
+			[](const std::string& Problem) { UE_LOG(LogRuinKit, Warning, TEXT("Ruin: %s"), UTF8_TO_TCHAR(Problem.c_str())); })
+	{
+	}
+
+	TWeakObjectPtr<UObject> Game;
+	FRuinReflection Reflection;
+	ruin::ByName Names;
+};
 
 TSharedPtr<FRuinPage> FRuinPage::FromMemory(const FString& Html, const FFiles& Files, TConstArrayView<uint8> Cooked)
 {
@@ -108,6 +125,7 @@ FRuinPage::~FRuinPage()
 {
 	check(IsInGameThread());
 	ForgetGpu();
+	Binding.Reset();
 	ruin_document_free(Document);
 }
 
@@ -145,9 +163,25 @@ void FRuinPage::PrepareTarget(FIntPoint Size)
 	}
 }
 
+bool FRuinPage::Bind(UObject* Game)
+{
+	check(IsInGameThread() && Game);
+	if (Binding)
+	{
+		UE_LOG(LogRuinKit, Error, TEXT("Ruin: the page has an object already: open another page for %s"), *Game->GetName());
+		return false;
+	}
+	Binding = MakeShared<FRuinBinding>(Game, Document);
+	return true;
+}
+
 bool FRuinPage::Update(FIntPoint Size, float Scale, double Seconds)
 {
 	check(IsInGameThread());
+	// What a press calls may let go of the page, or end the object.
+	const TSharedRef<FRuinPage> Here = AsShared();
+	if (Binding && Binding->Game.IsValid()) { Binding->Names.take_events(); }
+	if (Binding && Binding->Game.IsValid()) { Binding->Names.flush(); }
 	Size = Size.ComponentMax(FIntPoint(1, 1));
 	bDrawn = false;
 	// The streamer and a resize change the game's textures under the page.

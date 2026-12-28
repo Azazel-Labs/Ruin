@@ -11,8 +11,10 @@
 
 class FRuinRenderer;
 class IRuinCanvasRenderer;
+class UObject;
 class UTexture;
 class UTextureRenderTarget2D;
+struct FRuinBinding;
 struct RuinCore;
 struct RuinDocument;
 struct RuinResponse;
@@ -45,6 +47,15 @@ public:
 	bool Update(FIntPoint Size, float Scale, double Seconds);
 	/** What the page is drawn into: premultiplied, sRGB-encoded and not marked so. Null before the first update. */
 	UTextureRenderTarget2D* GetTexture() const { return Target.Get(); }
+
+	/**
+	 * Has the page show the object's UPROPERTY()s and call its UFUNCTION()s, or a Blueprint's variables, functions and
+	 * events, by their names: `{{gold}}`, `data-for="item, row in items"`, `data-on-activated="buy(row)"`. Nothing is
+	 * registered, and nothing has to say that it changed: Update sets what was typed, calls what was pressed, then reads what
+	 * the page shows. Once the object is gone, the page keeps what it showed last. The log has each name that the class
+	 * doesn't, and what to write. A page has one object: open another page for another. False when it has one already.
+	 */
+	bool Bind(UObject* Game);
 
 	/** Changes the text of the element with an id. False when there's none. */
 	bool SetText(const FString& Id, const FString& Text);
@@ -120,6 +131,7 @@ private:
 	void Describe(const FString& Src, UTexture* Texture, uint64 Key);
 
 	RuinDocument* Document = nullptr;
+	TSharedPtr<FRuinBinding> Binding;
 	RuinCore* Core = nullptr;
 	TSharedPtr<FRuinRenderer, ESPMode::ThreadSafe> Renderer;
 	TSharedPtr<const IRuinCanvasRenderer, ESPMode::ThreadSafe> Canvases;

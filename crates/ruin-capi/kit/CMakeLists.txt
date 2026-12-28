@@ -27,7 +27,7 @@ ruin_add_package(ruin
 # first.c is the one to run first: it needs the least of a platform.
 enable_testing()
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/empty")
-foreach(sample first.c main.c jobs.c menu.cpp)
+foreach(sample first.c main.c jobs.c menu.cpp by_name.cpp)
   get_filename_component(name ${sample} NAME_WE)
   add_executable(ruin-${name} ${sample})
   target_link_libraries(ruin-${name} PRIVATE ruin)
@@ -37,3 +37,5 @@ foreach(sample first.c main.c jobs.c menu.cpp)
   endif()
   add_test(NAME ${name} COMMAND ruin-${name} WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/empty")
 endforeach()
+# What ruin_by_name.hpp needs.
+set_target_properties(ruin-by_name PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)

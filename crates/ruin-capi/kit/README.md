@@ -8,6 +8,7 @@ and the program needs neither Rust nor Ruin's repository.
 |---|---|
 | `include/ruin.h` | The C API |
 | `include/ruin_kit.h` | `ruin_kit_check()`, to call before anything else |
+| `include/ruin_by_name.hpp` | For an engine in C++ that knows its classes' members: a page finds its values and handlers in the game's own object, by name. `samples/by_name.cpp` is one |
 | `include/ruin.abi.json` | The C API as data, to generate bindings from |
 | `shaders/` | The shaders' math in HLSL, for an engine that compiles shaders ahead |
 | `cmake/RuinPackage.cmake` | `ruin_add_package`, which checks a package and links it |

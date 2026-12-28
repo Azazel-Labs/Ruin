@@ -183,6 +183,7 @@ public class RuinKit : ModuleRules
 			case "shaders/ruin_paint.hlsl": return Path.Combine(Kit, "Shaders", "Private", "RuinPaintMath.ush");
 			case "shaders/ruin_world.hlsl": return Path.Combine(Kit, "Shaders", "Private", "RuinWorldMath.ush");
 			case "shaders/ruin_fx.hlsl": return Path.Combine(Kit, "Shaders", "Private", "RuinFxMath.ush");
+			case "shaders/ruin_view3d.hlsl": return Path.Combine(Kit, "Shaders", "Private", "RuinView3DMath.ush");
 			default: return null;
 		}
 	}
