@@ -7,7 +7,7 @@ mod languages;
 mod line_metrics;
 mod spacing;
 mod trim;
-mod tuned;
+pub(super) mod tuned;
 
 pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;

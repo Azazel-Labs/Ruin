@@ -772,6 +772,7 @@ impl Leaf {
                 || r.spacing.nowrap
                 || r.letter_spacing < 0.0
                 || r.spacing.word < 0.0
+                || r.spacing.standing == crate::text::Standing::Combined
                 || r.inline_box.is_some()
         };
         let plain = !self.wrap

@@ -2,6 +2,7 @@
 //! and the font and glyph edges that takes.
 
 use super::*;
+use crate::style::computed::TextOrientation;
 use crate::style::values::FontUnits;
 
 /// Which of a paragraph's lines are trimmed, and to what: the first line's top to an over edge, the last line's
@@ -127,13 +128,35 @@ impl TextEngine {
         edges
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
+    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses. `ch` and `ic` are how much of its line a `0` and a
+    /// `水` take: their height, where they stand upright in a vertical one.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
         let font = self.choose_for(style).font;
-        self.units_of(font)
+        let mut units = self.units_of(font);
+        let standing = match style.text_orientation {
+            _ if !style.writing_mode.is_vertical() || style.writing_mode.is_sideways() => Standing::Along,
+            TextOrientation::Mixed => Standing::Mixed,
+            TextOrientation::Upright => Standing::Upright,
+            TextOrientation::Sideways => Standing::Along,
+        };
+        for (unit, c) in [(&mut units.ch, '0'), (&mut units.ic, '水')] {
+            if standing == Standing::Along {
+                break;
+            }
+            let has = self.fonts.get(font.0 as usize).is_some_and(|f| f.has_glyph(c));
+            if !has {
+                // As tall as the em, whichever way it would lie.
+                if standing == Standing::Upright {
+                    *unit = 1.0;
+                }
+            } else if self.stands(font, c, standing) {
+                *unit = self.formed(font, c, Form::Vertical).tall;
+            }
+        }
+        units
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of `font`, worked out the first time it's asked for.
+    /// What `ex`, `ch`, `cap` and `ic` are of `font` in a line across the page, worked out the first time it's asked for.
     pub(super) fn units_of(&mut self, font: FontId) -> FontUnits {
         if let Some(units) = self.units.get(&font) {
             return *units;

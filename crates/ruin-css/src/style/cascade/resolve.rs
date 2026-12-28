@@ -263,13 +263,25 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             || style.font_weight != parent.font_weight
             || style.font_style != parent.font_style
             || style.font_family != parent.font_family
-            || style.font_details != parent.font_details)
+            || style.font_details != parent.font_details
+            // `ch` and `ic` are measured along the line.
+            || style.writing_mode != parent.writing_mode
+            || style.text_orientation != parent.text_orientation)
     {
         let units = measure(style);
         if style.measured.as_deref() != Some(&units) {
             style.measured = Some(Arc::new(units));
         }
         if let Some(adjust) = style.font_details().size_adjust.filter(|a| a.value.is_none()) {
+            // Its widths are across the page, whichever way the element's lines run.
+            let units = if style.writing_mode.is_vertical() {
+                let mode = std::mem::take(&mut style.writing_mode);
+                let across = measure(style);
+                style.writing_mode = mode;
+                across
+            } else {
+                units
+            };
             let value = Some(adjust.metric.of(&units));
             style.set_font_details(|d| d.size_adjust = Some(FontSizeAdjust { value, ..adjust }));
         }

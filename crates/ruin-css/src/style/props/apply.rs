@@ -22,11 +22,14 @@ pub fn is_early(d: &Decl) -> bool {
                     | "font-style"
                     | "math-depth"
                     | "direction"
-                    | "writing-mode",
+                    | "writing-mode"
+                    | "text-orientation",
                 _
             )
             | Decl::Direction(_)
             | Decl::WritingMode(_)
+            // `ch` is a height where a `0` stands upright.
+            | Decl::TextOrientation(_)
             | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
             | Decl::Wide("accent-color", _)
             | Decl::Custom(..)

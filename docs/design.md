@@ -1361,10 +1361,11 @@ stylesheets and compare display lists, and compare escaped/ordinary values for e
 This extends the supported CSS grammar; it does not implement every CSS Syntax recovery rule or every CSS module.
 
 Length syntax needs a separate qualification: `ex`, `cap`, `ch` and `ic` are measured from the font an element's
-style chooses (the ink of its `x` and `H`, the advances of its `0` and `水`), but `ch` in upright vertical text is still
-the advance across, and media and container queries take them of a font that doesn't say (0.5em, 0.7em, 0.5em and 1em),
+style chooses (the ink of its `x` and `H`, the advances of its `0` and `水` along the line, which are their heights where
+they stand upright in a vertical one; the tests `ch-units-vrl-007` and `-008` give a cell with upright text a height in
+`ch` and want it measured across, which is against the specification, and Chrome, Firefox and Safari all fail them), but media and container queries take them of a font that doesn't say (0.5em, 0.7em, 0.5em and 1em),
 as a font with no such glyph is. On a character grid (`@media (grid)`) `ch` is a cell. The cascade asks for them through
-`CascadeInput::fonts`, once for each element whose font isn't its parent's. Small/large/dynamic viewport units share the one host viewport.
+`CascadeInput::fonts`, once for each element whose font, `writing-mode` or `text-orientation` isn't its parent's. Small/large/dynamic viewport units share the one host viewport.
 Container units are of the nearest query container's content box on their axis, from the last layout (see
 Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
 to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
@@ -2932,11 +2933,13 @@ differences, not a claim of complete browser compatibility. The
   inherits the value all the same); the root element's mode doesn't come from `body`'s, as browsers propagate it. An absolutely positioned box whose containing block is in
   another writing mode than its parent, and `position-try-fallbacks` in vertical modes, are placed as if both were
   horizontal. Content overflowing a `vertical-rl` scroll container to the left can't be scrolled to. Text is
-  shaped across and turned a quarter turn: glyphs that `text-orientation: mixed` stands upright (Han, kana,
-  Hangul and the rest of Unicode's upright characters) are centered in their cell, but without the font's
-  vertical alternates (`vert`) or vertical metrics, so each takes its advance across as its room down, and
-  `、` `。` `，` `．` are moved to the top right of their cell rather than drawn from the font's vertical form.
-  `text-combine-upright: all` squeezes its run into one em by scaling, keeping the run's room down. Carets in
+  shaped across and turned a quarter turn: characters that `text-orientation` stands upright (with `mixed`, those of
+  Unicode's `Vertical_Orientation`) take the font's vertical forms (`vert`) and heights (`vmtx`, `VORG`, or its ascent
+  and descent where it has neither, as browsers do), each centered across its line. A variable font's changes to those
+  heights (`VVAR`) and its closer vertical spacing (`vpal`, `vkrn`, `vhal`) aren't read. In a font without vertical
+  forms `、` `。` `，` `．` are moved to the top right of their cell, and brackets turn with the line.
+  `text-combine-upright: all` takes one em, its run in the font's narrower forms (`hwid`, `twid`, `qwid`) and squeezed
+  across if it's still wider; a line too short can break inside it, and `digits` isn't read. Carets in
   editable vertical text are drawn as if the text were horizontal.
 - **Container queries:** an element is answered from the last layout, so a frame whose containers change answers
   lays out more than once (up to eight times); a page whose rules make containers keep changing each other's

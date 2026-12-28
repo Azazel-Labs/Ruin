@@ -11151,9 +11151,11 @@ css/css-values/calc-width-block-1.html
 css/css-values/calc-width-table-auto-1.html
 css/css-values/calc-width-table-fixed-1.html
 css/css-values/cap-unit-001.html
+css/css-values/ch-unit-002.html
 css/css-values/ch-unit-008.html
 css/css-values/ch-unit-009.html
 css/css-values/ch-unit-010.html
+css/css-values/ch-unit-011.html
 css/css-values/ch-unit-012.html
 css/css-values/ex-calc-expression-001.html
 css/css-values/ex-unit-004.html
@@ -11564,8 +11566,6 @@ css/css-writing-modes/ch-units-vrl-003.html
 css/css-writing-modes/ch-units-vrl-004.html
 css/css-writing-modes/ch-units-vrl-005.html
 css/css-writing-modes/ch-units-vrl-006.html
-css/css-writing-modes/ch-units-vrl-007.html
-css/css-writing-modes/ch-units-vrl-008.html
 css/css-writing-modes/clearance-calculations-vrl-002.xht
 css/css-writing-modes/clearance-calculations-vrl-004.xht
 css/css-writing-modes/clearance-calculations-vrl-006.xht
@@ -11803,6 +11803,8 @@ css/css-writing-modes/text-combine-upright-gen-con-001.html
 css/css-writing-modes/text-combine-upright-generated-content-001.html
 css/css-writing-modes/text-combine-upright-inherit-all-001.html
 css/css-writing-modes/text-combine-upright-inherit-all-002.html
+css/css-writing-modes/text-combine-upright-layout-rules-001.html
+css/css-writing-modes/text-combine-upright-letter-spacing-001.html
 css/css-writing-modes/text-combine-upright-rtl-002.html
 css/css-writing-modes/text-combine-upright-sideways-001.html
 css/css-writing-modes/text-combine-upright-sideways-002.html

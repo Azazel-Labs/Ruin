@@ -6,7 +6,7 @@ use crate::style::computed::{
     AdjustMetric, ComputedStyle, FontSizeAdjust, FontStyle, FontSynthesis, FontVariations, StyleSynthesis,
 };
 
-pub(super) fn style(family: &str, weight: u16, details: FontDetails) -> ComputedStyle {
+pub(in crate::text) fn style(family: &str, weight: u16, details: FontDetails) -> ComputedStyle {
     let mut s = ComputedStyle::initial();
     s.font_family = Arc::from([Arc::from(family)]);
     s.font_weight = weight;
@@ -54,7 +54,7 @@ fn the_nearest_weight_is_the_one_css_says() {
 }
 
 /// The face an `@font-face` rule for `family` with the descriptors `more` makes of `data`.
-pub(super) fn ruled(e: &mut TextEngine, family: &str, data: &[u8], more: &str) -> usize {
+pub(in crate::text) fn ruled(e: &mut TextEngine, family: &str, data: &[u8], more: &str) -> usize {
     let css = format!("@font-face {{ font-family: {family}; src: url(a.ttf); {more} }}");
     let mut diags = Vec::new();
     let sheet = crate::style::parse_sheet(

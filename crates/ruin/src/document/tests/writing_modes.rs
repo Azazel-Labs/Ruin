@@ -7,10 +7,11 @@ const VERTICAL: &str = r#"<html><head><style>
     .h { writing-mode: horizontal-tb }
     .tcu { text-combine-upright: all }
     .tall { height: 200px }
+    .up { text-orientation: upright; letter-spacing: 2px }
     .row { display: flex; gap: 4px }
 </style></head><body>
     <p id="p">Across the page</p>
-    <div class="v" id="v">縦書きの<span id="s">文章</span>、<span class="tcu">12</span>月 and words</div>
+    <div class="v" id="v">縦書きの<span id="s">文章</span>、<span class="tcu" id="n">12</span>月 and words</div>
     <div class="row"><div class="v" id="f">flex item</div><div id="g">beside</div></div>
 </body></html>"#;
 
@@ -23,7 +24,8 @@ fn vertical_text_updates_as_a_fresh_frame() {
     let f = doc.element_by_id("f").unwrap();
     let s = doc.element_by_id("s").unwrap();
     let p = doc.element_by_id("p").unwrap();
-    for action in 0..9 {
+    let n = doc.element_by_id("n").unwrap();
+    for action in 0..13 {
         step(&mut doc, |d| match action {
             1 => {
                 d.set_attr(v, "class", Some("v tall"));
@@ -48,6 +50,18 @@ fn vertical_text_updates_as_a_fresh_frame() {
             }
             8 => {
                 d.set_attr(v, "class", Some("v"));
+            }
+            9 => {
+                d.set_attr(v, "class", Some("v up"));
+            }
+            10 => {
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "100"));
+            }
+            11 => {
+                d.set_attr(n, "class", None);
+            }
+            12 => {
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "7"));
             }
             _ => {}
         });
@@ -85,5 +99,26 @@ fn a_writing_mode_changes_by_itself() {
             d.set_attr(p, "style", Some(style));
         });
         assert_eq!(doc.drawn_rect(p).unwrap().w == wide, style.is_empty(), "{style}");
+    }
+}
+
+/// `ch` is as long as a `0` is along the line, and follows the way the digits stand.
+#[test]
+fn ch_is_along_the_line() {
+    let html = "<html><head><style>div { display: inline-block; writing-mode: vertical-rl; font: 20px inter }
+        #b { height: 5ch }</style></head><body><div id='a'>00000</div><div id='b'></div></body></html>";
+    let mut doc = Document::from_html("vertical", html);
+    doc.update(viewport());
+    let ids = ["a", "b"].map(|id| doc.element_by_id(id).unwrap());
+    let mut last = 0.0;
+    for style in ["", "text-orientation: upright"] {
+        step(&mut doc, |d| {
+            for n in ids {
+                d.set_attr(n, "style", Some(style));
+            }
+        });
+        let [text, box_] = ids.map(|n| doc.drawn_rect(n).unwrap().h);
+        assert!((text - box_).abs() < 0.1 && box_ > last, "{style}: {text} {box_}");
+        last = box_;
     }
 }

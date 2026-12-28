@@ -48,6 +48,8 @@ impl Document {
                 && s.font_weight == style.font_weight
                 && s.font_style == style.font_style
                 && s.font_details == style.font_details
+                && s.writing_mode == style.writing_mode
+                && s.text_orientation == style.text_orientation
         };
         let (frame, _) = self.current.as_ref()?;
         let mut styles = self

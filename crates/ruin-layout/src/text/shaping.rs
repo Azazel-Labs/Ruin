@@ -545,6 +545,7 @@ impl TextEngine {
         }
         self.follow_chains(text, &ids);
         self.split_emoji(text, &mut ids, &mut spans);
+        self.stand_spans(text, runs, &ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {
@@ -693,15 +694,7 @@ impl TextEngine {
         // Characters no font in the lists has come out as glyph 0: laid out again with the fallback fonts that
         // have them (the host's, then with installed fonts the platform's) after the built-in.
         let extra = if self.falls_back() && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
-            // Nastaliq when all of its Arabic letters are in a language read in it.
-            let nastaliq = spans
-                .iter()
-                .any(|s| s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str())))
-                && spans.iter().all(|s| {
-                    s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str()))
-                        || !text.get(s.range.clone()).is_some_and(|t| t.contains(arabic_letter))
-                });
-            self.fallbacks_for(text, ids, nastaliq)
+            self.fallbacks_for(text, ids, reads_nastaliq(text, spans))
         } else {
             Vec::new()
         };
@@ -949,6 +942,15 @@ impl GlyphSource for TextEngine {
     fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
         self.glyphs.color_art(font, glyph, color)
     }
+}
+
+/// Whether `text` is read in Nastaliq: all of its Arabic letters are in `spans` of a language that is.
+pub(super) fn reads_nastaliq(text: &str, spans: &[Span]) -> bool {
+    let read = |s: &Span| s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str()));
+    spans.iter().any(read)
+        && spans
+            .iter()
+            .all(|s| read(s) || !text.get(s.range.clone()).is_some_and(|t| t.contains(arabic_letter)))
 }
 
 /// The most [`FitLines::Box`] grows text with no limit, and the least it shrinks it to.
