@@ -173,13 +173,16 @@ points into the page, so it explains the frame after the page has moved on, and 
 
 The section shows, top down:
 
-- **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
-  rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
-  viewport changed size and styles depend on it (vw, vh, a media query)`), and the element it fell back for
-  when paint can tell (the one that opened a layer a renderer can't splice in, for `layer-spliced`); how many elements were restyled and by
-  what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
-  renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
-  history's paths with its slowest update.
+- **Watch it draw.** The frame painted again from the capture alone, a step at a time: the page's color, a background, a
+  border, a run of text, a filter. **Play** goes through them in nine seconds, and stays longest on what costs most. The
+  track over the picture has a piece for each step, as wide as its part of the painting work (**Even steps** makes them all
+  alike), under the names of the page's parts: press or drag on it, step with **Previous** and **Next** or the arrow
+  keys, or go back to the **Whole frame**. The picture is the page just after the step, with the step outlined in
+  magenta (and on the page). **This step only** dims what the step left as it was, and **Coats of paint** is the heat
+  map of how many times each pixel is painted. Under the picture is what the step paints and for which element, its
+  part of the work, what makes such a step cost more, how many pixels it changed of those it painted, and the CSS it
+  comes from, with its lines. **Select its element** selects that element in the outline if it's still in the page.
+  Click the picture to list all that paints that point, the top one first.
 - **Findings**, costliest first, each phrased as what to change: a clip that trims nothing, a draw hidden under a
   later opaque one, an offscreen layer drawn again every frame though nothing in it changed (for a 3D transform's
   projected layer, a question whether the perspective is needed), a mostly transparent gradient over much of the
@@ -189,10 +192,15 @@ The section shows, top down:
   stage then tests none), draws hidden under a big opaque rectangle, and layers it keeps while nothing in them
   changes; the summary counts them, and the draw list marks those draws hidden or kept. A finding's button jumps
   to its first draw.
-- **Playback.** The frame drawn again by the CPU renderer from the capture alone, up to a draw, with that draw
-  outlined in magenta (and on the page). The slider plays it back; Previous and Next step a draw; the list shows
-  the draws in order or **By cost**; **Select its element** selects the draw's element in the outline if it's
-  still in the page. **Overdraw** shows the heat map of how many times each pixel is shaded instead.
+- **Every draw, in full**, folded away until it's opened: what follows, and the list of the renderer's draws, in order or
+  **By cost**. A step is one draw or a few; picking a draw goes to its step.
+- **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
+  rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
+  viewport changed size and styles depend on it (vw, vh, a media query)`), and the element it fell back for
+  when paint can tell (the one that opened a layer a renderer can't splice in, for `layer-spliced`); how many elements were restyled and by
+  what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
+  renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
+  history's paths with its slowest update.
 - **The draw.** Its kind, call and pass, quad, fragments and estimated cost; its color; each clip it's tested
   against, and which of them trim nothing; the element it's for and the declarations that styled it.
 - **The pixel.** Pick a point of the page, and every draw whose quad takes in that pixel is listed bottom to top,

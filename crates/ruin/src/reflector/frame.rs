@@ -1,10 +1,9 @@
-//! The Frame section: a captured frame's costs and why, its findings, its draws played back one by one, and the
-//! stack of draws under a picked pixel. The host captures when asked ([`crate::reflector::Reflector::take_capture_request`])
+//! The Frame section: a captured frame painted again step by step ([`watch`]), what to change to make it cheaper, and
+//! its draws in full, with the stack of them under a picked pixel. The host captures when asked ([`crate::reflector::Reflector::take_capture_request`])
 //! and hands the capture over ([`crate::reflector::Reflector::show_capture`]); the rest works from the capture alone.
 
-use std::sync::Arc;
+use watch::{Opened, Watch};
 
-use crate::document::image::Image;
 use crate::document::{Document, NodeId, Rect, RenderNote};
 use crate::render::Saves;
 use crate::render::capture::FrameCapture;
@@ -12,6 +11,8 @@ use crate::widgets::{Ui, Var, ui};
 
 #[cfg(test)]
 mod tests;
+mod watch;
+mod words;
 
 /// The most draws the list shows at once.
 const ROWS: usize = 300;
@@ -36,35 +37,33 @@ pub(crate) struct FrameView {
     wanted: u64,
     save: Var<u64>,
     saved: u64,
+    watch: Watch,
     by_cost: Var<bool>,
-    heat: Var<bool>,
-    scrub: Var<f32>,
-    scrubbed: f32,
+    /// The draw described, and the one the watched step was last gone to for.
     draw: Var<Option<usize>>,
+    drawn: Option<usize>,
     status: Var<String>,
     summary: Var<String>,
     findings: Var<Vec<FindingRow>>,
     rows: Var<Vec<Row>>,
     detail: Var<String>,
     pixel_text: Var<String>,
-    image: Var<String>,
     /// "Select its element" presses, and the outline's selection it sets.
     jump: Var<u64>,
     jumped: u64,
     selected: Var<Option<NodeId>>,
-    capture: Option<FrameCapture>,
-    /// What the image and the list show: the draw, the heat map, the order.
-    shown: Option<(Option<usize>, bool, bool)>,
+    opened: Option<Opened>,
+    /// The draw described and the list's order, as they're shown.
+    shown: Option<(Option<usize>, bool)>,
     pixel: Option<(u32, u32)>,
     pixel_shown: Option<(u32, u32)>,
-    generation: u64,
     pub(crate) saves: Saves,
 }
 
 impl std::fmt::Debug for FrameView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FrameView")
-            .field("captured", &self.capture.is_some())
+            .field("captured", &self.opened.is_some())
             .finish()
     }
 }
@@ -80,47 +79,44 @@ impl FrameView {
         let want = ui.var(0u64);
         let save = ui.var(0u64);
         let by_cost = ui.var(false);
-        let heat = ui.var(false);
-        let scrub = ui.var(1.0f32);
         let draw = ui.var(None::<usize>);
-        let status = ui.var("Capture a frame to see what it cost and why.".to_owned());
+        let status = ui.var("Capture a frame to watch it being painted, and see what it cost and why.".to_owned());
         let summary = ui.var(String::new());
         let findings = ui.var(Vec::<FindingRow>::new());
         let rows = ui.var(Vec::<Row>::new());
         let detail = ui.var(String::new());
         let pixel_text = ui.var(String::new());
-        let image = ui.var(String::new());
         let jump = ui.var(0u64);
-        ui! { ui, panel, root; [want, save, by_cost, heat, scrub, draw, status, summary, findings, rows, detail, pixel_text, image, jump]
-            div.rf-frame {
+        let details = ui.var(false);
+        ui! { ui, panel, root; [want, save, draw, status, summary, findings, jump]
+            section @ div.rf-frame {
                 div.rf-bar {
                     button("Capture frame") => want.update(|n| *n = n.wrapping_add(1))
                     button.ru-button(class:none = summary.with(String::is_empty)) { "Save" } => save.update(|n| *n = n.wrapping_add(1))
-                    button.ru-button.rf-mode(class:on = heat.get()) { "Overdraw" } => heat.update(|h| *h = !*h)
+                    button.ru-button(class:none = draw.get().is_none(), title = "Select what the step paints in the page's outline") { "Select its element" } => jump.update(|n| *n = n.wrapping_add(1))
                 }
                 text("{}", status.get())
-                pre.rf-props(class:none = summary.with(String::is_empty)) { text("{}", summary.get()) }
-                div.rf-findings {
-                    for f in findings by f.index {
-                        button.rf-finding.ru-button(class:on = f.get().draw.is_some() && draw.get() == f.get().draw) {
-                            span.rf-name { text("{}", f.get().title) }
-                            span.rf-src { text("{}", f.get().detail) }
-                        } => if let Some(d) = f.peek().draw { draw.set(Some(d)) }
-                    }
+            }
+        }
+        let watch = Watch::mount(ui, panel, section);
+        ui! { ui, panel, section; [by_cost, draw, summary, findings, rows, detail, pixel_text, details]
+            div.rf-findings {
+                for f in findings by f.index {
+                    button.rf-finding.ru-button(class:on = f.get().draw.is_some() && draw.get() == f.get().draw) {
+                        span.rf-name { text("{}", f.get().title) }
+                        span.rf-src { text("{}", f.get().detail) }
+                    } => if let Some(d) = f.peek().draw { draw.set(Some(d)) }
                 }
-                // Playback waits for a capture to play.
-                div.rf-playback(class:none = summary.with(String::is_empty)) {
-                    img.rf-replay(src = image.get(), class:none = image.with(String::is_empty))
-                    slider("Played back to", scrub, 0.0..=1.0)
-                    div.rf-bar {
-                        button("Previous") => draw.update(|d| *d = Some(d.map_or(0, |n| n.saturating_sub(1))))
-                        button("Next") => draw.update(|d| *d = Some(d.map_or(0, |n| n + 1)))
-                        button("Whole frame") => draw.set(None)
-                        button.ru-button.rf-mode(class:on = by_cost.get()) { "By cost" } => by_cost.update(|c| *c = !*c)
-                        button("Select its element") => jump.update(|n| *n = n.wrapping_add(1))
-                    }
+            }
+            // The details wait for a capture.
+            div.rf-playback(class:none = summary.with(String::is_empty)) {
+                collapse("Every draw, in full", details) {
+                    pre.rf-props { text("{}", summary.get()) }
                     pre.rf-props { text("{}", detail.get()) }
                     pre.rf-props { text("{}", pixel_text.get()) }
+                    div.rf-bar {
+                        button.ru-button.rf-mode(class:on = by_cost.get()) { "By cost" } => by_cost.update(|c| *c = !*c)
+                    }
                     div.rf-event-list {
                         for row in rows by row.draw {
                             button.rf-event.ru-button(class:on = draw.get() == Some(row.get().draw)) {
@@ -137,26 +133,23 @@ impl FrameView {
             wanted: 0,
             save,
             saved: 0,
+            watch,
             by_cost,
-            heat,
-            scrub,
-            scrubbed: 1.0,
             draw,
+            drawn: None,
             status,
             summary,
             findings,
             rows,
             detail,
             pixel_text,
-            image,
             jump,
             jumped: 0,
             selected,
-            capture: None,
+            opened: None,
             shown: None,
             pixel: None,
             pixel_shown: None,
-            generation: 0,
             saves: Saves::default(),
         }
     }
@@ -172,7 +165,7 @@ impl FrameView {
         self.open.peek()
     }
 
-    /// Shows `capture`, from its first finding's draw.
+    /// Shows `capture`, whole.
     pub(crate) fn show(&mut self, capture: FrameCapture) {
         let findings = capture.findings();
         self.summary.set(capture.summary());
@@ -193,18 +186,21 @@ impl FrameView {
             capture.table.draws.len(),
             findings.len()
         ));
-        self.capture = Some(capture);
+        let opened = Opened::new(capture);
+        self.watch.open(&opened);
+        self.opened = Some(opened);
         self.shown = None;
         self.pixel_shown = None;
         self.draw.set(None);
-        self.scrub.set(1.0);
-        self.scrubbed = 1.0;
+        self.drawn = None;
     }
 
     /// Adds what the renderer did with the page's update `frame` to the capture of it shown, when it was captured
     /// before the renderer said. Returns whether it did.
     pub(crate) fn note_render(&mut self, frame: u64, note: RenderNote) -> bool {
-        let Some(c) = &mut self.capture else { return false };
+        let Some(c) = self.opened.as_mut().map(|o| &mut o.capture) else {
+            return false;
+        };
         let Some(record) = c
             .page
             .history
@@ -219,12 +215,12 @@ impl FrameView {
     }
 
     pub(crate) fn capture(&self) -> Option<&FrameCapture> {
-        self.capture.as_ref()
+        self.opened.as_ref().map(|o| &o.capture)
     }
 
     /// Takes a pick at (`x`, `y`) in page pixels as the pixel to inspect.
     pub(crate) fn pick(&mut self, x: f32, y: f32) {
-        if let Some(c) = &self.capture {
+        if let Some(c) = self.capture() {
             let s = c.page.scale;
             self.pixel = Some(((x * s).max(0.0) as u32, (y * s).max(0.0) as u32));
         }
@@ -232,7 +228,7 @@ impl FrameView {
 
     /// The selected draw's quad, in page pixels, for the host to outline.
     pub(crate) fn highlight(&self) -> Option<Rect> {
-        let c = self.capture.as_ref()?;
+        let c = self.capture()?;
         let d = c.table.draws.get(self.draw.peek()?)?;
         let s = c.page.scale;
         let q = d.quad;
@@ -247,20 +243,29 @@ impl FrameView {
     /// Brings what the section shows in step with its controls: once a frame, after the panel took its input.
     /// Returns whether it changed anything the panel shows.
     pub(crate) fn step(&mut self, panel: &mut Document) -> bool {
-        let Some(c) = &self.capture else { return false };
-        let n = c.table.draws.len();
-        let mut changed = false;
-        // The slider plays back to a draw; the buttons and lists pick one.
-        let scrub = self.scrub.peek();
-        if scrub != self.scrubbed {
-            self.scrubbed = scrub;
-            let at = (f64::from(scrub) * n.saturating_sub(1) as f64).round() as usize;
-            self.draw.set((n > 0).then_some(at));
+        let Some(o) = &mut self.opened else { return false };
+        // A draw picked in a list goes to its step; a step gone to picks its costliest draw.
+        let picked = self
+            .draw
+            .peek()
+            .map(|d| d.min(o.capture.table.draws.len().saturating_sub(1)));
+        if picked != self.drawn
+            && let Some(step) = picked.and_then(|d| o.step_of_draw(d))
+        {
+            self.watch.go(step);
         }
-        let draw = self.draw.peek().map(|d| d.min(n.saturating_sub(1)));
-        if draw != self.draw.peek() {
-            self.draw.set(draw);
+        let mut changed = self.watch.step(panel, o);
+        if !self.watch.settled() {
+            self.draw.set(None);
+        } else if let Some(s) = o.steps.get(self.watch.at.peek()) {
+            let cost = |d: &u32| o.capture.table.draws[*d as usize].cost();
+            let own = picked.filter(|&d| s.draws.contains(&(d as u32)));
+            let costliest = s.draws.iter().max_by(|a, b| cost(a).total_cmp(&cost(b)));
+            self.draw.set(own.or(costliest.map(|&d| d as usize)));
         }
+        let draw = self.draw.peek();
+        self.drawn = draw;
+        let c = &o.capture;
         let jump = self.jump.peek();
         if jump != self.jumped {
             self.jumped = jump;
@@ -271,44 +276,25 @@ impl FrameView {
                 self.selected.set(node);
             }
         }
-        let (heat, by_cost) = (self.heat.peek(), self.by_cost.peek());
-        if self.shown != Some((draw, heat, by_cost)) {
-            let order: Vec<usize> = if by_cost { c.table.by_cost() } else { (0..n).collect() };
-            self.rows.set(
-                order
-                    .into_iter()
-                    .take(ROWS)
-                    .map(|d| Row {
-                        draw: d,
-                        label: c.draw_line(d),
-                    })
-                    .collect(),
-            );
+        let by_cost = self.by_cost.peek();
+        if self.shown.map(|s| s.1) != Some(by_cost) {
+            let order = match by_cost {
+                true => c.table.by_cost(),
+                false => (0..c.table.draws.len()).collect(),
+            };
+            let row = |d: usize| Row {
+                draw: d,
+                label: c.draw_line(d),
+            };
+            self.rows.set(order.into_iter().take(ROWS).map(row).collect());
+            changed = true;
+        }
+        if self.shown != Some((draw, by_cost)) {
             self.detail.set(match draw {
                 Some(d) => c.describe_draw(d),
-                None => "The whole frame. Pick a draw, or play back with the slider.".to_owned(),
+                None => String::new(),
             });
-            let image = if heat {
-                let over = c.overdraw();
-                Image::from_rgba8(over.size.0, over.size.1, over.heat_map())
-            } else {
-                let frame = match draw {
-                    Some(d) => c.replay_marked(d),
-                    None => c.render(),
-                };
-                Image::from_rgba8(frame.width, frame.height, frame.pixels)
-            };
-            if let Ok(image) = image {
-                let old = self.image.peek();
-                self.generation += 1;
-                let src = format!("ruin-frame:{}", self.generation);
-                panel.set_image(&src, Arc::new(image));
-                if !old.is_empty() {
-                    panel.remove_image(&old);
-                }
-                self.image.set(src);
-            }
-            self.shown = Some((draw, heat, by_cost));
+            self.shown = Some((draw, by_cost));
             changed = true;
         }
         if self.pixel != self.pixel_shown

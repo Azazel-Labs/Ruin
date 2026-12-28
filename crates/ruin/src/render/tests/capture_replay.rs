@@ -242,3 +242,37 @@ fn a_frames_steps_build_it_up_each_inside_its_bounds() {
         assert_eq!(steps.last().map(label), Some("div#over"));
     }
 }
+
+#[test]
+fn a_step_player_draws_each_step_as_a_fresh_drawing_does_in_any_order() {
+    for (name, page) in [("stack", STACK), ("groups", GROUPS)] {
+        for scale in [1.0, 2.0] {
+            let mut doc = Document::from_html("page.html", page);
+            let viewport = Viewport {
+                width: 170.0,
+                height: 130.0,
+                auto_height: false,
+            };
+            let capture = FrameCapture::next_frame(&mut doc, viewport, scale);
+            let steps = capture.steps();
+            let mut player = StepPlayer::new(&capture);
+            let n = steps.len();
+            // On, back, and about: 7 shares no factor with either page's count of steps.
+            assert!(!n.is_multiple_of(7), "{n}");
+            let order = (0..n).chain((0..n).rev()).chain((0..n).map(|i| i * 7 % n));
+            for i in order {
+                let s = &steps[i];
+                let to = StepPlayer::through(&capture, Some(s));
+                let list = capture.list_keeping(|c| c < to);
+                let fresh = crate::paint::cpu::render(&list, &mut capture.page.list.glyphs.clone());
+                let played = player.after(&capture, Some(s));
+                assert!(
+                    played.pixels == fresh.pixels,
+                    "{name} at {scale}x: step {i} of {n} isn't as drawn afresh"
+                );
+            }
+            let whole = player.after(&capture, steps.last());
+            assert!(whole.pixels == capture.render().pixels, "{name} at {scale}x");
+        }
+    }
+}

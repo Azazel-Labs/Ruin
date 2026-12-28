@@ -97,3 +97,30 @@
 .rf-strip-bar.on, .rf-strip-bar.on:hover { background:var(--ru-accent); outline:1px solid var(--ru-strong); }
 .rf-replay { display:block; width:100%; height:auto; border:1px solid var(--ru-border, #555); }
 .rf-replay.none { display:none; }
+/* Watch it draw: a frame's steps along a track, the picture after one, and what it cost. */
+.rf-watch { display:flex; flex-direction:column; gap:6px; }
+.rf-watch.none, .rf-picture.none, .rf-mark.none, .rf-card.none { display:none; }
+.rf-track { position:relative; overflow:hidden; height:40px; border-radius:4px; background:var(--ru-field); cursor:pointer; }
+.rf-track:focus-visible { outline:1px solid var(--ru-focus); outline-offset:1px; }
+.rf-part { position:absolute; top:0; height:15px; padding:0 3px; border-left:1px solid var(--ru-line-strong);
+           box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;
+           color:var(--ru-muted); }
+.rf-part .ru-text { margin:0; padding:0; }
+.rf-piece { position:absolute; top:16px; bottom:2px; box-sizing:border-box; border-right:1px solid var(--ru-field);
+            background:var(--ru-line-strong); }
+.rf-piece:hover { background:var(--ru-muted); }
+.rf-piece.done { background:var(--ru-accent-soft); }
+.rf-piece.now { background:var(--ru-accent); }
+.rf-playhead { position:absolute; top:14px; bottom:0; width:2px; margin-left:-1px; background:var(--ru-strong); }
+/* While it plays, the playhead's own animation keeps the panel's frames coming. */
+.rf-playhead.playing { animation:rf-playing 1s linear infinite; }
+@keyframes rf-playing { from { opacity:1; } to { opacity:0.8; } }
+.rf-picture { position:relative; overflow:hidden; cursor:crosshair; }
+.rf-mark { position:absolute; box-sizing:border-box; border:1px solid #ff4fd8; outline:1px solid rgba(0, 0, 0, 0.6); }
+.rf-card { display:flex; flex-direction:column; gap:3px; }
+.rf-card .ru-text { margin:0; padding:0; }
+.rf-share { color:var(--ru-text); }
+.rf-meter { height:6px; border-radius:3px; background:var(--ru-field); overflow:hidden; }
+.rf-meter-fill { height:100%; background:var(--ru-accent); }
+.rf-layer { display:flex; align-items:center; gap:6px; }
+.rf-chip { flex:none; width:14px; height:14px; border:1px solid var(--ru-line-strong); border-radius:3px; }
