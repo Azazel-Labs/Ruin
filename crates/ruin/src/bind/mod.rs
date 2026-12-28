@@ -57,6 +57,8 @@ pub use unbound::unbound;
 
 #[doc(hidden)]
 pub use model::{Origin, Origins, Part, find_row};
+#[doc(hidden)]
+pub use names::{closest, same};
 
 #[cfg(feature = "derive")]
 pub use page_of::{Bind, Game, PageOf, calls};
@@ -721,6 +723,7 @@ fn text_node(doc: &mut Document, node: NodeId) -> Option<NodeId> {
 }
 
 mod model;
+mod names;
 #[cfg(feature = "derive")]
 mod page_of;
 mod unbound;

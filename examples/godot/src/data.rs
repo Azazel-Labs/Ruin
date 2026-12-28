@@ -9,7 +9,8 @@ use godot::prelude::*;
 use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used};
 use ruin::{Document, Event, EventCursor};
 
-use crate::given::{AllGiven, Given, to_data, to_variant};
+use crate::by_name::ByName;
+use crate::given::{AllGiven, Given, Wanted, to_data, to_variant};
 use crate::view::RuinView;
 
 #[godot_api(secondary)]
@@ -22,7 +23,7 @@ impl RuinView {
     #[func]
     pub fn set_data(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        let taken = self.data.set(&name, value, false);
+        let taken = self.data.set(&name, value, Wanted::All);
         self.data.own.insert(name);
         taken
     }
@@ -46,18 +47,9 @@ impl RuinView {
         if !Model::is_function_name(&name) {
             return false;
         }
-        let missing = format!("{function} can't be called");
-        self.data.named = true;
         self.data.asked.remove(&name);
         self.data.own.insert(call_of(&name));
-        let (given, origins) = (self.data.given.clone(), self.data.model.origins());
-        self.data.model.function_with(&name, None, move |args| {
-            if !function.is_valid() {
-                return Err(missing.clone());
-            }
-            let args = given.borrow().shown(args, &origins.borrow());
-            Ok(to_data(&function.callv(&args), 0).value())
-        });
+        self.data.name_function(&name, function);
         true
     }
 
@@ -72,16 +64,8 @@ impl RuinView {
         if !Model::is_function_name(&name) {
             return false;
         }
-        let (called, origins) = (self.data.called.clone(), self.data.model.origins());
-        self.data.named = true;
         self.data.own.insert(call_of(&name));
-        self.data.model.handler_with(&name, None, move |args| {
-            let from = origins.borrow().clone();
-            called
-                .borrow_mut()
-                .push(Called::Game(handler.clone(), args.to_vec(), from));
-            Ok(())
-        });
+        self.data.name_handler(&name, handler);
         true
     }
 
@@ -98,7 +82,7 @@ impl RuinView {
     #[func(rename = _give)]
     fn give(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        !self.data.own.contains(&name) && self.data.set(&name, value, true)
+        !self.data.own.contains(&name) && self.data.set(&name, value, Wanted::Made)
     }
 
     /// `_give` for a few fields of a list it gave before: a row, a field (empty for the row itself) and a value, for each.
@@ -169,7 +153,7 @@ impl RuinView {
 }
 
 /// A function or handler's name in `PageData::own`, apart from a value's.
-fn call_of(name: &str) -> String {
+pub fn call_of(name: &str) -> String {
     format!("{name}()")
 }
 
@@ -217,19 +201,31 @@ impl RuinView {
             return;
         }
         let (follower, given) = (self.data.follower.clone(), self.data.given.clone());
+        let (script, own) = (self.data.script.clone(), self.data.own.clone());
         self.with_host(|_| {
             if let Some(follower) = &follower {
                 for (name, value) in typed {
                     let typed = varray![&name.to_variant(), &to_variant(&value)];
                     follower.call(&["typed".to_variant(), typed.to_variant()]);
                 }
+            } else if let Some(script) = &script {
+                for (name, _) in typed {
+                    let value = given.borrow().get(&name).map(Given::value);
+                    script.take(&name, &value.unwrap_or_default());
+                }
             }
             for c in called {
                 match (c, &follower) {
                     (Called::Game(handler, args, from), _) => {
-                        // One before it may have given the page other values.
+                        // One before it may have given the page other values, or changed the script's.
+                        for name in from.iter().flatten().map(|o| &*o.name).filter(|n| !own.contains(*n)) {
+                            let now = script.as_ref().and_then(|s| s.value(name));
+                            if let (Some(now), Some(given)) = (now, given.borrow_mut().get_mut(name)) {
+                                given.is_now(now);
+                            }
+                        }
                         let args = given.borrow().pressed(&args, &from);
-                        if let Some(args) = args {
+                        if let Some(args) = args.filter(|_| handler.is_valid()) {
                             handler.callv(&args);
                         }
                     }
@@ -245,7 +241,7 @@ impl RuinView {
     /// Has the follower, if there's one, give what changed since the last frame, and all of it to a page that opened.
     pub(crate) fn ask_follower(&mut self) {
         let Some(follower) = self.data.follower.clone() else {
-            return;
+            return self.ask_script();
         };
         let Some(page) = &self.open else { return };
         let uses = self.data.uses_to_tell(&page.doc);
@@ -322,11 +318,17 @@ pub struct PageData {
     /// What the follower found wrong, until it's told.
     pub warnings: Vec<String>,
     /// The names the game gave itself, by `set_data` and the others: they stay the game's.
-    own: HashSet<String>,
+    pub own: HashSet<String>,
     /// What's asked for the rest: see `_follow`.
     follower: Option<Callable>,
     /// Its functions that go by more than their arguments, which are asked again each frame.
     asked: HashSet<String>,
+    /// The object `bind_object` was given, whose names the page's are: until then the view's own script's.
+    pub bound_to: Option<Variant>,
+    /// What the open page uses of it.
+    pub script: Option<Rc<ByName>>,
+    /// The names the open page uses, for a script.
+    uses: Option<Rc<Vec<Use>>>,
     /// Whether it's been told what the open page uses, and the page uses anything.
     told: bool,
     follows: bool,
@@ -351,6 +353,9 @@ impl Default for PageData {
             own: HashSet::new(),
             follower: None,
             asked: HashSet::new(),
+            bound_to: None,
+            script: None,
+            uses: None,
             told: false,
             follows: false,
         }
@@ -358,16 +363,108 @@ impl Default for PageData {
 }
 
 impl PageData {
-    fn set(&mut self, name: &str, value: Variant, follower: bool) -> bool {
+    fn name_function(&mut self, name: &str, function: Callable) {
+        let missing = format!("{function} can't be called");
+        let (given, origins) = (self.given.clone(), self.model.origins());
+        self.named = true;
+        self.model.function_with(name, None, move |args| {
+            if !function.is_valid() {
+                return Err(missing.clone());
+            }
+            let args = given.borrow().shown(args, &origins.borrow());
+            Ok(to_data(&function.callv(&args), 0).value())
+        });
+    }
+
+    fn name_handler(&mut self, name: &str, handler: Callable) {
+        let (called, origins) = (self.called.clone(), self.model.origins());
+        self.named = true;
+        self.model.handler_with(name, None, move |args| {
+            let from = origins.borrow().clone();
+            called
+                .borrow_mut()
+                .push(Called::Game(handler.clone(), args.to_vec(), from));
+            Ok(())
+        });
+    }
+
+    /// Has the page look for its names in `object` from the next frame on, and lets go of the one before.
+    pub fn bind_to(&mut self, object: Variant) {
+        self.bound_to = Some(object);
+        self.told = false;
+        let Some(before) = self.script.take() else { return };
+        let own = self.own.clone();
+        let its = |calls: &[(String, Callable)]| -> Vec<String> {
+            let names = calls.iter().map(|(n, _)| n.clone());
+            names.filter(|n| !own.contains(&call_of(n))).collect()
+        };
+        for name in its(&before.functions) {
+            self.name_function(&name, Callable::invalid());
+        }
+        for name in its(&before.handlers) {
+            self.name_handler(&name, Callable::invalid());
+        }
+        for member in before.values.iter().filter(|m| !own.contains(&m.name)) {
+            self.set(&member.name, Variant::nil(), Wanted::All);
+        }
+    }
+
+    /// The names the open page uses, to find in a script: when it has just opened, and when it's bound to another object.
+    pub fn uses_to_find(&mut self, doc: &Document) -> Option<Rc<Vec<Use>>> {
+        if std::mem::replace(&mut self.told, true) {
+            return None;
+        }
+        // They're read once, before the page is bound: from then on it shows values where its markup named them.
+        let read = || Rc::new(self.model.uses(doc, doc.tree().root()));
+        Some(self.uses.get_or_insert_with(read).clone())
+    }
+
+    /// Names a script's functions and handlers for the page, and keeps what it shows of the script.
+    pub fn found(&mut self, found: Option<ByName>) {
+        self.script = None;
+        let Some(mut found) = found else { return };
+        for (name, function) in &found.functions {
+            // It may read the script's variables, which nothing says that it does.
+            self.asked.insert(name.clone());
+            self.name_function(name, function.clone());
+        }
+        for (name, handler) in &found.handlers {
+            self.name_handler(name, handler.clone());
+        }
+        for name in &found.missing {
+            self.set(name, Variant::nil(), Wanted::All); // Shown as nothing, and said once.
+        }
+        self.warnings.append(&mut found.wrong);
+        self.script = Some(Rc::new(found));
+    }
+
+    /// Shows what the script has `now`, or lets go of it once it's gone.
+    pub fn show_script(&mut self, script: &Rc<ByName>, now: Option<Vec<Variant>>) {
+        // Reading it may have bound the page to another, or opened another page.
+        if !self.script.as_ref().is_some_and(|s| Rc::ptr_eq(s, script)) {
+            return;
+        }
+        let Some(now) = now else {
+            self.script = None;
+            return;
+        };
+        for (member, value) in script.values.iter().zip(now) {
+            if !self.own.contains(&member.name) {
+                self.set(&member.name, value, member.wanted.clone());
+            }
+        }
+    }
+
+    fn set(&mut self, name: &str, value: Variant, wanted: Wanted) -> bool {
         let mut all = self.given.borrow_mut();
         if let Some(given) = all.get_mut(name) {
-            given.set(value, follower);
+            given.set(value, wanted);
             return true;
         }
         if !Model::is_name(name) {
             return false;
         }
-        let given = Given::new(value, follower, |data| self.binds.var(data));
+        let given = Given::new(value, wanted, |data| self.binds.var(data));
         self.named = true;
         self.model.data(name, &given.var);
         all.insert(name, given);
@@ -381,6 +478,7 @@ impl PageData {
         }
         self.seen = EventCursor::default();
         (self.told, self.follows) = (false, false);
+        (self.script, self.uses) = (None, None);
     }
 
     fn take_edits(&mut self, doc: &Document) {
@@ -398,7 +496,7 @@ impl PageData {
         let before = self.given.borrow().versions();
         self.binds.take_events(doc, events);
         let typed = self.given.borrow_mut().typed(&before);
-        if self.follower.is_some() {
+        if self.follower.is_some() || self.script.is_some() {
             let its = typed.into_iter().filter(|(name, _)| !self.own.contains(name));
             self.typed.extend(its);
         }

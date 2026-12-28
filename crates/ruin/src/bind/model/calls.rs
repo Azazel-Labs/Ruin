@@ -234,6 +234,7 @@ impl Model {
     }
 
     /// [`Model::function_with`] for one that's asked of the program's struct too. [`Model::function_changed`] says when.
+    #[cfg(feature = "derive")]
     pub(in crate::bind) fn function_of(
         &self,
         name: &str,

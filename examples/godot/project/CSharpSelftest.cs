@@ -119,7 +119,9 @@ public partial class CSharpSelftest : Node
 
         var accessors = properties.SelectMany(p => new[] { $"get_{p["name"]}", $"set_{p["name"]}" }).ToHashSet();
         var methods = ClassDB.ClassGetMethodList(native, true)
-            .Where(m => !m["name"].AsString().StartsWith('_') && !accessors.Contains(m["name"].AsString()))
+            // A class is its page's values by itself: only a GDScript names another object for them.
+            .Where(m => !m["name"].AsString().StartsWith('_') && m["name"].AsString() != "bind_object"
+                && !accessors.Contains(m["name"].AsString()))
             .ToList();
         Same("methods",
             typeof(RuinPage).GetMethods(declared)

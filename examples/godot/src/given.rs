@@ -3,11 +3,14 @@
 //! handler is given what the game gave, not what the page made of it.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use godot::builtin::VariantType;
 use godot::global::is_same;
 use godot::prelude::*;
 use ruin::bind::{Data, Origin, Part, Var, find_row};
+
+use crate::by_name::is_thing;
 
 /// Every value of the page's, by its name.
 #[derive(Default)]
@@ -72,10 +75,132 @@ impl AllGiven {
     }
 }
 
+/// What of a value is for the page.
+#[derive(Clone)]
+pub enum Wanted {
+    /// All of it: what `set_data` was given.
+    All,
+    /// All of it, but it isn't the game's own: a follower made it for the page.
+    Made,
+    /// What the page names of a script's own.
+    Named(Rc<Named>),
+}
+
+/// What a page names of a value.
+#[derive(Default)]
+pub struct Named {
+    fields: Vec<Field>,
+    /// Whether it goes through it with `data-for`, as it can a Dictionary's entries.
+    pub listed: bool,
+}
+
+/// `price`, or `value.price`, with each part as a Dictionary has it and as an object does.
+struct Field {
+    path: String,
+    keys: Vec<(Variant, StringName)>,
+}
+
+impl Named {
+    pub fn add(&mut self, path: &str) {
+        if self.fields.iter().all(|f| f.path != path) {
+            let keys = path.split('.').map(|k| (k.to_variant(), StringName::from(k)));
+            self.fields.push(Field {
+                path: path.to_owned(),
+                keys: keys.collect(),
+            });
+        }
+    }
+
+    /// The rows of a list, or a Dictionary's entries where the page goes through them.
+    fn rows(&self, value: &Variant) -> Option<Vec<Variant>> {
+        if !self.listed || value.get_type() != VariantType::DICTIONARY {
+            return rows_of(value);
+        }
+        let entry = |(key, value): (Variant, Variant)| {
+            let mut entry = VarDictionary::new();
+            entry.set("key", &key);
+            entry.set("value", &value);
+            entry.to_variant()
+        };
+        Some(value.to::<AnyDictionary>().iter_shared().map(entry).collect())
+    }
+
+    /// A row, or what isn't a list.
+    fn row(&self, value: &Variant) -> Data {
+        if !is_thing(value) {
+            return if value.get_type() == VariantType::OBJECT {
+                Data::Null
+            } else {
+                to_data(value, 1)
+            };
+        }
+        let field = |f: &Field| {
+            let found = f
+                .keys
+                .iter()
+                .try_fold(value.clone(), |of, (key, name)| part(&of, key, name));
+            let data = match found {
+                // It's there, which is all that markup can say of it.
+                Some(v) if v.get_type() == VariantType::OBJECT => {
+                    if is_thing(&v) {
+                        Data::Map(Vec::new())
+                    } else {
+                        Data::Null
+                    }
+                }
+                Some(v) => to_data(&v, 2),
+                None => Data::Null,
+            };
+            (f.path.clone(), data)
+        };
+        Data::Map(self.fields.iter().map(field).collect())
+    }
+}
+
+impl Wanted {
+    fn rows(&self, value: &Variant) -> Option<Vec<Variant>> {
+        match self {
+            Wanted::Named(named) => named.rows(value),
+            _ => rows_of(value),
+        }
+    }
+
+    fn row(&self, value: &Variant) -> Data {
+        match self {
+            Wanted::Named(named) => named.row(value),
+            _ => to_data(value, 1),
+        }
+    }
+
+    /// What the page has of a value, what's kept of it, and its rows.
+    fn read(&self, value: Variant) -> (Data, Option<Variant>, Vec<Variant>) {
+        let made = matches!(self, Wanted::Made);
+        match self.rows(&value) {
+            Some(rows) => {
+                let data = Data::List(rows.iter().map(|v| self.row(v)).collect());
+                if made {
+                    (data, None, Vec::new())
+                } else {
+                    (data, Some(value), rows)
+                }
+            }
+            None => {
+                let data = match self {
+                    Wanted::Named(named) => named.row(&value),
+                    _ => to_data(&value, 0),
+                };
+                let own = !made || value.get_type() != VariantType::DICTIONARY;
+                (data, own.then_some(value), Vec::new())
+            }
+        }
+    }
+}
+
 /// A value that the game gave the page.
 pub struct Given {
     /// What the page has of it.
     pub var: Var<Data>,
+    wanted: Wanted,
     /// The game's: its own Array, say, which it may have changed since. None for a list or a record that a follower made
     /// for the page, which isn't the game's.
     own: Option<Variant>,
@@ -87,11 +212,12 @@ pub struct Given {
 }
 
 impl Given {
-    /// `value`, by the game or a `follower`, and what makes a variable of the page's of it.
-    pub fn new(value: Variant, follower: bool, var: impl FnOnce(Data) -> Var<Data>) -> Given {
-        let (data, own, rows) = read(value, follower);
+    /// What's `wanted` of `value`, and what makes a variable of the page's of it.
+    pub fn new(value: Variant, wanted: Wanted, var: impl FnOnce(Data) -> Var<Data>) -> Given {
+        let (data, own, rows) = wanted.read(value);
         Given {
             var: var(data),
+            wanted,
             own,
             rows,
             next: None,
@@ -99,10 +225,15 @@ impl Given {
     }
 
     /// Another value, for the next frame.
-    pub fn set(&mut self, value: Variant, follower: bool) {
-        let (data, own, rows) = read(value, follower);
-        self.own = own;
+    pub fn set(&mut self, value: Variant, wanted: Wanted) {
+        let (data, own, rows) = wanted.read(value);
+        (self.own, self.wanted) = (own, wanted);
         self.next = Some((data, rows));
+    }
+
+    /// The game's own is `value` by now, which the page isn't given yet: what's pressed is looked for in it.
+    pub fn is_now(&mut self, value: Variant) {
+        self.own = Some(value);
     }
 
     /// Has the page show what the game gave last.
@@ -147,7 +278,7 @@ impl Given {
             Part::Item => Some(""),
             Part::Field(path) => Some(&**path),
         };
-        let now = rows_of(self.own.as_ref()?)?;
+        let now = self.wanted.rows(self.own.as_ref()?)?;
         let row = self.row_now(&now, from.row)?;
         match path {
             Some(path) => at(&now[row], path),
@@ -175,13 +306,13 @@ impl Given {
             let Data::List(drawn) = drawn else { return None };
             if !same_things {
                 // A list that's made anew each time: by what its rows say.
-                let now: Vec<Data> = now.iter().map(|v| to_data(v, 1)).collect();
+                let now: Vec<Data> = now.iter().map(|v| self.wanted.row(v)).collect();
                 return find_row(drawn, &now, row);
             }
             // It's gone, unless the game put another Dictionary in its place that says nearly the same.
             let there = now.get(row)?;
             let another = self.rows.iter().any(|r| is_same(r, there));
-            (!another && find_row(&drawn[row..=row], &[to_data(there, 1)], 0).is_some()).then_some(row)
+            (!another && find_row(&drawn[row..=row], &[self.wanted.row(there)], 0).is_some()).then_some(row)
         })
     }
 
@@ -192,45 +323,38 @@ impl Given {
     }
 }
 
-/// What the page has of a value, what's kept of it, and its rows.
-fn read(value: Variant, follower: bool) -> (Data, Option<Variant>, Vec<Variant>) {
-    match rows_of(&value) {
-        Some(rows) => {
-            let data = Data::List(rows.iter().map(|v| to_data(v, 1)).collect());
-            if follower {
-                (data, None, Vec::new())
-            } else {
-                (data, Some(value), rows)
-            }
-        }
-        None => {
-            let own = !follower || value.get_type() != VariantType::DICTIONARY;
-            (to_data(&value, 0), own.then_some(value), Vec::new())
-        }
-    }
-}
-
 /// What's at `path` in a value: a key, or `value.price` for one in a Dictionary of it.
 fn at(value: &Variant, path: &str) -> Option<Variant> {
     if path.is_empty() {
         return Some(value.clone());
     }
-    if value.get_type() != VariantType::DICTIONARY {
-        return None;
+    let whole = match value.get_type() {
+        VariantType::DICTIONARY => value.to::<AnyDictionary>().get(&path.to_variant()),
+        _ => None,
+    };
+    whole.or_else(|| {
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        at(&part(value, &first.to_variant(), &StringName::from(first))?, rest)
+    })
+}
+
+/// A Dictionary's `key`, or an object's `name`.
+fn part(of: &Variant, key: &Variant, name: &StringName) -> Option<Variant> {
+    match of.get_type() {
+        VariantType::DICTIONARY => of.to::<AnyDictionary>().get(key),
+        // Unless it was freed.
+        VariantType::OBJECT => Some(of.try_to::<Gd<Object>>().ok()?.get(name)),
+        _ => None,
     }
-    let fields: AnyDictionary = value.to();
-    if let Some(field) = fields.get(&path.to_variant()) {
-        return Some(field);
-    }
-    let (first, rest) = path.split_once('.')?;
-    at(&fields.get(&first.to_variant())?, rest)
 }
 
 /// `data` as what it `was` for the game: its own value if that's what it still is, and else one of the same type.
 fn like(data: &Data, was: Option<Variant>) -> Variant {
     let Some(was) = was else { return plain(data) };
     match (data, was.get_type()) {
-        (Data::Map(_), VariantType::DICTIONARY) => was,
+        (Data::Map(_), VariantType::DICTIONARY | VariantType::OBJECT) => was,
+        // One that the page goes through.
+        (Data::List(_), VariantType::DICTIONARY) => was,
         (Data::List(_), _) if rows_of(&was).is_some() => was,
         _ if to_data(&was, 0) == *data => was,
         (Data::Num(n), VariantType::FLOAT) => n.to_variant(),

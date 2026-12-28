@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var};
+use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
 use crate::document::EventCursor;
 
 mod given;
@@ -844,18 +844,6 @@ fn answer<T: Game>(game: &T, i: usize, to: &mut dyn FnMut(&dyn Bind)) {
     }
 }
 
-fn bare(name: &str) -> String {
-    name.chars()
-        .filter(|&c| c != '_')
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Whether two names are one, however they're written: `max_health` and `maxHealth`.
-fn same(a: &str, b: &str) -> bool {
-    a == b || bare(a) == bare(b)
-}
-
 /// A name as Rust has it: `maxHealth` is `max_health`.
 fn snake(name: &str) -> String {
     let mut out = String::new();
@@ -866,14 +854,6 @@ fn snake(name: &str) -> String {
         out.extend(c.to_lowercase());
     }
     out
-}
-
-/// The one of `known` that a slip of the keyboard would make `name`.
-fn closest<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    let known: Vec<(String, &str)> = known.map(|k| (bare(k), k)).collect();
-    let name = bare(name);
-    let close = crate::dom::diag::suggest(&name, known.iter().map(|(k, _)| k.as_str()))?.to_owned();
-    known.iter().find(|(k, _)| *k == close).map(|&(_, k)| k)
 }
 
 #[cfg(test)]
