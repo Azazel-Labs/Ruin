@@ -8791,6 +8791,9 @@ RuinStatus ruin_image_compare(
 // - The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:
 //   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
 //   point, or flips the viewport.
+// - Don't compile them for WARP ("Microsoft Basic Render Driver"), the CPU that stands in for a GPU on a Windows PC
+//   without a graphics driver: its shader compiler crashes on the paint shader, which ends the program. Its
+//   `DXGI_ADAPTER_DESC1` has `DXGI_ADAPTER_FLAG_SOFTWARE`. Draw with `ruin_document_render_cpu` there.
 //
 // Every string here is valid for as long as the library is loaded, and NUL-terminated.
 

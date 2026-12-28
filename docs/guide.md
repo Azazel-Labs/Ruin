@@ -68,7 +68,8 @@ ruin spec                                                             the suppor
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
 requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
 renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
-llvmpipe), which spends minutes compiling the paint shader. Rust apps enable `window-software` instead for a window
+llvmpipe), which spends minutes compiling the paint shader, and in WARP's case crashes on it.
+Rust apps enable `window-software` instead for a window
 without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
 
@@ -2891,6 +2892,16 @@ draws the same.
 When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits
 `ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
 so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
+
+A Windows PC without a graphics driver still has an adapter: WARP, the CPU standing in for a GPU. Its shader compiler
+crashes on most of Ruin's pages, which ends the program, so ask before you make a renderer, and draw on the CPU there.
+Ruin's own window does this by itself, and `ruin::gpu::headless_device` returns `None`:
+
+```rust
+if ruin::gpu::is_cpu_adapter(&adapter.get_info()) {
+    // Draw with `ruin::paint::cpu::Renderer` instead.
+}
+```
 
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 
