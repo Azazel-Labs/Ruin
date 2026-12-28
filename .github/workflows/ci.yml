@@ -444,7 +444,8 @@ jobs:
           ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
-              # Its window is the sample's own until winit's next version (examples/harmony), which the nightly builds.
+              # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
+              # which the nightly builds.
               *ohos*)
                 echo "-- $target without a window"
                 cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
@@ -681,8 +682,8 @@ jobs:
           name: voyages-vita
           path: examples/vita/out/voyages.vpk
 
-  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml). The
-  # compiler for the console's chip can crash on code that's fine, so a failed build is only a warning here.
+  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml).
+  # DEBT(until the PSP's compiler no longer crashes on code that's fine): a failed build for the console is only a warning.
   psp:
     runs-on: ubuntu-latest
     timeout-minutes: 30

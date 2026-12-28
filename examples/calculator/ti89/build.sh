@@ -11,8 +11,8 @@ mkdir -p "$out"
 # (`compiler_builtins`).
 RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Ctarget-cpu=M68000 --emit=llvm-ir" CARGO_TARGET_DIR=$out \
   cargo build -q --locked --release -Zbuild-std=core,alloc --target m68k-unknown-none-elf
-# `-disable-cgp` leaves out a step of LLVM's (CodeGenPrepare) after which the page's text isn't laid out right. Which part of
-# it is wrong isn't known: the checks in `emulator` are what say that nothing else is.
+# DEBT(until it's known what goes wrong in it): `-disable-cgp` leaves out a step of LLVM's (CodeGenPrepare) after which the
+# page's text isn't laid out right. The checks in `emulator` are what say that nothing else is.
 llc=$(find "$(rustc --print sysroot)" -name 'llc*' -path '*/bin/*' | head -1)
 pack() { CARGO_TARGET_DIR=$out cargo run -q --locked --manifest-path ../pack/Cargo.toml -- "$@"; }
 part() {

@@ -110,7 +110,7 @@ jobs:
       - name: Test the Rhai sample
         if: matrix.os == 'ubuntu-latest'
         run: cargo test --manifest-path examples/rhai/Cargo.toml --no-default-features --locked
-      # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
+      # DEBT(until lavapipe takes several threads making devices at once): one test at a time on Linux, as it has crashed.
       - if: runner.os == 'Linux'
         run: cargo test --workspace --all-features --locked --no-fail-fast -- --test-threads=1
       # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
@@ -615,7 +615,9 @@ jobs:
           path: examples/terminal/target/check
 
   # A page read by Orca, a real screen reader, in Ruin's window and in Chrome: it must say what's written
-  # down in scripts/orca. It's new, and nobody knows yet how steady it is on these machines, so it holds up nothing when it fails.
+  # down in scripts/orca.
+  # DEBT(until it has been steady on these machines for a few weeks): the check with Orca is new, so it holds up nothing when it
+  # fails.
   orca:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -776,8 +778,9 @@ jobs:
           if-no-files-found: ignore
 
   # The PSP example, played in the PPSSPP emulator on a screen of no one's: after each step the console's screen must show
-  # what Ruin draws. The compiler for its chip can crash on code that's fine, so on `next` a failed build is only a warning
-  # and holds up no release.
+  # what Ruin draws.
+  # DEBT(until the PSP's compiler no longer crashes on code that's fine): on `next` a failed build for the console is only a
+  # warning, and holds up no release.
   psp:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -1337,7 +1340,8 @@ jobs:
         run: cargo build --locked && cargo test --locked
       - name: Build the C#
         run: dotnet build project/RuinInGodot.sln
-      # The extension is named first, or Godot crashes as it quits its first import (README.md).
+      # DEBT(until the oldest Godot this takes has a fix for godotengine/godot#111048): the import is told of Ruin's
+      # extension first, or Godot crashes as it quits its first import (README.md).
       - name: Import the project
         run: |
           mkdir -p project/.godot
@@ -1392,7 +1396,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
-      # A test of Bevy's crashed here once and never again, with nothing said of where.
+      # DEBT(until the crash is found, or hasn't come back for a few months): this keeps what a crashed program leaves, as a
+      # test of Bevy's crashed here once, with nothing said of where.
       - name: Build and test it
         working-directory: examples/${{ matrix.sample }}
         run: |

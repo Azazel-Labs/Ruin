@@ -70,6 +70,7 @@ thread_local! {
 }
 
 /// Ticks the phone's motor, unless the user has that off.
+// DEBT(until iOS 17.5 is the oldest Ruin runs on): this makes the motor's generator the old way.
 #[expect(deprecated, reason = "what replaces it came with iOS 17.5")]
 pub(super) fn tick() {
     let Some(main) = MainThreadMarker::new() else { return };

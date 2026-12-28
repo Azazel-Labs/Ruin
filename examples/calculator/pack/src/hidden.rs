@@ -7,6 +7,8 @@
 //!
 //! And where it reads a number of 8 or 16 bits, makes it 32 and stores that, LLVM copies 32 bits from the one place to the
 //! other. So what's read goes through one of those too, and it can't make one copy of the two.
+
+// DEBT(until LLVM no longer makes these mistakes for the 68000): this changes the program's text between Rust and LLVM.
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Each `%name` in a line, and where it is.

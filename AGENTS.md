@@ -113,6 +113,14 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **The SDKs samples need are in one list,** `xtask/src/sdks/list.rs`, with their versions, addresses and checksums:
   `cargo xtask sdks` checks and installs from it, and so does the nightly. A sample for a new platform or engine gets an
   entry, and its nightly job installs with `cargo xtask sdks install` rather than an address of its own.
+- **A shortcut says that it's one.** When you write code that's temporary, or take a shortcut you know of (a workaround for
+  someone else's bug, a case left out, a check let through, a stand-in), say so there and then in a comment of its own:
+  `// DEBT(until winit 0.31 is out): the sample opens its window itself.` In the parentheses is what has to happen before it can
+  go, which someone can check: a version, an issue, a feature, not "later". After them is what the shortcut is, for someone who
+  reads it in a list. Use it instead of TODO, FIXME and HACK, and take it out with the shortcut. It's not for what CSS Ruin
+  doesn't support, which has its diagnostics, nor for a limit that's meant to stay: a plain comment says that.
+  `python scripts/debt.py` lists them all with their age, beside skipped tests and silenced warnings, and Pages publishes the
+  list at https://azazel-labs.github.io/Ruin/debt/ on each push to main.
 - `bench/` is a workspace of its own: Dear ImGui and egui are its dependencies only, never the crates'. Its
   `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
 - Timing and profiling run on CI runners, never on a developer machine. GitHub's have no real graphics card, so

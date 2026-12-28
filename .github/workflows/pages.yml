@@ -8,7 +8,8 @@ name: Pages
 # the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
 # the illustrated notes of the bigger releases at notes/,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
-# press/ (the logo and credit lines, with a zip of it all), and llms.txt, the index a coding agent reads, with `ruin spec`
+# press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at debt/, and
+# llms.txt, the index a coding agent reads, with `ruin spec`
 # as spec.json.
 
 on:
@@ -32,9 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # With the whole history, which has the age of each shortcut the code admits to (scripts/debt.py).
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -133,6 +136,8 @@ jobs:
           EOF
       - name: Add the performance history page
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      - name: Add the list of known shortcuts
+        run: python3 scripts/debt.py --site site
       - name: Add the press kit
         run: python3 scripts/press.py site/press
       # What a coding agent using Ruin reads: the index, and the supported subset it links to.
