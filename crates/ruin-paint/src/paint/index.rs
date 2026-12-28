@@ -601,6 +601,8 @@ pub(crate) struct Cut {
     pub(crate) y: f32,
     pub(crate) style: u32,
     pub(crate) ellipsis: Arc<Paragraph>,
+    /// Where on the page it's drawn, from its text's top left, when it stands upright in a vertical line.
+    pub(crate) upright: Option<(f32, f32)>,
 }
 
 impl Cut {

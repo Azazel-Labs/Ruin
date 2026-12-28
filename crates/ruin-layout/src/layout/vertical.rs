@@ -92,21 +92,9 @@ impl Walk<'_> {
                 if g.glyph == crate::text::INLINE_BOX || !self.engine.stands(g.font, c, standing) {
                     continue;
                 }
-                // The line's middle, its central baseline: halfway between its font's ascent and descent, whichever
-                // font draws the character.
-                let (ascent, descent, _) = self.engine.metrics(run.font);
-                let central = g.y - 0.5 * (ascent - descent) * g.size;
+                let central = self.engine.central_baseline(run.font, g.y, g.size);
                 if standing != Standing::Combined {
-                    let f = self.engine.formed(g.font, c, Form::Vertical);
-                    let (_, origin) = self.engine.standing_metrics(g.font, g.glyph);
-                    let (cx, top) = t.to_page(g.x + shift, central);
-                    let (mut x, mut y) = (cx - 0.5 * f.wide * g.size, top + origin * g.size);
-                    // Without a form of the font's, the comma and full stop that sit at the bottom left of their cell
-                    // across sit at its top right down.
-                    if !f.own && matches!(c, '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}') {
-                        x += 0.5 * g.size;
-                        y -= 0.5 * g.size;
-                    }
+                    let (x, y) = self.engine.stand_at(&g, c, t.to_page(g.x + shift, central));
                     out.extend((first..k).map(|j| {
                         let h = p.glyphs[j];
                         Upright {

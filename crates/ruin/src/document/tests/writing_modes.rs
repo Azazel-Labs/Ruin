@@ -122,3 +122,43 @@ fn ch_is_along_the_line() {
         last = box_;
     }
 }
+
+/// A line of standing letters that's cut ends in an ellipsis that stands too, after the last letter that fits, and
+/// shows none of those after it.
+#[test]
+fn a_cut_line_of_standing_letters_ends_in_an_ellipsis() {
+    let page = |text: &str, style: &str| {
+        let mut doc = Document::from_html(
+            "cut",
+            &format!(
+                "<html><head><style>body {{ margin: 0; font-size: 20px }}
+                 div {{ writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; height: 90px;
+                        {style} }}</style></head><body><div id='d'>{text}</div></body></html>"
+            ),
+        );
+        let small = Viewport {
+            width: 60.0,
+            height: 100.0,
+            auto_height: false,
+        };
+        let frame = doc.frame(small);
+        doc.render(&frame, 1.0).pixels
+    };
+    let cut = "overflow: hidden; text-overflow: ellipsis";
+    let whole = page("el\u{2026}", "");
+    assert!(whole.iter().any(|&b| b != 0));
+    assert!(page("ellipsis here", cut) == whole, "cut after two letters");
+    assert!(page("el", cut) == page("el", ""), "it fits");
+    assert!(page("ellipsis here", "") != whole);
+    // Letters lying along the line are cut where the line ends, too, whichever way it runs.
+    for mode in ["vertical-rl", "vertical-lr", "sideways-lr"] {
+        let lying = format!("writing-mode: {mode}; text-orientation: mixed; padding: 5px 0;");
+        let all = page("ellipsis here", &lying);
+        let short = page("ellipsis here", &format!("{lying} {cut}"));
+        assert!(short != all && short.iter().any(|&b| b != 0), "{mode}");
+        let kept: Vec<usize> = (1..13)
+            .filter(|&n| page(&format!("{}\u{2026}", &"ellipsis here"[..n]), &lying) == short)
+            .collect();
+        assert!(kept.first().is_some_and(|&n| n > 4), "{mode}: {kept:?}");
+    }
+}

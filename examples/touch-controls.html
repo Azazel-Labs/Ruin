@@ -46,7 +46,7 @@
   .score .hits i { background: oklch(70% 0.19 25); border-radius: 50% }
   .aim { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgb(255 255 255 / 0.8); border-radius: 50% }
   .aim.on { border-color: var(--gold); scale: 1.3 }
-  .tip { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; color: rgb(255 255 255 / 0.75); font-size: 12px; white-space: nowrap; transition: opacity 600ms }
+  .tip { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; color: rgb(255 255 255 / 0.75); font-size: 12px; width: max-content; max-width: calc(100% - 32px); text-align: center; transition: opacity 600ms }
   .tip.gone { opacity: 0 }
 
   /* Three looks, of the custom properties `ruin:touch` draws with. A page can also style any control itself. */
