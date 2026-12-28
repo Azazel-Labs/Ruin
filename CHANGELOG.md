@@ -111,6 +111,7 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - In a box with `transform-style: preserve-3d`, when one box loses its background or border as another gets one (the pointer going from row to row), the old one is gone at once and the rest stays in place. The old one could stay, and boxes after it could be drawn elsewhere until the page was next built.
 - A screen reader no longer hears an element that is itself `hidden` or `display: none`.
 - A table with `role="none"` takes its rows and cells out of the accessibility tree, and leaves what's in them.
+- Tables in each other's cells take less work to lay out.
 - An inline element that becomes `position: absolute` while the page is open is drawn, rather than gone until something
   else changes the page.
 - `writing-mode`, `text-orientation` and `text-combine-upright` take effect when they change on an open page.
