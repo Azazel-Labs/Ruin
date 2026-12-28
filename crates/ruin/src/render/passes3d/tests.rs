@@ -263,3 +263,19 @@ fn a_camera_that_moves_writes_no_buffer() {
     assert!(wrote[0] > 10_000, "{wrote:?}");
     assert_eq!(wrote[1..], [0, 0]);
 }
+
+/// A frame that writes as much as the last does it in the room the last one had, and a scene's first frame doesn't keep
+/// what it needed.
+#[test]
+fn room_for_writes_is_kept_while_frames_need_it() {
+    let mut passes = Passes3d::new();
+    let mut frame = |bytes: usize| {
+        passes.pending.bytes.resize(bytes, 0);
+        passes.clear();
+        passes.pending.bytes.capacity()
+    };
+    let room = frame(9 << 20);
+    assert!(room >= 9 << 20);
+    assert_eq!([frame(9 << 20), frame(8 << 20)], [room; 2]);
+    assert!((SCRATCH..4 * SCRATCH).contains(&frame(100)));
+}

@@ -135,7 +135,7 @@ struct Pending {
 const NEAR: usize = 3;
 const OPACITY: usize = 23;
 
-/// More room for bytes than this isn't kept from one frame to the next.
+/// Room for this many bytes is kept from one frame to the next, whatever the last one wrote.
 const SCRATCH: usize = 1 << 20;
 
 impl Pending {
@@ -294,8 +294,13 @@ impl Passes3d {
     pub fn clear(&mut self) {
         self.pending.writes.clear();
         self.pending.drops.clear();
+        // A frame like the last needs no more room than it did, and gets it without asking: only what's much more goes, such
+        // as a scene's first frame leaves.
+        let keep = self.pending.bytes.len().max(SCRATCH);
         self.pending.bytes.clear();
-        self.pending.bytes.shrink_to(SCRATCH);
+        if self.pending.bytes.capacity() > keep * 4 {
+            self.pending.bytes.shrink_to(keep);
+        }
         self.uniforms.clear();
         self.passes.clear();
         self.calls.clear();
