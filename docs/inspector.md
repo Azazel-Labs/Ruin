@@ -215,7 +215,8 @@ Ruin's drawing over them.
 
 From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next update and captures it, or
 `FrameCapture::current(&mut doc, scale)` the last (after `Document::record_update_detail` for what it touched);
-`summary`, `findings`, `describe_draw`, `replay`, `pixel_stack` and `overdraw` read it, and `save`/`load` keep it.
+`summary`, `findings`, `describe_draw`, `steps`, `replay`, `replay_step`, `pixel_stack` and `overdraw`
+read it, and `save`/`load` keep it.
 Documents keep the last 240 frames' summaries whether the inspector is open or not (`Document::frame_history`;
 `set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
 C hosts call `ruin_document_capture_next_frame` before an update and `ruin_document_save_frame_capture` after it.

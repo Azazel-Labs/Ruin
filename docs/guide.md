@@ -2963,8 +2963,10 @@ ruin render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
 To see why a frame costs what it does, capture it: `ruin::render::capture::FrameCapture::next_frame(&mut doc,
 viewport, scale)` keeps the frame by value (its list, the elements it draws for, what the update did and why, every
 draw in order with its clips and cost), draws it again on the CPU up to any draw, lists what shaded a pixel, and
-finds what to change (`capture.findings()`). `ruin capture` prints the same for a page or a saved capture, and the
-inspector's **Frame** section shows it; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
+finds what to change (`capture.findings()`). `capture.steps()` lists the frame in the order it paints, a step for each
+thing drawn, with its element, bounds and cost, and `capture.replay_step(&step)` draws the page as it stood after one.
+`ruin capture` prints a frame's costs and findings for a page or a saved capture, and the inspector's **Frame** section
+shows them; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
 ```
 ruin capture hud.rs --size 1585x854 -o hud.ruincap

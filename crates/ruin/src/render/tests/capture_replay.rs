@@ -128,3 +128,117 @@ fn the_pixel_stack_lists_what_shaded_a_pixel_bottom_to_top() {
     );
     assert_eq!(map.heat_map().len(), 80 * 80 * 4);
 }
+
+/// Boxes under and over a backdrop's glass, a blurred group with a layer inside, and text.
+const GROUPS: &str = r#"<html><head><style>
+    body { margin: 0; background: white; font-size: 12px }
+    div { position: absolute }
+    #under { left: 10px; top: 10px; width: 60px; height: 60px; background: linear-gradient(red, blue) }
+    #glass { left: 30px; top: 30px; width: 80px; height: 40px; background: rgba(255, 255, 255, 0.3);
+             backdrop-filter: blur(4px) }
+    #blurred { left: 100px; top: 80px; width: 50px; height: 40px; background: teal; filter: blur(3px) }
+    #inner { left: 10px; top: 5px; width: 60px; height: 20px; background: gold; opacity: 0.5; isolation: isolate }
+    #inner span { color: black }
+    #over { left: 5px; top: 60px; width: 40px; height: 30px; background: green }
+    </style></head><body><div id="under"></div><div id="glass">glass</div>
+    <div id="blurred"><div id="inner"><span>in</span></div></div><div id="over"></div></body></html>"#;
+
+/// Replays every step of `capture`, and checks that each changes the page only inside its bounds, that nothing drawn
+/// into a group shows before the group does, and that together they are the frame.
+fn check_steps(name: &str, capture: &FrameCapture) {
+    let steps = capture.steps();
+    let mut listed: Vec<u32> = steps.iter().flat_map(|s| s.draws.clone()).collect();
+    listed.sort_unstable();
+    assert!(
+        listed.iter().copied().eq(0..capture.table.draws.len() as u32),
+        "{name}: each draw is in one step: {:#?}",
+        capture.table.draws
+    );
+    let cost: f64 = steps.iter().map(|s| s.cost).sum();
+    assert!((cost - capture.table.cost()).abs() <= cost * 1e-9, "{name}: {cost}");
+    let (w, h) = capture.size;
+    let mut before = vec![0u8; (w * h * 4) as usize];
+    for (i, s) in steps.iter().enumerate() {
+        let what = || format!("{name}, step {i}: {s:?}");
+        let after = capture.replay_step(s).pixels;
+        assert!(s.shown_by.is_none_or(|by| by as usize > i), "{}", what());
+        assert!(
+            s.shown_by.is_none() || after == before,
+            "{} shows before its group",
+            what()
+        );
+        // Edges between pixels are the CPU's to round.
+        let b = s.bounds.unwrap_or_default();
+        let b = [b[0] - 1.0, b[1] - 1.0, b[2] + 1.0, b[3] + 1.0];
+        let counted = !s.draws.is_empty();
+        for (at, _) in after
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(before.as_chunks::<4>().0)
+            .enumerate()
+            .filter(|(_, (a, b))| counted && a != b)
+        {
+            let (x, y) = ((at as u32 % w) as f32 + 0.5, (at as u32 / w) as f32 + 0.5);
+            assert!(
+                s.bounds.is_some() && x > b[0] && x < b[2] && y > b[1] && y < b[3],
+                "{} changes ({x}, {y})",
+                what()
+            );
+        }
+        before = after;
+    }
+    assert!(
+        before == capture.render().pixels,
+        "{name}: the last step isn't the frame"
+    );
+}
+
+/// Boxes seen in perspective: one leaning back with a shadow, a border and text, one in a clip and one that reaches
+/// behind the eye.
+const TURNED: &str = r#"<html><head><style>
+    body { margin: 0; background: white; font-size: 14px; perspective: 200px }
+    div { position: absolute }
+    #card { left: 30px; top: 20px; width: 60px; height: 50px; background: teal; border: 2px solid navy;
+            box-shadow: 0 2px 6px black; transform: rotateY(40deg) }
+    #clip { left: 110px; top: 20px; width: 40px; height: 50px; overflow: hidden; perspective: 150px }
+    #in { left: 10px; top: 5px; width: 60px; height: 30px; background: gold; transform: rotateX(30deg) }
+    #near { left: 20px; top: 90px; width: 120px; height: 30px; background: rgba(200, 0, 0, 0.5);
+            transform: translateZ(150px) rotateY(70deg) }
+    </style></head><body><div id="card">card</div><div id="clip"><div id="in"></div></div><div id="near"></div>
+    </body></html>"#;
+
+#[test]
+fn a_frames_steps_build_it_up_each_inside_its_bounds() {
+    check_steps("stack", &stack());
+    for scale in [1.0, 2.0] {
+        let mut doc = Document::from_html("turned.html", TURNED);
+        let viewport = Viewport {
+            width: 180.0,
+            height: 130.0,
+            auto_height: false,
+        };
+        let capture = FrameCapture::next_frame(&mut doc, viewport, scale);
+        assert!(capture.steps().len() >= 6, "{:#?}", capture.steps());
+        check_steps("turned", &capture);
+        let mut doc = Document::from_html("groups.html", GROUPS);
+        let viewport = Viewport {
+            width: 180.0,
+            height: 130.0,
+            auto_height: false,
+        };
+        let capture = FrameCapture::next_frame(&mut doc, viewport, scale);
+        check_steps("groups", &capture);
+        // The order is the page's: what's in a group, then the group, and what's over it after.
+        let steps = capture.steps();
+        let label = |s: &FrameStep| s.element.map_or("-", |e| &capture.page.elements[e as usize].label);
+        let group = |s: &&FrameStep| {
+            steps
+                .iter()
+                .any(|o| o.shown_by.is_some_and(|by| std::ptr::eq(*s, &steps[by as usize])))
+        };
+        let groups: Vec<_> = steps.iter().filter(group).map(label).collect();
+        assert_eq!(groups, ["div#inner", "div#blurred"], "{steps:#?}");
+        assert_eq!(steps.last().map(label), Some("div#over"));
+    }
+}

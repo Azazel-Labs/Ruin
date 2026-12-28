@@ -2855,6 +2855,21 @@ kept as bits, to find an element again if it still exists. It saves to a version
 
 Playback draws the capture's list on the CPU renderer with only the commands drawn by draw N kept (layers whose
 composite is later left out), so the GPU's order is what's replayed; it reproduces the live frame pixel for pixel.
+`FrameCapture::steps` groups the draws by command, in the order a page paints instead (a layer's contents, then the
+layer), each with its element, bounds and cost, and `replay_step` draws the frame as it stood after one. Steps are
+worked out from what a capture holds, so older files have them too. A step inside a layer, a filter or a mask shows
+nothing until the step that puts the group on the page, which it names. Draws the renderer leaves out because something
+opaque covers them count for nothing in a step's bounds and cost, though the replay paints them.
+
+What a capture doesn't hold yet, for a tool that shows a frame being made:
+
+- The element tree with its boxes: only elements that commands draw for are kept. Adding it needs a new
+  `CAPTURE_VERSION`.
+- Frames within a `Recording`, which keeps each frame's report but nothing to draw it from.
+- What made each box lay out again, and why a batch of draws ended where it did.
+- What effects and host canvases cost: they're steps with no draws, so their cost isn't known, not zero.
+- Quick stepping: every replay draws the page from its first command.
+
 The pixel stack renders those prefixes culled to the pixel's neighborhood. Costs are estimates in plain fill
 fragments (per-kind weights from the shader's work, plus clip tests, gradient stops and blur taps); findings are
 checks over the capture alone, ranked with CPU findings by a fixed exchange rate. They read the core's own state so
