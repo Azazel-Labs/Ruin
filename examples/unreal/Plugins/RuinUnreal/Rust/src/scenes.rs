@@ -23,7 +23,8 @@ pub fn set(doc: &mut Document, view: NodeId, id: &str, markup: &str) -> Result<(
     let name = format!("{id}.scene");
     doc.load_scene3d(view, &name, markup);
     let mut wrong = doc.diagnostics();
-    wrong.retain(|d| doc.sources().get(d.source).name == name);
+    // The game may give the view a camera next.
+    wrong.retain(|d| doc.sources().get(d.source).name == name && d.code != "no-camera");
     if wrong.is_empty() {
         Ok(())
     } else {

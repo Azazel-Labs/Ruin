@@ -1002,9 +1002,7 @@ impl Document {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());
         }
-        let mut scenes: Vec<Diagnostic> = self.scenes.values().flat_map(|s| &s.diagnostics).cloned().collect();
-        scenes.sort_by_key(|d| (d.source.0, d.span.start));
-        all.extend(scenes);
+        all.extend(self.scene_problems());
         all
     }
 

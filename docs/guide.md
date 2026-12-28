@@ -2323,7 +2323,8 @@ picked by their `SceneEvent::Click`.
 
 A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
 name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
-node, `<material>` names a look, `<camera>` moves the view's camera, and `hover:` and `active:` go before a property as
+node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera`, to
+draw anything: a `no-camera` warning says when it has none), and `hover:` and `active:` go before a property as
 they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
 its line:
 
