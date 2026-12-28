@@ -122,7 +122,8 @@ namespace Ruin.Unity
             var xml = new StringBuilder("<linker>\n");
             foreach (var types in kept.GroupBy(t => t.Assembly))
             {
-                xml.Append($"  <assembly fullname=\"{types.Key.GetName().Name}\">\n");
+                // One of those may be in an assembly that isn't for this platform.
+                xml.Append($"  <assembly fullname=\"{types.Key.GetName().Name}\" ignoreIfMissing=\"1\">\n");
                 foreach (var type in types)
                 {
                     // Nested types have a / there.
@@ -138,7 +139,7 @@ namespace Ruin.Unity
             return file;
         }
 
-        /// <summary>A page's class, what it inherits, and the game's own types that its members have and take.</summary>
+        /// <summary>A page's class, what it inherits, the game's own types that its members have and take, and what derives from those.</summary>
         static void Keep(Type type, HashSet<Type> kept)
         {
             if (type.IsArray)
@@ -181,6 +182,14 @@ namespace Ruin.Unity
             if (type.BaseType != null)
             {
                 Keep(type.BaseType, kept);
+            }
+            // A list of things can hold a sword, which nothing else here may name.
+            foreach (var derived in TypeCache.GetTypesDerivedFrom(type))
+            {
+                if (!IsEditors(derived.Assembly))
+                {
+                    Keep(derived, kept);
+                }
             }
         }
     }
