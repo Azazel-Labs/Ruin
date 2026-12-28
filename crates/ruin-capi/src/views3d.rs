@@ -176,8 +176,8 @@ pub(crate) struct Drawing3d {
     stroke: Option<Stroke>,
     pick: Option<u64>,
     light: Vec3,
-    /// The share of a stroke's alpha its lines keep behind solids.
-    hidden: f32,
+    /// The share of a stroke's alpha its lines keep behind solids, once `ruin_view3d_hidden_lines` says one.
+    hidden: Option<f32>,
     /// The least a stroke is drawn wide, in pixels.
     least: f32,
     /// For a model, what was being recorded when it was begun, which goes on after it.
@@ -194,7 +194,7 @@ impl Drawing3d {
             stroke: Some(Stroke::px(1.0)),
             pick: None,
             light: LIGHT,
-            hidden: HIDDEN,
+            hidden: None,
             least: 0.0,
             model: None,
         }
@@ -298,7 +298,7 @@ pub(crate) fn add(d: &mut RuinDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Resu
         )
     })?;
     let (fill, pick, light) = (r.fill, r.pick, r.light);
-    let stroke = r.stroke.map(|s| s.hidden(r.hidden).at_least(r.least));
+    let stroke = r.stroke.map(|s| s.hidden(r.hidden.unwrap_or(HIDDEN)).at_least(r.least));
     // Text is set in the view element's font.
     r.view.add_with(Some(d.doc.letters3d(r.node)), |draw| {
         draw.light(light);
@@ -561,7 +561,8 @@ pub unsafe extern "C" fn ruin_view3d_round(doc: *mut RuinDocument, round: RuinRo
     }
 }
 
-/// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.
+/// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along. Its lines aren't seen
+/// through what stands on it, unless `ruin_view3d_hidden_lines` says so.
 ///
 /// # Safety
 /// `doc` is null or live.
@@ -577,8 +578,10 @@ pub unsafe extern "C" fn ruin_view3d_grid(
     // SAFETY: the caller promises a live/null document.
     unsafe {
         with_status(doc, |d| {
+            let hidden = d.drawing3d.as_ref().and_then(|r| r.hidden).unwrap_or(0.0);
             add(d, |draw| {
-                draw.grid(vec3(origin), vec3(u), vec3(v), [columns, rows]);
+                draw.grid(vec3(origin), vec3(u), vec3(v), [columns, rows])
+                    .hidden(hidden);
             })
         })
     }
@@ -632,8 +635,9 @@ pub unsafe extern "C" fn ruin_view3d_sphere(
 }
 
 /// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
-/// a filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight
-/// and 0 leaves them out. It starts at `RUIN_HIDDEN_LINES` each frame. Not a number returns `RUIN_ERROR_RANGE`.
+/// a solid: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight and 0 leaves them out.
+/// It starts at `RUIN_HIDDEN_LINES` each frame for all but a grid's, which start at 0: a floor's lines aren't seen
+/// through what stands on it. Not a number returns `RUIN_ERROR_RANGE`.
 ///
 /// # Safety
 /// `doc` is null or live.
@@ -649,7 +653,7 @@ pub unsafe extern "C" fn ruin_view3d_hidden_lines(doc: *mut RuinDocument, share:
                 .drawing3d
                 .as_mut()
                 .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
-            r.hidden = share.clamp(0.0, 1.0);
+            r.hidden = Some(share.clamp(0.0, 1.0));
             Ok(())
         })
     }

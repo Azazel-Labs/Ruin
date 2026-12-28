@@ -85,7 +85,8 @@ const TURN_POINTS: f32 = 192.0;
 /// How many grid lines each way at most.
 const MAX_GRID_LINES: u16 = 1024;
 
-/// A shape's vertices and triangles, in the order drawn: its fill's, then its stroke's.
+/// A shape's vertices and triangles, in the order drawn: its fill's, then its stroke's; text's the other way round, so an
+/// outline leaves its letters whole.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chunk {
     pub verts: Vec<FlatVertex>,
@@ -260,7 +261,7 @@ impl Chunk {
     }
 }
 
-/// `shape`'s chunk: its fill, then its stroke. Empty for an opaque solid's fill (a piece of its own) and what
+/// `shape`'s chunk: its fill and its stroke. Empty for an opaque solid's fill (a piece of its own) and what
 /// draws nothing.
 pub fn chunk(shape: &Shape3d) -> Chunk {
     let mut out = Chunk::default();
@@ -399,17 +400,17 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
             // Fine enough for text drawn a few hundred pixels an em.
             vector::flatten(path, &[64.0, 0.0, 0.0, 64.0, 0.0, 0.0], &vector::IDENTITY, &mut lines);
             let loops: Vec<Vec<[f32; 2]>> = lines.iter().map(|(p, _)| p.to_vec()).collect();
-            if let Some(c) = fill {
-                let mut tris = Vec::new();
-                nonzero(&loops, &mut tris);
-                let pts: Vec<Vec3> = tris.iter().map(|p| [p[0], p[1], 0.0]).collect();
-                out.fill(&frame, &pts, c);
-            }
             if let Some(p) = pen {
                 for l in &loops {
                     let pts: Vec<Vec3> = l.iter().map(|p| [p[0], p[1], 0.0]).collect();
                     out.line(&frame, &pts, true, &Pen { hidden: 0.0, ..p }, LINE);
                 }
+            }
+            if let Some(c) = fill {
+                let mut tris = Vec::new();
+                nonzero(&loops, &mut tris);
+                let pts: Vec<Vec3> = tris.iter().map(|p| [p[0], p[1], 0.0]).collect();
+                out.fill(&frame, &pts, c);
             }
         }
         Geometry::Mesh { mesh, light } => {

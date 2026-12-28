@@ -174,7 +174,7 @@ pub struct Stroke {
     pub dash: Option<[Length; 2]>,
     pub cap: LineCap,
     pub join: LineJoin,
-    /// The share of its alpha it keeps where it passes behind a filled sphere or capsule: [`HIDDEN`] unless told
+    /// The share of its alpha it keeps where it passes behind a solid: [`HIDDEN`] unless told
     /// otherwise, 1 to draw it there as in sight and 0 to leave it out.
     pub hidden: f32,
     /// The least it's drawn wide, in pixels: a width in scene units shrinks with distance down to this
@@ -707,6 +707,15 @@ impl Added<'_> {
         (lb > 1e-6 * len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
     }
 
+    /// Draws the parts of the shape's lines behind solids with `share` of their alpha, as [`Stroke::hidden`] does for
+    /// every shape that follows.
+    pub fn hidden(mut self, share: f32) -> Self {
+        if let Some(stroke) = self.shape.as_mut().and_then(|s| s.stroke.as_mut()) {
+            *stroke = stroke.hidden(share);
+        }
+        self
+    }
+
     /// Narrows a block's top across it by `share` of its width, held to 0 to 1: 0 leaves it a box, 1 draws its
     /// top to a ridge along its depth, a gable roof.
     pub fn taper(mut self, share: f32) -> Self {
@@ -935,9 +944,11 @@ impl<'a> Draw3d<'a> {
         }
     }
 
-    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`.
+    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`. A floor's lines aren't seen
+    /// through what stands on it, whatever the stroke says of other lines ([`Stroke::hidden`]): [`Added::hidden`] shows
+    /// them there.
     pub fn grid(&mut self, origin: Vec3, u: Vec3, v: Vec3, cells: [u16; 2]) -> Added<'_> {
-        self.add(Geometry::Grid { origin, u, v, cells })
+        self.add(Geometry::Grid { origin, u, v, cells }).hidden(0.0)
     }
 
     /// A line from `from` to `to` with a head at `to`, `head` long, facing the camera: a gizmo's axis.
@@ -1022,7 +1033,8 @@ impl<'a> Draw3d<'a> {
         self.model(&model)
     }
 
-    /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on
+    /// `text` at `at`, an em `size` long: filled with the fill over an outline of the stroke, half its width showing
+    /// round the letters, so a dark one keeps a label readable over anything. Each line centered on
     /// `at`, the first's baseline through it. It faces the camera ([`Added::along`] lays it in a plane), so in
     /// `Px` it's a label the same size at any distance and in `World` a sign in the scene. Recorded without a
     /// text engine ([`View3d::add_with`]), it draws nothing.

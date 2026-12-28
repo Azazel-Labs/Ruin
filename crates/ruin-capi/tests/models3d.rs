@@ -627,3 +627,50 @@ fn what_c_gets_wrong_is_refused() {
         ruin_document_free(doc);
     }
 }
+
+#[test]
+fn a_grid_is_not_seen_through_solids_unless_asked() {
+    let shot = |hidden: Option<f32>, grid: bool| {
+        let (doc, a) = open();
+        // SAFETY: the document is live until it's freed below.
+        unsafe {
+            assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+            if let Some(share) = hidden {
+                assert_eq!(ruin_view3d_hidden_lines(doc, share), RUIN_OK);
+            }
+            let block = filled(GREEN, 0);
+            assert_eq!(ruin_view3d_style(doc, block), RUIN_OK);
+            let (size, square) = (v(6.0, 3.0, 6.0), v(0.0, 0.0, 0.0));
+            assert_eq!(
+                ruin_view3d_block(doc, v(0.0, 1.5, 0.0), size, square, square, 0.0),
+                RUIN_OK
+            );
+            let line = RuinStyle3d {
+                stroke_on: true,
+                stroke: 0xff00_00ff,
+                width: RuinLength3d {
+                    value: 2.0,
+                    unit: RUIN_LENGTH3D_PX,
+                },
+                ..RuinStyle3d::default()
+            };
+            assert_eq!(ruin_view3d_style(doc, line), RUIN_OK);
+            // Under the block, and no wider than it, so all of it is hidden.
+            if grid {
+                let (from, u, w) = (v(-2.0, 0.0, -2.0), v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
+                assert_eq!(ruin_view3d_grid(doc, from, u, w, 4, 4), RUIN_OK);
+            }
+            assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
+            let out = pixels(doc);
+            ruin_document_free(doc);
+            out
+        }
+    };
+    let bare = shot(None, false);
+    same(&shot(None, true), &bare);
+    assert_ne!(
+        shot(Some(RUIN_HIDDEN_LINES), true),
+        bare,
+        "a share that's set is a grid's too"
+    );
+}

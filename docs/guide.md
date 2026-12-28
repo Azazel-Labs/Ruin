@@ -2307,9 +2307,10 @@ letters standing toward the second), as the radar's range labels are. A click an
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
 Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
-line, ring, arc or grid passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
+line, ring or arc passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
 side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
-out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines of spheres, capsules and blocks
+out and `.hidden(1.0)` draws them as if in sight. A grid's are left out unless told otherwise
+(`d.grid(…).hidden(0.3)`), as a floor isn't seen through what stands on it. Fills, text and the outlines of spheres, capsules and blocks
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 

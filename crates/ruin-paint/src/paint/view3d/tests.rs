@@ -1167,3 +1167,29 @@ fn whats_on_top_is_drawn_and_picked_over_what_is_in_front_of_it() {
     }
     assert_ne!(view(false), view(true));
 }
+
+#[test]
+fn a_grid_is_not_seen_through_what_stands_on_it() {
+    let shown = |f: &dyn Fn(&mut Draw3d<'_>)| {
+        let v = record(front(), |d| {
+            d.no_stroke().fill(RED).sphere([0.0; 3], World(2.0));
+            d.no_fill().stroke(Stroke::px(4.0).color(GREEN));
+            f(d);
+        });
+        shot(&v).at(BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0)[1]
+    };
+    let grid = |d: &mut Draw3d<'_>| {
+        d.grid([-4.0, -4.0, -4.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2, 2]);
+    };
+    let none = shown(&|_| {});
+    assert_eq!(shown(&grid), none, "hidden");
+    assert!(
+        shown(&|d| _ = d.segment([-4.0, 0.0, -4.0], [4.0, 0.0, -4.0])) > none + 0.05,
+        "another line shows"
+    );
+    let through = |d: &mut Draw3d<'_>| {
+        d.grid([-4.0, -4.0, -4.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2, 2])
+            .hidden(0.5);
+    };
+    assert!(shown(&through) > none + 0.05, "asked to");
+}

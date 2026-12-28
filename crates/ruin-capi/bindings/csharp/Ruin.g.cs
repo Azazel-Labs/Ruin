@@ -12437,7 +12437,8 @@ namespace Ruin
         public static extern RuinStatus ruin_view3d_round(RuinDocument* doc, RuinRound3d round);
 
         /// <summary>
-        /// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.
+        /// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along. Its lines aren't seen
+        /// through what stands on it, unless `ruin_view3d_hidden_lines` says so.
         ///
         /// Safety:
         /// `doc` is null or live.
@@ -12468,8 +12469,9 @@ namespace Ruin
 
         /// <summary>
         /// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
-        /// a filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight
-        /// and 0 leaves them out. It starts at `RUIN_HIDDEN_LINES` each frame. Not a number returns `RUIN_ERROR_RANGE`.
+        /// a solid: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight and 0 leaves them out.
+        /// It starts at `RUIN_HIDDEN_LINES` each frame for all but a grid's, which start at 0: a floor's lines aren't seen
+        /// through what stands on it. Not a number returns `RUIN_ERROR_RANGE`.
         ///
         /// Safety:
         /// `doc` is null or live.
