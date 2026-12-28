@@ -3671,6 +3671,42 @@ namespace Ruin
         public byte even_odd;
     }
 
+    /// <summary>
+    /// A corner of a `RuinSolid`'s triangles.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSolidCorner
+    {
+        /// <summary>
+        /// Where it is: x and y in the outline's own units, and z from 0 at the back to 1 at the front, to scale to any
+        /// thickness.
+        /// </summary>
+        public fixed float place[3];
+
+        /// <summary>
+        /// Which way the surface faces there, one long.
+        /// </summary>
+        public fixed float normal[3];
+    }
+
+    /// <summary>
+    /// A shape with thickness, as triangles (`ruin_shape_outline_solid`). Free it with `ruin_solid_free`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSolid
+    {
+        public RuinSolidCorner* corners;
+        public nuint corner_count;
+
+        /// <summary>
+        /// Three of the corners for each triangle, `index_count` in all. They go counterclockwise seen from outside, where x
+        /// goes right, y up and z towards the eye: a box's or a path's y goes down, so placed on a page theirs turn the other
+        /// way.
+        /// </summary>
+        public uint* indices;
+        public nuint index_count;
+    }
+
     // compare -----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -13027,6 +13063,9 @@ namespace Ruin
         //             mesh = make_mesh(shapes[i].key, &outline);
         //         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
         //     }
+        //
+        // For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the
+        // outline and call it on a thread that no frame waits for, and show the letter once it's there.
 
         /// <summary>
         /// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
@@ -13073,6 +13112,29 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_shape_outline(RuinDocument* doc, nuint shape, RuinShapeOutline* @out);
+
+        /// <summary>
+        /// Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in
+        /// by `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0
+        /// leaves it square. A line with a width (`stroke`) is as wide as that.
+        ///
+        /// It needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame
+        /// waits for, and keep them by their shape's `key`.
+        ///
+        /// Safety:
+        /// `outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_shape_outline_solid(RuinShapeOutline* outline, float bevel, RuinSolid* @out);
+
+        /// <summary>
+        /// Frees a solid's arrays and empties it. Null, or an empty one, does nothing.
+        ///
+        /// Safety:
+        /// `solid` is null, empty, or from `ruin_shape_outline_solid` and not freed before.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_solid_free(RuinSolid* solid);
 
         // compare -------------------------------------------------------------------------------------------------
         //

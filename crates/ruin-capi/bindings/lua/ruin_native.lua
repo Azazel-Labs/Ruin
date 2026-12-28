@@ -142,6 +142,8 @@ typedef struct RuinShape RuinShape;
 typedef struct RuinContour RuinContour;
 typedef struct RuinShapePoint RuinShapePoint;
 typedef struct RuinShapeOutline RuinShapeOutline;
+typedef struct RuinSolidCorner RuinSolidCorner;
+typedef struct RuinSolid RuinSolid;
 typedef struct RuinComparison RuinComparison;
 typedef struct RuinBrowser RuinBrowser;
 typedef uint32_t RuinRequestKind;
@@ -1537,8 +1539,20 @@ struct RuinShapeOutline {
     float stroke;
     bool even_odd;
 };
+struct RuinSolidCorner {
+    float place[3];
+    float normal[3];
+};
+struct RuinSolid {
+    RuinSolidCorner *corners;
+    size_t corner_count;
+    uint32_t *indices;
+    size_t index_count;
+};
 const RuinShape *ruin_document_shapes(RuinDocument *doc, size_t *count);
 RuinStatus ruin_document_shape_outline(RuinDocument *doc, size_t shape, RuinShapeOutline *out);
+RuinStatus ruin_shape_outline_solid(const RuinShapeOutline *outline, float bevel, RuinSolid *out);
+void ruin_solid_free(RuinSolid *solid);
 
 struct RuinComparison {
     uint64_t off;
@@ -2327,6 +2341,8 @@ return {
         RuinContour = { 12, 12 },
         RuinShapePoint = { 8, 8 },
         RuinShapeOutline = { 40, 24 },
+        RuinSolidCorner = { 24, 24 },
+        RuinSolid = { 32, 16 },
         RuinComparison = { 56, 56 },
         RuinRequest = { 32, 24 },
         RuinNavigation = { 40, 20 },

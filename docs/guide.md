@@ -2693,7 +2693,7 @@ doc.update(viewport);
 for shape in doc.shapes() {
     if shape.kind == ShapeKind::Letter {
         // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
-        let mesh = meshes.entry(shape.key).or_insert_with(|| solid(&shape.outline()));
+        let mesh = meshes.entry(shape.key).or_insert_with(|| upload(&shape.outline().solid(0.02)));
         draw(mesh, shape.to_page, shape.color);
     }
 }
@@ -2702,14 +2702,17 @@ for shape in doc.shapes() {
 - An outline is lines of cubic curves, in the shape's own units: a letter's are ems, with y up, and a box's CSS pixels.
   `shape.to_page` turns them into the page's, and `shape.on_page(point)` does it for one point. Its `stroke` is the width of the
   line drawn along them, or 0 when they're filled.
+- `outline.solid(bevel)` gives it thickness: the triangles of a front, a back and the sides between them, with the front's edge
+  sloped by `bevel` so that it catches the light. Its z goes from 0 to 1, to scale to any thickness. It needs no document, and
+  takes up to a few milliseconds, so make them on a thread that no frame waits for.
 - `shape.clip` is where a shape shows when a list that scrolls, say, cuts it off. One that's cut off whole isn't listed.
 - One with a gradient has the average of its colors. Shadows, blurred text, pictures and emoji, effects and what's drawn in
   perspective aren't listed, and a `filter` or a `mask` doesn't change what is.
 - Read a custom property of its element for what else a style can say: `doc.custom_number(shape.element, "--lift")`.
 
-Elsewhere it's `ruin_document_shapes` in [C](engines.md#a-pages-shapes), `Shapes()` in [C#](csharp.md#a-pages-shapes) and Unity,
-`page:shapes()` in [Lua](lua.md), `get_shapes()` in [Godot](../examples/godot/README.md#a-pages-letters-and-lines) and
-`GetShapes` in [Unreal](../examples/unreal/README.md#a-pages-letters-and-lines), for C++ and Blueprints.
+Elsewhere it's `ruin_document_shapes` and `ruin_shape_outline_solid` in [C](engines.md#a-pages-shapes), `Shapes()` in [C#](csharp.md#a-pages-shapes) and Unity,
+`page:shapes()` and `ruin.solid` in [Lua](lua.md), `get_shapes()` in [Godot](../examples/godot/README.md#a-pages-letters-and-lines) and
+`GetShapes` and `MakeSolid` in [Unreal](../examples/unreal/README.md#a-pages-letters-and-lines), for C++ and Blueprints.
 
 ### Controls your app draws
 

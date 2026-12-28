@@ -58,6 +58,32 @@ fn a_page_tells_its_shapes_in_target_pixels() {
 
         assert_eq!(ruin_document_shape_outline(doc, 1, &mut outline), RUIN_OK);
         assert!(outline.point_count > 0 && !outline.even_odd);
+        let mut solid = RuinSolid {
+            corners: std::ptr::null_mut(),
+            corner_count: 0,
+            indices: std::ptr::null_mut(),
+            index_count: 0,
+        };
+        assert_eq!(ruin_shape_outline_solid(&outline, 0.02, &mut solid), RUIN_OK);
+        let corners = std::slice::from_raw_parts(solid.corners, solid.corner_count);
+        let indices = std::slice::from_raw_parts(solid.indices, solid.index_count);
+        assert!(!indices.is_empty() && indices.len() % 3 == 0);
+        assert!(indices.iter().all(|&i| (i as usize) < corners.len()));
+        assert!(corners.iter().any(|c| c.place[2] == 1.0 && c.normal == [0.0, 0.0, 1.0]));
+        ruin_solid_free(&mut solid);
+        assert!(solid.corners.is_null() && solid.index_count == 0);
+        ruin_solid_free(&mut solid);
+        ruin_solid_free(std::ptr::null_mut());
+        let short = RuinShapeOutline {
+            point_count: 1,
+            ..outline
+        };
+        assert_eq!(ruin_shape_outline_solid(&short, 0.0, &mut solid), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_shape_outline_solid(std::ptr::null(), 0.0, &mut solid),
+            RUIN_ERROR_NULL
+        );
+
         assert_eq!(ruin_document_shape_outline(doc, 2, &mut outline), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_shape_outline(doc, 0, std::ptr::null_mut()),

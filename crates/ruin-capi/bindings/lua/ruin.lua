@@ -522,6 +522,51 @@ function Page:outline(shape)
     return outline
 end
 
+---@class ruin.Solid
+---@field places number[] x, y and z of each corner: x and y in the outline's own units, z from 0 at the back to 1 at the front
+---@field normals number[] which way the surface faces at each, x, y and z
+---@field triangles integer[] three corners a triangle, counted from 1, counterclockwise seen from outside when y goes up
+
+--- An outline (`page:outline`) with thickness, as triangles for a mesh. Its front's edge slopes in by `bevel`, in the
+--- outline's own units, and by less in corners too tight for that. It takes up to a few milliseconds: keep it by its
+--- shape's `key`, or make it on a thread of its own, since it needs no page.
+---@param outline ruin.Outline
+---@param bevel number
+---@return ruin.Solid
+function ruin.solid(outline, bevel)
+    local count = 0
+    for _, contour in ipairs(outline) do
+        count = count + #contour / 2
+    end
+    local contours, points = ffi.new("RuinContour[?]", #outline), ffi.new("RuinShapePoint[?]", count)
+    local first = 0
+    for i, contour in ipairs(outline) do
+        contours[i - 1] = { first, #contour / 2, contour.closed }
+        for p = 1, #contour, 2 do
+            points[first] = { contour[p], contour[p + 1] }
+            first = first + 1
+        end
+    end
+    local from = ffi.new("RuinShapeOutline", contours, #outline, points, count, outline.stroke, outline.even_odd)
+    local made = ffi.new "RuinSolid"
+    if C.ruin_shape_outline_solid(from, bevel, made) ~= K.RUIN_OK then
+        fail()
+    end
+    local solid = { places = {}, normals = {}, triangles = {} }
+    for i = 0, tonumber(made.corner_count) - 1 do
+        local corner = made.corners[i]
+        for axis = 0, 2 do
+            solid.places[i * 3 + axis + 1] = corner.place[axis]
+            solid.normals[i * 3 + axis + 1] = corner.normal[axis]
+        end
+    end
+    for i = 0, tonumber(made.index_count) - 1 do
+        solid.triangles[i + 1] = made.indices[i] + 1
+    end
+    C.ruin_solid_free(made)
+    return solid
+end
+
 ------------------------------------------------------------------------------------------------------------- input
 -- Each returns whether the page took it, so that the game under it doesn't: a click on a button, a key for a field.
 

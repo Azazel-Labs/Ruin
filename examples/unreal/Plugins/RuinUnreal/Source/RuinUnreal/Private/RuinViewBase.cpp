@@ -499,6 +499,40 @@ FRuinOutline URuinViewBase::GetOutline(int32 Shape)
 	return Made;
 }
 
+FRuinSolid URuinViewBase::MakeSolid(const FRuinOutline& Outline, float Bevel)
+{
+	TArray<RuinContour> Contours;
+	TArray<RuinShapePoint> Points;
+	for (const FRuinContour& Contour : Outline.Contours)
+	{
+		Contours.Add({ (uint32)Points.Num(), (uint32)Contour.Points.Num(), Contour.bClosed });
+		for (const FVector2D& P : Contour.Points) { Points.Add({ (float)P.X, (float)P.Y }); }
+	}
+	const RuinShapeOutline Given{ Contours.GetData(), (size_t)Contours.Num(), Points.GetData(), (size_t)Points.Num(), Outline.Stroke, Outline.bEvenOdd };
+	RuinSolid Solid{};
+	FRuinSolid Made;
+	if (ruin_shape_outline_solid(&Given, Bevel, &Solid) != RUIN_OK)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Ruin: MakeSolid: %s"), UTF8_TO_TCHAR(ruin_last_error().ptr));
+		return Made;
+	}
+	Made.Places.Reserve(Solid.corner_count);
+	Made.Normals.Reserve(Solid.corner_count);
+	for (const RuinSolidCorner& C : MakeArrayView(Solid.corners, Solid.corner_count))
+	{
+		Made.Places.Add(FVector(C.place[2], C.place[0], C.place[1]));
+		Made.Normals.Add(FVector(C.normal[2], C.normal[0], C.normal[1]));
+	}
+	Made.Triangles.Reserve(Solid.index_count);
+	for (size_t I = 0; I + 2 < Solid.index_count; I += 3)
+	{
+		// Unreal's front faces go clockwise.
+		Made.Triangles.Append({ (int32)Solid.indices[I], (int32)Solid.indices[I + 2], (int32)Solid.indices[I + 1] });
+	}
+	ruin_solid_free(&Solid);
+	return Made;
+}
+
 bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
 {
 	const bool bNamed = Handlers.Contains(Name) || NameHandler(Name);

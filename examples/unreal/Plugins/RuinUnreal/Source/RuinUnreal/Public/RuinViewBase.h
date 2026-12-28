@@ -114,6 +114,25 @@ struct FRuinOutline
 	bool bEvenOdd = false;
 };
 
+/** A shape with thickness, as triangles (URuinViewBase::MakeSolid). */
+USTRUCT(BlueprintType)
+struct FRuinSolid
+{
+	GENERATED_BODY()
+
+	/** Where each corner is: X from 0 at the back to 1 at the front, to scale to any thickness, and Y and Z are the outline's
+	 * x and y, in its own units. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FVector> Places;
+	/** Which way the surface faces at each. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FVector> Normals;
+	/** Three corners a triangle, in the order that Unreal draws from outside when Z is up. A box's or a path's y goes down, so
+	 * placed on a page theirs turn the other way, and so does the scale of what they're placed with: Unreal sees to it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<int32> Triangles;
+};
+
 UCLASS(Abstract, BlueprintType)
 class RUINUNREAL_API URuinViewBase : public UObject
 {
@@ -305,6 +324,10 @@ public:
 	/** The curves around a shape, by its Index in the last GetShapes. Keep them by its Key: most frames change none. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	FRuinOutline GetOutline(int32 Shape);
+	/** A solid thing of an outline: its front, whose edge slopes in by Bevel (in the outline's own units), its back and its
+	 * sides. Any thread may call it. It takes up to a few milliseconds, so do it on one that no frame waits for. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	static FRuinSolid MakeSolid(const FRuinOutline& Outline, float Bevel);
 	/** Where a point of a shape's outline is on the page, in CSS pixels. */
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	static FVector2D PointOnPage(const FRuinShape& Shape, const FVector2D& Point) { return Shape.OnPage(Point); }

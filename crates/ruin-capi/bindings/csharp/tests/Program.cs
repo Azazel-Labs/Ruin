@@ -260,6 +260,15 @@ input { width: 200px; }
         Check(square.Contours.Length == 1 && square.Contours[0].Closed && square.Stroke == 0 && !square.EvenOdd, "one line");
         Check(square.Contours[0].Points.Length == 13, "four sides, each a curve");
         Check(doc.Outline(1).Contours.Length == 2, "around the o, and around its hole");
+        var solid = square.Solid(1);
+        Check(solid.Places.Length == solid.Normals.Length && solid.Triangles.Length % 3 == 0, "a solid box");
+        float right = 0, front = 0;
+        foreach (int i in solid.Triangles)
+        {
+            right = Math.Max(right, solid.Places[i].X);
+            front = Math.Max(front, solid.Places[i].Z);
+        }
+        Check(right == 40 && front == 1, $"as wide as it was, and with a front: {right}, {front}");
         try
         {
             doc.Outline(2);

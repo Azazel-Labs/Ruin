@@ -81,6 +81,16 @@ test("a page's letters and boxes are shapes", function()
     equal(square[1].closed, true)
     equal(#square[1], 2 * 13) -- four sides, each a curve
     equal(#page:outline(2), 2) -- around the o, and around its hole
+    local solid = ruin.solid(square, 1)
+    equal(#solid.places, #solid.normals)
+    equal(#solid.triangles % 3, 0)
+    local right, front = 0, 0
+    for _, i in ipairs(solid.triangles) do
+        right = math.max(right, solid.places[i * 3 - 2])
+        front = math.max(front, solid.places[i * 3])
+    end
+    equal(right, 40)
+    equal(front, 1)
     raises("there's no shape 2", page.outline, page, 3)
 end)
 

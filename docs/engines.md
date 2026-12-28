@@ -409,6 +409,10 @@ for (size_t i = 0; i < count; i++) {
 }
 ```
 
+`ruin_shape_outline_solid` gives such an outline thickness: the corners and triangles of a front, a back and the sides between
+them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds and
+needs no document, so copy the outline and call it on a thread that no frame waits for.
+
 ### Screen readers
 
 A page drawn into a texture says nothing to a screen reader. Hand it the page's accessibility tree through your engine, or

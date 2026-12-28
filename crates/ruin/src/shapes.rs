@@ -12,6 +12,7 @@
 //! doc.update(Viewport { width: 320.0, height: 200.0, auto_height: false });
 //! for shape in doc.shapes().iter().filter(|s| s.kind == ShapeKind::Letter) {
 //!     // Shapes with the same key have the same outline: make a letter's mesh once.
+//!     let _mesh = shape.outline().solid(0.01);
 //!     for contour in shape.outline().contours {
 //!         for [from, _, _, to] in contour.curves() {
 //!             let (_from, _to) = (shape.on_page(from), shape.on_page(to));
@@ -32,8 +33,11 @@ use crate::style::corner;
 use crate::style::values::Color;
 use crate::text::{self, FontId, GlyphSource, OutlineSegment};
 
+mod solid;
 #[cfg(test)]
 mod tests;
+
+pub use solid::Solid;
 
 /// How far along a quarter circle's tangents a cubic's middle points are.
 const ROUND: f32 = 0.552_284_8;
