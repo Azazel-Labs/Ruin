@@ -9,6 +9,11 @@ name: CI
 # (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and nightly
 # (nightly.yml).
 
+# The variable RUIN_BUILDER names a PC of ours, whose virtual machines take the jobs that ask for it: each has this
+# repository's code and a build of main already, so `clean: false` keeps those and there's no cache to fetch. A pull
+# request's jobs never go there, and neither does a job with a secret. When a job is run again it runs at GitHub, and
+# with the variable deleted all of them do.
+
 on:
   push:
     branches: [main, 'stable/**']
@@ -34,12 +39,15 @@ env:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Validate the workflows
         run: |
           cd "$RUNNER_TEMP"
@@ -51,6 +59,7 @@ jobs:
           "$RUNNER_TEMP/actionlint"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
@@ -171,14 +180,17 @@ jobs:
   # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
   # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
   breaking:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
           # The releases' tags: which notes are new, and the last release's ruin.h.
           fetch-depth: 0
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check that the C API's version goes up when it breaks
         run: python3 -B scripts/abi.py
       - run: rustup toolchain install
@@ -193,14 +205,18 @@ jobs:
   # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
   # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
   conformance:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
@@ -218,14 +234,18 @@ jobs:
   # references, and compares Ruin's with them. The table goes in the summary; the report keeps each case's
   # reference, Ruin's drawing and where they differ. `cargo test` already fails on a lost case.
   lottie:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build ThorVG's reference renderer
@@ -250,16 +270,20 @@ jobs:
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
   # minutes rather than the whole suite's fifteen or more: that runs nightly (nightly.yml).
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install lavapipe
@@ -403,7 +427,7 @@ jobs:
           - name: Nintendo 3DS and PS Vita
             targets: armv6k-nintendo-3ds armv7-sony-vita-newlibeabihf
             homebrew: true
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
       TARGETS: ${{ matrix.targets }}
@@ -413,7 +437,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -423,6 +450,7 @@ jobs:
           if [ -n "$HOMEBREW" ]; then rustup component add rust-src; exit; fi
           for target in $TARGETS; do rustup target add "$target"; done
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           key: ${{ matrix.targets }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -430,6 +458,9 @@ jobs:
         if: matrix.homebrew
         env:
           RUSTC_BOOTSTRAP: 1
+          # Some crates' build scripts read that, so one folder for this and the other platforms has each compile the
+          # other's crates again.
+          CARGO_TARGET_DIR: target/consoles
         run: |
           for target in $TARGETS; do
             cargo check -Z build-std=std,panic_abort -p ruin -p ruin-capi --no-default-features --features ruin-capi/api \
@@ -512,7 +543,7 @@ jobs:
   # Playdate's chip. That last one also keeps ruin-layout's `flow` building without an operating system. First, what the
   # examples for small devices share (examples/small).
   playdate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -525,9 +556,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: |
             examples/playdate
@@ -563,7 +598,7 @@ jobs:
   # The Game Boy Advance example: its page compiled by Ruin, its drawing checked in a pretend console, and the cartridge
   # built. An emulator plays that each night (nightly.yml).
   gba:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -575,9 +610,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: examples/gba
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -721,7 +760,7 @@ jobs:
   # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
   # its C header, and the Rust half for the watch's chip.
   pebble:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -729,9 +768,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: examples/pebble
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -924,14 +967,18 @@ jobs:
   # (docs/guide.md, "Embedding from C"). Apart from the other, as a workspace's build would turn its features on: nothing
   # it leaves out may come back through another crate, its tests must pass, and the C examples must draw the same.
   c-api-lean:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Check what it depends on
@@ -1002,14 +1049,18 @@ jobs:
   # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
   # on a display that isn't there.
   python:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # A screen for the windows, and the headers they read gamepads with.
@@ -1051,15 +1102,19 @@ jobs:
   # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
   # release with its scenes too, so they must build with that one as well.
   bench:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
           fetch-depth: 0
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: bench
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -1075,12 +1130,15 @@ jobs:
           cargo check || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo check; }
 
   msrv:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install the rust-version from Cargo.toml
         id: msrv
         run: |
@@ -1088,6 +1146,7 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal
           echo "rust=$msrv" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           key: msrv-${{ steps.msrv.outputs.rust }}
           save-if: ${{ github.ref == 'refs/heads/main' }}

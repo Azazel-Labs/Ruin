@@ -70,7 +70,7 @@ jobs:
         # gives up on a job that waited about 15 minutes for one. So this is the only job that asks for one, with macOS
         # 15, and the others for Macs take Intel's.
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || matrix.os }}
     timeout-minutes: 60
     # Optimized a little: the GPU and CPU drawings compared against each other take minutes, and unoptimized they took
     # 20. Debug assertions and overflow checks stay on, as in any debug build. Compiling takes most of this job, so
@@ -85,7 +85,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
       # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
@@ -224,7 +227,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || matrix.os }}
     timeout-minutes: 45
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
@@ -232,7 +235,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - name: Install Xvfb
         if: runner.os == 'Linux'
@@ -365,7 +371,7 @@ jobs:
             target: x86_64-unknown-linux-musl
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || matrix.os }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
@@ -375,7 +381,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
       - name: Install musl's C compiler
         run: sudo apt-get update && sudo apt-get install -y musl-tools
@@ -405,7 +414,7 @@ jobs:
             target: armv7-linux-androideabi
           - os: ubuntu-latest
             target: riscv64gc-unknown-linux-gnu
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && !contains(matrix.target, 'android') && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || matrix.os }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -413,7 +422,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
       # The runner has Xcode and Android's NDK. API 26 is Android 8.
       - name: Use the platform's C compiler and linker
@@ -583,12 +595,15 @@ jobs:
   terminal:
     needs: changed
     if: needs.changed.outputs.run == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - name: Install the terminals, and what uses them
         run: |
@@ -619,7 +634,7 @@ jobs:
   gba:
     needs: changed
     if: needs.changed.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -631,9 +646,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: examples/gba
           save-if: false
@@ -970,7 +989,7 @@ jobs:
   pebble:
     needs: changed
     if: needs.changed.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -978,9 +997,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup component add rust-src llvm-tools
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: examples/pebble
           save-if: false
@@ -1073,12 +1096,15 @@ jobs:
   standard:
     needs: changed
     if: needs.changed.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - name: Get the tests
         run: |
@@ -1351,12 +1377,15 @@ jobs:
           # The plugin's Rust, which needs no Unreal: what's drawn is checked by its selftest, in the engine.
           - sample: unreal/Plugins/RuinUnreal/Rust
             run: cargo test --locked && cargo check --locked --no-default-features
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.sample != 'bevy' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && vars.RUIN_BUILDER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
       - name: Install what they build against, and lavapipe
         run: |
