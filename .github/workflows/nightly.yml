@@ -1513,7 +1513,7 @@ jobs:
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
       linux-phone, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, calculator, flipper, standard, package, ios,
-      wear, car, tv, harmony, godot, engines]
+      wear, car, harmony, tv, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
