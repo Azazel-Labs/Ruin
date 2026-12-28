@@ -139,12 +139,78 @@ impl std::fmt::Display for FrameStats {
 }
 
 /// How many fragments each pixel of the frame shades, in all passes (a layer's at the page pixels it's composited
-/// to): see [`RenderCore::overdraw`].
+/// to): see [`RenderCore::overdraw`]. A big blur shrinks what it blurs, and a fragment of its shrunk passes covers
+/// several page pixels: each counts its part of one, and a pixel's parts are rounded to whole fragments together.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overdraw {
     /// The frame's size, and each pixel's count, row by row.
     pub size: (u32, u32),
     pub counts: Vec<u32>,
+}
+
+/// Adds up an [`Overdraw`]: each quad adds its part of a fragment at its top-left corner and takes it away past its
+/// others, and sums across and down then count them.
+pub(crate) struct OverdrawCount {
+    frame: [f32; 4],
+    size: (u32, u32),
+    diff: Vec<i32>,
+}
+
+impl OverdrawCount {
+    /// What one fragment for each pixel adds: every part of one that a shrunk pass's pixels are (an 8 by 8 square's
+    /// at least) is whole in it.
+    const ONE: i32 = 64;
+
+    /// None yet, of a frame of `size` pixels whose first is at page pixel `origin`.
+    pub(crate) fn new(origin: (f32, f32), size: (u32, u32)) -> OverdrawCount {
+        let (x, y) = origin;
+        OverdrawCount {
+            frame: [x, y, x + size.0 as f32, y + size.1 as f32],
+            size,
+            diff: vec![0; (size.0 as usize + 1) * (size.1 as usize + 1)],
+        }
+    }
+
+    /// Adds `part` of a fragment for each page pixel of `quad` in the frame.
+    pub(crate) fn add(&mut self, quad: [f32; 4], part: f32) {
+        let Some(q) = overlap(quad, self.frame) else { return };
+        let (cols, [ox, oy, ..]) = (self.size.0 as usize + 1, self.frame);
+        let [x0, y0, x1, y1] = [q[0] - ox, q[1] - oy, q[2] - ox, q[3] - oy].map(|v| v.round() as usize);
+        let n = (part * Self::ONE as f32).round() as i32;
+        self.diff[y0 * cols + x0] += n;
+        self.diff[y0 * cols + x1] -= n;
+        self.diff[y1 * cols + x0] -= n;
+        self.diff[y1 * cols + x1] += n;
+    }
+
+    /// Each pixel's fragments, whole.
+    pub(crate) fn finish(self) -> Overdraw {
+        let OverdrawCount { size, mut diff, .. } = self;
+        let (cols, rows) = (size.0 as usize + 1, size.1 as usize + 1);
+        for y in 0..rows {
+            for x in 1..cols {
+                diff[y * cols + x] += diff[y * cols + x - 1];
+            }
+        }
+        for y in 1..rows {
+            for x in 0..cols {
+                diff[y * cols + x] += diff[(y - 1) * cols + x];
+            }
+        }
+        let mut counts = Vec::with_capacity(size.0 as usize * size.1 as usize);
+        for y in 0..size.1 as usize {
+            let row = &diff[y * cols..y * cols + size.0 as usize];
+            counts.extend(row.iter().map(|&n| ((n.max(0) + Self::ONE / 2) / Self::ONE) as u32));
+        }
+        Overdraw { size, counts }
+    }
+}
+
+/// Rectangle `r` (x0, y0, x1, y1) of a pass, each of whose pixels covers `unit` page pixels along each side
+/// ([`RenderCore::pass_unit`]), in page pixels.
+pub(crate) fn on_page(r: [f32; 4], unit: [i32; 2]) -> [f32; 4] {
+    let [x, y] = unit.map(|u| u as f32);
+    [r[0] * x, r[1] * y, r[2] * x, r[3] * y]
 }
 
 impl Overdraw {
@@ -336,10 +402,7 @@ impl RenderCore {
                         c.instances += u64::from(!again);
                         c.fragments += n;
                     }
-                    // None where every clip passes all of its quad (paint.wgsl `clips_hold`), but a canvas's.
-                    let held =
-                        kind as u32 != HOST && self.quad(k as usize).is_some_and(|q| self.clips_hold(hot.clip, q));
-                    if !held {
+                    if !self.held(k as usize) {
                         s.clip_tests += n * u64::from(self.clip_depth(hot.clip));
                     }
                     let cold = self.cold_of(hot);
@@ -393,14 +456,11 @@ impl RenderCore {
         if !self.prepared {
             return Overdraw::default();
         }
-        let ((ox, oy), (w, h)) = self.pass_frame(0);
-        let frame = [ox, oy, ox + w as f32, oy + h as f32];
-        // Each quad adds one at its top-left corner and takes it away past its others; sums across and down
-        // then count them.
-        let (cols, rows) = (w as usize + 1, h as usize + 1);
-        let mut diff = vec![0i32; cols * rows];
+        let (origin, size) = self.pass_frame(0);
+        let mut map = OverdrawCount::new(origin, size);
         self.each_pass(|i, _| {
             let rect = self.pass_rect(i);
+            let unit = self.pass_unit(i);
             for item in self.draw_items(i) {
                 let mut within = rect;
                 let range = match &item {
@@ -413,43 +473,43 @@ impl RenderCore {
                     PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => continue,
                 };
                 for k in range {
-                    let Some(q) = self
-                        .quad(k as usize)
-                        .and_then(|q| overlap(q, within))
-                        .and_then(|q| overlap(q, frame))
-                    else {
+                    let Some(q) = self.quad(k as usize).and_then(|q| overlap(q, within)) else {
                         continue;
                     };
-                    let mut add = |q: [f32; 4], n: i32| {
-                        let [x0, y0, x1, y1] = [q[0] - ox, q[1] - oy, q[2] - ox, q[3] - oy].map(|v| v.round() as usize);
-                        diff[y0 * cols + x0] += n;
-                        diff[y0 * cols + x1] -= n;
-                        diff[y1 * cols + x0] -= n;
-                        diff[y1 * cols + x1] += n;
-                    };
-                    add(q, 1);
+                    let part = 1.0 / (unit[0] * unit[1]) as f32;
+                    map.add(on_page(q, unit), part);
                     // A ring leaves its hollow out.
                     if let Some(h) = self.hollow(k as usize).and_then(|h| overlap(h, q)) {
-                        add(h, -1);
+                        map.add(on_page(h, unit), -part);
                     }
                 }
             }
         });
-        for y in 0..rows {
-            for x in 1..cols {
-                diff[y * cols + x] += diff[y * cols + x - 1];
+        map.finish()
+    }
+
+    /// How many page pixels each of pass `i`'s pixels covers along each side: one, but for the passes that a big blur
+    /// shrinks what it blurs into ([`BLUR_SHRINK`]), whose bounds and quads are in their own pixels. One that shrinks
+    /// covers its factor, across and then down too; one that grows back, one; another blur's, as its source's.
+    pub(crate) fn pass_unit(&self, i: usize) -> [i32; 2] {
+        let mut at = i;
+        while let Some(pass) = self.passes.get(at).filter(|p| p.kind == PassKind::Blur) {
+            let blur = pass.items.iter().find_map(|item| {
+                let PassItem::Layer(source, k) = *item else { return None };
+                let hot = self.cpu_hot.get(k as usize)?;
+                (hot.kind & KIND == BLUR).then(|| (source, self.cold_of(hot)))
+            });
+            let Some((source, cold)) = blur else { break };
+            if cold.flags & BLUR_SHRINK != 0 {
+                let f = shrinks_by(&cold).max(1);
+                return [f, if cold.flags & BLUR_DOWN != 0 { f } else { 1 }];
             }
-        }
-        for y in 1..rows {
-            for x in 0..cols {
-                diff[y * cols + x] += diff[(y - 1) * cols + x];
+            if cold.flags & BLUR_GROW != 0 {
+                break;
             }
+            at = source;
         }
-        let mut counts = Vec::with_capacity(w as usize * h as usize);
-        for y in 0..h as usize {
-            counts.extend(diff[y * cols..y * cols + w as usize].iter().map(|&n| n.max(0) as u32));
-        }
-        Overdraw { size: (w, h), counts }
+        [1; 2]
     }
 
     /// Calls `f` with each pass a backend draws, in its order (deeper textures first, then the frame), and
@@ -478,7 +538,8 @@ impl RenderCore {
         }
     }
 
-    /// The page pixels pass `i` may draw: the frame's for the root pass, else its bounds.
+    /// The page pixels pass `i` may draw, or its own for a shrunk one ([`RenderCore::pass_unit`]): the frame's for the
+    /// root pass, else its bounds.
     pub(crate) fn pass_rect(&self, i: usize) -> [f32; 4] {
         if i == 0 {
             let ((x, y), (w, h)) = self.pass_frame(0);
@@ -494,7 +555,8 @@ impl RenderCore {
         self.cpu_colds.get(hot.more as usize).copied().unwrap_or_default()
     }
 
-    /// Instance `k`'s quad in page pixels, as `ruin_vertex` in paint.wgsl places it, or `None` when it's empty.
+    /// Instance `k`'s quad in page pixels (its pass's own, in a shrunk one: [`RenderCore::pass_unit`]), as
+    /// `ruin_vertex` in paint.wgsl places it, or `None` when it's empty.
     pub(crate) fn quad(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
         if hot.kind & KIND == BLUR {
@@ -922,7 +984,16 @@ impl RenderCore {
                 // Filtered, half a texel past its mask (paint.wgsl `ruin_vertex`).
                 b = [b[0] - 0.5, b[1] - 0.5, b[2] + 0.5, b[3] + 0.5];
             }
-            if x.t[3] == 0.0 {
+            if x.t[3] == PROJECTIVE {
+                // Its record is its inverse, whole ([`XformRecord::of`]). It's grown by how far its antialiasing reaches
+                // and drawn as what that looks like in perspective, whose bounds these are.
+                let inv = [
+                    x.m[0], x.m[1], x.m[2], x.m[3], x.t[0], x.t[1], x.im[0], x.im[1], x.im[2],
+                ];
+                let fwd = vector::invert_projective(&inv).filter(|_| x.t[2] > 0.0)?;
+                let reach = vector::projective_reach(&fwd, &inv, b);
+                b = vector::projective_bounds(&fwd, [b[0] - reach, b[1] - reach, b[2] + reach, b[3] + reach])?;
+            } else if x.t[3] == 0.0 {
                 b = [b[0] + x.t[0], b[1] + x.t[1], b[2] + x.t[0], b[3] + x.t[1]];
             } else {
                 let to = |px: f32, py: f32| (x.m[0] * px + x.m[2] * py + x.t[0], x.m[1] * px + x.m[3] * py + x.t[1]);
@@ -1003,6 +1074,15 @@ impl RenderCore {
             i = c.parent;
         }
         true
+    }
+
+    /// Whether instance `k` is drawn without testing its clips, as each passes all of its quad (paint.wgsl
+    /// `clips_hold`): never a canvas's, nor one seen in perspective, which `ruin_vertex` doesn't ask about.
+    pub(crate) fn held(&self, k: usize) -> bool {
+        self.cpu_hot.get(k).is_some_and(|hot| {
+            let flat = hot.transform == 0 || self.xform_record(hot.transform).t[3] != PROJECTIVE;
+            hot.kind & KIND != HOST && flat && self.quad(k).is_some_and(|q| self.clips_hold(hot.clip, q))
+        })
     }
 
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.

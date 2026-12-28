@@ -306,7 +306,7 @@ fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
 
 /// Runs `check` on the examples, several at once: a fresh frame for every element or size of every page is the longest
 /// of these tests.
-fn for_each_example(check: impl Fn(&Path) + Sync) {
+pub(super) fn for_each_example(check: impl Fn(&Path) + Sync) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let pages: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()

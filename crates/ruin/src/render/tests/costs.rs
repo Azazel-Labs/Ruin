@@ -1,6 +1,7 @@
 //! What each element costs a frame ([`RenderCore::costs`], [`FrameCosts::by_element`]).
 
 use super::*;
+use crate::document::{Input, Pointer, User};
 
 const PAGE: &str = r#"<body style="margin: 0">
     <div id="glow" style="width: 60px; height: 60px; box-shadow: 0 0 40px red"></div>
@@ -81,4 +82,49 @@ fn a_layer_kept_from_the_frame_before_is_counted_as_kept() {
     let kept: u64 = elements.iter().filter(|e| e.node == faded).map(|e| e.kept).sum();
     assert!(kept > 0, "{elements:?}");
     assert_eq!(costs.total.kept, elements.iter().map(|e| e.kept).sum::<u64>());
+}
+
+#[test]
+fn a_counter_kept_from_frame_to_frame_and_page_to_page_counts_what_a_fresh_core_does() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pages: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "html"))
+        .collect();
+    pages.sort();
+    assert!(pages.len() > 50, "{} examples", pages.len());
+    let mut counter = CostCounter::default();
+    for path in pages {
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let mut doc = Document::open(&path).unwrap();
+        assert_eq!(counter.count(&mut doc, 1.0), None, "{name}: no frame yet");
+        // The clock moves, then the pointer comes over the page, then the display's scale changes.
+        for (i, scale) in [1.0, 1.0, 1.0, 1.5].into_iter().enumerate() {
+            doc.set_time(i as f64 * 0.3);
+            if i == 2 {
+                doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(320.0, 200.0)));
+            }
+            doc.update(Viewport {
+                width: 1000.0,
+                height: 750.0,
+                auto_height: false,
+            });
+            let list = doc.current().unwrap().display_list.scaled(scale);
+            let fresh = FrameCosts::of_list(&list, doc.engine_mut());
+            let kept = counter.count(&mut doc, scale).unwrap();
+            assert!(
+                kept == fresh,
+                "{name}, frame {i}: {:?} isn't {:?}",
+                kept.total,
+                fresh.total
+            );
+            let core = counter.core.as_ref().unwrap();
+            assert_eq!(
+                core.atlas_writes().count() + core.image_writes().count(),
+                0,
+                "{name}: uploads pile up"
+            );
+        }
+    }
 }

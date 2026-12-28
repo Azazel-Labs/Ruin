@@ -211,8 +211,14 @@ libseat = { workspace = true, optional = true }
 xkbcommon = { workspace = true, optional = true }
 rustix = { workspace = true, optional = true }
 
+# Every feature but linux-console-kms: docs.rs doesn't have libseat, and its build fails without it, as in 0.219.0 and
+# 0.220.0. scripts/docs_rs.py checks that none is missing here, and builds the docs with only what docs.rs has.
 [package.metadata.docs.rs]
-all-features = true
+features = ["math", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear", "window", "winit",
+    "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
+    "android-game-activity", "surface", "screen", "access", "im", "bind", "derive", "script", "components",
+    "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
+    "tracy-lan", "cli"]
 
 # The workspace's lints, but unsafe code is denied rather than forbidden: `screen` asks Windows for the screen's
 # density, and allows it there alone. Every unsafe block says why it's sound.
@@ -235,6 +241,10 @@ doc = false
 [[example]]
 name = "armory"
 path = "examples/document/armory.rs"
+
+[[example]]
+name = "document_long_page"
+path = "examples/document/long_page.rs"
 
 [[example]]
 name = "fx_lightning"

@@ -242,10 +242,17 @@ impl Emojis {
     }
 
     /// Whether `font` has color glyphs.
+    #[inline]
     pub fn font(&mut self, engine: &mut dyn GlyphSource, font: FontId) -> bool {
-        if let Some(has) = self.knows_font(font) {
-            return has;
+        match self.knows_font(font) {
+            Some(has) => has,
+            None => self.ask_font(engine, font),
         }
+    }
+
+    /// [`Emojis::font`], of a font that wasn't asked before.
+    #[cold]
+    fn ask_font(&mut self, engine: &mut dyn GlyphSource, font: FontId) -> bool {
         let at = font.to_bits() as usize;
         if self.fonts.len() <= at {
             self.fonts.resize(at + 1, None);

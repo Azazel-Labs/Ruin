@@ -3,6 +3,8 @@
 use super::*;
 use crate::hash::FastMap;
 
+pub(crate) mod plain;
+
 /// Reads the computed `ruin::flow` tree back out into page coordinates.
 pub(crate) struct Walk<'a> {
     pub(crate) boxes: &'a Boxes,
@@ -40,6 +42,9 @@ pub(crate) struct Walk<'a> {
     /// The out-of-flow boxes among those being read that go in a box between them and the one they're placed against
     /// (see [`Walk::claims_of`]).
     pub(crate) claims: Claims,
+    /// The page's `body`, when the page holds boxes placed against it, and its overflow may so matter to them (see
+    /// [`Walk::holds_of_body`]).
+    pub(crate) body: Option<NodeId>,
     /// How many more cells there are between the gaps of the boxes [`Walk::reread`] checked than there were.
     pub(crate) grown: usize,
     /// The texts of the layout the last pass made, for a whole readout to take those that stay the same from
@@ -49,6 +54,8 @@ pub(crate) struct Walk<'a> {
     /// [`Walk::again`]).
     pub(crate) from: u32,
     pub(crate) steps: Option<&'a mut Steps>,
+    /// Whether no box has any of what few do (see [`Boxes::read_plainly`]).
+    pub(crate) plain: bool,
 }
 
 /// A box on its way up to the one it's drawn in (see [`Walk::collect`]).
@@ -63,8 +70,8 @@ pub(crate) struct Lift {
     pub(crate) hoisted: bool,
 }
 
-/// The out-of-flow boxes drawn in a stacking context that they aren't placed against (see [`Walk::claims_of`]). Empty,
-/// as most pages leave it, it's never looked in.
+/// The out-of-flow boxes that aren't drawn in the box they're in (see [`Walk::claims_of`]): in a stacking context that
+/// they aren't placed against, or further out. What's empty, as most pages leave it, is never looked in.
 #[derive(Debug, Default)]
 pub(crate) struct Claims {
     /// Those each stacking context draws, until it's read, with where the border box each is placed against starts on
@@ -76,6 +83,9 @@ pub(crate) struct Claims {
     raised: FastMap<crate::flow::NodeId, ()>,
     /// The out-of-flow boxes that fade with one they aren't drawn in (see [`LayoutResult::faded_with`]).
     apart: FastMap<crate::flow::NodeId, ()>,
+    /// The first box in each box that's drawn among the positioned ones of a box further out, and the box that one is
+    /// placed against.
+    left: FastMap<crate::flow::NodeId, (crate::flow::NodeId, crate::flow::NodeId)>,
 }
 
 /// Why a box is read among those of another (see [`Walk::collect`]).
@@ -93,6 +103,11 @@ enum Read {
 type Placed = (crate::flow::NodeId, (f32, f32));
 
 impl Claims {
+    /// Whether no box draws one it isn't placed against. There may still be some that are [`Claims::left`].
+    fn is_empty(&self) -> bool {
+        self.by.is_empty() && self.boxes.is_empty() && self.raised.is_empty() && self.apart.is_empty()
+    }
+
     /// Whether a stacking context draws out-of-flow box `n`, and not the box it's placed against.
     fn claimed(&self, n: crate::flow::NodeId) -> bool {
         !self.boxes.is_empty() && self.boxes.contains_key(&n)
@@ -108,6 +123,14 @@ impl Claims {
         !self.apart.is_empty() && self.apart.contains_key(&n)
     }
 
+    /// The first box in `n` that's drawn among the positioned ones of a box further out, if one is.
+    fn left(&self, n: crate::flow::NodeId) -> Option<crate::flow::NodeId> {
+        if self.left.is_empty() {
+            return None;
+        }
+        self.left.get(&n).map(|l| l.0)
+    }
+
     /// Takes the boxes that `n` draws, in the order they were found in.
     fn take(&mut self, n: crate::flow::NodeId) -> Vec<Placed> {
         if self.by.is_empty() {
@@ -120,8 +143,8 @@ impl Claims {
 /// Which of the boxes on their way up a box holds, to draw them among its own (see [`Walk::collect`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Holds {
-    /// Positioned boxes up to the first with a `z-index` of 0, which goes up with those after it: a box in flow
-    /// that's no stacking context.
+    /// Positioned boxes up to the first that's drawn further out, which goes up with those after it: one with a
+    /// `z-index` of 0, or one placed against a box further out. A box in flow that's no stacking context.
     Nothing,
     /// None: a run of text, whose positioned inline boxes are the block's that it's in, drawn among the block's
     /// positioned boxes in tree order, over what's in flow there.
@@ -147,11 +170,17 @@ impl Holds {
 }
 
 /// Whether a box with style `s` keeps the boxes with a `z-index` inside it, rather than letting them up to be
-/// drawn with its siblings: it's a stacking context (it has a `z-index` itself, `z`, or is drawn through a layer, a
-/// transform, a clip path, a mask or an effect, or is fixed), or it clips them. A clip stopping them is Ruin's
+/// drawn with its siblings: it's a stacking context ([`stacking`]), or it clips them. A clip stopping them is Ruin's
 /// own: in CSS a box above a scroll container's later siblings is still clipped by it, so it's kept inside.
 pub(crate) fn keeps_lifted(s: &ComputedStyle, z: bool) -> bool {
-    z || s.position == Position::Fixed || s.contain.paint || s.contain.layout || s.clips() || stacks(s)
+    stacking(s, z) || s.clips()
+}
+
+/// Whether a box with style `s` is a stacking context: it has a `z-index` itself, `z`, or is drawn through a layer, a
+/// transform, a clip path, a mask or an effect, or is fixed, or its containment makes it one.
+fn stacking(s: &ComputedStyle, z: bool) -> bool {
+    let contained = s.containment();
+    z || s.position == Position::Fixed || contained.paint || contained.layout || stacks(s)
 }
 
 /// An outermost box [`Layouter::reread`] reads again: where the box holding it is, how deep it is, and whether a
@@ -214,11 +243,22 @@ impl Walk<'_> {
     /// no further than a positioned box, and is drawn among the positioned boxes there in tree order, as CSS 2.2's
     /// appendix E says (`holds` says which of them `node` holds). A positioned box with none stays in the box it's
     /// in, though CSS draws it over what comes after that one too: each would be drawn, and updated, apart from the
-    /// row or card it's in.
+    /// row or card it's in. Not one that comes after an out-of-flow box there that's read further out: it goes up with
+    /// that one, to be drawn over it.
     ///
     /// A box between an out-of-flow one and its containing block may be a stacking context, faded say, and then
     /// draws it (see [`Walk::claims_of`]).
     pub(crate) fn collect(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
+        // The root element's children may go out with the page's own.
+        if holds != Holds::WithPage && self.reads_plainly(node) {
+            self.collect_plain(node, origin, holds)
+        } else {
+            self.collect_any(node, origin, holds)
+        }
+    }
+
+    /// [`Walk::collect`], of any box.
+    fn collect_any(&mut self, node: crate::flow::NodeId, origin: (f32, f32), holds: Holds) -> Range<u32> {
         let (flow, positioned, lifted) = (self.flow.len(), self.positioned.len(), self.lifted.len());
         let boxes = self.boxes;
         // A flex or grid item's `z-index` counts when it isn't positioned, too. (A line of text's style is a flex
@@ -421,6 +461,9 @@ impl Walk<'_> {
                             Kind::Document => Holds::All,
                             // What's in it fades with it.
                             _ if self.claims.apart(child) => Holds::All,
+                            _ if holds == Holds::WithPage && self.body == Some(dom) => {
+                                self.holds_of_body(style, z.is_some())
+                            }
                             _ => Holds::of(style, z.is_some()),
                         };
                         let r = self.collect(child, inner, holds);
@@ -459,6 +502,18 @@ impl Walk<'_> {
         if holds == Holds::WithPage && (self.positioned.len() > positioned || self.lifted.len() > lifted) {
             return start..start;
         }
+        self.put_out(node, holds, (flow, positioned, lifted));
+        let end = self.out.items.len() as u32;
+        let Some(root) = root else { return start..end };
+        self.out.boxes[root].children = start..end;
+        self.out.items.push(Item::Box(root));
+        end..end + 1
+    }
+
+    /// Puts out what was read of `node`, which `holds`, from `flow`, `positioned` and `lifted` on: its items in paint
+    /// order.
+    fn put_out(&mut self, node: crate::flow::NodeId, holds: Holds, (flow, positioned, lifted): (usize, usize, usize)) {
+        let boxes = self.boxes;
         // Those lifted to it, by `z-index` and then in tree order, which they were read in but for those out of flow.
         let raised = if holds == Holds::All && self.lifted.len() > lifted {
             let lifts = &mut self.lifted[lifted..];
@@ -508,7 +563,14 @@ impl Walk<'_> {
         if self.positioned.len() > positioned {
             let mut held = &self.positioned[positioned..];
             match holds {
-                Holds::Nothing => held = &held[..held.iter().position(|l| l.z.is_some()).unwrap_or(held.len())],
+                Holds::Nothing => {
+                    held = &held[..held.iter().position(|l| l.z.is_some()).unwrap_or(held.len())];
+                    if let Some(first) = self.claims.left(node) {
+                        let mut near = 0;
+                        let before = |l: &Lift| in_tree_order(boxes, self.leaves, l.node, first, &mut near);
+                        held = &held[..held.partition_point(before)];
+                    }
+                }
                 Holds::Through => held = &[],
                 _ => {}
             }
@@ -521,11 +583,6 @@ impl Walk<'_> {
             self.out.items.extend(self.lifted[raised..].iter().map(|l| l.item));
             self.lifted.truncate(lifted);
         }
-        let end = self.out.items.len() as u32;
-        let Some(root) = root else { return start..end };
-        self.out.boxes[root].children = start..end;
-        self.out.items.push(Item::Box(root));
-        end..end + 1
     }
 
     /// Finds which of the out-of-flow boxes placed against `node`, whose border box starts at `origin`, are in a
@@ -534,6 +591,8 @@ impl Walk<'_> {
     /// box from there up to `node` clips or scrolls what's in it: that isn't to happen to a box that isn't
     /// placed against it, so it's drawn in `node`, and fades by itself (see [`LayoutResult::faded_with`]). Nor in
     /// columns, whose boxes are moved into place.
+    ///
+    /// Also finds which boxes between each and the one that draws it have it first (see [`Claims::left`]).
     fn claims_of(&mut self, node: crate::flow::NodeId, origin: (f32, f32)) {
         let boxes = self.boxes;
         let mut fading = Vec::new();
@@ -575,6 +634,7 @@ impl Walk<'_> {
             if faded {
                 self.claims.apart.insert(child, ());
             }
+            self.leaves_boxes(child, node, by.unwrap_or(node));
             let Some(by) = by else { continue };
             self.claims.by.entry(by).or_default().push((child, origin));
             self.claims.boxes.insert(child, ());
@@ -587,6 +647,51 @@ impl Walk<'_> {
                 }
                 up = boxes.parent(n);
             }
+        }
+    }
+
+    /// Notes `child`, placed against `node`, as left by the boxes it's in up to `by`, which draws it: not when a
+    /// `z-index` puts it over or under all the positioned boxes there.
+    fn leaves_boxes(&mut self, child: crate::flow::NodeId, node: crate::flow::NodeId, by: crate::flow::NodeId) {
+        use std::collections::hash_map::Entry;
+        let boxes = self.boxes;
+        let (Kind::Element(dom) | Kind::TextBox(dom, _)) = boxes.kind(child) else {
+            return;
+        };
+        if self.styles.get(dom).is_some_and(|s| s.z_index.is_some_and(|z| z != 0)) {
+            return;
+        }
+        let mut near = 0;
+        let mut up = boxes.parent(child);
+        while let Some(n) = up.filter(|&n| n != by) {
+            match self.claims.left.entry(n) {
+                Entry::Vacant(e) => _ = e.insert((child, node)),
+                // One before it was found in this box, and so in those around it up to `by`: those placed against
+                // one box are looked at in tree order, and the ones placed further out before them.
+                Entry::Occupied(e) if e.get().1 == node => return,
+                Entry::Occupied(mut e) => {
+                    if in_tree_order(boxes, self.leaves, e.get().0, child, &mut near) {
+                        return;
+                    }
+                    e.insert((child, node));
+                }
+            }
+            up = boxes.parent(n);
+        }
+    }
+
+    /// What the page's `body` holds, styled `s`, whose `z-index` counts if `z`, when the page's own boxes go among the
+    /// root element's: its overflow is the viewport's, as the root element's is visible, so it isn't what keeps its
+    /// boxes in it. But a `body` that scrolls does so itself here, and what it scrolls stays in it.
+    fn holds_of_body(&self, s: Option<&ComputedStyle>, z: bool) -> Holds {
+        match s {
+            Some(s) if !stacking(s, z) && !s.overflow_x.scrolls() && !s.overflow_y.scrolls() => {
+                match s.position.positioned() {
+                    true => Holds::Positioned,
+                    false => Holds::Nothing,
+                }
+            }
+            s => Holds::of(s, z),
         }
     }
 

@@ -110,6 +110,8 @@ pub struct InspectorPanel {
     revealed: Option<NodeId>,
     /// Whether the page's next update records what it touched, for the frame capture taken after it.
     pub(super) capturing: bool,
+    /// Counts the page's costs when the host has no core that drew it, while the Cost section shows or records.
+    pub(super) counter: crate::render::CostCounter,
     chrome: Chrome,
 }
 
@@ -151,6 +153,7 @@ impl InspectorPanel {
             dirty: true,
             revealed: None,
             capturing: false,
+            counter: Default::default(),
             chrome: Chrome {
                 screen: doc.element_by_id("screen").unwrap(),
                 bar: doc.element_by_id("inspector-bar").unwrap(),

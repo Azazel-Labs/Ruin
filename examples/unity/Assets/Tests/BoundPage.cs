@@ -35,5 +35,10 @@ public sealed class BoundPage : RuinPage
         Items.Remove(item);
     }
 
+    public int limit = 100;
+
+    // It goes by the limit, which the page doesn't give it.
+    bool CanBuy(int price) => price <= limit;
+
     string Money(int amount) => $"{amount}g";
 }

@@ -128,3 +128,19 @@ fn the_same_thing_made_many_times_at_one_place_is_told_once() {
         "menu.luax:3:3 unknown-property: `widht` isn't a property Ruin knows"
     );
 }
+
+/// `disabled` is fine on a button, and does nothing on a fieldset, which code is told as markup is.
+#[test]
+fn a_fieldset_that_code_disables_is_told() {
+    let mut doc = Document::from_html("page.html", "<body></body>");
+    let body = doc.body().unwrap();
+    doc.create_element(body, None, "button", &[("disabled", "")]).unwrap();
+    let fieldset = doc.create_element(body, None, "fieldset", &[("disabled", "")]).unwrap();
+    assert!(doc.set_site(fieldset, at(3, 1)).changed());
+    assert_eq!(
+        told(&mut doc),
+        ["menu.luax:3:1 unsupported-attribute: `disabled` on a `<fieldset>` doesn't disable what's in it"]
+    );
+    doc.set_attr(fieldset, "disabled", None);
+    assert_eq!(told(&mut doc), [""; 0]);
+}

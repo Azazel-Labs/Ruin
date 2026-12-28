@@ -173,6 +173,7 @@ impl Document {
     /// it's seen. A fixed box the host places itself with [`Document::set_translate`] is on the page, and scrolls
     /// with it. Whole device pixels keep a fixed box's text sharp.
     pub fn set_page_scroll(&mut self, x: f32, y: f32) -> Change {
+        self.skip.paged = true;
         let change = Change::set(&mut self.page_scroll, (x, y));
         if change.changed() {
             self.animating.set_page((x, y));

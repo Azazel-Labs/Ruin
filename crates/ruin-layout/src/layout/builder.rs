@@ -181,6 +181,9 @@ impl Replaced {
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
     pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        if self.textarea.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea) {
+            t.line_baseline = crate::flow::LineBaseline::MarginBottom;
+        }
         if style.field_fits && style.height == Size::TwoRows {
             t.size.height = crate::flow::Dimension::auto();
         }
@@ -195,7 +198,7 @@ impl Replaced {
 
     /// Says where a form control sits on a line of text, as in browsers: a text field on its text's baseline, with
     /// text or not, and a checkbox, radio button or slider on its bottom border. The rest do as their boxes do: a
-    /// button or a select on its label, a textarea on its bottom margin edge.
+    /// button or a select on its label, a textarea on its bottom margin edge ([`Replaced::control_size`]).
     pub(crate) fn control_baseline(
         &self,
         tree: &Tree,
@@ -263,6 +266,9 @@ impl Replaced {
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
         t.scrollbar_width = self.gutter(style);
+        if styles.skips.skips(node, style) {
+            skipping::skipped_size(styles, node, style, &mut t);
+        }
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
@@ -350,6 +356,8 @@ impl Builder<'_> {
         if style.display == Display::None {
             return None;
         }
+        // What's in it isn't laid out, though the box is.
+        let skipped = self.styles.skips.skips(node, style);
         let first_leaf = self.built.leaves.len() as u32;
         // Its anchor names go before its descendants', in tree order.
         let anchors_at = self.built.boxes.anchor_mark();
@@ -373,7 +381,7 @@ impl Builder<'_> {
         let mut run: Option<(NodeId, NodeId)> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
-            if replaced || part == Some(Part::Column) {
+            if replaced || skipped || part == Some(Part::Column) {
                 break;
             }
             let child_style = self.styles.get(child);
@@ -486,7 +494,7 @@ impl Builder<'_> {
                 n,
                 style,
                 &ctx,
-                (anchors_at, first_leaf, place.is_some(), ordinary),
+                (anchors_at, first_leaf, place.is_some(), ordinary, skipped),
             );
             return Some(n);
         }
@@ -494,15 +502,19 @@ impl Builder<'_> {
         self.table_kids(style, part, base);
 
         // (Boxes out of flow aren't what's in a list item.)
-        let strut = self.built.info[node.index()].marker.is_some()
+        let strut = !skipped
+            && self.built.info[node.index()].marker.is_some()
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
         // a field moves nothing (its carets are out of flow).
-        let blank_field = self.replaced.is_field_text(self.tree, node)
+        let blank_field = !skipped
+            && self.replaced.is_field_text(self.tree, node)
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         let strut = strut || blank_field;
-        let sized =
-            self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
+        let sized = skipped
+            || self.replaced.own_style(self.tree, node)
+            || strut
+            || !self.styles.layout_samples.of(node).is_empty();
         let n = match liked.filter(|_| !sized) {
             Some((like, _)) => self
                 .built
@@ -541,7 +553,7 @@ impl Builder<'_> {
             n,
             style,
             &ctx,
-            (anchors_at, first_leaf, place.is_some(), ordinary),
+            (anchors_at, first_leaf, place.is_some(), ordinary, skipped),
         );
         Some(n)
     }
@@ -1122,11 +1134,15 @@ impl Builder<'_> {
 /// Whether text reads the same under every `white-space`: printable ASCII and single spaces between words,
 /// nothing to collapse, trim or expand. Not blank.
 pub(crate) fn plain_text(b: &[u8]) -> bool {
-    !b.is_empty()
-        && b[0] != b' '
-        && b[b.len() - 1] != b' '
-        && b.iter().all(|&c| c.is_ascii_graphic() || c == b' ')
-        && !b.windows(2).any(|w| w == b"  ")
+    // In one pass, as most texts asked about are a word or a number: a space may only follow something else.
+    let mut last = b' ';
+    for &c in b {
+        if !(b' '..=b'~').contains(&c) || (c == b' ' && last == b' ') {
+            return false;
+        }
+        last = c;
+    }
+    last != b' '
 }
 
 /// Draws the one character `b`'s text is, its run `run`, as math has it: a letter in italics when `italic`, or an

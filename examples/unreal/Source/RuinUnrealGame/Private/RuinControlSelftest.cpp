@@ -138,6 +138,20 @@ FString CheckRuinControls(UWorld* World)
 	Need(Player && FMath::IsNearlyEqual(Player->GetCurrentTime().AsSeconds(), 0.8, 0.02), TEXT("the sequence doesn't follow the gauge"));
 	Need(Pointer->GetControl() == nullptr && !Lever->IsHovered(), TEXT("something is pointed at with nothing there"));
 
+	// A style sheet that the game adds wins over the page's own rule, and one with nothing in it gives that back.
+	const auto CapIs = [&](const FLinearColor& Color)
+	{
+		FLinearColor Now;
+		return Shown(Cap) && Shown(Cap)->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Color")), Now) && Now.Equals(Color, 0.01f);
+	};
+	Need(View->SetStylesheet(TEXT("more"), TEXT("#go { --hue: #0000ff }")), TEXT("no page took the style sheet"));
+	Need(!View->SetStylesheet(TEXT("wrong"), TEXT("#go { colour: red }")), TEXT("a style sheet with an error in it is said to be fine"));
+	Tick(2);
+	Need(CapIs(FLinearColor(0, 0, 1, 1)), TEXT("the button hasn't the added style sheet's color"));
+	View->SetStylesheet(TEXT("more"), FString());
+	Tick(2);
+	Need(CapIs(FLinearColor(0, 1, 0, 1)), TEXT("the added style sheet's color stays after it's gone"));
+
 	// Drag the knob from the side: it's held at the edge it's taken by, so it doesn't jump, and it follows off its own mesh.
 	const FVector Side(60, -120, 60);
 	Aim(KnobAt(0.2) + FVector(1.5, 0, 0), Side);

@@ -60,13 +60,6 @@ class Pretend:
         old = self.words.get(sha)
         return old if workflow != "ci.yml" and self.runs.get((workflow, old)) == PASSED else None
 
-    def passed_since(self, old, new):
-        while new and new != old:
-            if self.runs.get(("ci.yml", new)) == PASSED:
-                return True
-            new = self.behind.get(new)
-        return False
-
     def mark(self, name):
         return self.marks.get(name)
 
@@ -107,14 +100,13 @@ class Pretend:
     # What the test makes happen.
     def fixed(self, name):
         """What `gauntlet.py fixed` does: `name` is the one under way with its fixes."""
-        self.behind[name], self.versions[name] = self.branches["next"], self.versions[self.branches["next"]]
+        self.behind[name], self.versions[name] = self.branches["stabilize"], self.versions[self.branches["stabilize"]]
         self.marks["retry"] = name
 
-    def land(self, sha, ci=PASSED, notes=True):
+    def land(self, sha, notes=True):
         self.behind[sha] = self.branches["main"]
         self.versions[sha] = self.versions[self.branches["main"]]
         self.branches["main"] = sha
-        self.runs["ci.yml", sha] = ci
         self.notes |= notes
 
     def ends(self, sha, state, *workflows):
@@ -135,7 +127,7 @@ class Steps(unittest.TestCase):
     def started(self):
         repo = Pretend()
         repo.land("b")
-        self.assertEqual(repo.steps(), ["main=release1 next=release1", "run ci.yml on next", "run nightly.yml on next"])
+        self.assertEqual(repo.steps(), ["stabilize=release1", "run ci.yml on stabilize", "run nightly.yml on stabilize"])
         return repo
 
     def test_nothing_to_release(self):
@@ -143,32 +135,13 @@ class Steps(unittest.TestCase):
         repo.land("b", notes=False)
         self.assertEqual(repo.steps(3), [])
 
-    def test_main_must_have_passed(self):
-        for ci in (RUNNING, FAILED, MISSING):
-            repo = Pretend()
-            repo.land("b", ci)
-            self.assertEqual(repo.steps(), [])
-
-    def test_a_release_starts_while_work_keeps_landing(self):
-        for newest, starts in ((RUNNING, True), (MISSING, True), (FAILED, False)):
-            repo = Pretend()
-            repo.land("b")
-            repo.land("c", FAILED)
-            repo.land("d", newest)
-            self.assertEqual(repo.steps()[:1], ["main=release1 next=release1"] if starts else [], newest)
-        # What passed before the release that failed says nothing of what came after.
-        repo = self.started()
-        repo.ends("release1", FAILED, "nightly.yml")
-        repo.land("c", RUNNING)
-        self.assertEqual(repo.steps(), [])
-
     def test_a_commit_goes_all_the_way(self):
         repo = self.started()
         self.assertEqual(repo.steps(3), [])
         repo.ends("release1", PASSED, "ci.yml")
         self.assertEqual(repo.steps(), [])
         repo.ends("release1", PASSED, "nightly.yml")
-        self.assertEqual(repo.steps(2), ["release=release1", "run careful.yml on release"])
+        self.assertEqual(repo.steps(2), ["run careful.yml on stabilize"])
         repo.ends("release1", PASSED, "careful.yml")
         self.assertEqual(repo.steps(), ["publish 0.6.0 release1"])
         repo.notes = False
@@ -183,7 +156,7 @@ class Steps(unittest.TestCase):
         repo.steps()
         repo.ends("release1", PASSED, "careful.yml")
         self.assertEqual(repo.steps(), ["publish 0.6.0 release1"])
-        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.steps()[0], "stabilize=release2")
         self.assertEqual(repo.version("release2"), "0.7.0")
 
     def test_a_failure_waits_for_a_fix_and_keeps_the_version(self):
@@ -194,11 +167,11 @@ class Steps(unittest.TestCase):
                 repo.steps()
             repo.ends("release1", FAILED, stage)
             self.assertEqual(repo.steps(3), [])
-            repo.land("fix", RUNNING)
+            repo.land("fix")
             repo.land("other")
             self.assertEqual(repo.steps(3), [])
             repo.fixed("release1-fixed")
-            self.assertEqual(repo.steps(), ["next=release1-fixed", "run ci.yml on next", "run nightly.yml on next"])
+            self.assertEqual(repo.steps(), ["stabilize=release1-fixed", "run ci.yml on stabilize", "run nightly.yml on stabilize"])
             self.assertEqual(repo.steps(), [])
             self.assertEqual(repo.version("release1-fixed"), "0.6.0")
             self.assertNotIn("0.6.0", repo.tags)
@@ -210,20 +183,18 @@ class Steps(unittest.TestCase):
         repo.fixed("release1-fixed")
         repo.steps()
         repo.ends("release1-fixed", PASSED, "ci.yml", "nightly.yml")
-        self.assertEqual(repo.steps(), ["release=release1-fixed", "run careful.yml on release"])
+        self.assertEqual(repo.steps(), ["run careful.yml on stabilize"])
         repo.ends("release1-fixed", PASSED, "careful.yml")
         self.assertEqual(repo.steps(), ["publish 0.6.0 release1-fixed"])
-        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.steps()[0], "stabilize=release2")
         self.assertEqual(repo.version("release2"), "0.7.0")
 
     def test_one_can_start_again_from_all_of_main(self):
         repo = self.started()
         repo.ends("release1", FAILED, "nightly.yml")
-        repo.land("fix", RUNNING)
+        repo.land("fix")
         repo.marks["retry"] = "fix"
-        self.assertEqual(repo.steps(), [])
-        repo.runs["ci.yml", "fix"] = PASSED
-        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.steps()[0], "stabilize=release2")
         self.assertEqual(repo.steps(), [])
 
     def test_a_failure_nobody_looks_at_raises_the_alarm_once(self):
@@ -241,16 +212,16 @@ class Steps(unittest.TestCase):
         repo.marks["faulty"] = "b"
         self.assertEqual(repo.steps(2), [])
         del repo.marks["faulty"]
-        self.assertEqual(repo.steps()[0], "main=release1 next=release1")
+        self.assertEqual(repo.steps()[0], "stabilize=release1")
 
     def test_a_pause_keeps_the_next_from_starting_and_lets_the_one_under_way_go_on(self):
         repo = self.started()
         repo.why = "The lost speed comes back first"
         repo.ends("release1", PASSED, "ci.yml", "nightly.yml")
-        self.assertIn("release=release1", repo.steps())
+        self.assertIn("run careful.yml on stabilize", repo.steps())
         repo.ends("release1", FAILED, "careful.yml")
         repo.fixed("release1b")
-        self.assertEqual(repo.steps()[0], "next=release1b")
+        self.assertEqual(repo.steps()[0], "stabilize=release1b")
         repo.ends("release1b", PASSED, "ci.yml", "nightly.yml")
         repo.steps()
         repo.ends("release1b", PASSED, "careful.yml")
@@ -258,7 +229,7 @@ class Steps(unittest.TestCase):
         repo.land("c")
         self.assertEqual(repo.steps(2), [])
         repo.why = None
-        self.assertEqual(repo.steps()[0], "main=release2 next=release2")
+        self.assertEqual(repo.steps()[0], "stabilize=release2")
 
     def test_a_review_stops_one_that_is_still_in_the_suite(self):
         repo = self.started()
@@ -270,7 +241,7 @@ class Steps(unittest.TestCase):
         repo = self.started()
         repo.ends("release1", FAILED, "ci.yml")
         repo.fixed("release1-fixed")
-        self.assertEqual(repo.steps()[0], "next=release1-fixed")
+        self.assertEqual(repo.steps()[0], "stabilize=release1-fixed")
 
     def test_when_only_words_changed_ci_alone_runs_again(self):
         repo = self.started()
@@ -280,10 +251,9 @@ class Steps(unittest.TestCase):
         repo.reviews["release1"] = FAILED
         repo.fixed("release2")
         repo.words["release2"] = "release1"
-        self.assertEqual(repo.steps(reviewed=True), ["next=release2", "run ci.yml on next"])
+        self.assertEqual(repo.steps(reviewed=True), ["stabilize=release2", "run ci.yml on stabilize"])
         self.assertEqual(repo.steps(reviewed=True), [])
         repo.ends("release2", PASSED, "ci.yml")
-        self.assertEqual(repo.steps(reviewed=True), ["release=release2"])
         self.assertEqual(repo.steps(reviewed=True), [])
         repo.reviews["release2"] = PASSED
         self.assertEqual(repo.steps(reviewed=True), ["publish 0.6.0 release2"])
@@ -339,14 +309,6 @@ class Steps(unittest.TestCase):
         self.assertEqual(repo.steps(), ["publish 0.5.1 s"])
         self.assertEqual(repo.steps(), [])
         self.assertEqual(repo.checks(["nightly.yml"], "release1"), {"nightly.yml": RUNNING})
-
-    def test_next_never_goes_backwards(self):
-        repo = Pretend()
-        repo.branches["next"] = "elsewhere"
-        repo.versions["elsewhere"] = "0.5.0"
-        repo.land("b")
-        with self.assertRaises(SystemExit):
-            repo.steps()
 
     def test_looking_changes_nothing(self):
         repo = Pretend()
@@ -434,7 +396,7 @@ class Fixes(unittest.TestCase):
         self.write("changes/a.new.md", "A.")
         self.release, _ = self.repo.cut(self.repo.git("rev-parse", "HEAD"))
         self.repo.git("reset", "--quiet", "--hard", self.release)
-        self.repo.git("push", "--quiet", "origin", "v0.5.0", "HEAD:refs/heads/main", "HEAD:refs/heads/next")
+        self.repo.git("push", "--quiet", "origin", "v0.5.0", "HEAD:refs/heads/main", "HEAD:refs/heads/stabilize")
         self.failed.add(self.release)
 
     def write(self, name, text, more=()):
@@ -464,16 +426,16 @@ class Fixes(unittest.TestCase):
         retry = self.repo.mark("retry")
         self.assertEqual(self.repo.git("diff", "--name-only", self.release, retry).split(), ["CHANGELOG.md", "a.rs", "changes/b.fix.md", "tests/a.rs"])
         self.assertIn("## 0.6.0\n\n- A.\n- B.", self.repo.git("show", f"{retry}:CHANGELOG.md"))
-        self.assertTrue(self.repo.push({"next": retry}))
-        self.assertEqual(self.repo.tip("next"), retry)
-        # Once that's out, main's next has it behind it in the changelog, and `next` may go back to main.
+        self.assertTrue(self.repo.push({"stabilize": retry}))
+        self.assertEqual(self.repo.tip("stabilize"), retry)
+        # Once that's out, main's next has it behind it in the changelog, and `stabilize` may go back to main.
         self.repo.git("tag", "v0.6.0", retry)
         self.land("changes/c.fix.md", "C.")
         candidate, version = self.repo.cut(self.repo.tip("main"))
         self.assertEqual(version, "0.6.1")
         self.assertIn("## 0.6.1\n\n- C.\n\n## 0.6.0\n\n- A.\n- B.\n\n## 0.5.0", self.repo.git("show", f"{candidate}:CHANGELOG.md"))
-        self.assertTrue(self.repo.push({"main": candidate, "next": candidate}))
-        self.assertEqual(self.repo.tip("next"), candidate)
+        self.assertTrue(self.repo.push({"stabilize": candidate}))
+        self.assertEqual(self.repo.tip("stabilize"), candidate)
 
     def test_the_review_after_that_is_of_the_fixes(self):
         self.said[self.release, gauntlet.VERDICT] = "failure"
@@ -527,7 +489,7 @@ class Fixes(unittest.TestCase):
     def test_a_mistake_in_what_landed_stops_the_one_that_has_it(self):
         self.failed.clear()
         faulty = self.land("b.rs", "1")
-        self.repo.git("push", "--quiet", "origin", f"{faulty}:refs/heads/next")
+        self.repo.git("push", "--quiet", "origin", f"{faulty}:refs/heads/stabilize")
         self.land("c.rs", "1")
         claim = self.landed()[1]
         with contextlib.redirect_stdout(None):
@@ -607,7 +569,7 @@ class Words(unittest.TestCase):
 
 class Runs(unittest.TestCase):
     def run_(self, status="completed", conclusion="success", attempt=1):
-        return {"id": 7, "status": status, "conclusion": conclusion, "run_attempt": attempt, "event": "workflow_dispatch"}
+        return {"id": 7, "status": status, "conclusion": conclusion, "run_attempt": attempt, "event": "workflow_dispatch", "head_branch": "stabilize"}
 
     def test_verdicts(self):
         run = self.run_
@@ -624,6 +586,10 @@ class Runs(unittest.TestCase):
         with unittest.mock.patch.object(repo, "api", lambda path: next(answers)), unittest.mock.patch("time.sleep"), \
                 unittest.mock.patch("retry.again", return_value=dropped) as again:
             return repo.checks([workflow], "abc")[workflow], again.called
+
+    def test_the_hoppers_quick_checks_arent_a_stages(self):
+        quick = self.run_() | {"head_branch": "hopper"}
+        self.assertEqual(self.checks({"workflow_runs": [quick]}), (MISSING, False))
 
     def test_what_github_dropped_runs_again(self):
         failed = {"workflow_runs": [self.run_(conclusion="failure")]}
@@ -655,7 +621,7 @@ class Runs(unittest.TestCase):
         self.assertEqual(self.checks({"workflow_runs": [going]}, jobs("in_progress")), (RUNNING, False))
 
     def test_each_stage_comes_back_when_its_jobs_are_done(self):
-        for workflow in {*gauntlet.NEXT, *gauntlet.CAREFUL}:
+        for workflow in {*gauntlet.SUITE, *gauntlet.CAREFUL}:
             with open(os.path.join(gauntlet.changes.ROOT, ".github", "workflows", workflow), encoding="utf-8") as f:
                 jobs = re.split(r"(?m)^  ([\w-]+):\n", f.read().split("\njobs:\n")[1])[1:]
             names, last = jobs[::2], jobs[-1]

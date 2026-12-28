@@ -118,6 +118,12 @@ struct FRuinCheckPage : FOutputDevice
 	double Time = 0;
 };
 
+/** Whether the element was drawn in the last frame. */
+static FString ShownText(const FRuinCheckPage& Page, const TCHAR* Id)
+{
+	return Page.View->DrawnRect(Id).IsEmpty() ? TEXT("hidden") : TEXT("shown");
+}
+
 /** A menu shows the cursor until it's closed, or until what it's bound to is gone. */
 static FString CheckMenu(UWorld* World)
 {
@@ -134,11 +140,11 @@ static FString CheckMenu(UWorld* World)
 	URuinViewBase* View = URuinViewBase::ShowPage(Game.Get(), File);
 	Look();
 	View->Close();
-	View = URuinViewBase::ShowPage(Game.Get(), File, ERuinShowAs::Menu);
+	View = URuinViewBase::ShowPage(Game.Get(), File, ERuinPage::Menu);
 	Look();
 	View->Close();
 	Look();
-	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, ERuinShowAs::Menu));
+	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, ERuinPage::Menu));
 	Look();
 	Game->MarkAsGarbage();
 	Left->Frame(800, 800, 1, 0);
@@ -158,6 +164,7 @@ FString CheckRuinBinding(UWorld* World)
 
 	FRuinCheckPage Page(TEXT("binding.html"), TEXT(R"html(<body style="margin: 0; font: 16px sans-serif">
 <button id="values" data-on-activated="see(max_health + ' ' + maxHealth + ' ' + speed + ' ' + (open ? 'open' : 'shut') + (locked ? ' locked' : '') + (lit ? ' lit ' : ' ') + title + ' ' + place + ' ' + mood + ' ' + total + ' ' + coins(total))">Values</button>
+<button id="hurt" data-if="!bears(55)" data-on-activated="see(bears(20) + ' ' + bears(55))">Hurt {{twice(4)}}</button>
 <button id="records" data-on-activated="see(best.name + ' ' + best.price + ' ' + best.weight + ' ' + (maybe ? maybe : 'none') + ' ' + (chosen ? chosen.song : 'nobody'))">Records</button>
 <p><button data-for="thing, row in things" data-attr-id="thing.name" data-on-activated="drop(row)">{{thing.name}}</button></p>
 <p><button data-for="thing in things" data-attr-id="'look-' + thing.name" data-on-activated="look(thing)">Look</button></p>
@@ -177,6 +184,8 @@ FString CheckRuinBinding(UWorld* World)
 	for (const TCHAR* Id : { TEXT("tag-0"), TEXT("tag-1"), TEXT("price-0"), TEXT("price-1"), TEXT("stock-0"), TEXT("stock-1") }) { Page.Press(Id); }
 	Need(Page.Did(), TEXT("old;rare;Oil 4;Ink 9;take 30 Axe;take 4 Saw;"));
 
+	Need(ShownText(Page, TEXT("hurt")), TEXT("hidden"));
+
 	// What changes is on the page a frame later, and nobody has to say so.
 	Game.MaxHealth = 50;
 	Game.bOpen = false;
@@ -188,6 +197,11 @@ FString CheckRuinBinding(UWorld* World)
 	Page.Press(TEXT("values"));
 	Page.Press(TEXT("records"));
 	Need(Page.Did(), TEXT("50 50 0.1 shut locked lit Ada Quay Calm 53 53c;Crown 900 3 3 coo;"));
+	// A function that reads the object is asked again each frame, and a static one only about another number.
+	Need(ShownText(Page, TEXT("hurt")), TEXT("shown"));
+	Page.Press(TEXT("hurt"));
+	Need(Page.Did(), TEXT("true false;"));
+	Need(FString::Printf(TEXT("asked %d times"), URuinBindingCheck::Asked), TEXT("asked 1 times"));
 
 	// Each argument is what it is in the game, and what was drawn, though the game has changed its list since.
 	for (const TCHAR* Id : { TEXT("look-Map"), TEXT("inspect-Rope"), TEXT("n8"), TEXT("bird-1") }) { Page.Press(Id); }

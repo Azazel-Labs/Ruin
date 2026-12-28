@@ -210,17 +210,27 @@ fn find(doc: &Document, at: NodeId, view: &PropsView, named: bool, marks: &mut V
 #[cfg(any(feature = "im", feature = "widgets"))]
 pub(crate) fn disable_controls(doc: &mut Document, node: NodeId, off: bool) {
     let keeps = doc.atoms().get("ru-reset");
+    let slider = doc.atoms().get("ru-track");
     let tree = doc.tree();
     let controls: Vec<NodeId> = tree
         .descendants(node)
         .filter(|&n| {
             tree.element(n).is_some_and(|e| {
-                matches!(doc.atoms().name(e.tag), "button" | "input" | "textarea" | "select")
-                    && !keeps.is_some_and(|c| e.has_class(c))
+                (matches!(doc.atoms().name(e.tag), "button" | "input" | "textarea" | "select")
+                    && !keeps.is_some_and(|c| e.has_class(c)))
+                    || slider.is_some_and(|c| e.has_class(c))
             })
         })
         .collect();
     for n in controls {
-        doc.set_attr(n, "disabled", off.then_some(""));
+        if slider.is_some_and(|c| doc.tree().element(n).is_some_and(|e| e.has_class(c))) {
+            // Not a control of HTML's, so `disabled` says nothing on it. A progress bar's takes no focus either way.
+            if doc.attr(n, "role") == Some("slider") {
+                doc.set_attr(n, "aria-disabled", off.then_some("true"));
+                doc.set_attr(n, "tabindex", (!off).then_some("0"));
+            }
+        } else {
+            doc.set_attr(n, "disabled", off.then_some(""));
+        }
     }
 }

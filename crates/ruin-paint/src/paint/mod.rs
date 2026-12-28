@@ -15,6 +15,7 @@ mod builder;
 pub mod capture;
 #[cfg(feature = "terminal")]
 pub mod cells;
+mod changes;
 mod clip;
 mod corners;
 pub mod cpu;
@@ -89,6 +90,7 @@ use fade::Fades;
 pub use animation::{animated, animated_tracks};
 use background::*;
 pub use builder::*;
+use changes::*;
 pub use corners::samples_corners;
 use corners::{Shaped, constrain};
 pub use decor::*;
@@ -118,7 +120,7 @@ pub use tiling::{DECOR_IMAGES, MASK};
 use tiling::{Moved, Tiling};
 pub use transform::*;
 #[doc(hidden)]
-pub use view_transition::{Snapshot, ViewPicture, ViewTransition};
+pub use view_transition::{Fading, Snapshot, ViewPicture, ViewTransition};
 pub use windows::*;
 
 #[cfg(test)]

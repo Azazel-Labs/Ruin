@@ -261,3 +261,17 @@ fn a_scene_file_is_shown_and_read_again_in_its_place() {
     assert_eq!(fills(&doc, a), [Some(Color::WHITE)]);
     assert!(doc.diagnostics().is_empty());
 }
+
+#[test]
+fn a_scene_file_in_a_view_with_no_camera_is_a_warning() {
+    let mut doc = Document::from_html("blind", PAGE);
+    let a = doc.element_by_id("a").unwrap();
+    let ball = "\n<sphere name='planet' center='0 0 0' radius='1' fill='#7aa2ff'/>";
+    assert!(doc.load_scene3d(a, "ball.scene", ball));
+    let wrong = doc.diagnostics();
+    assert_eq!(wrong.iter().map(|d| d.code).collect::<Vec<_>>(), ["no-camera"]);
+    assert!(doc.render_diagnostics(&wrong).starts_with("ball.scene:2:1:"));
+    // The app's own camera will do.
+    doc.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    assert!(doc.diagnostics().is_empty());
+}

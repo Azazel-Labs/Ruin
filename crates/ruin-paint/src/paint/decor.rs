@@ -63,12 +63,16 @@ pub(crate) fn rings(
     styles: [BorderStyle; 4],
     always: bool,
 ) -> [Option<([f32; 4], [Color; 4])>; 2] {
-    use BorderStyle::{Double, Groove, Ridge};
+    use BorderStyle::{Double, Groove, Ridge, Solid};
     let shows = |w: [f32; 4], c: [Color; 4]| {
         w.iter()
             .zip(c)
             .any(|(&w, c)| w > 0.0 && (always || !c.is_transparent()))
     };
+    // Most borders are one solid ring, of their own colors.
+    if styles == [Solid; 4] {
+        return [shows(widths, colors).then_some((widths, colors)), None];
+    }
     let sides = [0, 1, 2, 3];
     let outer = map4(sides, |i| match styles[i] {
         Double => widths[i] / 3.0,
@@ -91,6 +95,48 @@ pub(crate) fn rings(
     });
     let inner_colors = map4(sides, |i| side_color(colors[i], styles[i], i, true));
     [outer, shows(inner, inner_colors).then_some((inner, inner_colors))]
+}
+
+/// How far in from the border box's edges (top, right, bottom, left) a background is filled under a border of
+/// `widths`, `colors` and `styles` that hides it there, or `None` when it's filled to the edges. Two layers cut
+/// along the same antialiased edge add up to more than the pixel holds, and the lower one shows in it: a background
+/// filled to the border's outer edge is a hairline around it. So the fill ends a pixel in, or under the middle of
+/// a border thinner than 2px, clear of the soft pixels at both of its edges. No further: a box's `opacity` fades
+/// its fill and border each by itself, so the border of a faded box is another color where the fill is under it.
+///
+/// It's filled to the edges where any side lets it show: between dashes and dots, or through a color that isn't
+/// opaque. Of a double border only the outer line counts, as the background shows between the two; a groove or
+/// ridge has the joint of its halves in the middle, and it's the outer one that hides the fill's edge.
+#[inline]
+pub(crate) fn fill_insets(widths: [f32; 4], colors: [Color; 4], styles: [BorderStyle; 4]) -> Option<[f32; 4]> {
+    use BorderStyle::{Double, Groove, Inset, Outset, Ridge, Solid};
+    if widths == [0.0; 4] {
+        return None;
+    }
+    // Most borders are the same line all round.
+    if styles == [Solid; 4] && widths == [widths[0]; 4] {
+        return colors
+            .iter()
+            .all(|c| c.a >= 1.0)
+            .then_some([(widths[0] / 2.0).min(1.0); 4]);
+    }
+    let mut insets = [0.0; 4];
+    for k in 0..4 {
+        if widths[k] <= 0.0 {
+            continue;
+        }
+        let outer = match styles[k] {
+            Solid | Inset | Outset => widths[k],
+            Groove | Ridge => widths[k] / 2.0,
+            Double => widths[k] / 3.0,
+            _ => return None,
+        };
+        if colors[k].a < 1.0 {
+            return None;
+        }
+        insets[k] = (outer / 2.0).min(1.0);
+    }
+    Some(insets)
 }
 
 pub(crate) fn px(l: Length, ctx: &LengthCtx) -> f32 {

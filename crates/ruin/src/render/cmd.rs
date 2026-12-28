@@ -175,11 +175,16 @@ impl Build {
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
-                let xf = self.xf();
+                let (scale, persp) = self.xf_scale();
+                // As [`Xf::draws_from_fields`] has it.
+                let from_fields = match persp {
+                    true => *blur == 0.0,
+                    false => crate::text::draws_from_fields(*size, scale, *blur),
+                };
                 // Drawn from fields from a size on the screen, from bitmaps below it.
-                if !mask && *blur == 0.0 && xf.persp.is_none() && self.xform != 0 {
-                    let flip = crate::text::FIELD_FROM / (*size * xf.scale);
-                    if xf.draws_from_fields(*size, *blur) {
+                if !mask && *blur == 0.0 && !persp && self.xform != 0 && self.patch.is_none() {
+                    let flip = crate::text::FIELD_FROM / (*size * scale);
+                    if from_fields {
                         self.keep_scales(flip, f32::INFINITY);
                     } else {
                         self.keep_scales(0.0, flip * (1.0 - 1e-6));
@@ -196,7 +201,7 @@ impl Build {
                     );
                     return;
                 }
-                if !mask && xf.draws_from_fields(*size, *blur) {
+                if !mask && from_fields {
                     self.field_run(
                         atlas,
                         engine,
@@ -253,7 +258,9 @@ impl Build {
                         self.hot.truncate(at);
                     }
                     rest = &glyphs[taken..];
-                    atlas.letters_of(engine, (*font, *size, [*skew, *blur, *stroke]), rest);
+                    if !rest.is_empty() {
+                        atlas.letters_of(engine, (*font, *size, [*skew, *blur, *stroke]), rest);
+                    }
                 }
                 for g in rest {
                     let (sx, sy, sub) = snap_glyph(g.x, g.y);

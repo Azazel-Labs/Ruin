@@ -76,30 +76,3 @@ pub fn wrong(given: Option<&impl Gives>, takes: &str) -> String {
 const NUMBERS: [&str; 12] = [
     "usize", "u8", "u16", "u32", "u64", "isize", "i8", "i16", "i32", "i64", "f32", "f64",
 ];
-
-/// Where what was row `row` of the list `drawn` is in the list as it is `now`. `None` when it's gone.
-pub(super) fn find_row(drawn: &[Data], now: &[Data], row: usize) -> Option<usize> {
-    let was = drawn.get(row)?;
-    let is_it = |i: &usize| now.get(*i) == Some(was);
-    if is_it(&row) {
-        return Some(row);
-    }
-    // The nearest, when several are alike.
-    let beside = |by| [row.checked_sub(by), Some(row + by)];
-    if let Some(moved) = (1..=row.max(now.len())).find_map(|by| beside(by).into_iter().flatten().find(is_it)) {
-        return Some(moved);
-    }
-    // It changed where it is, unless what's there now is another.
-    let there = now.get(row)?;
-    (!drawn.contains(there) && resembles(there, was)).then_some(row)
-}
-
-/// Whether a record that's in the place of another can be the same one, changed: at least half of its fields are as they
-/// were. A cheaper lamp is, and a bell isn't. A value with no fields can be.
-fn resembles(a: &Data, b: &Data) -> bool {
-    let (Data::Map(a), Data::Map(b)) = (a, b) else {
-        return true;
-    };
-    let same = a.iter().zip(b).filter(|(a, b)| a == b).count();
-    same * 2 >= a.len()
-}

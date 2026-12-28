@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 95% of the 432 every major browser ships are supported, 93% of the 460 most of them ship, 91% of the 552 at least half of them ship, and 67% of all 774.
+Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 92% of the 552 at least half of them ship, and 68% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -21,7 +21,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
-- **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
@@ -37,9 +36,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Position:** `::backdrop`
 - **Forms:** `::file-selector-button`
 - **Writing modes:** `unicode-bidi`
-- **Contain:** `content-visibility`
 - **Namespaces:** `@namespace`
-- **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
 - **Viewport:** `zoom`
 - **Values:** `cross-origin()`, `ident()`, `referrer-policy()`
@@ -59,7 +56,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
-- **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
@@ -70,6 +66,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Images:** `object-view-box`
+- **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Borders:** `border-shape`
@@ -124,21 +121,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::spelling-error`: selector, **most** (not Firefox)
 - `::interest-button`: selector, **half** (Chrome and Edge)
 - `::search-text`: selector
-
-### Sizing (12, 5 everywhere, 0 most, 3 half)
-
-- `contain-intrinsic-block-size`: property, **everywhere**
-- `contain-intrinsic-height`: property, **everywhere**
-- `contain-intrinsic-inline-size`: property, **everywhere**
-- `contain-intrinsic-size`: property, **everywhere**
-- `contain-intrinsic-width`: property, **everywhere**
-- `frame-sizing`: property, **half** (Chrome and Edge)
-- `interpolate-size`: property, **half** (Chrome and Edge)
-- `calc-size()`: function, **half** (Chrome and Edge)
-- `max-size`: property
-- `min-intrinsic-sizing`: property
-- `min-size`: property
-- `size`: property
 
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
@@ -313,17 +295,9 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `unicode-bidi`: property, **everywhere**
 - `glyph-orientation-vertical`: property
 
-### Contain (1, 1 everywhere, 0 most, 0 half)
-
-- `content-visibility`: property, **everywhere**
-
 ### Namespaces (1, 1 everywhere, 0 most, 0 half)
 
 - `@namespace`: at-rule, **everywhere**
-
-### Scroll anchoring (1, 1 everywhere, 0 most, 0 half)
-
-- `overflow-anchor`: property, **everywhere**
 
 ### Syntax (1, 1 everywhere, 0 most, 0 half)
 
@@ -419,6 +393,16 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Ruby (1, 0 everywhere, 1 most, 0 half)
 
 - `ruby-overhang`: property, **most** (not Firefox)
+
+### Sizing (7, 0 everywhere, 0 most, 3 half)
+
+- `frame-sizing`: property, **half** (Chrome and Edge)
+- `interpolate-size`: property, **half** (Chrome and Edge)
+- `calc-size()`: function, **half** (Chrome and Edge)
+- `max-size`: property
+- `min-intrinsic-sizing`: property
+- `min-size`: property
+- `size`: property
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 

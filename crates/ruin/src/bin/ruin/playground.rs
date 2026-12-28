@@ -71,8 +71,8 @@ pub fn serve(port: u16, then: impl FnOnce(&str)) -> Result<(), String> {
         page: page_html(),
         port,
     });
-    // Where only a CPU stands in for a GPU, as WARP on Windows, its shaders can take minutes to get ready: the CPU
-    // renderer draws until they are.
+    // Where only a CPU stands in for a GPU, as lavapipe on Linux, its shaders can take a while to get ready: the CPU
+    // renderer draws until they are. WARP, which would crash, isn't taken.
     let starting = Arc::clone(&state);
     std::thread::spawn(move || {
         let gpu = Gpu::new();
@@ -81,7 +81,7 @@ pub fn serve(port: u16, then: impl FnOnce(&str)) -> Result<(), String> {
             if gpu.is_some() {
                 "GPU"
             } else {
-                "CPU: no GPU adapter was found"
+                "CPU: there's no GPU that Ruin draws with"
             }
         );
         *starting.gpu.lock().unwrap_or_else(PoisonError::into_inner) = gpu;

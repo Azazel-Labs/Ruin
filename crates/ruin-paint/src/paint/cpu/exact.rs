@@ -107,9 +107,9 @@ pub fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) ->
             programs.push(None);
             continue;
         }
-        // Not magnified nor in perspective, a mask is as sharp and cheaper (`edges::from_edges`), unless its
-        // programs are made for a range of scales.
-        if !snap && !edges::from_edges(xf) {
+        // Not magnified nor in perspective, a mask is as sharp and cheaper (`edges::from_edges`), unless it would be
+        // cut off, or its programs are made for a range of scales.
+        if !snap && !edges::from_edges(xf) && !outgrows_mask(c) {
             return None;
         }
         let t = &c.transform;
@@ -134,6 +134,14 @@ pub fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) ->
         t: c.transform,
         inv,
     })
+}
+
+/// Whether clip `c` is longer than a mask can be.
+fn outgrows_mask(c: &ClipPath) -> bool {
+    let of = c.parts.iter().filter(|p| !p.inverted);
+    let bounds = of.filter_map(|p| edges::bounds_through(&p.path, &c.transform));
+    let whole = bounds.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    whole.is_some_and(|b| edges::too_long(b, 0.0))
 }
 
 impl ExactClip<'_> {

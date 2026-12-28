@@ -1,6 +1,7 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
 use crate::components::PopupSide;
+use crate::components::combo::{self, Combo};
 use crate::components::menu::{self, Focus};
 use crate::document::{Document, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect};
 
@@ -244,6 +245,12 @@ impl Context {
                 state.pick = 0;
             }
         } else {
+            if slot.kind == Kind::Combo
+                && let Some(combo) = Combo::of(doc, node)
+            {
+                self.state.entry(id).or_default().open = open;
+                combo.show(doc, open);
+            }
             return;
         }
         doc.set_class(node, "open", open);
@@ -264,7 +271,7 @@ impl Context {
             }
             let Some(s) = slot else { continue };
             let slot = &self.slots[s as usize];
-            let node = if slot.kind == Kind::Menu {
+            let node = if matches!(slot.kind, Kind::Menu | Kind::Combo) {
                 slot.handle.unwrap_or(slot.node)
             } else {
                 slot.node
@@ -276,14 +283,23 @@ impl Context {
                 EventKind::Key { key, shift } => {
                     self.menu_nav.reset_search(user);
                     menu::key(doc, node, key, Modifiers::NONE.with_shift(shift))
+                        .or_else(|| combo::key(doc, user, node, key, shift))
                 }
                 EventKind::Text { ref text, time } => self.menu_nav.text(doc, user, node, text, time),
                 _ => None,
             };
             let Some(mut command) = command else {
+                // Enter in a picker's search box chooses the first option found.
                 if enter
+                    && let Some(found) = combo::found(doc, node)
+                    && let Some(&(to, _)) = self.by_node.get(&found)
+                {
+                    self.menu_nav.cancel(user);
+                    self.slots[to as usize].input.clicks += 1;
+                    self.touched.push(to);
+                } else if enter
                     && node != original
-                    && menu::has_class(doc, node, "ru-mitem")
+                    && (menu::has_class(doc, node, "ru-mitem") || menu::has_class(doc, node, "ru-option"))
                     && let Some(&(to, _)) = self.by_node.get(&node)
                     && self.slots[s as usize].input.clicks > 0
                 {

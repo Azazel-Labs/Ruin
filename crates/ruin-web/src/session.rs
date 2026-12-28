@@ -27,8 +27,10 @@ pub struct Pane {
 pub struct Session {
     pub page: Option<Page>,
     pub pane: Pane,
-    /// Where the pane is scrolled to, in CSS pixels.
+    /// Where the pane is scrolled to, in CSS pixels, once it has scrolled by the shifts it was told of.
     pub scroll: (f32, f32),
+    /// How much further down it was told to scroll (see [`Page::shift`]) and hasn't said that it did.
+    pub(crate) shifting: f32,
     /// The inspector over the page, kept open when the page is loaded afresh.
     pub inspector: Inspector,
     on_screen_keyboard: bool,
@@ -60,6 +62,7 @@ impl Session {
                 scale: 1.0,
             },
             scroll: (0.0, 0.0),
+            shifting: 0.0,
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
@@ -124,6 +127,8 @@ impl Session {
         match m {
             Message::Load { name, html } => {
                 let mut page = Page::new(name, html);
+                // The page that shifted is gone, and so is what it would have been drawn for.
+                self.scroll.1 -= std::mem::take(&mut self.shifting);
                 for font in &self.fallbacks {
                     page.doc.add_fallback_font(font);
                 }
@@ -173,12 +178,15 @@ impl Session {
                 }
                 return None;
             }
-            &Message::Scroll { x, y } => {
-                self.scroll = (x, y);
-                self.inspector.set_scroll(x, y);
-                if let Some(page) = &mut self.page {
-                    page.doc.set_page_scroll(x, y);
-                }
+            &Message::Scroll { x, y, shifted } => {
+                // A pane that scrolled before it heard of a shift isn't taken to undo it.
+                let left = self.shifting - shifted;
+                self.shifting = if left * self.shifting > 0.0 && left.abs() > 0.01 {
+                    left
+                } else {
+                    0.0
+                };
+                self.scroll_to(x, y + self.shifting);
                 return None;
             }
             &Message::Stopped { x, y } => {
@@ -213,6 +221,27 @@ impl Session {
         // drew a while ago: the clock is brought up to now first.
         page.doc.set_time(time);
         Some(page.take(m, &mut self.inspector))
+    }
+
+    /// Brings the page up to date at `time` seconds in the pane, as [`Page::update`] does, and moves the view as much
+    /// further as it says to ([`Page::shift`]): what it's drawn at, from this frame on. `None` with no page loaded.
+    pub fn update(&mut self, time: f64) -> Option<ruin::Damage> {
+        let page = self.page.as_mut()?;
+        let damage = page.update(self.pane.width, self.pane.height, time);
+        let shift = page.shift;
+        if shift != 0.0 {
+            self.shifting += shift;
+            self.scroll_to(self.scroll.0, self.scroll.1 + shift);
+        }
+        Some(damage)
+    }
+
+    fn scroll_to(&mut self, x: f32, y: f32) {
+        self.scroll = (x, y);
+        self.inspector.set_scroll(x, y);
+        if let Some(page) = &mut self.page {
+            page.doc.set_page_scroll(x, y);
+        }
     }
 }
 

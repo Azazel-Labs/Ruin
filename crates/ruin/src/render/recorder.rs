@@ -2,10 +2,13 @@
 //! ([`FrameRecorder`]), to step back through one frame at a time after a hitch, and kept in a file
 //! ([`Recording`]).
 
-use crate::Change;
+mod drawings;
+
+use drawings::Drawings;
 use std::collections::VecDeque;
 
 use super::*;
+use crate::Change;
 use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath, Toward};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
@@ -17,9 +20,14 @@ pub const RECORDING_VERSION: u32 = 2;
 /// The frames a recorder keeps unless told otherwise: four seconds at 60 frames a second.
 pub const RECORDED_FRAMES: usize = 240;
 
+/// The bytes a recorder's drawings may take unless told otherwise ([`FrameRecorder::set_drawing_limit`]): 32 MB.
+pub const RECORDED_DRAWINGS: usize = 32 << 20;
+
 /// The reports of a page's last frames, kept while recording: the newest [`FrameRecorder::capacity`] of them, the
 /// oldest let go as new ones come. Off, it counts nothing: a host asks [`FrameRecorder::wants`] once a frame and
 /// counts the frame's costs only when it says so.
+///
+/// It keeps what each frame drew too, so that any of them opens as a capture does ([`FrameRecorder::capture`]).
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
@@ -46,6 +54,7 @@ pub const RECORDED_FRAMES: usize = 240;
 #[derive(Clone, Debug)]
 pub struct FrameRecorder {
     frames: VecDeque<FrameReport>,
+    drawings: Drawings,
     capacity: usize,
     on: bool,
     /// The page's update last recorded.
@@ -63,6 +72,7 @@ impl FrameRecorder {
     pub fn new(capacity: usize) -> FrameRecorder {
         FrameRecorder {
             frames: VecDeque::new(),
+            drawings: Drawings::new(RECORDED_DRAWINGS),
             capacity: capacity.max(1),
             on: false,
             last: None,
@@ -72,6 +82,7 @@ impl FrameRecorder {
     /// Starts a new recording, letting go of the frames of the last.
     pub fn start(&mut self) {
         self.frames.clear();
+        self.drawings.clear();
         self.last = None;
         self.on = true;
     }
@@ -98,9 +109,22 @@ impl FrameRecorder {
     /// Keeps the last `capacity` frames (at least one) from now on, letting go of older ones it has.
     pub fn set_capacity(&mut self, capacity: usize) -> Change {
         let change = Change::set(&mut self.capacity, capacity.max(1));
-        let extra = self.frames.len().saturating_sub(self.capacity);
-        self.frames.drain(..extra);
+        while self.frames.len() > self.capacity {
+            self.pop_front();
+        }
         change
+    }
+
+    fn pop_front(&mut self) {
+        self.frames.pop_front();
+        self.drawings.pop_front();
+    }
+
+    /// Lets the drawings it keeps take up to `bytes`, [`RECORDED_DRAWINGS`] unless told otherwise: 0 keeps none. Past
+    /// it, the frames whose updates were quickest lose theirs first, and those built again last. Every frame keeps its
+    /// report. Says whether that's another limit than it had.
+    pub fn set_drawing_limit(&mut self, bytes: usize) -> Change {
+        self.drawings.set_limit(bytes, &self.frames)
     }
 
     /// Whether `page`'s last update is one to record: it's recording, and hasn't recorded that update. Without the
@@ -115,22 +139,35 @@ impl FrameRecorder {
     pub fn record(&mut self, page: &Document, costs: &FrameCosts, from: CostSource, elements: usize) -> bool {
         let wanted = self.wants(page);
         if wanted {
-            self.push(FrameReport::of(page, costs, from, elements));
+            self.push_drawn(page, FrameReport::of(page, costs, from, elements));
         }
         wanted
     }
 
     /// Keeps `report` as the newest frame, letting go of the oldest past [`FrameRecorder::capacity`]. Nothing
-    /// when it isn't recording.
+    /// when it isn't recording. The frame has no drawing: [`FrameRecorder::record`] keeps one.
     pub fn push(&mut self, report: FrameReport) {
-        if !self.on {
-            return;
+        if self.push_report(report) {
+            self.drawings.push_none();
         }
-        self.last = Some(report.frame);
-        while self.frames.len() >= self.capacity {
-            self.frames.pop_front();
+    }
+
+    /// [`FrameRecorder::push`] of a report of `page`'s live frame, with what it drew.
+    pub(crate) fn push_drawn(&mut self, page: &Document, report: FrameReport) {
+        if self.push_report(report) {
+            self.drawings.push(page, &self.frames);
         }
-        self.frames.push_back(report);
+    }
+
+    fn push_report(&mut self, report: FrameReport) -> bool {
+        if self.on {
+            self.last = Some(report.frame);
+            while self.frames.len() >= self.capacity {
+                self.pop_front();
+            }
+            self.frames.push_back(report);
+        }
+        self.on
     }
 
     /// The frames recorded, oldest first.
@@ -147,6 +184,44 @@ impl FrameRecorder {
     /// The frame recorded as the page's update `frame`, as an index into [`FrameRecorder::frames`].
     pub fn position(&self, frame: u64) -> Option<usize> {
         self.frames.iter().position(|r| r.frame == frame)
+    }
+
+    /// Whether [`FrameRecorder::capture`] can open frame `i` (an index into [`FrameRecorder::frames`]).
+    pub fn has_drawing(&self, i: usize) -> bool {
+        self.drawings.has(i)
+    }
+
+    /// Opens frame `i` (an index into [`FrameRecorder::frames`]) as [`capture::FrameCapture::current`] would have
+    /// captured it then, its list drawn at `scale`: what it drew, step by step, and for which elements. `page` is the
+    /// page recorded, which may have moved on. `None` when the frame has no drawing: it was let go of
+    /// ([`FrameRecorder::set_drawing_limit`]), the frame is a file's, or `page` is another page.
+    ///
+    /// Elements are named as they were when first drawn, those the page no longer has too. Their declarations are as
+    /// the page has them now, and an element that's gone has none. What the update touched
+    /// ([`PageCapture::detail`](crate::document::PageCapture::detail)) isn't kept, nor what a host drew itself
+    /// ([`Cmd::Host`](crate::paint::Cmd::Host)), as in any capture.
+    ///
+    /// ```
+    /// use ruin::document::{Document, Viewport};
+    /// use ruin::render::{FrameCosts, FrameRecorder};
+    ///
+    /// let mut doc = Document::from_html("page.html", r#"<body><p id="p">Hello</p></body>"#);
+    /// let viewport = Viewport { width: 128.0, height: 64.0, auto_height: false };
+    /// let mut recorder = FrameRecorder::default();
+    /// recorder.start();
+    /// let p = doc.element_by_id("p").unwrap();
+    /// for text in ["One", "Two"] {
+    ///     doc.set_text(p, text);
+    ///     doc.update(viewport);
+    ///     recorder.record(&doc, &FrameCosts::default(), false, 0);
+    /// }
+    /// let (one, two) = (recorder.capture(0, &mut doc, 1.0).unwrap(), recorder.capture(1, &mut doc, 1.0).unwrap());
+    /// assert_ne!(one.render().pixels, two.render().pixels);
+    /// assert!(one.page.elements.iter().any(|e| e.label == "p#p"));
+    /// ```
+    pub fn capture(&self, i: usize, page: &mut Document, scale: f32) -> Option<capture::FrameCapture> {
+        let page = self.drawings.capture(i, &self.frames, page, scale)?;
+        Some(capture::FrameCapture::of_page(page))
     }
 
     /// The frame `by` frames on from frame `at` (an index into [`FrameRecorder::frames`]; `None`, the live
@@ -215,6 +290,7 @@ impl FrameRecorder {
         self.capacity = self.capacity.max(recording.frames.len());
         self.last = recording.frames.last().map(|r| r.frame);
         self.frames = recording.frames.into();
+        self.drawings.reset(self.frames.len());
     }
 }
 

@@ -3,6 +3,12 @@
 use super::*;
 use crate::Change;
 
+#[cfg(test)]
+thread_local! {
+    /// Looks into every box, as the tests do to compare.
+    pub(crate) static EVERY_BOX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl Document {
     /// Whether `n` is an app's own view: a `canvas`, or an `img` showing an engine texture
     /// ([`Image::external`](crate::image::Image::external)). A window host passes the pointer over one to its app.
@@ -49,13 +55,33 @@ impl Document {
     /// [`Document::hit_test_without`], or with `painted`, [`Document::painted_at`].
     fn hit(&self, x: f32, y: f32, skip: Option<NodeId>, painted: bool) -> Option<NodeId> {
         let (frame, index) = self.current.as_ref()?;
-        /// What a search passes over (`skip`, and everything in it), whether it hits what's painted, and the
-        /// paint index, which keeps the 3D scenes drawn.
+        /// What a search passes over (`skip`, and everything in it), whether it hits what's painted, whether every
+        /// box is where it's laid out but for its style's transform and what scrolled, and the paint index, which keeps the 3D scenes
+        /// drawn.
         #[derive(Clone, Copy)]
         struct Seek<'a> {
             skip: Option<NodeId>,
             painted: bool,
+            still: bool,
             index: &'a PaintIndex,
+        }
+        /// Whether the point is outside box `b`, where it's laid out, and beside every line of its one text, if it has
+        /// one: most boxes of a page of many are so, and hold nothing to hit unless a transform moves them. `false`
+        /// for a box that holds more.
+        #[inline]
+        fn misses(frame: &Frame, b: &BoxLayout, x: f32, y: f32) -> bool {
+            if b.rect.contains(x, y) {
+                return false;
+            }
+            match *frame.layout.children(b) {
+                [] => true,
+                [Item::Text(t)] => {
+                    let t = &frame.layout.texts[t];
+                    let (_, y) = t.from_page(x - t.rect.x, y - t.rect.y);
+                    t.paragraph.lines.iter().all(|l| y < l.top || y >= l.top + l.height) && !t.rect.contains(x, y)
+                }
+                _ => false,
+            }
         }
         /// Whether style `s` is hit: visible, and taking the pointer unless what's painted is hit.
         fn takes(s: &ComputedStyle, painted: bool) -> bool {
@@ -128,6 +154,10 @@ impl Document {
                     continue;
                 }
                 let style = frame.styles.get(b.node);
+                let laid = seek.still && style.is_none_or(|s| !s.has_transform() && !s.preserves_3d());
+                if laid && misses(frame, b, x, y) && !media.scroll.contains_key(&b.node) {
+                    continue;
+                }
                 // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.
                 if style.is_some_and(ComputedStyle::preserves_3d) {
                     match scene_at(tree, frame, media, i, x, y, seek) {
@@ -249,6 +279,10 @@ impl Document {
             }
             None
         }
+        #[cfg(not(test))]
+        let every = false;
+        #[cfg(test)]
+        let every = EVERY_BOX.get();
         // A generated box is hit as its element.
         search(
             &self.tree,
@@ -257,7 +291,12 @@ impl Document {
             frame.layout.root(),
             x,
             y,
-            Seek { skip, painted, index },
+            Seek {
+                skip,
+                painted,
+                still: !every && self.media.moves_none(),
+                index,
+            },
         )
         .map(|n| self.tree.outside_generated(n))
     }
@@ -314,7 +353,12 @@ impl Document {
         if self.kept_scroll_range(node).is_none() {
             return Change::Failed(self.why_not(node));
         }
-        Change::when(self.scroll_snapped(node, offset, SnapIntent::Nearest))
+        let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        // What was changed before is counted in where it's to be.
+        if moved && !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty()) {
+            self.anchoring.told.push((Some(node), false));
+        }
+        Change::when(moved)
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.

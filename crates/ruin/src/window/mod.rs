@@ -175,10 +175,11 @@ pub struct Options {
     /// system says how big it is (a monitor's EDID on Windows and Linux, the display's size on macOS), and
     /// guesses CSS's inch where it doesn't.
     pub screen_density: Option<ScreenDensity>,
-    /// Explicit initial media preferences. None preserves the document's values, except that a page with the
-    /// native style ([`crate::document::NATIVE_STYLE`]) follows the system's light or dark setting, where the
-    /// system tells its windows (Windows, macOS, Android and iOS). Nothing else is read from the system.
-    /// Apps can change them through `Document::set_media_preferences` on the page thread.
+    /// Explicit media preferences, which the system's don't change. With `None` every page follows the system's
+    /// settings for less motion and more contrast, where the system tells them (motion on Windows, macOS and Linux,
+    /// contrast on macOS and Linux), and a page with the native style ([`crate::document::NATIVE_STYLE`]) its light or
+    /// dark one too. Less motion or a contrast that the app sets itself, through `Document::set_media_preferences` on
+    /// the page thread, stays.
     pub media_preferences: Option<MediaPreferences>,
     /// The system whose look the native style has, to preview another's while making an app (see
     /// [`Document::set_platform`]). `None` (the default) is the system the app runs on.
@@ -463,10 +464,12 @@ struct Page {
     exit: bool,
     /// The system's light or dark setting, not yet told to the page: it waits for a page with the native style.
     scheme: Option<ColorScheme>,
-    /// The system's animations are off (or on), not yet told to the page, as with `scheme`.
+    /// The system's animations are off (or on), not yet told to the page.
     still: Option<bool>,
     /// Whether the user asked the system for more contrast, likewise.
     more_contrast: Option<bool>,
+    /// The less motion and the contrast that the page was last told, to know when the app set its own.
+    told: (bool, crate::document::Contrast),
     /// How far in the system's bars and cutouts reach, in device pixels, not yet told to the page.
     safe_area: Option<EdgeInsets>,
     /// The scheme the icons on the system's bars were last colored for.
@@ -583,6 +586,7 @@ impl Page {
             scheme: None,
             still: None,
             more_contrast: None,
+            told: Default::default(),
             safe_area: None,
             #[cfg(target_os = "android")]
             bars: None,
@@ -695,7 +699,9 @@ impl Page {
         }
         self.printed = frame.diagnostics.len();
         self.page_height = frame.layout.size.1;
-        // A page that got shorter, or longer than it was when it was asked to scroll.
+        // A page that got shorter, or longer than it was when it was asked to scroll, or whose content above the view
+        // is another size than it was.
+        let wanted = wanted + self.doc.take_page_shift();
         self.scroll = wanted;
         self.clamp_scroll();
         if self.doc.page_scroll().1 != self.shown_scroll() {

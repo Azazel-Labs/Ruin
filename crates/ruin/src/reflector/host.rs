@@ -9,7 +9,7 @@ use crate::document::{Document, Input, KeyEvent, Modifiers, NodeId, RenderNote, 
 use crate::paint::DisplayList;
 use crate::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageUpdate};
 use crate::render::capture::FrameCapture;
-use crate::render::{FrameCosts, RenderCore};
+use crate::render::{CostCounter, RenderCore};
 
 /// A page's frame, as the host drew it or is about to: what the inspector is told after each update of the page.
 #[derive(Clone, Copy)]
@@ -57,14 +57,13 @@ impl InspectorPanel {
         if self.costs_wanted(page) {
             let costs = match frame.drawn {
                 Some((core, list)) => Some(core.costs(list)),
-                None => page
-                    .current()
-                    .map(|f| f.display_list.scaled(frame.scale))
-                    .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
+                None => self.counter.count(page, frame.scale),
             };
             if let Some(costs) = costs {
                 self.show_costs(page, &costs, frame.drawn.is_some());
             }
+        } else if !self.reflector.may_want_costs() {
+            self.counter = CostCounter::default();
         }
         self.sync(overlay, page, PageUpdate::when(frame.changed), frame.scroll);
         if std::mem::take(&mut self.capturing) {

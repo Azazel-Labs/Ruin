@@ -1,7 +1,9 @@
 //! Drawing text: glyph runs, decorations, shadows, highlights, and text moved or recolored in place.
 
 use super::*;
+use crate::layout::Upright;
 use crate::style::computed::FontStyle;
+use crate::text::{RunSpacing, Standing};
 
 /// The shear of synthetic italics.
 pub(crate) const ITALIC_SKEW: f32 = 0.2;
@@ -128,11 +130,11 @@ pub(crate) fn lane_text(
         _ => return false,
     };
     let text = &layout.texts[t];
-    let p = &text.paragraph;
+    let (content, p) = (&*text.content, &*text.paragraph);
     let Some(first) = p.glyphs.first() else { return false };
     // An inline box's glyph isn't drawn (see `Builder::push_glyphs`): a text holding one is drawn afresh.
-    if !text.content.spans.is_empty()
-        || text.content.has_boxes()
+    if !content.spans.is_empty()
+        || content.has_boxes()
         || p.lines.len() > 1
         || first.style != style
         || !p.one_style
@@ -279,75 +281,6 @@ pub(crate) fn recolor_runs(
         return false;
     }
     true
-}
-
-/// Changes below this many are merged by sorting them; more, by marking a bit per command.
-pub(crate) const SORTED_CHANGES: usize = 256;
-
-/// The most commands between two changed ranges that [`merge_changes`] joins them across.
-pub(crate) const JOINED_GAP: usize = 6;
-
-/// Whether two changed ranges with `gap` between them are handed out as one: when it's only the transforms
-/// around groups (one group's end and the next one's start, as a theme that recolors every card leaves), which
-/// a renderer passes over unchanged, so it has one range to visit rather than one for each group.
-pub(crate) fn joins(gap: &[Cmd]) -> bool {
-    gap.len() <= JOINED_GAP
-        && gap
-            .iter()
-            .all(|c| matches!(c, Cmd::PushTransform(_) | Cmd::PopTransform))
-}
-
-/// Merges changed ranges of `cmds` into ranges in order, joining those that touch or that only transforms
-/// separate ([`joins`]), emptying `changed`. Many are marked in `marks` and read back in order, rather than
-/// sorted.
-pub(crate) fn merge_changes(
-    changed: &mut Vec<Range<usize>>,
-    marks: &mut Vec<u64>,
-    cmds: &[Cmd],
-    mut merged: Vec<Range<usize>>,
-) -> Vec<Range<usize>> {
-    // The one list a patch hands out, given back by the host to fill again, sized once.
-    merged.clear();
-    merged.reserve(changed.len());
-    if changed.len() < SORTED_CHANGES {
-        changed.sort_unstable_by_key(|r| r.start);
-        for r in changed.drain(..) {
-            match merged.last_mut() {
-                Some(m) if m.end >= r.start || joins(&cmds[m.end..r.start]) => m.end = m.end.max(r.end),
-                _ => merged.push(r),
-            }
-        }
-        return merged;
-    }
-    marks.clear();
-    marks.resize(cmds.len().div_ceil(64), 0);
-    for r in changed.drain(..) {
-        let mut at = r.start;
-        while at < r.end {
-            // What of it is in this word.
-            let n = (64 - at % 64).min(r.end - at);
-            marks[at / 64] |= (u64::MAX >> (64 - n)) << (at % 64);
-            at += n;
-        }
-    }
-    for (w, &word) in marks.iter().enumerate() {
-        let mut bits = word;
-        while bits != 0 {
-            let skip = bits.trailing_zeros() as usize;
-            let run = (bits >> skip).trailing_ones() as usize;
-            let (start, end) = (w * 64 + skip, w * 64 + skip + run);
-            match merged.last_mut() {
-                Some(m) if m.end == start || joins(&cmds[m.end..start]) => m.end = end,
-                _ => merged.push(start..end),
-            }
-            bits = if skip + run >= 64 {
-                0
-            } else {
-                bits & !((1 << (skip + run)) - 1)
-            };
-        }
-    }
-    merged
 }
 
 /// Whether text in this style has decoration lines drawn through it.
@@ -551,12 +484,40 @@ impl<'a> Builder<'a> {
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
         let lit = self.highlights(i);
+        // Those a cut line keeps, and its ellipsis.
+        let cuts = std::mem::take(&mut self.cuts);
+        let kept: Vec<Upright>;
+        let upright = if cuts.is_empty() {
+            &t.upright
+        } else {
+            let hidden = |u: &&Upright| cuts.iter().any(|c| c.hidden.contains(&(u.glyph as usize)));
+            kept = t.upright.iter().filter(|u| !hidden(u)).copied().collect();
+            &kept
+        };
+        for c in &cuts {
+            let (Some((x, y)), Some(e), Some(style)) =
+                (c.upright, c.ellipsis.glyphs.first(), self.run_style(t, c.style))
+            else {
+                continue;
+            };
+            let skew = self.skew(t, c.style);
+            let place = GlyphPos { glyph: e.glyph, x, y };
+            self.push_glyphs(
+                e.font,
+                e.size,
+                style.text_color(),
+                [skew, 0.0],
+                [ox, oy],
+                [place].into_iter(),
+            );
+        }
+        self.cuts = cuts;
         let mut k = 0;
-        while k < t.upright.len() {
-            let u = t.upright[k];
+        while k < upright.len() {
+            let u = upright[k];
             let g = p.glyphs[u.glyph as usize];
             let ink = self.ink(t, lit, &g);
-            let same = t.upright[k..]
+            let same = upright[k..]
                 .iter()
                 .take_while(|v| {
                     let h = p.glyphs[v.glyph as usize];
@@ -564,7 +525,7 @@ impl<'a> Builder<'a> {
                         && self.ink(t, lit, &h) == ink
                 })
                 .count();
-            let run = &t.upright[k..k + same];
+            let run = &upright[k..k + same];
             k += same;
             let Some(style) = self.run_style(t, g.style) else {
                 continue;
@@ -820,7 +781,7 @@ impl<'a> Builder<'a> {
                 self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
             }
         }
-        for c in &cuts {
+        for c in cuts.iter().filter(|c| c.upright.is_none()) {
             if let Some(style) = self.run_style(t, c.style) {
                 let skew = self.skew(t, c.style);
                 let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
@@ -936,6 +897,16 @@ impl<'a> Builder<'a> {
         let b = self.layout.box_of(t.owner)?;
         let right = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
         let left = b.rect.x + b.border[3] + b.padding[3] - t.rect.x;
+        let (left, right) = match t.turn() {
+            None => (left, right),
+            // Vertical lines end at its top and bottom.
+            Some(_) => {
+                let top = b.rect.y + b.border[0] + b.padding[0] - t.rect.y;
+                let bottom = b.rect.bottom() - b.border[2] - b.padding[2] - t.rect.y;
+                let (from, to) = (t.from_page(0.0, top).0, t.from_page(0.0, bottom).0);
+                (from.min(to), from.max(to))
+            }
+        };
         let (limits, rtl) = ([left, right], self.ends_left(t));
         let over = |l: &Line| past(l, t.shift(l), limits, rtl);
         (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limits)
@@ -957,9 +928,10 @@ impl<'a> Builder<'a> {
     /// Whether text `t`'s container clips it and asks for an ellipsis, so that each line running past its end
     /// is cut short.
     fn ellipsizes(&self, t: &TextLayout) -> bool {
-        self.styles
-            .get(t.owner)
-            .is_some_and(|s| s.text_overflow == TextOverflow::Ellipsis && s.overflow_x != Overflow::Visible)
+        self.styles.get(t.owner).is_some_and(|s| {
+            let along = if t.turn().is_some() { s.overflow_y } else { s.overflow_x };
+            s.text_overflow == TextOverflow::Ellipsis && along != Overflow::Visible
+        })
     }
 
     /// Fills `cuts` with where text `t`'s lines end in an ellipsis: each line past its container's end (see
@@ -994,6 +966,10 @@ impl<'a> Builder<'a> {
             let Some(over) = over else {
                 continue;
             };
+            let run_style = t.content.run_styles.get(over.style as usize);
+            // In vertical lines whose letters all stand, it does too.
+            let stands = t.turn().is_some()
+                && run_style.is_some_and(|r| matches!(r.spacing.standing, Standing::Upright | Standing::Combined));
             let run = [crate::text::TextRun {
                 features: Default::default(),
                 line_height: None,
@@ -1007,7 +983,10 @@ impl<'a> Builder<'a> {
                 vertical_align: crate::text::VerticalAlign::default(),
                 edges: [0.0; 2],
                 spaces: Default::default(),
-                spacing: Default::default(),
+                spacing: RunSpacing {
+                    standing: if stands { Standing::Upright } else { Standing::Along },
+                    ..Default::default()
+                },
             }];
             let params = ParagraphParams {
                 width: None,
@@ -1041,6 +1020,10 @@ impl<'a> Builder<'a> {
                 let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance);
                 (from + keep..to, x + shift)
             };
+            let upright = run_style.zip(ellipsis.glyphs.first()).filter(|_| stands).map(|(r, e)| {
+                let central = self.engine.central_baseline(r.font, over.y, over.size);
+                self.engine.stand_at(e, '\u{2026}', t.to_page(x, central))
+            });
             self.cuts.push(Cut {
                 line: n,
                 hidden,
@@ -1048,6 +1031,7 @@ impl<'a> Builder<'a> {
                 y: over.y,
                 style: over.style,
                 ellipsis,
+                upright,
             });
         }
     }

@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -165,7 +166,7 @@ namespace Ruin
             void Command(PropertyInfo property)
             {
                 string name = InMarkup(property);
-                if (model.handlers.ContainsKey(name))
+                if (model.handlers.Keys.Any(h => h.name == name))
                 {
                     return;
                 }
@@ -379,7 +380,9 @@ namespace Ruin
                 readonly (string name, Func<object, ModelValue> read)[] fields;
                 readonly List<object> rows = new List<object>();
                 /// <summary>The items that said they changed.</summary>
-                readonly HashSet<object> changedRows = new HashSet<object>(Same.One);
+                HashSet<object> changedRows = new HashSet<object>(Same.One);
+                /// <summary>Those of them being shown, while other threads may add to the ones that changed since.</summary>
+                HashSet<object> stale = new HashSet<object>(Same.One);
                 INotifyCollectionChanged heard;
 
                 public Rows(Follower of, PropertyInfo property, PropertyInfo[] fields) : base(of, property) =>
@@ -416,22 +419,22 @@ namespace Ruin
                         {
                             return;
                         }
+                        (stale, changedRows) = (changedRows, stale);
                     }
-                    for (int i = 0; i < rows.Count; i++)
+                    try
                     {
-                        bool stale;
-                        lock (Of.changes)
+                        for (int i = 0; i < rows.Count; i++)
                         {
-                            stale = changedRows.Contains(rows[i]);
-                        }
-                        for (int f = 0; stale && f < fields.Length; f++)
-                        {
-                            Of.model.SetListValue(Name, i, fields[f].name, fields[f].read(rows[i]));
+                            bool show = stale.Contains(rows[i]);
+                            for (int f = 0; show && f < fields.Length; f++)
+                            {
+                                Of.model.SetListValue(Name, i, fields[f].name, fields[f].read(rows[i]));
+                            }
                         }
                     }
-                    lock (Of.changes)
+                    finally
                     {
-                        changedRows.Clear();
+                        stale.Clear();
                     }
                 }
 

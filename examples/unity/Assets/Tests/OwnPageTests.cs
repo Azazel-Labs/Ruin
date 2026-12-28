@@ -51,7 +51,9 @@ public sealed unsafe class OwnPageTests
         Assert.AreEqual("nobody", Text(doc, "near"));
         Assert.AreEqual("Lamp 12; BuyRope 3; Buy", Text(doc, "items"));
         Assert.AreEqual(50, Width(doc, "bar"));
+        Assert.AreEqual("yes yes", Text(doc, "can"));
 
+        page.limit = 5;
         page.Health = 0.75f;
         page.near = page.Items[1];
         page.Items[0].price = 10;
@@ -60,6 +62,7 @@ public sealed unsafe class OwnPageTests
         Assert.AreEqual("Rope", Text(doc, "near"));
         Assert.AreEqual("Lamp 10; BuyRope 3; Buy", Text(doc, "items"));
         Assert.AreEqual(75, Width(doc, "bar"));
+        Assert.AreEqual("no yes", Text(doc, "can"));
 
         using (var input = new VirtualInput(overlay))
         {

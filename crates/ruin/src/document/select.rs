@@ -70,6 +70,8 @@ pub(crate) struct Selections {
     users: [Option<PageSelection>; USERS as usize],
     /// Those in text fields, in the order they're drawn.
     fields: Vec<FieldSelection>,
+    /// Who selected the whole page while some of it was left out of layout: selected again once it's all laid out.
+    whole: [bool; USERS as usize],
     /// Whether a selection changed since the highlights were worked out.
     pub(crate) stale: bool,
 }
@@ -95,6 +97,17 @@ impl Selections {
         true
     }
 
+    /// Whether someone selects the whole page, to be laid out whole.
+    pub(crate) fn whole(&self) -> bool {
+        self.whole.contains(&true)
+    }
+
+    /// The elements each selection of something starts and ends in.
+    pub(crate) fn ends(&self) -> impl Iterator<Item = (NodeId, NodeId)> + '_ {
+        let some = self.users.iter().flatten().filter(|s| !s.is_empty());
+        some.map(|s| (s.anchor.owner, s.focus.owner))
+    }
+
     /// `user`'s selection.
     pub(crate) fn of(&self, user: User) -> Option<PageSelection> {
         self.users[user.index()]
@@ -106,6 +119,7 @@ impl Selections {
     }
 
     fn set(&mut self, user: User, s: Option<PageSelection>) -> bool {
+        self.whole[user.index()] = false;
         let slot = &mut self.users[user.index()];
         if *slot == s {
             return false;
@@ -581,7 +595,19 @@ impl Document {
             return false;
         };
         self.selections.set(user, Some(s));
+        self.selections.whole[user.index()] = self.current.as_ref().is_some_and(|(f, _)| f.styles.skipping);
         true
+    }
+
+    /// Selects the whole page again for whoever did while some of it was left out, now that it's laid out. Returns
+    /// whether that's more than was selected.
+    pub(crate) fn select_whole(&mut self) -> bool {
+        let Some(s) = self.whole_page_selection() else {
+            return false;
+        };
+        let whole = std::mem::take(&mut self.selections.whole);
+        let each = User::ALL.into_iter().filter(|u| whole[u.index()]);
+        each.fold(false, |more, user| self.selections.set(user, Some(s)) | more)
     }
 
     /// The text `user` has selected on the page, outside text fields: what they can select of it, each text

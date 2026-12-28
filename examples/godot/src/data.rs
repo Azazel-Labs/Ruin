@@ -2,14 +2,15 @@
 //! functions it calls: `{{money(gold)}}` and `data-on-activated="buy(item.id)"`.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
-use godot::builtin::VariantType;
 use godot::prelude::*;
-use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used, Var};
+use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record as _, Use, Used};
 use ruin::{Document, Event, EventCursor};
 
+use crate::by_name::ByName;
+use crate::given::{AllGiven, Given, Wanted, to_data, to_variant};
 use crate::view::RuinView;
 
 #[godot_api(secondary)]
@@ -22,58 +23,49 @@ impl RuinView {
     #[func]
     pub fn set_data(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        let taken = self.data.set(&name, to_data(&value, 0));
+        let taken = self.data.set(&name, value, Wanted::All);
         self.data.own.insert(name);
         taken
     }
 
-    /// The value `set_data` gave this `name`, or what the user made of it since, in a control bound to it. Its numbers
-    /// are floats. Null when it has none.
+    /// The value `set_data` gave this `name`, the same Array or Dictionary if it's one, or what the user made of it since
+    /// in a control bound to it. Null when it has none.
     #[func]
     pub fn get_data(&mut self, name: GString) -> Variant {
-        let value = self.data.given.get(&name.to_string());
-        value.map_or_else(Variant::nil, |v| v.with(to_variant))
+        let given = self.data.given.borrow();
+        given.get(&name.to_string()).map_or_else(Variant::nil, Given::value)
     }
 
-    /// Gives the page's markup a function: `{{money(gold)}}` shows what it returns. Its numbers are floats. It works its
-    /// answer out from its arguments and changes nothing, this view included: it's called as the page is drawn, and
-    /// again only when an argument is different, or when it's set again. False when no page can call this `name`: it
-    /// takes letters, digits and `_`, and `t`, `t_attr`, `fixed` and `round` are Ruin's own.
+    /// Gives the page's markup a function: `{{money(gold)}}` shows what it returns. It's given what `set_data` was: an int
+    /// is an int, and `weight(item)` gets your own Dictionary. It works its answer out from its arguments and changes
+    /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
+    /// when it's set again. False when no page can call this `name`: it takes letters, digits and `_`, and `t`, `t_attr`,
+    /// `fixed` and `round` are Ruin's own.
     #[func]
     pub fn set_function(&mut self, name: GString, function: Callable) -> bool {
         let name = name.to_string();
         if !Model::is_function_name(&name) {
             return false;
         }
-        let missing = format!("{function} can't be called");
-        self.data.named = true;
+        self.data.asked.remove(&name);
         self.data.own.insert(call_of(&name));
-        self.data.model.function_with(&name, None, move |args| {
-            if !function.is_valid() {
-                return Err(missing.clone());
-            }
-            Ok(to_data(&function.callv(&arguments(args)), 0).value())
-        });
+        self.data.name_function(&name, None, function);
         true
     }
 
     /// Gives the page's markup a handler: `data-on-activated="buy(item.name)"` calls it when the element is activated,
-    /// `data-on-submitted` when Enter is pressed in it, with the values of its arguments then. Its numbers are floats. It
-    /// can do anything, `set_data` included, and is called before the view's signals. False for a `name` that
-    /// `set_function` refuses.
+    /// `data-on-submitted` when Enter is pressed in it, with the values of its arguments then. It's given what `set_data`
+    /// was: an int is an int, and `buy(item)` gets your own Dictionary, for `shop.erase(item)`. `buy(row)` gets the row
+    /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, `set_data`
+    /// included, and is called before the view's signals. False for a `name` that `set_function` refuses.
     #[func]
     pub fn set_handler(&mut self, name: GString, handler: Callable) -> bool {
         let name = name.to_string();
         if !Model::is_function_name(&name) {
             return false;
         }
-        let called = self.data.called.clone();
-        self.data.named = true;
         self.data.own.insert(call_of(&name));
-        self.data.model.handler_with(&name, None, move |args| {
-            called.borrow_mut().push(Called::Game(handler.clone(), args.to_vec()));
-            Ok(())
-        });
+        self.data.name_handler(&name, None, handler);
         true
     }
 
@@ -90,7 +82,7 @@ impl RuinView {
     #[func(rename = _give)]
     fn give(&mut self, name: GString, value: Variant) -> bool {
         let name = name.to_string();
-        !self.data.own.contains(&name) && self.data.set(&name, to_data(&value, 0))
+        !self.data.own.contains(&name) && self.data.set(&name, value, Wanted::Made)
     }
 
     /// `_give` for a few fields of a list it gave before: a row, a field (empty for the row itself) and a value, for each.
@@ -98,13 +90,18 @@ impl RuinView {
     #[func(rename = _give_fields)]
     fn give_fields(&mut self, name: GString, changed: VarArray) -> bool {
         let name = name.to_string();
-        let Some(var) = self.data.given.get(&name).filter(|_| !self.data.own.contains(&name)) else {
+        if self.data.own.contains(&name) {
+            return false;
+        }
+        let mut given = self.data.given.borrow_mut();
+        let Some(given) = given.get_mut(&name) else {
             return false;
         };
+        given.show();
         let changed: Vec<Variant> = changed.iter_shared().collect();
-        var.update(|data| {
+        given.var.update(|data| {
             let Data::List(rows) = data else { return false };
-            changed.chunks_exact(3).all(|c| {
+            changed.as_chunks::<3>().0.iter().all(|c| {
                 let row = usize::try_from(c[0].to::<i64>()).ok().and_then(|i| rows.get_mut(i));
                 let (field, value) = (c[1].to::<GString>().to_string(), to_data(&c[2], 0));
                 match row {
@@ -123,9 +120,10 @@ impl RuinView {
         self.data.warnings.push(text.to_string());
     }
 
-    /// Says that the follower has the function or the handler `name`.
+    /// Says that the follower has the function or the handler `name`. A function that goes by more than its arguments, a
+    /// method that reads its object, is `asked_again` each frame.
     #[func(rename = _give_call)]
-    fn give_call(&mut self, name: GString, handler: bool) {
+    fn give_call(&mut self, name: GString, handler: bool, asked_again: bool) {
         let name = name.to_string();
         let Some(follower) = self.data.follower.clone() else {
             return;
@@ -143,6 +141,9 @@ impl RuinView {
                 Ok(())
             });
         } else {
+            if asked_again {
+                self.data.asked.insert(name.clone());
+            }
             let named = name.clone();
             self.data.model.function_with(&name, None, move |args| {
                 Ok(to_data(&follower.call(&call(&named, args, &VarArray::new())), 0).value())
@@ -152,7 +153,7 @@ impl RuinView {
 }
 
 /// A function or handler's name in `PageData::own`, apart from a value's.
-fn call_of(name: &str) -> String {
+pub fn call_of(name: &str) -> String {
     format!("{name}()")
 }
 
@@ -199,17 +200,35 @@ impl RuinView {
         if called.is_empty() && typed.is_empty() {
             return;
         }
-        let follower = self.data.follower.clone();
+        let (follower, given) = (self.data.follower.clone(), self.data.given.clone());
+        let (script, own) = (self.data.script.clone(), self.data.own.clone());
         self.with_host(|_| {
             if let Some(follower) = &follower {
                 for (name, value) in typed {
                     let typed = varray![&name.to_variant(), &to_variant(&value)];
                     follower.call(&["typed".to_variant(), typed.to_variant()]);
                 }
+            } else if let Some(script) = &script {
+                for (name, _) in typed {
+                    let value = given.borrow().get(&name).map(Given::value);
+                    script.take(&name, &value.unwrap_or_default());
+                }
             }
             for c in called {
                 match (c, &follower) {
-                    (Called::Game(handler, args), _) => _ = handler.callv(&arguments(&args)),
+                    (Called::Game(handler, args, from), _) => {
+                        // One before it may have given the page other values, or changed the script's.
+                        for name in from.iter().flatten().map(|o| &*o.name).filter(|n| !own.contains(*n)) {
+                            let now = script.as_ref().and_then(|s| s.value(name));
+                            if let (Some(now), Some(given)) = (now, given.borrow_mut().get_mut(name)) {
+                                given.is_now(now);
+                            }
+                        }
+                        let args = given.borrow().pressed(&args, &from);
+                        if let Some(args) = args.filter(|_| handler.is_valid()) {
+                            handler.callv(&args);
+                        }
+                    }
                     (Called::Follower(name, args, origins), Some(follower)) => {
                         _ = follower.call(&call(&name, &args, &origins));
                     }
@@ -222,7 +241,7 @@ impl RuinView {
     /// Has the follower, if there's one, give what changed since the last frame, and all of it to a page that opened.
     pub(crate) fn ask_follower(&mut self) {
         let Some(follower) = self.data.follower.clone() else {
-            return;
+            return self.ask_script();
         };
         let Some(page) = &self.open else { return };
         let uses = self.data.uses_to_tell(&page.doc);
@@ -238,13 +257,15 @@ impl RuinView {
     }
 }
 
+/// Arguments for the follower.
 fn arguments(args: &[Data]) -> VarArray {
     args.iter().map(to_variant).collect()
 }
 
 /// A handler an event called, and its arguments.
 enum Called {
-    Game(Callable, Vec<Data>),
+    /// One of the game's, its arguments, and where they're from.
+    Game(Callable, Vec<Data>, Vec<Option<Origin>>),
     /// One of the follower's, by its name, and where its arguments are from.
     Follower(String, Vec<Data>, VarArray),
 }
@@ -283,7 +304,7 @@ fn use_of(u: &Use, own: &HashSet<String>) -> VarDictionary {
 pub struct PageData {
     binds: Bindings,
     model: Model,
-    given: HashMap<String, Var<Data>>,
+    given: Rc<RefCell<AllGiven>>,
     /// Whether the game has named anything: a page it named nothing for stays as it's written.
     named: bool,
     /// The handlers events called, to call once the view is let go of.
@@ -297,9 +318,17 @@ pub struct PageData {
     /// What the follower found wrong, until it's told.
     pub warnings: Vec<String>,
     /// The names the game gave itself, by `set_data` and the others: they stay the game's.
-    own: HashSet<String>,
+    pub own: HashSet<String>,
     /// What's asked for the rest: see `_follow`.
     follower: Option<Callable>,
+    /// Its functions that go by more than their arguments, which are asked again each frame.
+    asked: HashSet<String>,
+    /// The object `bind_object` was given, whose names the page's are: until then the view's own script's.
+    pub bound_to: Option<Variant>,
+    /// What the open page uses of it.
+    pub script: Option<Rc<ByName>>,
+    /// The names the open page uses, for a script.
+    uses: Option<Rc<Vec<Use>>>,
     /// Whether it's been told what the open page uses, and the page uses anything.
     told: bool,
     follows: bool,
@@ -310,10 +339,11 @@ impl Default for PageData {
         let binds = Bindings::new();
         let model = Model::new(&binds);
         model.set_accepts_late_names(true);
+        model.set_function_origins(true);
         PageData {
             binds,
             model,
-            given: HashMap::new(),
+            given: Rc::default(),
             named: false,
             called: Rc::default(),
             bound: None,
@@ -322,6 +352,10 @@ impl Default for PageData {
             warnings: Vec::new(),
             own: HashSet::new(),
             follower: None,
+            asked: HashSet::new(),
+            bound_to: None,
+            script: None,
+            uses: None,
             told: false,
             follows: false,
         }
@@ -329,20 +363,128 @@ impl Default for PageData {
 }
 
 impl PageData {
-    fn set(&mut self, name: &str, value: Data) -> bool {
-        if let Some(var) = self.given.get(name) {
-            if var.with(|old| *old != value) {
-                var.set(value);
+    /// Names a function for calls with so many values, beside those for other numbers, or for any number.
+    fn name_function(&mut self, name: &str, given_values: Option<usize>, function: Callable) {
+        let missing = format!("{function} can't be called");
+        let (given, origins) = (self.given.clone(), self.model.origins());
+        self.named = true;
+        let ask = move |args: &[Data]| {
+            if !function.is_valid() {
+                return Err(missing.clone());
             }
+            let args = given.borrow().shown(args, &origins.borrow());
+            Ok(to_data(&function.callv(&args), 0).value())
+        };
+        match given_values {
+            Some(n) => self.model.add_function(name, n, ask),
+            None => self.model.function_with(name, None, ask),
+        };
+    }
+
+    fn name_handler(&mut self, name: &str, given_values: Option<usize>, handler: Callable) {
+        let (called, origins) = (self.called.clone(), self.model.origins());
+        self.named = true;
+        let press = move |args: &[Data]| {
+            let from = origins.borrow().clone();
+            called
+                .borrow_mut()
+                .push(Called::Game(handler.clone(), args.to_vec(), from));
+            Ok(())
+        };
+        match given_values {
+            Some(n) => self.model.add_handler(name, n, press),
+            None => self.model.handler_with(name, None, press),
+        };
+    }
+
+    /// Has the page look for its names in `object` from the next frame on, and lets go of the one before.
+    pub fn bind_to(&mut self, object: Variant) {
+        self.bound_to = Some(object);
+        self.told = false;
+        let Some(before) = self.script.take() else { return };
+        let own = self.own.clone();
+        let its = |calls: &[(String, usize, Callable)]| -> Vec<String> {
+            let names = calls.iter().map(|(n, ..)| n.clone());
+            names.filter(|n| !own.contains(&call_of(n))).collect()
+        };
+        for name in its(&before.functions) {
+            self.name_function(&name, None, Callable::invalid());
+        }
+        for name in its(&before.handlers) {
+            self.name_handler(&name, None, Callable::invalid());
+        }
+        for member in before.values.iter().filter(|m| !own.contains(&m.name)) {
+            self.set(&member.name, Variant::nil(), Wanted::All);
+        }
+    }
+
+    /// The names the open page uses, to find in a script: when it has just opened, and when it's bound to another object.
+    pub fn uses_to_find(&mut self, doc: &Document) -> Option<Rc<Vec<Use>>> {
+        if std::mem::replace(&mut self.told, true) {
+            return None;
+        }
+        // They're read once, before the page is bound: from then on it shows values where its markup named them.
+        let read = || Rc::new(self.model.uses(doc, doc.tree().root()));
+        Some(self.uses.get_or_insert_with(read).clone())
+    }
+
+    /// Names a script's functions and handlers for the page, and keeps what it shows of the script.
+    pub fn found(&mut self, found: Option<ByName>) {
+        self.script = None;
+        let Some(mut found) = found else { return };
+        for (name, given, function) in &found.functions {
+            // It may read the script's variables, which nothing says that it does.
+            self.asked.insert(name.clone());
+            self.name_function(name, Some(*given), function.clone());
+        }
+        for (name, given, handler) in &found.handlers {
+            self.name_handler(name, Some(*given), handler.clone());
+        }
+        for (name, given, handler) in &found.refused {
+            // Said once, by the warning.
+            if *handler {
+                self.model.add_handler(name, *given, |_| Ok(()));
+            } else {
+                self.model.add_function(name, *given, |_| Ok("".into()));
+            }
+        }
+        for name in &found.missing {
+            self.set(name, Variant::nil(), Wanted::All); // Shown as nothing, and said once.
+        }
+        self.warnings.append(&mut found.wrong);
+        self.script = Some(Rc::new(found));
+    }
+
+    /// Shows what the script has `now`, or lets go of it once it's gone.
+    pub fn show_script(&mut self, script: &Rc<ByName>, now: Option<Vec<Variant>>) {
+        // Reading it may have bound the page to another, or opened another page.
+        if !self.script.as_ref().is_some_and(|s| Rc::ptr_eq(s, script)) {
+            return;
+        }
+        let Some(now) = now else {
+            self.script = None;
+            return;
+        };
+        for (member, value) in script.values.iter().zip(now) {
+            if !self.own.contains(&member.name) {
+                self.set(&member.name, value, member.wanted.clone());
+            }
+        }
+    }
+
+    fn set(&mut self, name: &str, value: Variant, wanted: Wanted) -> bool {
+        let mut all = self.given.borrow_mut();
+        if let Some(given) = all.get_mut(name) {
+            given.set(value, wanted);
             return true;
         }
         if !Model::is_name(name) {
             return false;
         }
-        let var = self.binds.var(value);
+        let given = Given::new(value, wanted, |data| self.binds.var(data));
         self.named = true;
-        self.model.data(name, &var);
-        self.given.insert(name.to_owned(), var);
+        self.model.data(name, &given.var);
+        all.insert(name, given);
         true
     }
 
@@ -353,6 +495,7 @@ impl PageData {
         }
         self.seen = EventCursor::default();
         (self.told, self.follows) = (false, false);
+        (self.script, self.uses) = (None, None);
     }
 
     fn take_edits(&mut self, doc: &Document) {
@@ -364,15 +507,15 @@ impl PageData {
 
     /// Takes what the user changed into its values, and keeps which those are when there's a follower to tell.
     fn take_events(&mut self, doc: &Document, events: &[Event]) {
-        if self.follower.is_none() || events.is_empty() {
-            return self.binds.take_events(doc, events);
+        if events.is_empty() {
+            return;
         }
-        let before: Vec<u64> = self.given.values().map(Var::version).collect();
+        let before = self.given.borrow().versions();
         self.binds.take_events(doc, events);
-        for ((name, var), before) in self.given.iter().zip(before) {
-            if var.version() != before && !self.own.contains(name) {
-                self.typed.push((name.clone(), var.peek()));
-            }
+        let typed = self.given.borrow_mut().typed(&before);
+        if self.follower.is_some() || self.script.is_some() {
+            let its = typed.into_iter().filter(|(name, _)| !self.own.contains(name));
+            self.typed.extend(its);
         }
     }
 
@@ -392,6 +535,7 @@ impl PageData {
         if !self.named {
             return Vec::new();
         }
+        self.given.borrow_mut().show();
         let mut wrong = Vec::new();
         if self.bound.is_none() {
             let root = doc.tree().root();
@@ -399,71 +543,11 @@ impl PageData {
             self.bound = Some(bound.bindings);
             wrong = bound.errors;
         }
+        for name in &self.asked {
+            self.model.function_changed(name);
+        }
         self.binds.flush(doc);
         wrong.append(&mut self.model.take_problems());
         wrong
-    }
-}
-
-/// How deep a value's arrays and dictionaries go. Markup reads a list, its records and their fields; an Array can
-/// have itself in it.
-const DEEPEST: usize = 8;
-
-fn to_data(value: &Variant, depth: usize) -> Data {
-    let list = |items: &mut dyn Iterator<Item = Variant>| {
-        if depth == DEEPEST {
-            return Data::Null;
-        }
-        Data::List(items.map(|v| to_data(&v, depth + 1)).collect())
-    };
-    match value.get_type() {
-        VariantType::NIL => Data::Null,
-        VariantType::BOOL => Data::Bool(value.to()),
-        VariantType::INT => Data::Num(value.to::<i64>() as f64),
-        VariantType::FLOAT => Data::Num(value.to()),
-        VariantType::DICTIONARY if depth == DEEPEST => Data::Null,
-        VariantType::DICTIONARY => {
-            let fields = value.to::<VarDictionary>();
-            Data::map(
-                fields
-                    .iter_shared()
-                    .map(|(k, v)| (k.stringify().to_string(), to_data(&v, depth + 1))),
-            )
-        }
-        // Whatever its elements' type.
-        VariantType::ARRAY => list(&mut value.to::<AnyArray>().iter_shared()),
-        VariantType::PACKED_INT32_ARRAY => list(&mut numbers(value.to::<PackedInt32Array>().as_slice())),
-        VariantType::PACKED_INT64_ARRAY => {
-            let all = value.to::<PackedInt64Array>();
-            list(&mut all.as_slice().iter().map(|n| n.to_variant()))
-        }
-        VariantType::PACKED_FLOAT32_ARRAY => list(&mut numbers(value.to::<PackedFloat32Array>().as_slice())),
-        VariantType::PACKED_FLOAT64_ARRAY => list(&mut numbers(value.to::<PackedFloat64Array>().as_slice())),
-        VariantType::PACKED_STRING_ARRAY => {
-            let all = value.to::<PackedStringArray>();
-            list(&mut all.as_slice().iter().map(|s| s.to_variant()))
-        }
-        _ => Data::Str(value.stringify().to_string()),
-    }
-}
-
-fn numbers<'a, N: Copy + Into<f64>>(all: &'a [N]) -> impl Iterator<Item = Variant> + 'a {
-    all.iter().map(|&n| n.into().to_variant())
-}
-
-fn to_variant(value: &Data) -> Variant {
-    match value {
-        Data::Null => Variant::nil(),
-        Data::Bool(b) => b.to_variant(),
-        Data::Num(n) => n.to_variant(),
-        Data::Str(s) => s.to_variant(),
-        Data::List(all) => all.iter().map(to_variant).collect::<VarArray>().to_variant(),
-        Data::Map(fields) => {
-            let mut out = VarDictionary::new();
-            for (name, v) in fields {
-                out.set(name.as_str(), &to_variant(v));
-            }
-            out.to_variant()
-        }
     }
 }

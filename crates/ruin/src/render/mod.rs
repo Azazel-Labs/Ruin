@@ -106,6 +106,7 @@ pub use atlas::*;
 pub use buffers::*;
 use build::*;
 use clip_animation::*;
+pub(crate) use costs::CostCounter;
 pub use costs::*;
 use exact::*;
 pub use fallback::*;

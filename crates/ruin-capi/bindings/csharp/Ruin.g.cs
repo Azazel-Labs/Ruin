@@ -4113,6 +4113,42 @@ namespace Ruin
         public byte even_odd;
     }
 
+    /// <summary>
+    /// A corner of a `RuinSolid`'s triangles.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSolidCorner
+    {
+        /// <summary>
+        /// Where it is: x and y in the outline's own units, and z from 0 at the back to 1 at the front, to scale to any
+        /// thickness.
+        /// </summary>
+        public fixed float place[3];
+
+        /// <summary>
+        /// Which way the surface faces there, one long.
+        /// </summary>
+        public fixed float normal[3];
+    }
+
+    /// <summary>
+    /// A shape with thickness, as triangles (`ruin_shape_outline_solid`). Free it with `ruin_solid_free`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSolid
+    {
+        public RuinSolidCorner* corners;
+        public nuint corner_count;
+
+        /// <summary>
+        /// Three of the corners for each triangle, `index_count` in all. They go counterclockwise seen from outside, where x
+        /// goes right, y up and z towards the eye: a box's or a path's y goes down, so placed on a page theirs turn the other
+        /// way.
+        /// </summary>
+        public uint* indices;
+        public nuint index_count;
+    }
+
     // compare -----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -11446,9 +11482,10 @@ namespace Ruin
         public const uint RUIN_PART_VALUE = 4;
 
         /// <summary>
-        /// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
-        /// `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
-        /// valid until the function is replaced or the model is freed.
+        /// Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one
+        /// with optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are
+        /// Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until
+        /// the function is replaced or the model is freed.
         /// Safety:
         /// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The
         /// callback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.
@@ -11491,8 +11528,9 @@ namespace Ruin
         public static extern RuinStatus ruin_answer_fail(RuinAnswer* answer, RuinStr message);
 
         /// <summary>
-        /// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
-        /// are read with `ruin_model_next_call`.
+        /// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. A name can
+        /// have one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says
+        /// which it is.
         /// Safety:
         /// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.
         /// </summary>
@@ -14378,6 +14416,9 @@ namespace Ruin
         //             mesh = make_mesh(shapes[i].key, &outline);
         //         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
         //     }
+        //
+        // For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the
+        // outline and call it on a thread that no frame waits for, and show the letter once it's there.
 
         /// <summary>
         /// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
@@ -14424,6 +14465,29 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_shape_outline(RuinDocument* doc, nuint shape, RuinShapeOutline* @out);
+
+        /// <summary>
+        /// Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in
+        /// by `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0
+        /// leaves it square. A line with a width (`stroke`) is as wide as that.
+        ///
+        /// It needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame
+        /// waits for, and keep them by their shape's `key`.
+        ///
+        /// Safety:
+        /// `outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_shape_outline_solid(RuinShapeOutline* outline, float bevel, RuinSolid* @out);
+
+        /// <summary>
+        /// Frees a solid's arrays and empties it. Null, or an empty one, does nothing.
+        ///
+        /// Safety:
+        /// `solid` is null, empty, or from `ruin_shape_outline_solid` and not freed before.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_solid_free(RuinSolid* solid);
 
         // compare -------------------------------------------------------------------------------------------------
         //
@@ -14485,6 +14549,9 @@ namespace Ruin
         // - The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:
         //   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
         //   point, or flips the viewport.
+        // - Don't compile them for WARP ("Microsoft Basic Render Driver"), the CPU that stands in for a GPU on a Windows PC
+        //   without a graphics driver: its shader compiler crashes on the paint shader, which ends the program. Its
+        //   `DXGI_ADAPTER_DESC1` has `DXGI_ADAPTER_FLAG_SOFTWARE`. Draw with `ruin_document_render_cpu` there.
         //
         // Every string here is valid for as long as the library is loaded, and NUL-terminated.
 

@@ -27,14 +27,18 @@ use super::common::alignment::apply_alignment_fallback;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
 
 mod balance;
+#[cfg(not(target_os = "none"))]
+mod column;
 mod cross_axis;
 mod items;
 mod lines;
 mod main_axis;
 mod place;
-/// Left out of a device with no operating system, which has little room for programs.
+/// Left out, with [`row`] and [`column`], of a device with no operating system, which has little room for programs.
 #[cfg(not(target_os = "none"))]
-pub(crate) mod row;
+pub(crate) mod plain;
+#[cfg(not(target_os = "none"))]
+mod row;
 
 pub use lines::{FlexLineItems, FlexLines};
 
@@ -322,8 +326,16 @@ pub fn compute_flexbox_layout(
     inputs: LayoutInput,
 ) -> LayoutOutput {
     #[cfg(not(target_os = "none"))]
-    if let Some(output) = row::compute_plain_row(tree, node, inputs) {
-        return output;
+    {
+        let direction = tree.get_flexbox_container_style(node).flex_direction();
+        let plain = match direction {
+            FlexDirection::Row => row::compute_plain_row(tree, node, inputs),
+            FlexDirection::Column => column::compute_plain_column(tree, node, inputs),
+            _ => None,
+        };
+        if let Some(output) = plain {
+            return output;
+        }
     }
     compute_any_flexbox_layout(tree, node, inputs)
 }

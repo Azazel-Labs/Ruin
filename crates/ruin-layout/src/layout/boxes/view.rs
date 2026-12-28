@@ -337,12 +337,23 @@ where
         }
         // A size-contained box is sized as if empty in the axes it holds, and its content laid out in that size.
         let style = self.boxes.style_at(n);
-        if style
-            .contain
-            .intersects(crate::flow::Contain::INLINE_SIZE.union(crate::flow::Contain::BLOCK_SIZE))
-        {
+        let sized = crate::flow::Contain::INLINE_SIZE.union(crate::flow::Contain::BLOCK_SIZE);
+        if style.contain.intersects(sized) {
+            let by_style = style.contain.contains(sized) && style.display != crate::flow::Display::None;
             inputs.known_dimensions =
                 crate::flow::size_contained(&inputs, style, |val, basis| self.boxes.resolve_calc(val, basis));
+            // One with nothing in it that its style alone gives a size, as a long page has many of when what's in its
+            // sections is left out: laid out again as it was, it's as it was.
+            if by_style
+                && self.node(n).len == 0
+                && inputs.run_mode == RunMode::PerformLayout
+                && self.boxes.floaters == 0
+            {
+                if keep {
+                    self.boxes.keep_input(n, inputs);
+                }
+                return self.cached_layout(n, inputs, |tree, n, inputs| tree.uncached_layout(n, inputs, block_ctx));
+            }
         }
         // Block layout never reads the height it has room for (its children get the room they would under any):
         // questions to a block that differ only there are one question to `ruin::flow`'s cache. A grid asks its items

@@ -1444,9 +1444,9 @@ dependencies = [
 
 [[package]]
 name = "glyphux"
-version = "0.24.2"
+version = "0.24.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79059f64d11ab1ed5b7efaecc404bb4c36096d87578d62f7f9d99da7bdf2c9ee"
+checksum = "c433d71894b615db59e51bd3e68c36bc12cffbd3d9e9bd517c8d72fd3d9ba403"
 dependencies = [
  "bytemuck",
  "ttf-parser",
@@ -1454,9 +1454,9 @@ dependencies = [
 
 [[package]]
 name = "glyphux-gpu"
-version = "0.24.2"
+version = "0.24.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da3445c975d47df19f38e7869744c18ea88b884ebc27a306fc6ceca95ce1fcf6"
+checksum = "81c984317dbd4af896aee839f59213a4818a4e3de7997721855a062123737265"
 dependencies = [
  "bytemuck",
  "glyphux",
@@ -3001,7 +3001,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-app"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "ruin",
  "uniffi",
@@ -3051,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "ruin",
  "ruin-capi-gen",
@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi-gen"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "naga 31.0.1",
  "proc-macro2",
@@ -3070,7 +3070,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-conform"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "png",
  "ruin",
@@ -3078,21 +3078,21 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "ruin-emoji"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "ruin",
 ]
 
 [[package]]
 name = "ruin-layout"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -3105,7 +3105,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3115,7 +3115,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "pixelsmelt",
  "png",
@@ -3127,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "naga 31.0.1",
  "wgpu 30.0.2",
@@ -3138,7 +3138,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-web"
-version = "0.220.0"
+version = "0.220.1"
 dependencies = [
  "katex-rs",
  "ruin",
@@ -5210,7 +5210,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.220.0"
+version = "0.220.1"
 
 [[package]]
 name = "yoke"

@@ -535,6 +535,75 @@ fn many_boxes_that_hide_nothing_are_looked_at_less_often() {
     assert!(hidden == fresh && fresh > 1000, "{hidden} of {fresh}");
 }
 
+/// While the pointer goes over buttons that fade, which stop hiding what's under them as they start to and hide it again
+/// once done, what they hide isn't looked for each time. One that turns opaque over much of the page is looked at at once.
+#[test]
+fn small_boxes_that_come_and_go_are_not_looked_at_each_time() {
+    let cards: String = (0..400)
+        .map(|i| {
+            let (x, y) = (i % 20 * 50, i / 20 * 50);
+            format!("<div class=card id=c{i} style='left:{x}px;top:{y}px'>Card number {i}</div>")
+        })
+        .collect();
+    let html = format!(
+        "<html><head><style>body {{ margin: 0; background: #fff }}
+        .card {{ position: absolute; width: 44px; height: 44px; background: #ddd; font-size: 9px;
+          transition: background-color 100ms linear }}
+        .card.lit {{ background: #48c }}
+        #sheet {{ position: absolute; left: 0; top: 0; width: 1000px; height: 900px; background: #4c84 }}
+        #sheet.on {{ background: #4c8 }}
+        </style></head><body>{cards}<div id=sheet></div></body></html>"
+    );
+    let view = Viewport {
+        width: 1000.0,
+        height: 1000.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("fades.html", &html);
+    doc.update(view);
+    let cards = (0..60)
+        .map(|i| doc.element_by_id(&format!("c{i}")).unwrap())
+        .collect::<Vec<_>>();
+    let sheet = doc.element_by_id("sheet").unwrap();
+    let mut core = RenderCore::new(8192);
+    core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+    assert!(core.cpu_hot.len() >= 4096, "{} instances", core.cpu_hot.len());
+    let mut frame = 0;
+    // Draws a change a sixtieth of a second later, and says how many instances are hidden and whether that was worked out.
+    let mut change = |to: &dyn Fn(&mut Document)| {
+        to(&mut doc);
+        frame += 1;
+        doc.set_time(f64::from(frame) / 60.0);
+        let damage = doc.update(view);
+        let was = core.occlusions;
+        let list = doc.current().unwrap().display_list.clone();
+        match &damage {
+            Damage::Paint(ranges) => assert!(core.patch(&list, ranges, doc.engine_mut())),
+            other => panic!("not a repaint: {other:?}"),
+        }
+        doc.give_back_damage(damage);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh));
+        (hidden_count(&core), hidden_count(&fresh), core.occlusions > was)
+    };
+    let looked = (0..60)
+        .filter(|&i| {
+            let (hidden, fresh, looked) = change(&|d| {
+                _ = d.set_class(cards[i], "lit", true);
+                if i > 0 {
+                    _ = d.set_class(cards[i - 1], "lit", false);
+                }
+            });
+            assert_eq!((hidden, fresh), (0, 0));
+            looked
+        })
+        .count();
+    assert!(looked <= 6, "{looked} times");
+    let (hidden, fresh, looked) = change(&|d| _ = d.set_class(sheet, "on", true));
+    assert!(looked && hidden == fresh && fresh > 1000, "{hidden} of {fresh}");
+}
+
 /// A big page of small cards, which hide next to nothing of its background, is drawn whole, and while it's resized
 /// what they hide isn't looked for each time.
 #[test]
@@ -569,4 +638,28 @@ fn small_cards_on_a_big_page_leave_it_drawn_whole() {
         assert!(core.patch(&list, ranges, doc.engine_mut()) && whole(&core), "{i}");
     }
     assert_eq!(core.occlusions - was, 2);
+}
+
+/// The candidates come out sorted, each once, whether they were in order, two runs that are, or neither.
+#[test]
+fn candidates_are_put_in_order() {
+    let mut spare = vec![9; 3];
+    for list in [
+        vec![],
+        vec![4],
+        vec![1, 2, 2, 5],
+        vec![3, 5, 8, 1, 4, 5, 9],
+        vec![5, 6, 1, 2],
+        vec![5, 5, 5, 1, 1],
+        vec![7, 3, 9, 2, 2, 8, 0],
+        (0..3000).rev().collect(),
+        (500..2000).chain(0..900).collect(),
+    ] {
+        let mut want = list.clone();
+        want.sort_unstable();
+        want.dedup();
+        let mut got = list;
+        crate::render::occlusion::in_order(&mut got, &mut spare);
+        assert_eq!(got, want);
+    }
 }

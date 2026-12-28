@@ -128,6 +128,7 @@ int CheckBinding()
     FPage Page(MakeGame(), R"html(<body style="margin: 0; font: 16px sans-serif">
 <p id="values">{{max_health}} {{maxHealth}} {{speed}} {{open ? 'open' : 'shut'}} {{title}} {{place}} {{mood}} {{total}} {{coins(total)}}</p>
 <p id="records">{{best.name}} {{best.price}} {{maybe}}|{{chosen ? 'yes' : 'no'}} {{chosen.song}}</p>
+<p id="bears">{{bears(55)}} {{twice(4)}}</p>
 <p id="things"><button data-for="thing, row in things" data-attr-id="thing.name" data-on-activated="drop(row)">{{row}} {{thing.name}} {{thing.price}};</button></p>
 <p><button data-for="thing in things" data-attr-id="'look-' + thing.name" data-on-activated="look(thing)">Look</button></p>
 <p id="numbers"><button data-for="n in numbers" data-attr-id="'n' + n" data-on-activated="pick(n, 'Calm', true)">{{n}};</button></p>
@@ -141,6 +142,7 @@ int CheckBinding()
     CHECK(Page.Text("values"), "60 60 0.1 open Ada Quay Cross 63 63c");
     CHECK(Page.Text("records"), "Crown 900 |no ");
     CHECK(Page.Text("things"), "0 Lamp 12;1 Rope 5;2 Map 40;");
+    CHECK(Page.Text("bears"), "true 8");
     CHECK(Page.Text("numbers"), "7;8;");
     CHECK(Page.Text("birds"), "coo;coo;");
     CHECK(Page.Text("prices"), "Ink 9;Oil 4;");
@@ -154,6 +156,9 @@ int CheckBinding()
     Game.Mood = ECheckMood::Calm;
     Page.Frame();
     CHECK(Page.Text("values"), "50 50 0.1 shut Ada Quay Calm 53 53c");
+    // A function that reads the object is asked again each frame, and a static one only about another number.
+    CHECK(Page.Text("bears"), "false 8");
+    CHECK(std::to_string(CBindingCheck::Asked), "1");
     CHECK(Page.Text("records"), "Crown 900 3|yes coo");
 
     // Each argument is what it is in the game, and what was drawn, though the game has changed its list since.

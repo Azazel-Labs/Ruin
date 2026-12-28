@@ -355,7 +355,10 @@ pub(crate) fn carve(items: &mut Vec<PassItem>, cut: Range<u32>) {
 
 /// Sorts ranges and merges those that overlap or are at most `gap` apart, in place.
 pub(crate) fn merge_ranges(ranges: &mut Vec<Range<u32>>, gap: u32) {
-    ranges.sort_unstable_by_key(|r| r.start);
+    // A patch writes in order: most come sorted.
+    if !ranges.is_sorted_by_key(|r| r.start) {
+        ranges.sort_unstable_by_key(|r| r.start);
+    }
     let mut n = 0;
     for k in 0..ranges.len() {
         let w = ranges[k].clone();
@@ -796,6 +799,23 @@ impl Build {
     /// The open transform.
     pub(crate) fn xf(&self) -> Xf {
         xf_at(&self.xf_info, self.xform as usize)
+    }
+
+    /// The scale of [`Build::xf`], and whether it's seen in perspective, without composing one that only moves from its
+    /// parent's.
+    #[inline]
+    pub(crate) fn xf_scale(&self) -> (f32, bool) {
+        let i = &self.xf_info[self.xform as usize];
+        let xf = if i.relative {
+            &self.xf_info[i.parent as usize].xf
+        } else {
+            &i.xf
+        };
+        if i.relative && (xf.persp.is_some() || !vector::is_translation(&i.local)) {
+            let xf = self.xf();
+            return (xf.scale, xf.persp.is_some());
+        }
+        (xf.scale, xf.persp.is_some())
     }
 
     /// Whether a transition moves an open transform, or one is [`XfInfo::loose`].

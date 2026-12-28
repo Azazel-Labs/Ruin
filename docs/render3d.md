@@ -64,8 +64,10 @@ such a backend. A backend that doesn't ask for it is given each view's picture, 
 
 A faded model's solids aren't sorted: they're drawn twice, first clear and a hair farther than they are, for their depth
 alone, then blended where nothing of the model is nearer. So what shows is the near side alone, whichever of its shapes
-that is, and everything behind the model through it. Faded models don't hide what was drawn before them, other faded ones
-among it.
+that is, and everything behind the model through it. That hair is a two-thousandth of the distance to the camera, so a
+surface closer behind another than that shows through it a little: 7 mm at 14 m, and 45 cm at 900 m, which shows when a far
+model is looked at through a narrow field of view. Faded models don't hide what was drawn before them, other faded ones among
+it.
 
 ## Over a game's own scene
 

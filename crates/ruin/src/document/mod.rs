@@ -101,11 +101,12 @@ pub use access::{
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
 mod anchored;
+mod anchoring;
 mod animate;
 mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
-pub(crate) use capture::{read_record, write_record};
+pub(crate) use capture::{RecordedFrame, read_record, write_record};
 mod characters;
 mod classes;
 mod clock;
@@ -139,7 +140,8 @@ mod carousel;
 mod extent;
 mod field;
 mod films;
-mod focus;
+pub(crate) mod focus;
+mod fresh;
 mod generated;
 mod glide;
 mod history;
@@ -183,6 +185,7 @@ mod scene_input;
 mod scenes3d;
 mod select;
 mod shape_images;
+mod skip;
 mod small_text;
 mod snap;
 mod stylesheet;
@@ -415,6 +418,10 @@ pub struct Document {
     touch_tools: touch_select::TouchTools,
     /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].
     page_scroll: (f32, f32),
+    /// Which content is left out of layout and paint while nobody sees it: see [`skip`].
+    skip: skip::Skipping,
+    /// What stays in view as what's above it changes size: see [`anchoring`].
+    anchoring: anchoring::Anchoring,
     /// The system's clipboard, when the host plugged it in.
     clipboard: Option<Box<dyn Clipboard>>,
     /// Whether updates time their stages, and the last one's times.
@@ -513,6 +520,7 @@ fn scroll_range_in(styles: &Styles, layout: &LayoutResult, node: NodeId) -> Opti
 /// restyled, so `extents` takes in only those.
 #[allow(clippy::too_many_arguments)]
 fn clamp_scrolls(
+    tree: &Tree,
     styles: &Styles,
     layout: &LayoutResult,
     media: &mut Media,
@@ -542,7 +550,10 @@ fn clamp_scrolls(
             && extents.iter().all(|e| layout.box_index(e.node).is_some()),
         "the scroll containers are those found before"
     );
-    media.scroll.retain(|node, _| extents.iter().any(|e| e.node == *node));
+    // What's left out for now is scrolled as it was once it's back.
+    media
+        .scroll
+        .retain(|node, _| extents.iter().any(|e| e.node == *node) || styles.in_skipped(tree, *node));
     media
         .scroll_range
         .retain(|node, _| extents.iter().any(|e| e.node == *node));
@@ -561,7 +572,12 @@ fn clamp_scrolls(
             None => media.scroll_range.remove(&node).is_some(),
         };
         let offset = media.scroll_offset(node);
-        let to = range.map_or((0.0, 0.0), |(w, h)| (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h)));
+        let skipped = styles.get(node).is_some_and(|s| styles.skips.skips(node, s));
+        let to = match range {
+            _ if skipped => offset,
+            Some((w, h)) => (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h)),
+            None => (0.0, 0.0),
+        };
         if to != offset {
             if to == (0.0, 0.0) {
                 media.scroll.remove(&node);

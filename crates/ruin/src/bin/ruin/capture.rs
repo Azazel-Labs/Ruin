@@ -149,7 +149,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<(FrameCapture, Op
         Document::open(page).map_err(|e| format!("can't read {}: {e}", page.display()))?
     };
     doc.set_system_fonts(args.system_fonts);
-    args.look.apply(&mut doc);
+    args.look.apply(&mut doc, args.scale);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());

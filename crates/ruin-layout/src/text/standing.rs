@@ -289,6 +289,29 @@ impl TextEngine {
         weighted.into_iter().find(|&f| self.draws(f, c)).unwrap_or(font)
     }
 
+    /// The middle of a line of `font` at `size`, whose baseline is at `baseline`: its central baseline, halfway between
+    /// its font's ascent and descent, whichever font draws the characters.
+    #[doc(hidden)]
+    pub fn central_baseline(&mut self, font: FontId, baseline: f32, size: f32) -> f32 {
+        let (ascent, descent, _) = self.metrics(font);
+        baseline - 0.5 * (ascent - descent) * size
+    }
+
+    /// Where `g`, character `c` standing upright, is drawn from, when the room it takes down its line starts at `top`,
+    /// in the line's middle.
+    #[doc(hidden)]
+    pub fn stand_at(&mut self, g: &Glyph, c: char, (middle, top): (f32, f32)) -> (f32, f32) {
+        let f = self.formed(g.font, c, Form::Vertical);
+        let (_, origin) = self.standing_metrics(g.font, g.glyph);
+        let (x, y) = (middle - 0.5 * f.wide * g.size, top + origin * g.size);
+        // Without a form of the font's, the comma and full stop that sit at the bottom left of their cell across sit at
+        // its top right down.
+        if !f.own && matches!(c, '\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}') {
+            return (x + 0.5 * g.size, y - 0.5 * g.size);
+        }
+        (x, y)
+    }
+
     /// The room upright `glyph` takes down its line, and how far below its top its baseline is, in em: from the
     /// font's vertical metrics, or its ascent and descent where it has none, as browsers do.
     pub(crate) fn standing_metrics(&mut self, font: FontId, glyph: u32) -> (f32, f32) {

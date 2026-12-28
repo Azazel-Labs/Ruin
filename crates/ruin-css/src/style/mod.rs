@@ -72,7 +72,7 @@ head, title, meta, link, style, script, [hidden] { display: none }
 [dir="rtl"] { direction: rtl }
 [dir="ltr"] { direction: ltr }
 :-ruin-drag { position: relative; z-index: 2147483647 }
-html, body, div, section, header, footer, nav, main, aside, article, form,
+html, body, div, section, header, footer, nav, main, aside, article, form, fieldset, legend,
 address, blockquote, figure, figcaption, dl, dt, dd, dialog,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
@@ -264,10 +264,10 @@ ruin-view-group {
   animation-name: -ua-view-transition-group-anim; animation-duration: 0.25s; animation-fill-mode: both;
 }
 ruin-view-pair { width: 100%; height: 100% }
-ruin-view-old, ruin-view-new { width: 100%; animation-name: -ua-view-transition-fade-out; mix-blend-mode: plus-lighter }
+ruin-view-old, ruin-view-new { width: 100%; animation-name: -ua-view-transition-fade-out }
 ruin-view-new { animation-name: -ua-view-transition-fade-in }
-ruin-view-pair:has(> ruin-view-old + ruin-view-new) { isolation: isolate }
-ruin-view-old:only-child, ruin-view-new:only-child { mix-blend-mode: normal }
+ruin-view-pair[data-both] { isolation: isolate }
+ruin-view-pair[data-both] > ruin-view-old, ruin-view-pair[data-both] > ruin-view-new { mix-blend-mode: plus-lighter }
 ruin-view-pair, ruin-view-old, ruin-view-new {
   animation-duration: inherit; animation-fill-mode: inherit; animation-delay: inherit;
   animation-timing-function: inherit; animation-iteration-count: inherit; animation-direction: inherit;
@@ -542,7 +542,8 @@ mod tests {
     // 1560: `view-transition-name` and `view-transition-class`, in one group.
     // 1568: `corner-shape`'s four corners, in one group.
     // 1576: `overlay`, an element's place in the top layer, which every box is asked for as it's laid out and drawn.
-    const SIZE_BOUND: usize = 1576;
+    // 1584: `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`, all in one group.
+    const SIZE_BOUND: usize = 1584;
 
     #[test]
     fn user_agent_sheet_is_clean() {

@@ -55,6 +55,69 @@ unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data:
     }
 }
 
+/// How many arguments it was given.
+unsafe extern "C" fn counted(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void) {
+    // SAFETY: the call and the answer live for the callback, and the test gives a live number.
+    unsafe {
+        let said = format!("{}{};", (*call).arg_count, *data.cast::<char>());
+        ruin_answer_text(answer, RuinStr::of(&said));
+    }
+}
+
+/// A host whose methods have optional arguments, or one name for two, names each number of arguments that the page gives.
+#[test]
+fn a_name_is_registered_for_each_number_of_arguments() {
+    let html = "<p id=all>{{money(1)}}{{money(1, 2)}}{{money(3, 4)}}</p><p>{{money()}}</p>\
+                <button data-on-activated='buy(1)'></button><button data-on-activated='buy(1, 2)'></button>\
+                <button data-on-activated='buy()'></button>";
+    let mut doc = RuinDocument::new(Document::from_html("hud.html", html));
+    let (mut a, mut b, mut c) = ('a', 'b', 'c');
+    // SAFETY: the handles are live and used one call at a time, and the letters outlive the model.
+    unsafe {
+        let d = &raw mut doc;
+        let m = ruin_model_new(d);
+        let third = &raw mut c;
+        for (count, letter) in [(1, &raw mut a), (2, &raw mut b), (1, third)] {
+            assert_eq!(
+                ruin_model_function(m, view("money"), count, Some(counted), letter.cast()),
+                RUIN_OK
+            );
+            assert_eq!(ruin_model_handler(m, view("buy"), count), RUIN_OK);
+        }
+        assert_ne!(ruin_model_bind(m, d, 0), RUIN_OK);
+        let problems = said(ruin_model_problems(m));
+        assert!(problems.contains("`money` takes 1 or 2 arguments, not 0"), "{problems}");
+        assert!(problems.contains("`buy` takes 1 or 2 arguments, not 0"), "{problems}");
+        assert_eq!(problems.lines().count(), 2, "{problems}");
+        // The last one named for a number of arguments has it.
+        assert_eq!(content(&*d, "all"), "1c;2b;2b;");
+        *third = 'd';
+        assert_eq!(ruin_model_function_changed(m, view("money")), RUIN_OK);
+        assert_eq!(ruin_model_flush(m, d), RUIN_OK);
+        assert_eq!(content(&*d, "all"), "1d;2b;2b;");
+
+        (*d).doc.update(Viewport {
+            width: 400.0,
+            height: 300.0,
+            auto_height: false,
+        });
+        for key in [Key::Tab, Key::Enter].repeat(3) {
+            for down in [true, false] {
+                let shift = false;
+                (*d).doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+        }
+        assert_eq!(ruin_model_take_events(m, d), RUIN_OK);
+        let mut call = std::mem::zeroed::<RuinCall>();
+        for wants in [1, 2] {
+            assert!(ruin_model_next_call(m, &mut call));
+            assert_eq!((said(call.name), call.arg_count), ("buy".into(), wants));
+        }
+        assert!(!ruin_model_next_call(m, &mut call));
+        ruin_model_free(m);
+    }
+}
+
 #[test]
 fn markup_calls_the_hosts_functions_and_handlers() {
     let html = "<p id=gold>{{money(gold)}}</p><p id=name>{{money(name)}}</p>\

@@ -26,9 +26,9 @@ An empty text field keeps the height of a line of its text, so deleting its text
   would come for.
 - A `breaking` note says what to do instead, and names what breaks in backticks: ``Breaking: `Shading` gains `Boxes`.
   A renderer that matches on every `Shading` needs an arm for it.`` CI fails when the API breaks and no note names it.
-- A change that's known to cost something says so, and the check that measures it lets it pass: `<!-- allow: speed
-  -->`, or `web`, `library`, `crate`, `dependencies`, `work` or `memory` (scripts/careful/costs.py), or `pages` when
-  pages that were fine get an error. It isn't shown in the changelog.
+- When pages that were fine get an error on purpose, the note says `<!-- allow: pages -->`, which isn't shown in the
+  changelog, and the check of that lets it pass. A note can't allow a change to be slower or larger: that takes the
+  maintainer's OK ([What may cost more](../RELEASING.md#what-may-cost-more)).
 - Correct a note until its release is out. After that it stays until the next release takes it away: leave it.
 
 `python scripts/changes.py` checks the notes and prints the release they'd make. A change that nobody would notice,

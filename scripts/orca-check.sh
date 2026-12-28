@@ -23,12 +23,19 @@ keys=(Tab Tab Left Left Right Tab Up Tab space Tab space Down Return Tab Tab)
 [ "$host" = window ] || keys+=(Up Up Down)
 
 said=$(mktemp)
-trap 'rm -f "$said"' EXIT
+all=$(mktemp)
+trap 'rm -f "$said" "$all"' EXIT
 # From the first key on, which Orca says itself, and without which key each line came after: both the start and that depend
 # on how fast the machine is.
-scripts/orca.sh "${site[@]}" scripts/orca/page.html "${keys[@]}" | sed -n 's/^    //p' | sed -n '/^tab$/,$p' > "$said"
+scripts/orca.sh "${site[@]}" scripts/orca/page.html "${keys[@]}" > "$all" || { cat "$all"; exit 1; }
+sed -n 's/^    //p' "$all" | sed -n '/^tab$/,$p' > "$said"
 if [ "${1:-}" = --bless ]; then
   cp "$said" "scripts/orca/$host.txt"
 else
-  diff -u "scripts/orca/$host.txt" "$said" && echo "Orca says what's approved ($host)"
+  if ! diff -u "scripts/orca/$host.txt" "$said"; then
+    printf '\nAll it said, after each key:\n'
+    cat "$all"
+    exit 1
+  fi
+  echo "Orca says what's approved ($host)"
 fi

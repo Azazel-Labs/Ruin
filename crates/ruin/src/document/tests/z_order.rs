@@ -7,6 +7,7 @@ const PAGE: &str = r#"<html><head><style>
     .b { position: relative; width: 100px; height: 100px; margin-bottom: -100px }
     #a { background: #a00 } #late { background: #00a } #abs { position: absolute; left: 0; top: 0 }
     .zero { z-index: 0 } .one { z-index: 1 } .big { height: 120px; border: 1px solid #0a0 } .seen { background: #0aa }
+    #late.flat { position: static }
 </style></head><body>
     <div id="abs" class="b"></div>
     <div id="card"><div id="a" class="b"></div><div id="z" class="b"></div><div id="after" class="b"></div></div>
@@ -19,9 +20,15 @@ fn boxes_with_a_z_index_of_0_are_drawn_in_tree_order_as_the_page_changes() {
     doc.update(viewport());
     let [abs, z, after, late] = ["abs", "z", "after", "late"].map(|id| doc.element_by_id(id).unwrap());
     let top = |doc: &Document| doc.hit_test(50.0, 50.0);
-    // The absolute box is the page's, drawn after the boxes of its body: none has a `z-index`.
+    // The absolute box is the page's, drawn before those of its body that come after it. The card's stay in the card.
+    assert_eq!(top(&doc), Some(late));
+    step(&mut doc, |d| _ = d.set_class(late, "flat", true));
     assert_eq!(top(&doc), Some(abs));
-    // One of 0 puts the page's boxes in tree order.
+    // One of 0 puts the card's among them too.
+    step(&mut doc, |d| _ = d.set_class(z, "zero", true));
+    assert_eq!(top(&doc), Some(after));
+    step(&mut doc, |d| _ = d.set_class(z, "zero", false));
+    step(&mut doc, |d| _ = d.set_class(late, "flat", false));
     step(&mut doc, |d| _ = d.set_class(z, "zero", true));
     assert_eq!(top(&doc), Some(late));
     step(&mut doc, |d| _ = d.set_class(late, "zero", true));
@@ -43,4 +50,69 @@ fn boxes_with_a_z_index_of_0_are_drawn_in_tree_order_as_the_page_changes() {
     step(&mut doc, |d| _ = d.set_class(z, "zero", false));
     step(&mut doc, |d| _ = d.set_class(z, "one", false));
     assert_eq!(top(&doc), Some(abs));
+}
+
+/// A light behind a glass bar, both in a `body` that hides its overflow, as in `examples/music.html`: the light is
+/// placed against the page, and the bar is drawn over it as either changes, moves, comes and goes.
+#[test]
+fn boxes_after_one_placed_against_the_page_are_drawn_over_it_as_the_page_changes() {
+    let page = r#"<html><head><style>
+        body { margin: 0; height: 200px } .held { position: relative }
+        .hide { overflow: hidden } .scroll { overflow: auto }
+        main, .b, #glow { width: 100px; height: 100px; margin-bottom: -100px } .b { position: relative }
+        #glow { position: absolute; left: 0; top: 0; background: #a00; translate: 0 0 }
+        #first { background: #0a0 } #bar { background: #00a8 } #last { background: #aa0 }
+        .static { position: static !important } .fixed { position: fixed !important }
+        .one { z-index: 1 } .big { height: 120px } .seen { background: #0aa !important }
+        .gone { display: none } .moved { left: 10px !important; translate: 5px 0 !important }
+    </style></head><body class="hide">
+        <main></main><div id="first" class="b"></div><div id="glow"></div><div id="bar" class="b"><i>bar</i></div>
+        <div id="last" class="b gone"></div>
+    </body></html>"#;
+    let mut doc = Document::from_html("glow.html", page);
+    doc.update(viewport());
+    let body = doc.body().unwrap();
+    let [first, glow, bar, last] = ["first", "glow", "bar", "last"].map(|id| doc.element_by_id(id).unwrap());
+    let top = |doc: &Document| doc.hit_test(50.0, 80.0);
+    assert_eq!(top(&doc), Some(bar));
+    // What's changed, and the box on top with that class.
+    let changes = [
+        (glow, "moved", bar),
+        (glow, "seen", bar),
+        (glow, "fixed", bar),
+        (glow, "static", bar),
+        (glow, "gone", bar),
+        (glow, "one", glow),
+        (bar, "seen", bar),
+        (bar, "big", bar),
+        (bar, "static", glow),
+        (bar, "gone", glow),
+        (first, "big", bar),
+        (first, "one", first),
+        (body, "held", bar),
+        (body, "hide", bar),
+        // One that scrolls keeps its boxes.
+        (body, "scroll", glow),
+    ];
+    for (node, class, on_top) in changes {
+        let had = class == "hide";
+        for on in [!had, had, !had, had] {
+            step(&mut doc, |d| _ = d.set_class(node, class, on));
+            assert_eq!(top(&doc), Some(if on { on_top } else { bar }), "{class} {on}");
+        }
+    }
+    step(&mut doc, |d| _ = d.set_class(last, "gone", false));
+    assert_eq!(top(&doc), Some(last));
+    step(&mut doc, |d| d.remove(last).unwrap());
+    // Without the light the bar is `body`'s again, and goes back up with the next one.
+    step(&mut doc, |d| d.remove(glow).unwrap());
+    assert_eq!(top(&doc), Some(bar));
+    for (before, over) in [(None, true), (Some(bar), false)] {
+        step(&mut doc, |d| {
+            _ = d.insert_html(body, before, r#"<div id="glow"></div>"#).unwrap()
+        });
+        let glow = doc.element_by_id("glow").unwrap();
+        assert_eq!(top(&doc), Some(if over { glow } else { bar }));
+        step(&mut doc, |d| d.remove(glow).unwrap());
+    }
 }

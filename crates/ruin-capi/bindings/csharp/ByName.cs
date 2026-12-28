@@ -127,6 +127,9 @@ namespace Ruin
             readonly Dictionary<string, Shown> shown = new Dictionary<string, Shown>();
             /// <summary>The same, in the page's order: going through it makes no garbage.</summary>
             readonly List<Shown> all = new List<Shown>();
+            /// <summary>The methods that say what's shown and may read the object, so they're asked again at each flush. A
+            /// static one goes by its arguments alone.</summary>
+            readonly List<string> asked = new List<string>();
             /// <summary>What was said already.</summary>
             readonly HashSet<string> said = new HashSet<string>();
 
@@ -146,6 +149,10 @@ namespace Ruin
                 {
                     s.Show();
                 }
+                foreach (string name in asked)
+                {
+                    model.FunctionChanged(name);
+                }
             }
 
             public override void TakeTyped()
@@ -159,6 +166,7 @@ namespace Ruin
             public override void Stop()
             {
                 all.Clear();
+                asked.Clear();
                 shown.Clear();
             }
 
@@ -241,7 +249,22 @@ namespace Ruin
                         }
                         if (fits)
                         {
-                            Name(name, arguments, handler, args => Call(name, method, takes, args, handler));
+                            object[] spare = null;
+                            Name(name, arguments, handler, args =>
+                            {
+                                // A function is asked for each row of a list in each frame, so its array is kept. It's taken
+                                // while it's used, as the method may flush another page that asks it too.
+                                var values = spare ?? new object[takes.Length];
+                                spare = null;
+                                var answer = Call(name, method, takes, args, values, handler);
+                                Array.Clear(values, 0, values.Length);
+                                spare = values;
+                                return answer;
+                            });
+                            if (!handler && !method.IsStatic && !asked.Contains(name))
+                            {
+                                asked.Add(name);
+                            }
                             return;
                         }
                         other = method;
@@ -262,7 +285,7 @@ namespace Ruin
                 }
                 else
                 {
-                    model.Function(name, arguments, call);
+                    model.NameFunction(name, arguments, new Reuses(call));
                 }
             }
 
@@ -311,10 +334,9 @@ namespace Ruin
 
             // Calling its methods.
 
-            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args, bool handler)
+            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args, object[] values, bool handler)
             {
                 var from = handler ? model.origins : null;
-                var values = new object[takes.Length];
                 for (int i = 0; i < takes.Length; i++)
                 {
                     if (i >= args.Length)
@@ -366,14 +388,20 @@ namespace Ruin
             {
                 read = null;
                 Shown s;
+                bool part = from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE;
                 if (value.IsRecord)
                 {
                     read = shown.TryGetValue(value.List, out s) ? s.Object(value.Row) : null;
                 }
-                else if ((from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE)
-                    && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own && !Scalar.Is(own.GetType()))
+                else if (part && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own
+                    && !Scalar.Is(own.GetType()))
                 {
                     read = own;
+                }
+                else if (part && !type.IsValueType && !Scalar.Is(type) && value.Equals(Scalar.Text(null)))
+                {
+                    // An item's field that has none, `look(item.inner)`, is none to the method too.
+                    return true;
                 }
                 else
                 {
@@ -531,7 +559,7 @@ namespace Ruin
                 {
                     if (record != null && record.GetType() != type)
                     {
-                        FindFields(record);
+                        FindFields(record, false);
                     }
                     int same = 0;
                     for (int f = 0; f < Width; f++)
@@ -681,7 +709,7 @@ namespace Ruin
                     }
                     if (record != null && record.GetType() != type)
                     {
-                        FindFields(record);
+                        FindFields(record, i == 0);
                     }
                     if (fields.Count == 0)
                     {
@@ -714,20 +742,30 @@ namespace Ruin
                     cells[at++] = cell;
                 }
 
-                void FindFields(object record)
+                /// <param name="first">Whether it's the first one shown, whose kind says what the rest are.</param>
+                void FindFields(object record, bool first)
                 {
                     type = record.GetType();
-                    if (Scalar.Is(type))
-                    {
-                        return;
-                    }
-                    if (fields.Count == 0 && !given)
+                    bool plain = Scalar.Is(type);
+                    if (fields.Count == 0 && !plain && (first || !given))
                     {
                         // Markup reads nothing of it, and gives it to a handler: as a record it says which it is.
                         fields.Add(Whole);
                         places.Add("");
+                        given = false; // The page has it as a list of plain values, if at all.
                     }
                     members = new Member[fields.Count];
+                    if (plain)
+                    {
+                        for (int f = 0; f < members.Length; f++)
+                        {
+                            if (fields[f] != Whole)
+                            {
+                                of.Say(places[f], "." + fields[f], $"an item of {name} is {Names.Of(type)}, which has no fields");
+                            }
+                        }
+                        return;
+                    }
                     if (record is IDictionary)
                     {
                         return;

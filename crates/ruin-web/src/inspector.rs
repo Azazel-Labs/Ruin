@@ -12,7 +12,7 @@
 //! frames, the costliest elements and why the page was last built again, as a game shows it in its own window.
 
 use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame, PageUpdate};
-use ruin::render::{CostSource, FrameCosts, PerfOverlay, RenderCore};
+use ruin::render::{CostSource, PerfOverlay, RenderCore};
 use ruin::{Change, Modifiers};
 use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList, User, Viewport};
 
@@ -190,15 +190,11 @@ impl Inspector {
             self.perf_drawn = None;
             return None;
         }
-        let costs = self.perf.wants_costs(page).then(|| match drawn {
-            Some((core, list)) => Some(core.costs(list)),
-            None => page
-                .current()
-                .map(|f| f.display_list.scaled(pane.scale))
-                .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
-        });
-        self.perf
-            .sync(page, costs.flatten().as_ref(), CostSource::when(drawn.is_some()));
+        let costs = match drawn {
+            Some((core, list)) => self.perf.wants_costs(page).then(|| core.costs(list)),
+            None => self.perf.count_costs(page, pane.scale),
+        };
+        self.perf.sync(page, costs.as_ref(), CostSource::when(drawn.is_some()));
         let generation = self.perf.generation();
         let fresh = self.perf_drawn != Some(generation);
         self.perf_drawn = Some(generation);

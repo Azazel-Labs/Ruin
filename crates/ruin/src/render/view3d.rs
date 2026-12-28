@@ -274,7 +274,9 @@ fn coalesce(free: &mut Vec<Range<u32>>) {
 
 /// `ranges` sorted and merged where they touch or overlap.
 fn runs(ranges: &mut Vec<Range<u32>>) -> Vec<Range<u32>> {
-    ranges.sort_unstable_by_key(|r| r.start);
+    if !ranges.is_sorted_by_key(|r| r.start) {
+        ranges.sort_unstable_by_key(|r| r.start);
+    }
     ranges.dedup_by(|r, last| {
         let touch = last.end >= r.start;
         if touch {

@@ -443,3 +443,151 @@ fn any_change_meanwhile_is_drawn_as_afresh() {
         "{kinds:?}"
     );
 }
+
+/// Two pictures in one place add up, by themselves; a picture alone is drawn as it is.
+#[test]
+fn pictures_add_up_where_there_are_two() {
+    use crate::style::computed::{BlendMode, Isolation};
+    let mut doc = page(
+        ".c{view-transition-name:match-element}",
+        "<div class='t c' id='a'></div><div class='t c' id='b'></div>",
+    );
+    step(&mut doc, |d| {
+        d.start_view_transition(&[]);
+        let (a, b) = (id(d, "a"), id(d, "b"));
+        d.set_attr(a, "style", Some("margin-left: 100px"));
+        d.remove(b).unwrap();
+        let body = d.tree.node(a).parent().unwrap();
+        d.insert_html(body, None, "<div class='t c' id='n'></div>").unwrap();
+    });
+    let mut seen = [0; 3];
+    for pair in doc.tree.descendants(doc.tree.root()) {
+        if doc.tag_name(pair) != Some("ruin-view-pair") {
+            continue;
+        }
+        let style = |n: NodeId| doc.current().unwrap().styles.get(n).unwrap();
+        let pictures: Vec<NodeId> = doc.tree.children(pair).collect();
+        let both = pictures.len() == 2;
+        assert_eq!(style(pair).isolation == Isolation::Isolate, both);
+        for &p in &pictures {
+            assert_eq!(style(p).mix_blend_mode == BlendMode::PlusLighter, both);
+            assert!(both || style(p).mix_blend_mode == BlendMode::Normal);
+        }
+        seen[pictures.len()] += 1;
+    }
+    // The page's own and `a`'s have two, `b`'s and the new one's have one.
+    assert_eq!(seen, [0, 2, 2]);
+}
+
+/// Once a transition is over, ended by the clock or skipped, a page with boxes that draw over others is as it's drawn
+/// afresh, and none of the transition's pictures is left in it.
+#[test]
+fn a_page_is_itself_again_after_a_transition() {
+    let still = "#a{position:relative}";
+    let fixed = "@keyframes grow{from{transform:scale(.5)}to{opacity:1}}#a{animation:grow .3s both}\
+        #a p{position:fixed;left:200px;top:9px}";
+    for rules in [
+        still,
+        "body{position:relative}",
+        "p{position:relative;z-index:2}",
+        fixed,
+    ] {
+        for skip in [false, true] {
+            let mut doc = page(rules, "<div class='t' id='a'><p>One</p> two</div>");
+            step(&mut doc, |d| d.set_time(0.5));
+            let commands = doc.current().unwrap().display_list.cmds.len();
+            step(&mut doc, |d| assert!(d.start_view_transition(&[])));
+            step(&mut doc, |d| d.set_time(0.6));
+            assert!(doc.current().unwrap().display_list.cmds.len() > commands);
+            step(&mut doc, |d| {
+                if skip {
+                    assert!(d.skip_view_transition())
+                } else {
+                    _ = d.set_time(2.0)
+                }
+            });
+            assert!(!doc.in_view_transition());
+            assert_eq!(
+                doc.current().unwrap().display_list.cmds.len(),
+                commands,
+                "{rules} {skip}"
+            );
+        }
+    }
+}
+
+/// The same for every sample.
+#[test]
+fn the_samples_are_themselves_after_a_transition() {
+    patching::for_each_example(|path| {
+        for skip in [false, true] {
+            let mut doc = Document::open(path).unwrap();
+            step(&mut doc, |d| d.set_time(0.0));
+            step(&mut doc, |d| d.set_time(0.5));
+            assert!(doc.start_view_transition(&[]), "{}", path.display());
+            step(&mut doc, |_| {});
+            step(&mut doc, |d| d.set_time(0.6));
+            step(&mut doc, |d| {
+                if skip {
+                    _ = d.skip_view_transition()
+                } else {
+                    _ = d.set_time(1.6)
+                }
+            });
+            assert!(!doc.in_view_transition(), "{}", path.display());
+        }
+    });
+}
+
+/// A page that starts a transition before the last is over, again and again, draws no more for it after a while: what's
+/// older than a transition is long, or many pictures down, is let go of.
+#[test]
+fn transitions_started_again_and_again_stay_small() {
+    let slow = "::view-transition-group(*){animation-duration:99s}";
+    for (rules, fps) in [("", 60.0), ("", 7.0), (slow, 60.0)] {
+        let rules = format!(".c{{view-transition-name:match-element}}{rules}");
+        let mut doc = page(&rules, "<i>a page</i><div id='list'></div>");
+        let list = id(&doc, "list");
+        let mut cards: Vec<NodeId> = Vec::new();
+        let (mut most, mut later) = (0, 0);
+        for i in 0..120 {
+            step(&mut doc, |d| {
+                assert!(d.start_view_transition(&[]));
+                match i % 4 {
+                    0 if cards.len() > 4 => d.remove(cards.remove(i % 5)).unwrap(),
+                    1 if !cards.is_empty() => {
+                        let style = format!("margin-left:{}px", i % 40);
+                        d.set_attr(cards[i % cards.len()], "style", Some(&style));
+                    }
+                    2 if !cards.is_empty() => d.move_node(cards[0], list, None).unwrap(),
+                    _ => cards.extend(d.insert_html(list, None, "<p class='t c'>words</p>").unwrap()),
+                }
+            });
+            step(&mut doc, |d| d.set_time((i + 1) as f64 / fps));
+            let now = doc.current().unwrap().display_list.cmds.len();
+            match i {
+                0..60 => most = most.max(now),
+                _ => later = later.max(now),
+            }
+        }
+        assert!(
+            later <= most + most / 10,
+            "{rules} at {fps}: {most} commands, and {later} later"
+        );
+        step(&mut doc, |d| d.set_time(500.0));
+        assert!(!doc.in_view_transition());
+    }
+}
+
+/// What is let go of leaves no hole: a page that stays as it is looks it all along.
+#[test]
+fn a_page_that_stays_as_it_is_looks_it_through_many_transitions() {
+    let mut doc = page(".c{view-transition-name:card}", "<p>A page</p><p class='t c'>words</p>");
+    let still = pixels(&mut doc);
+    for i in 0..40 {
+        step(&mut doc, |d| assert!(d.start_view_transition(&[])));
+        step(&mut doc, |d| d.set_time(f64::from(i) * 0.05));
+        let off = apart(&still, &pixels(&mut doc));
+        assert!(off < 12, "{off} apart after {i}");
+    }
+}

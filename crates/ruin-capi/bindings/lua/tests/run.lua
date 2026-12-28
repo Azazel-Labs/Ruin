@@ -81,6 +81,16 @@ test("a page's letters and boxes are shapes", function()
     equal(square[1].closed, true)
     equal(#square[1], 2 * 13) -- four sides, each a curve
     equal(#page:outline(2), 2) -- around the o, and around its hole
+    local solid = ruin.solid(square, 1)
+    equal(#solid.places, #solid.normals)
+    equal(#solid.triangles % 3, 0)
+    local right, front = 0, 0
+    for _, i in ipairs(solid.triangles) do
+        right = math.max(right, solid.places[i * 3 - 2])
+        front = math.max(front, solid.places[i * 3])
+    end
+    equal(right, 40)
+    equal(front, 1)
     raises("there's no shape 2", page.outline, page, 3)
 end)
 
@@ -162,6 +172,60 @@ test("a record is given as the game's own table", function()
     assert(page:click "greet")
     page:update(300, 200)
     assert(got[1] == rope and got[2] == state.hero, "the tables themselves")
+end)
+
+test("a press is of what was drawn, though the game changed its list since", function()
+    local function names(list)
+        local all = {}
+        for i, item in ipairs(list) do
+            all[i] = type(item) == "table" and item.name or item
+        end
+        return table.concat(all, " ")
+    end
+    --- Presses Rope once `change` has changed the shop, and says what's left and which place the row had.
+    local function press(id, change)
+        local state, got = { shop = { { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }, { name = "Map", price = 40 } } }, "nothing"
+        local page = ruin.page [[<div data-for="item, row in shop"><button data-attr-id="'item-' + item.name"
+            data-on-activated="buy(item)">{{item.price}}</button><button data-attr-id="'row-' + item.name"
+            data-on-activated="drop(row)">Drop</button></div>]]
+        page:bind {
+            state = state,
+            handlers = {
+                buy = function(item)
+                    for i, it in ipairs(state.shop) do
+                        if it == item then
+                            table.remove(state.shop, i)
+                            got = i - 1
+                        end
+                    end
+                end,
+                drop = function(row)
+                    table.remove(state.shop, row + 1)
+                    got = row
+                end,
+            },
+        }
+        page:update(300, 200)
+        change(state)
+        assert(page:click(id .. "-Rope"))
+        page:update(300, 200)
+        return names(state.shop) .. ", " .. got
+    end
+    local function bell() return { name = "Bell", price = 1 } end
+    for _, id in ipairs { "item", "row" } do
+        equal(press(id, function() end), "Lamp Map, 1")
+        equal(press(id, function(s) table.remove(s.shop, 1) end), "Map, 0")
+        equal(press(id, function(s) table.insert(s.shop, 1, bell()) end), "Bell Lamp Map, 2")
+        equal(press(id, function(s) table.remove(s.shop, 2) end), "Lamp Map, nothing")
+        equal(press(id, function(s) s.shop[2] = bell() end), "Lamp Bell Map, nothing")
+        equal(press(id, function(s) s.shop[2].price = 2 end), "Lamp Map, 1")
+        -- Another table that says nearly the same.
+        equal(press(id, function(s) s.shop[2] = { name = "Rope", price = 2 } end), "Lamp Map, 1")
+        -- A list that's made anew each time.
+        equal(press(id, function(s) s.shop = { bell(), { name = "Rope", price = 3 } } end), "Bell, 1")
+        equal(press(id, function(s) s.shop = { bell(), bell() } end), "Bell Bell, nothing")
+        equal(press(id, function(s) s.shop = {} end), ", nothing")
+    end
 end)
 
 test("typing writes the state", function()

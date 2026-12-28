@@ -70,6 +70,8 @@ pub enum LineBaseline {
     BelowMiddle(f32),
     /// Its bottom border edge: a checkbox's, radio button's or slider's, which have no text.
     BorderBottom,
+    /// Its bottom margin edge: a textarea's, whatever its display.
+    MarginBottom,
 }
 
 /// The core set of styles that are shared between all CSS layout nodes
@@ -244,6 +246,12 @@ pub trait CoreStyle {
     #[inline(always)]
     fn contain(&self) -> Contain {
         Contain::NONE
+    }
+    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
+    /// `contain-intrinsic-size`)
+    #[inline(always)]
+    fn contain_intrinsic(&self) -> Size<f32> {
+        Size::ZERO
     }
 }
 

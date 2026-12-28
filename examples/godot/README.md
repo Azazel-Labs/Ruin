@@ -275,9 +275,42 @@ func _ready() -> void:
 	value_changed.connect(func(_id, _value): print(get_data("volume")))
 ```
 
-Set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
+**Or let your script be the page.** With no `set_data` at all, `{{gold}}` is the `gold` of the script that extends
+`RuinView`:
+
+```gdscript
+extends RuinView
+
+var gold := 25
+var shop := [{"name": "Lamp", "price": 12}, {"name": "Map", "price": 40}]
+var volume := 5
+
+func money(n: int) -> String:
+	return "%d g" % n
+
+func buy(item: Dictionary) -> void:
+	gold -= item.price
+	shop.erase(item)
+```
+
+Nothing is registered, and nothing has to say that it changed: Ruin reads the variables the page uses each frame, writes what
+differs, and sets `volume` when the slider moves. When they're on another node, the player say, it's `$Hud.bind_object(self)`
+in its `_ready`.
+
+- **A list** is an Array of Dictionaries, of plain values, or of objects with a script of their own: `{{item.price}}` is
+  an `Item`'s `price`. A Dictionary is a list of its entries, `{{entry.key}}` and `{{entry.value}}`.
+- **`buy(item)` gets the item itself,** and `buy(row)`, with `data-for="item, row in shop"`, its place in the list by now.
+- **A function that says what to show** can read your variables: `func can_buy(price)` may compare it with `gold`.
+- **A wrong name is a warning** with its line: ``hud.html:3:4: `helth`: hud.gd has no `helth`. Did you mean `health`?``
+
+`set_data`, `set_function` and `set_handler` win over a variable or a function of the same name. They're also what's
+cheaper for a list of thousands, which is only read when you give it.
+
+With `set_data`, set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
 and changed in place. A function works out what to show from its arguments, and a handler does something when an element
-is used. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
+is used. Both are given what you gave `set_data`: an int is an int, and `buy(item)` gets your own Dictionary, so
+`shop.erase(item)` works. For its place in the Array write `data-for="item, row in shop"` and `buy(row)`: it's the place
+the item has now, even if the Array changed after the page was drawn. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.
 
 A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_process`, `_draw` and `_gui_input`

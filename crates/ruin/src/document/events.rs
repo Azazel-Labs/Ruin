@@ -95,7 +95,8 @@ pub enum EventKind {
     Drop { x: f32, y: f32 },
     /// The element's drag ended, dropped on a target or not (let go over nothing that takes it, or Escape).
     DragEnd { dropped: bool },
-    /// A navigation key went down while the element had the user's focus, whatever the key then did: a widget
+    /// A navigation key went down while the element had the user's focus, or a gamepad's button or stick that does
+    /// what one does (a direction, East for Escape), whatever the key then did: a widget
     /// that moves through its own items (a tree, a menu, a list) acts on it. Inside an element with
     /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Event::mods`] has the modifier
     /// keys held.

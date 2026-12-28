@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use super::expr::{Expr, Place};
 use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
-use crate::bind::{Runtime, Var};
+use crate::Change;
+use crate::bind::{AnyGame, Runtime, Var};
 use crate::document::{Document, NodeId};
 
 /// What a function markup calls takes as an argument: a [`ToValue`] type, made from what the expression gives, or
@@ -140,33 +141,32 @@ fn argument<T: Argument>(args: &[Data], i: usize) -> Result<T, String> {
     })
 }
 
-type Run<R> = dyn Fn(&[Data]) -> Result<R, String>;
+type Run<R> = dyn Fn(&[Data], AnyGame<'_>) -> Result<R, String>;
 
 /// A function or a handler as the model has it.
 pub(super) struct Named<R> {
-    /// How many arguments it takes; `None` for any number.
-    takes: Option<usize>,
-    run: Rc<Run<R>>,
+    /// What's run, by how many arguments it takes, `None` for any number: more than one when a language's method has
+    /// optional arguments, or two of its methods have the name.
+    runs: Vec<(Option<usize>, Rc<Run<R>>)>,
     /// Written when it answers differently: it's another function now, or the app says so.
     changed: Var<u64>,
 }
 
-impl<R> Clone for Named<R> {
-    fn clone(&self) -> Self {
-        Named {
-            takes: self.takes,
-            run: self.run.clone(),
-            changed: self.changed.clone(),
-        }
-    }
-}
-
 impl<R> Named<R> {
-    /// What's wrong with calling `name`, this, with `given` arguments.
-    fn refuses(&self, name: &str, given: usize) -> Option<String> {
-        let takes = self.takes.filter(|&n| n != given)?;
-        let s = if takes == 1 { "" } else { "s" };
-        Some(format!("`{name}` takes {takes} argument{s}, not {given}"))
+    /// What runs when `name`, this, is given so many arguments, or what's wrong with that.
+    fn find(&self, name: &str, given: usize) -> Result<&Rc<Run<R>>, String> {
+        let of = |takes| self.runs.iter().find(|(t, _)| *t == takes);
+        if let Some((_, run)) = of(Some(given)).or_else(|| of(None)) {
+            return Ok(run);
+        }
+        let mut takes: Vec<usize> = self.runs.iter().filter_map(|r| r.0).collect();
+        takes.sort_unstable();
+        let s = if takes == [1] { "" } else { "s" };
+        let takes: Vec<String> = takes.iter().map(usize::to_string).collect();
+        Err(format!(
+            "`{name}` takes {} argument{s}, not {given}",
+            takes.join(" or ")
+        ))
     }
 }
 
@@ -225,7 +225,42 @@ impl Model {
         takes: Option<usize>,
         function: impl Fn(&[Data]) -> Result<Value, String> + 'static,
     ) -> &Model {
-        self.name_call(&self.shared.functions, name, takes, Rc::new(function))
+        self.name_call(
+            &self.shared.functions,
+            name,
+            takes,
+            false,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| function(args)),
+        )
+    }
+
+    /// [`Model::function_with`] that leaves the functions of that name that take another number of arguments: for a
+    /// language whose methods have optional arguments, or share a name.
+    #[doc(hidden)]
+    pub fn add_function(
+        &self,
+        name: &str,
+        takes: usize,
+        function: impl Fn(&[Data]) -> Result<Value, String> + 'static,
+    ) -> &Model {
+        self.name_call(
+            &self.shared.functions,
+            name,
+            Some(takes),
+            true,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| function(args)),
+        )
+    }
+
+    /// [`Model::add_function`] for one that's asked of the program's struct too. [`Model::function_changed`] says when.
+    #[cfg(feature = "derive")]
+    pub(in crate::bind) fn function_of(
+        &self,
+        name: &str,
+        takes: usize,
+        function: impl Fn(&[Data], AnyGame<'_>) -> Result<Value, String> + 'static,
+    ) {
+        self.name_call(&self.shared.functions, name, Some(takes), true, Rc::new(function));
     }
 
     /// Runs what calls function `name` again at the next flush: for one that goes by more than its arguments and the
@@ -271,13 +306,42 @@ impl Model {
         takes: Option<usize>,
         handler: impl Fn(&[Data]) -> Result<(), String> + 'static,
     ) -> &Model {
-        self.name_call(&self.shared.handlers, name, takes, Rc::new(handler))
+        self.name_call(
+            &self.shared.handlers,
+            name,
+            takes,
+            false,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| handler(args)),
+        )
     }
 
-    /// Where the arguments of a handler are from, while it runs.
+    /// [`Model::add_function`] for a handler.
+    #[doc(hidden)]
+    pub fn add_handler(
+        &self,
+        name: &str,
+        takes: usize,
+        handler: impl Fn(&[Data]) -> Result<(), String> + 'static,
+    ) -> &Model {
+        self.name_call(
+            &self.shared.handlers,
+            name,
+            Some(takes),
+            true,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| handler(args)),
+        )
+    }
+
+    /// Where the arguments of a handler are from, while it runs, and of a function after [`Model::set_function_origins`].
     #[doc(hidden)]
     pub fn origins(&self) -> super::Origins {
         self.shared.origins.clone()
+    }
+
+    /// Whether [`Model::origins`] says where a function's arguments are from too, which costs a little for each call.
+    #[doc(hidden)]
+    pub fn set_function_origins(&self, on: bool) -> Change {
+        Change::when(self.shared.function_origins.replace(on) != on)
     }
 
     /// Whether a function or handler can have this name: as [`Model::is_name`] has it, and none of Ruin's own
@@ -286,18 +350,27 @@ impl Model {
         Model::is_name(name) && !BUILT_IN.contains(&name)
     }
 
+    /// `beside` leaves those that `name` has for other numbers of arguments.
     fn name_call<R>(
         &self,
         all: &RefCell<HashMap<String, Named<R>>>,
         name: &str,
         takes: Option<usize>,
+        beside: bool,
         run: Rc<Run<R>>,
     ) -> &Model {
         self.shared.told.borrow_mut().clear();
-        let old = all.borrow().get(name).map(|f| f.changed.clone());
-        let changed = old.clone().unwrap_or_else(|| self.shared.added.sibling(0));
-        let named = Named { takes, run, changed };
-        all.borrow_mut().insert(name.to_owned(), named);
+        let old = {
+            let mut all = all.borrow_mut();
+            let old = all.get(name).map(|f| f.changed.clone());
+            let named = all.entry(name.to_owned()).or_insert_with(|| Named {
+                runs: Vec::new(),
+                changed: self.shared.added.sibling(0),
+            });
+            named.runs.retain(|(t, _)| beside && *t != takes);
+            named.runs.push((takes, run));
+            old
+        };
         old.as_ref()
             .unwrap_or(&self.shared.added)
             .update(|n| *n = n.wrapping_add(1));
@@ -348,7 +421,7 @@ impl Shared {
     /// What's wrong with markup calling function `name` with `given` arguments.
     pub(super) fn check_function(&self, name: &str, given: usize) -> Result<(), String> {
         match self.functions.borrow().get(name) {
-            Some(f) => f.refuses(name, given).map_or(Ok(()), Err),
+            Some(f) => f.find(name, given).map(|_| ()),
             None if self.late.get() => Ok(()),
             None => Err(format!(
                 "there's no function `{name}`: name it with `Model::function` ({} are Ruin's own)",
@@ -360,17 +433,22 @@ impl Shared {
     /// The same for handler `name`.
     pub(super) fn check_handler(&self, name: &str, given: usize) -> Result<(), String> {
         match self.handlers.borrow().get(name) {
-            Some(f) => f.refuses(name, given).map_or(Ok(()), Err),
+            Some(f) => f.find(name, given).map(|_| ()),
             None if self.late.get() => Ok(()),
             None => Err(format!("there's no handler `{name}`: name it with `Model::handler`")),
         }
     }
 
     /// What function `name` answers `args`: what it did last time from this call, if it would again.
-    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, node: NodeId, memos: &Memos) -> Value {
+    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr], env: &Env<'_>) -> Value {
+        let (node, memos) = (env.node, env.memos);
         let nothing = || Value::from("");
-        let function = self.functions.borrow().get(name).cloned();
-        let Some(f) = function else {
+        let functions = self.functions.borrow();
+        let function = functions
+            .get(name)
+            .map(|f| (f.changed.clone(), f.find(name, args.len()).cloned()));
+        drop(functions);
+        let Some((changed, run)) = function else {
             self.added.with(|_| ());
             self.problem(
                 node,
@@ -378,11 +456,14 @@ impl Shared {
             );
             return nothing();
         };
-        if let Some(message) = f.refuses(name, args.len()) {
-            f.changed.with(|_| ());
-            self.problem(node, message);
-            return nothing();
-        }
+        let run = match run {
+            Ok(run) => run,
+            Err(message) => {
+                changed.with(|_| ());
+                self.problem(node, message);
+                return nothing();
+            }
+        };
         let rt = self.runtime();
         {
             let memos = memos.0.borrow();
@@ -393,10 +474,17 @@ impl Shared {
                 return m.answer.clone();
             }
         }
+        if self.function_origins.get() {
+            let item = env.item.as_ref().map(|i| (i.name, i.index));
+            self.origins.replace(origins(from, item));
+        }
         let (answer, reads) = rt.capture(|| {
-            f.changed.with(|_| ());
-            (f.run)(&args)
+            changed.with(|_| ());
+            run(&args, env.game)
         });
+        if self.function_origins.get() {
+            self.origins.borrow_mut().clear();
+        }
         let answer = answer.unwrap_or_else(|message| {
             self.problem(node, format!("`{name}` failed: {message}"));
             nothing()
@@ -414,14 +502,17 @@ impl Shared {
 
     /// Runs handler `name`, which an event at `node` calls.
     pub(super) fn handle(&self, doc: &Document, name: &str, args: &[Data], node: NodeId) {
-        let handler = self.handlers.borrow().get(name).cloned();
-        let wrong = match handler {
-            None => Some(format!("nothing has given the page a handler named `{name}`")),
-            Some(h) => h
-                .refuses(name, args.len())
-                .or_else(|| (h.run)(args).err().map(|m| format!("`{name}` failed: {m}"))),
+        let handler = self
+            .handlers
+            .borrow()
+            .get(name)
+            .map(|h| h.find(name, args.len()).cloned());
+        let done = match handler {
+            None => Err(format!("nothing has given the page a handler named `{name}`")),
+            Some(Err(wrong)) => Err(wrong),
+            Some(Ok(run)) => run(args, None).map_err(|m| format!("`{name}` failed: {m}")),
         };
-        if let Some(message) = wrong {
+        if let Err(message) = done {
             // Told each time: the user just asked for it.
             let mut problems = self.problems.borrow_mut();
             if problems.len() < super::PROBLEMS {
@@ -448,25 +539,30 @@ impl Calls {
 
     /// Where each argument is from, in the list and the row that the call is in.
     pub fn origins(&self, item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
-        let origin = |a: &Expr| {
-            let Expr::Name(name, field) = a else { return None };
-            let field = field.as_deref();
-            let part = match (name.place.get(), field) {
-                (Place::Index, _) => Part::Row,
-                (Place::Item, None) => Part::Item,
-                (Place::Item, Some(f)) => Part::Field(f.into()),
-                (Place::Model(_), f) => {
-                    let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
-                    return Some(Origin { name, row: 0, part });
-                }
-            };
-            let (list, row) = item?;
-            Some(Origin {
-                name: list.clone(),
-                row,
-                part,
-            })
-        };
-        self.args.iter().map(origin).collect()
+        origins(&self.args, item)
     }
+}
+
+/// Where each of `args` is from, for a call in row `item` of a list.
+fn origins(args: &[Expr], item: Option<(&Rc<str>, usize)>) -> Vec<Option<Origin>> {
+    let origin = |a: &Expr| {
+        let Expr::Name(name, field) = a else { return None };
+        let field = field.as_deref();
+        let part = match (name.place.get(), field) {
+            (Place::Index, _) => Part::Row,
+            (Place::Item, None) => Part::Item,
+            (Place::Item, Some(f)) => Part::Field(f.into()),
+            (Place::Model(_), f) => {
+                let (name, part) = ((**name).into(), Part::Value(f.unwrap_or_default().into()));
+                return Some(Origin { name, row: 0, part });
+            }
+        };
+        let (list, row) = item?;
+        Some(Origin {
+            name: list.clone(),
+            row,
+            part,
+        })
+    };
+    args.iter().map(origin).collect()
 }

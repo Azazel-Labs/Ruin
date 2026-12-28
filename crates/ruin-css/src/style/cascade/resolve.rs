@@ -387,7 +387,11 @@ pub(crate) fn resolve_var(
             match crate::style::address::within(address, || props::parse(name, &toks)) {
                 Ok(decls) => decls,
                 Err(e) => {
-                    ctx.report(decl_error(name, &text, e, src, d.span, d.span));
+                    let mut error = decl_error(name, said(value, &text), e, src, d.span, d.span);
+                    if let Some(instead) = unit_apart(value, &text) {
+                        error = error.with_help(instead);
+                    }
+                    ctx.report(error);
                     props::parse(name, &tokenize("unset")).expect("a recognized property")
                 }
             }
@@ -411,6 +415,47 @@ pub(crate) fn resolve_var(
             props::parse(name, &tokenize("unset")).expect("a recognized property")
         }
     }
+}
+
+/// What an error about `value` quotes: `text`, what it became, unless that has what was put in place kept apart from
+/// what's beside it ([`push_apart`]), which the page never wrote.
+fn said<'a>(value: &'a str, text: &'a str) -> &'a str {
+    match text.matches("/**/").count() > value.matches("/**/").count() {
+        true => value,
+        false => text,
+    }
+}
+
+/// What to write for a number from a `var()` with its unit after it, such as `var(--n)px`: they stay two tokens.
+fn unit_apart(value: &str, text: &str) -> Option<String> {
+    let toks = tokenize(value);
+    let (end, unit) = toks.windows(2).enumerate().find_map(|(i, pair)| {
+        let ends_at = |t: &crate::style::token::Token<'_>| pair[0].span.end == t.span.start;
+        match (pair[0].tok, pair[1].tok) {
+            (Tok::RParen, Tok::Ident(unit)) if ends_at(&pair[1]) => Some((i, unit)),
+            (Tok::RParen, Tok::Delim('%')) if ends_at(&pair[1]) => Some((i, "%")),
+            _ => None,
+        }
+    })?;
+    let whole = format!("1{unit}");
+    let one = tokenize(&whole);
+    if !matches!(one[0].tok, Tok::Dimension(..) | Tok::Percentage(_)) || !text.contains(&format!("/**/{unit}")) {
+        return None;
+    }
+    let mut depth = 0;
+    let start = toks[..=end].iter().rposition(|t| {
+        match t.tok {
+            Tok::RParen => depth += 1,
+            Tok::Function(_) | Tok::LParen => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    })?;
+    let var = matches!(toks[start].tok, Tok::Function(f) if crate::style::token::name_eq(f, "var"));
+    let written = &value[toks[start].span.start as usize..toks[end].span.end as usize];
+    var.then(|| {
+        format!("a number and a unit put together stay apart, as in browsers: write `calc({written} * 1{unit})`")
+    })
 }
 
 /// `value` with every `var(--name, fallback)` replaced; `None` if one is undefined and has no fallback.

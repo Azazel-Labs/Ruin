@@ -1,1 +1,0 @@
-A Linux window reads the desktop's settings with a small D-Bus client of Ruin's own in place of `zbus`: 43 crates fewer to build, and about 1.7 MB less in a program. With the feature `access`, screen readers still bring `zbus` in.

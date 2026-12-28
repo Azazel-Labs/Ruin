@@ -17,14 +17,17 @@
 //!     draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
 //! }
 //! ```
+//!
+//! For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the
+//! outline and call it on a thread that no frame waits for, and show the letter once it's there.
 
 #![cfg_attr(abi, values(RuinShapeKind = RUIN_SHAPE_*))]
 
 use ruin::paint::vector::FillRule;
-use ruin::shapes::ShapeKind;
+use ruin::shapes::{Contour, Outline, ShapeKind};
 
 use crate::document::{RuinDocument, RuinNode, RuinRect, handle_of};
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, with, with_status};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, slice, status, with, with_status};
 
 /// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
 pub const RUIN_SHAPE_LETTER: u32 = 0;
@@ -204,4 +207,135 @@ pub unsafe extern "C" fn ruin_document_shape_outline(
             Ok(())
         })
     }
+}
+
+/// A corner of a [`RuinSolid`]'s triangles.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RuinSolidCorner {
+    /// Where it is: x and y in the outline's own units, and z from 0 at the back to 1 at the front, to scale to any
+    /// thickness.
+    pub place: [f32; 3],
+    /// Which way the surface faces there, one long.
+    pub normal: [f32; 3],
+}
+
+/// A shape with thickness, as triangles ([`ruin_shape_outline_solid`]). Free it with [`ruin_solid_free`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RuinSolid {
+    pub corners: *mut RuinSolidCorner,
+    pub corner_count: usize,
+    /// Three of the corners for each triangle, `index_count` in all. They go counterclockwise seen from outside, where x
+    /// goes right, y up and z towards the eye: a box's or a path's y goes down, so placed on a page theirs turn the other
+    /// way.
+    pub indices: *mut u32,
+    pub index_count: usize,
+}
+
+/// Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in
+/// by `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0
+/// leaves it square. A line with a width (`stroke`) is as wide as that.
+///
+/// It needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame
+/// waits for, and keep them by their shape's `key`.
+///
+/// # Safety
+///
+/// `outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
+pub unsafe extern "C" fn ruin_shape_outline_solid(
+    outline: *const RuinShapeOutline,
+    bevel: f32,
+    out: *mut RuinSolid,
+) -> RuinStatus {
+    status(|| {
+        // SAFETY: the caller promises `outline` is null or readable, with arrays as long as it says.
+        let (o, contours, points) = unsafe {
+            let o = outline.as_ref().ok_or_else(|| Fail::null("outline"))?;
+            (o, slice(o.contours, o.contour_count)?, slice(o.points, o.point_count)?)
+        };
+        if out.is_null() {
+            return Err(Fail::null("out"));
+        }
+        let contour = |c: &RuinContour| {
+            let (first, count) = (c.first as usize, c.count as usize);
+            let own = first.checked_add(count).and_then(|end| points.get(first..end));
+            let own = own.ok_or_else(|| {
+                Fail::range(format!(
+                    "a contour has {count} points from {first}, and there are {}",
+                    points.len()
+                ))
+            })?;
+            Ok(Contour {
+                points: own.iter().map(|p| [p.x, p.y]).collect(),
+                closed: c.closed,
+            })
+        };
+        let rule = if o.even_odd {
+            FillRule::EvenOdd
+        } else {
+            FillRule::NonZero
+        };
+        let outline = Outline {
+            contours: contours.iter().map(contour).collect::<Result<_, Fail>>()?,
+            stroke: o.stroke,
+            rule,
+        };
+        let solid = outline.solid(bevel);
+        let corners: Box<[RuinSolidCorner]> = solid
+            .places
+            .iter()
+            .zip(&solid.normals)
+            .map(|(&place, &normal)| RuinSolidCorner { place, normal })
+            .collect();
+        let indices = solid.triangles.into_flattened().into_boxed_slice();
+        let (corner_count, index_count) = (corners.len(), indices.len());
+        // SAFETY: the caller promises `out` is writable.
+        unsafe {
+            put(
+                out,
+                RuinSolid {
+                    corners: Box::into_raw(corners).cast(),
+                    corner_count,
+                    indices: Box::into_raw(indices).cast(),
+                    index_count,
+                },
+            );
+        }
+        Ok(())
+    })
+}
+
+/// Frees a solid's arrays and empties it. Null, or an empty one, does nothing.
+///
+/// # Safety
+///
+/// `solid` is null, empty, or from [`ruin_shape_outline_solid`] and not freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_solid_free(solid: *mut RuinSolid) {
+    status(|| {
+        // SAFETY: the caller promises `solid` is null or live; `as_mut` turns null into `None`.
+        let Some(solid) = (unsafe { solid.as_mut() }) else {
+            return Ok(());
+        };
+        if !solid.corners.is_null() {
+            let corners = std::ptr::slice_from_raw_parts_mut(solid.corners, solid.corner_count);
+            // SAFETY: they came from `Box::into_raw` of a boxed slice this long, freed only here.
+            drop(unsafe { Box::from_raw(corners) });
+        }
+        if !solid.indices.is_null() {
+            let indices = std::ptr::slice_from_raw_parts_mut(solid.indices, solid.index_count);
+            // SAFETY: as the corners.
+            drop(unsafe { Box::from_raw(indices) });
+        }
+        *solid = RuinSolid {
+            corners: std::ptr::null_mut(),
+            corner_count: 0,
+            indices: std::ptr::null_mut(),
+            index_count: 0,
+        };
+        Ok(())
+    });
 }

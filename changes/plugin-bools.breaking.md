@@ -1,7 +1,7 @@
 - Breaking: in the Unreal plugin, what a bool didn't explain is an enum. `URuinPanelComponent::PointerButton` and
   `KeyInput`, `URuinControlComponent::PointerButton`, `URuinPointerComponent::Press` and `URuinViewBase::KeyOrPadInput`
-  take an `ERuinPress` (Down, Up or Held); `URuinControlComponent::PointerMove` takes an `ERuinAim`,
-  `URuinViewBase::ShowPage` an `ERuinShowAs` (Hud or Menu) and `URuinViewBase::SetImageTexture` an `ERuinAlpha`. In C++
+  take an `ERuinPress` (Down, Up or Held); `URuinControlComponent::PointerMove` takes an `ERuinAim`, and
+  `URuinViewBase::SetImageTexture` an `ERuinAlpha`. In C++
   the old calls still compile, with a warning that says what to write. In a Blueprint, set the new pin of these nodes
   again, as the checkbox it was doesn't carry over.
 - Breaking: in the Unreal kit of the C API, `FRuinPage::Key` and `FRuinPage::PointerButton` take `FRuinPage::EPress`,

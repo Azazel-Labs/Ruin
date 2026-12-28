@@ -161,7 +161,7 @@ impl Document {
             restructured: false,
             splices: Default::default(),
             lottie_attrs,
-            layouter: update::layouter(&shape_images),
+            layouter: fresh::layouter(&shape_images),
             shape_images,
             users: Default::default(),
             trails: Default::default(),
@@ -188,6 +188,8 @@ impl Document {
             selections: Default::default(),
             touch_tools: Default::default(),
             page_scroll: (0.0, 0.0),
+            skip: Default::default(),
+            anchoring: Default::default(),
             clipboard: None,
             timing: Default::default(),
             history: Default::default(),
@@ -985,7 +987,6 @@ impl Document {
 
     /// Which document this is, of all the program made, and which of the pictures its updates came to it shows: what a
     /// renderer compares to know that it has the last one.
-    #[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
     pub(crate) fn picture(&self) -> (u64, u64) {
         (self.handle_scope, self.pictures)
     }
@@ -1026,9 +1027,7 @@ impl Document {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());
         }
-        let mut scenes: Vec<Diagnostic> = self.scenes.values().flat_map(|s| &s.diagnostics).cloned().collect();
-        scenes.sort_by_key(|d| (d.source.0, d.span.start));
-        all.extend(scenes);
+        all.extend(self.scene_problems());
         all
     }
 

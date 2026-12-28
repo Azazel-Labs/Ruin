@@ -374,7 +374,12 @@ if (packed && plain.length) failures.push(`it downloaded ${plain.join(" and ")},
 await Promise.race([whole?.call("Browser.close").catch(() => {}), sleep(5000)]);
 browser.kill();
 server.close();
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+// What a browser still writes while it ends says nothing of the drawing.
+try {
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch (e) {
+  console.warn(`left behind: ${e.message}`);
+}
 console.log(failures.length
   ? `the web build doesn't draw:\n  ${failures.join("\n  ")}`
   : "the web build draws every sample checked");

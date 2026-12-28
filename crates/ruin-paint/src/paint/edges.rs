@@ -619,16 +619,34 @@ pub fn from_edges(xf: &Xf) -> bool {
 pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
 
 /// The longest a path's bounds may be for a mask, which is cut off past [`MAX_PATH_MASK`] texels: that, less room for
-/// the width of its stroke, which the bounds leave out.
+/// a stroke around them ([`too_long`]).
 ///
 /// [`MAX_PATH_MASK`]: crate::paint::cpu::MAX_PATH_MASK
 const LONGEST_MASK: f32 = crate::paint::cpu::MAX_PATH_MASK as f32 - 128.0;
 
-/// Whether `path`, drawn inside `xf`, is covered from its edges: where [`path_from_edges`] says so, or where it's
-/// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone. A big thin stroke
-/// is too ([`sparse`]).
-pub fn covers(path: &Path, xf: &Xf, bounds: [f32; 4]) -> bool {
-    path.is_live() || path_from_edges(xf, bounds)
+/// Whether a mask of what's in `bounds`, and `around` them at each side, would be cut off.
+pub(crate) fn too_long(bounds: [f32; 4], around: f32) -> bool {
+    let long = (bounds[2] - bounds[0]).max(bounds[3] - bounds[1]);
+    long + 2.0 * (around - 64.0).max(0.0) > LONGEST_MASK
+}
+
+/// How far `style`, drawn through `t`, reaches past its path's bounds at most: a stroke's corners and square ends.
+fn reach(style: &PathStyle, t: &Transform) -> f32 {
+    let PathStyle::Stroke(s) = style else {
+        return 0.0;
+    };
+    let corner = match s.join {
+        LineJoin::Miter => s.miter_limit.max(std::f32::consts::SQRT_2),
+        _ => std::f32::consts::SQRT_2,
+    };
+    0.5 * s.width * max_scale(t) * corner
+}
+
+/// Whether `path`, drawn through `t` as `style` says inside `xf`, is covered from its edges: where [`path_from_edges`]
+/// says so, where its stroke would be cut off in a mask, or where it's [`Path::live`], made again for every frame, whose
+/// mask would be rasterized for one frame alone. A big thin stroke is too ([`sparse`]).
+pub fn covers(path: &Path, t: &Transform, style: &PathStyle, xf: &Xf, bounds: [f32; 4]) -> bool {
+    path.is_live() || path_from_edges(xf, bounds) || too_long(bounds, reach(style, t))
 }
 
 /// The fewest texels a mask of a stroke that's nearly all empty has for the stroke to be covered from its edges
@@ -690,7 +708,7 @@ pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -
 /// coordinates, as [`bounds_through`] has it, which a mask's texels are.
 pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
     let (w, h) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
-    from_edges(xf) || w * h > MOST_MASK_TEXELS || w.max(h) > LONGEST_MASK
+    from_edges(xf) || w * h > MOST_MASK_TEXELS || too_long(bounds, 0.0)
 }
 
 /// How much `t` scales lengths at most (its largest singular value).

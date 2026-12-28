@@ -196,8 +196,9 @@ impl Builder<'_> {
         let Some((rect, tile)) = tiling.place(area, ctx, natural) else {
             return;
         };
-        // Under a border that hides what's under it, the fill stops inside it ([`Builder::edge_shapes`]).
-        let ring = fill.rect != shape.rect;
+        // Under a border that hides what's under it, the fill stops inside it ([`Builder::hidden_insets`]). A double
+        // border has a gap that a tile taken on would show in.
+        let ring = fill.rect != shape.rect && !style.border_style.contains(&BorderStyle::Double);
         // A gradient that fills the area it shows in is drawn without a tile.
         let tile = (rect != area || (!plain || elsewhere) && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
             .then(|| {
@@ -225,7 +226,7 @@ impl Builder<'_> {
         let Some((_, tile)) = place.tiling.place(area, ctx, natural) else {
             return;
         };
-        let shape = place.clip.unwrap_or(place.shape);
+        let shape = place.clip.unwrap_or(place.fill);
         let bounds = tile.bounds(shape.rect);
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
             return;

@@ -1,5 +1,19 @@
 //! The attributes Ruin knows, and what each does: for diagnostics and the guide.
 
+/// What to do instead of sending a form.
+pub(super) const SENDS_NO_FORMS: &str =
+    "Ruin doesn't send forms: read the fields in your code when the button is activated";
+
+/// What to do instead of one of HTML's own form attributes, which Ruin leaves to the app.
+pub(super) fn instead(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "pattern" => "Ruin doesn't check a field against a pattern: check its value in your code",
+        "action" | "enctype" | "formaction" | "formenctype" => SENDS_NO_FORMS,
+        "autocomplete" => "there's no browser to fill the field in: set its value in your code to suggest one",
+        _ => return None,
+    })
+}
+
 /// Attributes Ruin knows, besides `data-*` and `on*`.
 pub const ATTRIBUTES: &[(&str, &str)] = &[
     (

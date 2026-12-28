@@ -378,6 +378,8 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
+mod tests_keys;
+#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_macro;
@@ -577,6 +579,7 @@ impl Ui {
         {
             doc.select_all(user);
         }
+        self.popups.navigation.open_pickers(doc);
         // Each event is read once, however many times this runs before the next update.
         self.events.extend_from_slice(self.cursor.read(doc));
         let events = std::mem::take(&mut self.events);
@@ -608,7 +611,7 @@ impl Ui {
         }
         self.binds.take_events(doc, &events);
         self.prune_scene_handlers(doc);
-        let mut activated = self.popups.before(doc, &events);
+        let (mut activated, chosen) = self.popups.before(doc, &events);
         for e in &events {
             if e.kind == EventKind::Activated
                 && let Some(i) = activated
@@ -621,6 +624,10 @@ impl Ui {
                 continue;
             }
             self.dispatch(doc, e);
+        }
+        for (user, node) in chosen {
+            let kind = EventKind::Activated;
+            self.dispatch(doc, &Event::new(user, node, kind));
         }
         self.events = events;
         self.events.clear();

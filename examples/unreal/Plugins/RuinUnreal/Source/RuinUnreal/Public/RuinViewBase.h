@@ -10,7 +10,7 @@
 //
 // Or in one line, with the game's own object as the page's values and handlers, by their names (Bind):
 //
-//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinShowAs::Menu);
+//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinPage::Menu);
 
 #pragma once
 
@@ -34,6 +34,16 @@ struct FRuinFrame;
 
 /** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
+
+/** What a page that ShowPage shows takes from the game. */
+UENUM(BlueprintType)
+enum class ERuinPage : uint8
+{
+	/** Shown over the game, which keeps the mouse, the keyboard and the gamepad. */
+	Hud,
+	/** Shows the cursor, and has the mouse, the keyboard and the gamepad until it's closed. */
+	Menu,
+};
 
 /** What a shape on a page is. */
 UENUM(BlueprintType)
@@ -115,6 +125,25 @@ struct FRuinOutline
 	bool bEvenOdd = false;
 };
 
+/** A shape with thickness, as triangles (URuinViewBase::MakeSolid). */
+USTRUCT(BlueprintType)
+struct FRuinSolid
+{
+	GENERATED_BODY()
+
+	/** Where each corner is: X from 0 at the back to 1 at the front, to scale to any thickness, and Y and Z are the outline's
+	 * x and y, in its own units. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FVector> Places;
+	/** Which way the surface faces at each. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<FVector> Normals;
+	/** Three corners a triangle, in the order that Unreal draws from outside when Z is up. A box's or a path's y goes down, so
+	 * placed on a page theirs turn the other way, and so does the scale of what they're placed with: Unreal sees to it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Ruin")
+	TArray<int32> Triangles;
+};
+
 UCLASS(Abstract, BlueprintType)
 class RUINUNREAL_API URuinViewBase : public UObject
 {
@@ -132,6 +161,7 @@ public:
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
 	virtual bool SetElementStyle(const FString& Id, const FString& Property, const FString& Value) { return false; }
+	virtual bool SetStylesheet(const FString& Name, const FString& Css) { return false; }
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
 	virtual bool SetElementScene(const FString& Id, const FString& Markup) { return false; }
 	virtual bool SetElementCamera(const FString& Id, const FVector& Eye, const FVector& Target, float Fov) { return false; }
@@ -214,14 +244,12 @@ public:
 
 	/**
 	 * Shows a page over the game whose values and handlers are those of Game, the object that opens it: see Bind. Page is its
-	 * file, from the project's folder. A menu shows the cursor and takes the mouse, the keyboard and the gamepad; with a
-	 * HUD the game keeps them. It closes with Game or its world, or when Close is called, and nobody has to hold on to it.
+	 * file, from the project's folder. It closes with Game or its world, or when Close is called, and nobody has to hold on to
+	 * it.
 	 * Null, and an error in the log, when there's no such page.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin", meta = (DefaultToSelf = "Game"))
-	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, ERuinShowAs As = ERuinShowAs::Hud);
-	UE_DEPRECATED(5.0, "Say ERuinShowAs::Menu for true, and ERuinShowAs::Hud for false.")
-	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, bool bMenu) { return ShowPage(Game, Page, bMenu ? ERuinShowAs::Menu : ERuinShowAs::Hud); }
+	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, ERuinPage Kind = ERuinPage::Hud);
 	/** Takes the page off the screen, and gives the game back the input that a menu took. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void Close();
@@ -316,6 +344,10 @@ public:
 	/** The curves around a shape, by its Index in the last GetShapes. Keep them by its Key: most frames change none. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	FRuinOutline GetOutline(int32 Shape);
+	/** A solid thing of an outline: its front, whose edge slopes in by Bevel (in the outline's own units), its back and its
+	 * sides. Any thread may call it. It takes up to a few milliseconds, so do it on one that no frame waits for. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	static FRuinSolid MakeSolid(const FRuinOutline& Outline, float Bevel);
 	/** Where a point of a shape's outline is on the page, in CSS pixels. */
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	static FVector2D PointOnPage(const FRuinShape& Shape, const FVector2D& Point) { return Shape.OnPage(Point); }

@@ -13,14 +13,16 @@ mod findings;
 mod pixel;
 mod replay;
 mod report;
+mod steps;
 
 pub use cost::*;
 pub use draws::*;
 pub use findings::*;
 pub use pixel::*;
 pub use replay::outline;
+pub use steps::*;
 
-use crate::document::{Document, PageCapture, Viewport};
+use crate::document::{Document, NO_ELEMENT, PageCapture, Viewport};
 pub use crate::paint::capture::{CaptureError, ListCapture, Reader, Writer};
 
 use super::*;

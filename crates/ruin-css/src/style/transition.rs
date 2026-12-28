@@ -1018,6 +1018,13 @@ impl Track {
         shows(&self.from) || shows(&self.to) || stops.into_iter().any(|s| shows(&s.value))
     }
 
+    /// Whether the colors it goes from, to and through are all opaque, so it's opaque at any time.
+    pub fn opaque(&self) -> bool {
+        let opaque = |v: &AnimatedValue| matches!(v, AnimatedValue::Colors(c) if c.iter().all(|c| c.a >= 1.0));
+        let mut stops = self.animation.iter().flat_map(|a| a.stops.iter());
+        opaque(&self.from) && opaque(&self.to) && stops.all(|s| opaque(&s.value))
+    }
+
     /// Its value at `time`.
     pub fn at(&self, time: f64) -> AnimatedValue {
         match &self.animation {

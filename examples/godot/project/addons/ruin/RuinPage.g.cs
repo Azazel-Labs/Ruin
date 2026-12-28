@@ -444,26 +444,28 @@ public partial class RuinPage
         CallView(Native.SetData, name, value).AsBool();
 
     /// <summary>
-    /// The value <see cref="SetData"/> gave this <paramref name="name"/>, or what the user made of it since, in a control bound to it. Its numbers
-    /// are floats. Null when it has none.
+    /// The value <see cref="SetData"/> gave this <paramref name="name"/>, the same Array or Dictionary if it's one, or what the user made of it since
+    /// in a control bound to it. Null when it has none.
     /// </summary>
     public Variant GetData(string name) =>
         CallView(Native.GetData, name);
 
     /// <summary>
-    /// Gives the page's markup a function: <c>{{money(gold)}}</c> shows what it returns. Its numbers are floats. It works its
-    /// answer out from its arguments and changes nothing, this view included: it's called as the page is drawn, and
-    /// again only when an argument is different, or when it's set again. False when no page can call this <paramref name="name"/>: it
-    /// takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>, <c>fixed</c> and <c>round</c> are Ruin's own.
+    /// Gives the page's markup a function: <c>{{money(gold)}}</c> shows what it returns. It's given what <see cref="SetData"/> was: an int
+    /// is an int, and <c>weight(item)</c> gets your own Dictionary. It works its answer out from its arguments and changes
+    /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
+    /// when it's set again. False when no page can call this <paramref name="name"/>: it takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>,
+    /// <c>fixed</c> and <c>round</c> are Ruin's own.
     /// </summary>
     public bool SetFunction(string name, Callable function) =>
         CallView(Native.SetFunction, name, function).AsBool();
 
     /// <summary>
     /// Gives the page's markup a handler: <c>data-on-activated="buy(item.name)"</c> calls it when the element is activated,
-    /// <c>data-on-submitted</c> when Enter is pressed in it, with the values of its arguments then. Its numbers are floats. It
-    /// can do anything, <see cref="SetData"/> included, and is called before the view's signals. False for a <paramref name="name"/> that
-    /// <see cref="SetFunction"/> refuses.
+    /// <c>data-on-submitted</c> when Enter is pressed in it, with the values of its arguments then. It's given what <see cref="SetData"/>
+    /// was: an int is an int, and <c>buy(item)</c> gets your own Dictionary, for <c>shop.erase(item)</c>. <c>buy(row)</c> gets the row
+    /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, <see cref="SetData"/>
+    /// included, and is called before the view's signals. False for a <paramref name="name"/> that <see cref="SetFunction"/> refuses.
     /// </summary>
     public bool SetHandler(string name, Callable handler) =>
         CallView(Native.SetHandler, name, handler).AsBool();

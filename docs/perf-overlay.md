@@ -61,14 +61,12 @@ after updating the page, it records the frame and draws the overlay's document o
 its own:
 
 ```rust
-use ruin::render::{CostSource, FrameCosts, PerfOverlay};
+use ruin::render::{CostSource, PerfOverlay};
 
 let mut perf = PerfOverlay::new();
 perf.set_shown(true);
 // Each frame, after page.update(viewport):
-let costs = perf
-    .wants_costs(&page)
-    .then(|| FrameCosts::of_list(&page.current().unwrap().display_list.scaled(scale), page.engine_mut()));
+let costs = perf.count_costs(&mut page, scale);
 perf.sync(&page, costs.as_ref(), CostSource::List);
 if let Some(doc) = perf.document_mut() {
     doc.set_time(page.time());
@@ -116,6 +114,9 @@ Shown, each frame records a report (about 2 µs) and updates the overlay's small
 on the map sample in a release build. Twice a second it also counts the frame's costs, about 1.1 ms on the map, so
 it averages about 0.1 ms a frame on the CPU. On the GPU, the overlay's document is one more small render pass over
 the page.
+
+A frame that changed what's drawn is also copied, so that it can be opened later
+(`overlay.recorder().capture(i, &mut doc, scale)`), in at most 32 MB for all the frames.
 
 Without a GPU renderer that has drawn the page, the costs are counted as the GPU would draw the frame afresh, and
 the window host counts them this way. In the window host's threaded mode, the render thread tells the page thread

@@ -43,6 +43,85 @@ namespace Ruin
 
         /// <summary>Whether only what they wind around an odd number of times is inside, rather than all of it.</summary>
         public bool EvenOdd { get; }
+
+        /// <summary>
+        /// It with thickness, as triangles for a mesh: a front whose edge slopes in by <paramref name="bevel"/> (in the outline's own
+        /// units, and by less in corners too tight for that), a back, and the sides between them. Any thread may call it. It
+        /// takes up to a few milliseconds, so do it on one that no frame waits for.
+        /// </summary>
+        public unsafe ShapeSolid Solid(float bevel)
+        {
+            var contours = new RuinContour[Contours.Length];
+            int count = 0;
+            for (int i = 0; i < contours.Length; i++)
+            {
+                contours[i] = new RuinContour { first = (uint)count, count = (uint)Contours[i].Points.Length, closed = Contours[i].Closed ? (byte)1 : (byte)0 };
+                count += Contours[i].Points.Length;
+            }
+            var points = new Vector2[count];
+            for (int i = 0; i < contours.Length; i++)
+            {
+                Contours[i].Points.CopyTo(points, (int)contours[i].first);
+            }
+            RuinSolid solid;
+            fixed (RuinContour* c = contours)
+            fixed (Vector2* p = points)
+            {
+                var outline = new RuinShapeOutline
+                {
+                    contours = c,
+                    contour_count = (nuint)contours.Length,
+                    points = (RuinShapePoint*)p,
+                    point_count = (nuint)points.Length,
+                    stroke = Stroke,
+                    even_odd = EvenOdd ? (byte)1 : (byte)0,
+                };
+                RuinException.Check(RuinNative.ruin_shape_outline_solid(&outline, bevel, &solid), "ruin_shape_outline_solid");
+            }
+            try
+            {
+                var places = new Vector3[checked((int)solid.corner_count)];
+                var normals = new Vector3[places.Length];
+                for (int i = 0; i < places.Length; i++)
+                {
+                    RuinSolidCorner* at = solid.corners + i;
+                    places[i] = new Vector3(at->place[0], at->place[1], at->place[2]);
+                    normals[i] = new Vector3(at->normal[0], at->normal[1], at->normal[2]);
+                }
+                var triangles = new ReadOnlySpan<int>(solid.indices, checked((int)solid.index_count)).ToArray();
+                return new ShapeSolid(places, normals, triangles);
+            }
+            finally
+            {
+                RuinNative.ruin_solid_free(&solid);
+            }
+        }
+    }
+
+    /// <summary>A shape with thickness, as triangles: see <see cref="ShapeOutline.Solid"/>.</summary>
+    public sealed class ShapeSolid
+    {
+        public ShapeSolid(Vector3[] places, Vector3[] normals, int[] triangles)
+        {
+            Places = places;
+            Normals = normals;
+            Triangles = triangles;
+        }
+
+        /// <summary>
+        /// Where each corner is: x and y in the outline's own units, and z from 0 at the back to 1 at the front, to scale to any
+        /// thickness.
+        /// </summary>
+        public Vector3[] Places { get; }
+
+        /// <summary>Which way the surface faces at each.</summary>
+        public Vector3[] Normals { get; }
+
+        /// <summary>
+        /// Three corners a triangle, counterclockwise seen from outside where x goes right, y up and z towards the eye. Unity,
+        /// whose z goes the other way, wants the last two of each swapped once z is negated.
+        /// </summary>
+        public int[] Triangles { get; }
     }
 
     /// <summary>One of an outline's lines: cubic curves, end to end.</summary>

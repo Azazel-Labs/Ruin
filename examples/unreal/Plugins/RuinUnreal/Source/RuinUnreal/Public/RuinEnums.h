@@ -26,16 +26,6 @@ enum class ERuinAim : uint8
 	Off,
 };
 
-/** How a page shows over the game. */
-UENUM(BlueprintType)
-enum class ERuinShowAs : uint8
-{
-	/** The game keeps the mouse, the keyboard and the gamepad. */
-	Hud,
-	/** It shows the cursor, and takes them until it closes. */
-	Menu,
-};
-
 /** What a texture's alpha means where it's a picture on a page. */
 UENUM(BlueprintType)
 enum class ERuinAlpha : uint8

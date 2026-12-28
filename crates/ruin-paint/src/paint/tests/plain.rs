@@ -87,6 +87,10 @@ fn the_short_way_draws_what_the_long_way_does() {
         ".c { border: 3px solid black } .t { background: white; margin: 0 }",
         ".c { border: 4px double #369; border-left: 2px dashed red }",
         ".c { border-color: transparent }",
+        ".c { border-width: 0 0 4px }",
+        ".c { border: 12px solid black; border-left-width: 1.5px }",
+        ".c { border: 6px groove #369; border-top-style: outset }",
+        ".c { border: 6px solid black; border-top-color: rgb(0 0 0 / 0.4) }",
         ".c { background: transparent; border: none }",
         ".c { background: rgb(0 0 0 / 0.4) }",
         ".c { box-shadow: 1px 2px 3px black }",
@@ -160,6 +164,7 @@ fn the_short_way_leaves_alone_what_is_set_on_a_box() {
         driven: Vec::new(),
         pairs: Vec::new(),
         pictures: Default::default(),
+        fading: Vec::new(),
         shown: vec![node],
         page: false,
     };

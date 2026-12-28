@@ -10919,7 +10919,7 @@
     {
      "kind": "function",
      "name": "ruin_model_function",
-     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and\n`round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be\nvalid until the function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
+     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one\nwith optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are\nRuin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until\nthe function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -10972,7 +10972,7 @@
     {
      "kind": "function",
      "name": "ruin_model_handler",
-     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. Its calls\nare read with `ruin_model_next_call`.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
+     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. A name can\nhave one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says\nwhich it is.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -16012,7 +16012,7 @@
   },
   {
    "name": "shapes",
-   "docs": "## A page's shapes\n\nWhat a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its\nplace and its color at that moment of a transition, and the curves around it. An engine makes something else of them\nthan a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,\nafter `ruin_document_update`:\n\n```c\nsize_t count;\nconst RuinShape *shapes = ruin_document_shapes(doc, &count);\nfor (size_t i = 0; i < count; i++) {\n    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.\n    Mesh *mesh = find_mesh(shapes[i].key);\n    RuinShapeOutline outline;\n    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)\n        mesh = make_mesh(shapes[i].key, &outline);\n    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);\n}\n```",
+   "docs": "## A page's shapes\n\nWhat a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its\nplace and its color at that moment of a transition, and the curves around it. An engine makes something else of them\nthan a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,\nafter `ruin_document_update`:\n\n```c\nsize_t count;\nconst RuinShape *shapes = ruin_document_shapes(doc, &count);\nfor (size_t i = 0; i < count; i++) {\n    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.\n    Mesh *mesh = find_mesh(shapes[i].key);\n    RuinShapeOutline outline;\n    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)\n        mesh = make_mesh(shapes[i].key, &outline);\n    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);\n}\n```\n\nFor a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the\noutline and call it on a thread that no frame waits for, and show the letter once it's there.",
    "items": [
     {
      "kind": "constant",
@@ -16203,6 +16203,86 @@
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
+     "kind": "struct",
+     "name": "RuinSolidCorner",
+     "docs": "A corner of a `RuinSolid`'s triangles.",
+     "size": {"64": 24, "32": 24},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "place",
+       "type": {"array": "f32", "length": 3},
+       "offset": {"64": 0, "32": 0},
+       "docs": "Where it is: x and y in the outline's own units, and z from 0 at the back to 1 at the front, to scale to any\nthickness."
+      },
+      {
+       "name": "normal",
+       "type": {"array": "f32", "length": 3},
+       "offset": {"64": 12, "32": 12},
+       "docs": "Which way the surface faces there, one long."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinSolid",
+     "docs": "A shape with thickness, as triangles (`ruin_shape_outline_solid`). Free it with `ruin_solid_free`.",
+     "free": "ruin_solid_free",
+     "size": {"64": 32, "32": 16},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "corners",
+       "type": {"pointer": "RuinSolidCorner"},
+       "is": "array",
+       "count": "corner_count",
+       "null": "empty",
+       "offset": {"64": 0, "32": 0}
+      },
+      {"name": "corner_count", "type": "usize", "is": "count", "of": ["corners"], "offset": {"64": 8, "32": 4}},
+      {
+       "name": "indices",
+       "type": {"pointer": "u32"},
+       "is": "array",
+       "count": "index_count",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8},
+       "docs": "Three of the corners for each triangle, `index_count` in all. They go counterclockwise seen from outside, where x\ngoes right, y up and z towards the eye: a box's or a path's y goes down, so placed on a page theirs turn the other\nway."
+      },
+      {"name": "index_count", "type": "usize", "is": "count", "of": ["indices"], "offset": {"64": 24, "32": 12}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_shape_outline_solid",
+     "docs": "Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in\nby `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0\nleaves it square. A line with a width (`stroke`) is as wide as that.\n\nIt needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame\nwaits for, and keep them by their shape's `key`.\n\n# Safety\n\n`outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.",
+     "params": [
+      {
+       "name": "outline",
+       "type": {"pointer": "RuinShapeOutline", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {"name": "bevel", "type": "f32"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinSolid"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "free": "ruin_solid_free"
+      }
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_solid_free",
+     "docs": "Frees a solid's arrays and empties it. Null, or an empty one, does nothing.\n\n# Safety\n\n`solid` is null, empty, or from `ruin_shape_outline_solid` and not freed before.",
+     "params": [{"name": "solid", "type": {"pointer": "RuinSolid"}, "is": "value", "direction": "inout", "null": "ignored"}]
+    },
+    {
      "kind": "enum",
      "name": "RuinShapeKind",
      "type": "u32",
@@ -16329,7 +16409,7 @@
   },
   {
    "name": "shaders",
-   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
+   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n- Don't compile them for WARP (\"Microsoft Basic Render Driver\"), the CPU that stands in for a GPU on a Windows PC\n  without a graphics driver: its shader compiler crashes on the paint shader, which ends the program. Its\n  `DXGI_ADAPTER_DESC1` has `DXGI_ADAPTER_FLAG_SOFTWARE`. Draw with `ruin_document_render_cpu` there.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
    "default_feature": "gpu",
    "items": [
     {

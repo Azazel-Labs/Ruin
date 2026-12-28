@@ -112,6 +112,7 @@ public partial class BindingSelftest : Node
         Check("a page by its name in snake case", page.Page, "res://selftest_bound.html");
         Check("values, names and a function", page["health"].Text, "100/120 120 83%");
         Check("kinds", page["kinds"].Text, "0.1 Calm 42");
+        Check("a method that reads a property", page["bears"].Text, "true true true");
         Check("no record yet", page["hero"].Text, " ");
         Check("a list", page["shop"].Text, "Lamp 12BuyRope 3Buy");
         Check("a field that's an array", page["tags"].Text, "a;b;");
@@ -119,6 +120,11 @@ public partial class BindingSelftest : Node
         Check("dictionaries", (page["stock"].Text, page["prices"].Text), ("0 b Axe 7;1 a Saw 8;", "Oil 4;Ink 9;"));
         Check("what the game gives itself", page["given"].Text, "the game's");
 
+        page.Health = 5;
+        SelftestBound.Percents = 0;
+        await Frames(4);
+        Check("it follows the property", page["bears"].Text, "false false true");
+        Check("a static one is asked about each health once", SelftestBound.Percents, 1);
         page.Health = 10;
         page.Mood = Mood.Angry;
         page.Speed = 2.5f;
@@ -163,6 +169,10 @@ public partial class BindingSelftest : Node
         page.Calls.Clear();
 
         page["heal"].Activate();
+        Check("a call with its optional argument and without", page["calls"].Text, "5g 5! 5 5x2");
+        page["hits"].Activate();
+        Check("a handler of the same name", string.Join(",", page.Calls), "hit 3 2 times");
+        page.Calls.Clear();
         page["hit"].Activate();
         page["plain"].Activate();
         await Frames();

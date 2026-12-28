@@ -38,6 +38,10 @@ pub const PICTURE: &str = "ruin-view-picture";
 /// The attribute of an element of [`PARTS`] with the name it's for.
 pub const NAME: &str = "data-name";
 
+/// The attribute of an image pair with an old picture and a new one, which add up. Ruin's own sheet asks for it rather
+/// than for `:has()` or `:only-child`: those would have every page look at an element's neighbors when it's added.
+pub const BOTH: &str = "data-both";
+
 /// The attribute the page's root has while a view transition runs, with its types: what `:active-view-transition`
 /// and `:active-view-transition-type()` match.
 pub const ACTIVE: &str = "data-ruin-view-transition";

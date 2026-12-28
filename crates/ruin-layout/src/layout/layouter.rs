@@ -27,6 +27,8 @@ pub(crate) struct NodeInfo {
     /// Whether its `overflow` was other than `visible`: text alone in such a box is a leaf in it, not its own (see
     /// [`Builder::element`]).
     pub(crate) clips: bool,
+    /// Whether what's in it was left out (see [`Skips`](crate::style::computed::Skips)).
+    pub(crate) skipped: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
     /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
@@ -90,6 +92,8 @@ pub struct Splice<'a> {
     pub parents: &'a [NodeId],
     /// The nodes removed, every one of their subtrees', with the ids they had: their slots may hold new nodes now.
     pub removed: &'a [NodeId],
+    /// Elements whose content may be left out now, or put back ([`Styles::skips`]): those it's so of are made again.
+    pub turned: &'a [NodeId],
 }
 
 /// What [`Built::lane`] works in: each changed text's new paragraph (laid out here first, and swapped with the
@@ -594,11 +598,13 @@ impl Layouter {
             carried: false,
             cols: None,
             claims: Claims::default(),
+            body: None,
             grown: 0,
             texts: read_out,
             last: &mut [],
             from: again::FROM_PAGE,
             steps: None,
+            plain: b.boxes.read_plainly(),
         };
         ok = ok
             && tops.iter().all(|top| {
@@ -680,7 +686,7 @@ impl Layouter {
             .built
             .as_mut()
             .expect("built")
-            .compute(tree, styles, engine, viewport, out, stacks, last, read);
+            .compute(tree, atoms, styles, engine, viewport, out, stacks, last, read);
         if same {
             self.steps.pass = self.pass;
         }

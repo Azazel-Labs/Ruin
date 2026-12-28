@@ -284,6 +284,14 @@ fn call(f: &ImplItemFn, ruin: &TokenStream) -> Option<TokenStream> {
         use #ruin::bind::probe::{NoAnswer as _, NoOutcome as _, NotArgument as _, NotBound as _, NotSized as _};
     };
     let count = takes.len();
+    let handler = quote! {
+        |of, args| {
+            #uses
+            let _ = args;
+            #(#takes)*
+            #ruin::bind::probe::Of(of.#method(#(#given),*)).outcome()
+        }
+    };
     let run = match (receiver, gives) {
         (Some(false), Some(_)) if takes.is_empty() => {
             quote! {
@@ -296,14 +304,17 @@ fn call(f: &ImplItemFn, ruin: &TokenStream) -> Option<TokenStream> {
                 })
             }
         }
-        (Some(_), _) => quote! {
-            Handler(|of, args| {
-                #uses
-                let _ = args;
-                #(#takes)*
-                #ruin::bind::probe::Of(of.#method(#(#given),*)).outcome()
-            })
+        (Some(false), Some(_)) => quote! {
+            Asked(
+                |of, args| {
+                    #uses
+                    #(#takes)*
+                    #ruin::bind::probe::Of(of.#method(#(#given),*)).answer()
+                },
+                #handler,
+            )
         },
+        (Some(_), _) => quote! { Handler(#handler) },
         (None, _) => quote! {
             Function(|args| {
                 #uses

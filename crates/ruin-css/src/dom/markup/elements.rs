@@ -42,6 +42,11 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("aside", "Block container"),
     el("article", "Block container"),
     el(
+        "fieldset",
+        "Block container for related controls, named by its `legend`; it draws no border unless you style one",
+    ),
+    el("legend", "Block container for a fieldset's name, above what follows it"),
+    el(
         "form",
         "Block container; `method=\"dialog\"` makes its submit buttons close the `dialog` it's in",
     ),

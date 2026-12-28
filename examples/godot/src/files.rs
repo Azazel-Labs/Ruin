@@ -1,5 +1,6 @@
 //! A page's files, read from Godot's file system, and looked at again while the game is made.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,8 @@ pub struct Watched {
     /// When each was last changed, in Godot's seconds: 0 for one that isn't there.
     times: Vec<u64>,
     next: Instant,
+    /// What was in them ([`Watched::state`]) when they couldn't be opened, which isn't tried again.
+    refused: Option<u64>,
 }
 
 impl Watched {
@@ -27,7 +30,25 @@ impl Watched {
             times: files.paths().map(modified).collect(),
             files,
             next: Instant::now() + LOOK_EVERY,
+            refused: None,
         })
+    }
+
+    /// The page couldn't be opened from its files as they are now: [`Watched::changed`] waits for another change.
+    pub fn refuse(&mut self) {
+        self.refused = Some(self.state());
+    }
+
+    /// A hash of what's in its texts and of when its files changed.
+    fn state(&self) -> u64 {
+        let mut state = DefaultHasher::new();
+        for path in self.files.texts() {
+            read(path).ok().hash(&mut state);
+        }
+        for path in self.files.paths().skip(1) {
+            modified(path).hash(&mut state);
+        }
+        state.finish()
     }
 
     /// Whether one of them changed since the page read it. It looks twice a second.
@@ -40,7 +61,8 @@ impl Watched {
         // By what's in it for a small one: Godot's times are whole seconds, and one can be saved twice in one.
         let text = |path| read(path).is_ok_and(|bytes| self.files.differs(path, &bytes));
         let newer = |(path, was): (&str, &u64)| ![0, *was].contains(&modified(path));
-        self.files.texts().any(text) || self.files.paths().zip(&self.times).skip(1).any(newer)
+        (self.files.texts().any(text) || self.files.paths().zip(&self.times).skip(1).any(newer))
+            && self.refused.is_none_or(|refused| refused != self.state())
     }
 }
 

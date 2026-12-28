@@ -108,7 +108,11 @@ fn overlapping_boxes_are_drawn_in_chromes_order() {
         // A positioned box with no `z-index` is over what's in flow in the box it's in, not over what's after that.
         ("p(x[r]) y", "p x y"),
         ("p(q(x[r])) y", "p q x y"),
-        ("p(x[a]) y[r]", "p y x"),
+        ("p(x[r] y[a] z[r]) w", "p x w y z"),
+        ("p(x[a z=-1] y[r]) z", "x p y z"),
+        // So one that comes after a box placed outside it doesn't lift those in it over that box.
+        ("x[a] p(y[r]) z[r]", "p y x z"),
+        ("x[a] p(y[r]) z", "p y z x"),
         // A stacking context that isn't positioned is drawn in flow.
         ("x[r z=0] y[o]", "y x"),
         ("x[r] y[o]", "y x"),
@@ -230,6 +234,39 @@ fn positioned_boxes_are_drawn_in_tree_order() {
         p.ids(p.result.children(p.by_id("w"))),
         ["flow", "abs", "rel", "deep", "late", "rel2"]
     );
+}
+
+/// A box placed against the page is under the positioned ones after it in `body`, as in browsers, and over those
+/// before it: whether or not `body` hides its overflow, which is the viewport's and clips nothing.
+#[test]
+fn positioned_boxes_in_body_are_drawn_over_the_pages_before_them() {
+    let html =
+        r#"<div id="flow"></div><div id="before"></div><div id="glow"></div><div id="bar"></div><div id="up"></div>"#;
+    let css = "#before, #bar { position: relative; height: 10px }
+        #glow { position: absolute; left: 0; top: 0; width: 50px; height: 50px } #up { position: relative; z-index: 1 }";
+    let order = |more: &str| {
+        let p = page(html, &format!("{css} {more}"), fixed(400.0, 300.0));
+        let mut order = Vec::new();
+        let top = p.result.top.start as usize..p.result.top.end as usize;
+        drawn(&p, &p.result.items[top], &mut order);
+        order.join(" ")
+    };
+    for same in [
+        "",
+        "body { overflow: hidden }",
+        "body { overflow: clip }",
+        "body { display: flex; flex-direction: column; overflow: hidden; height: 100vh; margin: 0 }",
+        "#glow { position: fixed }",
+        "#glow { z-index: 0 }",
+        "body { opacity: 0.9; position: relative } #glow { position: fixed }",
+        "body { position: relative }",
+    ] {
+        assert_eq!(order(same), "flow before glow bar up", "{same}");
+    }
+    // One above the others is over them all.
+    assert_eq!(order("#glow { z-index: 2 }"), "flow before bar up glow");
+    // A `body` that scrolls keeps what it scrolls, under it, which isn't as browsers have it (docs/design.md).
+    assert_eq!(order("body { overflow: auto }"), "flow before bar up glow");
 }
 
 #[test]

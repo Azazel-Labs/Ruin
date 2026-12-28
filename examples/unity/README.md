@@ -31,6 +31,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
 - `Assets/PanelDemo`: a scene with a page in its world, whose buttons lift parcels.
 - `Assets/Tests`: the page played through `VirtualInput`, and the GPU's frames checked against the CPU's, in Unity's Test
   Runner.
+- `Assets/PlayerTests` and `player_tests.py`: the tests of a built game (see [Testing](#testing)).
 
 ## Running it
 
@@ -331,6 +332,16 @@ The sample's tests are in `Assets/Tests`. Run them in Window > General > Test Ru
 ```sh
 Unity -batchmode -projectPath examples/unity -runTests -testPlatform PlayMode -testResults results.xml
 ```
+
+What only goes wrong in a built game is tested in one, on Windows: what Unity strips, IL2CPP, and the pages a build cooks.
+This builds the sample with Mono and with IL2CPP, plays `Assets/PlayerTests` in each, and compares their pictures:
+
+```sh
+python examples/unity/player_tests.py
+```
+
+It needs Unity installed, with a license and its Windows Build Support (IL2CPP), so CI doesn't run it: run it by hand before
+a release that touches the Unity package or the C# bindings. The first run takes a quarter of an hour, for the shaders.
 
 ## Drawing
 

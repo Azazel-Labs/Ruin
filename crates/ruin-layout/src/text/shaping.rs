@@ -244,6 +244,16 @@ impl TextEngine {
         if runs.is_empty() {
             return false;
         }
+        // The usual label or number, as [`TextEngine::lay_out_into`] would begin with it.
+        if let [run] = runs
+            && metrics.trim.is_none()
+            && !run.spacing.ends_at_break
+            && is_ordinary(text, run, base_rtl)
+            && self.ascii_line(text, run, metrics, out)
+        {
+            out.clamped = false;
+            return true;
+        }
         let params = ParagraphParams {
             width: None,
             wrap: false,
@@ -490,11 +500,7 @@ impl TextEngine {
         // alignment puts it.
         if let [run] = runs
             && params.width.is_none()
-            && params.base_rtl != Some(true)
-            && run.range == (0..text.len())
-            && run.vertical_align == VerticalAlign::default()
-            && run.edges == [0.0; 2]
-            && run.features.is_empty()
+            && is_ordinary(text, run, params.base_rtl)
             && self.ascii_line(text, run, params.metrics, out)
         {
             // Its lines are those its text breaks itself: a clamp still keeps the first.
@@ -942,6 +948,17 @@ impl GlyphSource for TextEngine {
     fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
         self.glyphs.color_art(font, glyph, color)
     }
+}
+
+/// Whether `run` is all of `text`, left to right as far as its paragraph goes, in a style [`TextEngine::ascii_line`] may
+/// take.
+#[inline(always)]
+fn is_ordinary(text: &str, run: &TextRun, base_rtl: Option<bool>) -> bool {
+    base_rtl != Some(true)
+        && run.range == (0..text.len())
+        && run.vertical_align == VerticalAlign::default()
+        && run.edges == [0.0; 2]
+        && run.features.is_empty()
 }
 
 /// Whether `text` is read in Nastaliq: all of its Arabic letters are in `spans` of a language that is.

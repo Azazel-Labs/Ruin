@@ -74,6 +74,7 @@ local function write(out, v)
     return true
 end
 
+--- The arguments of a function that `state` is for.
 local function arguments(call, state)
     local args = {}
     for i = 1, tonumber(call.arg_count) do
@@ -88,6 +89,114 @@ local function arguments(call, state)
         end
     end
     return args
+end
+
+--- What a list had when the page was given it: its rows, and what they showed, `width` fields after another for each.
+local function keep(kept, list, fields)
+    kept = kept or { rows = {}, cells = {} }
+    kept.width = math.max(#fields, 1)
+    for i = 1, math.max(#kept.rows, #list) do
+        local row = list[i]
+        kept.rows[i] = row
+        for f = 1, kept.width do
+            local cell = row
+            if #fields > 0 then
+                cell = row and row[fields[f]]
+            end
+            kept.cells[(i - 1) * kept.width + f] = cell
+        end
+    end
+    return kept
+end
+
+--- How many of what the page shows of row `i` is so of `row` too.
+local function alike(kept, fields, row, i)
+    if #fields == 0 then
+        return row == kept.rows[i] and 1 or 0
+    end
+    local same = 0
+    for f = 1, #fields do
+        if type(row) == "table" and row[fields[f]] == kept.cells[(i - 1) * kept.width + f] then
+            same = same + 1
+        end
+    end
+    return same
+end
+
+--- The place nearest to `at` for which `is_it` is true, of `count`.
+local function nearest(count, at, is_it)
+    for by = 0, math.max(at, count) do
+        for _, i in ipairs { at - by, at + by } do
+            if i >= 1 and i <= count and is_it(i) then
+                return i
+            end
+        end
+    end
+end
+
+--- Where what was drawn as row `i` is in `list` now, or nil when it's gone: that table itself, or in a list that's made
+--- anew each time, one that shows the same.
+local function row_now(kept, fields, list, i)
+    local was, width = kept.rows[i], kept.width
+    local found = nearest(#list, i, function(at) return rawequal(list[at], was) end)
+    if found or #list == 0 then
+        return found
+    end
+    local here, before, same_tables = {}, {}, false
+    for at = 1, #list do
+        if type(list[at]) == "table" then
+            here[list[at]] = true
+        end
+    end
+    for _, row in ipairs(kept.rows) do
+        if row == row then -- NaN can't be a key.
+            before[row] = true
+        end
+        same_tables = same_tables or here[row] == true
+    end
+    if not same_tables then
+        found = nearest(#list, i, function(at) return alike(kept, fields, list[at], i) == width end)
+        if found then
+            return found
+        end
+    end
+    -- It changed where it is, unless what's there now is another. A cheaper lamp is still that lamp, and a bell isn't.
+    local there = list[i]
+    if there == nil or before[there] then
+        return nil
+    end
+    if not same_tables then
+        for other = 1, #kept.rows do
+            if alike(kept, fields, there, other) == width then
+                return nil
+            end
+        end
+    end
+    return (#fields == 0 or alike(kept, fields, there, i) * 2 >= width) and i or nil
+end
+
+local origin = ffi.new "RuinOrigin"
+
+--- The arguments of a handler, and how many. Nil when one is an item, or the row of one, that its list no longer has: the
+--- game may have changed the list since the page was drawn, and what was pressed is what was drawn.
+local function pressed(self, call)
+    local args, count = arguments(call, self.state), tonumber(call.arg_count)
+    for i = 1, count do
+        if C.ruin_model_call_origin(self.model, i - 1, origin) then
+            local name, is_row = text(origin.name), origin.part == K.RUIN_PART_ROW
+            local kept = self.shown.rows[name]
+            if kept and (is_row or origin.part == K.RUIN_PART_ITEM and call.args[i - 1].kind == K.RUIN_VALUE_RECORD) then
+                local list = self.state[name] or {}
+                local now = row_now(kept, self.shown.fields[name], list, tonumber(origin.row) + 1)
+                if not now then
+                    return nil
+                end
+                -- Markup counts from 0.
+                args[i] = is_row and now - 1 or list[now]
+            end
+        end
+    end
+    return args, count
 end
 
 --- How many arguments a function names.
@@ -282,6 +391,7 @@ local function give_table(self, name, kind, v)
             end
         end
     end
+    self.shown.rows[name] = keep(self.shown.rows[name], v, fields)
     return C.ruin_model_set_list(self.model, view(name), names, count, values, rows)
 end
 
@@ -340,7 +450,8 @@ end
 ---
 --- `functions` work out what a page shows, `{{money(gold)}}`, and change nothing. `handlers` are called for the page's
 --- events, `data-on-activated="buy(i)"`, during `update`, and may do anything. Both name their parameters. A whole record,
---- `buy(item)`, is given as your own table.
+--- `buy(item)`, is given as your own table, and `buy(row)` its place, from 0, even if you changed the list since the page was
+--- drawn. Nothing is called for an item that's gone.
 ---@param with { state?: table, functions?: table<string, function>, handlers?: table<string, function> }
 ---@return ruin.Page
 function Page:bind(with)
@@ -354,7 +465,7 @@ function Page:bind(with)
     self.held.model = self.model
     self.state = with.state or {}
     self.handlers = with.handlers or {}
-    self.shown = { kinds = {}, values = {}, fields = {} }
+    self.shown = { kinds = {}, values = {}, fields = {}, rows = {} }
     for name, f in pairs(with.functions or {}) do
         local id, count = next_answer, arity(name, f)
         next_answer = id + 1
@@ -407,7 +518,10 @@ function Page:update(width, height, scale)
         end
         local call = ffi.new "RuinCall"
         while self.model and C.ruin_model_next_call(self.model, call) do
-            self.handlers[text(call.name)](unpack(arguments(call, self.state)))
+            local args, count = pressed(self, call)
+            if args then
+                self.handlers[text(call.name)](unpack(args, 1, count))
+            end
         end
         if not self.model then
             return false -- a handler freed the page
@@ -524,6 +638,51 @@ function Page:outline(shape)
         outline[i] = contour
     end
     return outline
+end
+
+---@class ruin.Solid
+---@field places number[] x, y and z of each corner: x and y in the outline's own units, z from 0 at the back to 1 at the front
+---@field normals number[] which way the surface faces at each, x, y and z
+---@field triangles integer[] three corners a triangle, counted from 1, counterclockwise seen from outside when y goes up
+
+--- An outline (`page:outline`) with thickness, as triangles for a mesh. Its front's edge slopes in by `bevel`, in the
+--- outline's own units, and by less in corners too tight for that. It takes up to a few milliseconds: keep it by its
+--- shape's `key`, or make it on a thread of its own, since it needs no page.
+---@param outline ruin.Outline
+---@param bevel number
+---@return ruin.Solid
+function ruin.solid(outline, bevel)
+    local count = 0
+    for _, contour in ipairs(outline) do
+        count = count + #contour / 2
+    end
+    local contours, points = ffi.new("RuinContour[?]", #outline), ffi.new("RuinShapePoint[?]", count)
+    local first = 0
+    for i, contour in ipairs(outline) do
+        contours[i - 1] = { first, #contour / 2, contour.closed }
+        for p = 1, #contour, 2 do
+            points[first] = { contour[p], contour[p + 1] }
+            first = first + 1
+        end
+    end
+    local from = ffi.new("RuinShapeOutline", contours, #outline, points, count, outline.stroke, outline.even_odd)
+    local made = ffi.new "RuinSolid"
+    if C.ruin_shape_outline_solid(from, bevel, made) ~= K.RUIN_OK then
+        fail()
+    end
+    local solid = { places = {}, normals = {}, triangles = {} }
+    for i = 0, tonumber(made.corner_count) - 1 do
+        local corner = made.corners[i]
+        for axis = 0, 2 do
+            solid.places[i * 3 + axis + 1] = corner.place[axis]
+            solid.normals[i * 3 + axis + 1] = corner.normal[axis]
+        end
+    end
+    for i = 0, tonumber(made.index_count) - 1 do
+        solid.triangles[i + 1] = made.indices[i] + 1
+    end
+    C.ruin_solid_free(made)
+    return solid
 end
 
 ------------------------------------------------------------------------------------------------------------- input

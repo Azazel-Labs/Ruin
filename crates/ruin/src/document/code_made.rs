@@ -37,7 +37,7 @@ enum Name {
     NotAsked,
     /// Nothing to say of it.
     Fine,
-    /// What's wrong, if anything, is in its value.
+    /// What's wrong, if anything, is in its value, or that this element has it.
     ByValue,
     Wrong,
 }
@@ -92,7 +92,10 @@ impl Document {
             let name = self.atoms.name(name);
             *known = if !is_known_attribute(name) {
                 Name::Wrong
-            } else if matches!(name, "role" | "dir" | "type") || name.starts_with("aria-") || is_hint_attr(name) {
+            } else if matches!(name, "role" | "dir" | "type" | "disabled")
+                || name.starts_with("aria-")
+                || is_hint_attr(name)
+            {
                 Name::ByValue
             } else {
                 Name::Fine
@@ -156,7 +159,7 @@ impl Document {
             }
             return;
         }
-        attribute_problems(text, value, tell);
+        attribute_problems(text, value, tag, tell);
         let more = match text {
             "type" if tag == "input" => planned_type(&self.tree, node, name, source),
             _ => hint_problem(text, value, tag, source, n.span),

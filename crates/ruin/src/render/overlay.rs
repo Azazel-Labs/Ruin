@@ -144,7 +144,7 @@ impl Hotkey {
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
-/// use ruin::render::{CostSource, FrameCosts, PerfOverlay};
+/// use ruin::render::{CostSource, PerfOverlay};
 ///
 /// let view = Viewport { width: 640.0, height: 360.0, auto_height: false };
 /// let mut page = Document::from_html("game.html", r#"<body><p id="score">0</p></body>"#);
@@ -153,11 +153,9 @@ impl Hotkey {
 /// for frame in 0..3 {
 ///     page.set_time(frame as f64 / 60.0);
 ///     page.update(view);
-///     // The costs are counted only when it asks for them.
-///     let costs = overlay.wants_costs(&page).then(|| {
-///         let list = page.current().unwrap().display_list.clone();
-///         FrameCosts::of_list(&list, page.engine_mut())
-///     });
+///     // The costs are counted only when it wants them: here as a GPU would draw the frame, at 1 device pixel per
+///     // CSS pixel.
+///     let costs = overlay.count_costs(&mut page, 1.0);
 ///     overlay.sync(&page, costs.as_ref(), CostSource::List);
 ///     // Laid out over the view, and drawn over the page by a renderer of its own.
 ///     let doc = overlay.document_mut().unwrap();
@@ -193,6 +191,8 @@ pub struct PerfOverlay {
     /// What Save said, until the next frame is shown.
     said: Option<String>,
     saves: Saves,
+    /// Counts the page's costs for a host with no core that drew it, while the overlay is shown.
+    pub(super) counter: CostCounter,
     /// Whether the pointer is over the overlay, and whether a press began on it.
     over: bool,
     pressed: bool,
@@ -234,6 +234,7 @@ impl PerfOverlay {
             rebuilt: None,
             said: None,
             saves: Saves::default(),
+            counter: CostCounter::default(),
             over: false,
             pressed: false,
         }
@@ -260,6 +261,7 @@ impl PerfOverlay {
         } else {
             self.recorder = FrameRecorder::new(OVERLAY_FRAMES);
             self.view = None;
+            self.counter = CostCounter::default();
         }
         Change::Changed
     }
@@ -357,6 +359,15 @@ impl PerfOverlay {
         since < 0.0 || since >= self.cost_interval || (since >= self.cost_interval / 5.0 && why_rebuilt(r).is_some())
     }
 
+    /// The costs of `page`'s last update for [`PerfOverlay::sync`], if it wants them ([`PerfOverlay::wants_costs`]),
+    /// counted as a GPU would draw the frame afresh at `scale` device pixels per CSS pixel: for a host that draws on
+    /// the CPU or on another thread. One with the core that drew the frame at hand asks that ([`RenderCore::costs`]).
+    pub fn count_costs(&mut self, page: &mut Document, scale: f32) -> Option<FrameCosts> {
+        self.wants_costs(page)
+            .then(|| self.counter.count(page, scale))
+            .flatten()
+    }
+
     /// Records `page`'s last update, if it's new and the overlay is shown and live, with `costs` when they were
     /// counted for it (`from` saying how), and brings its document up to date. Call
     /// it once a frame, after the page's update and, where the renderer notes what it did
@@ -393,7 +404,7 @@ impl PerfOverlay {
             if counted {
                 view.show_costs(&report, None);
             }
-            self.recorder.push(report);
+            self.recorder.push_drawn(page, report);
             self.said = None;
             view.push_bar(class, height / (3.0 * self.budget));
             if record.time - start >= REFRESH || record.time < start {

@@ -141,20 +141,25 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 
 ## Releases
 
-Commits release themselves: main, then `next`, then `release`, each with more careful checks, then GitHub and
-crates.io ([RELEASING.md](RELEASING.md)). So:
+Work is checked in to the `hopper`, main moves up to what passes there, and commits release themselves from main through
+`stabilize`, to GitHub and crates.io ([RELEASING.md](RELEASING.md)). So:
 
-- **Land each finished piece on main by itself:** rebase, run the checks of what you touched, push. Don't gather a
-  bundle, and don't push to `next` or `release`, which only the Gauntlet workflow moves.
+- **Work on a branch under `dev/`, and check each finished piece in by itself** with `python scripts/hopper.py`, once the
+  checks of what you touched pass on your computer. It rebases, pushes to the hopper, and waits until the piece is on main
+  (10 to 30 minutes: run it in the background). Don't wait for the hopper to be green, don't gather a bundle, and don't
+  run CI on your branch first.
+- **When it says that your change was taken off,** fix it on the same branch with a commit on top, and run it again.
+- **Never push to `main` or `stabilize`,** which only the Gauntlet workflow moves, never force the hopper, and never change
+  the repository's rules to get past them.
 - **A change that someone using Ruin would notice brings a note,** `changes/what-changed.KIND.md`, with KIND
   `breaking`, `new` or `fix` ([changes/README.md](changes/README.md)). The version and the changelog are made of the
   notes: edit neither.
 - A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
   note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
-- **When a release fails a check or its review, fix it on main,** with a test that would have caught it. It goes on with
-  those fixes alone once someone names them: `python scripts/gauntlet.py fixed COMMIT...`.
-- CI on your branch is enough before landing. Run the Nightly there only for what it alone would see, such as a change
-  for macOS: each one takes machines that the release under way waits for.
+- **When a release fails a check or its review, check in a fix,** with a test that would have caught it. It goes on with
+  those fixes alone once they're on main and someone names them: `python scripts/gauntlet.py fixed COMMIT...`.
+- Run CI or the Nightly on your branch only for what they alone would see, such as a change for macOS or a device: each run
+  takes machines that the release under way waits for.
 
 ## Commits
 

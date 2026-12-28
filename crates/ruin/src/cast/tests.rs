@@ -107,7 +107,8 @@ fn pixels(doc: &mut Document) -> Vec<u8> {
 
 fn draws_the_same(a: &mut Document, b: &mut Document) {
     let (a, b) = (pixels(a), pixels(b));
-    let wrong = a.iter().zip(&b).filter(|(a, b)| a != b).count();
+    // A list scrolled by part of a pixel is there to the thousandth of one, which is a shade of a letter's edge at most.
+    let wrong = a.iter().zip(&b).filter(|(a, b)| a.abs_diff(**b) > 1).count();
     assert_eq!(wrong, 0, "bytes that differ, of {}", a.len());
 }
 
@@ -121,6 +122,25 @@ impl Dice {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         (self.0 >> 33) as usize % below
+    }
+}
+
+/// What's added above a list's view moves the view at the app's end alone, which tells the other where it is: that one
+/// doesn't move it once more.
+#[test]
+fn what_is_added_above_a_view_moves_it_once() {
+    let rows: String = (0..20).map(|i| format!("<p>Row {i}</p>")).collect();
+    let mut pair = Pair::new(&format!(
+        "<style>p {{ margin: 0; height: 20px }} #list {{ height: 60px; overflow: auto }}</style><div id=list>{rows}</div>"
+    ));
+    let list = pair.id("list");
+    pair.app.scroll_to(list, (0.0, 45.0));
+    for k in 0..6 {
+        let first = pair.app.tree().children(list).next();
+        pair.app.insert_html(list, first, "<p>New</p>").unwrap();
+        pair.step();
+        assert_eq!(pair.app.scroll_offset(list).1, 65.0 + 20.0 * k as f32);
+        pair.compare();
     }
 }
 

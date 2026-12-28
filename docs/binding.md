@@ -4,6 +4,22 @@ A page can say what it shows of the program behind it: `{{gold}}` in its text, `
 The program gives each value a name, and changes it whenever it likes; the page follows. It works the same whoever has
 the values: Rust, C, C#, [Lua](lua.md), [Python](python.md), Godot or a script.
 
+**Start with your engine.** In most, a class or a script is its page, by the names of its members, with nothing to register:
+
+| | What you write | |
+|---|---|---|
+| Unity | `class Shop : RuinPage` on a GameObject | [examples/unity](../examples/unity/README.md#your-class-is-the-page) |
+| Unreal | `URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"))`, in C++ or a Blueprint | [examples/unreal](../examples/unreal/README.md#your-class-is-the-page) |
+| Godot | `extends RuinView` in GDScript, `class Shop : RuinPage` in C# | [GDScript](../examples/godot/README.md#a-page-that-shows-the-games-values), [C#](../examples/godot/README.md#your-class-is-the-page) |
+| Bevy | a component with `#[derive(Bind)]` beside the page | [examples/bevy](../examples/bevy/README.md#your-component-is-the-page) |
+| Lumina | `Page.Open(this, "Source/shop.html")` | [examples/lumina](../examples/lumina/README.md#your-class-is-the-page) |
+| Rust | `#[derive(Bind)]` and `#[calls]` | [below](#rust) |
+| C# anywhere else | `Model.Of(doc, shop)` | [csharp.md](csharp.md#values-in-markup) |
+| C++ in an engine of your own | `ruin::ByName` | [below](#a-c-engine) |
+| Lua | `page:bind { state = game, handlers = { ... } }` | [lua.md](lua.md) |
+| Python | `page["gold"] = 25`, `@page.handler` | [python.md](python.md) |
+| C, and any other | names given one by one | [below](#c), [other-languages.md](other-languages.md) |
+
 - [How it works](#how-it-works)
 - [One page, three programs](#one-page-three-programs): the same shop in Rust, C and a script
 - [What markup can say](#what-markup-can-say)
@@ -102,8 +118,12 @@ self.page.flush(&mut self.doc, &self.shop); // the page is given what changed
   names is its text. `{{maxHealth}}` and `{{max_health}}` are both `max_health`.
 - **A field of another type** is fine, as long as the page doesn't ask for it.
 - **`fn total(&self) -> u32` is a value too,** `{{total}}`. It runs each frame, but only if the page shows it.
-- **A method without `self` is a function,** `{{money(gold)}}`, and any other is a handler. One that returns an `Err` is a
-  problem in `take_problems`.
+- **A method can say what's shown:** `{{money(gold)}}`, or `data-if="can_buy(item.price)"` with a `can_buy(&self, price: u32)`
+  that compares it with `self.gold`. One with `self` is asked again at each flush, and one without only when an argument
+  differs.
+- **A method can be a handler,** `data-on-activated="buy(i)"`, which changes what it likes. One that returns an `Err` is a
+  problem.
+- **What's wrong is in `take_problems`:** print it each frame while you make the page.
 - **`buy(item)` gives the item itself:** a number or a text as it is, a struct as an `Item` or an `&Item`, which is a clone
   (derive `Clone` for it).
 - **`buy(i)` gives its row,** a `usize`, to change or remove your own: `data-for="item, i in shop"` names it. It's the row of
@@ -248,8 +268,9 @@ A runtime for another language gives the page its values with `Cx::set`, and nam
 C# has a `Model` with the same calls as C's, except that a handler is a delegate `TakeEvents` calls:
 [csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). `Model.Of(doc, shop)` needs no names given: it finds the page's values and handlers in your
 object. In Unity and Godot, a class that inherits `RuinPage` is all of it, with nothing to set up
-([Unity](../examples/unity/README.md#your-class-is-the-page), [Godot](../examples/godot/README.md#your-class-is-the-page)), and GDScript gives the node its values with `set_data`,
-`set_function` and `set_handler`: [examples/godot](../examples/godot/README.md).
+([Unity](../examples/unity/README.md#your-class-is-the-page), [Godot](../examples/godot/README.md#your-class-is-the-page)). A GDScript
+that extends `RuinView` is its page too, or gives it values with `set_data`, `set_function` and `set_handler`:
+[examples/godot](../examples/godot/README.md#a-page-that-shows-the-games-values).
 
 ## What markup can say
 
@@ -280,7 +301,9 @@ problem, and the style stays what it was.
 
 `data-value` and `data-checked` go **both ways** when the expression is only a name. `data-value="name"` shows `name` in
 the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
-the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way.
+the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way. So does a field,
+`data-value="settings.volume"`, which is a problem that says so, unless a handler hears the control (`data-on-edited`) or it's
+`readonly`: give your class a `volume` of its own that reads and writes the settings.
 
 The program gives the name its first value, which also says whether it's a number, a text or a yes or no. A control
 doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's
@@ -350,15 +373,21 @@ of it. The copies stand where the element stood, in the list's order.
 structs the struct: your own object in C#, a clone in Rust, and in C the list's name and the row. For its row, name
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
-**A press reaches what was drawn.** Your program may have changed the list since. In Rust, Unity and C#, in Godot's C#, in Unreal and in Lumina, the row
-a method is given is the one the item is in now, and nothing is called for an item that's gone. In C,
+**A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina and
+Lua, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. An object in C#
+or GDScript, a Dictionary, or a table in Lua is itself whatever changes in it. A struct, in any of these languages, has
+nothing but its fields to be known by: when fewer than half are as they were drawn, it counts as gone. So hear what was
+pressed first in each frame, before the program changes its items, and then show them: `take_events`, your own changes,
+`flush`. In C,
 `ruin_model_call_origin` says which list and row an argument is from, to look for it.
 
-**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), Unreal (`TMap`) and Lumina (`THashMap`): `data-for="entry in prices"`, then
+**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), GDScript (a Dictionary of the script's
+own), Unreal (`TMap`) and Lumina (`THashMap`): `data-for="entry in prices"`, then
 `{{entry.key}}` and `{{entry.value}}`, or `{{entry.value.price}}`. `buy(entry.key)` gives the key, which finds the entry
 whatever else has changed.
 
-One record by itself is `Model::record`, `ruin_model_set_record` or a map: `{{hero.name}}`.
+One record by itself is an object, a struct or a map of yours, or `Model::record` and `ruin_model_set_record`: `{{hero.name}}`.
+An enum is its name, `data-class-hurt="state == 'Hurt'"`, but for GDScript, where an enum is a number.
 
 A list whose shape is only known as the program runs is a `Data`, given with `Model::data`: that's what C's, Godot's and a
 script's are.
@@ -368,13 +397,23 @@ script's are.
 An expression can call a function of the program's: `{{money(gold)}}`, `data-if="can_buy(item.price)"`,
 `data-class-low="percent(health, max_health) < 20"`.
 
+**Where your class is the page, it's just a method,** of any name but Ruin's own, that takes what the page gives it and returns a
+number, a text or a yes or no: C#'s `string Money(int n)`, GDScript's `func money(n)`, a `UFUNCTION()` in Unreal, a
+`FUNCTION()` in Lumina. Elsewhere you name it:
+
 | | |
 |---|---|
 | Rust | `model.function("money", \|n: u32\| format!("{n} g"))` |
 | C | `ruin_model_function(model, RUIN_STR("money"), 1, money, NULL)` |
 | C# | `model.Function("money", 1, args => $"{args[0]} g")` |
 | Godot | `set_function("money", func(n): return "%d g" % n)` |
+| Lua | `functions = { money = function(n) return n .. " g" end }` in `page:bind` |
 | Rhai | `fn money(n) { `${n} g` }` |
+
+An optional argument can be left out in one place and given in another: `{{money(gold)}}` and `{{money(gold, '!')}}` for
+C#'s `string Money(int n, string after = "g")`, or GDScript's `func money(n, after = "g")`. Two methods of a C# or C++ class
+can have one name, told apart by how many arguments they take. The same goes for handlers. In C, name a function once for
+each number of arguments that a page can give it.
 
 There's one rule: **a function works out an answer, and changes nothing.** In return Ruin keeps the answer and calls it
 only when it must. Each place that calls it has its own answer, and so does each row of a list. It's called again when
@@ -382,6 +421,9 @@ only when it must. Each place that calls it has its own answer, and so does each
 - an argument is different from last time. A row whose price didn't change isn't asked about again, however often the
   list is set.
 - in Rust, a `Var` it read changes. A function can use values markup doesn't give it, and the page follows them.
+- it's a method of an object that is the page, which may read the object's fields: `can_buy(item.price)` its gold. So that
+  one is asked again at each flush, for each row that shows it, and what it says is compared with what's shown. A `static`
+  one, or in Rust one without `self`, has only its arguments to go by, and is asked again when one differs.
 - the program says so: `Model::function_changed` or `ruin_model_function_changed`, for a function that goes by something
   Ruin can't see, such as a setting. Naming it again does the same.
 
@@ -407,12 +449,16 @@ A handler is the opposite of a function: it's called once for each event, return
 page says *what* a button does, and the program how. The arguments are worked out as the event is handled, so they're
 what the values are now.
 
+Where your class is the page, a handler is a method too: `void Buy(Item item)`, `func buy(item)`, a `UFUNCTION()`, a
+`FUNCTION()`. Elsewhere you name it:
+
 | | |
 |---|---|
 | Rust | `model.handler("buy", move \|id: u32\| ...)` |
 | C | `ruin_model_handler(model, RUIN_STR("buy"), 1)`, then `ruin_model_next_call` each frame |
 | C# | `model.Handler("buy", 1, args => ...)` |
 | Godot | `set_handler("buy", func(id): ...)` |
+| Lua | `handlers = { buy = function(id) ... end }` in `page:bind` |
 | Rhai | `on("buy", \|id\| ...)` |
 
 The events used most:
@@ -458,10 +504,12 @@ Nothing in the markup stops the page. What's wrong is told once, with its place,
 | an event there isn't | ``there's no event `clicked` ``, and the names there are |
 | a style CSS doesn't take | `` `data-style-width`: `` and what's wrong with it |
 | a function or handler that failed | `` `money` failed: `` and its message |
+| a control that can't write what it shows | `` `data-value="settings.volume"`: what's typed or picked here isn't written back `` |
 
 The first five, and a property there isn't, are found when the page is bound: `Bound::errors` in Rust,
-`ruin_model_problems` in C, an exception in C#. The others are found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
-frame while you make the page. A script's are all in `Scripts::take_problems`, and Godot prints them as warnings.
+`ruin_model_problems` in C, an exception from C#'s `Model.Of`. The others are found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
+frame while you make the page. A script's are all in `Scripts::take_problems`. The engines tell you all of them themselves: Unity
+in its console, Godot as warnings, Unreal and Lumina in the log.
 
 Markup that's wrong when the page is bound stays as it's written, so `{{glod}}` on the screen is a sign of it too. A
 function that failed shows nothing, and so does a name a script or a Godot game hasn't given a value yet.
@@ -470,9 +518,14 @@ function that failed shows nothing, and so does a name a script or a Godot game 
 
 - **Change a value from an expression.** There's no `gold = gold - 5`: a handler does that.
 - **Declare anything:** no variables, loops or functions of the page's own. That's what the program, or a script, is for.
-- **Reach further than one field:** `item.name`, not `item.owner.name`, `items[0]` or `name.length`. Give the page a value or
-  a function for it.
+- **Reach into a list by a number, or ask how long a text is:** there's no `items[0]` or `name.length`. Give the page a value or
+  a function for it. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
+  calls, unless the host gives a field that name.
 - **A `data-for` inside another.** It's a problem that says so.
-- **Bind a control in a list both ways:** `data-value="item.count"` shows the count, and typing doesn't change it.
+- **Bind a control in a list both ways, or one to a field:** `data-value="item.count"` shows the count, and typing doesn't
+  change it. It's a problem that says so.
+- **Mix the two in Unreal:** while a view is bound to an object, `SetData`, `SetNumber`, `SetHandler` and the like do nothing,
+  and there's no `SetFunction`. The integration kit's plugin binds an object, but its page is opened from memory: it has no
+  `ShowPage`.
 - **Escape a quote in text,** or write a number as `1e6`.
 - **Bind new markup by itself.** Elements added after the page was bound aren't read, unless `data-for` made them.

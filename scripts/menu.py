@@ -28,7 +28,7 @@ MENU = [
     ("Performance", "history/", ()),
     ("CSS support", "conform/", ()),
     ("Press kit", "press/", ()),
-    ("Shortcuts", "debt/", ()),
+    ("Known shortcuts", "debt/", ()),
 ]
 FILMS = ("film", "fireflies")
 

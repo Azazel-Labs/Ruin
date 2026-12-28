@@ -389,8 +389,8 @@ pub(crate) trait Names {
     fn value(&self, name: &Name, field: Option<&str>) -> Value;
     /// The same with a list or a record whole, for a function's argument.
     fn data(&self, name: &Name, field: Option<&str>) -> Data;
-    /// What the app's function `name` answers, called from `site`.
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value;
+    /// What the app's function `name` answers for `args`, which are what `from` says, called from `site`.
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr]) -> Value;
     fn translate(&self, request: Translation<'_>) -> String;
 }
 
@@ -409,8 +409,8 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
         Expr::Lit(v) => v.clone(),
         Expr::Name(n, f) => names.value(n, f.as_deref()),
         Expr::App { name, site, args } => {
-            let args = args.iter().map(|a| argument(a, names)).collect();
-            names.call(name, *site, args)
+            let given = args.iter().map(|a| argument(a, names)).collect();
+            names.call(name, *site, given, args)
         }
         Expr::Not(a) => Value::Bool(!ev(a).truthy()),
         Expr::Neg(a) => Value::Num(-ev(a).num()),

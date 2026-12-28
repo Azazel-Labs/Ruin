@@ -29,7 +29,13 @@ if [ "${1:-}" != --in-session ]; then
   screen=$!
   sleep 1
   mkdir -m 700 "$work/run"
-  DISPLAY=$display XDG_RUNTIME_DIR=$work/run WORK=$work SITE=$site RUN=$run PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
+  # Settings of its own, so that yours stay as they are, and a sound card that plays into nothing: with none at all, the
+  # program Orca speaks through (speech-dispatcher 0.12) waits for ever once it's told to stop, and Orca with it.
+  mkdir -p "$work/config/speech-dispatcher"
+  cp -r /etc/speech-dispatcher/. "$work/config/speech-dispatcher"
+  printf 'AudioOutputMethod "alsa"\nAudioALSADevice "null"\n' >> "$work/config/speech-dispatcher/speechd.conf"
+  DISPLAY=$display XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config \
+    WORK=$work SITE=$site RUN=$run PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
     dbus-run-session -- bash "$0" --in-session "$@" 2> "$work/errors.log" || { cat "$work/errors.log" >&2; exit 1; }
   exit
 fi
@@ -38,6 +44,16 @@ shift
 started=()
 trap 'kill "${started[@]}" 2> "$WORK/end" || true' EXIT
 start() { "$@" > "$WORK/$(basename "$1").log" 2>&1 & started+=($!); }
+# Waits until the command after the number of seconds goes well, and says so when it never does: a busy machine takes long.
+until_it() {
+  local seconds=$1 i
+  shift
+  for ((i = 0; i < seconds * 4; i++)); do
+    if "$@" > "$WORK/wait" 2>&1; then return; fi
+    sleep 0.25
+  done
+  echo "waited $seconds seconds in vain for: $*"
+}
 
 start openbox
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
@@ -49,6 +65,7 @@ for python in /usr/bin/python3 /usr/bin/python3.[0-9] /usr/bin/python3.[0-9][0-9
   if "$python" -c "import gi, speechd" 2> "$WORK/python"; then break; fi
 done
 start "$python" "$(command -v orca)" --replace --debug-file="$WORK/orca.txt"
+until_it 60 test -e "$WORK/orca.txt"
 sleep 4
 if [ ! -e "$WORK/orca.txt" ]; then cat "$WORK/$(basename "$python").log" >&2; exit 1; fi
 
@@ -58,7 +75,10 @@ if [ -n "$RUN" ]; then
   sleep 8
 elif [ -z "$SITE" ]; then
   start "$RUIN" view "$PAGE" --renderer software --size 900x600
-  sleep 6
+  # Keys that come before its window is there, or before Orca speaks, go nowhere.
+  until_it 60 xdotool search --onlyvisible --class ruin
+  until_it 60 grep -q "SPEECH OUTPUT" "$WORK/orca.txt"
+  sleep 5
 else
   start python3 -m http.server --bind 127.0.0.1 --directory "$SITE" 8099
   start "${CHROME:-google-chrome}" --no-first-run --force-renderer-accessibility --disable-gpu --disable-features=WebGPU \
@@ -111,3 +131,9 @@ done
 sleep 4
 echo "end"; said
 if [ -n "$RUN" ]; then cat "$WORK/$(basename "${RUN%% *}").log"; fi
+if ! grep -q "SPEECH OUTPUT" "$WORK/orca.txt"; then
+  echo "Orca said nothing. What it and the others wrote:" >&2
+  tail -n 40 "$WORK"/*.log "$WORK/orca.txt" >&2
+  xdotool search --onlyvisible --name . getwindowname %@ >&2
+  exit 1
+fi

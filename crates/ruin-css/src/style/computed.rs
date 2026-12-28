@@ -19,10 +19,12 @@ mod overflow;
 mod overlay;
 mod ruby;
 mod rules;
+mod skipping;
 mod snap;
 mod svg;
 mod table;
 mod text_box;
+mod text_fit;
 mod text_spacing;
 mod transforms;
 mod user_select;
@@ -51,6 +53,7 @@ pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
 pub use overlay::Overlay;
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
+pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
@@ -58,6 +61,7 @@ pub use svg::{
 };
 pub use table::{CaptionSide, TableStyle};
 pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
+pub use text_fit::{FitLines, FitMode, TextFit};
 pub use text_spacing::{
     Hyphens, LineBreak, OverflowWrap, TabSize, TextAlignLast, TextJustify, TextSpacing, TextWrapStyle, WhiteSpace,
     WhiteSpaceCollapse, WordBreak,
@@ -136,6 +140,14 @@ pub enum Display {
 }
 
 impl Display {
+    /// Whether it's of a ruby or a formula, or a part of one.
+    pub fn is_ruby_or_math(self) -> bool {
+        matches!(
+            self,
+            Display::Ruby | Display::RubyText | Display::Math | Display::InlineMath
+        )
+    }
+
     pub fn is_list_item(self) -> bool {
         matches!(
             self,
@@ -545,39 +557,6 @@ impl Generated {
     }
 }
 
-/// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct TextFit {
-    pub mode: FitMode,
-    pub lines: FitLines,
-    /// The most a line grows (`grow`), or the least it shrinks to (`shrink`), as a factor: `None` for no limit.
-    pub limit: Option<f32>,
-}
-
-/// `text-fit`'s first keyword.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FitMode {
-    #[default]
-    None,
-    Grow,
-    Shrink,
-}
-
-/// `text-fit`'s second keyword: which lines are scaled.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FitLines {
-    /// Every line by one factor, the smallest any takes.
-    #[default]
-    Consistent,
-    /// Each line by its own, but the last and those ending in a forced break.
-    PerLine,
-    /// Each line by its own.
-    PerLineAll,
-    /// The whole text by one factor, wrapped again at each size, the largest that fits the box's width and
-    /// height: Ruin's own `box`, not CSS's.
-    Box,
-}
-
 /// `text-transform`: the case text is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextTransform {
@@ -843,6 +822,9 @@ pub struct ComputedStyle {
     pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
+    /// `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`; `None` when all are initial. See
+    /// [`ComputedStyle::skipping`].
+    pub skipping: Option<Arc<Skipping>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
     pub timelines: Option<Arc<crate::style::animation::Timelines>>,
     /// CSS Multi-column Layout's, CSS Fragmentation's and CSS Gap Decorations' properties; `None` when all are
@@ -1219,6 +1201,7 @@ impl ComputedStyle {
             anchoring: None,
             view_transition: None,
             scroll_snap: None,
+            skipping: None,
             timelines: None,
             multicol: None,
             shape: None,

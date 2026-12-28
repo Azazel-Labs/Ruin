@@ -71,9 +71,14 @@ pub fn unknown_attribute(name: &str, tag: &str) -> Problem {
     Problem {
         code: "unknown-attribute",
         message: format!("`{name}` isn't an attribute Ruin knows on `<{tag}>`"),
-        help: suggest(name, ATTRIBUTES.iter().map(|(n, _)| *n)).map_or_else(
-            || "use a `data-` attribute for your own data".to_string(),
-            |s| format!("did you mean `{s}`?"),
+        help: attributes::instead(name).map_or_else(
+            || {
+                suggest(name, ATTRIBUTES.iter().map(|(n, _)| *n)).map_or_else(
+                    || "use a `data-` attribute for your own data".to_string(),
+                    |s| format!("did you mean `{s}`?"),
+                )
+            },
+            str::to_string,
         ),
         in_value: false,
     }
@@ -90,9 +95,25 @@ pub fn duplicate_attribute(name: &str) -> Problem {
     }
 }
 
-/// Gives `report` what's wrong with an attribute Ruin knows, `name`, with the value `value`.
+/// Gives `report` what's wrong with an attribute Ruin knows, `name`, with the value `value`, on a `<tag>`.
 #[doc(hidden)]
-pub fn attribute_problems(name: &str, value: &str, mut report: impl FnMut(Problem)) {
+pub fn attribute_problems(name: &str, value: &str, tag: &str, mut report: impl FnMut(Problem)) {
+    if name == "disabled" && tag == "fieldset" {
+        report(Problem {
+            code: "unsupported-attribute",
+            message: "`disabled` on a `<fieldset>` doesn't disable what's in it".into(),
+            help: "put `disabled` on each control".into(),
+            in_value: false,
+        });
+    }
+    if matches!(name, "method" | "formmethod") && !value.trim().eq_ignore_ascii_case("dialog") {
+        report(Problem {
+            code: "unsupported-attribute",
+            message: format!("`{name}` does nothing in Ruin unless it's `dialog`"),
+            help: attributes::SENDS_NO_FORMS.into(),
+            in_value: true,
+        });
+    }
     if PLANNED_ARIA.contains(&name) {
         report(Problem {
             code: "planned-attribute",

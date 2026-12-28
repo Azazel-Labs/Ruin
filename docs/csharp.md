@@ -154,11 +154,14 @@ for (int i = 0; i < shapes.Length; i++)
     // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
     if (!meshes.TryGetValue(shapes[i].key, out var mesh))
     {
-        meshes[shapes[i].key] = mesh = Solid(doc.Outline(i));
+        meshes[shapes[i].key] = mesh = Upload(doc.Outline(i).Solid(0.02f));
     }
     Draw(mesh, shapes[i].ToTarget, shapes[i].Color);
 }
 ```
+
+`Solid` gives an outline thickness, as triangles for a mesh, with its front's edge sloped by as much as you say. It takes up to a
+few milliseconds and needs no document, so call it on a thread that no frame waits for.
 
 Points, places and colors are `System.Numerics`' `Vector2`, `Matrix3x2` and `Vector4`.
 

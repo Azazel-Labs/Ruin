@@ -9,10 +9,12 @@ use godot::prelude::*;
 mod access;
 mod background;
 mod baked;
+mod by_name;
 mod data;
 mod elements;
 mod export_pages;
 mod files;
+mod given;
 mod gpu;
 mod input;
 #[cfg(feature = "inspector")]

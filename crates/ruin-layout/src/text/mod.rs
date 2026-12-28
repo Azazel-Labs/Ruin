@@ -45,6 +45,7 @@ mod tables;
 mod trim;
 mod tuned;
 mod woff2;
+mod words;
 
 pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
@@ -66,6 +67,7 @@ pub(crate) use standing::{Form, joins};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
+pub use words::{breaks_as_one, one_word, widest_cluster, widest_word};
 
 /// Inter 4.1, the built-in font: variable weight 100 to 900, optical size pinned at text size, subset to Latin,
 /// Greek, punctuation, currency, arrows, math, box drawing, shapes and symbols. SIL Open Font License
@@ -412,7 +414,17 @@ impl Line {
     /// How far aligning the line in `width` moves its glyphs: what [`TextEngine::layout_unaligned`] leaves to
     /// add to their x. A line too long for its room starts at its start edge, the left or (in right-to-left text)
     /// the right, and reaches past its end, whatever the alignment (CSS Text 3, `text-align`).
+    #[inline]
     pub fn shift(&self, width: f32, align: TextAlign) -> f32 {
+        // Most lines.
+        if matches!(align, TextAlign::Left) && !self.rtl {
+            return 0.0;
+        }
+        self.aligned_shift(width, align)
+    }
+
+    /// [`Line::shift`], of a line in any alignment.
+    fn aligned_shift(&self, width: f32, align: TextAlign) -> f32 {
         // The same sums the line breaker makes, so the glyphs land on the same pixels.
         let [left, right] = self.inset;
         let x = match align {
@@ -424,7 +436,7 @@ impl Line {
             TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
                 left + 0.5 * (width - left - right - self.width)
             }
-            TextAlign::Justify(j) => return self.shift(width, j.lines.whole(j.start)),
+            TextAlign::Justify(j) => return self.aligned_shift(width, j.lines.whole(j.start)),
         };
         let x = self.start_if_too_long(x, width);
         if align == TextAlign::Left && x == left {
@@ -435,6 +447,7 @@ impl Line {
 
     /// Where a line aligned to start at `x` in `width` starts: there, unless it's too long for its room, when it
     /// starts at the room's start edge instead.
+    #[inline]
     pub(crate) fn start_if_too_long(&self, x: f32, width: f32) -> f32 {
         let [left, right] = self.inset;
         if self.rtl {
@@ -1270,110 +1283,6 @@ const STACK_FONTS: usize = 8;
 /// How far past a line's width the box may be and still hold it: rounding in the line breaker's sums.
 fn fit_slack(width: f32) -> f32 {
     1e-3 + width * 1e-6
-}
-
-/// Whether [`widest_word`] can tell the min-content width of text in `runs`: they break into lines alike, with no
-/// edges between them.
-pub fn breaks_as_one(runs: &[TextRun]) -> bool {
-    let breaking = runs.first().map(|r| r.spacing.breaking);
-    runs.iter()
-        .all(|r| Some(r.spacing.breaking) == breaking && r.edges == [0.0; 2])
-}
-
-/// Whether lines of `text` break anywhere before its end, when they break after its spaces and nowhere else unless its
-/// words do: `None` when that isn't sure. It is of a label's letters and digits, and of a number's point, comma, colon
-/// or percent sign after one of those.
-fn breaks_at_spaces(text: &[u8]) -> Option<bool> {
-    let (mut before, mut breaks) = (0u8, false);
-    for &b in text {
-        let letter = b.is_ascii_alphanumeric();
-        if !letter && b != b' ' && !(before.is_ascii_alphanumeric() && b".,:%".contains(&b)) {
-            return None;
-        }
-        breaks |= before == b' ' && b != b' ';
-        before = b;
-    }
-    Some(breaks)
-}
-
-/// Whether `text` in `runs` is surely one word, as wide wherever its lines may break.
-pub fn one_word(text: &[u8], runs: &[TextRun]) -> bool {
-    runs.iter()
-        .all(|r| LineBreaking::from(r.spacing.breaking).words != WordBreaking::BreakAll)
-        && breaks_at_spaces(text) == Some(false)
-}
-
-/// The widest run of glyphs between places a line may break, on any line of `p`: `text` in `runs`, laid out
-/// unwrapped. Its widest word, as wide as the line breaking measures it, less the spaces it ends with, which is its
-/// min-content width when the runs [break alike](breaks_as_one). None for text partly from right to left, whose words
-/// aren't in order.
-pub fn widest_word(text: &str, runs: &[TextRun], p: &Paragraph) -> Option<f32> {
-    let breaking = LineBreaking::from(runs.first().map(|r| r.spacing.breaking).unwrap_or_default());
-    let bytes = text.as_bytes();
-    let spaces = breaks_at_spaces(bytes).filter(|_| breaking.words != WordBreaking::BreakAll);
-    let plain = spaces.is_some();
-    let word_starts = |at: usize| at > 0 && bytes[at - 1] == b' ' && bytes[at] != b' ';
-    let mut breaks = line_breaks(if plain { "" } else { text }, breaking).peekable();
-    // One word: it's as wide as the whole text.
-    let one = match spaces {
-        Some(breaks) => !breaks,
-        None => breaks.peek().is_none_or(|&(at, _)| at == text.len()),
-    };
-    if one {
-        return Some(p.content_width);
-    }
-    let mut widest = 0.0f32;
-    let mut last = 0;
-    for line in &p.lines {
-        // The word up to its last character that isn't a space, and the spaces since.
-        let (mut word, mut spaces) = (0.0, 0.0);
-        for g in &p.glyphs[line.glyphs.clone()] {
-            let at = g.cluster as usize;
-            if at < last {
-                return None;
-            }
-            last = at;
-            if plain && at < bytes.len() && word_starts(at) {
-                widest = widest.max(word);
-                (word, spaces) = (0.0, 0.0);
-            }
-            while let Some((b, letters)) = breaks.next_if(|&(b, _)| b <= at) {
-                if b == at || !letters {
-                    widest = widest.max(word);
-                    (word, spaces) = (0.0, 0.0);
-                }
-            }
-            if matches!(bytes.get(at), Some(b' ' | b'\t')) {
-                spaces += g.advance;
-            } else {
-                word += spaces + g.advance;
-                spaces = 0.0;
-            }
-        }
-        widest = widest.max(word);
-    }
-    Some(widest)
-}
-
-/// The widest cluster (a character with its marks, or a ligature) on any line of `p`, laid out unwrapped from
-/// `text`, spaces aside: the min-content width of text whose words may break anywhere.
-pub fn widest_cluster(text: &str, p: &Paragraph) -> f32 {
-    let bytes = text.as_bytes();
-    let mut widest = 0.0f32;
-    for line in &p.lines {
-        let (mut at, mut width) = (u32::MAX, 0.0f32);
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if g.cluster != at {
-                widest = widest.max(width);
-                (at, width) = (g.cluster, 0.0);
-            }
-            if !matches!(bytes.get(g.cluster as usize), Some(b' ' | b'\t')) {
-                width += g.advance;
-            }
-        }
-        widest = widest.max(width);
-    }
-    widest
 }
 
 /// Whether text whose widest line is `content_width` fits `width` unbroken, as the engine lays it out: then a

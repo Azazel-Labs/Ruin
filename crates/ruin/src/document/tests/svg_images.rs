@@ -182,3 +182,33 @@ fn a_shape_longer_than_a_mask_is_drawn_whole() {
         assert_eq!(doc.render(&frame, 1.0).pixel(end.0, end.1), [0, 0, 255, 255], "{w}x{h}");
     }
 }
+
+/// So are what a long shape clips, and a wide stroke that makes a shape a little shorter longer than a mask.
+#[test]
+fn a_clip_and_a_stroke_longer_than_a_mask_are_drawn_whole() {
+    for (what, (w, h), svg, at) in [
+        (
+            "clip",
+            (3000, 300),
+            "<clipPath id='c'><path d='M0 30Q750 0 1500 30T3000 30V300H0Z'/></clipPath>
+             <rect width='3000' height='300' fill='#00f' clip-path='url(#c)'/>",
+            (2990, 200),
+        ),
+        (
+            "stroke",
+            (2300, 400),
+            "<path d='M150 200Q650 190 1100 200T2040 200' fill='none' stroke='#00f' stroke-width='300'
+              stroke-linecap='square'/>",
+            (2150, 200),
+        ),
+    ] {
+        let html = format!("<style>body{{margin:0}}</style><svg width={w} height={h}>{svg}</svg>");
+        let mut doc = Document::from_html("long.html", &html);
+        let frame = doc.frame(Viewport {
+            width: w as f32,
+            height: h as f32,
+            auto_height: false,
+        });
+        assert_eq!(doc.render(&frame, 1.0).pixel(at.0, at.1), [0, 0, 255, 255], "{what}");
+    }
+}

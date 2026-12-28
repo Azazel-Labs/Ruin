@@ -15,6 +15,78 @@ class Hud extends RuinView:
 	func _notification(what: int) -> void: calls[what] = true
 
 
+class Item:
+	var name := ""
+	var price := 0
+	var kind := {"of": "tool"}
+
+	func _init(its_name: String, its_price: int) -> void:
+		name = its_name
+		price = its_price
+
+
+## What a page shows when it isn't the view's own script.
+class GameState extends RefCounted:
+	var gold := 99
+	var shop := [{"name": "Lute", "price": 1}]
+	var bought := []
+
+	func can_buy(_price: int) -> bool: return true
+	func buy(item: Dictionary) -> void: bought.append(item.name)
+
+
+## A script that is its page: nothing is registered.
+class Shop extends RuinView:
+	var gold := 25
+	var max_health := 10
+	var shop: Array = [{"name": "Lamp", "price": 12}, {"name": "Rope", "price": 3}]
+	var items: Array[Item] = [Item.new("Map", 40), Item.new("Key", 2)]
+	var prices := {"Oil": 4, "Salt": 1}
+	var hero := Item.new("Ada", 7)
+	var nobody: Item = null
+	var count := 3
+	var word := "a"
+	var volume := 5:
+		set(to): volume = mini(to, 8)
+	var low: bool:
+		get: return gold < 10
+	var given := "the script's"
+	var got := []
+
+	func total() -> int: return shop.size() + items.size()
+	func can_buy(price: int) -> bool: return price <= gold
+	func buy(item: Dictionary) -> void:
+		gold -= item.price
+		shop.erase(item)
+	func sell(item: Item, row: int) -> void: got.append([item, row])
+	func drop(row: int) -> void: shop.remove_at(row)
+	func take(what: String, many := 1) -> void: got.append([what, many])
+	func edited() -> void: got.append([count, word])
+
+
+## A page that gives a function its optional argument in one place and not in another, and in a third too many.
+class Till extends RuinView:
+	var gold := 5
+	var got := []
+	func money(n: int, after := "g") -> String: return "%d%s" % [n, after]
+	func cost(n: int) -> String: return str(n)
+	func buy(n: int, count := 1) -> void: got.append([n, count])
+
+
+## Keeps what goes wrong in a script. Godot prints it and goes on with the next line, so no check would fail.
+class ScriptErrors extends Logger:
+	var said := PackedStringArray()
+	var one_at_a_time := Mutex.new()
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor: bool,
+			type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_SCRIPT:
+			return
+		one_at_a_time.lock()
+		said.append("%s:%d: %s" % [file, line, rationale if rationale else code])
+		one_at_a_time.unlock()
+
+
 const PAGE := "res://pages/api-selftest.html"
 const BOUND := """<p id=gold>{{gold}} gold</p>
 	<div id=shop><i data-for="i in shop">{{i.name}} {{i.price}}{{i.price > gold ? '!' : ''}};</i></div>
@@ -22,19 +94,39 @@ const BOUND := """<p id=gold>{{gold}} gold</p>
 	<input id=sound type=checkbox data-checked=sound>"""
 const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
 	<div data-for="i, at in shop"><button id=buy data-on-activated="buy(i, at + 1)">{{i.name}}</button></div>"""
+const OWN := """<p id=half>{{half(three)}} {{half(three_and_no_more)}} {{half(1 + 2)}}</p>
+	<p id=weigh><i data-for="i in shop">{{weigh(i)}};</i></p><p id=day>{{day}} {{prices.Oil}}</p>
+	<div data-for="i, row in shop"><button data-attr-id="'buy-' + i.name" data-on-activated="buy(i)">Buy</button>
+	<button data-attr-id="'look-' + i.name" data-on-activated="look(i.price, i.weight, i.kind, i.kind.of)">Look</button>
+	<button data-attr-id="'drop-' + i.name" data-on-activated="drop(row)">Drop</button></div>
+	<i data-for="n in numbers"><button data-attr-id="'n' + n" data-on-activated="pick(n)">{{n}}</button></i>"""
+const SCRIPT := """<p id=gold>{{gold}}{{low ? ' low' : ''}}</p><p id=max>{{maxHealth}} {{total}} {{given}}</p>
+	<div id=shop><p data-for="item, row in shop">{{item.name}}{{can_buy(item.price) ? '' : '!'}};<button data-attr-id="'buy-' + item.name"
+		data-on-activated="buy(item)"></button><button data-attr-id="'drop-' + item.name" data-on-activated="drop(row)"></button></p></div>
+	<div id=items><p data-for="item, row in items">{{item.name}} {{item.price}} {{item.kind.of}};<button data-attr-id="'sell-' + item.name"
+		data-on-activated="sell(item, row)"></button></p></div>
+	<div id=prices><p data-for="entry in prices">{{entry.key}} {{entry.value}};<button data-attr-id="'take-' + entry.key"
+		data-on-activated="take(entry.key)"></button></p></div>
+	<p id=hero>{{hero.name}} {{hero.kind.of}} {{nobody ? 'one' : 'none'}}{{nobody.name}}</p>
+	<input id=count type=number data-value=count data-on-edited="edited()"><input id=word data-value=word>
+	<input id=volume type=range min=0 max=10 data-value=volume>"""
 
 var checks := 0
 var failures := 0
 var heard := []
 var played := false
+var script_errors := ScriptErrors.new()
 
 
 func _ready() -> void:
 	# The window has no size with --headless, and Godot drops a mouse move outside it.
 	get_window().size = Vector2i(1280, 720)
+	OS.add_logger(script_errors)
 	await play()
+	OS.remove_logger(script_errors)
 	# A script error stops it halfway, with no check that fails.
 	check("it played to its end", played, true)
+	check("no script error", script_errors.said, PackedStringArray())
 	if failures == 0:
 		print("RUIN API SELFTEST PASSED: %d checks" % checks)
 	else:
@@ -51,6 +143,140 @@ func check(what: String, got: Variant, want: Variant) -> void:
 
 func money(value: Variant) -> String:
 	return "%d %s" % [value.size(), value[0].name] if value is Array else "%d g" % value
+
+
+## A script's variables and functions are its page's, and nothing says that one changed.
+func a_script_is_its_page() -> void:
+	var till := Till.new()
+	till.load_html("""<p id=all>{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}} {{cost()}}</p>
+		<button id=one data-on-activated="buy(gold)"></button><button id=two data-on-activated="buy(gold, 2)"></button>
+		<button id=three data-on-activated="buy(gold, 2, 3)"></button>""")
+	add_child(till)
+	await frames()
+	for id: String in ["one", "two", "three"]:
+		till.activate_element(id)
+	check("each call has its own arguments", [till.get_element_text("all").strip_edges(), till.got], ["5g 5! 5", [[5, 1], [5, 2]]])
+	till.free()
+
+	var view := Shop.new()
+	view.set_data("given", "the game's")
+	view.load_html(SCRIPT)
+	add_child(view)
+	await frames()
+	check("a script's variables", [view.get_element_text("gold"), view.get_element_text("max")], ["25", "10 4 the game's"])
+	check("its list", view.get_element_text("shop"), "Lamp;Rope;")
+	check("its objects", view.get_element_text("items"), "Map 40 tool;Key 2 tool;")
+	check("its dictionary", view.get_element_text("prices"), "Oil 4;Salt 1;")
+	check("one of them, and none", view.get_element_text("hero"), "Ada tool none")
+
+	view.gold = 5
+	view.items[1].price = 1
+	view.hero.name = "Bo"
+	await frames()
+	check("they change by themselves", [view.get_element_text("gold"), view.get_element_text("shop"), view.get_element_text("items"),
+		view.get_element_text("hero")], ["5 low", "Lamp!;Rope;", "Map 40 tool;Key 1 tool;", "Bo tool none"])
+
+	var a_key: Item = view.items[1]
+	view.activate_element("buy-Rope")
+	view.activate_element("sell-Key")
+	view.activate_element("take-Salt")
+	check("its functions are the page's handlers", [view.gold, view.shop.size(), view.got[0], view.got[1]],
+		[2, 1, [a_key, 1], ["Salt", 1]])
+	# Another array altogether, before the page is drawn again.
+	view.got.clear()
+	view.items = [Item.new("Bell", 5), view.items[0], a_key] as Array[Item]
+	view.shop = [{"name": "Bell", "price": 5}, view.shop[0]]
+	view.activate_element("sell-Key")
+	view.activate_element("drop-Lamp")
+	check("what was pressed is what was drawn", [view.got, view.shop.size(), view.shop[0].name], [[[a_key, 2]], 1, "Bell"])
+	await frames()
+
+	view.got.clear()
+	view.focus_element("count")
+	key(KEY_END)
+	key(KEY_7, "7".unicode_at(0))
+	view.focus_element("word")
+	key(KEY_END)
+	key(KEY_B, "b".unicode_at(0))
+	await frames()
+	check("what's typed is in the variable first, and an int is still one", [view.got, view.word], [[[37, "a"]], "ab"])
+	view.focus_element("volume")
+	key(KEY_END)
+	await frames()
+	check("a setter has the last word", [view.volume, view.get_element_value("volume")], [8, 8.0])
+
+	# Another object, and then none.
+	var game := GameState.new()
+	view.bind_object(game)
+	await frames()
+	check("another object's", [view.get_element_text("gold"), view.get_element_text("shop")], ["99", "Lute;"])
+	game.shop = [{"name": "Harp", "price": 2}, game.shop[0]]
+	await frames()
+	check("and what it changes", view.get_element_text("shop"), "Harp;Lute;")
+	view.activate_element("buy-Lute")
+	check("and its functions", game.bought, ["Lute"])
+	view.bind_object(null)
+	await frames()
+	check("and nobody's", [view.get_element_text("gold"), view.get_element_text("shop")], ["", ""])
+	view.queue_free()
+
+
+## A function and a handler are given what `set_data` was: the same Dictionary, and an int that's still one.
+func the_games_own_values(view: Hud) -> void:
+	var lamp := {"name": "Lamp", "price": 12, "weight": 2.0, "kind": {"of": "light"}}
+	var rope := {"name": "Rope", "price": 3, "weight": 1.5, "kind": {"of": "tool"}}
+	var bell := {"name": "Bell", "price": 5, "weight": 1.0, "kind": {"of": "tool"}}
+	var shop: Array[Dictionary] = [lamp, rope]
+	var by_price := {12: "twelve", 3: "three"}
+	view.load_html(OWN)
+	view.set_data("shop", shop)
+	view.set_data("three", 3)
+	view.set_data("three_and_no_more", 3.0)
+	view.set_data("day", &"Monday")
+	var prices: Dictionary[String, int] = {"Oil": 4}
+	view.set_data("prices", prices)
+	view.set_data("numbers", PackedInt32Array([7, 8]))
+	view.set_function("half", func(n): return n / 2)
+	view.set_function("weigh", func(item): return "same" if is_same(item, lamp) or is_same(item, rope) else "another")
+	view.set_handler("buy", func(item): heard.append(item); shop.erase(item))
+	view.set_handler("look", func(price, weight, kind, of):
+		heard.append([by_price.get(price), typeof(weight) == TYPE_FLOAT, is_same(kind, lamp.kind), of]))
+	view.set_handler("drop", func(row): heard.append(row))
+	view.set_handler("pick", func(n): heard.append(n))
+	await frames()
+	check("an int is divided as one, and a float isn't", view.get_element_text("half"), "1 1.5 1")
+	check("a function gets the game's own Dictionary", view.get_element_text("weigh"), "same;same;")
+	check("a StringName, and a Dictionary that says its types", view.get_element_text("day"), "Monday 4")
+	var own: Array = view.get_data("shop")
+	check("get_data", [is_same(own, shop), view.get_data("three"), view.get_data("three_and_no_more"), view.get_data("day")],
+		[true, 3, 3.0, &"Monday"])
+	heard.clear()
+	view.activate_element("look-Lamp")
+	view.activate_element("n8")
+	check("a handler gets what they are", heard, [["twelve", true, true, "light"], ["activated", "look-Lamp"], 8, ["activated", "n8"]])
+
+	# The game changes its list between two frames, with set_data and without.
+	heard.clear()
+	shop.push_front(bell)
+	view.activate_element("drop-Rope")
+	view.set_data("shop", shop)
+	view.activate_element("drop-Lamp")
+	view.activate_element("buy-Rope")
+	view.activate_element("buy-Rope")
+	view.activate_element("drop-Rope")
+	heard = heard.filter(func(h): return h is not Array)
+	check("what was pressed is what was drawn", [heard.size(), heard.slice(0, 2)], [3, [2, 1]])
+	check("and erases itself, once", [is_same(heard[2], rope), shop.map(func(i): return i.name)], [true, ["Bell", "Lamp"]])
+
+	# A list that's made anew each time has no Dictionary of before.
+	view.set_data("shop", [lamp, rope])
+	await frames()
+	heard.clear()
+	view.set_data("shop", [bell.duplicate(true), lamp.duplicate(true), rope.duplicate(true)])
+	view.activate_element("drop-Rope")
+	view.set_data("shop", [bell.duplicate(true)])
+	view.activate_element("drop-Rope")
+	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
 
 func frames(n := 2) -> void:
@@ -247,7 +473,7 @@ func play() -> void:
 	view.set_data("gold", 2)
 	await frames()
 	check("changed", [view.get_element_text("gold"), view.get_element_text("shop")], ["2 gold", "Rope 3!;"])
-	check("get_data", view.get_data("shop"), [{"name": "Rope", "price": 3.0}])
+	check("get_data", view.get_data("shop"), [{"name": "Rope", "price": 3}])
 	check("no such value", view.get_data("nothing"), null)
 	view.reload()
 	await frames()
@@ -261,12 +487,15 @@ func play() -> void:
 	check("a function of a list", view.get_element_text("count"), "1 Rope")
 	heard.clear()
 	view.activate_element("buy")
-	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3.0}, 1.0, true], ["activated", "buy"]])
+	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3}, 1, true], ["activated", "buy"]])
 	await frames()
 	check("a handler's change", view.get_element_text("gold"), "1 g")
-	view.set_function("money", func(n): return "%d s" % n)
+	# The page shows it of a list too.
+	view.set_function("money", func(n): return "%d in all" % n.size() if n is Array else "%d s" % n)
 	await frames()
-	check("another function", view.get_element_text("gold"), "1 s")
+	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
+	await the_games_own_values(view)
+	await a_script_is_its_page()
 	view.page = PAGE
 	await frames()
 

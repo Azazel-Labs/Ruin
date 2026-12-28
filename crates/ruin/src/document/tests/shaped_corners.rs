@@ -95,3 +95,59 @@ fn shapes_mix_along_the_diagonal_as_in_chrome() {
         assert!((got - k).abs() < 1e-3, "{from} to {to}: {got}, Chrome {k}");
     }
 }
+
+/// Shadows that reach far past the page, as one that dims all around a box does, and an svg's clip to two shapes far
+/// apart, each with what it leaves somewhere, and where.
+const FAR: [(&str, (usize, usize), [u8; 4]); 4] = [
+    (
+        "<div style='width:100px;height:60px;border-radius:30px;corner-shape:scoop;box-shadow:0 0 0 9999px #000'></div>",
+        (180, 100),
+        [0, 0, 0, 255],
+    ),
+    (
+        "<div style='width:100px;height:60px;border-radius:30px;corner-shape:squircle;box-shadow:0 0 0 1e6px red'></div>",
+        (180, 100),
+        [255, 0, 0, 255],
+    ),
+    (
+        "<div style='width:100px;height:60px;border-radius:30px;corner-shape:scoop;box-shadow:-9000px 0 0 9000px red'></div>",
+        (180, 100),
+        [0; 4],
+    ),
+    (
+        "<svg width=100 height=60><clipPath id=c><path d='M0 0Q90 0 90 50L0 50Z'/>\
+         <path d='M100000 100000Q100090 100000 100090 100050L100000 100050Z'/></clipPath>\
+         <rect width=100 height=60 fill=red clip-path='url(#c)'/></svg>",
+        (20, 30),
+        [255, 0, 0, 255],
+    ),
+];
+
+#[test]
+fn clips_that_reach_far_draw_what_is_seen_of_them() {
+    let view = Viewport {
+        width: 200.0,
+        height: 120.0,
+        auto_height: false,
+    };
+    for (body, (x, y), color) in FAR {
+        let mut doc = Document::from_html("far.html", &format!("<style>body{{margin:0}}</style>{body}"));
+        let frame = doc.frame(view);
+        let mut n = 0;
+        for c in &frame.display_list.cmds {
+            if let Cmd::PushClipPath(c) = c {
+                let exact = crate::paint::cpu::exact_clip(c, &crate::paint::cpu::Xf::IDENTITY);
+                assert!(exact.is_some(), "{body} makes a mask");
+                n += 1;
+            }
+        }
+        assert!(n > 0, "{body} has no clip");
+        let image = doc.render(&frame, 1.0);
+        let pixel = |x: usize, y: usize| &image.pixels[(y * image.width as usize + x) * 4..][..4];
+        assert_eq!(pixel(x, y), color, "{body}");
+        // Inside the box the shadow isn't drawn.
+        if body.starts_with("<div") {
+            assert_eq!(pixel(50, 30), [0; 4], "{body}");
+        }
+    }
+}

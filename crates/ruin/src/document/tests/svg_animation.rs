@@ -199,3 +199,32 @@ fn a_changed_geometry_attribute_or_style_redraws_its_svg() {
     assert_eq!(doc.hit_test(30.0 + 3.5, 30.0), Some(c));
     assert_ne!(doc.hit_test(30.0 + 5.0, 30.0), Some(c));
 }
+
+/// The clock set back into an animation that ended, as a seek bar does, draws a shape or a group where it was then at
+/// once, not an update later, and so does an animation played again.
+#[test]
+fn a_shape_is_drawn_at_once_when_the_clock_is_set_back() {
+    let css = "@keyframes go{to{transform:translateX(60px)}} .go{animation:go 1s linear}";
+    for shape in [
+        r#"<rect class="go" id="s" width="20" height="10" fill="red"/>"#,
+        r#"<g class="go" id="s"><rect width="20" height="10" fill="red"/></g>"#,
+    ] {
+        let mut doc = Document::from_html("a.html", &page(css, shape));
+        doc.frame(VP);
+        for time in [0.0, 0.5, 1.5, 0.3, 0.6, 2.0, 1.0, 0.9] {
+            doc.set_time(time);
+            doc.update(VP);
+            let live = doc.current().unwrap().clone();
+            assert_eq!(live.display_list, doc.frame(VP).display_list, "at {time}: {shape}");
+        }
+        doc.set_time(3.0);
+        doc.update(VP);
+        let s = doc.element_by_id("s").unwrap();
+        doc.restart_animations(s);
+        doc.update(VP);
+        doc.set_time(3.5);
+        doc.update(VP);
+        let live = doc.current().unwrap().clone();
+        assert_eq!(live.display_list, doc.frame(VP).display_list, "played again: {shape}");
+    }
+}

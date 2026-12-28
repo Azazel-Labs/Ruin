@@ -67,6 +67,14 @@ pub enum Scene {
     /// A level editor's viewport ([`crate::gizmos`]): [`crate::gizmos::POINTS`] handles, a gizmo and lines, drawn again
     /// each frame while one handle is dragged. Ruin's only, run only when asked for by key.
     Gizmos,
+    /// [`Scene::Hover`] while its frames are recorded, as the inspector's Record does: each frame's costs are counted
+    /// and it's recorded, by a recorder that's full from the first. Ruin's only, run only when asked for by key.
+    HoverRecorded,
+    /// A document of [`SECTIONS`] sections of text in a scrolling box, scrolled as the list of rows is, with
+    /// `content-visibility: auto` on each section (`skips`) or without. Ruin's only, run only when asked for by key.
+    Document { skips: bool },
+    /// From nothing to the first frame of that document. Ruin's only, run only when asked for by key.
+    OpenDocument { skips: bool },
 }
 
 pub const SCENES: &[Scene] = &[
@@ -96,6 +104,11 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::GridStart,
     Scene::GridCell,
     Scene::Gizmos,
+    Scene::HoverRecorded,
+    Scene::Document { skips: true },
+    Scene::Document { skips: false },
+    Scene::OpenDocument { skips: true },
+    Scene::OpenDocument { skips: false },
 ];
 
 impl Scene {
@@ -123,6 +136,11 @@ impl Scene {
             Scene::GridStart => "grid-start",
             Scene::GridCell => "grid-cell",
             Scene::Gizmos => "gizmos",
+            Scene::HoverRecorded => "hover-recorded",
+            Scene::Document { skips: true } => "document",
+            Scene::Document { skips: false } => "document-whole",
+            Scene::OpenDocument { skips: true } => "open-document",
+            Scene::OpenDocument { skips: false } => "open-document-whole",
         }
     }
 
@@ -150,6 +168,11 @@ impl Scene {
             Scene::GridStart => "Grid start",
             Scene::GridCell => "Grid cell",
             Scene::Gizmos => "Gizmos",
+            Scene::HoverRecorded => "Hover recorded",
+            Scene::Document { skips: true } => "Document",
+            Scene::Document { skips: false } => "Document whole",
+            Scene::OpenDocument { skips: true } => "Open document",
+            Scene::OpenDocument { skips: false } => "Open document whole",
         }
     }
 
@@ -165,26 +188,32 @@ impl Scene {
             | Scene::ParseFrame
             | Scene::ParseMany
             | Scene::TableStart
-            | Scene::GridStart => (1, 1),
+            | Scene::GridStart
+            | Scene::OpenDocument { .. } => (1, 1),
             Scene::Restyle | Scene::Resize => (4, 2),
             Scene::LiveNumbers | Scene::TableCell | Scene::GridCell => (6, 3),
             Scene::Feed => (20, 10),
             Scene::Hover
+            | Scene::HoverRecorded
             | Scene::Scrolling
             | Scene::LongList
             | Scene::Spinners
             | Scene::Effects
             | Scene::Stress
             | Scene::Hud
-            | Scene::Gizmos => (60, 30),
+            | Scene::Gizmos
+            | Scene::Document { .. } => (60, 30),
         }
     }
 
     pub fn frames(self) -> Frames {
         match self {
-            Scene::Startup | Scene::InlineStartup | Scene::ParseFrame | Scene::TableStart | Scene::GridStart => {
-                Frames { warmup: 2, timed: 20 }
-            }
+            Scene::Startup
+            | Scene::InlineStartup
+            | Scene::ParseFrame
+            | Scene::TableStart
+            | Scene::GridStart
+            | Scene::OpenDocument { .. } => Frames { warmup: 2, timed: 20 },
             Scene::ParseSheet => Frames { warmup: 3, timed: 30 },
             Scene::ParseMany => Frames { warmup: 1, timed: 10 },
             _ => Frames { warmup: 30, timed: 300 },
@@ -500,6 +529,42 @@ pub fn feed_html() -> String {
             row_label(i),
             value(i)
         );
+    }
+    html.push_str("</div></body></html>");
+    html
+}
+
+/// The long document's sections, each a heading and one to five paragraphs.
+pub const SECTIONS: usize = 1000;
+
+/// The long document: `skips` leaves out the sections away from the view (`content-visibility`), none of them as tall as
+/// the guess at how tall they are.
+pub fn document_html(skips: bool) -> String {
+    let auto = if skips {
+        "content-visibility: auto; contain-intrinsic-size: 200px;"
+    } else {
+        ""
+    };
+    let mut html = format!(
+        r#"<html><head><style>{THEME}
+        .page {{ height: {LIST_HEIGHT}px; overflow-y: scroll }}
+        section {{ {auto} padding: 8px 16px; border-bottom: 1px solid var(--line) }}
+        h2 {{ margin: 0 0 6px; font-size: 18px }}
+        p {{ margin: 0 0 8px; max-width: 640px; line-height: 1.5 }}
+        </style></head><body><div class="page">"#
+    );
+    for i in 0..SECTIONS {
+        let _ = write!(html, "<section><h2>Section {i}</h2>");
+        for k in 0..1 + (i * 7919) % 5 {
+            let _ = write!(
+                html,
+                "<p>Paragraph {k} of it says that metric {} was {} when it was read, <b>more</b> than the one before \
+                 and less than the one after, as far as anyone who looked at both of them could tell.</p>",
+                label(i),
+                value(i + k)
+            );
+        }
+        html.push_str("</section>");
     }
     html.push_str("</div></body></html>");
     html

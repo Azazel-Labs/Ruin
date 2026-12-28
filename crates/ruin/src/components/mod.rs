@@ -30,6 +30,9 @@ mod behavior;
 #[cfg(feature = "browser")]
 pub mod browser;
 mod color;
+// The menus need some of it without a front end.
+#[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
+pub(crate) mod combo;
 mod controls;
 pub mod dock;
 mod flavor;
@@ -41,6 +44,8 @@ mod modal;
 mod place;
 mod props;
 mod resize;
+#[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
+pub(crate) mod slider;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
@@ -180,11 +185,12 @@ pub const RADIO: Component = Component {
 };
 
 /// A slider: a track with a fill and a knob on a rail, each moved with a `transform: translateX(..%)`, and the
-/// value's text on the track.
+/// value's text on the track. The track takes the focus, and has `navkeys="app"`: the arrow keys, Page Up and Down,
+/// Home and End come to its builder, which sets its `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.
 pub const SLIDER: Component = Component {
     name: "slider",
     markup: concat!(
-        r#"<div class="ru-slider"><div class="ru-track"><div class="ru-fill"></div>"#,
+        r#"<div class="ru-slider"><div class="ru-track" role="slider" tabindex="0" navkeys="app"><div class="ru-fill"></div>"#,
         r#"<div class="ru-rail"><div class="ru-knob"></div></div><span class="ru-value">_</span></div>"#,
         r#"<span class="ru-label">_</span></div>"#
     ),

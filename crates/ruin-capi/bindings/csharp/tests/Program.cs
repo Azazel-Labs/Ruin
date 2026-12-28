@@ -38,13 +38,18 @@ static unsafe partial class Program
         Run("markup calls C# functions and handlers", MarkupCalls);
         Run("a page follows a view model", FollowTests.PageFollows);
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
+        Run("a row that changes while it is read is shown again", FollowTests.ChangesWhileReadCount);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
+        Run("what a method shows follows what it reads", ByNameTests.MethodsFollowTheObject);
         Run("a method is given an item as what it is", ByNameTests.ItemsAreThemselves);
         Run("a method is given the row that was pressed, though the list has changed", ByNameTests.RowsAreThoseDrawn);
+        Run("a method is given an item of a list that was empty", ByNameTests.ListsStartEmpty);
+        Run("a field of a plain value in a list is said to be wrong", ByNameTests.PlainValuesHaveNoFields);
         Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
         Run("what's typed is set on the object", ByNameTests.Typed);
         Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);
+        Run("a method is called with its optional arguments and without", ByNameTests.EachCallHasItsOwnArguments);
         Run("a value that doesn't change isn't given again", ByNameTests.Quiet);
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
@@ -258,6 +263,15 @@ input { width: 200px; }
         Check(square.Contours.Length == 1 && square.Contours[0].Closed && square.Stroke == 0 && !square.EvenOdd, "one line");
         Check(square.Contours[0].Points.Length == 13, "four sides, each a curve");
         Check(doc.Outline(1).Contours.Length == 2, "around the o, and around its hole");
+        var solid = square.Solid(1);
+        Check(solid.Places.Length == solid.Normals.Length && solid.Triangles.Length % 3 == 0, "a solid box");
+        float right = 0, front = 0;
+        foreach (int i in solid.Triangles)
+        {
+            right = Math.Max(right, solid.Places[i].X);
+            front = Math.Max(front, solid.Places[i].Z);
+        }
+        Check(right == 40 && front == 1, $"as wide as it was, and with a front: {right}, {front}");
         try
         {
             doc.Outline(2);

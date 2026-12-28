@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Moves Ruin's commits from main to a release: main, then `next`, then `release`, then published (RELEASING.md).
+"""Moves Ruin's commits from the hopper to a release: `hopper`, then main, then `stabilize`, then published (RELEASING.md).
 
     python scripts/gauntlet.py                      # where everything stands, and what would happen now
     python scripts/gauntlet.py step                 # do it (the Gauntlet workflow does, whenever a check ends)
@@ -11,30 +11,30 @@
     python scripts/gauntlet.py review --landed --take    # the same for what landed on main and nobody has reviewed
     python scripts/gauntlet.py fixed COMMIT...      # what stopped a release is fixed by these commits on main
 
-One candidate is under way at a time. When there's none, main's newest commit has passed CI and changes/ has a note no
-release had, that commit gets a "Release X.Y.Z" commit on top (scripts/changes.py), which goes to main and `next` at once.
-While work keeps landing, the newest commit is always still in CI: then it's enough that one since the last start has
-passed, as `next` runs CI too.
-From there the same commit moves on as each stage's checks pass, and is tagged and published after the last. What lands on
-main meanwhile waits and goes together in the next one. A candidate that fails stays where it is until someone says which
-commits on main fix it (`fixed`). It then starts over with only those added, as a commit that isn't on main itself, so
-that nothing new can go wrong, and the review has only them to look at.
+Work is checked in to the hopper, and main moves up to what passes there (scripts/hopper.py), so main always works.
+
+One candidate is under way at a time. When there's none and changes/ has a note no release had, main's newest commit goes
+to `stabilize` with a "Release X.Y.Z" commit on top (scripts/changes.py). That commit passes CI and the whole suite there,
+then the careful checks and the review, and is tagged and published. What gets to main meanwhile goes together in the next
+one. A candidate that fails stays where it is until someone says which commits on main fix it (`fixed`). It then starts
+over with only those added, so that nothing new can go wrong, and the review has only them to look at. The release's own
+commit isn't on main: once it's out, a merge in the hopper brings its version and changelog there.
 
 Changes are also reviewed as they land on main. What that finds stops a candidate that has it at once, and keeps the
 next from starting until it's fixed.
 
 Everything is read from GitHub each time, the branches, the checks' runs and the tags, and nothing is remembered
 between steps: a step that was lost or ran twice does no harm. With GAUNTLET_REHEARSAL=1 the branches are
-rehearsal/main, rehearsal/next and rehearsal/release, and a release is only reported, never tagged or published.
+dev/rehearsal/hopper and so on, and a release is only reported, never tagged or published.
 """
-import argparse, contextlib, datetime, json, os, re, subprocess, sys, tempfile, time
+import argparse, contextlib, datetime, glob, json, os, re, subprocess, sys, tempfile, time
 
-import changes, retry
+import changes, hopper, retry
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "Azazel-Labs/Ruin")
 REHEARSAL = os.environ.get("GAUNTLET_REHEARSAL") == "1"
 # Each stage's workflows: a commit passes a stage when all of them have passed on it.
-MAIN, NEXT, CAREFUL = ["ci.yml"], ["ci.yml", "nightly.yml"], ["careful.yml"]
+CI, SUITE, CAREFUL = ["ci.yml"], ["ci.yml", "nightly.yml"], ["careful.yml"]
 # The status a careful review by a person or an agent leaves on the commit (docs/careful-review.md), and whether a release
 # waits for one. It isn't published without one, however long it takes: when none has come after LATE, a step fails, once,
 # and leaves the status ALARM on the commit, so that someone looks why.
@@ -50,8 +50,8 @@ TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^co
 # What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
 # files alone needs nothing from the later stages that the one before had: CI runs again, the rest counts for both. The
 # README isn't one of them, as a careful check does what it says.
-WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|deny\.toml|scripts/(test_)?gauntlet\.py|scripts/retry\.py"
-                   r"|\.github/workflows/(gauntlet|nightly-retry)\.yml")
+WORDS = re.compile(r"changes/[^/]+\.md|CHANGELOG\.md|RELEASING\.md|docs/[^/]+\.md|deny\.toml|scripts/(test_)?(gauntlet|hopper)\.py|scripts/retry\.py"
+                   r"|\.github/workflows/(gauntlet|find|nightly-retry)\.yml|scripts/careful/best\.json")
 # The last job of each of those workflows. GitHub starts nothing when a run ends that its own token started, as a stage's
 # are, so this job starts the Gauntlet again.
 BACK = "gauntlet"
@@ -88,7 +88,8 @@ class GitHub:
 
     def __init__(self, root=changes.ROOT, look=True):
         self.root, self.look = root, look
-        self.prefix = "rehearsal/" if REHEARSAL else ""
+        self.prefix = "dev/rehearsal/" if REHEARSAL else ""
+        self.bot = BOT
 
     def git(self, *args):
         return changes.git(*args, root=self.root).strip()
@@ -124,16 +125,17 @@ class GitHub:
         return old is None or subprocess.run(["git", "-C", self.root, "merge-base", "--is-ancestor", old, new]).returncode == 0
 
     def checks(self, workflows, sha):
-        """Each workflow's state on `sha`. A pull request's runs test it merged with main, so they don't count."""
+        """Each workflow's state on `sha`. A pull request's runs test it merged with main, so they don't count, nor do the
+        hopper's, which are only the quick checks."""
         out = {}
         for workflow in workflows:
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={sha}&per_page=30")["workflow_runs"]
-            runs = [r for r in runs if r["event"] != "pull_request"]
+            runs = [r for r in runs if r["event"] != "pull_request" and r["head_branch"] != f"{self.prefix}hopper"]
             if runs:
                 runs[0] = self.ended(runs[0])
             out[workflow] = verdict_of(runs)
             # What GitHub dropped, for lack of a Mac say, runs again.
-            if out[workflow] == FAILED and workflow != MAIN[0] and retry.again(runs[0]["id"], runs[0]["run_attempt"], self.look):
+            if out[workflow] == FAILED and workflow != CI[0] and retry.again(runs[0]["id"], runs[0]["run_attempt"], self.look):
                 out[workflow] = RUNNING
         return out
 
@@ -146,13 +148,16 @@ class GitHub:
 
     def carried(self, workflow, sha):
         """The commit before `sha` whose pass of `workflow` counts for `sha` too, or None."""
-        if workflow == MAIN[0]:
+        if workflow == CI[0]:
             return None
         released = int(self.git("for-each-ref", "--sort=-creatordate", "--count=1", "--format=%(creatordate:unix)", "refs/tags/v*") or 0)
         for old in self.words_since(sha):
             # What a note allows, and that one says something breaks, decides what the careful checks let through.
             notes = self.git("diff", "--no-renames", "--unified=0", old, sha, "--", "changes/")
             if workflow in CAREFUL and re.search(r"(?m)^[-+].*(<!--|-->|\.breaking\.md$)", notes):
+                return None
+            # So do the marks.
+            if workflow in CAREFUL and self.git("diff", "--name-only", old, sha, "--", "scripts/careful/best.json"):
                 return None
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={old}&status=success&per_page=30")["workflow_runs"]
             # They compare with the last release, so one that came since makes them stale.
@@ -175,12 +180,6 @@ class GitHub:
                 return old, said["state"], said["description"], old in words
         return None
 
-    def passed_since(self, old, new):
-        """Whether CI has passed on a commit of main between `old` and `new`."""
-        runs = self.api(f"actions/workflows/{MAIN[0]}/runs?branch={self.prefix}main&status=success&per_page=30")["workflow_runs"]
-        since = self.git("rev-list", "--max-count=100", new, *([f"^{old}"] if old else [])).split()
-        return any(r["head_sha"] in since for r in runs if r["event"] != "pull_request")
-
     def ended(self, run):
         """`run` as it ends, when only the job BACK is left of it, which may have started this step."""
         for _ in range(24):
@@ -195,7 +194,7 @@ class GitHub:
 
     def waited(self, sha):
         """How long ago the careful checks of `sha` passed, or its CI when they had passed before (carried)."""
-        for workflow in (*CAREFUL, *MAIN):
+        for workflow in (*CAREFUL, *CI):
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={sha}&status=success&per_page=30")["workflow_runs"]
             if ended := [when(r["updated_at"]) for r in runs if r["event"] != "pull_request"]:
                 return datetime.datetime.now(datetime.timezone.utc) - min(ended)
@@ -249,8 +248,14 @@ class GitHub:
 
     def landed(self, old, new):
         """The commits between `old` and `new` that change more than WORDS, the oldest first. A release's own isn't one."""
-        found = self.git("log", "--reverse", "--no-merges", "--format=%H %s", f"{old}..{new}").splitlines()
-        return [c for c, subject in (line.split(" ", 1) for line in found) if not re.fullmatch(r"Release \d+\.\d+\.\d+", subject)
+        # Nor are the copies of fixes that a release got, which are behind main once it's out.
+        out = changes.Repo(self.root).tags()[-1:]
+        found = self.git("log", "--reverse", "--no-merges", "--format=%H %s", f"{old}..{new}", *(f"^{t}" for t in out)).splitlines()
+        # What the hopper undid isn't there to review, nor what undid it.
+        gone = {c for by in self.git("log", f"--grep=^{hopper.OFF}: ", "--format=%H", f"{old}..{new}").split()
+                for c in (by, *re.findall(rf"(?m)^{hopper.OFF}: (\w+)", self.git("log", "-1", "--format=%b", by)))}
+        return [c for c, subject in (line.split(" ", 1) for line in found) if c not in gone
+                and not re.fullmatch(r"Release \d+\.\d+\.\d+", subject)
                 and not all(WORDS.fullmatch(f) for f in self.changed(c))]
 
     def changed(self, sha):
@@ -303,6 +308,26 @@ class GitHub:
             version = self.write_release(tree)
             return version and (changes.git("rev-parse", "HEAD", root=tree).strip(), version)
 
+    def learn(self, tree):
+        """Moves the marks in `tree`'s scripts/careful/best.json to what the last release did better, once for each."""
+        path = os.path.join(tree, "scripts/careful/best.json")
+        last = changes.Repo(tree).tags()[-1]
+        if not os.path.exists(path):
+            return
+        with open(path, encoding="utf-8") as f:
+            if json.load(f)["until"] == last[1:]:
+                return
+        sha = self.git("rev-parse", f"{last}^{{commit}}")
+        for commit in (sha, *self.words_since(sha)):
+            runs = self.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={commit}&status=success&per_page=1")["workflow_runs"]
+            if runs:
+                with tempfile.TemporaryDirectory() as folder:
+                    # None when they weren't kept, as before there were marks: the next release's are as good a start.
+                    subprocess.run(["gh", "run", "download", str(runs[0]["id"]), "--repo", REPO, "--pattern", "best-*", "--dir", folder])
+                    if found := sorted(glob.glob(f"{folder}/**/*.json", recursive=True)):
+                        subprocess.run([sys.executable, "-B", "scripts/careful/best.py", "learn", last[1:], *found], cwd=tree, check=True)
+                return
+
     @contextlib.contextmanager
     def checkout(self, sha):
         """A worktree of `sha`'s own, for as long as it's needed."""
@@ -315,8 +340,11 @@ class GitHub:
                 self.git("worktree", "remove", "--force", tree)
 
     def write_release(self, tree):
-        """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version."""
+        """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version.
+        What the last release did better than any before is what this one is held to."""
         version = changes.cut(changes.Repo(tree))
+        if version:
+            self.learn(tree)
         if version:
             changes.git("add", "--all", root=tree)
             if changes.git("status", "--porcelain", root=tree).strip():
@@ -335,9 +363,9 @@ class GitHub:
             return changes.git("rev-parse", "HEAD", root=tree).strip()
 
     def push(self, moves):
-        """Moves branches, {name: commit}, all or none. False when one has moved on by itself since. Only `next` and `release`
+        """Moves branches, {name: commit}, all or none. False when one has moved on by itself since. Only `stabilize`
         may leave commits behind: a release that got its fixes has them on main as commits of their own."""
-        leases = [f"--force-with-lease=refs/heads/{self.prefix}{b}:{self.tip(b) or ''}" for b in moves if b != "main"]
+        leases = [f"--force-with-lease=refs/heads/{self.prefix}{b}:{self.tip(b) or ''}" for b in moves if b == "stabilize"]
         refs = [f"{sha}:refs/heads/{self.prefix}{branch}" for branch, sha in moves.items()]
         done = subprocess.run(["git", "-C", self.root, "push", "--atomic", *leases, "origin", *refs], stderr=subprocess.PIPE, encoding="utf-8")
         if done.returncode and not re.search(r"\[(remote )?rejected\].*(fetch first|stale info|non-fast-forward|cannot lock ref|incorrect old value)", done.stderr):
@@ -436,7 +464,7 @@ def stable(repo, say):
             continue
         say(f"{branch} has {version}, not released yet")
         # A push there starts CI by itself.
-        state = together(repo.checks(MAIN, sha).values())
+        state = together(repo.checks(CI, sha).values())
         if state != PASSED:
             say(f"CI on it: {state}")
         elif careful(repo, say, branch, sha, reviewed=False) == PASSED:
@@ -449,12 +477,13 @@ def step(repo, say=print, reviewed=REVIEWED):
     """Does whatever is due now."""
     repo.fetch()
     stable(repo, say)
-    tip = under_way = repo.tip("next")
+    hopper.step(repo, say)
+    tip = under_way = repo.tip("stabilize")
     if under_way and repo.tagged(repo.version(under_way)):
         under_way = None
     retry = repo.mark("retry")
     # What `fixed` said counts once.
-    if retry and (repo.tagged(repo.version(retry)) or under_way and repo.follows(retry, under_way)):
+    if retry and (tip and repo.follows(retry, tip) or repo.tagged(repo.version(retry)) == retry):
         retry = None
     if under_way and not retry:
         version = repo.version(under_way)
@@ -463,14 +492,10 @@ def step(repo, say=print, reviewed=REVIEWED):
         if repo.review(under_way) == FAILED:
             say("A review stopped it")
             state = FAILED
-        elif repo.tip("release") != under_way:
-            state = run_stage(repo, say, "The full suite", "next", under_way, NEXT)
-            if state == PASSED:
-                say("On to the careful checks")
-                if not repo.push({"release": under_way}):
-                    return
+        else:
+            state = run_stage(repo, say, "The full suite", "stabilize", under_way, SUITE)
         if state == PASSED:
-            state = careful(repo, say, "release", under_way, reviewed)
+            state = careful(repo, say, "stabilize", under_way, reviewed)
         if state == PASSED:
             say(f"Publishing {version}")
             repo.publish(under_way, version)
@@ -481,8 +506,8 @@ def step(repo, say=print, reviewed=REVIEWED):
         return
     if retry and not repo.follows(retry, repo.tip("main")):
         say(f"Going on with {repo.version(retry)} as {retry[:8]}, which has what stopped it fixed")
-        if repo.push({"next": retry}):
-            run_stage(repo, say, "The full suite", "next", retry, NEXT)
+        if repo.push({"stabilize": retry}):
+            run_stage(repo, say, "The full suite", "stabilize", retry, SUITE)
         return
     if faulty := repo.mark("faulty"):
         say(f"Nothing starts until what a review found in {faulty[:8]} is fixed on main, and someone says so: gauntlet.py fixed COMMIT...")
@@ -490,33 +515,22 @@ def step(repo, say=print, reviewed=REVIEWED):
     if why := repo.paused():
         say(f"No release starts while scripts/PAUSED is on main: {why}")
         return
-    # Start the next one, from main's newest.
+    # Start the next one, from main's newest, which the hopper's checks have passed on.
     sha = repo.tip("main")
-    ci = together(repo.checks(MAIN, sha).values())
-    # The release commit itself had its CI on `next`; any other commit's starts as it's pushed.
-    # While work keeps landing, the newest commit is always still in CI.
-    if ci != PASSED and (ci == FAILED or not repo.passed_since(tip, sha)):
-        say(f"main is at {sha[:8]}, whose CI is {ci}: nothing starts until it has passed")
-        return
     made = repo.cut(sha)
     if not made:
         say("Nothing in changes/ waits for a release")
         return
     candidate, version = made
-    # One that was fixed isn't behind main itself, only its fixes are.
-    if not (retry or repo.follows(tip, candidate) or repo.tagged(repo.version(tip)) == tip):
-        sys.exit("`next` has commits that main doesn't: only this script moves it")
     say(f"Starting {version} from main's {sha[:8]}")
-    if repo.push({"main": candidate, "next": candidate}):
-        run_stage(repo, say, "The full suite", "next", candidate, NEXT)
-    else:
-        say("main has moved on: its next CI run comes back here")
+    if repo.push({"stabilize": candidate}):
+        run_stage(repo, say, "The full suite", "stabilize", candidate, SUITE)
 
 
 def waits_for_review(repo, take):
     """Prints the release that waits for a careful review, with what docs/careful-review.md needs to start."""
     repo.fetch()
-    sha = repo.tip("release")
+    sha = repo.tip("stabilize")
     state = sha and repo.checks(CAREFUL, sha)[CAREFUL[0]]
     # The commit that the careful checks ran on.
     checked = sha if state == PASSED else sha and state != FAILED and repo.carried(CAREFUL[0], sha)
@@ -576,7 +590,7 @@ def verdict(repo, word, why, claim=None, commit=None):
     if claim and repo.claim_at(LANDING)[0] == claim:
         landed_verdict(repo, word, why, claim, commit)
         return
-    sha = repo.tip("release" if claim else "next")
+    sha = repo.tip("stabilize")
     if claim and repo.claim_at(sha)[0] != claim:
         sys.exit("This review isn't yours any more: it took too long and another took it over, or another release is under way. Say nothing.")
     if claim and repo.status(sha, VERDICT) not in (None, "pending"):
@@ -598,7 +612,7 @@ def landed_verdict(repo, word, why, claim, commit):
             sys.exit(f"{commit[:8]} isn't among what this review is of")
         repo.say_status(commit, LANDED, "failure", why)
         repo.set_mark("faulty", commit)
-        under_way = repo.tip("next")
+        under_way = repo.tip("stabilize")
         if under_way and not repo.tagged(repo.version(under_way)) and repo.follows(commit, under_way) and repo.review(under_way) != FAILED:
             repo.say_status(under_way, VERDICT, "failure", f"{commit[:8]}: {why}")
             print(f"{repo.version(under_way)}, which is under way, has it: it's stopped")
@@ -611,10 +625,10 @@ def landed_verdict(repo, word, why, claim, commit):
 
 def stopped(repo):
     """The commit under way, when a check or a review has stopped it, or None."""
-    sha = repo.tip("next")
+    sha = repo.tip("stabilize")
     if not sha or repo.tagged(repo.version(sha)):
         return None
-    states = [repo.review(sha), *repo.checks(NEXT, sha).values(), *repo.checks(CAREFUL, sha).values()]
+    states = [repo.review(sha), *repo.checks(SUITE, sha).values(), *repo.checks(CAREFUL, sha).values()]
     return sha if FAILED in states else None
 
 

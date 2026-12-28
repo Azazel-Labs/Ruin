@@ -267,3 +267,40 @@ fn many_changes_draw_as_a_fresh_frame_does() {
     step(&mut doc, |d| d.set_time(time + 1.0));
     assert_eq!(running(&doc), 0);
 }
+
+/// A theme that restyles hundreds of boxes has its few styles asked about what's animated, not every box: what the theme
+/// starts, or stops, is found the same.
+#[test]
+fn a_theme_starts_and_stops_what_hundreds_of_boxes_do() {
+    let boxes: String = (0..300).map(|i| format!("<div class='t' id='b{i}'></div>")).collect();
+    let mut doc = page(
+        "@keyframes away{from{opacity:.5}} .plain .t{background:#c82}\
+         .on .t{transition:-ruin-layout 1s linear} .on #b299{animation:away 1s linear}",
+        &format!("<div id='all'>{boxes}</div>"),
+    );
+    let fading = |doc: &Document| {
+        let tracks = doc.transitions().iter();
+        tracks.filter(|t| t.property == Animatable::Opacity).count()
+    };
+    // The first box goes last, and all but it move up.
+    let turn = |doc: &mut Document| {
+        step(doc, |d| {
+            let all = id(d, "all");
+            let first = d.tree.children(all).next().unwrap();
+            d.move_node(first, all, None).unwrap();
+        });
+    };
+    class(&mut doc, "all", "plain");
+    step(&mut doc, |_| {});
+    turn(&mut doc);
+    assert_eq!((running(&doc), fading(&doc)), (0, 0));
+    step(&mut doc, |d| class(d, "all", "on"));
+    assert_eq!((running(&doc), fading(&doc)), (0, 1));
+    turn(&mut doc);
+    assert_eq!((running(&doc), fading(&doc)), (300, 1));
+    step(&mut doc, |d| d.set_time(0.5));
+    step(&mut doc, |d| class(d, "all", "plain"));
+    assert_eq!((running(&doc), fading(&doc)), (0, 0));
+    turn(&mut doc);
+    assert_eq!(running(&doc), 0);
+}

@@ -57,9 +57,23 @@ public partial class SelftestBound : RuinPage
 
     private void Heal(Hero hero, int by = 5) => hero.Health += by;
 
+    private string Priced(int n, string after = "g") => $"{n}{after}";
+    private string Cost(int n) => $"{n}";
+    private string Cost(int n, int count) => $"{n}x{count}";
+
+    private void Hit(int i, int times) => Calls.Add($"hit {i} {times} times");
+
     private void Hit(int i) => Calls.Add($"hit {i}");
 
     private void NameTyped() => Calls.Add($"typed {PlayerName}");
 
-    private static string Percent(int a, int b) => $"{100 * a / b}%";
+    /// <summary>Goes by the health, which the page doesn't give it.</summary>
+    private bool Bears(int hit) => hit < Health;
+
+    public static int Percents;
+
+    private static string Percent(int a, int b) {
+        Percents++;
+        return $"{100 * a / b}%";
+    }
 }

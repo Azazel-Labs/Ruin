@@ -540,6 +540,31 @@ To start an app of your own:
 cargo add ruin --features window,im,widgets
 ```
 
+## Shitposts
+
+Nobody needed any of these. Each one still starts as a page in HTML and CSS, and nothing here is a mock-up.
+
+<table>
+<tr><td colspan="2"><img src="docs/readme/giant.webp" width="100%" alt="A game under a pink sky where everything is made of UI. The player is a white mouse pointer with a blue text cursor for a hammer. It hits a green play button, and a giant climbs out of the ground: a settings window named giant.prefs for a body, a slider for an arm, a screen for a face and the Terms of Use for legs. The pointer climbs to its chest, unchecks Armor, and gray plates fly off; it sets Target to Itself, and the giant punches itself. The giant shakes, and a message says Shake to undo. At the end the pointer drags its Size slider down, confetti flies, and the giant is no bigger than the pointer"><br>
+<b>A boss you beat in its own settings</b>: you're a mouse pointer, and the giant is a preferences window with arms. Climb it, uncheck <code>Armor</code> and set <code>Target</code> to <code>Itself</code>. It fights back with shake to undo, but after three of its own punches you get to drag its <code>Size</code> down until it's about yours. Every control on it works, in Unreal Engine 5, and a bot is playing. It was a fun side project, and there's no download.</td></tr>
+<tr><td colspan="2"><img src="docs/readme/tape-deck.webp" width="100%" alt="A cream tape recorder with a brass Magpie logo, lit like a product photo. A pointer presses its keys, and each one sinks and comes back up as a solid block: play lights up yellow, the reels turn and the glowing counter runs, record and stop are pressed, and the round power button turns the counter dark"><br>
+<b>Buttons you could stub a toe on</b>: the front of this tape deck is a web page, and Unreal makes a solid, lit thing of every key, letter and reel on it. How thick a key is and how far it sinks are custom properties, <code>--depth</code> and <code>--lift</code>, and pressing one is plain <code>:active</code>. The sample comes here once it's finished.</td></tr>
+<tr><td colspan="2"><a href="examples/unreal/README.md#fireflies"><img src="examples/unreal/fireflies.webp" width="100%" alt="Fireflies over a night meadow fly together into a game's title and its menu. The one with the focus turns gold. A slider puts the moon out, another sends most of the swarm into the grass, and Begin scatters them all"></a><br>
+<b>40,000 fireflies, one menu</b>: the page has buttons, sliders and hover styles like any other, and it's never drawn, not even as a picture. Unreal asks Ruin where its letters and lines are, and each firefly flies to its own place on one (<a href="examples/unreal/README.md#fireflies">the sample</a>, <a href="https://azazel-labs.github.io/Ruin/fireflies/">▶ how it works</a>).</td></tr>
+<tr><td width="50%"><a href="examples/calculator/README.md"><img src="examples/calculator/ti89.webp" width="100%" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>Flexbox on a TI-89</b>, a graphing calculator from 1998. A key takes 1.2 seconds. Chemistry class takes longer.</td>
+<td width="50%"><a href="examples/streamdeck/README.md"><img src="examples/streamdeck/going-live.webp" width="100%" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>One page behind fifteen keys</b>: some people see a Stream Deck. We saw a very small monitor behind bars.</td></tr>
+<tr><td width="50%"><a href="examples/3ds/README.md"><img src="examples/3ds/satchel.webp" width="320" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>CSS in 3D, no glasses</b>: with a Nintendo 3DS's slider up, what you picked stands in front of the harbor.</td>
+<td width="50%"><a href="examples/papers3/README.md"><img src="examples/papers3/shopping.webp" width="216" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<b>Smooth scrolling on electronic paper</b>, which would rather hold still. The program pushes every dot of ink around itself.</td></tr>
+</table>
+
+The last four have only run in emulators and simulators so far, and on a virtual Stream Deck that Linux believes is real.
+Got one of them? [Tell us how it went](#tried-by-humans). And if you've ruined something worse,
+[show us on Discord](https://discord.gg/utUp8xXV9e).
+
 ## Tried by humans
 
 Tests can say that Ruin works somewhere, but not whether it's any good there. So people rate it. Used it in one of these

@@ -540,6 +540,10 @@ pub(crate) fn patch_with(
         // Its style and box as they were, all else it draws is too, but for a clip path, a mask, a background or a
         // border image that animates.
         if only_moved {
+            // Most often nothing on the page animates one of those.
+            if b.running.kinds & const { kinds(&[Animatable::ClipPath]) | kinds(&MASK) | kinds(&DECOR_IMAGES) } == 0 {
+                continue;
+            }
             if b.track(node, Animatable::ClipPath).is_some() && !b.patch_clip_path(list, bc, &outer, style, edits) {
                 redraw::queue(redraws, index, layout, i)?;
                 continue;

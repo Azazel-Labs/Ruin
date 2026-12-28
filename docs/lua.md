@@ -31,7 +31,11 @@ page:bind {
 page:update(400, 300) -- once a frame
 ```
 
-A whole record, `buy(item)`, is given as your own table, `game.shop`'s.
+A whole record, `buy(item)`, is given as your own table, `game.shop`'s. `buy(i)` gives its place, and both are of what was
+pressed: if the list has changed since the page was drawn, `i` is where that item is now, and nothing is called for one that's
+gone.
+
+A function is asked again only when what it's given differs, so give it all that it goes by: `can_buy(item.price, gold)`.
 
 It's for **LuaJIT**, which LÖVE, OpenResty and many games run. There's nothing to compile: two Lua files and Ruin's
 library. PUC Lua (5.1 to 5.5) has no `ffi`, so it can't load them.
@@ -75,6 +79,7 @@ from the same release: `require "ruin"` stops if the library's version is anothe
 | `page:pad_button(index, press)`, `page:pad_axis(index, value)` | A gamepad |
 | `page:click(id)`, `page:text(id)`, `page:rect(id)` | An element, by its `id`: handy in tests |
 | `page:shapes()`, `page:outline(i)` | Each letter, box, border and path it drew, and [the curves around one](guide.md#a-pages-shapes) |
+| `ruin.solid(outline, bevel)` | Such an outline with thickness, as triangles for a mesh |
 | `page:diagnostics()` | What's wrong with the page's HTML and CSS |
 | `page:problems()` | What went wrong in your functions |
 | `page:is_animating()` | Whether it changes by itself as time goes on |

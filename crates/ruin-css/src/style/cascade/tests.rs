@@ -560,6 +560,27 @@ fn inheritance_and_relative_font_sizes() {
     assert_eq!(d.styles.root.font_size, 20.0);
 }
 
+/// An error for a number joined to a unit quotes what the page wrote, and says what to write.
+#[test]
+fn a_unit_after_a_variable_says_what_to_write() {
+    for (value, instead) in [
+        ("var(--n)px", "`calc(var(--n) * 1px)`"),
+        ("VAR( --m, 3 )%", "`calc(VAR( --m, 3 ) * 1%)`"),
+    ] {
+        let d = doc(
+            "<p id='a'></p>",
+            &format!(":root {{ --n: 20 }} #a {{ width: {value} }}"),
+        );
+        let [e] = &d.diags[..] else { panic!("{:?}", d.diags) };
+        assert_eq!(e.message, format!("`{value}` isn't a valid value for `width`"));
+        assert!(e.help.as_ref().unwrap().contains(instead), "{e:?}");
+    }
+    // Nothing is joined here, so the error says what the value became.
+    let d = doc("<p id='a'></p>", ":root { --n: red } #a { width: var(--n) }");
+    assert_eq!(d.diags[0].message, "`red` isn't a valid value for `width`");
+    assert!(!d.diags[0].help.as_ref().unwrap().contains("calc"));
+}
+
 #[test]
 fn custom_properties_and_fallbacks() {
     let d = doc(

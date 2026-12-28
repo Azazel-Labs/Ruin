@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use super::*;
@@ -31,7 +31,11 @@ enum Mood {
     Angry,
 }
 
-thread_local!(static COUNTED: Cell<usize> = const { Cell::new(0) });
+thread_local! {
+    static COUNTED: Cell<usize> = const { Cell::new(0) };
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+    static LOGGED: RefCell<String> = const { RefCell::new(String::new()) };
+}
 
 #[calls]
 impl Shop {
@@ -51,6 +55,10 @@ impl Shop {
 
     fn wake(&self) {}
 
+    fn buy_if(&mut self, can: bool) {
+        self.name = if can { "bought" } else { "too dear" }.into();
+    }
+
     fn total(&self) -> i32 {
         COUNTED.set(COUNTED.get() + 1);
         self.items.iter().map(|i| i.price).sum()
@@ -62,6 +70,17 @@ impl Shop {
 
     fn money(gold: i32) -> String {
         format!("{gold} g")
+    }
+
+    fn can_buy(&self, price: i32) -> bool {
+        ASKED.set(ASKED.get() + 1);
+        price <= self.gold
+    }
+
+    /// One that a page may show the answer of, or call for what it does.
+    fn log(&self, text: &str) -> String {
+        LOGGED.with_borrow_mut(|l| *l += &format!("{} says {text};", self.name));
+        text.to_uppercase()
     }
 
     fn engine_of(&self) -> &Engine {
@@ -94,13 +113,17 @@ const VIEW: Viewport = Viewport {
     auto_height: false,
 };
 
-/// The text in an element, a space for each run of them.
+/// The text in an element, a space for each run of them, also of one that ends where an element starts.
 fn shown(doc: &Document, node: NodeId) -> String {
-    let tree = doc.tree();
-    let mut text = tree.get(node).and_then(|n| n.text()).unwrap_or("").to_owned();
-    for child in tree.children(node) {
-        text += &shown(doc, child);
+    fn all(doc: &Document, node: NodeId, text: &mut String) {
+        let tree = doc.tree();
+        *text += tree.get(node).and_then(|n| n.text()).unwrap_or("");
+        for child in tree.children(node) {
+            all(doc, child, text);
+        }
     }
+    let mut text = String::new();
+    all(doc, node, &mut text);
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -176,6 +199,55 @@ fn a_struct_is_its_pages_values_and_handlers() {
     assert_eq!(page.bound.take_problems(), ["`buy()`: Map costs too much"]);
 }
 
+/// What it shows follows a field that the page itself never names.
+#[test]
+fn a_function_of_the_struct_follows_its_fields() {
+    let mut page = Page::new(
+        r#"<p id="map">{{can_buy(20)}}</p><p id="shout">{{log('hi')}}</p>
+        <div id="items"><i data-for="item in items">{{item.name}} {{canBuy(item.price) ? 'yes' : 'no'}}
+          <button data-attr-id="item.name" data-on-activated="buy_if(can_buy(item.price))"
+            data-attr-disabled="!can_buy(item.price)"></button>;</i></div>
+        <button id="log" data-on-activated="log('ho')">Log</button>"#,
+    );
+    assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+    assert_eq!(page.text("items"), "Lamp yes ;Rope yes ;Map no ;");
+    let disabled = |page: &Page, id: &str| {
+        let node = page.doc.element_by_id(id).unwrap();
+        page.doc.attr(node, "disabled").is_some()
+    };
+    assert_eq!((disabled(&page, "Lamp"), disabled(&page, "Map")), (false, true));
+
+    page.game.gold = 5;
+    page.frame();
+    assert_eq!(
+        (page.text("map"), page.text("items")),
+        ("false".into(), "Lamp no ;Rope yes ;Map no ;".into())
+    );
+    assert!(disabled(&page, "Lamp"));
+    page.game.gold = 50;
+    page.frame();
+    assert_eq!(
+        (page.text("map"), page.text("items")),
+        ("true".into(), "Lamp yes ;Rope yes ;Map yes ;".into())
+    );
+
+    // It's asked once for each place in the page that shows it.
+    ASKED.set(0);
+    page.frame();
+    assert_eq!(ASKED.get(), 1 + 3 * 2);
+    // In what a handler is given too, where it says what's so by then.
+    page.game.gold = 5;
+    page.press("Rope");
+    assert_eq!(page.game.name, "bought");
+
+    // The same method called by an event: what it returns goes nowhere.
+    assert_eq!(page.text("shout"), "HI");
+    LOGGED.with_borrow_mut(String::clear);
+    page.press("log");
+    assert_eq!(LOGGED.with_borrow(Clone::clone), "bought says ho;bought says hi;");
+    assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+}
+
 /// What's pressed is what was drawn, though the program has changed its list since.
 #[test]
 fn a_handler_gets_the_row_that_was_pressed() {
@@ -222,6 +294,16 @@ fn a_handler_gets_the_row_that_was_pressed() {
     page.press("Rope");
     assert_eq!((names(&page), page.game.gold), ("Lamp Map".into(), 23));
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+}
+
+/// An item with a field that isn't a number is found, as is one that moved with it.
+#[test]
+fn an_item_that_holds_nan_is_itself() {
+    let spot = |x: f64| Data::map([("x", Data::Num(x))]);
+    let drawn = [spot(f64::NAN), spot(1.0)];
+    assert_eq!(find_row(&drawn, &drawn, 0), Some(0));
+    assert_eq!(find_row(&drawn, &[spot(1.0), spot(f64::NAN)], 0), Some(1));
+    assert_eq!(find_row(&drawn, &[spot(1.0)], 0), None);
 }
 
 /// Lists and maps of all kinds, and methods that take what's in them.
@@ -377,13 +459,13 @@ fn a_map_is_a_list_of_its_entries() {
         assert_eq!(bound.take_problems(), Vec::<String>::new());
         ["all", "stock"].map(|id| shown(&doc, doc.element_by_id(id).unwrap()))
     };
-    assert_eq!(show(&bag), ["0 Ink 9,1 Oil 4,", "4 Saw 8,12 Jug 2,30 Axe 7,"]);
+    assert_eq!(show(&bag), ["0 Ink 9, 1 Oil 4,", "4 Saw 8, 12 Jug 2, 30 Axe 7,"]);
     bag.prices.insert("Nut".into(), 1);
     bag.stock.remove(&12);
     if let Some(i) = bag.stock.get_mut(&30) {
         i.price = 6;
     }
-    assert_eq!(show(&bag), ["0 Ink 9,1 Nut 1,2 Oil 4,", "4 Saw 8,30 Axe 6,"]);
+    assert_eq!(show(&bag), ["0 Ink 9, 1 Nut 1, 2 Oil 4,", "4 Saw 8, 30 Axe 6,"]);
 }
 
 #[test]
@@ -439,7 +521,7 @@ fn a_page_that_names_what_isnt_there_says_what_to_write() {
         "`fn total(&self) -> i32` is a value: write `total`, with no `()`",
         "Shop has no method `monny`. Did you mean `money`?",
         "`fn engine_of(&self) -> &Engine` returns what a page can't read",
-        "`fn wake(&self)` takes `self`, and what's shown goes by its arguments alone. Give it what it needs",
+        "`fn wake(&self)` is a handler: one that says what's shown takes `&self`, and returns it",
         "Shop has no method `sell`. In an `impl` with `#[calls]`, it would be: fn sell(&mut self, a: i32, b: i32)",
         "it's given 0 here, and `fn buy(&mut self, i: usize) -> Result<(), String>` takes 1",
         "`fn money(gold: i32) -> String` doesn't take `&mut self`, so it can't do anything",
@@ -455,6 +537,31 @@ fn a_page_that_names_what_isnt_there_says_what_to_write() {
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
 }
 
+/// One call that's wrong takes nothing from those that aren't, whichever comes first.
+#[test]
+fn a_call_with_the_wrong_number_of_arguments_leaves_the_others() {
+    for calls in [
+        "{{money(gold)}}|{{money(gold, 1)}}",
+        "{{money(gold, 1)}}|{{money(gold)}}",
+    ] {
+        let mut page = Page::new(&format!(
+            "<p id=\"all\">{calls}</p><b data-for=\"item, i in items\">\
+             <button id=\"b\" data-on-activated=\"buy(i)\"></button><button data-on-activated=\"buy(i, 2)\"></button></b>"
+        ));
+        let said = page.bound.take_problems();
+        assert_eq!(said.len(), 2, "{said:#?}");
+        assert!(
+            said.iter().all(|s| s.contains("it's given 2 here, and `fn ")),
+            "{said:#?}"
+        );
+        let gold = Shop::money(page.game.gold);
+        assert_eq!(page.text("all").replace('|', ""), gold);
+        let had = page.game.items.len();
+        page.press("b");
+        assert_eq!(page.game.items.len(), had - 1);
+    }
+}
+
 #[test]
 fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
     COUNTED.set(0);
@@ -468,6 +575,32 @@ fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
     page.game.gold = 3;
     page.frame();
     assert_eq!(page.bound.shown[0].var.version(), before + 1);
+}
+
+/// A list nobody changed isn't copied: it says so of what the page has of it, whose rows markup numbers.
+#[test]
+fn a_list_that_is_as_it_was_is_not_given_again() {
+    let mut page =
+        Page::new(r#"<i data-for="item, row in items">{{row}} {{item.name}} <b data-if="item.price > 5">!</b></i>"#);
+    page.frame();
+    page.frame();
+    let shown = page.bound.shown.iter().find(|s| s.name == "items").unwrap();
+    assert!(shown.var.with(|had| page.game.items.is(had)));
+    let before = shown.var.version();
+    page.frame();
+    let version = |page: &Page| {
+        page.bound
+            .shown
+            .iter()
+            .find(|s| s.name == "items")
+            .unwrap()
+            .var
+            .version()
+    };
+    assert_eq!(version(&page), before);
+    page.game.items[0].price += 1;
+    page.frame();
+    assert_eq!(version(&page), before + 1);
 }
 
 /// One without `#[calls]` does too.

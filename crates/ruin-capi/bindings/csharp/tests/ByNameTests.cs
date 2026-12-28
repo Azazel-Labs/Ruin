@@ -154,6 +154,7 @@ static class ByNameTests
             [12] = new Item { Name = "Jug", Price = 2 },
         };
         public Item Held = new Item { Name = "Bow" };
+        public Item Missing = null;
         /// <summary>New objects each time.</summary>
         public IEnumerable<Item> Made
         {
@@ -169,17 +170,21 @@ static class ByNameTests
 
         void Number(int n) => Got = $"number {n}";
         void Word(string w) => Got = $"word {w}";
-        void Look(Item item) => Got = $"looked at {item.Name}";
+        void Look(Item item) => Got = $"looked at {item?.Name ?? "none"}";
         void Entry(KeyValuePair<string, int> e) => Got = $"{e.Key} is {e.Value}";
         void Drop(int row) => Got = $"dropped {row}";
     }
 
-    /// <summary>What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn.</summary>
-    static string Pressed(string list, string call, Action<Bag> change = null)
+    /// <summary>
+    /// What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn, and
+    /// <paramref name="first"/> before.
+    /// </summary>
+    static string Pressed(string list, string call, Action<Bag> change = null, Action<Bag> first = null)
     {
         string row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
         using var doc = Document.FromHtml($"<i data-for='{list}'>{row}<button data-on-activated='{call}'>Press</button></i>");
         var bag = new Bag();
+        first?.Invoke(bag);
         var said = new List<string>();
         using var model = Model.Of(doc, bag, said.Add);
         Frame(doc, model);
@@ -199,6 +204,8 @@ static class ByNameTests
         Is(Pressed("w in words", "word(w)"), "word b");
         Is(Pressed("item in items", "look(item)"), "looked at Rope");
         Is(Pressed("item in items", "look(held)"), "looked at Bow");
+        Is(Pressed("item in items", "look(missing)"), "looked at none");
+        Is(Pressed("e in stock", "look(e.value)", null, bag => bag.Stock[4] = null), "looked at none");
         Is(Pressed("e in prices", "word(e.key)"), "word Ink");
         Is(Pressed("e in prices", "number(e.value)"), "number 9");
         Is(Pressed("e in prices", "entry(e)"), "Ink is 9");
@@ -207,6 +214,55 @@ static class ByNameTests
         Is(Pressed("e in stock", "number(e.value.price)"), "number 8");
         Is(Pressed("item in items", "number(item)"), "`number()`: was given Item, and Bag.Number(int n) takes a int. "
             + "For its row, name it, data-for=\"item, row in items\", and give it row");
+    }
+
+    sealed class Mixed
+    {
+        public List<Item> Items = new List<Item>();
+        public List<int> Numbers = new List<int> { 1, 2 };
+        public List<object> Things = new List<object> { new Item { Name = "Lamp" }, "text", new Item { Name = "Rope" } };
+        public int Gold = 5;
+
+        string Label(Item item) => "a " + item.Name;
+    }
+
+    /// <summary>A method gets the item itself too when the list had none at first, or had none for a while.</summary>
+    public static void ListsStartEmpty()
+    {
+        using var doc = Document.FromHtml("<p id=p><i data-for='item in items'>{{label(item)}} </i></p>");
+        var bag = new Mixed();
+        var said = new List<string>();
+        using var model = Model.Of(doc, bag, said.Add);
+        Frame(doc, model);
+        for (int i = 0; i < 2; i++)
+        {
+            bag.Items.Add(new Item { Name = "Lamp" });
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "a Lamp");
+            bag.Items.Add(new Item { Name = "Rope" });
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "a Lamp a Rope");
+            bag.Items.Clear();
+            Frame(doc, model);
+            Is(Shown(doc, "p").Trim(), "");
+        }
+        Check(said.Count == 0, string.Join("\n", said));
+    }
+
+    /// <summary>A field of a number or a text in a list is a problem that's said, and the rest is shown.</summary>
+    public static void PlainValuesHaveNoFields()
+    {
+        using var doc = Document.FromHtml("<p id=g>{{gold}}</p><i data-for='n in numbers'>{{n.price}}</i>"
+            + "<p id=t><i data-for='t in things'>{{t.name}},</i></p>");
+        var said = new List<string>();
+        using var model = Model.Of(doc, new Mixed(), said.Add);
+        Frame(doc, model);
+        Frame(doc, model);
+        Is(Shown(doc, "g"), "5");
+        Is(Shown(doc, "t"), "Lamp,,Rope,");
+        Check(said.Count == 2, string.Join("\n", said));
+        Check(said[0].Contains("`.price`: an item of numbers is int, which has no fields"), said[0]);
+        Check(said[1].Contains("`.name`: an item of things is string, which has no fields"), said[1]);
     }
 
     /// <summary>What's pressed is what was drawn, though the game has changed its list since.</summary>
@@ -364,11 +420,104 @@ static class ByNameTests
         public int Gold = 1;
         public List<Item> Items = new List<Item>();
 
-        string Money(int gold)
+        static string Money(int gold)
         {
-            Asked++;
+            Money_++;
             return $"{gold}";
         }
+
+        public static int Money_;
+
+        bool CanBuy(int price)
+        {
+            Asked++;
+            return price <= Gold;
+        }
+    }
+
+    /// <summary>A method that reads the object is asked again each frame, so a button follows what the page never names.</summary>
+    public static void MethodsFollowTheObject()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=one>{{canBuy(5)}}</p><p id=all><i data-for='i in items'>{{i.name}} {{canBuy(i.price)}};</i></p>");
+        var game = new Counted { Items = { new Item { Name = "Lamp", Price = 12 }, new Item { Name = "Rope", Price = 3 } } };
+        using var model = Model.Of(doc, game);
+        Frame(doc, model);
+        Is(Shown(doc, "one") + " " + Shown(doc, "all"), "false Lamp false;Rope false;");
+        game.Gold = 5;
+        Frame(doc, model);
+        Is(Shown(doc, "one") + " " + Shown(doc, "all"), "true Lamp false;Rope true;");
+        game.Asked = 0;
+        Frame(doc, model);
+        Check(game.Asked == 3, $"asked {game.Asked} times");
+    }
+
+    sealed class Till
+    {
+        public int Gold = 5;
+        public List<Item> Items = new List<Item> { new Item { Name = "Lamp", Price = 12 } };
+        public string Did = "";
+
+        string Money(int n, string after = "g") => $"{n}{after}";
+        static string Cost(int n) => $"{n}";
+        static string Cost(int n, int count) => $"{n}x{count}";
+        void Buy(Item item, int count = 1) => Did += $"{item.Name}{count};";
+        void Drop(int row) => Did += $"row {row};";
+        void Drop(Item item, int row) => Did += $"{item.Name} {row};";
+    }
+
+    /// <summary>A page may call a method with its optional arguments in one place and without them in another, and each of two
+    /// methods with one name.</summary>
+    public static void EachCallHasItsOwnArguments()
+    {
+        foreach (string calls in new[]
+        {
+            "{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}}",
+            "{{cost(gold, 2)}} {{cost(gold)}} {{money(gold, '!')}} {{money(gold)}}",
+        })
+        {
+            using var doc = Document.FromHtml($"<p id=all>{calls}</p><i data-for='item, row in items'>"
+                + "<button data-on-activated='buy(item)'></button><button data-on-activated='buy(item, 2)'></button>"
+                + "<button data-on-activated='drop(row)'></button><button data-on-activated='drop(item, row)'></button></i>");
+            var till = new Till();
+            using var model = Model.Of(doc, till);
+            Frame(doc, model);
+            Is(Shown(doc, "all"), calls.StartsWith("{{money") ? "5g 5! 5 5x2" : "5x2 5 5! 5g");
+            for (int i = 0; i < 4; i++)
+            {
+                Press(doc, "Tab");
+                Press(doc, "Enter");
+            }
+            Frame(doc, model);
+            Is(till.Did, "Lamp1;Lamp2;row 0;Lamp 0;");
+        }
+
+        // One that's wrong is said, and the others go on.
+        using var mixed = Document.FromHtml("<p id=all>{{cost(gold)}} {{cost(gold, 2, 3)}} {{money(gold)}} {{money()}}</p>");
+        var said = new List<string>();
+        using var bound = Model.Of(mixed, new Till(), said.Add);
+        Frame(mixed, bound);
+        Is(Shown(mixed, "all"), "5  5g ");
+        Check(said.Count == 2, string.Join("\n", said));
+
+        // The same by hand.
+        using var page = Document.FromHtml("<p id=all>{{sum(1)}} {{sum(1, 2)}}</p>"
+            + "<button data-on-activated='add(1)'></button><button data-on-activated='add(1, 2)'></button>");
+        using var hand = new Model(page);
+        string added = "";
+        hand.Function("sum", 1, a => "one");
+        hand.Function("sum", 2, a => "two");
+        hand.Handler("add", 1, a => added += "one;");
+        hand.Handler("add", 2, a => added += "two;");
+        hand.Bind();
+        Frame(page, hand);
+        Is(Shown(page, "all"), "one two");
+        Press(page, "Tab");
+        Press(page, "Enter");
+        Press(page, "Tab");
+        Press(page, "Enter");
+        Frame(page, hand);
+        Is(added, "one;two;");
     }
 
     public static void Quiet()
@@ -385,7 +534,7 @@ static class ByNameTests
         {
             Frame(doc, model);
         }
-        Check(game.Asked == 1, $"asked {game.Asked} times");
+        Check(Counted.Money_ == 1, $"asked {Counted.Money_} times, and a static method goes by its arguments alone");
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 100; i++)
         {
@@ -393,5 +542,21 @@ static class ByNameTests
         }
         long bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
         Console.WriteLine($"  {bytes} bytes of garbage a frame for 101 numbers and 100 strings");
+
+        // A method is asked for each row each frame, and only .NET's own way of calling it makes garbage: what it returns.
+        using var asks = Document.FromHtml("<i data-for='i in items'>{{can_buy(i.price)}}</i>");
+        using var asking = Model.Of(asks, game);
+        for (int i = 0; i < 10; i++)
+        {
+            Frame(asks, asking);
+        }
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            asking.Flush();
+        }
+        bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        Console.WriteLine($"  {bytes} bytes of garbage a frame for 100 numbers and a method asked about each");
+        Check(bytes < 100 * 72, $"{bytes} bytes of garbage a frame for 100 rows");
     }
 }

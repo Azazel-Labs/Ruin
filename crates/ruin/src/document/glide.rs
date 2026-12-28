@@ -22,11 +22,13 @@ pub(crate) struct Gliders {
 }
 
 fn glides(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
-    tree.get(node).is_some()
-        && styles
-            .get(node)
-            .and_then(|s| s.transitions.as_ref())
-            .is_some_and(|t| t.covers(Animatable::Place))
+    tree.get(node).is_some() && styles.get(node).is_some_and(glide)
+}
+
+/// Whether an element with `style` glides.
+fn glide(style: &ComputedStyle) -> bool {
+    let transitions = style.transitions.as_ref();
+    transitions.is_some_and(|t| t.covers(Animatable::Place))
 }
 
 impl Gliders {
@@ -34,6 +36,9 @@ impl Gliders {
     pub(crate) fn sync(&mut self, tree: &Tree, styles: &Styles, changed: impl Iterator<Item = NodeId>) {
         if !self.nodes.is_empty() {
             self.nodes.retain(|&n| glides(tree, styles, n));
+        }
+        if styles.none_of_many(&changed, glide) {
+            return;
         }
         for n in changed.filter(|&n| glides(tree, styles, n)) {
             if let Err(at) = self.nodes.binary_search(&n) {

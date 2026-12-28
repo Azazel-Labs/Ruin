@@ -4,12 +4,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var};
+use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
 use crate::document::EventCursor;
 
 mod given;
 mod lists;
-use given::find_row;
 pub use given::{Given, Gives, Own, wrong};
 use lists::own_at;
 
@@ -97,6 +96,11 @@ pub enum CallRun<T: 'static> {
     Value(fn(&T, Show<'_>)),
     /// `fn money(gold: i32) -> String`: a function.
     Function(fn(&[Data]) -> Result<Value, String>),
+    /// `fn can_buy(&self, price: i32) -> bool`: a function that goes by the struct too, or a handler, as the page says.
+    Asked(
+        fn(&T, &[Data]) -> Result<Value, String>,
+        fn(&mut T, &[Given]) -> Result<(), String>,
+    ),
     /// `fn buy(&mut self, i: usize)`: a handler.
     Handler(fn(&mut T, &[Given]) -> Result<(), String>),
 }
@@ -495,8 +499,10 @@ type Called = (usize, Vec<Data>, Vec<Option<Origin>>);
 ///
 /// - A name is the same however it's written: `max_health` and `maxHealth` are both the field `max_health`.
 /// - What someone types into a field that shows a value (`data-value="name"`) is set on it.
-/// - `fn total(&self) -> i32` is a value too, `{{total}}`; `fn money(gold: i32) -> String`, without `self`, is a function,
-///   `{{money(gold)}}`; and a method that takes more, or `&mut self`, is a handler.
+/// - `fn total(&self) -> i32` is a value too, `{{total}}`; `fn can_buy(&self, price: i32) -> bool` is a function,
+///   `data-if="can_buy(item.price)"`, which is asked again at each flush, as it goes by the struct; one without `self`,
+///   `fn money(gold: i32) -> String`, is asked again only when an argument differs; and a method with `&mut self` is a
+///   handler.
 /// - `buy(item)` gives a handler the item itself: a number or a text as it is, and a struct as a clone, for a method that
 ///   takes an `Item` or an `&Item` (derive `Clone` for it). To change or remove the program's own, name its row,
 ///   `data-for="item, row in items"`: `buy(row)` gives a `usize`. It's what was pressed that a handler gets, though the
@@ -510,6 +516,8 @@ pub struct PageOf<T: Game> {
     model: Model,
     shown: Vec<Shown>,
     calls: Rc<RefCell<Vec<Called>>>,
+    /// The functions that go by the struct.
+    asked: Vec<String>,
     problems: Vec<String>,
     /// The events taken so far.
     read: EventCursor,
@@ -524,6 +532,7 @@ impl<T: Game> PageOf<T> {
             model: Model::new(&binds),
             shown: Vec::new(),
             calls: Rc::default(),
+            asked: Vec::new(),
             problems: Vec::new(),
             read: EventCursor::default(),
             _of: std::marker::PhantomData,
@@ -531,7 +540,7 @@ impl<T: Game> PageOf<T> {
         };
         let root = page.tree().root();
         this.find(&binds, page, game);
-        let bound = this.model.bind(&mut binds, page, root);
+        let bound = this.model.bind_of(&mut binds, page, root, Some(game));
         this.problems.extend(bound.errors.into_iter().map(|e| e.message));
         this.binds = binds;
         this
@@ -550,7 +559,7 @@ impl<T: Game> PageOf<T> {
         if events.is_empty() {
             return false;
         }
-        self.binds.take_events(page, events);
+        self.binds.take_events_of(page, events, Some(&*game));
         let mut gave = false;
         for s in &mut self.shown {
             if s.var.version() == s.given {
@@ -576,7 +585,7 @@ impl<T: Game> PageOf<T> {
             };
             gave = true;
             let call = &T::calls()[i];
-            if let CallRun::Handler(run) = call.run
+            if let CallRun::Handler(run) | CallRun::Asked(_, run) = call.run
                 && let Err(e) = run(game, &args)
             {
                 self.problems.push(format!("`{}()`: {e}", call.name));
@@ -645,7 +654,10 @@ impl<T: Game> PageOf<T> {
                 s.given = s.var.version();
             }
         }
-        self.binds.flush(page);
+        for name in &self.asked {
+            self.model.function_changed(name);
+        }
+        self.binds.flush_of(page, Some(game));
         self.problems
             .extend(self.model.take_problems().into_iter().map(|p| p.message));
     }
@@ -672,7 +684,7 @@ impl<T: Game> PageOf<T> {
             };
             if let Used::Function(given) | Used::Handler(given) = u.what {
                 let handler = matches!(u.what, Used::Handler(_));
-                if called.insert((u.name.clone(), handler))
+                if called.insert((u.name.clone(), handler, given))
                     && let Err(wrong) = self.call(&u.name, given, handler)
                 {
                     self.problems.push(format!("{place}`{}()`: {wrong}", u.name));
@@ -716,9 +728,9 @@ impl<T: Game> PageOf<T> {
         let nothing = |model: &Model| {
             // Said once, here.
             if handler {
-                model.handler_with(name, None, |_| Ok(()));
+                model.add_handler(name, given, |_| Ok(()));
             } else {
-                model.function_with(name, None, |_| Ok(Value::from("")));
+                model.add_function(name, given, |_| Ok(Value::from("")));
             }
         };
         let found = T::calls().iter().enumerate().find(|(_, c)| same(c.name, name));
@@ -745,21 +757,30 @@ impl<T: Game> PageOf<T> {
         };
         let wrong = match &call.run {
             _ if call.takes != given => format!("it's given {given} here, and `{}` takes {}", call.written, call.takes),
-            CallRun::Handler(_) if handler => {
+            CallRun::Handler(_) | CallRun::Asked(..) if handler => {
                 let (calls, origins) = (self.calls.clone(), self.model.origins());
-                self.model.handler_with(name, Some(given), move |args| {
+                self.model.add_handler(name, given, move |args| {
                     calls.borrow_mut().push((i, args.to_vec(), origins.borrow().clone()));
                     Ok(())
                 });
                 return Ok(());
             }
             &CallRun::Function(f) if !handler => {
-                self.model.function_with(name, Some(given), f);
+                self.model.add_function(name, given, f);
+                return Ok(());
+            }
+            &CallRun::Asked(f, _) => {
+                self.asked.push(name.to_owned());
+                self.model.function_of(name, given, move |args, game| {
+                    // It's asked only while the page is bound, flushed or given events, which are told the struct.
+                    let game = game.and_then(|g| g.downcast_ref()).ok_or("there's no struct to ask")?;
+                    f(game, args)
+                });
                 return Ok(());
             }
             CallRun::Value(_) if !handler => format!("`{}` is a value: write `{name}`, with no `()`", call.written),
             CallRun::Handler(_) => format!(
-                "`{}` takes `self`, and what's shown goes by its arguments alone. Give it what it needs",
+                "`{}` is a handler: one that says what's shown takes `&self`, and returns it",
                 call.written
             ),
             _ => format!("`{}` doesn't take `&mut self`, so it can't do anything", call.written),
@@ -823,18 +844,6 @@ fn answer<T: Game>(game: &T, i: usize, to: &mut dyn FnMut(&dyn Bind)) {
     }
 }
 
-fn bare(name: &str) -> String {
-    name.chars()
-        .filter(|&c| c != '_')
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-/// Whether two names are one, however they're written: `max_health` and `maxHealth`.
-fn same(a: &str, b: &str) -> bool {
-    a == b || bare(a) == bare(b)
-}
-
 /// A name as Rust has it: `maxHealth` is `max_health`.
 fn snake(name: &str) -> String {
     let mut out = String::new();
@@ -845,14 +854,6 @@ fn snake(name: &str) -> String {
         out.extend(c.to_lowercase());
     }
     out
-}
-
-/// The one of `known` that a slip of the keyboard would make `name`.
-fn closest<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    let known: Vec<(String, &str)> = known.map(|k| (bare(k), k)).collect();
-    let name = bare(name);
-    let close = crate::dom::diag::suggest(&name, known.iter().map(|(k, _)| k.as_str()))?.to_owned();
-    known.iter().find(|(k, _)| *k == close).map(|&(_, k)| k)
 }
 
 #[cfg(test)]

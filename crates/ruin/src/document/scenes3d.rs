@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::dom::Diagnostic;
+use crate::dom::{Diagnostic, SourceId, Span};
 use crate::paint::view3d::scene::{Scene, SceneFile, SceneNode, parse_color};
 use crate::paint::view3d::{Color, Shape3d, View3d};
 
@@ -23,6 +23,8 @@ pub(crate) struct SceneSlot {
     pub presses: Vec<crate::document::scene_input::ScenePress>,
     /// What was wrong in the file it was read from.
     pub diagnostics: Vec<Diagnostic>,
+    /// The file it was read from, and where its first tag is.
+    pub file: Option<(SourceId, Span)>,
 }
 
 impl Document {
@@ -63,9 +65,10 @@ impl Document {
     }
 
     /// Makes `markup`, a scene file ([`SceneFile`]), the scene element `node` shows as a 3D view, in place of the one it
-    /// had, and moves its camera where the file's `<camera>` is, if it has one. What's wrong in it is among
-    /// [`Document::diagnostics`] under `name`, until the view's scene is read again or taken away; the rest of it is
-    /// shown. False for a node that isn't an element.
+    /// had, and moves its camera where the file's `<camera>` is, if it has one. A file without one needs the app to say
+    /// where to look from ([`Document::set_camera`]): until then nothing is drawn, and a `no-camera` warning says so.
+    /// What's wrong in it is among [`Document::diagnostics`] under `name`, until the view's scene is read again or taken
+    /// away; the rest of it is shown. False for a node that isn't an element.
     ///
     /// ```
     /// use ruin::document::Document;
@@ -97,9 +100,35 @@ impl Document {
         let slot = self.scenes.entry(node).or_default();
         slot.scene = file.scene;
         slot.diagnostics = file.diagnostics;
+        let start = markup.len() - markup.trim_start().len();
+        let end = markup[start..].find('>').map_or(markup.len(), |at| start + at + 1);
+        slot.file = Some((source, Span::new(start, end)));
         slot.presses.clear();
         slot.dirty = true;
         true
+    }
+
+    /// What's wrong in the scene files read, in their order: a view nobody gave a camera too, which draws nothing.
+    pub(crate) fn scene_problems(&self) -> Vec<Diagnostic> {
+        let mut all: Vec<Diagnostic> = self.scenes.values().flat_map(|s| &s.diagnostics).cloned().collect();
+        let blind = self
+            .scenes
+            .iter()
+            .filter(|(node, _)| !self.media.views.contains_key(node))
+            .filter_map(|(_, s)| s.file);
+        all.extend(blind.map(|(source, span)| {
+            Diagnostic::warning(
+                "no-camera",
+                source,
+                span,
+                "this scene isn't drawn: its view has no camera",
+            )
+            .with_help(
+                "add a `<camera eye=\"0 0 10\" target=\"0 0 0\" />` to it, or give the view one with `set_camera`",
+            )
+        }));
+        all.sort_by_key(|d| (d.source.0, d.span.start));
+        all
     }
 
     /// Takes the scene away from 3D view `node`: it draws only what [`Document::draw3d`] draws again. Returns

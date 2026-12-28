@@ -376,6 +376,11 @@ pub enum Decl {
     ScrollPadding(usize, Option<Length>),
     /// A side of `scroll-margin`.
     ScrollMargin(usize, Length),
+    ContentVisibility(ContentVisibility),
+    /// `contain-intrinsic-width` (0) or `-height` (1).
+    ContainIntrinsic(usize, IntrinsicSize),
+    /// `overflow-anchor`: whether it's `none`.
+    OverflowAnchor(bool),
     /// A multi-column or break longhand.
     Column(ColumnDecl),
     /// A gap decoration longhand.

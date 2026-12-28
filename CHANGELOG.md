@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.220.1
+
+- The API docs are on [docs.rs](https://docs.rs/ruin) again. Those of 0.219.0 and 0.220.0 couldn't be built there.
+
 ## 0.220.0
 
 **Show a live page in OBS, a browser or another program.** `ruin view page.html --cast` prints an address to add to OBS as
@@ -49,10 +53,11 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
   for them, or a `_`: a renderer never sees a `Hidden` border, and can take `Collapse` as `Hidden`. `Decl` has the
   table properties and `text-align` as a heading's (`Decl::BorderCollapse`, `Decl::TextAlignHeading` and the rest), so
   a `match` on it needs arms for those or a `_` too.
-- Breaking: `Media` and `DisplayList` gain `in_world`, for a page drawn straight into a 3D scene, `ComputedStyle`
-  gains `curve`, and `Persp` gains `depth`. Code that names every field of one needs it: `false`, `None` and `1.0`.
+- Breaking: `Media` and `DisplayList` gain `in_world`, for a page drawn straight into a 3D scene, `ComputedStyle` and
+  `AnimatedValues` gain `bend`, and `Persp` gains `depth`. Code that names every field of one needs it: `false`,
+  `None` and `1.0`.
 - Breaking: `Scene::drawn`, `placement_of`, `holder_eye` and `projection_layers` take `in_world` last. Pass the page's
-  own `Media::in_world`, or `false`. `Decl`, `AnimatedValue` and `Animatable` gain `Curve`, for `-ruin-curve`, so a
+  own `Media::in_world`, or `false`. `Decl`, `AnimatedValue` and `Animatable` gain `Bend`, for `-ruin-bend`, so a
   `match` on every one of them needs an arm for it. `Shading` gains `PlainGradients`, which only a page in a 3D scene
   draws with: draw it as `Gradients` elsewhere.
 - [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has thirteen more scenes. Nine are on the finer
@@ -74,27 +79,43 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - `word-break: keep-all` keeps Korean words whole, breaking lines at spaces only, and `line-break: strict`, `normal`
   and `loose` say how strictly Chinese and Japanese lines break around punctuation and small kana (`lang="ja"` or
   `lang="zh"` on the text lets more start a line). Both can change within a paragraph, as can `word-break: break-all`.
-- `:root { -ruin-curve: 40deg }` has a page bend the panel it's on, and it transitions and animates.
+- `:root { -ruin-bend: y 40deg }` has a page bend the panel it's on, and it transitions and animates.
+- Pages restyle faster: a rule whose selector has only an attribute, such as `[lang]` or `[hidden]`, is tested on
+  elements that have that attribute, not on all of them.
+- Text beside a box with a height of its own in a line of text (an inline block with `height` or `min-height`) stays lined up with it on a live page: when new text in the box wrapped onto another line, the text beside it stayed where it was.
 - An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
-- `position: relative` moves inline boxes, buttons and checkboxes in a line of text. It used to leave them where the line put them.
+- `position: relative` moves inline blocks, buttons and checkboxes in a line of text. It used to leave them where the line put them.
 - A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
-- A positioned inline box, button or checkbox in a line of text is drawn among the positioned boxes around it in tree order, as in browsers: over an absolutely positioned box before it, where it used to be drawn under it.
+- A positioned inline block, button or checkbox in a line of text is drawn among the positioned boxes around it in tree order, as in browsers: over an absolutely positioned box before it, where it used to be drawn under it.
 - A shape in an svg is hit where it is drawn when the svg shares its box with other boxes or text, and so is a box with a `clip-path` or `mask` there: the pointer used to find them as far off as that box was from the top-left of the page. `Document::drawn_rect` of a shape there is right too.
 - A box that shrinks to fit (absolutely positioned, floated, an inline block, a flex item) is never narrower than its longest word, which may overflow the room it has, as CSS says: it used to be squeezed to the room, as narrow as nothing, its text spilling out of it. An absolutely positioned box in its text no longer squeezes it either.
 - A line breaks between two pictures or inline blocks side by side when a box is measured at its narrowest, as it does when laid out, so a row of pictures in a flex item or a box that shrinks to fit wraps instead of overflowing.
+- What waits for its `animation-delay` stays hidden when something else on the page changes size. Drawn on the GPU, a
+  page whose animations had been running for a while could show, for one frame, everything still to come in it.
 - When several inline elements in one text animate their background or border color, each one plays its own animation,
   on every line it's on. Before, those of one color all played on the first of them, and one that wrapped changed only
   on its first line.
+- Text beside an inline block sits on the block's last line of text when the block has another inline block in its text, too. It sat on the last of those instead.
+- Text beside an inline block that ends in a block with `overflow: hidden`, `auto` or `scroll` sits on that block's bottom edge, as the standard says, not on a line of text in it or on the inline block's own bottom edge.
+- Text beside an `inline-flex` or `inline-grid` box with `overflow: hidden`, `auto` or `scroll` is lined up with the text in it, as the standard says. It sat on the bottom edge of the box, which is for an `inline-block` alone.
 - Lines break by Unicode 18's rules, from 15's, and a box as narrow as its text goes (`min-content`, a flex item that
   shrinks) breaks wherever a line may: after a hyphen and between Chinese or Japanese characters, not only at spaces.
+- Text beside a floated box moves with it on a live page: when what's in the float got longer or shorter, a line in a block of its own beside it stayed where it was.
 - A Linux window reads the desktop's settings with a small D-Bus client of Ruin's own in place of `zbus`: 43 crates
   fewer to build, and about 1.7 MB less in a program. With the feature `access`, screen readers still bring `zbus` in.
+- A live page draws what a freshly opened one does in more places where a box is sized by what's in it: table cells, inline tables, floats and flexible boxes in text, a box with `overflow` turned on or off, and boxes with a percent width or inset after the window changes width. Text or boxes there could stay at their old size or place until something else changed.
+- Inline blocks and tables deep in each other's lines open in little time, whatever they're in: a flex or grid box, a table, a float. Each level could take twice as long as the one in it.
+- A box with a height of its own that's as wide as its content, such as a float with `overflow: hidden`, is as wide as a canvas or picture in it whose height is a percentage of that height. It could be no width at all, and hide it.
+- Text that changes to a number with a point, comma, colon or percent sign is measured without looking for places its
+  line may break, as other plain words are.
 - A picture or emoji inside something that animates from a small size, such as a card that pops in from `scale(0)`, is
   drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.
 - The feature `threads` brings in rayon's pool alone (`rayon-core`), not all of rayon: two crates fewer to build. It's
   the same global pool as before, shared with an app that uses rayon.
+- In a box with `transform-style: preserve-3d`, when one box loses its background or border as another gets one (the pointer going from row to row), the old one is gone at once and the rest stays in place. The old one could stay, and boxes after it could be drawn elsewhere until the page was next built.
 - A screen reader no longer hears an element that is itself `hidden` or `display: none`.
 - A table with `role="none"` takes its rows and cells out of the accessibility tree, and leaves what's in them.
+- Tables in each other's cells take less work to lay out.
 - An inline element that becomes `position: absolute` while the page is open is drawn, rather than gone until something
   else changes the page.
 - `writing-mode`, `text-orientation` and `text-combine-upright` take effect when they change on an open page.

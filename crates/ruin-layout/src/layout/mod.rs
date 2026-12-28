@@ -44,6 +44,7 @@ mod built;
 mod columns;
 mod convert;
 pub mod custom;
+mod edged;
 mod font_features;
 mod frame;
 mod gaps;
@@ -52,6 +53,7 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod skipping;
 mod spacing;
 mod table;
 mod text_box;
@@ -589,6 +591,7 @@ pub struct InlineText {
 impl InlineText {
     /// Whether it holds inline boxes (`inline-block`, `inline-flex`, `inline-grid`), each an
     /// [`INLINE_BOX`](crate::text::INLINE_BOX) glyph that isn't drawn.
+    #[inline]
     pub fn has_boxes(&self) -> bool {
         self.runs.iter().any(|r| r.inline_box.is_some())
     }

@@ -154,15 +154,20 @@ impl CostView {
         self.due || self.record.wants(page)
     }
 
+    /// Whether the section is shown or records, so [`CostView::wanted`] may say yes to a frame soon.
+    pub(crate) fn may_want(&self) -> bool {
+        self.open.peek() || self.recorder().is_recording()
+    }
+
     /// Takes the report of `page`'s live frame, counted when [`CostView::wanted`] said: the recorder keeps it if
     /// it wanted it, and the section shows it if it's due.
     pub(crate) fn take(&mut self, page: &Document, report: FrameReport) {
         match (self.record.wants(page), self.due) {
             (true, true) => {
-                self.record.push(report.clone());
+                self.record.push(Some(page), report.clone());
                 self.show(page, report);
             }
-            (true, false) => self.record.push(report),
+            (true, false) => self.record.push(Some(page), report),
             (false, true) => self.show(page, report),
             (false, false) => {}
         }

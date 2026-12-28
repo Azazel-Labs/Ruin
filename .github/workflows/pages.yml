@@ -12,9 +12,8 @@ name: Pages
 # llms.txt, the index a coding agent reads, with `ruin spec`
 # as spec.json. The menu that every page has, and the two lists, are scripts/menu.py's.
 
+# scripts/hopper.py starts it whenever main has moved.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

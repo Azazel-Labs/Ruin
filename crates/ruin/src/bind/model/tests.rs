@@ -99,7 +99,7 @@ impl expr::Names for Names {
         self.value(name, field).into()
     }
 
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, _: &[Expr]) -> Value {
         let args: Vec<String> = args.iter().map(|a| a.shown().to_string()).collect();
         Value::from(format!("{name}{site}({})", args.join(",")))
     }
@@ -134,6 +134,48 @@ fn expressions_read_names_and_work_out_values() {
     ] {
         assert!(parse(bad).is_err(), "`{bad}` is refused");
     }
+}
+
+/// For a host whose own values say more than a [`Data`] can: whether a number is an int, and which object a record is.
+#[test]
+fn a_function_can_ask_where_its_arguments_are_from() {
+    let mut doc = open(
+        "<p>{{see(gold, 2)}}</p><i data-for='item, row in shop'>{{see(item.price, row + 1)}}{{see(item, row)}}</i>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let item = |price: f64| Data::map([("price", price.into())]);
+    model.data("gold", &binds.var(Data::Num(5.0)));
+    model.data("shop", &binds.var(Data::List(vec![item(1.0), item(2.0)])));
+    let (origins, seen) = (model.origins(), Rc::new(RefCell::new(Vec::new())));
+    model.set_function_origins(true);
+    let keep = seen.clone();
+    model.function_with("see", Some(2), move |_| {
+        for o in origins.borrow().iter() {
+            let o = o.as_ref().map(|o| format!("{} {} {:?}", o.name, o.row, o.part));
+            keep.borrow_mut().push(o.unwrap_or_else(|| "nowhere".into()));
+        }
+        Ok(Value::from(""))
+    });
+    bind(&model, &mut binds, &mut doc);
+    let mut seen = seen.take();
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            "gold 0 Value(\"\")",
+            "nowhere",
+            "nowhere",
+            "nowhere",
+            "shop 0 Field(\"price\")",
+            "shop 0 Item",
+            "shop 0 Row",
+            "shop 1 Field(\"price\")",
+            "shop 1 Item",
+            "shop 1 Row",
+        ]
+    );
+    assert_eq!(model.origins().borrow().len(), 0, "they're a call's alone");
 }
 
 #[test]
@@ -370,6 +412,52 @@ fn lists_next_to_each_other_keep_their_order() {
     ys.update(|y| y.push(4));
     binds.flush(&mut doc);
     assert_fresh(&mut doc, "<div><p>x3</p><p>y4</p></div>");
+}
+
+/// A control that looks as though it wrote its value says that it doesn't, and one that can't be mistaken says nothing.
+#[test]
+fn a_control_that_only_shows_says_so() {
+    let told = |markup: &str| {
+        let mut doc = open(markup);
+        let mut binds = Bindings::new();
+        let settings = binds.var(Data::map([("volume", Data::Num(5.0)), ("sound", Data::Bool(true))]));
+        let shop = binds.var(Data::List(vec![
+            Data::map([("count", Data::Num(1.0))]),
+            Data::map([("count", Data::Num(2.0))]),
+        ]));
+        let volume = binds.var(5.0f32);
+        let model = Model::new(&binds);
+        model
+            .data("settings", &settings)
+            .data("shop", &shop)
+            .value("volume", &volume);
+        model.handler("set", |_: f64| ());
+        bind(&model, &mut binds, &mut doc);
+        let told = model.take_problems();
+        told.into_iter().map(|p| p.message).collect::<Vec<_>>()
+    };
+    let field = told("<input type=range data-value=settings.volume>");
+    assert_eq!(field.len(), 1, "{field:?}");
+    assert!(
+        field[0].contains("only a name by itself is, as `data-value=\"volume\"`"),
+        "{field:?}"
+    );
+    let checked = told("<input type=checkbox data-checked=settings.sound>");
+    assert!(checked[0].contains("`data-checked=\"sound\"`"), "{checked:?}");
+    let listed = told("<p data-for='item in shop'><input data-value=item.count></p>");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(listed[0].contains("in a list, a control only shows"), "{listed:?}");
+    for quiet in [
+        "<input data-value=volume>",
+        "<input data-value='settings.volume * 2'>",
+        "<input data-value=settings.volume readonly>",
+        "<progress data-value=settings.volume></progress>",
+        "<input data-value=settings.volume data-on-edited=set(1)>",
+        "<div data-on-edited=set(1)><p data-for='item, row in shop'><input data-value=item.count></p></div>",
+        "<p data-for='item, row in shop'><input type=checkbox data-checked=item.count data-on-activated=set(row)></p>",
+    ] {
+        assert_eq!(told(quiet), Vec::<String>::new(), "{quiet}");
+    }
 }
 
 #[test]

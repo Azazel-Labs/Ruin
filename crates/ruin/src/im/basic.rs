@@ -3,9 +3,10 @@
 use std::fmt::{Display, Write as _};
 use std::ops::RangeInclusive;
 
+use crate::components::slider;
 use crate::document::NodeId;
 
-use crate::im::{Kind, Response, Stored, Ui, hash_str, shown_part};
+use crate::im::{Kind, Response, Stored, Ui, hash_str, mix, shown_part};
 
 impl Ui<'_> {
     /// A line of text: `ui.text("hello")`, or `ui.text(format_args!("{fps} fps"))` without allocating.
@@ -53,7 +54,8 @@ impl Ui<'_> {
         self.response(s, clicked, changed)
     }
 
-    /// A slider for `value` in `range`: pressing or dragging on its track sets it.
+    /// A slider for `value` in `range`: pressing or dragging on its track sets it, and so do the arrow keys, Page Up
+    /// and Down, Home and End while it has the focus.
     #[track_caller]
     pub fn slider(&mut self, label: &str, value: &mut f32, range: RangeInclusive<f32>) -> Response {
         let s = self.widget(Kind::Slider, Some(label));
@@ -69,6 +71,16 @@ impl Ui<'_> {
             changed = v != *value;
             *value = v;
         }
+        let track = self.slot(s).handle.expect("a slider has a track");
+        for i in 0..self.cx.keys.len() {
+            let k = &self.cx.keys[i];
+            if k.slot == Some(s)
+                && let Some(v) = slider::key(self.doc, k.user, track, k.key, *value, (lo, hi))
+            {
+                changed = true;
+                *value = v;
+            }
+        }
         let t = if span > 0.0 {
             ((*value - lo) / span).clamp(0.0, 1.0)
         } else {
@@ -82,6 +94,15 @@ impl Ui<'_> {
         }
         let v = *value;
         self.set_shown(self.slot(s).value, format_args!("{v:.2}"));
+        slider::name(self.doc, track, shown_part(label));
+        let says = mix(
+            mix(u64::from(v.to_bits()), u64::from(lo.to_bits())),
+            u64::from(hi.to_bits()) + 1,
+        );
+        if self.slot(s).shown_hash != says {
+            self.cx.slots[s as usize].shown_hash = says;
+            slider::describe(self.doc, track, v, (lo, hi), &format!("{v:.2}"));
+        }
         self.response(s, false, changed)
     }
 
@@ -139,17 +160,20 @@ impl Ui<'_> {
         self.response(s, false, false)
     }
 
-    /// Empty space `height` pixels tall: what a list draws in place of the rows it leaves out.
+    /// Empty space `height` pixels tall: what a list draws in place of the rows it leaves out. What it's in stays scrolled
+    /// as it is when the height changes, with no `overflow-anchor: none`.
     #[track_caller]
     pub fn space(&mut self, height: f32) -> Response {
         let s = self.widget(Kind::Space, None);
         let h = height.max(0.0);
         if self.slot(s).shown != h {
             self.cx.slots[s as usize].shown = h;
+            let node = self.slot(s).node;
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             _ = write!(buf, "height: {h}px");
             self.cx.set_own_style(self.doc, s, &buf);
+            self.doc.place_by_hand(node);
             self.cx.scratch = buf;
         }
         self.response(s, false, false)
