@@ -158,5 +158,28 @@ pub(super) fn rows() -> Vec<Row> {
                 ],
             }],
         },
+        Row {
+            name: "Toasts",
+            about: "short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time",
+            next: "",
+            parts: vec![Part {
+                what: "toasts",
+                im: has(&["toasts"], |ui, v| ui.toasts(&mut v.toasts)),
+                widgets: has(&["toasts"], |ui, doc, at, v| {
+                    ui.toasts(doc, at, &v.toasts);
+                }),
+                markup: has(&["toasts"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] toasts(v.toasts) };
+                }),
+                c: no("on its way, with the next change to C's functions"),
+                steps: &[
+                    Step::Seconds(3.0),
+                    Step::Hover("Saved"),
+                    Step::Seconds(10.0),
+                    Step::Click(".ru-toast-close:1"),
+                    Step::Seconds(10.0),
+                ],
+            }],
+        },
     ]
 }

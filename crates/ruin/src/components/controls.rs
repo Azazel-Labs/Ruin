@@ -616,6 +616,31 @@ pub const TOOLTIP: Component = Component {
     },
 };
 
+/// Where toasts show: over the page's corner, one under another. A screen reader says each as it comes.
+pub const TOASTS: Component = Component {
+    name: "toasts",
+    markup: r#"<div class="ru-toasts" aria-live="polite"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// A toast: its message, and a button that closes it. Its class is its level's: `debug`, `info`, `warn` or `error`.
+pub const TOAST: Component = Component {
+    name: "toast",
+    markup: concat!(
+        r#"<div class="ru-toast"><span class="ru-label">_</span>"#,
+        r#"<button type="button" class="ru-toast-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true">"#,
+        r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 0]),
+        handle: Some(&[1]),
+        ..NONE
+    },
+};
+
 /// A log: its lines one under another, scrolled.
 pub const LOG: Component = Component {
     name: "log",
@@ -674,6 +699,8 @@ pub const CONTROLS: &[Component] = &[
     TOOL_SEPARATOR,
     STATUS_BAR,
     TOOLTIP,
+    TOASTS,
+    TOAST,
     LOG,
     LOG_LINE,
     COLOR,

@@ -103,6 +103,8 @@ kinds! {
     ToolSeparator => c::TOOL_SEPARATOR, "tool separator";
     StatusBar => c::STATUS_BAR, "status bar";
     Tooltip => c::TOOLTIP, "tooltip";
+    Toasts => c::TOASTS, "toasts";
+    Toast => c::TOAST, "toast";
     Log => c::LOG, "log";
     LogLine => c::LOG_LINE, "log line";
     Color => c::COLOR, "color";

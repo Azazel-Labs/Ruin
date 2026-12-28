@@ -30,7 +30,6 @@ fn planned() -> Vec<Row> {
     };
     vec![
         none("Modal", "next"),
-        none("Toasts", "next"),
         none("Breadcrumbs", "next"),
         none("Asset browser grid", "later"),
         none("Curve, gradient editor", "later"),

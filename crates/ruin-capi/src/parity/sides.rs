@@ -219,6 +219,8 @@ impl Side for SideC {
                 filter: text(v.view.filter),
             },
             layout: text(v.layout).parse().unwrap(),
+            // C has none yet.
+            toasts: super::toasts(),
         }
     }
 }
@@ -281,6 +283,10 @@ pub(super) fn take(side: &mut dyn Side, step: Option<&Step>) -> Result<(), Strin
         Some(&Step::ShiftKey(k)) => key(side, k, true),
         Some(&Step::Type(text)) => input(side, Input::Text(text)),
         Some(&Step::Wait(n)) => frames(side, n),
+        Some(&Step::Seconds(s)) => {
+            let now = side.doc().time();
+            side.doc().set_time(now + s);
+        }
     }
     frames(side, SETTLE);
     Ok(())
@@ -324,7 +330,10 @@ pub(super) fn state(side: &mut dyn Side) -> String {
     let mut values = side.values();
     // A layout's text is what C has of it: the options a program gives it in each frame aren't in it.
     let layout = std::mem::take(&mut values.layout);
-    _ = writeln!(out, "{values:#?}\nlayout {layout}");
+    // Their ids are never the same twice.
+    let toasts = std::mem::take(&mut values.toasts);
+    let toasts: Vec<_> = toasts.iter().map(|(_, t)| t).collect();
+    _ = writeln!(out, "{values:#?}\nlayout {layout}\ntoasts {toasts:?}");
     let doc = side.doc();
     if let Some(s) = doc.selection(User::FIRST) {
         _ = writeln!(out, "selected {} to {}", s.anchor, s.caret);

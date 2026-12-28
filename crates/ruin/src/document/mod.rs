@@ -388,6 +388,8 @@ pub struct Document {
     view_transition: Option<view_transition::View>,
     /// What was taken out of the page and is on its way out, as `@-ruin-exit-style` has it.
     leaving: Vec<leaving::Leaving>,
+    /// When something outside the page's styles changes next, on the clock's time ([`Document::wake_at`]).
+    wake: f64,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

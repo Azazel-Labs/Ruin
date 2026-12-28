@@ -1100,9 +1100,9 @@ impl Cx {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
-            "props_with" | "props_bar" => {
-                let view = &args[0];
-                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#view)) }
+            "props_with" | "props_bar" | "toasts" => {
+                let value = &args[0];
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#value)) }
             }
             "prop_or" | "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);

@@ -37,7 +37,7 @@ use std::ffi::c_void;
 use std::fmt::Write;
 
 use ruin::components::dock::DockLayout;
-use ruin::components::{PropsView, Sort};
+use ruin::components::{Level, PropsView, Sort, Toast, Toasts};
 use ruin::document::{Document, NodeId};
 use ruin::widgets::Var;
 use ruin::{im, widgets};
@@ -105,6 +105,8 @@ enum Step {
     Type(&'static str),
     /// Nothing, for this many frames.
     Wait(u32),
+    /// The clock goes on by this much.
+    Seconds(f64),
 }
 
 /// What the controls edit: each uses what it needs of it, and all of it's compared after each step.
@@ -126,6 +128,7 @@ struct Values {
     widths: [f32; 2],
     view: PropsView,
     layout: DockLayout,
+    toasts: Toasts,
 }
 
 impl Default for Values {
@@ -147,12 +150,21 @@ impl Default for Values {
             widths: [120.0, 90.0],
             view: PropsView::default(),
             layout: LAYOUT.parse().expect("a layout"),
+            toasts: toasts(),
         }
     }
 }
 
 /// The dock the values start with.
 const LAYOUT: &str = "h0.5([A|B],[C])";
+
+/// The toasts the values start with: one that goes by itself, and one that stays.
+fn toasts() -> Toasts {
+    let mut t = Toasts::new();
+    t.show("Saved");
+    t.show(Toast::new("No signal").level(Level::Error).stays());
+    t
+}
 
 /// [`Values`], for the retained widgets to follow.
 struct Vars {
@@ -172,6 +184,7 @@ struct Vars {
     columns: Var<Vec<widgets::Column>>,
     view: Var<PropsView>,
     layout: Var<DockLayout>,
+    toasts: Var<Toasts>,
     /// Whether what opens is open. Immediate mode keeps that itself, so it isn't compared but by what shows.
     open: Var<bool>,
 }
@@ -196,6 +209,7 @@ impl Vars {
             columns: ui.var(columns(v.widths)),
             view: ui.var(v.view),
             layout: ui.var(v.layout),
+            toasts: ui.var(v.toasts),
             open: ui.var(false),
         }
     }
@@ -218,6 +232,7 @@ impl Vars {
             widths: self.columns.with(|c| [c[0].width, c[1].width]),
             view: self.view.peek(),
             layout: self.layout.peek(),
+            toasts: self.toasts.peek(),
         }
     }
 }
@@ -302,7 +317,7 @@ fn compare(part: &Part) -> Result<(), String> {
         sides::take(first.as_mut(), step).map_err(|e| format!("{at}, {}: {e}", first.name()))?;
         let want = sides::state(first.as_mut());
         // A step that does nothing tests nothing.
-        if step.is_some_and(|s| !matches!(s, Step::Wait(_) | Step::Hover(_))) && want == last {
+        if step.is_some_and(|s| !matches!(s, Step::Wait(_) | Step::Hover(_) | Step::Seconds(_))) && want == last {
             _ = writeln!(wrong, "{at}, nothing changed");
         }
         for side in &mut *rest {
