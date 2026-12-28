@@ -589,6 +589,7 @@ impl Layouter {
             carried: false,
             cols: None,
             claims: Claims::default(),
+            body: None,
             grown: 0,
             texts: read_out,
             last: &mut [],
@@ -676,7 +677,7 @@ impl Layouter {
             .built
             .as_mut()
             .expect("built")
-            .compute(tree, styles, engine, viewport, out, stacks, last, read);
+            .compute(tree, atoms, styles, engine, viewport, out, stacks, last, read);
         if same {
             self.steps.pass = self.pass;
         }

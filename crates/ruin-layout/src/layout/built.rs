@@ -847,6 +847,7 @@ impl Built {
     pub(crate) fn compute(
         &mut self,
         tree: &Tree,
+        atoms: &Atoms,
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
@@ -900,6 +901,9 @@ impl Built {
         flow.clear();
         positioned.clear();
         lifted.clear();
+        let body = (!self.boxes.hoisted_of(self.doc).is_empty())
+            .then(|| body_of(tree, atoms))
+            .flatten();
         let mut walk = Walk {
             boxes: &self.boxes,
             info: &self.info,
@@ -918,6 +922,7 @@ impl Built {
             carried: false,
             cols: None,
             claims: Claims::default(),
+            body,
             grown: 0,
             texts: 0,
             last,
@@ -955,6 +960,16 @@ impl Built {
         );
         out
     }
+}
+
+/// The `body` in the page's `html`, which is where its overflow is the viewport's.
+fn body_of(tree: &Tree, atoms: &Atoms) -> Option<NodeId> {
+    let child = |of: NodeId, name: &str| {
+        let name = atoms.get(name)?;
+        tree.children(of)
+            .find(|&n| tree.element(n).is_some_and(|e| e.tag == name))
+    };
+    child(child(tree.root(), "html")?, "body")
 }
 
 /// How [`Built::compute`] reads the layout out.

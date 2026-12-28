@@ -120,8 +120,8 @@ impl Near {
         i: usize,
         s: u32,
     ) {
-        // One after a box with a `z-index` of 0 goes up with it, and a stacking context may too (see `ruin::layout`'s
-        // paint order).
+        // One after a box with a `z-index` of 0, or one placed against a box further out, goes up with it, and a
+        // stacking context may too (see `ruin::layout`'s paint order).
         let held = |n: NodeId| {
             layout.box_index(n).is_none_or(|b| {
                 let holder = tree.ancestors(n).find_map(|a| layout.box_of(a));

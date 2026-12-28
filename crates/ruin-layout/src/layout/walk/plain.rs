@@ -65,7 +65,7 @@ impl Walk<'_> {
             self.out.items.extend_from_slice(&self.flow[from.0..]);
             self.flow.truncate(from.0);
         } else {
-            self.put_out(holds, from);
+            self.put_out(node, holds, from);
         }
         start..self.out.items.len() as u32
     }
