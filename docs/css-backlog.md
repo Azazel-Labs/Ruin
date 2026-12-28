@@ -640,24 +640,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `stroke-repeat`: property
 - `stroke-size`: property
 
-### Animation triggers (15, 0 everywhere, 0 most, 0 half)
-
-- `event-trigger`: property
-- `event-trigger-name`: property
-- `event-trigger-source`: property
-- `timeline-trigger-range`: property
-- `change()`: function
-- `click()`: function
-- `dblclick()`: function
-- `focusin()`: function
-- `focusout()`: function
-- `input()`: function
-- `keypress()`: function
-- `pointerdown()`: function
-- `pointerenter()`: function
-- `pointerleave()`: function
-- `pointerup()`: function
-
 ### Gcpm (9, 0 everywhere, 0 most, 0 half)
 
 - `copy-into`: property

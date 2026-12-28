@@ -128,6 +128,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../../examples/touch-controls.html"),
     ),
     ("carousels.html", include_str!("../../../../../examples/carousels.html")),
+    ("triggers.html", include_str!("../../../../../examples/triggers.html")),
     ("gamepad.html", include_str!("../../../../../examples/gamepad.html")),
     ("anchors.html", include_str!("../../../../../examples/anchors.html")),
     ("music.html", include_str!("../../../../../examples/music.html")),
@@ -440,6 +441,7 @@ pub fn group(name: &str) -> &'static str {
         | "headset.html"
         | "menu.html"
         | "carousels.html"
+        | "triggers.html"
         | "gamepad.html"
         | "touch-controls.html"
         | "anchors.html"

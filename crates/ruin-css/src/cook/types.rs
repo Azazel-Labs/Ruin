@@ -103,8 +103,8 @@ mod keyframes {
 mod animation_timeline {
     use super::wire;
     use crate::style::animation::{
-        AnimationTimeline, AnimationTrigger, Composite, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope,
-        TriggerAction,
+        AnimationTimeline, AnimationTrigger, Composite, EventSource, RangeEdge, RangeName, Scroller, TimelineAxis,
+        TimelineScope, TriggerAction, TriggerEvent,
     };
 
     wire! {
@@ -117,6 +117,11 @@ mod animation_timeline {
         enum RangeName { Cover, Contain, Entry, Exit, EntryCrossing, ExitCrossing }
         struct AnimationTrigger { name, actions }
         enum TriggerAction { None, Play, PlayOnce, PlayForwards, PlayBackwards, Pause, Reset, Replay }
+        struct EventSource { enter, exit }
+        enum TriggerEvent {
+            Click, DoubleClick, PointerEnter, PointerLeave, PointerDown, PointerUp, KeyPress(a), FocusIn, FocusOut,
+            Input, Change,
+        }
     }
 }
 
@@ -663,7 +668,7 @@ mod props_decl {
             ScrollTimelineAxis(a), ViewTimelineName(a), ViewTimelineAxis(a), ViewTimelineInset(a), TimelineScope(a),
             AnimationTrigger(a), TimelineTriggerName(a), TimelineTriggerSource(a), TimelineTriggerActivationStart(a),
             TimelineTriggerActivationEnd(a), TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a),
-            TriggerScope(a),
+            TriggerScope(a), EventTriggerName(a), EventTriggerSource(a),
             Transform(a), TransformOrigin(a, b), Perspective(a), PerspectiveOrigin(a, b), BackfaceVisibility(a),
             TransformStyle(a), TransformBox(a), OffsetPath(a, b), OffsetDistance(a), OffsetRotate(a),
             OffsetAnchor(a), OffsetPosition(a), Color(a), TextFillColor(a), TextStrokeColor(a), TextStrokeWidth(a),

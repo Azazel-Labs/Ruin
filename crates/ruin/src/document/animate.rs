@@ -25,6 +25,7 @@ use crate::document::AnimationEvent;
 mod copied;
 mod reporter;
 pub(crate) use reporter::Reporter;
+mod event_trigger;
 mod overlap;
 mod scroll;
 #[cfg(feature = "event-trace")]
@@ -51,6 +52,14 @@ pub(crate) struct Animating {
     /// The elements that name triggers, in order, and those triggers as last measured.
     triggering: Vec<NodeId>,
     attached: Vec<trigger::Attached>,
+    /// Whether an element names others now, or the host scrolled the page: they're to be measured again.
+    triggers_stale: bool,
+    /// Whether the update is about to lay boxes out again, and measures triggers after that.
+    pub awaiting_layout: bool,
+    /// How far the host scrolled its view of the page.
+    page: (f32, f32),
+    /// The triggers input fires.
+    pub event_triggers: event_trigger::EventTriggers,
     #[cfg(feature = "event-trace")]
     pub observers: Vec<crate::document::event_trace::Observer>,
     pub events: Vec<AnimationEvent>,
@@ -140,6 +149,8 @@ impl Animating {
             return false;
         }
         self.restart.is_empty()
+            && self.event_triggers.quiet()
+            && !self.triggers_stale
             && self.overlaps.iter().all(|o| o.holds(media.time))
             && !media
                 .tracks
@@ -158,6 +169,12 @@ impl Animating {
             .iter()
             .take_while(|t| t.node == track.node)
             .any(|t| t.name == a.name && t.driven.is_some())
+    }
+
+    /// Takes in how far the host scrolled its view of the page, which triggers on the page itself follow.
+    pub fn set_page(&mut self, page: (f32, f32)) {
+        self.triggers_stale |= self.page != page && !self.triggering.is_empty();
+        self.page = page;
     }
 
     /// Moves the scroll-driven animations of the scroll containers in `scrolled` (every one, its timeline found
@@ -180,12 +197,15 @@ impl Animating {
             };
             let source = match scrolled {
                 Some(s) => {
-                    if !d.source.is_some_and(|src| s.contains(&src.scroller())) {
+                    if !d
+                        .source
+                        .is_some_and(|src| src.scroller().is_some_and(|n| s.contains(&n)))
+                    {
                         continue;
                     }
                     d.source
                 }
-                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline),
+                None => scroll::resolve(cx.tree, cx.styles, cx.layout, t.node, &d.raw.timeline, false),
             };
             let now = scroll::Driven {
                 raw: d.raw.clone(),
@@ -353,8 +373,13 @@ impl Animating {
             self.note_triggers(cx, node);
             self.sync_node(media, cx, node, repaint);
         }
+        if self.triggers_stale && !self.awaiting_layout {
+            self.measure_triggers(media, cx, None);
+        }
         // An animation that's new answers to triggers active already.
-        for node in self.fire(cx, time) {
+        let mut fired = self.fire(cx, time);
+        fired.extend(self.hear(cx, time));
+        for node in fired {
             self.sync_node(media, cx, node, repaint);
         }
         self.reporter
@@ -434,7 +459,7 @@ impl Animating {
                 let nth = times(named, name) - 1 - nth;
                 let old = self.timelines[lo..hi].iter().find(|t| t.is(name, nth));
                 let timeline = if timing.timeline.scroll_driven() {
-                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline);
+                    let source = scroll::resolve(cx.tree, cx.styles, cx.layout, node, &timing.timeline, false);
                     let driven = scroll::Driven {
                         raw: timing.clone(),
                         source,

@@ -404,6 +404,9 @@ impl Document {
                 .iter()
                 .filter(|&&n| !strokes || self.media.track(n, Animatable::TextStrokeWidth).is_none()),
         );
+        // Triggers that follow scrolling look at where boxes are once they're laid out.
+        self.animating.awaiting_layout =
+            resized || spliced || !texts_changed.is_empty() || changes.iter().any(|c| c.layout);
         let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
@@ -1225,6 +1228,7 @@ impl Document {
                 viewport: (viewport.width, viewport.height),
                 layout: &layout,
             };
+            self.animating.awaiting_layout = true;
             self.animating
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
             // Full restyles must reconcile the same transition state as incremental edits.

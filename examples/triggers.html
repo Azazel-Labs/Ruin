@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Animations that input starts</title>
+<style>
+  /* A quest's reward screen whose animations are started by what the player does, with no code: each element with an
+     event-trigger says what it listens for, and any element's animation-trigger says what to do about it. Claim plays
+     the coins and the banner again at each press (click(), replay); Details unfolds a panel and folds it up again
+     (click() / click(), play-forwards play-backwards); a card lifts while the pointer or the focus is on it, turning
+     back from wherever it had got to; and a power's cooldown runs from its press, deaf to more until it's over. */
+  :root { --ink: #f3efe4; --dim: #b3a98f; --gold: #ffcf5c; --panel: #2a2438; --deep: #1a1626 }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 26px;
+    padding: 36px 24px; color: var(--ink); font: 17px/1.45 Inter, sans-serif; user-select: none;
+    background: radial-gradient(ellipse 70% 60% at 50% 0%, #4a3568, transparent 70%), var(--deep) }
+  h1, h2, p { margin: 0 }
+  h1 { font-size: 32px }
+  h2 { font-size: 20px }
+  p { color: var(--dim) }
+  button { font: 600 17px/1.3 Inter, sans-serif; color: var(--ink); background: #ffffff14; border: 1px solid #ffffff24;
+    border-radius: 12px; padding: 12px 24px }
+  button:hover { background: #ffffff24 }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+  .row { display: flex; gap: 18px }
+
+  /* Claim: each press plays them from the start, however far they'd got. */
+  .top { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center }
+  #claim { color: #2a1c00; background: var(--gold); border-color: #fff6; event-trigger: --claim click() }
+  .coin { position: absolute; left: calc(50% - 11px); bottom: 14px; width: 22px; height: 22px; border-radius: 11px;
+    background: #ffdf7e; border: 3px solid #d99a1f; pointer-events: none; opacity: 0;
+    animation: toss 900ms cubic-bezier(0.2, 0.7, 0.4, 1); animation-trigger: --claim replay }
+  @keyframes toss {
+    from { opacity: 1; transform: translate(0, 0) scale(0.6) }
+    60% { opacity: 1 }
+    to { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.1) }
+  }
+  .claimed { color: var(--gold); font-weight: 600; opacity: 0; animation: claimed 1800ms ease-out;
+    animation-trigger: --claim replay }
+  @keyframes claimed {
+    from { opacity: 0; transform: translateY(8px) }
+    12%, 75% { opacity: 1; transform: none }
+    to { opacity: 0 }
+  }
+
+  /* The cards: the same two events in one trigger, so the focus lifts them as the pointer does. */
+  .card { width: 210px; padding: 20px; text-align: left; border-radius: 18px; background: var(--panel);
+    display: flex; flex-direction: column; gap: 6px; trigger-scope: --card;
+    event-trigger: --card pointerenter() focusin() / pointerleave() focusout();
+    animation: lift 220ms ease-out both; animation-trigger: --card play-forwards play-backwards }
+  .card:hover { background: var(--panel) }
+  @keyframes lift { to { transform: translateY(-10px) scale(1.04); box-shadow: 0 18px 34px #000a } }
+  .card i { width: 44px; height: 44px; border-radius: 12px; background: var(--art);
+    animation: turn 420ms ease-out both; animation-trigger: --card play-forwards play-backwards }
+  @keyframes turn { to { transform: rotate(180deg) scale(1.15); border-radius: 22px } }
+  .card span { color: var(--dim); font-weight: 400; font-size: 15px }
+
+  /* Details: one event on both sides of the slash takes turns. */
+  #details { event-trigger: --details click() / click() }
+  .details { width: 666px; max-width: 100%; padding: 18px 22px; border-radius: 16px; background: #ffffff10;
+    animation: unfold 320ms ease-out both; animation-trigger: --details play-forwards play-backwards }
+  @keyframes unfold { from { opacity: 0; transform: translateY(-14px); clip-path: inset(0 0 100% 0) }
+    to { clip-path: inset(0 0 0 0) } }
+
+  /* The relics' powers: play does nothing while a cooldown runs, and plays it again once it's over. */
+  .power { position: relative; width: 84px; height: 84px; padding: 0; border-radius: 18px; overflow: hidden;
+    background: var(--art); font-size: 26px; trigger-scope: --use; event-trigger: --use click() }
+  .power:hover { background: var(--art) }
+  .power b { position: absolute; inset: 0; background: #000b; transform: scaleY(0); transform-origin: bottom;
+    animation: cooldown 2s linear; animation-trigger: --use play }
+  @keyframes cooldown { from { transform: scaleY(1) } }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>The Sunken Bell</h1>
+    <p>Quest complete. 250 gold and one of three relics are yours.</p>
+    <button id="claim">Claim 250 gold</button>
+    <span class="claimed">+250 gold</span>
+    <i class="coin" style="--x: -120px; --y: -70px"></i><i class="coin" style="--x: -70px; --y: -120px"></i>
+    <i class="coin" style="--x: 0; --y: -140px"></i><i class="coin" style="--x: 70px; --y: -120px"></i>
+    <i class="coin" style="--x: 120px; --y: -70px"></i>
+  </div>
+  <div class="row">
+    <button class="card" style="--art: linear-gradient(135deg, #7fd1ff, #2b5fb8)"><i></i><b>Tide Glass</b>
+      <span>Breathe under water for a minute.</span></button>
+    <button class="card" style="--art: linear-gradient(135deg, #ffb36b, #c4452f)"><i></i><b>Ember Hook</b>
+      <span>Pull yourself to anything that burns.</span></button>
+    <button class="card" style="--art: linear-gradient(135deg, #b9f28a, #3b8a4e)"><i></i><b>Moss Bell</b>
+      <span>Calm the beasts that hear it.</span></button>
+  </div>
+  <button id="details">Details</button>
+  <div class="details">
+    <h2>What happened</h2>
+    <p>You rang the bell below the lighthouse, and the harbor woke up.</p>
+  </div>
+  <div class="row">
+    <button class="power" style="--art: linear-gradient(135deg, #7fd1ff, #2b5fb8)">I<b></b></button>
+    <button class="power" style="--art: linear-gradient(135deg, #ffb36b, #c4452f)">II<b></b></button>
+    <button class="power" style="--art: linear-gradient(135deg, #b9f28a, #3b8a4e)">III<b></b></button>
+  </div>
+</body>
+</html>
