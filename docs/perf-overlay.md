@@ -115,6 +115,9 @@ on the map sample in a release build. Twice a second it also counts the frame's 
 it averages about 0.1 ms a frame on the CPU. On the GPU, the overlay's document is one more small render pass over
 the page.
 
+A frame that changed what's drawn is also copied, so that it can be opened later
+(`overlay.recorder().capture(i, &mut doc, scale)`), in at most 32 MB for all the frames.
+
 Without a GPU renderer that has drawn the page, the costs are counted as the GPU would draw the frame afresh, and
 the window host counts them this way. In the window host's threaded mode, the render thread tells the page thread
 which frames it built again, a frame or so later.

@@ -102,7 +102,7 @@ mod animate;
 mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
-pub(crate) use capture::{read_record, write_record};
+pub(crate) use capture::{RecordedFrame, read_record, write_record};
 mod characters;
 mod classes;
 mod clock;
