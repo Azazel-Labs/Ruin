@@ -101,7 +101,7 @@ impl RuinView {
         let changed: Vec<Variant> = changed.iter_shared().collect();
         given.var.update(|data| {
             let Data::List(rows) = data else { return false };
-            changed.chunks_exact(3).all(|c| {
+            changed.as_chunks::<3>().0.iter().all(|c| {
                 let row = usize::try_from(c[0].to::<i64>()).ok().and_then(|i| rows.get_mut(i));
                 let (field, value) = (c[1].to::<GString>().to_string(), to_data(&c[2], 0));
                 match row {
