@@ -26,8 +26,8 @@ const THROUGH: f32 = 0.2;
 pub(super) struct Opened {
     pub capture: FrameCapture,
     pub steps: Vec<FrameStep>,
-    parts: Vec<Part>,
-    cost: f64,
+    pub parts: Vec<Part>,
+    pub cost: f64,
     player: StepPlayer,
 }
 
@@ -46,6 +46,11 @@ impl Opened {
     /// The step that draw `d` of the table is part of.
     pub fn step_of_draw(&self, d: usize) -> Option<usize> {
         self.steps.iter().position(|s| s.draws.contains(&(d as u32)))
+    }
+
+    /// The frame after step `i`, straight-alpha RGBA8 row by row.
+    pub fn pixels_after(&mut self, i: usize) -> &[u8] {
+        &self.player.after(&self.capture, self.steps.get(i)).pixels
     }
 
     /// The picture after step `i`, as straight-alpha RGBA, and how many pixels the step changed. With `only`, all but

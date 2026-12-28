@@ -1,9 +1,11 @@
-//! The Draw section: one captured frame, looked at in two ways. Watch it draw ([`watch`]) paints it again step by step,
-//! with what to change to make it cheaper and its draws in full. Record to fix ([`fix`]) records the page in use and
-//! starts from its slowest frame, with changes to try on the live page. The host captures when asked
+//! The Draw section: one captured frame, looked at in three ways. Watch it draw ([`watch`]) paints it again step by step,
+//! with what to change to make it cheaper and its draws in full. Take it apart ([`apart`])
+//! pulls its parts apart in 3D. Record to fix ([`fix`]) records the page in use and starts from its slowest frame, with
+//! changes to try on the live page. The host captures when asked
 //! ([`crate::reflector::Reflector::take_capture_request`]) and hands the capture over
 //! ([`crate::reflector::Reflector::show_capture`]); watching works from the capture alone.
 
+use apart::Apart;
 use fix::Fix;
 use watch::{Look, Opened, Watch};
 
@@ -13,6 +15,7 @@ use crate::render::capture::FrameCapture;
 use crate::render::{FrameRecorder, FrameReport, Saves};
 use crate::widgets::{Ui, Var, ui};
 
+mod apart;
 mod fix;
 mod legend;
 #[cfg(test)]
@@ -27,6 +30,7 @@ const ROWS: usize = 300;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum View {
     Watch,
+    Apart,
     Fix,
 }
 
@@ -53,6 +57,7 @@ pub(crate) struct FrameView {
     view: Var<View>,
     viewed: View,
     watch: Watch,
+    apart: Apart,
     fix: Fix,
     by_cost: Var<bool>,
     /// The draw described, and the one the watched step was last gone to for.
@@ -111,11 +116,13 @@ impl FrameView {
                 div.rf-bar {
                     button("Capture frame") => want.update(|n| *n = n.wrapping_add(1))
                     button.ru-button(class:none = summary.with(String::is_empty)) { "Save" } => save.update(|n| *n = n.wrapping_add(1))
-                    button.ru-button(class:none = draw.get().is_none(), title = "Select what the step paints in the page's outline") { "Select its element" } => jump.update(|n| *n = n.wrapping_add(1))
+                    button.ru-button(class:none = draw.get().is_none() || view.get() != View::Watch, title = "Select what the step paints in the page's outline") { "Select its element" } => jump.update(|n| *n = n.wrapping_add(1))
                 }
                 div.rf-bar.rf-views {
                     button.ru-button.rf-mode(class:on = view.get() == View::Watch, title = "Play the frame step by step, with what each costs") { "Watch it draw" }
                         => view.set(View::Watch)
+                    button.ru-button.rf-mode(class:on = view.get() == View::Apart, title = "Pull the frame's layers apart in 3D, to see how it's built and what each part costs") { "Take it apart" }
+                        => view.set(View::Apart)
                     button.ru-button.rf-mode(class:on = view.get() == View::Fix, title = "Record the page in use, and be told what made it slow and what to change") { "Record to fix" }
                         => view.set(View::Fix)
                 }
@@ -127,6 +134,12 @@ impl FrameView {
             }
         }
         let watch = Watch::mount(ui, panel, watching);
+        ui! { ui, panel, section; [view, summary, status]
+            parting @ div.rf-view(class:none = view.get() != View::Apart) {
+                div.rf-bar(class:none = !summary.with(String::is_empty)) { text("{}", status.get()) }
+            }
+        }
+        let apart = Apart::mount(ui, panel, parting);
         ui! { ui, panel, section; [view]
             fixing @ div.rf-view(class:none = view.get() != View::Fix) {}
         }
@@ -168,6 +181,7 @@ impl FrameView {
             view,
             viewed: View::Watch,
             watch,
+            apart,
             fix,
             by_cost,
             draw,
@@ -223,6 +237,7 @@ impl FrameView {
         ));
         let opened = Opened::new(capture);
         self.watch.open(&opened);
+        self.apart.open();
         self.fix.show(&opened);
         self.opened = Some(opened);
         self.shown = None;
@@ -317,6 +332,9 @@ impl FrameView {
             return self.fix.highlight(o);
         }
         let c = &o.capture;
+        if self.view.peek() == View::Apart {
+            return self.apart.highlight(c.page.scale);
+        }
         let d = c.table.draws.get(self.draw.peek()?)?;
         let s = c.page.scale;
         let q = d.quad;
@@ -349,6 +367,15 @@ impl FrameView {
         if fix.watch {
             self.watch.play();
         }
+        let mut parted = false;
+        if view == View::Apart {
+            let (changed, step) = self.apart.step(panel, o);
+            parted = changed;
+            if let Some(step) = step {
+                self.view.set(View::Watch);
+                self.watch.go(step);
+            }
+        }
         // A draw picked in a list goes to its step; a step gone to picks its costliest draw.
         let picked = self
             .draw
@@ -359,7 +386,7 @@ impl FrameView {
         {
             self.watch.go(step);
         }
-        let mut changed = self.watch.step(panel, o) || fix.changed;
+        let mut changed = self.watch.step(panel, o) || fix.changed || parted;
         if !self.watch.settled() {
             self.draw.set(None);
         } else if let Some(s) = o.steps.get(self.watch.at.peek()) {

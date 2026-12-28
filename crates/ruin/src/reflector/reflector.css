@@ -132,6 +132,32 @@
 .rf-meter-fill { height:100%; background:var(--ru-accent); }
 .rf-layer { display:flex; align-items:center; gap:6px; }
 .rf-chip { flex:none; width:14px; height:14px; border:1px solid var(--ru-line-strong); border-radius:3px; }
+/* Take it apart: the frame's parts as sheets in 3D, and a list of them. */
+.rf-scene { position:relative; container-type:inline-size; aspect-ratio:16 / 10; overflow:hidden; border-radius:4px;
+            background:radial-gradient(#39415a, #1b1f2b); cursor:grab; }
+.rf-scene.held { cursor:grabbing; }
+.rf-scene:focus-visible { outline:1px solid var(--ru-focus); outline-offset:1px; }
+.rf-eye { position:absolute; inset:0; perspective:200cqw; }
+.rf-rig { position:absolute; transform-style:preserve-3d; transition:transform .35s; }
+.rf-sheet { position:absolute; inset:0; box-sizing:border-box; border:1px solid rgba(255, 255, 255, 0.25);
+            transition:transform .35s, opacity .25s; }
+.rf-scene.held .rf-rig, .rf-scene.held .rf-sheet { transition:none; }
+.rf-sheet.on { border:2px solid var(--ru-accent); }
+.rf-sheet.dim { opacity:0.18; }
+.rf-sheet img, .rf-thumb img { position:absolute; }
+.rf-sheet img.none, .rf-thumb img.none { display:none; }
+.rf-sheet-name { position:absolute; left:0; top:100%; white-space:nowrap; font-size:11px; color:white;
+                 text-shadow:0 0 2px black, 0 1px 3px black; }
+.rf-sheet-name .ru-text { margin:0; padding:2px 4px; }
+.rf-sheet-row { display:flex; align-items:center; gap:6px; }
+.rf-sheet-row .rf-layer { flex:1; min-width:0; }
+.rf-sheet-row .ru-text { margin:0; padding:0; }
+.rf-thumb { position:relative; flex:none; width:64px; height:36px; border-radius:3px; background:#2b3142; overflow:hidden; }
+.rf-sheet-words { display:flex; flex-direction:column; flex:1; min-width:0; gap:3px; }
+.rf-sheet-row .rf-src { flex:none; width:70px; text-align:right; }
+.rf-sheet-row .on .rf-src { color:white; }
+.rf-into { flex:none; width:118px; font-size:11px; }
+.rf-watch .ru-slider { flex:1; min-width:180px; }
 /* Record to fix: a recording's frames in a strip, the slow moment told in words, and a card for each thing to change. */
 .rf-view { display:flex; flex-direction:column; gap:6px; }
 .rf-view.none, .rf-compared.none, .rf-reel.none, .rf-flags.none, .rf-did.none, .rf-result.none, .rf-props.none,

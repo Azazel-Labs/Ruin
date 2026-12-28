@@ -184,6 +184,13 @@ The section shows, top down:
   what the step paints and for which element, its part of the work, what makes such a step cost more, how many pixels it
   changed of those it painted, and the CSS it comes from, with its lines. **Select its element** selects that element in
   the outline if it's still in the page. Click the picture to list all that paints that point, the top one first.
+- **Take it apart.** How the frame is built: its parts as see-through sheets in 3D, from the back of the page to the
+  front, each with the pixels that part changed. Drag the stack to turn it (or use the arrow keys), pull the sheets
+  further apart with **Spread**, and lay them flat with **Flatten**, which gives the page again. **Cost** paints each
+  sheet in the color of its part of the painting work, on the same scale as above. The list under it has the sheets with
+  the front one first: press one to see it alone in the stack and outlined on the page, **Open** it to pull its own
+  steps apart, and **Watch this step** goes to that step in Watch it draw. A page of many parts gets 14 sheets, where
+  the cheapest neighbors share one.
 - **Record to fix.** From "it felt slow" to what to change. **Record frames**, use the page, then **Stop recording**: it
   names the slowest moment and what you had just done (a click, a key), and marks the others, with a bar for each frame.
   Press a bar for another. Under the frame's picture are the few things that took most of its time or its painting: the
