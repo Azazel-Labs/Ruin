@@ -272,6 +272,7 @@ fn selectors_and_events_know_nothing_of_it() {
         &rules,
         "<div id='list'><div class='t' id='a'></div><div class='t' id='b'></div></div>",
     );
+    doc.set_event_log(true);
     step(&mut doc, |_| {});
     remove(&mut doc, "b");
     let list = doc.element_by_id("list").unwrap();
@@ -287,6 +288,22 @@ fn selectors_and_events_know_nothing_of_it() {
     assert_eq!(doc.current().unwrap().layout.box_of(list).unwrap().rect.h, 7.0);
     step(&mut doc, |d| d.set_time(1.0));
     assert!(doc.transition_events().is_empty(), "{:?}", doc.transition_events());
+}
+
+#[test]
+fn keyframes_it_leaves_with_send_no_events() {
+    let rules = "@keyframes off{to{opacity:0}}.t{@-ruin-exit-style{animation:off 1s linear}}";
+    let mut doc = page(rules, "<div class='t' id='a'></div>");
+    doc.set_event_log(true);
+    step(&mut doc, |_| {});
+    remove(&mut doc, "a");
+    assert_eq!(doc.leaving.len(), 1);
+    for time in [0.5, 1.0, 1.5] {
+        assert!(doc.animation_events().is_empty(), "{:?}", doc.animation_events());
+        step(&mut doc, |d| d.set_time(time));
+    }
+    assert!(doc.leaving.is_empty());
+    assert!(doc.animation_events().is_empty(), "{:?}", doc.animation_events());
 }
 
 #[test]

@@ -26,6 +26,12 @@ struct Reported {
     found: bool,
 }
 
+/// Whether an app hears of `t`: not of Ruin's own, nor of one in the picture of an element that has left, whose node
+/// it doesn't know.
+fn told(tree: &Tree, t: &Timeline) -> bool {
+    !t.user_agent() && !tree.is_leaving(t.node)
+}
+
 impl Reporter {
     pub(super) fn active(&self) -> bool {
         self.on && self.reported.iter().any(|r| r.phase != Phase::Ended)
@@ -94,7 +100,7 @@ impl Reporter {
     /// starts are taken as they are, reporting nothing of where they got to before.
     pub(super) fn start(&mut self, timelines: &[Timeline], time: f64, tree: &Tree) {
         if !self.on {
-            for t in timelines.iter().filter(|t| !t.user_agent()) {
+            for t in timelines.iter().filter(|t| told(tree, t)) {
                 if let Err(at) = self.find(t) {
                     let (phase, elapsed) = t.phase(time);
                     self.reported.insert(
@@ -163,7 +169,7 @@ impl Reporter {
             r.found = false;
         }
         let mut lo = 0;
-        for t in timelines.iter().filter(|t| !t.user_agent()) {
+        for t in timelines.iter().filter(|t| told(tree, t)) {
             let (now, elapsed) = t.phase(time);
             while self.reported.get(lo).is_some_and(|r| r.node < t.node) {
                 lo += 1;

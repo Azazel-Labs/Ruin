@@ -109,6 +109,10 @@ impl Reporter {
     fn collect(&mut self, media: &Media, tree: &Tree) {
         self.next.clear();
         let mut add = |node, property, source, start, duration| {
+            // The picture of an element that has left isn't in the page: the app has no such node.
+            if tree.is_leaving(node) {
+                return;
+            }
             let mut seen = Seen {
                 node,
                 property,
