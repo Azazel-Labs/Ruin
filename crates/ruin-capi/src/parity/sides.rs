@@ -143,7 +143,8 @@ impl SideC {
                 two: v.two,
                 three: v.three,
                 four: v.four,
-                flags: v.flags.try_into().unwrap(),
+                flags: std::array::from_fn(|i| v.flags.get(i).copied().unwrap_or_default()),
+                flag_count: v.flags.len(),
                 clicks: v.clicks,
                 row: RUIN_NO_SELECTION,
                 sort: RuinSort {
@@ -223,7 +224,7 @@ impl Side for SideC {
             two: v.two,
             three: v.three,
             four: v.four,
-            flags: v.flags.to_vec(),
+            flags: v.flags[..v.flag_count].to_vec(),
             clicks: v.clicks,
             row: index(v.row),
             sort: Sort {

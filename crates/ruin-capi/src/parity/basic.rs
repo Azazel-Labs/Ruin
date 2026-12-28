@@ -2,7 +2,7 @@
 
 use ruin::widgets::ui;
 
-use super::{Part, Row, Step, has, no, str};
+use super::{Part, Row, Step, has, str};
 use crate::immediate_layout::*;
 use crate::immediate_widgets::*;
 
@@ -489,7 +489,13 @@ pub(super) fn rows() -> Vec<Row> {
                         tooltip(save, "Writes the file")
                     };
                 }),
-                c: no("to come: C has no function for it"),
+                c: has(
+                    &["tooltip"],
+                    c!(|ui, _v| {
+                        let save = ruin_ui_button(ui, str("Save"));
+                        ruin_ui_tooltip(ui, save.node, str("Writes the file"));
+                    }),
+                ),
                 steps: &[Step::Hover("Save"), Step::Wait(40)],
             }],
         },

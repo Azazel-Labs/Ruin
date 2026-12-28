@@ -114,6 +114,9 @@ pub mod immediate_spin;
 pub mod immediate_widgets;
 
 #[cfg(feature = "im")]
+pub mod immediate_list;
+
+#[cfg(feature = "im")]
 pub mod immediate_layout;
 
 #[cfg(feature = "im")]

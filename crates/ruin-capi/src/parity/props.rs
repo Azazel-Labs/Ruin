@@ -4,9 +4,13 @@ use ruin::document::Key;
 use ruin::im::{DragSpec, Prop};
 use ruin::widgets::{self, ui};
 
-use super::{Part, Row, Step, has, no, str};
+use std::ffi::c_void;
+
+use super::{CValues, Part, Row, Step, has, no, str};
 use crate::ffi::RuinStr;
+use crate::immediate::RuinUi;
 use crate::immediate_layout::*;
+use crate::immediate_list::*;
 use crate::immediate_props::*;
 use crate::immediate_widgets::*;
 
@@ -32,6 +36,60 @@ const fn c_prop(name: &str) -> RuinProp {
         modified: false,
         disabled: false,
         mixed: false,
+    }
+}
+
+/// A C program's list of `v`'s flags: it does to its array what the user asked for.
+unsafe fn c_flags(ui: *mut RuinUi, v: *mut CValues, value: RuinItemBuild, rows: RuinItemBuild) {
+    // SAFETY: the parity test gives its own live builder and values, which outlive the call.
+    unsafe {
+        let mut edit = RuinListEdit::default();
+        let (prop, count) = (c_prop("Flags"), (*v).flag_count);
+        ruin_ui_prop_list(ui, &raw const prop, count, value, rows, v.cast(), &raw mut edit);
+        let flags = (&raw mut (*v).flags).cast();
+        let count = &raw mut (*v).flag_count;
+        ruin_list_edit_apply(
+            &raw const edit,
+            flags,
+            count,
+            (*v).flags.len(),
+            size_of::<bool>(),
+            std::ptr::null(),
+        );
+    }
+}
+
+/// A checkbox for one of [`c_flags`].
+unsafe extern "C" fn c_flag(ui: *mut RuinUi, item: usize, v: *mut c_void) {
+    // SAFETY: `c_flags` passes its own values, with a flag for each item.
+    unsafe {
+        let v = v.cast::<CValues>();
+        ruin_ui_checkbox(ui, str(""), &raw mut (*v).flags[item]);
+    }
+}
+
+/// What's beside the number of one of [`c_flags`] with a row of its own.
+unsafe extern "C" fn c_text(ui: *mut RuinUi, _: usize, _: *mut c_void) {
+    // SAFETY: the builder is the one this callback is given.
+    unsafe {
+        ruin_ui_text(ui, str("a flag"));
+    }
+}
+
+/// The row of its own.
+unsafe extern "C" fn c_up(ui: *mut RuinUi, item: usize, v: *mut c_void) {
+    // SAFETY: `c_flags` passes its own values, with a flag for each item, which outlives the call.
+    unsafe {
+        let v = v.cast::<CValues>();
+        let flag = &raw mut (*v).flags[item];
+        ruin_ui_prop(ui, str("Up"), Some(c_check), flag.cast());
+    }
+}
+
+unsafe extern "C" fn c_check(ui: *mut RuinUi, flag: *mut c_void) {
+    // SAFETY: `c_up` passes a flag of its own.
+    unsafe {
+        ruin_ui_checkbox(ui, str(""), flag.cast());
     }
 }
 
@@ -542,7 +600,12 @@ fn richer() -> Vec<Part> {
                     }
                 };
             }),
-            c: no("to come: C has no function for it"),
+            c: has(
+                &["prop_list"],
+                c!(|ui, v| {
+                    ruin_ui_props(ui, Some(c!(|ui, v| { c_flags(ui, v, Some(c_flag), None) })), v.cast());
+                }),
+            ),
             steps: &[
                 Step::Click(".ru-arrow"),
                 Step::Click(".ru-check"),
@@ -590,7 +653,16 @@ fn richer() -> Vec<Part> {
                     }
                 };
             }),
-            c: no("to come: C has no function for it"),
+            c: has(
+                &["prop_list"],
+                c!(|ui, v| {
+                    ruin_ui_props(
+                        ui,
+                        Some(c!(|ui, v| { c_flags(ui, v, Some(c_text), Some(c_up)) })),
+                        v.cast(),
+                    );
+                }),
+            ),
             steps: &[
                 Step::Click("Flags"),
                 Step::Click("0"),

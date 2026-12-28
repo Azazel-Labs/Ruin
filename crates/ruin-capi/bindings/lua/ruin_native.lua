@@ -79,6 +79,8 @@ typedef struct RuinProp RuinProp;
 typedef struct RuinSpinSpec RuinSpinSpec;
 typedef struct RuinDragSpec RuinDragSpec;
 typedef uint32_t RuinSelected;
+typedef uint32_t RuinListAction;
+typedef struct RuinListEdit RuinListEdit;
 typedef uint32_t RuinTreeNode;
 typedef struct RuinColumn RuinColumn;
 typedef struct RuinSort RuinSort;
@@ -822,6 +824,15 @@ RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, RuinSelected selected);
 RuinUiResponse ruin_ui_menu_item(RuinUi *ui, RuinStr label, RuinStr shortcut);
 RuinUiResponse ruin_ui_menu_check(RuinUi *ui, RuinStr label, RuinStr shortcut, bool *current);
 
+typedef void (*RuinItemBuild)(RuinUi *ui, size_t item, void *data);
+struct RuinListEdit {
+    RuinListAction action;
+    size_t item;
+    size_t to;
+};
+RuinStatus ruin_ui_prop_list(RuinUi *ui, const RuinProp *prop, size_t count, RuinItemBuild value, RuinItemBuild rows, void *data, RuinListEdit *edit);
+RuinChange ruin_list_edit_apply(const RuinListEdit *edit, void *items, size_t *count, size_t capacity, size_t item_size, const void *new_item);
+
 RuinStatus ruin_ui_class(RuinUi *ui, RuinStr classes);
 RuinStatus ruin_ui_icon(RuinUi *ui, RuinStr icon);
 RuinStatus ruin_ui_input_hints(RuinUi *ui, const RuinInputHints *hints);
@@ -851,6 +862,7 @@ RuinStatus ruin_ui_split_h(RuinUi *ui, RuinStr id, float *fraction, RuinBuild bu
 RuinStatus ruin_ui_split_v(RuinUi *ui, RuinStr id, float *fraction, RuinBuild build, void *data);
 RuinStatus ruin_ui_combo_with(RuinUi *ui, RuinStr label, RuinStr preview, RuinBuild build, void *data);
 RuinUiResponse ruin_ui_tree_item(RuinUi *ui, RuinStr label, RuinSelected selected, RuinTreeNode node, RuinBuild build, void *data);
+RuinStatus ruin_ui_tooltip(RuinUi *ui, RuinNode on, RuinStr text);
 RuinStatus ruin_ui_context_menu(RuinUi *ui, RuinNode on, RuinBuild build, void *data);
 
 struct RuinColumn {
@@ -2119,6 +2131,13 @@ return {
     RUIN_SUBMIT_YES = 1,
     RUIN_SELECTED_NO = 0,
     RUIN_SELECTED_YES = 1,
+    RUIN_LIST_NONE = 0,
+    RUIN_LIST_INSERT = 1,
+    RUIN_LIST_DUPLICATE = 2,
+    RUIN_LIST_REMOVE = 3,
+    RUIN_LIST_MOVE = 4,
+    RUIN_LIST_CLEAR = 5,
+    RUIN_LIST_RESET = 6,
     RUIN_TREE_NODE_BRANCH = 0,
     RUIN_TREE_NODE_LEAF = 1,
     RUIN_NO_SELECTION = ffi.cast("size_t", -1),
@@ -2305,6 +2324,7 @@ return {
         RuinProp = { 48, 24 },
         RuinSpinSpec = { 32, 32 },
         RuinDragSpec = { 32, 32 },
+        RuinListEdit = { 24, 12 },
         RuinColumn = { 24, 16 },
         RuinSort = { 16, 8 },
         RuinLogLine = { 24, 12 },

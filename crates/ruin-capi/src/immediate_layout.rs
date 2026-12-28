@@ -5,8 +5,17 @@ use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, finite, s
 use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
 use crate::immediate_widgets::{RuinSelected, chosen, value};
 use crate::input_hints::{RuinInputHints, hints_of};
-use ruin::im::TreeNode;
+use ruin::im::{Response, TreeNode, Ui};
 use std::ffi::c_void;
+
+/// The live node `on` names, in the page `ui` builds.
+fn node_in(ui: &mut Ui<'_>, on: RuinNode) -> Result<ruin::NodeId, Fail> {
+    let node = ruin::NodeId::from_bits(on).ok_or_else(|| Fail::range("invalid node"))?;
+    if ui.document().tree().get(node).is_none() {
+        return Err(Fail::range("the node is stale"));
+    }
+    Ok(node)
+}
 
 /// Configures the next widget.
 ///
@@ -587,6 +596,24 @@ pub unsafe extern "C" fn ruin_ui_tree_item(
     }
 }
 
+/// A tooltip of `text` for widget `on`, a response's node, shown under it once the pointer has rested on it a moment.
+/// Call it right after the widget, in every frame.
+///
+/// # Safety
+/// `ui` is the current callback's builder and `text` is readable for its length. No pointers are retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_ui_tooltip(ui: *mut RuinUi, on: RuinNode, text: RuinStr) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable text.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, error| {
+            let on = node_in(ui, on)?;
+            let of = Response::of_node(ui.document(), on);
+            ui.tooltip(&of, string(text)?);
+            Ok(error.get())
+        })
+    }
+}
+
 /// A context menu attached to a node in this document.
 ///
 /// # Safety
@@ -603,10 +630,7 @@ pub unsafe extern "C" fn ruin_ui_context_menu(
     unsafe {
         with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
             require_build(build)?;
-            let node = ruin::NodeId::from_bits(on).ok_or_else(|| Fail::range("invalid node"))?;
-            if ui.document().tree().get(node).is_none() {
-                return Err(Fail::range("context menu node is stale"));
-            }
+            let node = node_in(ui, on)?;
             ui.context_menu(node, |child| invoke(child, build, data, _error));
             Ok(_error.get())
         })

@@ -105,7 +105,8 @@ the place.
 `ruin_ui_props`, `ruin_ui_prop`, `ruin_ui_prop_group` and `ruin_ui_prop_group_closed` build a plain grid.
 `ruin_ui_props_view` keeps the divider and the search in a `RuinPropsView`, which `ruin_ui_props_bar` edits.
 `ruin_ui_prop_row` and `ruin_ui_prop_node` take a `RuinProp` (a tooltip, a checkbox, whether it's changed from its
-default) and say when to reset, and `ruin_ui_prop_wide` is a row across the grid.
+default) and say when to reset, and `ruin_ui_prop_wide` is a row across the grid. They're C's `prop_or` and `prop_many`
+too: set `has_default` and `modified` for a row with a default, and `mixed` when the objects a row edits differ.
 
 ```c
 RuinProp prop = {0};
@@ -116,6 +117,20 @@ bool reset = false;
 ruin_ui_prop_row(ui, &prop, build_speed, data, &reset);
 if (reset) speed = 1.0f;
 ```
+
+`ruin_ui_prop_list` is a list of items the program keeps. It changes nothing itself: it says in a `RuinListEdit` what the
+user asked for, and `ruin_list_edit_apply` does that to an array. A program whose items own something, or whose list has
+a default to go back to, reads the edit's `action` itself.
+
+```c
+RuinProp prop = {0};
+prop.name = ruin_str("Waves");
+RuinListEdit edit;
+ruin_ui_prop_list(ui, &prop, wave_count, build_wave, NULL, waves, &edit);
+ruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);
+```
+
+Its `NULL` is for the rows of an item's own: give a second function there, and each item opens to show what it builds.
 
 ## Look
 

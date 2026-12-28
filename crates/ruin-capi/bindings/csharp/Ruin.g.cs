@@ -2133,6 +2133,74 @@ namespace Ruin
         Yes = 1,
     }
 
+    // immediate_list ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Builds what edits item `item` of a list, with RuinBuild's scoped-builder contract.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public unsafe delegate void RuinItemBuild(RuinUi* ui, nuint item, void* data);
+
+    /// <summary>
+    /// What the user asked of a list.
+    /// </summary>
+    public enum RuinListAction : uint
+    {
+        /// <summary>
+        /// Nothing.
+        /// </summary>
+        None = 0,
+
+        /// <summary>
+        /// A new item at `item`, which is the list's count for one after the last.
+        /// </summary>
+        Insert = 1,
+
+        /// <summary>
+        /// A copy of `item`, right after it.
+        /// </summary>
+        Duplicate = 2,
+
+        /// <summary>
+        /// `item` taken out.
+        /// </summary>
+        Remove = 3,
+
+        /// <summary>
+        /// `item` moved to `to`.
+        /// </summary>
+        Move = 4,
+
+        /// <summary>
+        /// Every item taken out.
+        /// </summary>
+        Clear = 5,
+
+        /// <summary>
+        /// The whole list put back to its default. Only for a RuinProp with `has_default`.
+        /// </summary>
+        Reset = 6,
+    }
+
+    /// <summary>
+    /// What the user asked of a list in a frame, for the host to do once ruin_ui_prop_list has returned.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinListEdit
+    {
+        public RuinListAction action;
+
+        /// <summary>
+        /// The item it's about, counted from 0. 0 for RUIN_LIST_CLEAR and RUIN_LIST_RESET, which are about them all.
+        /// </summary>
+        public nuint item;
+
+        /// <summary>
+        /// For RUIN_LIST_MOVE alone: the place the item has afterwards, so counted without it. 0 for the others.
+        /// </summary>
+        public nuint to;
+    }
+
     // immediate_layout --------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -9501,6 +9569,80 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinUiResponse ruin_ui_menu_check(RuinUi* ui, RuinStr label, RuinStr shortcut, bool* current);
 
+        // immediate_list ------------------------------------------------------------------------------------------
+        //
+        // A property grid's lists for C immediate-mode hosts, which keep the items and do what the user asked for.
+
+        /// <summary>
+        /// Nothing.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_NONE = RuinListAction.None;
+
+        /// <summary>
+        /// A new item at `item`, which is the list's count for one after the last.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_INSERT = RuinListAction.Insert;
+
+        /// <summary>
+        /// A copy of `item`, right after it.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_DUPLICATE = RuinListAction.Duplicate;
+
+        /// <summary>
+        /// `item` taken out.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_REMOVE = RuinListAction.Remove;
+
+        /// <summary>
+        /// `item` moved to `to`.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_MOVE = RuinListAction.Move;
+
+        /// <summary>
+        /// Every item taken out.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_CLEAR = RuinListAction.Clear;
+
+        /// <summary>
+        /// The whole list put back to its default. Only for a RuinProp with `has_default`.
+        /// </summary>
+        public const RuinListAction RUIN_LIST_RESET = RuinListAction.Reset;
+
+        /// <summary>
+        /// A property grid's list of `count` items the host keeps: a row that says how many there are, with buttons that add
+        /// one and empty it, and a row an item, dragged by its grip to another place, taken out by its cross, and inserted at,
+        /// copied and moved from its menu. `value` builds what's beside an item's number. `rows` builds the rows under it while
+        /// its arrow has it open, or is null for items with no rows of their own.
+        ///
+        /// Ruin changes nothing: `edit` says what the user asked for, for the host to do after the call (ruin_list_edit_apply
+        /// does it to an array). It's always written, and is RUIN_LIST_NONE when there's nothing to do or the call fails.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder; `prop` is readable, its strings readable for their lengths and its `when`
+        /// null or writable; `edit` is writable. The callbacks follow RuinBuild's rules. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_prop_list(RuinUi* ui, RuinProp* prop, nuint count, IntPtr value, IntPtr rows, void* data, RuinListEdit* edit);
+
+        /// <summary>
+        /// Does what `edit` says to an array of `capacity` items of `item_size` bytes, the first `*count` of them in use, and
+        /// sets `*count`. RUIN_LIST_INSERT copies its item from `new_item`, or makes one of zeros when that's null. Fails, with
+        /// the array as it was, when it's full or has no such item.
+        ///
+        ///     Wave waves[16]; // the first wave_count are in use
+        ///     ruin_list_edit_apply(&amp;edit, waves, &amp;wave_count, sizeof waves / sizeof *waves, sizeof *waves, &amp;new_wave);
+        ///
+        /// Items are copied as bytes. So after RUIN_LIST_DUPLICATE, two items own what a pointer in one pointed to, and
+        /// RUIN_LIST_REMOVE and RUIN_LIST_CLEAR free nothing: a host whose items own something does the edit itself. So does one
+        /// for RUIN_LIST_RESET, before this call, which fails for it: only the host knows the list's default.
+        ///
+        /// Safety:
+        /// `edit` is readable; `items` is readable and writable for `capacity * item_size` bytes, or null when that's 0; `count`
+        /// is readable and writable; `new_item` is null or readable for `item_size` bytes that aren't in `items`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_list_edit_apply(RuinListEdit* edit, void* items, nuint* count, nuint capacity, nuint item_size, void* new_item);
+
         // immediate_layout ----------------------------------------------------------------------------------------
         //
         // Containers, stable IDs and styling for the C immediate-mode builder.
@@ -9805,6 +9947,16 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinUiResponse ruin_ui_tree_item(RuinUi* ui, RuinStr label, RuinSelected selected, RuinTreeNode node, IntPtr build, void* data);
+
+        /// <summary>
+        /// A tooltip of `text` for widget `on`, a response's node, shown under it once the pointer has rested on it a moment.
+        /// Call it right after the widget, in every frame.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder and `text` is readable for its length. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_tooltip(RuinUi* ui, ulong on, RuinStr text);
 
         /// <summary>
         /// A context menu attached to a node in this document.

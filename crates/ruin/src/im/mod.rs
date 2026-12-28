@@ -71,6 +71,8 @@ mod lists;
 mod log;
 mod menus;
 mod prop_list;
+#[doc(hidden)]
+pub use prop_list::{ListEdit, prop_list_edits};
 mod props;
 mod spin;
 #[cfg(test)]
@@ -266,6 +268,20 @@ pub struct Response {
 }
 
 impl Response {
+    /// The response of the widget whose element is `node`, with no input but the pointer's: the C API keeps the node
+    /// alone.
+    #[doc(hidden)]
+    pub fn of_node(doc: &Document, node: NodeId) -> Self {
+        Self {
+            node,
+            clicked: false,
+            changed: false,
+            hovered: hovers(doc, node),
+            held: false,
+            submitted: false,
+        }
+    }
+
     /// The widget's element: style it, scroll to it, or read its place with
     /// [`Document::drawn_rect`].
     pub fn node(&self) -> NodeId {
@@ -296,6 +312,12 @@ impl Response {
     pub fn submitted(&self) -> bool {
         self.submitted
     }
+}
+
+/// Whether element `node` is under a pointer.
+fn hovers(doc: &Document, node: NodeId) -> bool {
+    let node = doc.tree().get(node);
+    node.is_some_and(|n| n.state.contains(ElementState::HOVER))
 }
 
 /// The slot of the container the context is mounted on.
@@ -1105,10 +1127,7 @@ impl Ui<'_> {
 
     /// Whether element `node` is under a pointer.
     fn hovered(&self, node: NodeId) -> bool {
-        self.doc
-            .tree()
-            .get(node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER))
+        hovers(self.doc, node)
     }
 
     /// Places popup `popup` beside `anchor`, away from the popups placed before it this frame: see
@@ -1150,16 +1169,11 @@ impl Ui<'_> {
 
     fn response(&self, s: u32, clicked: bool, changed: bool) -> Response {
         let slot = self.slot(s);
-        let hovered = self
-            .doc
-            .tree()
-            .get(slot.node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER));
         Response {
             node: slot.node,
             clicked,
             changed,
-            hovered,
+            hovered: self.hovered(slot.node),
             held: slot.held,
             submitted: slot.input.submitted,
         }

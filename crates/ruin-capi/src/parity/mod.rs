@@ -267,7 +267,9 @@ struct CValues {
     two: [f32; 2],
     three: [f32; 3],
     four: [f32; 4],
-    flags: [bool; 3],
+    /// The first `flag_count` are in use.
+    flags: [bool; 8],
+    flag_count: usize,
     clicks: u32,
     row: usize,
     sort: crate::immediate_collections::RuinSort,
