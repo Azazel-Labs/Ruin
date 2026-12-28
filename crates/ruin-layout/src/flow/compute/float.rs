@@ -59,6 +59,11 @@ mod area {
         pub fn reach(&self, _: f32, _: f32) -> Option<(f32, f32)> {
             match *self {}
         }
+
+        /// Never asked either
+        pub(super) fn extent(&self) -> (f32, f32) {
+            match *self {}
+        }
     }
 }
 
@@ -84,8 +89,31 @@ const MOST_BANDS: f32 = 1024.0;
 pub struct KeptBands {
     /// What they were asked for with: from where, inside which insets, and how tall lines are
     asked: Option<(f32, FloatInsets, f32)>,
-    /// For each float of the left side, then of the right: how tall its stretches are, and those there are
-    sides: [Vec<(f32, Vec<FloatBand>)>; 2],
+    /// For each float of the left side, then of the right, those there are of it
+    sides: [Vec<KeptFloat>; 2],
+}
+
+/// A float's stretches, as they were last asked for
+#[derive(Debug, Default)]
+struct KeptFloat {
+    /// How tall they are, and from where to where they were asked for: `None` where they haven't been needed
+    asked: Option<(f32, [f32; 2])>,
+    /// The stretches
+    bands: Vec<FloatBand>,
+    /// How far in from the content's edge the float reaches where it does so least, if there's no gap in them
+    least: Option<f32>,
+}
+
+/// Where floats reach in without a gap: another float that can't reach in further than they do all along narrows no
+/// line there.
+#[derive(Debug, Clone, Copy)]
+struct Cover {
+    /// Where it starts, down from the top of the content
+    top: f32,
+    /// Where it ends, down from the top of the content
+    bottom: f32,
+    /// How far in from the content's edge they reach, where they do so least
+    reach: f32,
 }
 
 /// An empty "slot" that avoids floats that is suitable for non-floated content
@@ -160,6 +188,8 @@ pub struct PlacedFloatedBox {
     pub y: f32,
     /// What lines beside the box keep clear of (CSS `shape-outside`), if it isn't the whole box
     pub area: Option<SharedArea>,
+    /// How far down the boxes on its side reach that were placed up to it, and how many of those have an `area`
+    so_far: (f32, usize),
 }
 
 impl PlacedFloatedBox {
@@ -174,6 +204,11 @@ impl PlacedFloatedBox {
         let height = self.y + self.height - min_y - (self.y - min_y).max(0.0);
         if height / step > most {
             step = step.max(line);
+        }
+        // Doubled as often as it takes, most of it at once: by the greatest power of two in what it's short by.
+        let short = height / step / most;
+        if short > 1.0 {
+            step *= f32::from_bits(short.to_bits() & 0x7f80_0000);
         }
         while height / step > most {
             step *= 2.0;
@@ -493,10 +528,13 @@ impl FloatContext {
         self.float_ceiling = Some(self.float_ceiling.map_or(y, |ceiling| ceiling.max(y)));
 
         let pos = self.placed_position(&placed_floated_box, direction);
-        match direction {
-            FloatDirection::Left => self.left_floats.push(placed_floated_box),
-            FloatDirection::Right => self.right_floats.push(placed_floated_box),
-        }
+        let floats = match direction {
+            FloatDirection::Left => &mut self.left_floats,
+            FloatDirection::Right => &mut self.right_floats,
+        };
+        let (low, shaped) = floats.last().map_or((bottom, 0), |f| f.so_far);
+        placed_floated_box.so_far = (low.max(bottom), shaped + usize::from(placed_floated_box.area.is_some()));
+        floats.push(placed_floated_box);
         pos
     }
 
@@ -666,6 +704,7 @@ impl FloatContext {
                 y: start_y,
                 x_inset: containing_block_insets[direction],
                 area: None,
+                so_far: (0.0, 0),
             };
         }
 
@@ -753,6 +792,7 @@ impl FloatContext {
             y: start_y,
             x_inset: placed_inset,
             area: None,
+            so_far: (0.0, 0),
         }
     }
 
@@ -800,8 +840,21 @@ impl FloatContext {
             return;
         }
         if self.has_areas {
-            let beside = |p: &&PlacedFloatedBox| p.area.is_some() && p.y + p.height > min_y;
-            let shapes = self.left_floats.iter().chain(&self.right_floats).filter(beside).count();
+            // The floats of each side from the first that reaches down here.
+            let sides = [
+                (&self.left_floats, FloatDirection::Left),
+                (&self.right_floats, FloatDirection::Right),
+            ]
+            .map(|(floats, direction)| {
+                let above = floats.partition_point(|p| p.so_far.0 <= min_y);
+                (above, &floats[above..], direction)
+            });
+            let shaped = |floats: &[PlacedFloatedBox]| match floats {
+                [first, .., last] => last.so_far.1 - first.so_far.1 + usize::from(first.area.is_some()),
+                [one] => usize::from(one.area.is_some()),
+                [] => 0,
+            };
+            let shapes: usize = sides.iter().map(|s| shaped(s.1)).sum();
             let most = (MOST_BANDS / shapes.max(1) as f32).max(1.0);
             if let Some(kept) = kept.as_deref_mut()
                 && kept.asked != Some((min_y, insets, line))
@@ -811,28 +864,66 @@ impl FloatContext {
                     ..KeptBands::default()
                 };
             }
-            for (floats, direction) in [
-                (&self.left_floats, FloatDirection::Left),
-                (&self.right_floats, FloatDirection::Right),
-            ] {
-                for (i, placed) in floats.iter().enumerate() {
-                    let step = placed.stretch_height(min_y, line, most);
-                    let Some(kept) = kept.as_deref_mut() else {
-                        Self::area_bands(placed, direction, min_y, insets[direction], step, out);
+            for (above, floats, direction) in sides {
+                // The last float placed beside a line is the one furthest in, so those before it need only be looked at
+                // where it isn't.
+                let mut cover: Option<Cover> = None;
+                for (i, placed) in floats.iter().enumerate().rev() {
+                    let (from, to) = placed.area.as_ref().map_or((0.0, placed.height), |a| a.extent());
+                    let (mut from, mut to) = ((placed.y - min_y + from).max(0.0), placed.y - min_y + to);
+                    let widest = placed.x_inset + placed.width - insets[direction];
+                    if to <= 0.0 || from > to || widest <= 0.0 {
                         continue;
+                    }
+                    let behind = cover.filter(|c| c.reach >= widest);
+                    if let Some(c) = behind {
+                        let (above, below) = (from < c.top, to > c.bottom);
+                        if !above && !below {
+                            continue;
+                        }
+                        if !above {
+                            from = from.max(c.bottom);
+                        } else if !below {
+                            to = to.min(c.top);
+                        }
+                    }
+                    let step = placed.stretch_height(min_y, line, most);
+                    let asked = Some((step, [from, to]));
+                    let least = match kept.as_deref_mut() {
+                        None => Self::area_bands(placed, direction, min_y, insets[direction], step, [from, to], out),
+                        Some(kept) => {
+                            let side = &mut kept.sides[direction as usize];
+                            if side.len() <= above + i {
+                                side.resize_with(above + i + 1, KeptFloat::default);
+                            }
+                            let own = &mut side[above + i];
+                            // The more shapes there are, the taller the stretches of each may have to be.
+                            if own.asked != asked {
+                                own.asked = asked;
+                                own.bands.clear();
+                                let (inset, bands) = (insets[direction], &mut own.bands);
+                                own.least = Self::area_bands(placed, direction, min_y, inset, step, [from, to], bands);
+                            }
+                            out.extend_from_slice(&own.bands);
+                            own.least
+                        }
                     };
-                    let side = &mut kept.sides[direction as usize];
-                    if side.len() <= i {
-                        side.push((f32::NAN, Vec::new()));
-                    }
-                    // The more shapes there are, the taller the stretches of each may have to be.
-                    let (tall, bands) = &mut side[i];
-                    if *tall != step {
-                        *tall = step;
-                        bands.clear();
-                        Self::area_bands(placed, direction, min_y, insets[direction], step, bands);
-                    }
-                    out.extend_from_slice(bands);
+                    let Some(reach) = least else { continue };
+                    let new = Cover {
+                        top: from,
+                        bottom: to,
+                        reach,
+                    };
+                    cover = Some(match (cover, behind) {
+                        // Further down or up from where those furthest in are.
+                        (_, Some(c)) if from <= c.bottom && to >= c.top => Cover {
+                            top: from.min(c.top),
+                            bottom: to.max(c.bottom),
+                            reach: reach.min(c.reach),
+                        },
+                        (Some(old), _) if old.bottom - old.top > to - from => old,
+                        _ => new,
+                    });
                 }
             }
             return;
@@ -860,6 +951,8 @@ impl FloatContext {
 
     /// The stretches from `min_y` down where `placed` reaches in past `inset` on its side, into `out`: one for a whole
     /// box, and as many as follow the outline for a shape, each `step` tall (see [`PlacedFloatedBox::stretch_height`]).
+    /// Only those between `from` and `to` down from `min_y`. Returns how far it reaches in where it does so least, if it
+    /// leaves no gap there.
     ///
     /// A line is as narrow as the widest part of the shape beside any of it. So that a stretch beside a line is
     /// beside all of itself, stretches start at `min_y` and a whole number of them make up `line`: then lines of
@@ -872,11 +965,14 @@ impl FloatContext {
         min_y: f32,
         inset: f32,
         step: f32,
+        [from, to]: [f32; 2],
         out: &mut Vec<FloatBand>,
-    ) {
+    ) -> Option<f32> {
         let first_band = out.len();
+        let mut least = f32::INFINITY;
         let mut push = |top: f32, bottom: f32, reach: f32| {
             let reach = placed.x_inset + reach - inset;
+            least = least.min(reach);
             if reach <= 0.0 {
                 return;
             }
@@ -898,26 +994,28 @@ impl FloatContext {
                 }),
             }
         };
-        let (top, bottom) = (placed.y - min_y, placed.y + placed.height - min_y);
-        if bottom <= 0.0 {
-            return;
-        }
         let Some(area) = &placed.area else {
-            push(top.max(0.0) - BAND_GAP, bottom, placed.width);
-            return;
+            push(from - BAND_GAP, to, placed.width);
+            return (least > 0.0).then_some(least);
         };
-        let first = floor(top.max(0.0) / step) as usize;
-        let past = ceil(bottom / step) as usize;
+        let top = placed.y - min_y;
+        let first = floor(from / step) as usize;
+        let past = ceil(to / step) as usize;
+        let mut gap = false;
         for k in first..past {
-            let (from, to) = (k as f32 * step, (k + 1) as f32 * step);
-            if let Some((left, right)) = area.reach(from - top, to - top) {
+            let (start, end) = (k as f32 * step, (k + 1) as f32 * step);
+            // Only what's between them of a tall stretch, which may be little of the shape.
+            if let Some((left, right)) = area.reach(start.max(from) - top, end.min(to) - top) {
                 let reach = match direction {
                     FloatDirection::Left => right,
                     FloatDirection::Right => placed.width - left,
                 };
-                push(from, to - BAND_GAP, reach);
+                push(start, end - BAND_GAP, reach);
+            } else {
+                gap = true;
             }
         }
+        (!gap && least > 0.0).then_some(least)
     }
 
     /// Search for a space suitable for laying out non-floated content into

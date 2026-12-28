@@ -317,7 +317,7 @@ fn a_page_with_one_image_more_is_laid_out_as_a_fresh_one() {
             "many.html",
             &format!(
                 "<html><head><style>body {{ margin: 0; font: 10px/20px Ahem }}
-                 i {{ float: left; width: 700px; height: 1400px }}</style></head><body>{floats}</body></html>"
+                 i {{ float: left; width: 700px; height: 1400px }}</style></head><body>{floats}<div id=\"hidden\" style=\"display: none\"></div></body></html>"
             ),
         );
         doc.add_font(
@@ -346,6 +346,42 @@ fn a_page_with_one_image_more_is_laid_out_as_a_fresh_one() {
         assert_eq!(edges(&mut doc), many);
         doc.set_attr(last, "style", Some("shape-outside: none"));
         assert_eq!(edges(&mut doc), few);
+    }
+    // One that's taken out, that floats no more, that isn't shown or that's moved into what isn't counts no more either.
+    let fresh = |doc: &mut Document| -> Vec<f32> {
+        let texts = &doc.frame(WIDE).layout.texts;
+        (texts.iter())
+            .flat_map(|t| t.paragraph.lines.iter().map(|l| l.inset[0]))
+            .collect()
+    };
+    type Change = fn(&mut Document, NodeId);
+    let changes: [(&str, Change); 5] = [
+        ("remove", |doc, n| {
+            doc.remove(n).unwrap();
+        }),
+        ("float", |doc, n| {
+            doc.set_attr(n, "style", Some("float: none"));
+        }),
+        ("display", |doc, n| {
+            doc.set_attr(n, "style", Some("display: none"));
+        }),
+        ("move", |doc, n| {
+            let hidden = doc.element_by_id("hidden").unwrap();
+            doc.move_node(n, hidden, None).unwrap();
+        }),
+        ("hide its block", |doc, n| {
+            let block = doc.tree().node(n).parent().unwrap();
+            doc.set_attr(block, "style", Some("display: none"));
+        }),
+    ];
+    for (what, change) in changes {
+        let mut doc = page(17);
+        assert_eq!(edges(&mut doc)[..first], many[..first]);
+        let last = doc.element_by_id("f16").unwrap();
+        change(&mut doc, last);
+        let now = edges(&mut doc);
+        assert_eq!(now[..first], few[..first], "{what}");
+        assert_eq!(now, fresh(&mut doc), "{what}");
     }
 }
 

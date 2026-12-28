@@ -1947,16 +1947,17 @@ of the attributes, so a repaint doesn't parse again. This is the base Lottie ani
 
 **Lines beside a float's shape.** A float with a `shape-outside` keeps its shape as `ruin::flow` has it (`FloatArea`):
 a rounded box, whose radii its `shape-margin` lengthens; outlines, grown by the margin exactly, with a disc at each
-point; or an image's rows of opaque pixels, grown as a line asks for them. It's in the margin box's own pixels, cut by
+point; or an image's rows of opaque pixels, grown by the margin. It's in the margin box's own pixels, cut by
 that box, and made again only when the float's boxes change size; floats alike in style and size share one. A block's lines are given bands of narrowed room, as
 beside any float: one for a plain float, and for a shape strips of a pixel or less, a whole number of them to a line
 from the content's top. So a line as tall as `line-height` says goes around just what the shape has beside it, and one
 that doesn't fit moves down by a strip. Other floats and boxes with a formatting context keep clear of the whole margin
 box. Layout can't read an image, so what paints one says which of its pixels are opaque (`OpaqueRows`: the document's
 loaded images, drawn once by the CPU renderer at the size of the content box). What a shape takes has a limit, whatever
-the style: an outline of more than 1,024 points is kept as rows, at most 1,024 of them, an image is drawn at most that
-big, and a block's lines have about as many strips beside them, a line tall and then taller where a pixel's would be
-more. An outline that goes up and down more than 64 times its height has taller rows, and where more than 16 floats have
+the style: an outline of more than 32 points (4 with a margin) is kept as rows of whole pixels, or taller ones where
+it's more than 1,024 pixels tall, an image is drawn at most that big, and a block's lines have about as many strips
+beside them, a line tall and then taller where a pixel's would be more. Of the floats beside a block, the last one placed
+is furthest in, so the others are asked only for where they stick out above or below it. An outline that goes up and down more than 64 times its height has taller rows, and where more than 16 floats have
 an image for a shape, all of them are looked at less closely: in half as many pixels across and down, and half again for
 each four times as many floats. A paragraph with floats among its text keeps each one's strips as it places the next. A
 page whose floats have no shapes lays them out as before. [Chrome's lines](fixtures/shape-outside-oracle.txt) for 92 floats are laid out beside Ruin's by a test.

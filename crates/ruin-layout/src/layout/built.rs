@@ -231,6 +231,7 @@ impl Built {
                 continue;
             };
             let info = std::mem::take(info);
+            self.boxes.set_float_shape(n.index(), None);
             if info.viewport {
                 self.viewport_boxes.retain(|&v| v != n);
             }
