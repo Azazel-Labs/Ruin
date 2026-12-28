@@ -826,7 +826,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | Elements | Current behavior |
 |---|---|
 | `html`, `head`, `body`, `title`, `meta`, `link`, `style` | Document structure, metadata and stylesheets |
-| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults, and list markers on `li`; browser form submission is not implemented |
+| `div`, `section`, `header`, `footer`, `nav`, `main`, `aside`, `article`, `form`, `fieldset`, `legend`, `address`, `blockquote`, `figure`, `figcaption`, `dl`, `dt`, `dd`, `ul`, `ol`, `li` | Block containers with user-agent defaults, and list markers on `li`; browser form submission is not implemented |
 | `slot` | In a defined element's template (`Document::define_element`), where the element's own children go |
 | `p`, `h1`–`h6`, `pre` | Text blocks; `pre` preserves whitespace and ignores its initial newline |
 | `q` | Inline quotation, with language-aware generated marks and optional `cite` metadata |

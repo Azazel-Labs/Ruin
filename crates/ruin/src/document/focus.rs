@@ -42,7 +42,8 @@ impl User {
 }
 
 /// How the focus came to move, for `:focus-visible`: focus from the keyboard is shown, focus from the pointer
-/// isn't, and a script's focus is shown unless the user's last focus was from the pointer.
+/// isn't, and a script's focus is shown unless the user's last focus was from the pointer. A text field's is always
+/// shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusFrom {
     Keyboard,
@@ -426,8 +427,11 @@ impl Document {
     /// [`Document::focus`], to an element known to be focusable (or about to be: an on-screen key whose
     /// keyboard just opened).
     pub(crate) fn move_focus(&mut self, user: User, node: Option<NodeId>, from: FocusFrom) -> bool {
+        // The keyboard is about to be used in a text field, however it got the focus.
+        let typed = node.is_some_and(|n| self.is_text_field(n));
         let u = &mut self.users[user.index()];
         let visible = match from {
+            _ if typed => true,
             FocusFrom::Keyboard => true,
             FocusFrom::Pointer => false,
             FocusFrom::Script => !u.pointer_focus,
@@ -1273,6 +1277,26 @@ mod tests {
         step(&mut doc, |doc| doc.set_attr(a, "disabled", Some("")));
         assert_eq!(doc.focused(U), None);
         assert!(!has(&doc, a, ElementState::FOCUS) && !has(&doc, top, ElementState::FOCUS_WITHIN));
+    }
+
+    /// A text field's focus is always shown, as the keyboard is about to be used; a checkbox's as a button's is.
+    #[test]
+    fn a_text_fields_focus_shows() {
+        let html = r#"<style>body { margin: 0 } input, textarea { display: block; width: 90px; height: 20px }</style>
+            <input id="a"><textarea id="b"></textarea><input id="c" type="checkbox"><button id="d">D</button>"#;
+        let mut doc = Document::from_html("fields.html", html);
+        doc.update(viewport());
+        for (name, shown) in [("a", true), ("b", true), ("c", false), ("d", false), ("a", true)] {
+            let node = id(&doc, name);
+            let r = doc.element_rect(node).unwrap();
+            step(&mut doc, |doc| doc.focus_at(U, r.x + 5.0, r.y + 5.0));
+            assert_eq!(doc.focused(U), Some(node), "{name}");
+            assert_eq!(has(&doc, node, ElementState::FOCUS_VISIBLE), shown, "{name}");
+        }
+        // As the field's focus was shown, a script's after it is too.
+        let d = id(&doc, "d");
+        step(&mut doc, |doc| doc.focus(U, Some(d), FocusFrom::Script));
+        assert!(has(&doc, d, ElementState::FOCUS_VISIBLE));
     }
 
     /// Enter activates a button or a link, Space a button once it's let go (pressing it meanwhile), and neither

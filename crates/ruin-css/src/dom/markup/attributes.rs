@@ -1,5 +1,20 @@
 //! The attributes Ruin knows, and what each does: for diagnostics and the guide.
 
+/// What to do instead of one of HTML's own form attributes, which Ruin leaves to the app.
+pub(super) fn instead(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "pattern" => "Ruin doesn't check a field against a pattern: check its value in your code",
+        "action" | "method" | "enctype" | "formaction" | "formmethod" | "formenctype" => {
+            "Ruin doesn't send forms: read the fields in your code when the button is activated"
+        }
+        "novalidate" | "formnovalidate" => {
+            "an invalid form doesn't stop its button in Ruin: your code decides what the button does"
+        }
+        "autocomplete" => "there's no browser to fill the field in: set its value in your code to suggest one",
+        _ => return None,
+    })
+}
+
 /// Attributes Ruin knows, besides `data-*` and `on*`.
 pub const ATTRIBUTES: &[(&str, &str)] = &[
     (

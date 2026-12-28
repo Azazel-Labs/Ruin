@@ -28,7 +28,8 @@ pub fn with_declaration(style: &str, property: &str, value: Option<&str>) -> Res
     let property = property.trim();
     let value = value.map(str::trim).filter(|v| !v.is_empty());
     let name = property_name(property);
-    let mut written = written(style);
+    let closed = closed(style);
+    let mut written = written(closed.as_deref().unwrap_or(style));
     let mut sets = None;
     // Where it goes: at its last declaration, unless one after that sets some of the same.
     let mut at = None;
@@ -93,6 +94,33 @@ pub fn with_declaration(style: &str, property: &str, value: Option<&str>) -> Res
             .map(|(w, _)| w.text),
     );
     Ok((new != style).then_some(new))
+}
+
+/// `style` with what it leaves open at its end closed, as the end closes it for its own declarations: a parenthesis or
+/// a string would take in what's added after it. `None` when nothing is open.
+fn closed(style: &str) -> Option<String> {
+    let mut open = Vec::new();
+    let toks = tokenize(style);
+    for t in &toks {
+        match t.tok {
+            Tok::LParen | Tok::Function(_) => open.push(')'),
+            Tok::LBracket => open.push(']'),
+            Tok::LBrace => open.push('}'),
+            Tok::RParen | Tok::RBracket | Tok::RBrace => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let last = toks
+        .last()
+        .filter(|t| t.tok == Tok::BadString && t.span.end as usize == style.len());
+    let quote = last.and_then(|t| match style.as_bytes()[t.span.start as usize] {
+        q @ (b'"' | b'\'') => Some(q as char),
+        // An address without its closing parenthesis.
+        _ => (!style.ends_with(')')).then_some(')'),
+    });
+    (quote.is_some() || !open.is_empty()).then(|| style.chars().chain(quote).chain(open.into_iter().rev()).collect())
 }
 
 /// `name: value`, when that's one declaration and nothing else.
@@ -223,6 +251,23 @@ mod tests {
         with_declaration("color: red", property, Some(value))
             .expect_err("a declaration that isn't one")
             .message
+    }
+
+    /// What an attribute leaves open doesn't take in what's set after it.
+    #[test]
+    fn whats_left_open_is_closed() {
+        for (open, whole) in [
+            ("color: red; --x: (", "color: red; --x: ()"),
+            ("--x: f([{", "--x: f([{}])"),
+            ("--x: 'a", "--x: 'a'"),
+            ("--x: f(\"a", "--x: f(\"a\")"),
+            ("--x: url(a", "--x: url(a)"),
+        ] {
+            let once = set(open, "width", "4px");
+            assert_eq!(once, format!("{whole}; width: 4px"));
+            assert_eq!(set(&once, "width", "4px"), once);
+            assert_eq!(set(&once, "width", "5px"), format!("{whole}; width: 5px"));
+        }
     }
 
     #[test]
