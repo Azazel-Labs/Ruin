@@ -9,7 +9,6 @@ use std::ffi::c_char;
 use std::sync::atomic::Ordering;
 
 use ruin::atomic::AtomicU64;
-use ruin::dom::NodeKind;
 use ruin::{Damage, Document, Input, KeyOutcome, NodeId, Response, StyleError, Template, User, Viewport};
 
 use crate::ffi::{
@@ -713,8 +712,11 @@ pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: *cons
     }
 }
 
-/// Replaces a text node's text, or an element's first text child's. Fails with
-/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) for an element with no text in it.
+/// Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text as
+/// its content. A `textarea`'s is its starting value, which shows until a user edits it. Fails with
+/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) for an element that holds only other elements (give the one the
+/// text belongs in), and for one that never shows text of its own, such as `img` or `input`
+/// (`ruin_document_set_value` sets a field's).
 ///
 /// # Safety
 ///
@@ -731,16 +733,20 @@ pub unsafe extern "C" fn ruin_document_set_text(
         with_status(doc, |d| {
             let t = utf8(text, len, "text")?;
             let n = d.node(node)?;
-            let tree = d.doc.tree();
-            let is_text = |n: NodeId| tree.get(n).is_some_and(|x| matches!(x.kind, NodeKind::Text(_)));
-            let target = if is_text(n) {
-                n
-            } else {
-                tree.children(n)
-                    .find(|&c| is_text(c))
-                    .ok_or_else(|| Fail::range(format!("node {node} has no text in it")))?
-            };
-            d.doc.set_text(target, t);
+            if !d.doc.takes_text(n) {
+                let tag = d
+                    .doc
+                    .tree()
+                    .element(n)
+                    .map_or("document", |e| d.doc.atoms().name(e.tag));
+                let why = if d.doc.tree().children(n).next().is_some() {
+                    "holds only other elements: give the one the text belongs in"
+                } else {
+                    "never shows text of its own"
+                };
+                return Err(Fail::range(format!("node {node}, a `{tag}`, {why}")));
+            }
+            d.doc.set_text(n, t);
             Ok(())
         })
     }

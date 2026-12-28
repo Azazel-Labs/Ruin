@@ -673,8 +673,8 @@ fn grid_areas_place_items() {
     assert_eq!(rect(&doc, "m"), (100.0, 20.0, 200.0, 50.0));
 }
 
-/// `set_text` on an element sets its first text child's text, as the C API's does; on an element with no text,
-/// nothing changes.
+/// `set_text` on an element sets its first text child's text, as the C API's does; an element with nothing in it gets
+/// the text, and one that holds only other elements keeps them as they are.
 #[test]
 fn set_text_on_an_element_sets_its_text() {
     let mut doc = Document::from_html(
@@ -686,7 +686,11 @@ fn set_text_on_an_element_sets_its_text() {
     assert!(doc.set_text(h1, "New title"));
     assert!(!doc.set_text(h1, "New title"), "the same text again changes nothing");
     let empty = doc.element_by_id("e").unwrap();
-    assert!(!doc.set_text(empty, "x"));
+    assert!(doc.set_text(empty, "x"));
+    assert_eq!(doc.tree().children(empty).count(), 1);
+    let body = doc.tree().node(h1).parent().unwrap();
+    assert!(!doc.set_text(body, "x"));
+    assert_eq!(doc.tree().children(body).count(), 2);
     doc.update(viewport());
     let text = doc.tree().children(h1).next().unwrap();
     assert!(matches!(&doc.tree().get(text).unwrap().kind, NodeKind::Text(t) if &**t == "New title"));

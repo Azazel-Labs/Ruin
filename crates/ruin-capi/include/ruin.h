@@ -1318,8 +1318,11 @@ RuinStatus ruin_document_page_size(RuinDocument *doc, float *width, float *heigh
 // `doc` is null or a live document; `id` points to `len` readable bytes.
 RuinNode ruin_document_element(RuinDocument *doc, const char *id, size_t len);
 
-// Replaces a text node's text, or an element's first text child's. Fails with
-// `RUIN_ERROR_RANGE` for an element with no text in it.
+// Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text as
+// its content. A `textarea`'s is its starting value, which shows until a user edits it. Fails with
+// `RUIN_ERROR_RANGE` for an element that holds only other elements (give the one the
+// text belongs in), and for one that never shows text of its own, such as `img` or `input`
+// (`ruin_document_set_value` sets a field's).
 //
 // Safety:
 // `doc` is null or a live document; `text` points to `len` readable bytes.

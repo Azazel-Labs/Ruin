@@ -590,3 +590,26 @@ fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
         ruin_document_free(doc);
     }
 }
+
+#[test]
+fn an_empty_element_takes_text_and_one_of_elements_says_no() {
+    let doc = page(
+        "<body><p id=empty></p><div id=box><b>1</b></div><img id=pic></body>",
+        1.0,
+    );
+    // SAFETY: `doc` is live until freed once at the end, and strings are NUL-terminated.
+    unsafe {
+        let find = |id: &std::ffi::CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
+        let empty = find(c"empty");
+        let set = |node, t: &std::ffi::CStr| ruin_document_set_text(doc, node, t.as_ptr(), RUIN_NUL);
+        assert_eq!(set(empty, c"12 gold"), RUIN_OK);
+        assert_eq!(text(ruin_document_text_content(doc, empty)), "12 gold");
+        assert_eq!(set(empty, c"13 gold"), RUIN_OK);
+        assert_eq!(text(ruin_document_text_content(doc, empty)), "13 gold");
+        assert_eq!(set(find(c"box"), c"x"), RUIN_ERROR_RANGE);
+        assert!(text(ruin_last_error()).contains("holds only other elements"));
+        assert_eq!(set(find(c"pic"), c"x"), RUIN_ERROR_RANGE);
+        assert!(text(ruin_last_error()).contains("never shows text"));
+        ruin_document_free(doc);
+    }
+}

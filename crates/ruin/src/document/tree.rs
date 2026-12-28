@@ -289,17 +289,15 @@ impl Document {
             .filter(|&n| self.tree.get(n).is_some_and(|n| n.state.contains(ElementState::TARGET)))
     }
 
-    /// Replaces a text node's text, or an element's first text child's, as the C API's `ruin_document_set_text`
-    /// does. Returns whether it changed: false too for an element with no text in it.
+    /// Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text
+    /// as its content. A `textarea`'s is its starting value, which shows until a user edits it
+    /// ([`Document::set_value`] sets what it holds now). The C API's `ruin_document_set_text` does the same. Returns
+    /// whether it changed: false too for a node that takes no text, which [`Document::takes_text`] tells apart.
     pub fn set_text(&mut self, node: NodeId, text: &str) -> bool {
-        let is_text = |tree: &Tree, n: NodeId| tree.get(n).is_some_and(|x| matches!(x.kind, NodeKind::Text(_)));
-        let node = if is_text(&self.tree, node) {
-            node
-        } else {
-            match self.tree.children(node).find(|&c| is_text(&self.tree, c)) {
-                Some(c) => c,
-                None => return false,
-            }
+        let node = self.area_content(node).unwrap_or(node);
+        let node = match self.text_in(node) {
+            Some(n) => n,
+            None => return !text.is_empty() && self.takes_text(node) && self.create_text(node, None, text).is_ok(),
         };
         let Some(n) = self.tree.get_mut(node) else { return false };
         let emptied = match &mut n.kind {
@@ -328,6 +326,33 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         true
+    }
+
+    /// Whether [`Document::set_text`] has somewhere to put text: `node` is a text node, an element with text right in
+    /// it, or an element with nothing in it at all. An element that holds only other elements takes none (which of
+    /// them is meant?), nor does one that never shows text of its own, such as `img`, `input`, `select` or an svg's
+    /// `rect`.
+    pub fn takes_text(&self, node: NodeId) -> bool {
+        let node = self.area_content(node).unwrap_or(node);
+        self.text_in(node).is_some()
+            || self.tree.element(node).is_some_and(|e| {
+                let tag = self.atoms.name(e.tag);
+                self.tree.children(node).next().is_none()
+                    && match e.namespace {
+                        Namespace::Svg => matches!(tag, "text" | "tspan" | "textPath" | "textpath"),
+                        _ => {
+                            !crate::dom::markup::is_void(tag) && !matches!(tag, "select" | "svg" | "canvas" | "lottie")
+                        }
+                    }
+            })
+    }
+
+    /// `node` when it's a text node, or the first text right in it.
+    fn text_in(&self, node: NodeId) -> Option<NodeId> {
+        let is_text = |&n: &NodeId| matches!(self.tree.get(n).map(|n| &n.kind), Some(NodeKind::Text(_)));
+        Some(node)
+            .filter(is_text)
+            .or_else(|| self.tree.get(node).and_then(|_| self.tree.children(node).find(is_text)))
     }
 }
 

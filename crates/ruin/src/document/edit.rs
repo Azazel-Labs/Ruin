@@ -891,4 +891,59 @@ mod tests {
         assert!(doc.media.scroll.is_empty());
         assert_eq!(doc.update(viewport()), Damage::Full);
     }
+
+    #[test]
+    fn text_set_on_an_empty_element_is_its_content() {
+        const HEAD: &str = "<style>p:empty { height: 9px; background: red } p { color: green }</style>";
+        let page = |p: &str, area: &str, label: &str| {
+            format!(
+                r#"{HEAD}<body><p id="p">{p}</p><textarea id="area">{area}</textarea><svg width="80" height="20"><text id="label" y="15">{label}</text><rect id="r" width="4" height="4"/></svg><ul id="list"><li>a</li></ul><img id="i"><select id="s"></select></body>"#
+            )
+        };
+        let mut doc = Document::from_html("edit.html", &page("", "", ""));
+        doc.update(viewport());
+        let same = |doc: &mut Document, html: String| {
+            doc.update(viewport());
+            let live = doc.current().unwrap().display_list.clone();
+            let fresh = Document::from_html("fresh.html", &html).frame(viewport()).display_list;
+            assert_eq!(live, fresh, "{html}");
+        };
+        let (p, area, label) = (id(&doc, "p"), id(&doc, "area"), id(&doc, "label"));
+        // Nothing put into nothing makes no text, so it's still `:empty`.
+        assert!(!doc.set_text(p, ""));
+        assert_eq!(doc.tree().children(p).count(), 0);
+        assert!(doc.set_text(p, "Gold: 5"));
+        assert!(!doc.set_text(p, "Gold: 5"));
+        same(&mut doc, page("Gold: 5", "", ""));
+        // The next one changes the text that was made, and one emptied takes text again.
+        assert!(doc.set_text(p, "Gold: 6"));
+        assert_eq!(doc.tree().children(p).count(), 1);
+        assert!(doc.set_text(p, ""));
+        same(&mut doc, page("", "", ""));
+        assert!(doc.set_text(p, "Gold: 7"));
+        assert!(doc.set_text(area, "a note"));
+        assert!(doc.set_text(label, "42"));
+        same(&mut doc, page("Gold: 7", "a note", "42"));
+        assert_eq!(doc.value(area), Some("a note"));
+        // A text area with a starting value changes to the new one, until a user or the program sets what it holds.
+        assert!(doc.set_text(area, "another"));
+        same(&mut doc, page("Gold: 7", "another", "42"));
+        assert!(doc.set_value(area, "typed") && doc.set_text(area, "a third"));
+        doc.update(viewport());
+        assert_eq!(doc.value(area), Some("typed"));
+        // Set before the first update too.
+        let mut early = Document::from_html("early.html", &page("", "", ""));
+        let p = id(&early, "p");
+        assert!(early.set_text(p, "now"));
+        same(&mut early, page("now", "", ""));
+
+        for none in ["list", "i", "s", "r"] {
+            let n = id(&doc, none);
+            assert!(!doc.takes_text(n) && !doc.set_text(n, "x"), "{none}");
+        }
+        assert!(!doc.takes_text(doc.tree().root()));
+        let gone = id(&doc, "p");
+        doc.remove(gone).unwrap();
+        assert!(!doc.takes_text(gone) && !doc.set_text(gone, "x"));
+    }
 }

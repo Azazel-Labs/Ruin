@@ -72,6 +72,14 @@ impl Document {
         self.field_index(node).is_some_and(|i| self.fields.list[i].multiline)
     }
 
+    /// The box that keeps text area `node`'s content, its starting value; `None` for a node that isn't one.
+    pub(crate) fn area_content(&self, node: NodeId) -> Option<NodeId> {
+        self.is_area(node).then_some(())?;
+        self.tree
+            .children(node)
+            .find(|&c| self.tag_name(c) == Some("ruin-default"))
+    }
+
     /// Types a line break over `user`'s selection in text area `field` (Enter).
     pub(super) fn type_line_break(&mut self, user: User, field: NodeId) -> KeyOutcome {
         let Some(e) = self.selection(user) else {
@@ -129,11 +137,7 @@ impl Document {
                 continue;
             }
             let (node, inner, dirty) = (f.node, f.inner, f.dirty);
-            let Some(default) = self
-                .tree
-                .children(node)
-                .find(|&c| self.tag_name(c) == Some("ruin-default"))
-            else {
+            let Some(default) = self.area_content(node) else {
                 continue;
             };
             let stray: Vec<NodeId> = self

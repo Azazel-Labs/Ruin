@@ -2140,7 +2140,7 @@
     {
      "kind": "function",
      "name": "ruin_document_set_text",
-     "docs": "Replaces a text node's text, or an element's first text child's. Fails with\n`RUIN_ERROR_RANGE` for an element with no text in it.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
+     "docs": "Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text as\nits content. A `textarea`'s is its starting value, which shows until a user edits it. Fails with\n`RUIN_ERROR_RANGE` for an element that holds only other elements (give the one the\ntext belongs in), and for one that never shows text of its own, such as `img` or `input`\n(`ruin_document_set_value` sets a field's).\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
