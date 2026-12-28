@@ -116,6 +116,8 @@ pub struct RenderCore {
     /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
     /// or what's around it.
     pub(crate) patch_reshaped: bool,
+    /// Whether it recolored an instance that was opaque so that it isn't now, or the other way.
+    pub(crate) patch_opacity: bool,
     /// How many times what's hidden was worked out, for the tests.
     #[cfg(test)]
     pub(crate) occlusions: u32,
@@ -261,6 +263,7 @@ impl RenderCore {
             moved: Vec::new(),
             patch_clips: Vec::new(),
             patch_reshaped: true,
+            patch_opacity: true,
             #[cfg(test)]
             occlusions: 0,
             view: None,

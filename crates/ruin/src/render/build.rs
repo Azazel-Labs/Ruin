@@ -283,7 +283,8 @@ pub(crate) struct Scratch {
 
 /// The instances a patched command is drawn into, in place: `at` up to `end`, which it doesn't `fit` when it
 /// draws more, or (in a pass with a texture of its own) outside `within`, that texture's bounds. Whether one of
-/// them `changed` from what it was, and whether one's color did (`recolored`): each is written only if it did.
+/// them `changed` from what it was, and whether one's color did (`recolored`): each is written only if it did. And
+/// whether one's color was opaque and isn't now, or the other way (`opacity`).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Patch {
     pub(crate) at: usize,
@@ -292,6 +293,7 @@ pub(crate) struct Patch {
     pub(crate) fits: bool,
     pub(crate) changed: bool,
     pub(crate) recolored: bool,
+    pub(crate) opacity: bool,
     /// A glyph run's origin, rounded (see [`run_at`]).
     pub(crate) run_at: [f32; 2],
 }
@@ -303,6 +305,11 @@ pub(crate) fn same_words<const N: usize>(a: &[u32; N], b: &[u32; N]) -> bool {
         diff |= a[k] ^ b[k];
     }
     diff == 0
+}
+
+/// Whether an instance recolored from `was` to `now` was opaque and isn't, or the other way.
+pub(crate) fn opacity_changes(was: u32, now: u32) -> bool {
+    (was >> 24 == 255) != (now >> 24 == 255)
 }
 
 /// How many unchanged colors a patch writes rather than start another copy.
@@ -1127,6 +1134,7 @@ impl Build {
                 }
                 if self.colors[p.at] != color {
                     p.recolored = true;
+                    p.opacity |= opacity_changes(self.colors[p.at], color);
                 }
                 self.hot[p.at] = hot;
                 self.colors[p.at] = color;

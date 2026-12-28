@@ -105,6 +105,11 @@ pub(crate) struct Looks {
 impl Looks {
     /// Takes in what an update restyled (`changed`) or removed.
     pub(crate) fn sync(&mut self, tree: &crate::dom::Tree, styles: &Styles, changed: impl Iterator<Item = NodeId>) {
+        // A theme that restyles the page: its elements share few styles, which are quicker to look through.
+        let many = changed.size_hint().1.is_none_or(|n| n > 256);
+        if many && self.nodes.is_empty() && !styles.any_look() {
+            return;
+        }
         let asks = |n: NodeId| tree.get(n).is_some() && styles.get(n).is_some_and(|s| s.look().is_some());
         if !self.nodes.is_empty() {
             let before = self.nodes.len();

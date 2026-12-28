@@ -349,7 +349,7 @@ pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> 
 
 /// Sorts `items`, most of which are near their places, as they're drawn in close to the order of the document: each
 /// out of place is moved back to its own. When that comes to more than a full sort would, the rest is sorted so.
-fn sort_near<T: Ord + Copy>(items: &mut [T]) {
+pub(super) fn sort_near<T: Ord + Copy>(items: &mut [T]) {
     let mut moves = 8 * items.len();
     for i in 1..items.len() {
         let item = items[i];

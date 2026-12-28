@@ -675,6 +675,8 @@ impl RenderCore {
         writes.clear();
         let mut recolors = std::mem::take(&mut self.patch_colors);
         recolors.clear();
+        // Whether what's opaque isn't now, or the other way, in what's recolored.
+        let mut opacity = false;
         let visit = std::mem::take(&mut self.patch_visit);
         let mut clip_writes = std::mem::take(&mut self.patch_clips);
         clip_writes.clear();
@@ -982,6 +984,7 @@ impl RenderCore {
                 let at = rec.first as usize;
                 if let Some(color) = cmd::only_recolored(cmd, &b.hot[at], &b.colds) {
                     if b.colors[at] != color {
+                        opacity |= opacity_changes(b.colors[at], color);
                         b.colors[at] = color;
                         recolors.push(rec.first..rec.first + 1);
                     }
@@ -1052,6 +1055,7 @@ impl RenderCore {
                 // A glyph run with other glyphs draws other instances: they're written without comparing each.
                 changed: matches!(cmd, Cmd::Glyphs { .. }) && (stale || key != rec.key || at != rec.at),
                 recolored: false,
+                opacity: false,
                 run_at: at,
             });
             if self.changing.len() < list.cmds.len() {
@@ -1106,6 +1110,7 @@ impl RenderCore {
             if rec.count > 0 && changed {
                 writes.push(rec.first..rec.first + rec.count);
             }
+            opacity |= patch.opacity;
             if rec.count > 0 && patch.recolored {
                 recolors.push(rec.first..rec.first + rec.count);
             }
@@ -1312,6 +1317,7 @@ impl RenderCore {
             || shapes_changed
             || list.size != self.page
             || !grown.is_empty();
+        self.patch_opacity = opacity;
         if retrack || shapes_changed {
             self.write(Src::Tracks, 0..self.track_records.len());
             self.uploaded += size_of_val(self.track_records.as_slice()) as u64;

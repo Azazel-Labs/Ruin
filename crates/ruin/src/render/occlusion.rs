@@ -452,7 +452,7 @@ impl RenderCore {
         self.find_occluders(writes.iter().chain(&colors).cloned().chain(recolored).chain([added]));
         self.patch_restopped = restopped;
         (self.patch_writes, self.patch_colors) = (writes, colors);
-        if added_from < self.cpu_hot.len() || !self.still_barren() {
+        if added_from < self.cpu_hot.len() || self.patch_opacity || !self.still_barren() {
             self.occlude();
         }
     }
@@ -480,7 +480,8 @@ impl RenderCore {
             && self.patch_writes.is_empty()
             && self.patch_colds.is_empty()
             && self.patch_clips.is_empty();
-        // Walked beside the candidates, which are in order, as the ranges recolored are.
+        // Compared with the candidates, which are in order, as the ranges are. One recolored was compared when it was
+        // written.
         let candidates = &self.occluder_candidates;
         let opaque = |k: usize| {
             k < self.cpu_hot.len()
@@ -496,9 +497,13 @@ impl RenderCore {
         };
         // The canvas's color is the first instance's.
         let same = recolored
-            && self.patch_colors.iter().cloned().all(as_was)
+            && !self.patch_opacity
             && self.patch_restopped.iter().map(|&i| i..i + 1).all(as_was)
             && as_was(0..1);
+        debug_assert!(
+            !same || self.patch_colors.iter().cloned().all(as_was),
+            "opaque as it was"
+        );
         if !same {
             self.occlude_after(added_from);
         }

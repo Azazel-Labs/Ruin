@@ -649,8 +649,13 @@ pub(crate) fn patch_with(
         edits.push(Edit::new(bc.content().range(), at));
     }
     // A text laid out again, and restyled too, is laid out again.
-    texts.sort_unstable_by_key(|&(t, laid_out)| (t, !laid_out));
-    texts.dedup_by_key(|t| t.0);
+    // They're near their places: a box's own line of text comes after the boxes before it.
+    sort_near(texts);
+    texts.dedup_by(|later, first| {
+        let same = later.0 == first.0;
+        first.1 |= same && later.1;
+        same
+    });
     // With nothing restyled, text drawn as one glyph run takes its new glyphs straight into its command.
     let lane = nodes.is_empty();
     for &mut (t, laid_out) in texts {
