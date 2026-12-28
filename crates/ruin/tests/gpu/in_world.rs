@@ -289,6 +289,52 @@ fn turned_it_is_the_page_turned_with_css() {
     check_linear_within("in-world-turned", &expected, &found, 1.0, 0.03, Some(1.0));
 }
 
+/// Boxes, gradients, text, paths and groups in clips that are turned another way than they are, some in two such clips.
+const CLIPS: &str = r##"<html><head><style>
+    body { margin: 0; width: 480px; height: 360px; perspective: 1000px; font-size: 40px; font-weight: 700; color: #fff }
+    #panel { position: relative; width: 480px; height: 360px; background: #1d3557; TRANSFORM transform-style: preserve-3d }
+    .clip { position: absolute; width: 120px; height: 90px; transform: rotate(-20deg) }
+    .clip * { position: absolute; left: -10px; top: 20px; width: 140px; height: 50px; transform: rotate(45deg) }
+    #square { left: 25px; top: 30px; overflow: hidden; background: #457b9d }
+    #round { left: 180px; top: 30px; overflow: hidden; border-radius: 40px 12px; background: #457b9d }
+    #polygon { left: 335px; top: 30px; clip-path: polygon(50% 0, 100% 40%, 80% 100%, 20% 100%, 0 40%); background: #457b9d }
+    #curved { left: 25px; top: 200px; clip-path: path("M60 0C130 0 130 90 60 90C-10 90 -10 0 60 0Z"); background: #457b9d }
+    #both { left: 180px; top: 200px; overflow: hidden; border-radius: 30px; background: #457b9d }
+    #both .inner { left: 10px; top: 0; width: 100px; height: 90px; overflow: hidden; background: #2a9d8f }
+    #upright { left: 335px; top: 200px; overflow: hidden; background: #457b9d; transform: translateZ(50px) }
+    .fill { background: #e63946 }
+    .gradient { background: linear-gradient(90deg, #e63946, #ffd166) }
+    .group { background: #ffd166; opacity: 0.6; isolation: isolate }
+    .clip .group i { left: 20px; top: 10px; width: 60px; height: 30px; background: #e63946; transform: none }
+</style></head><body><div id="panel">
+    <div class="clip" id="square"><div class="fill"></div></div>
+    <div class="clip" id="round"><div class="gradient"></div></div>
+    <div class="clip" id="polygon"><div class="fill">Berth</div></div>
+    <div class="clip" id="curved"><div class="gradient"></div></div>
+    <div class="clip" id="both"><div class="inner"><div class="fill"></div></div></div>
+    <div class="clip" id="upright"><div class="group"><i></i></div></div>
+</div></body></html>"##;
+
+/// Each clip cuts where it is, and not where what's in it would have it.
+#[test]
+fn a_clip_turned_another_way_than_what_is_in_it_cuts_where_it_is() {
+    let Some(mut gpu) = gpu() else { return };
+    let under = plain([20, 20, 20]);
+    for (degrees, transform) in [(0.0, ""), (35.0, "transform: rotateY(35deg);")] {
+        let there = scene(&gpu, &under, 0.0, 1);
+        let found = drawn(&mut gpu, &CLIPS.replace("TRANSFORM", ""), &there, &turned(degrees));
+        let expected = flat(&CLIPS.replace("TRANSFORM", transform), &under, true).unwrap();
+        check_linear_within(
+            &format!("in-world-clips-{degrees}"),
+            &expected,
+            &found,
+            1.0,
+            0.03,
+            Some(1.0),
+        );
+    }
+}
+
 /// Emoji 16 px tall in the middle of a page, `times` as big as that.
 fn emoji_page(times: f32) -> Document {
     let (size, high) = (16.0 * times, 20.0 * times);
