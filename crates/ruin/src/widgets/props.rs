@@ -2,7 +2,7 @@
 //! and off, and the search over them.
 
 use crate::components::{self as c, PropsView, disable_controls, filter_props, icons, props_split, write_props_style};
-use crate::document::{Document, EventKind, NodeId};
+use crate::document::{Document, EventKind, NodeId, User};
 
 use crate::widgets::basic::set_label;
 use crate::widgets::{Reply, Ui, Var};
@@ -30,8 +30,15 @@ impl Ui {
             doc.set_attr(grid, "style", Some(&*buf).filter(|b| !b.is_empty()));
         });
         let held = self.var(false);
-        let h = held.clone();
-        self.bind_class(doc, grid, "dividing", move || h.get());
+        // The whole divider shows, not one row's part of it, while the pointer drags it or rests on it.
+        let (h, mut shown) = (held.clone(), false);
+        self.tick(move |doc| {
+            let now = h.peek() || on_divider(doc, grid);
+            if now != shown {
+                shown = now;
+                doc.set_class(grid, "dividing", now);
+            }
+        });
         let v = view.clone();
         self.on(grid, move |doc, e| {
             let (x, y) = match e.kind {
@@ -226,4 +233,15 @@ impl Ui {
 fn has_class(doc: &Document, n: NodeId, class: &str) -> bool {
     let atom = doc.atoms().get(class);
     atom.is_some_and(|a| doc.tree().element(n).is_some_and(|e| e.has_class(a)))
+}
+
+/// Whether a pointer rests on the divider between the columns of property grid `grid`.
+fn on_divider(doc: &Document, grid: NodeId) -> bool {
+    let tree = doc.tree();
+    let grid_of =
+        |n| std::iter::successors(Some(n), |&n| tree.get(n)?.parent()).find(|&n| has_class(doc, n, "ru-props"));
+    User::ALL
+        .into_iter()
+        .filter_map(|u| doc.hovered(u))
+        .any(|n| has_class(doc, n, "ru-divide") && grid_of(n) == Some(grid))
 }

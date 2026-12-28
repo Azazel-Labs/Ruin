@@ -190,17 +190,13 @@ impl Ui<'_> {
                                 ui.inside(td, |ui| ui.app_code(|ui| cell(ui, r, c)));
                             }
                         });
-                        let pressed = ui.slot(row).input.pressed.is_some()
-                            || ui
-                                .slot(row)
-                                .children
-                                .iter()
-                                .any(|&c| ui.slot(c).input.pressed.is_some());
+                        let n = ui.slot(row).node;
+                        // A press on what a cell holds chooses its row as well.
+                        let pressed = ui.cx.presses.iter().any(|&p| ui.contains(n, p));
                         if pressed && *selected != Some(r) {
                             *selected = Some(r);
                             changed = true;
                         }
-                        let n = ui.slot(row).node;
                         ui.doc.set_class(n, "on", *selected == Some(r));
                     }
                     ui.space((rows - to) as f32 * line);
