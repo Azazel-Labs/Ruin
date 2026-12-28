@@ -291,6 +291,32 @@ fn a_handler_has_what_was_typed_before_it() {
     assert_eq!((taken(&log), doc.value(field)), (vec!["Lamp".into()], Some("")));
 }
 
+/// A console has no keys: its own keyboard hands over the whole text, and may submit it.
+#[test]
+fn what_a_consoles_keyboard_hands_over_is_the_programs() {
+    let mut doc = open("<input id=name data-value=name data-on-submitted='add(name)'>");
+    let mut binds = Bindings::new();
+    let name = binds.var(String::new());
+    let model = Model::new(&binds);
+    let log = Log::default();
+    let heard = log.clone();
+    model.value("name", &name);
+    model.handler("add", move |what: String| heard.borrow_mut().push(what));
+    bind(&model, &mut binds, &mut doc);
+    doc.update(viewport());
+    let field = doc.element_by_id("name").unwrap();
+    doc.focus(User::FIRST, Some(field), FocusFrom::Script);
+
+    doc.commit_text(User::FIRST, "Lamp", false);
+    binds.take_events(&doc, doc.events());
+    assert_eq!((name.peek(), taken(&log)), ("Lamp".to_owned(), vec![]));
+    binds.flush(&mut doc);
+    doc.update(viewport());
+    doc.commit_text(User::FIRST, "Rope", true);
+    binds.take_events(&doc, doc.events());
+    assert_eq!((name.peek(), taken(&log)), ("Rope".to_owned(), vec!["Rope".into()]));
+}
+
 #[test]
 fn values_named_after_the_page_is_bound_are_found_everywhere() {
     let mut doc = open(

@@ -961,20 +961,37 @@ impl Document {
 
     /// Puts `value` in the field `user` is editing, all of it, as a system's text prompt returns it; with
     /// `submit`, then submits the field as Enter would. Returns what it did: [`KeyOutcome::Submitted`],
-    /// [`KeyOutcome::Edited`], or [`KeyOutcome::Ignored`] when they aren't editing a field.
+    /// [`KeyOutcome::Edited`], or [`KeyOutcome::Ignored`] when they aren't editing a field. [`Document::events`] has
+    /// the edit, and then the submit, as it does when they're typed.
     pub fn commit_text(&mut self, user: User, value: &str, submit: bool) -> KeyOutcome {
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
-        let edited = self.set_value(field, value);
+        let out = self.as_typed(user, |doc| {
+            if doc.set_value_by_user(field, value) {
+                KeyOutcome::Edited(field)
+            } else {
+                KeyOutcome::Caret(field)
+            }
+        });
         if submit {
-            return self.key_down(user, Key::Enter, false);
+            return self.as_typed(user, |doc| doc.key_down(user, Key::Enter, false));
         }
-        if edited {
-            KeyOutcome::Edited(field)
-        } else {
-            KeyOutcome::Caret(field)
+        out
+    }
+
+    /// Does what `act` does, and tells all that hear of `user`'s typing what came of it, as [`Document::input`] would:
+    /// the event log, event triggers and the control.
+    fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
+        let before = self.before_triggers(user);
+        let pressed = self.users[user.index()].press_target;
+        let out = act(self);
+        if self.events.enabled() {
+            self.log_input(user, pressed, false, None, &Response::key(out));
         }
+        self.after_triggers(user, before, &Input::Text(""), out);
+        self.user_changed(out);
+        out
     }
 
     /// The text last copied or cut, from a field or the page ([`KeyOutcome::Copied`], [`KeyOutcome::Cut`]), for
@@ -1013,7 +1030,7 @@ impl Document {
         }
         // Native controls retain ownership even when they decline empty/control-only text.
         if self.editing(user).is_some() {
-            return self.paste(user, text);
+            return self.insert_pasted(user, text);
         }
         if self.select_takes_text(user) || text.is_empty() || text.chars().any(char::is_control) {
             return KeyOutcome::Ignored;
@@ -1040,7 +1057,13 @@ impl Document {
     /// Types `text` into the field `user` is editing, over their selection, as a paste: for a paste that came
     /// from somewhere else (a browser's paste event, an app's own clipboard). [`KeyOutcome::Edited`],
     /// [`KeyOutcome::Caret`] when nothing changed, or [`KeyOutcome::Ignored`] when they aren't editing a field.
+    /// [`Document::events`] has the edit too.
     pub fn paste(&mut self, user: User, text: &str) -> KeyOutcome {
+        self.as_typed(user, |doc| doc.insert_pasted(user, text))
+    }
+
+    /// [`Document::paste`], within an input that tells what came of it.
+    fn insert_pasted(&mut self, user: User, text: &str) -> KeyOutcome {
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
@@ -1089,7 +1112,7 @@ impl Document {
             return KeyOutcome::Paste(field);
         };
         match c.get_text() {
-            Some(text) => self.paste(user, &text),
+            Some(text) => self.insert_pasted(user, &text),
             None => KeyOutcome::Caret(field),
         }
     }

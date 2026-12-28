@@ -141,6 +141,16 @@ fn typing_moves_fields_between_valid_and_invalid_as_a_fresh_frame_does() {
     assert_eq!(d.value(short), Some("ab"));
     assert_eq!(width(&d, short), 60.0);
 
+    // What a console's keyboard hands over is what the user typed.
+    step(&mut d, |d| {
+        d.set_value(short, "xy");
+    });
+    assert_eq!(width(&d, short), 100.0);
+    step(&mut d, |d| {
+        d.commit_text(U, "ab", false);
+    });
+    assert_eq!(width(&d, short), 60.0);
+
     // Choosing a real option; then making controls valid so the form is.
     step(&mut d, |d| {
         d.set_value(sel, "Two");

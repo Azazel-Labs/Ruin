@@ -257,6 +257,24 @@ fn hover_focus_and_typing_trigger() {
     assert_eq!(all(&doc), [0.25, 0.0, 0.5, 0.25, 0.0]);
 }
 
+/// What a console's keyboard hands over is typed, and its Enter is the change.
+#[test]
+fn text_from_a_system_keyboard_triggers() {
+    let css = "#f { event-trigger: --type input(), --took change() }
+        #u, #v { animation: show 1s linear both }
+        #u { animation-trigger: --type play } #v { animation-trigger: --took play }";
+    let mut doc = page(css, r#"<i id="u">1</i><i id="v">2</i>"#);
+    let both = |doc: &Document| ["u", "v"].map(|of| opacity(doc, of).unwrap());
+    let f = id(&doc, "f");
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(f), FocusFrom::Keyboard));
+    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", false));
+    at(&mut doc, 0.25);
+    assert_eq!(both(&doc), [0.25, 0.0]);
+    step(&mut doc, |d| _ = d.commit_text(User::FIRST, "a", true));
+    at(&mut doc, 0.5);
+    assert_eq!(both(&doc), [0.5, 0.25]);
+}
+
 #[test]
 fn a_tap_clicks_and_a_touch_that_scrolls_doesnt() {
     let css = "#s, #out { event-trigger: --t click() }

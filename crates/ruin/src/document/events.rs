@@ -505,6 +505,34 @@ mod tests {
         assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Edited)]);
     }
 
+    /// A console's or a phone's keyboard hands over a whole value, and a browser's paste event a piece: each is logged once,
+    /// as typing is, and so is the submit after it.
+    #[test]
+    fn what_a_system_keyboard_or_a_paste_hands_over_is_edited() {
+        const U: User = User::FIRST;
+        let mut doc = doc();
+        doc.set_event_log(true);
+        let f = id(&doc, "f");
+        assert_eq!(doc.commit_text(U, "no field", true), KeyOutcome::Ignored);
+        assert!(drain(&mut doc).is_empty());
+        doc.focus(U, Some(f), crate::document::FocusFrom::Script);
+
+        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Edited(f));
+        assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Edited)]);
+        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Caret(f));
+        assert!(drain(&mut doc).is_empty(), "it was that already");
+
+        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        let both = vec![(f, EventKind::Edited), (f, EventKind::Submitted)];
+        assert_eq!(kinds(&drain(&mut doc)), both);
+        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Submitted)]);
+
+        assert_eq!(doc.paste(U, "!"), KeyOutcome::Edited(f));
+        assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Edited)]);
+        assert_eq!(doc.value(f), Some("done!"));
+    }
+
     #[test]
     fn every_reader_reads_each_event_once() {
         let mut doc = doc();

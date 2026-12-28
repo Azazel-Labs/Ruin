@@ -579,6 +579,17 @@ impl Document {
         true
     }
 
+    /// [`Document::set_value`], where it's what a user wrote: the field shows its validity as if it had been typed.
+    pub(crate) fn set_value_by_user(&mut self, field: NodeId, value: &str) -> bool {
+        let changed = self.set_value(field, value);
+        if changed && let Some(i) = self.field_index(field) {
+            let f = &mut self.fields.list[i];
+            (f.by_user, f.user_changed) = (true, true);
+            self.check_validity(field);
+        }
+        changed
+    }
+
     /// The field `user` is editing: the one they focused, kept while they type on their on-screen keyboard. A
     /// host showing the system keyboard shows it while this is `Some`.
     pub fn editing(&self, user: User) -> Option<NodeId> {
