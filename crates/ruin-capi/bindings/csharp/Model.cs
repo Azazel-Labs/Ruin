@@ -300,12 +300,36 @@ namespace Ruin
         /// argument is different, or after <see cref="FunctionChanged"/>. It changes nothing and doesn't use the model. An
         /// exception shows nothing, and is in <see cref="TakeProblems"/>. Name it before <see cref="Bind"/>.
         /// </summary>
-        public void Function(string name, int arguments, Func<ModelValue[], ModelValue> answer)
+        public void Function(string name, int arguments, Func<ModelValue[], ModelValue> answer) =>
+            NameFunction(name, arguments, answer ?? throw new ArgumentNullException(nameof(answer)));
+
+        /// <summary>A function whose array of arguments is the same one each time, so it can't be kept.</summary>
+        sealed class Reuses
+        {
+            readonly Func<ModelValue[], ModelValue> answer;
+            /// <summary>Null while it's used.</summary>
+            ModelValue[] spare;
+
+            public Reuses(Func<ModelValue[], ModelValue> answer) => this.answer = answer;
+
+            public ModelValue Call(RuinCall* call)
+            {
+                var args = spare?.Length == (int)call->arg_count ? spare : new ModelValue[(int)call->arg_count];
+                spare = null;
+                Fill(args, call);
+                var value = answer(args);
+                spare = args;
+                return value;
+            }
+        }
+
+        /// <summary>Names a function, a <c>Func&lt;ModelValue[], ModelValue></c> or one that <see cref="Reuses"/>.</summary>
+        void NameFunction(string name, int arguments, object answer)
         {
             var model = Raw;
             pack.Clear();
             int at = NameIt(name);
-            var data = GCHandle.Alloc(answer ?? throw new ArgumentNullException(nameof(answer)));
+            var data = GCHandle.Alloc(answer);
             functions.Add(data);
             fixed (byte* bytes = pack.Bytes)
             {
@@ -364,8 +388,10 @@ namespace Ruin
         {
             try
             {
-                var function = (Func<ModelValue[], ModelValue>)GCHandle.FromIntPtr((IntPtr)data).Target;
-                var value = function(Arguments(call));
+                object function = GCHandle.FromIntPtr((IntPtr)data).Target;
+                var value = function is Reuses reuses
+                    ? reuses.Call(call)
+                    : ((Func<ModelValue[], ModelValue>)function)(Arguments(call));
                 string text = value.TextOrNull;
                 if (text != null)
                 {
@@ -395,11 +421,16 @@ namespace Ruin
         static ModelValue[] Arguments(RuinCall* call)
         {
             var args = new ModelValue[(int)call->arg_count];
+            Fill(args, call);
+            return args;
+        }
+
+        static void Fill(ModelValue[] args, RuinCall* call)
+        {
             for (int i = 0; i < args.Length; i++)
             {
                 args[i] = ModelValue.From(call->args[i]);
             }
-            return args;
         }
 
         /// <summary>
@@ -502,6 +533,13 @@ namespace Ruin
         /// <summary>What's a value in markup, and what markup's values are in C#.</summary>
         static class Scalar
         {
+            static readonly object True = true, False = false;
+            /// <summary>The numbers from 0 that have been asked for: what a page counts and sells is mostly small.</summary>
+            static readonly object[] Small = new object[1024];
+
+            static object Boxed(int number) =>
+                (uint)number < (uint)Small.Length ? Small[number] ??= number : number;
+
             public static bool Is(Type type)
             {
                 type = Nullable.GetUnderlyingType(type) ?? type;
@@ -578,7 +616,7 @@ namespace Ruin
                 }
                 if (type == typeof(bool))
                 {
-                    read = value.Boolean;
+                    read = value.Boolean ? True : False;
                     return true;
                 }
                 if (type == typeof(char))
@@ -591,6 +629,20 @@ namespace Ruin
                     && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
                 {
                     return false;
+                }
+                // Those most used, without the garbage that Convert makes.
+                switch (Type.GetTypeCode(type))
+                {
+                    case TypeCode.Int32:
+                        bool whole = number >= int.MinValue && number <= int.MaxValue && number == (int)number;
+                        read = whole ? Boxed((int)number) : null;
+                        return whole;
+                    case TypeCode.Single:
+                        read = (float)number;
+                        return true;
+                    case TypeCode.Double:
+                        read = number;
+                        return true;
                 }
                 try
                 {

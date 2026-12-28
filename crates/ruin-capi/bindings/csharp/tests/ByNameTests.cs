@@ -474,5 +474,21 @@ static class ByNameTests
         }
         long bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
         Console.WriteLine($"  {bytes} bytes of garbage a frame for 101 numbers and 100 strings");
+
+        // A method is asked for each row each frame, and only .NET's own way of calling it makes garbage: what it returns.
+        using var asks = Document.FromHtml("<i data-for='i in items'>{{can_buy(i.price)}}</i>");
+        using var asking = Model.Of(asks, game);
+        for (int i = 0; i < 10; i++)
+        {
+            Frame(asks, asking);
+        }
+        before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+        {
+            asking.Flush();
+        }
+        bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        Console.WriteLine($"  {bytes} bytes of garbage a frame for 100 numbers and a method asked about each");
+        Check(bytes < 100 * 72, $"{bytes} bytes of garbage a frame for 100 rows");
     }
 }

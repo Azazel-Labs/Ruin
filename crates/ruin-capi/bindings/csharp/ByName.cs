@@ -249,7 +249,18 @@ namespace Ruin
                         }
                         if (fits)
                         {
-                            Name(name, arguments, handler, args => Call(name, method, takes, args, handler));
+                            object[] spare = null;
+                            Name(name, arguments, handler, args =>
+                            {
+                                // A function is asked for each row of a list in each frame, so its array is kept. It's taken
+                                // while it's used, as the method may flush another page that asks it too.
+                                var values = spare ?? new object[takes.Length];
+                                spare = null;
+                                var answer = Call(name, method, takes, args, values, handler);
+                                Array.Clear(values, 0, values.Length);
+                                spare = values;
+                                return answer;
+                            });
                             if (!handler && !method.IsStatic && !asked.Contains(name))
                             {
                                 asked.Add(name);
@@ -274,7 +285,7 @@ namespace Ruin
                 }
                 else
                 {
-                    model.Function(name, arguments, call);
+                    model.NameFunction(name, arguments, new Reuses(call));
                 }
             }
 
@@ -323,10 +334,9 @@ namespace Ruin
 
             // Calling its methods.
 
-            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args, bool handler)
+            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args, object[] values, bool handler)
             {
                 var from = handler ? model.origins : null;
-                var values = new object[takes.Length];
                 for (int i = 0; i < takes.Length; i++)
                 {
                     if (i >= args.Length)
