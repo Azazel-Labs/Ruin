@@ -484,7 +484,7 @@
         "path()"
       ],
       "status": "subset",
-      "note": "Basic shapes, for clip-path, offset-path and shape-outside; see their accepted syntax.",
+      "note": "Basic shapes, for clip-path, offset-path and shape-outside, with closest-corner and farthest-corner for a circle's or an ellipse's radius and round for a polygon's corners.",
       "evidence": "crates/ruin-css/src/style/props/shapes.rs"
     },
     {

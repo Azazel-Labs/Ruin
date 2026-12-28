@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::ShapeBox;
 use crate::style::shape::ShapePath;
 use crate::style::values::{Color, ColorValue, Gradient, Length};
 
@@ -104,8 +105,50 @@ pub enum ClipPathValue {
     None,
     /// `url(#id)`: the `clipPath` element with that id.
     Url(Arc<str>),
-    /// A basic shape, in the element's border box (an svg shape's bounding box).
-    Shape(Arc<BasicShape>),
+    /// A basic shape, in that box of the element's.
+    Shape(Arc<BasicShape>, GeometryBox),
+    /// That box, with its rounded corners.
+    Box(GeometryBox),
+}
+
+/// The box a `clip-path` is, or its shape is in: `<geometry-box>`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GeometryBox {
+    Margin,
+    #[default]
+    Border,
+    /// Along the middle of the borders.
+    HalfBorder,
+    Padding,
+    Content,
+    /// An svg element's bounds, without its stroke.
+    Fill,
+    /// An svg element's bounds, with its stroke.
+    Stroke,
+    /// The svg viewport an svg element is in.
+    View,
+}
+
+impl GeometryBox {
+    /// The box it is of an element with a CSS box, which has none of the svg ones.
+    pub fn of_css_box(self) -> ShapeBox {
+        match self {
+            Self::Margin => ShapeBox::Margin,
+            Self::Border | Self::Stroke | Self::View => ShapeBox::Border,
+            Self::HalfBorder => ShapeBox::HalfBorder,
+            Self::Padding => ShapeBox::Padding,
+            Self::Content | Self::Fill => ShapeBox::Content,
+        }
+    }
+
+    /// The box it is of an svg element, which has none of the CSS ones: `Fill`, `Stroke` or `View`.
+    pub fn of_svg(self) -> GeometryBox {
+        match self {
+            Self::Margin | Self::Border | Self::HalfBorder | Self::Stroke => Self::Stroke,
+            Self::Padding | Self::Content | Self::Fill => Self::Fill,
+            Self::View => Self::View,
+        }
+    }
 }
 
 /// `mask` and `mask-image`.
@@ -147,6 +190,8 @@ pub enum BasicShape {
     },
     Polygon {
         rule: FillRule,
+        /// The radius its corners are rounded by, as far as their sides leave room for.
+        round: Length,
         points: Arc<[(Length, Length)]>,
     },
     /// SVG path data, in pixels from the reference box's corner.
@@ -166,6 +211,8 @@ pub enum ShapeRadius {
     Length(Length),
     ClosestSide,
     FarthestSide,
+    ClosestCorner,
+    FarthestCorner,
 }
 
 #[derive(Clone, Debug, PartialEq)]

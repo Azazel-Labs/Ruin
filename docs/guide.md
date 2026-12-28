@@ -557,7 +557,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   records. The same properties animate with keyframes, including on `::before` and `::after`.
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
   A `clip-path` morphs into another of the same shape: `inset()`, `circle()`, `ellipse()`, a `polygon()` with as many
-  points, or a `path()` or `shape()` with the same commands (and one of these into the other). Any other pair switches halfway, in transitions only with
+  points, or a `path()` or `shape()` with the same commands (and one of these into the other), in the same box. Any other pair switches halfway, in transitions only with
   `allow-discrete`.
   A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
   stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
@@ -730,7 +730,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   under it be hit, a shape drawn through a `use` is hit as the `use`, and a shape whose `fill` and `stroke` are
   both `none` isn't hit. The [world map](../examples/map.html) picks its zones this way.
 - **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`,
-  `polygon()`, `path()`, `shape()` (a path whose lengths can be percentages and `calc()`) and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
+  `polygon()` (its corners rounded by `round 10px` before its points), `path()`, `shape()` (a path whose lengths can be percentages and `calc()`) and `url(#id)` of an svg `clipPath`, rotated with whatever they clip.
+  A shape is in the border box, or the box named beside it: `circle(50%) content-box`, or `margin-box`, `padding-box`, `half-border-box`
+  (halfway across the border), and for an svg element `fill-box`, `stroke-box` (its own, when it names none) or
+  `view-box`. A box alone clips to that box, with its `border-radius`. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
   `examples/achievements.html`, whose badges morph between shapes.

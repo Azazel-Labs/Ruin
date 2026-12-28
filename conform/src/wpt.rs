@@ -392,9 +392,29 @@ fn html_of_xhtml(xml: &str) -> String {
     out
 }
 
-/// `html` with the `<body>` tag that HTML lets a page leave out, where a browser starts the body: before the first thing
-/// a head can't hold. Ruin has no body for a page that doesn't write one, which is known, and would fail every such
-/// test whatever it's about.
+/// `html` with the `<html>` and `<body>` tags that HTML lets a page leave out, where a browser starts the two: after the
+/// doctype, and before the first thing a head can't hold. Ruin has no root or body for a page that doesn't write one,
+/// which is known, and would fail every such test whatever it's about.
+fn with_root_and_body(html: &str) -> String {
+    let html = with_body(html);
+    if tags(&html, "html").next().is_some() {
+        return html;
+    }
+    let mut at = 0;
+    loop {
+        let next = html[at..].trim_start();
+        let start = html.len() - next.len();
+        let mark = match next {
+            _ if next.starts_with("<!--") => "-->",
+            _ if next.starts_with("<!") || next.starts_with("<?") => ">",
+            _ => break,
+        };
+        at = next.find(mark).map_or(html.len(), |e| start + e + mark.len());
+    }
+    format!("{}<html>{}", &html[..at], &html[at..])
+}
+
+/// `html` with the `<body>` tag alone (see [`with_root_and_body`]).
 fn with_body(html: &str) -> String {
     const HEAD: [&str; 9] = [
         "html", "head", "title", "meta", "link", "style", "base", "script", "noscript",
@@ -532,7 +552,7 @@ fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), 
     if is_xhtml(path) {
         html = html_of_xhtml(&html);
     }
-    let mut doc = Document::from_html(path, &with_body(&html));
+    let mut doc = Document::from_html(path, &with_root_and_body(&html));
     let file = |src: &str| -> Result<Vec<u8>, String> {
         let at = resolve(path, src).ok_or("not in the tests")?;
         std::fs::read(root.join(at)).map_err(|e| e.to_string())
@@ -1061,6 +1081,21 @@ mod tests {
         );
         assert_eq!(with_body("<head></head>x"), "<head></head><body>x");
         assert_eq!(with_body("<BODY class=a>x"), "<BODY class=a>x");
+        // And its root, after the doctype and what's said before it.
+        for (page, full) in [
+            (
+                "<!DOCTYPE html>\n<!-- a > b --> <p>x",
+                "<!DOCTYPE html>\n<!-- a > b --><html> <body><p>x",
+            ),
+            ("<title>t</title>x", "<html><title>t</title><body>x"),
+            (
+                "<!doctype html><HTML lang=en><body>x",
+                "<!doctype html><HTML lang=en><body>x",
+            ),
+            ("", "<html><body>"),
+        ] {
+            assert_eq!(with_root_and_body(page), full);
+        }
     }
 
     #[test]

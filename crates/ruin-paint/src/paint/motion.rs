@@ -2,8 +2,8 @@
 //! resolves a transform against.
 
 use super::*;
-use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
-use crate::paint::clip::shape_path;
+use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box, polygon_points};
+use crate::paint::clip::{rounded_polygon, shape_path};
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
     holds_absolute, holds_fixed,
@@ -130,7 +130,12 @@ pub fn motion_transform(
 
 /// The box holding `node`'s: the nearest up the tree whose box has it among its children, else the nearest with a box.
 /// For one out of flow, its containing block, though a stacking context inside that may draw it.
-fn holder_box<'l>(tree: &Tree, styles: &Styles, layout: &'l LayoutResult, node: NodeId) -> Option<&'l BoxLayout> {
+pub(crate) fn holder_box<'l>(
+    tree: &Tree,
+    styles: &Styles,
+    layout: &'l LayoutResult,
+    node: NodeId,
+) -> Option<&'l BoxLayout> {
     let own = layout.box_index(node).map(Item::Box);
     let position = styles.get(node).map_or(Position::Static, |s| s.position);
     if matches!(position, Position::Absolute | Position::Fixed) {
@@ -231,11 +236,12 @@ fn path_geometry(
                     let radii = corner_radii(radii, cb, x1 - x0, y1 - y0, ctx);
                     rounded(&mut p, Rect::new(x0, y0, x1 - x0, y1 - y0), radii);
                 }
-                BasicShape::Polygon { points, .. } => {
-                    let pts: Vec<vector::Point> = points
-                        .iter()
-                        .map(|(x, y)| [cb.x + x.resolve(cb.w, ctx), cb.y + y.resolve(cb.h, ctx)])
-                        .collect();
+                BasicShape::Polygon { round, points, .. } => {
+                    let pts: Vec<vector::Point> = polygon_points(points, cb, ctx);
+                    let round = round.resolve(0.0, ctx);
+                    if round > 0.0 {
+                        return Some((rounded_polygon(&pts, round), true));
+                    }
                     p.polyline(&pts, true);
                 }
                 BasicShape::Shape { path, .. } => {

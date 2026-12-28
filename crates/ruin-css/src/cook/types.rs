@@ -404,8 +404,8 @@ mod computed_snap {
 mod computed_svg {
     use super::wire;
     use crate::style::computed::{
-        BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
-        PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
+        BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin, MaskType,
+        MaskValue, PaintLayer, PaintOrder, ShapeRadius, SvgFill, TextAnchor,
     };
 
     wire! {
@@ -415,18 +415,19 @@ mod computed_svg {
         enum TextAnchor { Start, Middle, End }
         enum DominantBaseline { Alphabetic, Middle, Central, Hanging, TextTop, TextBottom }
         enum LineJoin { Miter, Round, Bevel }
-        enum ClipPathValue { None, Url(a), Shape(a) }
+        enum ClipPathValue { None, Url(a), Shape(a, b), Box(a) }
+        enum GeometryBox { Margin, Border, HalfBorder, Padding, Content, Fill, Stroke, View }
         enum MaskValue { None, Url(a), Image(a) }
         enum MaskType { Luminance, Alpha }
         struct PaintOrder(a)
         enum Geometry { Cx, Cy, R, Rx, Ry, X, Y }
         enum BasicShape {
-            Inset { insets, radii }, Circle { radius, at }, Ellipse { rx, ry, at }, Polygon { rule, points },
+            Inset { insets, radii }, Circle { radius, at }, Ellipse { rx, ry, at }, Polygon { rule, round, points },
             Path { rule, d },
             Shape { rule, path },
         }
         enum PaintLayer { Fill, Stroke, Markers }
-        enum ShapeRadius { Length(a), ClosestSide, FarthestSide }
+        enum ShapeRadius { Length(a), ClosestSide, FarthestSide, ClosestCorner, FarthestCorner }
     }
 }
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::style::computed::{BasicShape, ShapeBox, ShapeOutside};
+use crate::style::computed::{BasicShape, ClipPathValue, GeometryBox, ShapeBox, ShapeOutside, ShapeRadius};
 use crate::style::shape::ShapePath;
 use crate::style::values::{FontUnits, LengthCtx};
 
@@ -146,5 +146,76 @@ fn shape_commands_end_and_curve_where_they_say() {
         ),
     ] {
         assert_eq!(path(shape), d, "{shape}");
+    }
+}
+
+#[test]
+fn a_clip_path_takes_a_box_or_a_shape_in_one() {
+    let clip = |v: &str| match &parse_str("clip-path", v).ok()?[..] {
+        [Decl::ClipPath(v)] => Some(v.clone()),
+        other => panic!("{v}: {other:?}"),
+    };
+    let circle = |b: GeometryBox| match clip("circle()") {
+        Some(ClipPathValue::Shape(s, GeometryBox::Border)) => Some(ClipPathValue::Shape(s, b)),
+        other => panic!("{other:?}"),
+    };
+    for (name, b) in [
+        ("margin-box", GeometryBox::Margin),
+        ("border-box", GeometryBox::Border),
+        ("half-border-box", GeometryBox::HalfBorder),
+        ("padding-box", GeometryBox::Padding),
+        ("content-box", GeometryBox::Content),
+        ("fill-box", GeometryBox::Fill),
+        ("stroke-box", GeometryBox::Stroke),
+        ("view-box", GeometryBox::View),
+    ] {
+        assert_eq!(clip(name), Some(ClipPathValue::Box(b)), "{name}");
+        assert_eq!(clip(&format!("circle() {name}")), circle(b), "{name}");
+        assert_eq!(clip(&format!("{name} circle()")), circle(b), "{name}");
+    }
+    for bad in [
+        "border-box border-box",
+        "circle() circle()",
+        "none border-box",
+        "url(#a) border-box",
+        "text",
+        "circle() no-clip",
+    ] {
+        assert_eq!(clip(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_radius_reaches_a_corner_and_a_polygons_corners_are_round() {
+    let outside = |v: &str| match parse_str("shape-outside", v).ok()?.remove(0) {
+        Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Shape(s, _))) => Some((*s).clone()),
+        other => panic!("{v}: {other:?}"),
+    };
+    let Some(BasicShape::Ellipse { rx, ry, .. }) = outside("ellipse(closest-corner farthest-corner)") else {
+        panic!()
+    };
+    assert_eq!((rx, ry), (ShapeRadius::ClosestCorner, ShapeRadius::FarthestCorner));
+    let round = |v: &str| match outside(v)? {
+        BasicShape::Polygon { round, .. } => Some(round),
+        other => panic!("{v}: {other:?}"),
+    };
+    assert_eq!(round("polygon(1px 2px, 3px 4px)"), Some(Length::ZERO));
+    assert_eq!(round("polygon(round 0, 1px 2px, 3px 4px)"), Some(Length::ZERO));
+    assert_eq!(round("polygon(round 1px, 1% 2%)"), Some(Length::Px(1.0)));
+    assert_eq!(round("polygon(evenodd round 3em, 1px 2px)"), Some(Length::Em(3.0)));
+    // What the web's tests say is no polygon.
+    for bad in [
+        "polygon(round, 1px 2px)",
+        "polygon(round 1, 1px 2px)",
+        "polygon(round -1px, 1px 2px)",
+        "polygon(round 1%, 1px 2px)",
+        "polygon(round calc(1px + 1%), 1px 2px)",
+        "polygon(round 45deg, 1px 2px)",
+        "polygon(round 1px 1px 2px)",
+        "polygon(1px 2px, round 1px)",
+        "polygon(round 1px round 2px, 1px 2px)",
+        "polygon(round 1px nonzero, 1px 2px)",
+    ] {
+        assert_eq!(outside(bad), None, "{bad}");
     }
 }

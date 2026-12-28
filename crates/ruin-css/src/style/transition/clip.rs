@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::style::computed::{BasicShape, ClipPathValue, FillRule, ShapeRadius};
+use crate::style::computed::{BasicShape, ClipPathValue, FillRule, GeometryBox, ShapeRadius};
 use crate::style::path::PathNumbers;
 use crate::style::shape::{ArcRadii, Control, ControlFrom, End, ShapeCommand, ShapePath};
 use crate::style::values::{FontUnits, Length, LengthCtx, Root};
@@ -120,13 +120,13 @@ enum Form {
     Circle,
     /// Its radii, then its center.
     Ellipse,
-    /// Its points.
+    /// Its corners' radius, then its points.
     Polygon(FillRule),
     /// Its commands' numbers, in absolute coordinates.
     Path(FillRule, Arc<[u8]>),
     /// `shape()`: its commands, their lengths left at 0.
     Shape(FillRule, Arc<ShapePath>),
-    /// Nothing that mixes: `none`, a `url()`, a circle or an ellipse with a keyword for a radius.
+    /// Nothing that mixes: `none`, a `url()`, a box alone, a circle or an ellipse with a keyword for a radius.
     Fixed(ClipPathValue),
 }
 
@@ -134,16 +134,23 @@ enum Form {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipValue {
     form: Form,
+    /// The box its shape is in.
+    within: GeometryBox,
     lengths: Vec<ClipLength>,
 }
 
 impl ClipValue {
     pub fn of(value: &ClipPathValue, ctx: &LengthCtx) -> ClipValue {
+        let within = match value {
+            ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => *b,
+            ClipPathValue::None | ClipPathValue::Url(_) => GeometryBox::default(),
+        };
         let of = |form, lengths: &[Length]| ClipValue {
             form,
+            within,
             lengths: lengths.iter().map(|&l| ClipLength::of(l, ctx)).collect(),
         };
-        let ClipPathValue::Shape(shape) = value else {
+        let ClipPathValue::Shape(shape, _) = value else {
             return of(Form::Fixed(value.clone()), &[]);
         };
         match &**shape {
@@ -157,11 +164,12 @@ impl ClipValue {
                 ry: ShapeRadius::Length(ry),
                 at,
             } => of(Form::Ellipse, &[*rx, *ry, at.0, at.1]),
-            BasicShape::Polygon { rule, points } => ClipValue {
+            BasicShape::Polygon { rule, round, points } => ClipValue {
                 form: Form::Polygon(*rule),
-                lengths: points
-                    .iter()
-                    .flat_map(|p| [ClipLength::of(p.0, ctx), ClipLength::of(p.1, ctx)])
+                within,
+                lengths: std::iter::once(*round)
+                    .chain(points.iter().flat_map(|p| [p.0, p.1]))
+                    .map(|l| ClipLength::of(l, ctx))
                     .collect(),
             },
             BasicShape::Shape { rule, path } => {
@@ -172,12 +180,14 @@ impl ClipValue {
                 });
                 ClipValue {
                     form: Form::Shape(*rule, Arc::new(commands)),
+                    within,
                     lengths,
                 }
             }
             BasicShape::Path { rule, d } => match PathNumbers::parse(d) {
                 Some(p) => ClipValue {
                     form: Form::Path(*rule, p.commands.into()),
+                    within,
                     lengths: p.numbers.into_iter().map(ClipLength::px).collect(),
                 },
                 None => of(Form::Fixed(value.clone()), &[]),
@@ -186,14 +196,22 @@ impl ClipValue {
         }
     }
 
-    /// Whether the two mix length by length: they're the same kind of shape, with as many lengths, and with no
-    /// radius a keyword. A `path()` is a `shape()` with its commands. Others switch halfway.
+    /// The box its shape is in, or that it is.
+    pub fn within(&self) -> GeometryBox {
+        self.within
+    }
+
+    /// Whether the two mix length by length: they're the same kind of shape in the same box, with as many lengths, and
+    /// with no radius a keyword. A `path()` is a `shape()` with its commands. Others switch halfway.
     pub fn interpolates(&self, to: &ClipValue) -> bool {
         self.alike(to) || self.shapes(to).is_some()
     }
 
     fn alike(&self, to: &ClipValue) -> bool {
-        !matches!(self.form, Form::Fixed(_)) && self.form == to.form && self.lengths.len() == to.lengths.len()
+        !matches!(self.form, Form::Fixed(_))
+            && self.form == to.form
+            && self.within == to.within
+            && self.lengths.len() == to.lengths.len()
     }
 
     /// Both as `shape()`s, when one is and the other is a `path()` it mixes with.
@@ -265,6 +283,7 @@ impl ClipValue {
         };
         Some(ClipValue {
             form: Form::Shape(*rule, Arc::new(path)),
+            within: self.within,
             lengths,
         })
     }
@@ -299,6 +318,7 @@ impl ClipValue {
         // An arc's flags switch where the mix of them reaches a half, as the numbers of any path do on their own.
         ClipValue {
             form: self.form.clone(),
+            within: self.within,
             lengths: self
                 .lengths
                 .iter()
@@ -308,7 +328,7 @@ impl ClipValue {
         }
     }
 
-    /// The clip path in a reference box `w` by `h`, its lengths in pixels.
+    /// The clip path where the box it's in ([`ClipValue::within`]) is `w` by `h`, its lengths in pixels.
     pub fn resolve(&self, w: f32, h: f32) -> ClipPathValue {
         let at = |k: usize, basis: f32| Length::Px(self.lengths[k].resolve(basis));
         let radius = |k: usize, basis: f32| Length::Px(self.lengths[k].resolve(basis).max(0.0));
@@ -329,8 +349,9 @@ impl ClipValue {
             },
             Form::Polygon(rule) => BasicShape::Polygon {
                 rule: *rule,
+                round: radius(0, 0.0),
                 points: (0..self.lengths.len() / 2)
-                    .map(|k| (at(2 * k, w), at(2 * k + 1, h)))
+                    .map(|k| (at(2 * k + 1, w), at(2 * k + 2, h)))
                     .collect(),
             },
             Form::Shape(rule, commands) => {
@@ -350,6 +371,6 @@ impl ClipValue {
                 }
             }
         };
-        ClipPathValue::Shape(Arc::new(shape))
+        ClipPathValue::Shape(Arc::new(shape), self.within)
     }
 }

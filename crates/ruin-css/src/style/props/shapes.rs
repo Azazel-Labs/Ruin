@@ -2,7 +2,7 @@
 //! around a float's shape.
 
 use super::*;
-use crate::style::computed::{BasicShape, ShapeBox, ShapeOutside, ShapeRadius};
+use crate::style::computed::{BasicShape, GeometryBox, ShapeBox, ShapeOutside, ShapeRadius};
 use crate::style::shape::{ArcRadii, Control, ControlFrom, End, Pair, ShapeCommand, ShapePath};
 
 /// A shape longhand's value (see [`FloatShape`](crate::style::computed::FloatShape)).
@@ -84,6 +84,26 @@ fn shape_box(i: &mut Input<'_, '_>) -> Option<ShapeBox> {
     .find_map(|(name, b)| i.eat_ident(name).then_some(b))
 }
 
+/// The box a `clip-path` is, or its shape is in, if one is next.
+pub(super) fn geometry_box(i: &mut Input<'_, '_>) -> Option<GeometryBox> {
+    if let Some(b) = shape_box(i) {
+        return Some(match b {
+            ShapeBox::Margin => GeometryBox::Margin,
+            ShapeBox::Border => GeometryBox::Border,
+            ShapeBox::HalfBorder => GeometryBox::HalfBorder,
+            ShapeBox::Padding => GeometryBox::Padding,
+            ShapeBox::Content => GeometryBox::Content,
+        });
+    }
+    [
+        ("fill-box", GeometryBox::Fill),
+        ("stroke-box", GeometryBox::Stroke),
+        ("view-box", GeometryBox::View),
+    ]
+    .into_iter()
+    .find_map(|(name, b)| i.eat_ident(name).then_some(b))
+}
+
 /// A `<basic-shape>`.
 pub(crate) fn basic_shape(i: &mut Input<'_, '_>) -> Option<BasicShape> {
     let Some(Tok::Function(f)) = i.next() else {
@@ -137,7 +157,7 @@ pub(crate) fn basic_shape(i: &mut Input<'_, '_>) -> Option<BasicShape> {
             }
         }
         "polygon" => {
-            let rule = shape_rule(&mut a)?;
+            let (rule, round) = polygon_start(&mut a)?;
             let mut points = Vec::new();
             loop {
                 points.push((a.length()?, a.length()?));
@@ -147,6 +167,7 @@ pub(crate) fn basic_shape(i: &mut Input<'_, '_>) -> Option<BasicShape> {
             }
             BasicShape::Polygon {
                 rule,
+                round,
                 points: points.into(),
             }
         }
@@ -176,6 +197,23 @@ pub(crate) fn basic_shape(i: &mut Input<'_, '_>) -> Option<BasicShape> {
         _ => return None,
     };
     a.at_end().then_some(shape)
+}
+
+/// A polygon's fill rule and the radius of its corners, either of which may be left out, and the comma after them.
+fn polygon_start(a: &mut Input<'_, '_>) -> Option<(FillRule, Length)> {
+    let rule = if a.eat_ident("evenodd") {
+        Some(FillRule::EvenOdd)
+    } else {
+        a.eat_ident("nonzero").then_some(FillRule::NonZero)
+    };
+    let mut round = None;
+    if a.eat_ident("round") {
+        round = Some(a.length_at_least_zero().filter(|l| !l.has_percent())?);
+    }
+    if (rule.is_some() || round.is_some()) && !a.eat(Tok::Comma) {
+        return None;
+    }
+    Some((rule.unwrap_or(FillRule::NonZero), round.unwrap_or(Length::ZERO)))
 }
 
 /// The corner radii after `round`: square ones without it.

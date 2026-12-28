@@ -7,7 +7,7 @@ use super::{Boxes, Kind};
 use crate::flow::{AreaShape, FloatArea, NodeId, Rect as Edges, Size};
 use crate::hash::{FastHasher, FastMap};
 use crate::layout::Rect;
-use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
+use crate::layout::basic_shape::{self, circle, corner_radii, ellipse, inset_box, polygon_points};
 use crate::style::computed::{BasicShape, ComputedStyle, Float, FloatShape, ShapeBox, ShapeOutside};
 use crate::style::corner;
 use crate::style::path::PathNumbers;
@@ -153,26 +153,9 @@ impl Place {
     }
 }
 
-/// `r` with `by` taken off its sides.
-fn inside(r: Rect, by: Edges<f32>) -> Rect {
-    Rect::new(
-        r.x + by.left,
-        r.y + by.top,
-        (r.w - by.left - by.right).max(0.0),
-        (r.h - by.top - by.bottom).max(0.0),
-    )
-}
-
-/// A corner's radius outside a margin: as much longer, but less so for a corner that's sharper than its margin is
-/// wide, so that a square one stays square.
-fn outset(radius: f32, margin: f32) -> f32 {
-    if radius <= 0.0 {
-        0.0
-    } else if margin <= radius {
-        (radius + margin).max(0.0)
-    } else {
-        radius + margin * (1.0 + (radius / margin - 1.0).powi(3))
-    }
+/// `[top, right, bottom, left]`.
+fn sides(e: Edges<f32>) -> [f32; 4] {
+    [e.top, e.right, e.bottom, e.left]
 }
 
 impl ShapeSpec {
@@ -230,16 +213,15 @@ impl ShapeSpec {
         let ctx = &self.ctx;
         let margin = self.shape.margin.resolve(place.container, ctx).max(0.0);
         let margin_box = Rect::new(0.0, 0.0, place.margin_box.width, place.margin_box.height);
-        let border_box = inside(margin_box, place.margin);
-        let padding_box = inside(border_box, place.border);
-        let half_border = place.border.map(|w| w / 2.0);
-        let content_box = inside(padding_box, place.padding);
+        let around = basic_shape::Edges {
+            margin: sides(place.margin),
+            border: sides(place.border),
+            padding: sides(place.padding),
+        };
+        let border_box = margin_box.inset(around.margin);
         let rect = |b: ShapeBox| match b {
             ShapeBox::Margin => margin_box,
-            ShapeBox::Border => border_box,
-            ShapeBox::HalfBorder => inside(border_box, half_border),
-            ShapeBox::Padding => padding_box,
-            ShapeBox::Content => content_box,
+            b => around.rect(border_box, b),
         };
         let edges = |r: Rect| [r.x, r.y, r.x + r.w, r.y + r.h];
         let outlines = |outlines: Vec<Vec<[f32; 2]>>| {
@@ -255,30 +237,7 @@ impl ShapeSpec {
             ShapeOutside::None => return None,
             ShapeOutside::Box(b) => {
                 let radii = corner_radii(&self.corners, border_box, border_box.w, border_box.h, ctx).map(corner::radii);
-                let (m, b1, p) = (place.margin, place.border, place.padding);
-                // How far the box's sides are outside the border box's: from the left and the top, by corner.
-                let sides = |e: Edges<f32>| {
-                    [
-                        [e.left, e.top],
-                        [e.right, e.top],
-                        [e.right, e.bottom],
-                        [e.left, e.bottom],
-                    ]
-                };
-                let less = |radii: [[f32; 2]; 4], by: Edges<f32>| {
-                    let by = sides(by);
-                    std::array::from_fn(|k| std::array::from_fn(|axis| (radii[k][axis] - by[k][axis]).max(0.0)))
-                };
-                let radii = match b {
-                    ShapeBox::Margin => {
-                        let by = sides(m);
-                        std::array::from_fn(|k| std::array::from_fn(|axis| outset(radii[k][axis], by[k][axis])))
-                    }
-                    ShapeBox::Border => radii,
-                    ShapeBox::HalfBorder => less(radii, half_border),
-                    ShapeBox::Padding => less(radii, b1),
-                    ShapeBox::Content => less(less(radii, b1), p),
-                };
+                let radii = around.radii(radii, *b);
                 AreaShape::rounded(edges(rect(*b)), radii, margin)
             }
             ShapeOutside::Shape(shape, b) => {
@@ -297,12 +256,15 @@ impl ShapeSpec {
                         let ([x, y], rx, ry) = ellipse(*rx, *ry, *at, r, ctx);
                         AreaShape::rounded([x - rx, y - ry, x + rx, y + ry], [[rx, ry]; 4], margin)
                     }
-                    BasicShape::Polygon { points, .. } => outlines(vec![
-                        points
-                            .iter()
-                            .map(|(x, y)| [r.x + x.resolve(r.w, ctx), r.y + y.resolve(r.h, ctx)])
-                            .collect(),
-                    ]),
+                    BasicShape::Polygon { round, points, .. } => {
+                        let points = polygon_points(points, r, ctx);
+                        let round = round.resolve(0.0, ctx);
+                        if round > 0.0 {
+                            outlines(PathNumbers::polygon(&points, round).outlines(TOLERANCE))
+                        } else {
+                            outlines(vec![points])
+                        }
+                    }
                     BasicShape::Path { d, .. } => path(&*paths.outlines(shape, d)?, r),
                     BasicShape::Shape { path: commands, .. } => {
                         path(&commands.resolve(r.w, r.h, ctx).outlines(TOLERANCE), r)
@@ -310,7 +272,7 @@ impl ShapeSpec {
                 }
             }
             ShapeOutside::Image(image) => {
-                let r = content_box;
+                let r = rect(ShapeBox::Content);
                 let rows = (self.opaque.as_ref()?).rows(
                     image,
                     [r.w, r.h],

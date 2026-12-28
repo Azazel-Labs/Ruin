@@ -33,6 +33,7 @@ mod bidi;
 mod carousel;
 mod children_splice;
 mod classes;
+mod clip_boxes;
 mod clip_path_animation;
 mod containers;
 mod containment;

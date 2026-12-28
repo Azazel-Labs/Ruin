@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 mod outline;
+mod polygon;
 
 /// Numbers in SVG's attribute syntax: separated by whitespace or commas, or by nothing where a sign or a second
 /// decimal point starts the next.

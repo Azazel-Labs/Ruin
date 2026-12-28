@@ -613,7 +613,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "clip-path",
         "paint",
-        "none | url(#id) | inset() | xywh() | rect() | circle() | ellipse() | polygon() | path() | shape()",
+        "none | url(#id) | <basic-shape> || <geometry-box>: inset(), xywh(), rect(), circle(), ellipse(), polygon(), path() or shape(), in the margin-, border-, half-border-, padding-, content-, fill-, stroke- or view-box, or that box alone",
     ),
     p(
         "mask",

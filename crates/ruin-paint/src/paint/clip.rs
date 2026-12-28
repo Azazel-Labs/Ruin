@@ -9,15 +9,19 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
-use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
+use crate::layout::basic_shape::{Edges, circle, corner_radii, ellipse, inset_box, polygon_points};
 use crate::layout::{BoxLayout, Rect};
-use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue};
+use crate::style::computed::{
+    self, BasicShape, ClipPathValue, ComputedStyle, GeometryBox, MaskBox, MaskMode, MaskValue, ShapeBox,
+};
+use crate::style::corner;
 use crate::style::path::PathNumbers;
 use crate::style::shape::ShapePath;
 use crate::style::transition::image::{ImageValue, SoleImage};
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Gradient, LengthCtx};
+use crate::style::values::{Gradient, Length, LengthAuto, LengthCtx};
 
+use crate::paint::corners::Shaped;
 use crate::paint::fallback::Fallback;
 use crate::paint::index::{BoxCmds, Edit};
 use crate::paint::tiling::Tiling;
@@ -50,6 +54,12 @@ pub(crate) fn shape_path(path: &ShapePath, r: Rect, ctx: &LengthCtx) -> vector::
     vector::parse_path_data(&PathNumbers::text(&p.commands, &p.numbers)).0
 }
 
+/// The polygon through `points` with its corners rounded by `round`.
+pub(crate) fn rounded_polygon(points: &[Point], round: f32) -> vector::Path {
+    let p = PathNumbers::polygon(points, round);
+    vector::parse_path_data(&PathNumbers::text(&p.commands, &p.numbers)).0
+}
+
 /// A clip's part that's `path`, drawn from `r`'s corner.
 fn path_part(path: vector::Path, rule: computed::FillRule, r: Rect) -> ClipPart {
     ClipPart::new(
@@ -59,7 +69,7 @@ fn path_part(path: vector::Path, rule: computed::FillRule, r: Rect) -> ClipPart 
 }
 
 /// A basic shape in the coordinates its reference box `r` is in, as a clip's part: one renderers cover exactly
-/// (see [`ExactShape`]), or `path()`'s or `shape()`'s path.
+/// (see [`ExactShape`]), or the path of a `path()`, a `shape()` or a polygon with rounded corners.
 pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPart {
     let exact = match shape {
         BasicShape::Inset { insets, radii } => {
@@ -81,11 +91,12 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
                 radii: [rx, ry],
             }
         }
-        BasicShape::Polygon { rule, points } => {
-            let pts: Vec<Point> = points
-                .iter()
-                .map(|(x, y)| [r.x + x.resolve(r.w, ctx), r.y + y.resolve(r.h, ctx)])
-                .collect();
+        BasicShape::Polygon { rule, round, points } => {
+            let pts: Vec<Point> = polygon_points(points, r, ctx);
+            let round = round.resolve(0.0, ctx);
+            if round > 0.0 {
+                return ClipPart::new(Arc::new(rounded_polygon(&pts, round)), fill_rule(*rule));
+            }
             return ClipPart::exact(ExactShape::Polygon(pts.into()), fill_rule(*rule));
         }
         BasicShape::Path { rule, d } => return path_part(vector::parse_path_data(d).0, *rule, r),
@@ -239,32 +250,93 @@ impl Builder<'_> {
         }
     }
 
-    /// `node`'s `clip-path` at the clock's time, in a reference box `w` by `h`, and whether it animates.
+    /// `node`'s `clip-path` at the clock's time, and whether it animates: `size` says how big the box it's in is.
     pub(crate) fn clip_path_now<'s>(
         &self,
         node: NodeId,
         style: &'s ComputedStyle,
-        w: f32,
-        h: f32,
+        size: impl FnOnce(GeometryBox) -> [f32; 2],
     ) -> (Cow<'s, ClipPathValue>, bool) {
         match self
             .track(node, Animatable::ClipPath)
             .map(|k| self.media.tracks[k].at(self.media.time))
         {
-            Some(AnimatedValue::ClipPath(v)) => (Cow::Owned(v.resolve(w, h)), true),
+            Some(AnimatedValue::ClipPath(v)) => {
+                let [w, h] = size(v.within());
+                (Cow::Owned(v.resolve(w, h)), true)
+            }
             _ => (Cow::Borrowed(&style.clip_path), false),
+        }
+    }
+
+    /// What's around box `b`'s content, its margin only where box `which` needs it: layout keeps none, so a percentage
+    /// is worked out again and an `auto` one is 0.
+    fn edges(&self, b: &BoxLayout, style: &ComputedStyle, which: ShapeBox) -> Edges {
+        let mut margin = [0.0; 4];
+        if which == ShapeBox::Margin {
+            let ctx = self.ctx(style);
+            let within = |l: Length| {
+                if !l.has_percent() {
+                    return 0.0;
+                }
+                let Some(holder) = crate::paint::motion::holder_box(self.tree, self.styles, self.layout, b.node) else {
+                    return self.viewport.0;
+                };
+                let upright = self
+                    .styles
+                    .get(holder.node)
+                    .is_none_or(|s| !s.writing_mode.is_vertical());
+                let r = holder.content_box();
+                if upright { r.w } else { r.h }
+            };
+            margin = style.margin.map(|m| match m {
+                LengthAuto::Auto => 0.0,
+                LengthAuto::Length(l) => l.resolve(within(l), &ctx),
+            });
+        }
+        Edges {
+            margin,
+            border: b.border,
+            padding: b.padding,
         }
     }
 
     /// The clip a box's `clip-path` makes, around everything it draws: `None` without one, or when its `url()`
     /// names no `clipPath` (which, as in CSS, clips nothing).
     pub(crate) fn box_clip(&mut self, b: &BoxLayout, style: &ComputedStyle) -> Option<Cmd> {
-        let r = b.rect;
-        let (clip_path, animated) = self.clip_path_now(b.node, style, r.w, r.h);
+        let (clip_path, animated) = self.clip_path_now(b.node, style, |within| {
+            let which = within.of_css_box();
+            let r = self.edges(b, style, which).rect(b.rect, which);
+            [r.w, r.h]
+        });
         match &*clip_path {
             ClipPathValue::None => None,
-            ClipPathValue::Shape(shape) => {
+            ClipPathValue::Box(which) => {
+                let which = which.of_css_box();
+                let edges = self.edges(b, style, which);
+                let r = edges.rect(b.rect, which);
+                let border_box = RRect::new(b.rect, crate::paint::radii(style, b.rect, &self.ctx(style)));
+                if r.w > 0.0
+                    && r.h > 0.0
+                    && let Some(shaped) = Shaped::of(style, border_box)
+                {
+                    return Some(shaped.clip(r));
+                }
+                let radii = border_box.radii.map(corner::radii);
+                let radii = edges.radii(radii, which).map(corner::corner);
+                let shape = RRect::new(r, corner::fit(radii, (r.w, r.h)));
+                Some(match animated {
+                    true => Cmd::PushClipPath(ClipPath {
+                        parts: Arc::from([ClipPart::exact(ExactShape::Rounded(shape), FillRule::NonZero)]),
+                        transform: IDENTITY,
+                    }),
+                    false => Cmd::PushClip(shape),
+                })
+            }
+            ClipPathValue::Shape(shape, which) => {
                 let ctx = self.ctx(style);
+                let which = which.of_css_box();
+                let r = self.edges(b, style, which).rect(b.rect, which);
                 Some(match &**shape {
                     shape if animated => Cmd::PushClipPath(ClipPath {
                         parts: Arc::from([shape_part(shape, r, &ctx)]),
@@ -296,6 +368,7 @@ impl Builder<'_> {
             }
             ClipPathValue::Url(id) => {
                 // The clip path's user space is the border box's, in pixels from its corner.
+                let r = b.rect;
                 let user = [1.0, 0.0, 0.0, 1.0, r.x, r.y];
                 let root = self.tree.root();
                 self.note_reader(b.node);

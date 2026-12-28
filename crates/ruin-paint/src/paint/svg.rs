@@ -4,9 +4,11 @@
 //!
 //! Each element's geometry is parsed once and kept, keyed by a hash of its attributes, so a repaint (a hover
 //! that changes `fill`, say) only walks the tree and emits commands.
+mod bounds;
 mod marker;
 mod text;
 
+use bounds::*;
 pub(crate) use text::*;
 
 use std::borrow::Cow;
@@ -15,8 +17,8 @@ use std::sync::Arc;
 use crate::dom::{Atoms, NodeId, NodeKind, Tree};
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
-    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, Geometry, Isolation, MaskType, MaskValue,
-    SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
+    self, BlendMode, ClipPathValue, ComputedStyle, Display, DominantBaseline, Geometry, GeometryBox, Isolation,
+    MaskType, MaskValue, SvgFill, SvgPaint, TextAnchor, TransformBox, Visibility,
 };
 use crate::style::transition::{Animatable, AnimatedValue};
 use crate::style::values::{Color, ColorValue, Length};
@@ -154,43 +156,23 @@ fn coord(v: &str) -> Option<(f32, bool)> {
     }
 }
 
-/// A path's tight bounds, from its curves flattened finely for its size.
-fn path_bounds(path: &Path) -> Option<[f32; 4]> {
-    let mut hull = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-    let add = |b: &mut [f32; 4], p: Point| {
-        *b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
-    };
-    for s in path.segs() {
-        match *s {
-            Seg::Move(a) | Seg::Line(a) => add(&mut hull, a),
-            Seg::Quad(a, b) => {
-                add(&mut hull, a);
-                add(&mut hull, b);
-            }
-            Seg::Cubic(a, b, c) => {
-                add(&mut hull, a);
-                add(&mut hull, b);
-                add(&mut hull, c);
-            }
-            Seg::Close => {}
-        }
+/// The line `svg` strokes with, `width` wide, without its dashes.
+fn undashed(svg: &SvgPaint, width: f32) -> Stroke {
+    Stroke {
+        width,
+        cap: match svg.stroke_linecap {
+            computed::LineCap::Butt => LineCap::Butt,
+            computed::LineCap::Round => LineCap::Round,
+            computed::LineCap::Square => LineCap::Square,
+        },
+        join: match svg.stroke_linejoin {
+            computed::LineJoin::Miter => LineJoin::Miter,
+            computed::LineJoin::Round => LineJoin::Round,
+            computed::LineJoin::Bevel => LineJoin::Bevel,
+        },
+        miter_limit: svg.stroke_miterlimit,
+        dash: None,
     }
-    if hull[0] > hull[2] {
-        return None;
-    }
-    // The control points' hull holds the curves; flattening finds how far they reach.
-    let size = (hull[2] - hull[0]).max(hull[3] - hull[1]);
-    if size <= 0.0 || !path.segs().iter().any(|s| matches!(s, Seg::Quad(..) | Seg::Cubic(..))) {
-        return Some(hull);
-    }
-    let s = 1024.0 / size;
-    let mut lines = vector::Polylines::default();
-    vector::flatten(path, &[s, 0.0, 0.0, s, 0.0, 0.0], &IDENTITY, &mut lines);
-    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-    for &p in lines.points() {
-        add(&mut b, p);
-    }
-    (b[0] <= b[2]).then_some(b)
 }
 
 /// How long `path` is, in its own units.
@@ -791,7 +773,7 @@ impl Builder<'_> {
         };
         let target = p.href.as_deref().and_then(|id| self.svg_by_id(root, id));
         // Its clip path and its mask, around everything it draws, in its user space.
-        let clipped = !is_root && self.svg_clip_path(root, node, style, &p, &t, basis, depth);
+        let clipped = !is_root && self.svg_clip_path(root, node, style, &p, &t, basis, via, depth);
         let masked = match &style.mask {
             MaskValue::Url(id) if !is_root => {
                 let bbox = self.svg_bbox(root, node, &p, basis, depth);
@@ -908,7 +890,7 @@ impl Builder<'_> {
     /// its style's, about its `transform-origin` (`0 0` unless it sets one), in the coordinates it's drawn in:
     /// what it's drawn through in place of its `transform` attribute. The origin and percentages are of its
     /// `transform-box`: the viewport (`basis`) for `view-box`, else its bounding box (`fill-box`, and
-    /// `content-box`), that outset by half its stroke's width (`stroke-box`, and `border-box`). `None` where CSS
+    /// `content-box`), or that with its stroke (`stroke-box`, and `border-box`). `None` where CSS
     /// gives it no transform.
     fn svg_transform(
         &mut self,
@@ -919,23 +901,39 @@ impl Builder<'_> {
         basis: [f32; 2],
         depth: u32,
     ) -> Option<Transform> {
+        let bounds = match self.svg_transform_needs(node, style)? {
+            Needs::Nothing => None,
+            needs => self.svg_bounds(root, node, p, basis, None, depth, needs == Needs::Stroke),
+        };
+        self.svg_transform_in(node, style, basis, bounds)
+    }
+
+    /// What of svg element `node`'s bounds its CSS transform is worked out from; `None` when CSS gives it none.
+    fn svg_transform_needs(&self, node: NodeId, style: &ComputedStyle) -> Option<Needs> {
         if !style.has_transform() && self.track(node, Animatable::Transform).is_none() {
             return None;
         }
+        Some(match style.transform_box() {
+            TransformBox::ViewBox => Needs::Nothing,
+            TransformBox::StrokeBox | TransformBox::BorderBox => Needs::Stroke,
+            TransformBox::FillBox | TransformBox::ContentBox => Needs::Fill,
+        })
+    }
+
+    /// The transform CSS gives svg element `node`, which has one, where its bounds are `bounds`.
+    fn svg_transform_in(
+        &self,
+        node: NodeId,
+        style: &ComputedStyle,
+        basis: [f32; 2],
+        bounds: Option<Bounds>,
+    ) -> Option<Transform> {
         let ctx = self.ctx(style);
+        let bounds = bounds.unwrap_or_default();
         let reference = match style.transform_box() {
             TransformBox::ViewBox => Rect::new(0.0, 0.0, basis[0], basis[1]),
-            b => {
-                let [x0, y0, x1, y1] = self.svg_bbox(root, node, p, basis, depth).unwrap_or([0.0; 4]);
-                let grow = match b {
-                    TransformBox::StrokeBox | TransformBox::BorderBox if style.svg.stroke != SvgFill::None => {
-                        let diagonal = basis[0].hypot(basis[1]) / std::f32::consts::SQRT_2;
-                        style.svg.stroke_width.resolve(diagonal, &ctx).max(0.0) / 2.0
-                    }
-                    _ => 0.0,
-                };
-                Rect::new(x0 - grow, y0 - grow, x1 - x0 + 2.0 * grow, y1 - y0 + 2.0 * grow)
-            }
+            TransformBox::StrokeBox | TransformBox::BorderBox => rect_of(bounds.stroke),
+            TransformBox::FillBox | TransformBox::ContentBox => rect_of(bounds.fill),
         };
         let Some(k) = self.track(node, Animatable::Transform) else {
             return crate::paint::box_transform(style, reference, &ctx, None);
@@ -1033,7 +1031,7 @@ impl Builder<'_> {
     }
 
     /// Opens the clip an svg element's `clip-path` makes, if it has one that clips: `t` is its user space, and a
-    /// basic shape's reference box is its bounds.
+    /// basic shape is in its bounds with its stroke, unless it names another box.
     #[allow(clippy::too_many_arguments)]
     fn svg_clip_path(
         &mut self,
@@ -1043,19 +1041,29 @@ impl Builder<'_> {
         p: &Parsed,
         t: &Transform,
         basis: [f32; 2],
+        via: Option<&Through>,
         depth: u32,
     ) -> bool {
         if matches!(style.clip_path, ClipPathValue::None) && self.track(node, Animatable::ClipPath).is_none() {
             return false;
         }
-        // Percentages are resolved here only while it animates, against its bounds.
-        let [w, h] = match self.track(node, Animatable::ClipPath) {
-            Some(_) => self
-                .svg_bbox(root, node, p, basis, depth)
-                .map_or([0.0; 2], |[x0, y0, x1, y1]| [x1 - x0, y1 - y0]),
-            None => [0.0; 2],
+        // The bounds, for what needs them: nothing in the viewport's box does.
+        let boxed = match &style.clip_path {
+            _ if self.track(node, Animatable::ClipPath).is_some() => true,
+            ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => *b != GeometryBox::View,
+            _ => false,
         };
-        let clip = match &*self.clip_path_now(node, style, w, h).0 {
+        let bounds = match boxed {
+            true => self.svg_bounds(root, node, p, basis, via, depth, true),
+            false => None,
+        };
+        let reference = |b: GeometryBox| match b.of_svg() {
+            GeometryBox::View => Some(Rect::new(0.0, 0.0, basis[0], basis[1])),
+            GeometryBox::Fill => bounds.map(|b| rect_of(b.fill)),
+            _ => bounds.map(|b| rect_of(b.stroke)),
+        };
+        let size = |b| reference(b).map_or([0.0; 2], |r| [r.w, r.h]);
+        let clip = match &*self.clip_path_now(node, style, size).0 {
             ClipPathValue::None => return false,
             ClipPathValue::Url(id) => {
                 let bbox = self.svg_bbox(root, node, p, basis, depth);
@@ -1064,85 +1072,24 @@ impl Builder<'_> {
                     None => return false,
                 }
             }
-            ClipPathValue::Shape(shape) => {
-                let Some([x0, y0, x1, y1]) = self.svg_bbox(root, node, p, basis, depth) else {
-                    return false;
-                };
+            ClipPathValue::Shape(shape, b) => {
+                let Some(r) = reference(*b) else { return false };
                 ClipPath {
-                    parts: Arc::from([shape_part(shape, Rect::new(x0, y0, x1 - x0, y1 - y0), &self.ctx(style))]),
+                    parts: Arc::from([shape_part(shape, r, &self.ctx(style))]),
+                    transform: *t,
+                }
+            }
+            ClipPathValue::Box(b) => {
+                let Some(r) = reference(*b) else { return false };
+                let shape = ExactShape::Rounded(RRect::new(r, [0.0; 4]));
+                ClipPath {
+                    parts: Arc::from([ClipPart::exact(shape, FillRule::NonZero)]),
                     transform: *t,
                 }
             }
         };
         self.cmds.push(Cmd::PushClipPath(clip));
         true
-    }
-
-    /// The bounds of `node` (whose attributes are `p`) in its user space: a shape's path's, or the union of what a
-    /// group, a nested svg or a use draws. `None` when it draws nothing.
-    fn svg_bbox(&mut self, root: NodeId, node: NodeId, p: &Parsed, basis: [f32; 2], depth: u32) -> Option<[f32; 4]> {
-        match p.role {
-            Role::Shape => p.bbox,
-            Role::Text => self.svg_text_layout(node, basis),
-            Role::Group => self.svg_children_bounds(root, node, &IDENTITY, basis, depth),
-            Role::Viewport => {
-                let size = [p.size[0].unwrap_or(basis[0]), p.size[1].unwrap_or(basis[1])];
-                let rect = Rect::new(p.at[0], p.at[1], size[0], size[1]);
-                let inner = viewport_transform(rect, p.view_box, p.fit);
-                let basis = p.view_box.map_or(size, |v| [v[2], v[3]]);
-                self.svg_children_bounds(root, node, &inner, basis, depth)
-            }
-            Role::Use if depth < MAX_USES => {
-                let target = p.href.as_deref().and_then(|id| self.svg_by_id(root, id))?;
-                let tp = self.svg_parsed(target, basis)?;
-                let at = [1.0, 0.0, 0.0, 1.0, p.at[0], p.at[1]];
-                if tp.role == Role::Symbol {
-                    let size = [p.size[0].unwrap_or(basis[0]), p.size[1].unwrap_or(basis[1])];
-                    let inner = vector::concat(
-                        &at,
-                        &viewport_transform(Rect::new(0.0, 0.0, size[0], size[1]), tp.view_box, tp.fit),
-                    );
-                    let basis = tp.view_box.map_or(size, |v| [v[2], v[3]]);
-                    return self.svg_children_bounds(root, target, &inner, basis, depth + 1);
-                }
-                let b = self.svg_bbox(root, target, &tp, basis, depth + 1)?;
-                Some(vector::bounds(
-                    &vector::concat(&at, &tp.transform.unwrap_or(IDENTITY)),
-                    b,
-                ))
-            }
-            _ => None,
-        }
-    }
-
-    /// The union of the bounds of the children of `node` that draw, each through its transform and then `m`.
-    fn svg_children_bounds(
-        &mut self,
-        root: NodeId,
-        node: NodeId,
-        m: &Transform,
-        basis: [f32; 2],
-        depth: u32,
-    ) -> Option<[f32; 4]> {
-        let (tree, styles) = (self.tree, self.styles);
-        let mut out: Option<[f32; 4]> = None;
-        for child in tree.children(node) {
-            if tree.element(child).is_none() || styles.get(child).is_none_or(|s| s.display == Display::None) {
-                continue;
-            }
-            let Some(cp) = self.svg_parsed(child, basis) else {
-                continue;
-            };
-            let Some(b) = self.svg_bbox(root, child, &cp, basis, depth) else {
-                continue;
-            };
-            let b = vector::bounds(&vector::concat(m, &cp.transform.unwrap_or(IDENTITY)), b);
-            out = Some(match out {
-                Some(o) => [o[0].min(b[0]), o[1].min(b[1]), o[2].max(b[2]), o[3].max(b[3])],
-                None => b,
-            });
-        }
-        out
     }
 
     /// Opens the mask the `mask` element `id` makes for an element whose user space goes to the page through `user`
@@ -1248,10 +1195,14 @@ impl Builder<'_> {
             let [x0, y0, x1, y1] = bbox?;
             base = vector::concat(&base, &[x1 - x0, 0.0, 0.0, y1 - y0, x0, y0]);
         }
-        if let Some(m) = &p.transform {
-            base = vector::concat(&base, m);
-        }
         let (tree, styles) = (self.tree, self.styles);
+        // CSS's transform takes the place of the attribute's, as on what draws.
+        let own = styles
+            .get(node)
+            .and_then(|s| self.svg_transform(root, node, s, &p, basis, 0));
+        if let Some(m) = own.or(p.transform) {
+            base = vector::concat(&base, &m);
+        }
         let mut parts = Vec::new();
         for child in tree.children(node) {
             let Some(style) = styles.get(child) else { continue };
@@ -1261,28 +1212,29 @@ impl Builder<'_> {
             let Some(cp) = self.svg_parsed(child, basis) else {
                 continue;
             };
+            let own = self
+                .svg_transform(root, child, style, &cp, basis, 0)
+                .or(cp.transform)
+                .unwrap_or(IDENTITY);
             // A use draws a shape in the clip, moved.
             let (shape, m) = match cp.role {
-                Role::Shape => (cp, IDENTITY),
+                Role::Shape => (cp, own),
                 Role::Use => {
-                    let Some(tp) = cp
-                        .href
-                        .as_deref()
-                        .and_then(|h| self.svg_by_id(root, h))
-                        .and_then(|n| self.svg_parsed(n, basis))
-                        .filter(|tp| tp.role == Role::Shape)
-                    else {
+                    let Some(target) = cp.href.as_deref().and_then(|h| self.svg_by_id(root, h)) else {
                         continue;
                     };
-                    let m = vector::concat(
-                        &cp.transform.unwrap_or(IDENTITY),
-                        &[1.0, 0.0, 0.0, 1.0, cp.at[0], cp.at[1]],
-                    );
+                    let Some(tp) = self.svg_parsed(target, basis).filter(|tp| tp.role == Role::Shape) else {
+                        continue;
+                    };
+                    let m = vector::concat(&own, &[1.0, 0.0, 0.0, 1.0, cp.at[0], cp.at[1]]);
+                    let theirs = styles
+                        .get(target)
+                        .and_then(|s| self.svg_transform(root, target, s, &tp, basis, 1));
+                    let m = vector::concat(&m, &theirs.or(tp.transform).unwrap_or(IDENTITY));
                     (tp, m)
                 }
                 _ => continue,
             };
-            let m = vector::concat(&m, &shape.transform.unwrap_or(IDENTITY));
             let Some(path) = shape.path.filter(|p| !p.is_empty()) else {
                 continue;
             };
@@ -1377,18 +1329,6 @@ impl Builder<'_> {
                 (path, t)
             };
             let line = Stroke {
-                width,
-                cap: match svg.stroke_linecap {
-                    computed::LineCap::Butt => LineCap::Butt,
-                    computed::LineCap::Round => LineCap::Round,
-                    computed::LineCap::Square => LineCap::Square,
-                },
-                join: match svg.stroke_linejoin {
-                    computed::LineJoin::Miter => LineJoin::Miter,
-                    computed::LineJoin::Round => LineJoin::Round,
-                    computed::LineJoin::Bevel => LineJoin::Bevel,
-                },
-                miter_limit: svg.stroke_miterlimit,
                 dash: if svg.stroke_dasharray.is_empty() {
                     None
                 } else {
@@ -1405,6 +1345,7 @@ impl Builder<'_> {
                     };
                     Dash::new(&lengths[..n], offset * scale).map(Arc::new)
                 },
+                ..undashed(svg, width)
             };
             let stroke = Cmd::Path {
                 path,

@@ -92,6 +92,9 @@ i { display: block; }
                 clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); }
 #clip-shape i + i { background: #00aa00;
                     clip-path: shape(from 0 0, hline to 100%, vline to 50%, curve to 0 50% with 50% 150%, close); }
+#clip-boxes i { position: absolute; left: 8px; top: 8px; width: 24px; height: 40px; border: 10px solid #f00; background: #00aa00;
+                clip-path: padding-box; }
+#clip-boxes i + i { left: 60px; clip-path: polygon(round 10px, 0 0, 100% 0, 100% 100%, 0 100%) padding-box; }
 #radius .r { position: absolute; inset: 8px; border-radius: 30px; overflow: hidden; }
 #radius .r i { height: 100%; }
 #linear { background: linear-gradient(90deg, #0000ff 50%, #00aa00 50%); }
@@ -248,6 +251,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <!-- Paint -->
 <div class="t" id="clip"><i class="g" data-color="c #00aa00; 3 3 #ffffff"></i></div>
 <div class="t" id="clip-shape" data-color="20 12 #00aa00; 92 44 #00aa00; 56 64 #00aa00; 24 80 #ffffff; 88 80 #ffffff"><i></i><i></i></div>
+<div class="t" id="clip-boxes" data-color="30 38 #00aa00; 19 19 #00aa00; 13 38 #ffffff; 30 63 #ffffff; 82 38 #00aa00; 71 38 #00aa00; 71 19 #ffffff; 65 38 #ffffff"><i></i><i></i></div>
 <div class="t" id="radius"><div class="r" data-color="2 2 #ffffff; c #00aa00"><i class="g"></i></div></div>
 <div class="t" id="linear" data-color="20 48 #0000ff; 92 48 #00aa00"></div>
 <div class="t" id="radial" data-color="c #00aa00; 4 4 #0000ff"></div>

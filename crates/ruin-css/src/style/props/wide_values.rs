@@ -192,7 +192,7 @@ impl Inherited for SvgFill {
 impl Inherited for ClipPathValue {
     fn inherited(&self, ctx: &LengthCtx) -> Self {
         match self {
-            Self::Shape(s) => Self::Shape(s.inherited(ctx)),
+            Self::Shape(s, b) => Self::Shape(s.inherited(ctx), *b),
             v => v.clone(),
         }
     }
@@ -233,8 +233,9 @@ impl Inherited for BasicShape {
                 ry: ry.inherited(ctx),
                 at: at.inherited(ctx),
             },
-            Self::Polygon { rule, points } => Self::Polygon {
+            Self::Polygon { rule, round, points } => Self::Polygon {
                 rule: *rule,
+                round: round.inherited(ctx),
                 points: points.inherited(ctx),
             },
             Self::Shape { rule, path } => Self::Shape {

@@ -475,7 +475,23 @@ pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
     if let Some(url) = take_url(i) {
         return Some(ClipPathValue::Url(url.ok()?.strip_prefix('#')?.into()));
     }
-    basic_shape(i).map(|s| ClipPathValue::Shape(Arc::new(s)))
+    let (mut shape, mut place) = (None, None);
+    while !i.at_end() {
+        if place.is_none()
+            && let Some(b) = shapes::geometry_box(i)
+        {
+            place = Some(b);
+        } else if shape.is_none() {
+            shape = Some(basic_shape(i)?);
+        } else {
+            return None;
+        }
+    }
+    match (shape, place) {
+        (Some(shape), _) => Some(ClipPathValue::Shape(Arc::new(shape), place.unwrap_or_default())),
+        (None, Some(place)) => Some(ClipPathValue::Box(place)),
+        (None, None) => None,
+    }
 }
 
 /// A basic shape's radius, if one is next.
@@ -485,6 +501,12 @@ pub(crate) fn shape_radius(i: &mut Input<'_, '_>) -> Option<ShapeRadius> {
     }
     if i.eat_ident("farthest-side") {
         return Some(ShapeRadius::FarthestSide);
+    }
+    if i.eat_ident("closest-corner") {
+        return Some(ShapeRadius::ClosestCorner);
+    }
+    if i.eat_ident("farthest-corner") {
+        return Some(ShapeRadius::FarthestCorner);
     }
     if matches!(i.peek(), Some(Tok::Dimension(v, _) | Tok::Percentage(v) | Tok::Number(v)) if v < 0.0) {
         return None;
@@ -555,7 +577,7 @@ pub(crate) fn layer_list<T: PartialEq>(list: Vec<T>, initial: T) -> Option<Arc<[
     list.iter().any(|v| *v != initial).then(|| list.into())
 }
 
-/// A polygon's or path's leading `nonzero,` or `evenodd,`.
+/// A path's leading `nonzero,` or `evenodd,`.
 pub(crate) fn shape_rule(i: &mut Input<'_, '_>) -> Option<FillRule> {
     let rule = if i.eat_ident("evenodd") {
         FillRule::EvenOdd

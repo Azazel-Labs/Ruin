@@ -561,7 +561,7 @@ fn masks_take_urls_and_gradients() {
 #[test]
 fn clip_paths_take_urls_and_shapes() {
     let shape = |v: &str| match &parse_str("clip-path", v).unwrap()[..] {
-        [Decl::ClipPath(ClipPathValue::Shape(s))] => (**s).clone(),
+        [Decl::ClipPath(ClipPathValue::Shape(s, GeometryBox::Border))] => (**s).clone(),
         other => panic!("{v}: {other:?}"),
     };
     assert_eq!(
@@ -606,6 +606,7 @@ fn clip_paths_take_urls_and_shapes() {
         shape("polygon(evenodd, 0 0, 100% 0, 50% 100%)"),
         BasicShape::Polygon {
             rule: FillRule::EvenOdd,
+            round: px(0.0),
             points: Arc::from([(px(0.0), px(0.0)), (pc(100.0), px(0.0)), (pc(50.0), pc(100.0))])
         }
     );
