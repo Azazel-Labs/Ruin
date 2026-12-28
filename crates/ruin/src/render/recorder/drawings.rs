@@ -5,10 +5,12 @@ use std::collections::VecDeque;
 use std::collections::hash_map::Entry;
 use std::mem::size_of;
 use std::ops::Range;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use super::FrameReport;
+use crate::Change;
 use crate::document::{
     CapturedElement, Document, NodeId, PageCapture, PaintPath, RecordedFrame, RestyleCause, Viewport,
 };
@@ -32,6 +34,12 @@ pub(super) struct Drawings {
     /// Pictures, likewise. They count against the limit only once nothing else has them.
     images: FastMap<usize, (u32, Weak<Image>)>,
 }
+
+// A list may hold a picture or an effect that the host draws itself, of which Rust can't tell that a panic leaves it
+// whole. Only [`Drawings::capture`] runs one, and it takes the page by `&mut`, which whoever catches the panic has to
+// vouch for already. Nothing here changes behind a `&`.
+impl UnwindSafe for Drawings {}
+impl RefUnwindSafe for Drawings {}
 
 /// A frame's drawing: the list it shares, at its own time.
 #[derive(Clone, Debug)]
@@ -103,9 +111,10 @@ impl Drawings {
         self.frames.resize(frames, None);
     }
 
-    pub(super) fn set_limit(&mut self, limit: usize, reports: &VecDeque<FrameReport>) {
-        self.limit = limit;
+    pub(super) fn set_limit(&mut self, limit: usize, reports: &VecDeque<FrameReport>) -> Change {
+        let change = Change::set(&mut self.limit, limit);
         self.fit(reports);
+        change
     }
 
     pub(super) fn has(&self, i: usize) -> bool {

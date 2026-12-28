@@ -186,6 +186,12 @@ fn held(recorder: &FrameRecorder) -> Vec<usize> {
 }
 
 #[test]
+fn a_recorder_can_be_used_after_a_panic_was_caught() {
+    fn whole<T: UnwindSafe + RefUnwindSafe>() {}
+    whole::<FrameRecorder>();
+}
+
+#[test]
 fn past_the_limit_the_quickest_frames_lose_their_drawings_first() {
     let (mut doc, mut recorder) = (page(), started());
     for (i, ms) in [3, 9, 1, 5, 2].into_iter().enumerate() {
@@ -196,8 +202,9 @@ fn past_the_limit_the_quickest_frames_lose_their_drawings_first() {
     let one = list_bytes(&doc.current().unwrap().display_list);
     // Room for two: the frames' elements are the same.
     let two = all - 3 * one + one / 2;
-    recorder.set_drawing_limit(all - 1);
+    assert_eq!(recorder.set_drawing_limit(all - 1), Change::Changed);
     assert_eq!(held(&recorder), [0, 1, 3, 4], "the quickest");
+    assert_eq!(recorder.set_drawing_limit(all - 1), Change::Unchanged);
     recorder.set_drawing_limit(two);
     assert_eq!(held(&recorder), [1, 4], "the slowest, and the one built again");
     // Full, a frame quicker than those kept isn't copied, and a slower one takes the place of the least.

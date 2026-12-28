@@ -8,6 +8,7 @@ use drawings::Drawings;
 use std::collections::VecDeque;
 
 use super::*;
+use crate::Change;
 use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
@@ -120,9 +121,9 @@ impl FrameRecorder {
 
     /// Lets the drawings it keeps take up to `bytes`, [`RECORDED_DRAWINGS`] unless told otherwise: 0 keeps none. Past
     /// it, the frames whose updates were quickest lose theirs first, and those built again last. Every frame keeps its
-    /// report.
-    pub fn set_drawing_limit(&mut self, bytes: usize) {
-        self.drawings.set_limit(bytes, &self.frames);
+    /// report. Says whether that's another limit than it had.
+    pub fn set_drawing_limit(&mut self, bytes: usize) -> Change {
+        self.drawings.set_limit(bytes, &self.frames)
     }
 
     /// Whether `page`'s last update is one to record: it's recording, and hasn't recorded that update. Without the
