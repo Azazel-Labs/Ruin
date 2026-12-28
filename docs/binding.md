@@ -201,6 +201,13 @@ if (ruin_model_bind(model, doc, 0) != RUIN_OK) {
 A function is called back, as its answer is needed there and then. A handler isn't: its calls wait for
 `ruin_model_next_call`, so there's no callback to be careful in, and `buy` can do anything.
 
+### A C++ engine
+
+An engine that knows the members of its classes can have what C# has: `{{gold}}` finds the class's own `Gold`, and `buy(row)`
+calls its `Buy`. [`ruin_by_name.hpp`](../crates/ruin-capi/include/ruin_by_name.hpp) does it, over a dozen questions that the
+engine answers, such as which members a class has and what one is now ([a small one](../examples/c/by_name.cpp)). In
+[Lumina](../examples/lumina/README.md#your-class-is-the-page) that's done, and a page over the game takes two lines.
+
 ### A script
 
 [This one](../examples/rhai/page/shop.rhai) is in Rhai, a language Ruin doesn't have: [examples/rhai](../examples/rhai)
@@ -341,11 +348,11 @@ of it. The copies stand where the element stood, in the list's order.
 structs the struct: your own object in C#, a clone in Rust, and in C the list's name and the row. For its row, name
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
-**A press reaches what was drawn.** Your program may have changed the list since. In Rust, Unity and C#, and in Godot's C#, the row
+**A press reaches what was drawn.** Your program may have changed the list since. In Rust, Unity and C#, in Godot's C# and in Lumina, the row
 a method is given is the one the item is in now, and nothing is called for an item that's gone. In C,
 `ruin_model_call_origin` says which list and row an argument is from, to look for it.
 
-**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`) and C# (`Dictionary`): `data-for="entry in prices"`, then
+**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`) and Lumina (`THashMap`): `data-for="entry in prices"`, then
 `{{entry.key}}` and `{{entry.value}}`, or `{{entry.value.price}}`. `buy(entry.key)` gives the key, which finds the entry
 whatever else has changed.
 

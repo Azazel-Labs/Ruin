@@ -65,7 +65,7 @@ Each release has the plugins for Unreal, Unity, Godot, Bevy, macroquad and Lumin
 - [Godot 4](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/godot/README.md): a `RuinView` node, and `RuinPage` for C#
 - [Unity 6](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unity/README.md): a component that shows a page over the game
 - [Unreal Engine 5](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unreal/README.md): a `URuinView`
-- [Lumina](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/lumina/README.md): a backend in C++ and Slang, for a page over the window or in the world
+- [Lumina](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/lumina/README.md): a page whose values and handlers are your class's `PROPERTY()`s and `FUNCTION()`s, over the game, and a backend in C++ and Slang for one in the world
 - [Audio plugins](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/audio-plugin/README.md): a page as a VST3 or CLAP plugin's editor, with nice-plug
 - [macroquad](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/macroquad/README.md): a `RuinPage` to update and draw in your loop
 - [C and C++](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#embedding-from-c): one library and one header, [`ruin.h`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.h), with [a whole backend in C](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/backend.h) and [a game's menu](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/menu.cpp) drawn by it

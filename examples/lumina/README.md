@@ -14,10 +14,73 @@ drawn through a separate instance of the same backend. Closing releases its CPU 
 handles are fetched each frame. The self-test opens, closes and reopens it and compares its GPU output against
 the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
-There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world. `RuinDemo`
+There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world, and
+[a shop](#your-class-is-the-page) over it. `RuinDemo`
 is a program with a page over its window, which checks itself against Ruin's CPU renderer. Both draw with
 [`Source/RuinBackend.h`](Source/RuinBackend.h), which is what a Lumina game needs to show pages, with the two headers beside
 it that it includes and `RuinPaint.slang` (and `RuinFx.slang` for effects).
+
+## Your class is the page
+
+A page over the game finds what it shows, and what it calls, in the class that opens it, by name. This is
+[all of a shop](World/Source/Shop.h):
+
+```cpp
+#include "RuinPage.h"
+
+REFLECT()
+class CShop : public CWorldSubsystem
+{
+    GENERATED_BODY()
+
+public:
+
+    PROPERTY()
+    int32 Gold = 25;
+
+    PROPERTY()
+    TVector<SShopItem> Items;
+
+    FUNCTION()
+    void Buy(int32 Row) { Gold -= Items[Row].Price; Items.RemoveAt(Row); }
+
+    void OnWorldReady() override { Page.Open(this, "Source/shop.html", RuinLumina::ERuinPage::Menu); }
+
+private:
+
+    RuinLumina::FRuinPage Page;
+};
+```
+
+```html
+<b>{{gold}} gold</b>
+<li data-for="item, row in items">
+  {{item.name}} {{item.price}} <button data-on-activated="buy(row)">Buy</button>
+</li>
+```
+
+Nothing is registered, and nothing has to say that it changed: the page reads the object each frame and works out again only
+what differs. It closes with the object. Saving the page's file shows at once.
+
+- **Any `PROPERTY()` is a value,** and so is a `FUNCTION()` that takes nothing and returns something. Case and underscores
+  don't count, and neither does the `b` of `bOpen`. `PROPERTY(Bind = "title")` gives one another name.
+- **`TVector` and `THashMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`, in the order of their keys.
+- **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TStrongObjectPtr`.
+  To change a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.
+- **`data-value="volume"` goes both ways:** what's typed is set on `Volume`, through its setter if it has one, and then
+  `PROPERTY(Change = VolumeChanged)` is called, as in Lumina's own UI.
+- **A wrong name is a warning in the log,** with its line and what to write:
+  ``shop.html:3:4: `golds`: CShop has no Golds. Did you mean Gold?``
+- **`ERuinPage::Hud`,** the default, leaves the mouse and the keyboard to the game. A `Menu` shows the cursor and takes the
+  mouse, the keyboard and the gamepad, which the game reads still: pause it, or push a layer of actions that blocks its own.
+
+[docs/binding.md](../../docs/binding.md) has everything markup can say. To put it in your game, add [`Source`](Source) to your
+module's `PrivateIncludePaths`, and Ruin's library as in [`RuinWorld.Build.cs`](World/Source/RuinWorld.Build.cs). A page that
+stands in the world binds the same way: give `ruin::ByName` a `RuinLumina::FLuminaReflection` ([`RuinPage.h`](Source/RuinPage.h)
+shows how).
+
+To see the shop, build `RuinWorld` as below and run it with `-shop`. `-server -checkbinding` checks every kind of member and
+function without a window ([`BindingCheck.cpp`](World/Source/BindingCheck.cpp)).
 
 ## A page in a world
 
@@ -49,6 +112,9 @@ Handle = World->AddRenderCallback(ERenderStage::AfterTranslucency, [this](FRende
 3. Run `Binaries\Windows64\Lumina-Development.exe --Project=C:\path\to\Ruin\examples\lumina\World\RuinWorld.lproject`.
 
 The page and the shaders are read from this folder, so an edit shows on the next start.
+
+If the log says that `RuinWorld-Development.dll` can't be loaded (error 127), an older `ruin_capi.dll` is in the engine's
+`Binaries\Windows64`, from `RuinDemo`, and is found first: copy the new one there.
 
 The sun's light flickers a little each frame for a reason: Lumina (December 2026) sends a light to the GPU when it changes,
 and drops what a frame with nothing to draw yet was to send. A light that never changes can then stay dark.

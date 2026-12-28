@@ -1,6 +1,8 @@
 #include "RuinWorldModule.h"
 
+#include "BindingCheck.h"
 #include "Core/Application/Application.h"
+#include "Core/CommandLine/CommandLine.h"
 #include "Core/Engine/Engine.h"
 #include "Core/Module/ModuleManager.h"
 #include "Input/InputViewport.h"
@@ -25,6 +27,11 @@ void FRuinWorldModule::ShutdownModule()
 
 void FRuinWorldModule::OpenWorld()
 {
+    // -server -checkbinding: no window and no graphics card.
+    if (Global::GCommandLine->Has("checkbinding"))
+    {
+        std::exit(CheckBinding() == 0 ? 0 : 1);
+    }
     World = NewObject<CWorld>(nullptr, "Orrery", FGuid::New(), OF_Transient);
     if (Global::GWorldManager->CreateWorldContext(World.Get(), EWorldType::Game, ENetMode::Standalone) == nullptr)
     {

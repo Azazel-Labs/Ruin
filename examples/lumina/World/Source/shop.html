@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<title>Shop</title>
+<style>
+body { margin: 0; height: 100vh; display: grid; place-items: center; font: 20px/1.4 Georgia, serif; color: #f4e6cd; }
+main { width: 420px; padding: 28px 32px; border-radius: 6px; background: #1d1512e6; border: 1px solid #b98a4a; }
+header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #b98a4a66; }
+h1 { margin: 0 0 8px; font-size: 30px; font-weight: normal; }
+ul { list-style: none; margin: 12px 0; padding: 0; }
+li { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
+li span { flex: 1; }
+.dear { color: #f4e6cd80; }
+button { font: inherit; color: inherit; padding: 2px 16px; border: 1px solid #b98a4a; border-radius: 4px; background: #3a281c; }
+button:hover, button:focus { background: #6b4726; }
+button:disabled { opacity: 0.4; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Shop</h1><b>{{gold}} gold</b></header>
+  <ul>
+    <li data-for="item, row in items" data-class-dear="item.price > gold">
+      <span>{{item.name}}</span><b>{{item.price}}</b>
+      <button data-on-activated="buy(row)" data-attr-disabled="item.price > gold">Buy</button>
+    </li>
+  </ul>
+  <p data-if="!items">Sold out.</p>
+  <button data-on-activated="leave()">Leave</button>
+</main>
+</body>
+</html>
