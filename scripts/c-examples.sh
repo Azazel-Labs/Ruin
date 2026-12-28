@@ -45,4 +45,8 @@ for cxx in g++ clang++; do
   "$cxx" -std=c++11 -O2 "${strict[@]}" examples/c/menu.cpp -Icrates/ruin-capi/include \
     "$lib" -lpthread -ldl -lm -o "$out/ruin-menu-$cxx"
   "$out/ruin-menu-$cxx"
+  echo "-- by_name.cpp, $cxx"
+  "$cxx" -std=c++17 -O2 "${strict[@]}" examples/c/by_name.cpp -Icrates/ruin-capi/include \
+    "$lib" -lpthread -ldl -lm -o "$out/ruin-by-name-$cxx"
+  "$out/ruin-by-name-$cxx"
 done
