@@ -14,8 +14,9 @@
 //! writes), and checked again each time what's hidden is worked out. What's hidden is worked out again whenever
 //! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does. All but
 //! on a page of [`MANY`] instances whose occluders hide less than a [`WORTH`]th of it (small cards on a big page): it's
-//! drawn whole, and while patches only move those, as each frame of a resize does, what's hidden is worked out every
-//! second time, then every fourth, up to every sixteenth ([`RenderCore::still_barren`]).
+//! drawn whole, and while patches only move those, as each frame of a resize does, or add or take away a few small
+//! ones, as a pointer going over buttons that fade does, what's hidden is worked out every second time, then every
+//! fourth, up to every sixteenth ([`RenderCore::still_barren`]).
 //!
 //! What an instance shows is what it may draw less what the occluders drawn after it cover, a few rectangles of
 //! whole pixels: none, and it's hidden; a few, and enough under the occluders (a page's background around the
@@ -455,22 +456,57 @@ impl RenderCore {
         self.find_occluders(writes.iter().chain(&colors).cloned().chain(recolored).chain([added]));
         self.patch_restopped = restopped;
         (self.patch_writes, self.patch_colors) = (writes, colors);
-        if added_from < self.cpu_hot.len() || self.patch_opacity || !self.still_barren() {
+        if !self.still_barren() {
             self.occlude();
         }
     }
 
     /// Whether what's hidden needn't be worked out this time, on a page of many instances whose occluders are those
-    /// that hid little when it last was: moved a little, they likely hide little now, and what they do hide is drawn,
-    /// under them. It's worked out again after a few times, more of them each time it finds little.
+    /// that hid little when it last was, but for a few small ones: moved a little, they likely hide little now, and
+    /// what they do hide is drawn, under them. It's worked out again after a few times, more of them each time it
+    /// finds little.
     fn still_barren(&mut self) -> bool {
-        let s = &mut self.occlusion;
-        // Moved ones were taken out and found again, after those that stayed.
-        self.occluder_candidates.sort_unstable();
+        // Moved ones were taken out and found again, after those that stayed: runs in order, which this sort merges.
+        self.occluder_candidates.sort();
         self.occluder_candidates.dedup();
-        let rests = s.resting > 0 && self.cpu_hot.len() >= MANY && self.occluder_candidates == s.barren;
+        let mut s = std::mem::take(&mut self.occlusion);
+        let rests = s.resting > 0 && self.cpu_hot.len() >= MANY && {
+            s.moving.clear();
+            self.little_more(&self.occluder_candidates, &s.barren, &mut s.moving)
+        };
         s.resting = if rests { s.resting - 1 } else { 0 };
+        self.occlusion = s;
         rests
+    }
+
+    /// Whether `candidates` are `barren`, or some of them, and others that together cover too little of the page to be
+    /// worth looking for what they hide (both in order). `moving` is for [`RenderCore::moved_by_clock`].
+    fn little_more(&self, candidates: &[u32], barren: &[u32], moving: &mut Vec<u8>) -> bool {
+        if candidates == barren {
+            return true;
+        }
+        let mut room = self.root_area() / WORTH;
+        let mut b = 0;
+        for &i in candidates {
+            while barren.get(b).is_some_and(|&j| j < i) {
+                b += 1;
+            }
+            if barren.get(b) != Some(&i)
+                && let Some([x0, y0, x1, y1]) = self.covers(i, moving)
+            {
+                room -= f64::from(x1 - x0) * f64::from(y1 - y0);
+                if room <= 0.0 {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// The pixels of what the root pass draws.
+    fn root_area(&self) -> f64 {
+        let [x0, y0, x1, y1] = self.pass_rect(0).map(f64::from);
+        (x1 - x0) * (y1 - y0)
     }
 
     /// After a patch that added instances from `added_from` on: [`RenderCore::occlude_after`], unless it only
@@ -526,7 +562,7 @@ impl RenderCore {
             t.clear();
         }
         let mut candidates = std::mem::take(&mut self.occluder_candidates);
-        candidates.sort_unstable();
+        candidates.sort();
         candidates.dedup();
         candidates.retain(|&i| {
             let i = i as usize;
@@ -545,16 +581,15 @@ impl RenderCore {
                 occluders.retain(|o| biggest_first(o.covers, o.index) <= least);
             }
             self.hide_under(&mut scratch);
-            let [x0, y0, x1, y1] = self.pass_rect(0).map(f64::from);
-            if self.cpu_hot.len() < MANY || scratch.saves as f64 * WORTH >= (x1 - x0) * (y1 - y0) {
+            if self.cpu_hot.len() < MANY || scratch.saves as f64 * WORTH >= self.root_area() {
                 scratch.barren.clear();
                 (scratch.rest, scratch.resting) = (0, 0);
             } else {
                 // The little there is to leave out is drawn, too: it would have to be found again each time.
                 self.hidden.iter_mut().for_each(Vec::clear);
                 self.trims.iter_mut().for_each(Vec::clear);
-                // As long again as last time, and once more, for the same ones.
-                let same = scratch.barren == candidates;
+                // As long again as last time, and once more, for the same ones or nearly.
+                let same = self.little_more(&candidates, &scratch.barren, &mut scratch.moving);
                 scratch.rest = if same { (scratch.rest * 2 + 1).min(REST) } else { 1 };
                 scratch.resting = scratch.rest;
                 scratch.barren.clone_from(&candidates);
