@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#141414">
 <title>The secret life of a button</title>
 <meta name="description" content="A film about how Ruin works, drawn by Ruin as you watch.">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="The secret life of a button">
+<meta property="og:description" content="A film about how Ruin works, drawn by Ruin as you watch.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/film/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/film/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; background: #141414; overflow: hidden; }
   #player { position: fixed; inset: 0; margin: auto; outline: none; touch-action: none; -webkit-user-select: none; user-select: none;
@@ -13,6 +19,13 @@
   #player:fullscreen { width: 100%; height: 100%; background: #141414; }
   #film, #gpu { position: absolute; }
   #player { width: 100%; height: 100%; }
+  /* On the site, its menu is over the film (scripts/menu.py), but not on a phone held sideways, which has no room to spare. */
+  #player:not(:fullscreen) { top: var(--site-menu, 0px); height: calc(100% - var(--site-menu, 0px)); }
+  :root:not(:has(:fullscreen)) #safe { top: max(env(safe-area-inset-top, 0px), var(--site-menu, 0px)); }
+  @media (max-height: 480px) {
+    :root { --site-menu: 0px !important; }
+    #site-menu { display: none !important; }
+  }
   /* What a phone's camera or an app's own bar covers. */
   #safe { position: fixed; visibility: hidden; pointer-events: none;
     inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }

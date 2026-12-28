@@ -1,0 +1,89 @@
+"""Tests of scripts/menu.py: the menu on the site's pages, and the lists of release notes and films."""
+import contextlib, io, tempfile, unittest
+from pathlib import Path
+
+import menu
+
+HEAD = '<title>{0}</title><meta name="description" content="{1}"><meta property="og:image" content="' + menu.SITE + '{2}">{3}</head>\n'
+
+
+class Menu(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Path(folder.name)
+        for page in ["", "history/", "press/", "debt/"]:
+            self.write(page + "index.html", "<style></style></head>\n<body>\nhello")
+        # As the report is written: with no <body>, and one in its script.
+        self.write("conform/index.html", '<title>a</title>\n<style>\n</style>\n\n<p>hello<script>const a = "<body>"</script><style></style>')
+        self.write("press/icon/favicon.ico", "")
+        for name in ["film", "fireflies"]:
+            self.note(name, "A film.")
+        self.note("notes/0.219", "What's new in Ruin 0.219, in pictures: menus &amp; more.", after='<p class="when">Released December 26, 2026</p>')
+
+    def write(self, name, text):
+        file = self.site / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text, encoding="utf-8", newline="\n")
+
+    def read(self, name):
+        return (self.site / name).read_text(encoding="utf-8")
+
+    def note(self, folder, about, more="", after=""):
+        self.write(f"{folder}/media/cover.jpg", "")
+        self.write(f"{folder}/index.html", HEAD.format(folder, about, f"{folder}/media/cover.jpg", more) + f"<body>\n{after}")
+
+    def dated(self, folder, first, last):
+        self.note(folder, "Much.", f'<meta name="ruin:from" content="{first}"><meta name="ruin:to" content="{last}">')
+
+    def run_it(self, *pages):
+        with contextlib.redirect_stdout(io.StringIO()):
+            menu.main(self.site, *pages)
+
+    def fails(self):
+        with self.assertRaises(SystemExit) as failed:
+            self.run_it()
+        return str(failed.exception)
+
+    def test_lists_the_newest_first(self):
+        self.dated("notes/0.1-0.18", "2026-11-30", "2026-12-05")
+        self.dated("notes/0.99-0.149", "2026-12-14", "2026-12-17")
+        self.dated("notes/0.19-0.38", "2026-12-31", "2027-01-02")
+        self.run_it()
+        page = self.read("notes/index.html")
+        titles = ["Ruin 0.219<", "Ruin 0.99 to 0.149<", "Ruin 0.19 to 0.38<", "Ruin 0.1 to 0.18<"]
+        self.assertEqual(sorted(titles, key=page.index), titles)
+        for text in ["December 26, 2026", "November 30 to December 5, 2026", "December 14 to 17, 2026", "December 31, 2026 to January 2, 2027",
+                     "<p>Menus &amp; more.</p>", 'href="../notes/0.1-0.18/"', 'src="../notes/0.219/media/cover.jpg"']:  # fmt: skip
+            self.assertIn(text, page)
+
+    def test_every_page_has_the_menu_once(self):
+        self.run_it("index.html")
+        self.run_it()
+        self.run_it()
+        for file in self.site.rglob("index.html"):
+            page = file.read_text(encoding="utf-8")
+            self.assertEqual(page.count('<nav id="site-menu"'), 1, file)
+            self.assertEqual(page.count("aria-current="), 1, file)
+        self.assertIn('href="../../films/"', self.read("notes/0.219/index.html"))
+        self.assertIn('<a href="../../notes/" aria-current="true">', self.read("notes/0.219/index.html"))
+        self.assertIn('<a href="../films/" aria-current="true">', self.read("fireflies/index.html"))
+        self.assertIn('<a href="./" aria-current="page">', self.read("index.html"))
+        report = self.read("conform/index.html")
+        self.assertLess(report.index(menu.END), report.index("<p>hello"))
+        self.assertIn('const a = "<body>"', report)
+
+    def test_fails_when_a_link_leads_nowhere(self):
+        (self.site / "history/index.html").unlink()
+        self.assertIn("notes/0.219/index.html: its link to ../../history/ leads nowhere", self.fails())
+
+    def test_fails_when_a_note_lacks_what_the_list_shows(self):
+        self.dated("notes/0.220", "2026-12-28", "2026-12-28")
+        (self.site / "notes/0.220/media/cover.jpg").unlink()
+        self.assertIn("isn't on the site", self.fails())
+        self.note("notes/0.220", "Much.")
+        self.assertIn("doesn't say when", self.fails())
+
+
+if __name__ == "__main__":
+    unittest.main()
