@@ -4,8 +4,9 @@
   `Ui::tree_item` takes `Selected` and `TreeNode`; `Fx::polyline`, `Fx::polyline_widths` and `PathBuilder::polyline`
   take `Polyline`, as do `Polylines::push_run` and `Polylines::end`; `PathBuilder::arc_to` takes `ArcSize` and
   `ArcTurn`; `Image::from_blocks` takes `Alpha`; `write_hex` takes `Hex`; `TextEngine::choose` takes `FontStyle`;
-  `Playback::frame`, `Playback::moving`, `Playback::from_now` and `Animation::frame_at` take `Repeat`; `Viewer::pick`
-  takes `PickBy`; `PerfOverlay::sync`, `FrameRecorder::record` and `FrameReport::of` take `CostSource`;
+  `Playback::frame`, `Playback::moving`, `Playback::from_now` and `Animation::frame_at` take `Repeat`, and a playing
+  Lottie's `Playing::looping` is `Playing::repeat`: compare it with `Repeat::Loop`; `Viewer::pick` takes `PickBy`;
+  `PerfOverlay::sync`, `FrameRecorder::record` and `FrameReport::of` take `CostSource`;
   `PerfOverlay::step_rebuilt`, `FrameRecorder::step_rebuilt`, `Reflector::next_section` and
   `InspectorPanel::next_section` take `Toward` (`true` was forward); `InspectorPanel::sync` takes `PageUpdate`.
 - Breaking: `Modifiers::new(shift, ctrl, alt, meta)` is gone. Write `Modifiers::SHIFT | Modifiers::CTRL`, or
