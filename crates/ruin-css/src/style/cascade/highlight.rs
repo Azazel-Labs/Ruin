@@ -99,15 +99,13 @@ impl Cascader<'_> {
             sheets: self.sheets,
             viewport_dependent: false,
             reads_environment: false,
+            own: false,
+            called: false,
+            media: false,
             reported: false,
-            siblings: crate::style::calc::tree::Siblings {
-                tree: self.tree,
-                node,
-                memo: &mut memo,
-                found: None,
-                asked: false,
-            },
+            siblings: crate::style::calc::tree::Siblings::new(self.tree, self.names, node, &mut memo),
         };
+        ctx.siblings.pseudo(PseudoElement::Selection as u32);
         let Scratch {
             matched,
             vars,
@@ -115,16 +113,18 @@ impl Cascader<'_> {
             customs,
             custom,
             fixing,
+            called,
             ..
         } = &mut self.scratch;
         let (sheets, layers) = (self.sheets, &self.index.layers);
         let decls = || {
-            matched.iter().flat_map(|&(s, r)| {
+            matched.iter().enumerate().flat_map(|(at, &(s, r))| {
                 let sheet = &sheets[s as usize];
                 let rule = &sheet.rules[(r & RULE_BITS) as usize];
                 let scope = Scope {
                     origin: sheet.origin,
                     placement: layers.placement(s as usize, rule.layer),
+                    rule: at as u32,
                 };
                 rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
             })
@@ -139,6 +139,9 @@ impl Cascader<'_> {
             customs,
             custom,
             registry: &self.index.properties,
+            functions: &self.index.functions,
+            containers: &self.index.containers,
+            called,
             samples: None,
             fixing,
             environment: &self.environment,
@@ -158,6 +161,7 @@ impl Cascader<'_> {
                             | props::CssWide::Unset
                             | props::CssWide::Revert
                             | props::CssWide::RevertLayer
+                            | props::CssWide::RevertRule
                     )
                 )
             })

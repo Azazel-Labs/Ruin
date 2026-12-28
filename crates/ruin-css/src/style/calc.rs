@@ -10,6 +10,7 @@
 //! come to a number when parsed, so their expressions can only hold absolute lengths.
 
 mod functions;
+pub(crate) mod random;
 pub(crate) mod tree;
 
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -358,15 +359,6 @@ pub(crate) fn is_math(name: &str) -> bool {
     ]
     .iter()
     .any(|f| crate::style::token::name_eq(name, f))
-}
-
-/// Whether `text` calls `random()`, which is planned: a value with it is reported as planned, not invalid.
-pub(crate) fn uses_random(text: &str) -> bool {
-    let b = text.as_bytes();
-    (text.contains('\\') || b.windows(7).any(|w| w.eq_ignore_ascii_case(b"random(")))
-        && crate::style::token::tokenize(text)
-            .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if crate::style::token::name_eq(f, "random")))
 }
 
 /// Parses a math function, next in `i`. `None` (with `i` anywhere) when it isn't one or doesn't parse.

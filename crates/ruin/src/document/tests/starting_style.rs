@@ -125,6 +125,25 @@ fn starting_styles_nest() {
     near(drawn(&mut doc, 10), 0, 0.5);
 }
 
+/// In an `@scope`, either way around: what's in one starts as the nearest says, and what's in none has no start.
+#[test]
+fn starting_styles_in_scopes() {
+    let mut doc = page(
+        ".in { transition: opacity 1s linear }
+         @scope (.near) { .in { @starting-style { opacity: 0.2 } } }
+         @starting-style { @scope (.far) { .in { opacity: 0.6 } } }",
+        "<div class='far'><div class='near' id='near'></div><div id='far'></div></div><div id='out'></div>",
+    );
+    for (n, (at, alpha)) in [("near", 0.2), ("far", 0.6), ("out", 1.0)].into_iter().enumerate() {
+        let at = id(&doc, at);
+        step(&mut doc, |d| {
+            d.insert_html(at, None, "<div class='box in'></div>").unwrap();
+        });
+        near(drawn(&mut doc, 20 * n as u32 + 10), 0, alpha);
+    }
+    assert_eq!(doc.transitions().len(), 2);
+}
+
 /// Without a transition there's nothing to come in by, and a starting style never shows by itself.
 #[test]
 fn a_starting_style_needs_a_transition() {

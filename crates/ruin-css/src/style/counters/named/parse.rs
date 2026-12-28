@@ -96,7 +96,7 @@ fn symbol(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
             let s = name_value(s);
             if matches!(
                 s.to_ascii_lowercase().as_str(),
-                "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+                "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
             ) {
                 return None;
             }

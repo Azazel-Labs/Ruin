@@ -610,6 +610,26 @@ mod navigation {
     }
 }
 
+mod function {
+    use super::wire;
+    use crate::style::function::{Function, Local, Parameter};
+
+    wire! {
+        struct Function { name, parameters, returns, body, layer, media }
+        struct Parameter { name, syntax, default }
+        struct Local { name, value, media, container }
+    }
+}
+
+mod scope {
+    use super::wire;
+    use crate::style::scope::Scope;
+
+    wire! {
+        struct Scope { parent, start, end }
+    }
+}
+
 mod property {
     use super::wire;
     use crate::style::property::{Registration, Rule};
@@ -630,7 +650,7 @@ mod property_syntax {
         enum Multiplier { One, Space, Comma }
         enum Component {
             Length, Number, Percentage, LengthPercentage, Color, Angle, Time, Integer, Resolution, CustomIdent,
-            Ident(a),
+            String, Ident(a),
         }
     }
 }
@@ -703,7 +723,7 @@ mod props_decl {
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
-        enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
+        enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer, RevertRule }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }
         enum FontWeightValue { Absolute(a), Bolder, Lighter }
         enum LineHeightValue { Normal, Number(a), Length(a) }
@@ -784,7 +804,7 @@ mod selector {
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,
             PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
-            Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, Empty, AnyLink, Visited, Defined, Required,
+            Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, ScopeRoot, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
             OutOfRange, Target, TargetPlace(a), State(a),
         }
@@ -836,7 +856,7 @@ mod sheet {
     wire! {
         enum Origin { UserAgent, User, Author }
         enum Moment { Always, Starting, Exit }
-        struct Rule { media, container, layer, moment, selectors, declarations, span }
+        struct Rule { media, container, scope, layer, moment, selectors, declarations, span }
         struct Layer { parent, name }
         struct LayerDeclaration { layer, media }
         struct Declaration { decl, span, important }
@@ -985,7 +1005,7 @@ mod property_value {
         enum Value { Raw(a), One(a), List(a, b) }
         enum Item {
             Length(a), Percentage(a), Mixed(a, b), Number(a), Integer(a), Angle(a), Time(a), Resolution(a), Color(a),
-            Ident(a)
+            Ident(a), String(a)
         }
     }
 }

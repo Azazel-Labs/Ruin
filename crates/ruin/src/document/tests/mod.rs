@@ -131,6 +131,7 @@ mod reloading;
 mod restyle;
 mod ruby;
 mod scenes3d;
+mod scoped;
 mod scripts;
 mod scroll_animation;
 mod scroll_snap;

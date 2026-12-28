@@ -138,7 +138,11 @@ impl Cascader<'_> {
                     } else if sel.element.has_state() {
                         // Which of its scroll buttons and markers a rule is for is by their state, not the element's.
                         When::Asked
-                    } else if rule.container.is_none() && sel.parts.len() == 1 && subject.names_only() {
+                    } else if rule.container.is_none()
+                        && rule.scope.is_none()
+                        && sel.parts.len() == 1
+                        && subject.names_only()
+                    {
                         When::Always
                     } else {
                         When::Asked

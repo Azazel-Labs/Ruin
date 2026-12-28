@@ -309,6 +309,7 @@ impl Document {
             &mut diagnostics,
         );
         sheet.condition = self.sheets[left].condition.take();
+        sheet.owner = self.sheets[left].owner;
         self.sheets[left] = sheet;
         let info = &mut self.sheet_info[left];
         info.diagnostics = diagnostics;

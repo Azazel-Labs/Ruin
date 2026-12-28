@@ -55,13 +55,7 @@ fn syntaxes_parse() {
             Syntax::parse(bad)
         );
     }
-    for unsupported in [
-        "<image>",
-        "<url>",
-        "<transform-function>",
-        "<transform-list>",
-        "<string>",
-    ] {
+    for unsupported in ["<image>", "<url>", "<transform-function>", "<transform-list>", "<url>"] {
         assert!(
             matches!(Syntax::parse(unsupported), Err(SyntaxError::Unsupported(_))),
             "{unsupported}"
@@ -73,6 +67,11 @@ fn syntaxes_parse() {
 fn values_compute_to_canonical_text() {
     assert_eq!(computed("<length>", "1in").unwrap(), "96px");
     assert_eq!(computed("<length>", "calc(10px + 2px)").unwrap(), "12px");
+    assert_eq!(
+        computed("<string>#", r#"'a "b"' , "c\\d""#).unwrap(),
+        r#""a \"b\"", "c\\d""#
+    );
+    assert!(computed("<string>", "a").is_err());
     assert_eq!(computed("<length>", "2em"), Err(Invalid::Dependent));
     assert_eq!(computed("<length>", "50%"), Err(Invalid::NoMatch));
     assert_eq!(computed("<length-percentage>", "50%").unwrap(), "50%");

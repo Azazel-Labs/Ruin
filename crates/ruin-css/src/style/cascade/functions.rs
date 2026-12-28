@@ -6,6 +6,7 @@
 use super::resolve::push_apart;
 use crate::style::media::{SystemAccent, Variables};
 use crate::style::token::{Tok, name_eq, name_value, tokenize};
+use crate::style::told;
 use crate::style::values::{Color, contrast_color};
 use std::borrow::Cow;
 
@@ -166,13 +167,18 @@ pub(crate) fn substitute_all(
     environment: &crate::style::media::Environment,
 ) -> Option<String> {
     let text = crate::style::cascade::substitute(value, style, 0)?;
+    // What an attribute told gives and chooses no URL.
+    if told::by(&text).is_some() && told::has_url(&text) {
+        return None;
+    }
+    let text = told::bare(&text);
     substitute(&text, Against::of(style, environment)).map(Cow::into_owned)
 }
 
 /// A declaration of `name` with no `var()` or `env()` is checked as it's parsed, as browsers do:
 /// its value has to parse with either branch.
 pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), crate::style::props::DeclError> {
-    if crate::style::cascade::contains_var(value) || {
+    if crate::style::function::calls(value) || crate::style::cascade::contains_var(value) || {
         let b = value.as_bytes();
         b.windows(4).any(|s| s.eq_ignore_ascii_case(b"env("))
     } {

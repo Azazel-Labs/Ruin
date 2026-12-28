@@ -125,10 +125,10 @@ impl Builder<'_> {
         self.running.kinds & kind(p) != 0
     }
 
-    /// Whether a track animates one of `node`'s `properties`, whose bits are `kinds`: one look when none on the page is.
-    #[inline]
-    pub(crate) fn tracks_any(&self, node: NodeId, properties: &[Animatable], kinds: u128) -> bool {
-        self.running.kinds & kinds != 0 && properties.iter().any(|&p| self.track(node, p).is_some())
+    /// Whether a track animates one of `node`'s `properties`. Asked of many boxes, look first whether any on the page
+    /// is ([`kinds`]).
+    pub(crate) fn tracks_any(&self, node: NodeId, properties: &[Animatable]) -> bool {
+        properties.iter().any(|&p| self.track(node, p).is_some())
     }
 
     /// [`Media::track`], found without a search when no track animates `p`.

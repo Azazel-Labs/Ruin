@@ -27,7 +27,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
-- **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
@@ -38,12 +37,12 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **View transitions:** `@view-transition`
 - **Position:** `::backdrop`
 - **Writing modes:** `unicode-bidi`
-- **Cascade:** `@scope`
 - **Contain:** `content-visibility`
 - **Namespaces:** `@namespace`
 - **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
 - **Viewport:** `zoom`
+- **Values:** `cross-origin()`, `ident()`, `referrer-policy()`
 - **Masking:** `clip`, `rect()`
 - **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
@@ -62,16 +61,15 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
-- **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **View transitions:** `view-transition-scope`
 - **Position:** `overlay`
+- **Values:** `integrity()`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Images:** `object-view-box`
-- **Mixins:** `type()`, `@function`, `result` (@function)
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Borders:** `border-shape`
@@ -201,27 +199,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### Values (18, 2 everywhere, 3 most, 3 half)
-
-- `inherit()`: function, **everywhere**
-- `random()`: function, **everywhere**, planned
-- `cross-origin()`: function, **most** (not Firefox)
-- `ident()`: function, **most** (not Safari)
-- `referrer-policy()`: function, **most** (not Firefox)
-- `if()`: function, **half** (Chrome and Edge)
-- `integrity()`: function, **half** (Chrome and Edge)
-- `type()`: function, **half** (Chrome and Edge)
-- `random-item()`: function
-- `calc-interpolate()`: function
-- `calc-mix()`: function
-- `color-interpolate()`: function
-- `cycle()`: function
-- `first-valid()`: function
-- `interpolate()`: function
-- `src()`: function
-- `transform-interpolate()`: function
-- `transform-mix()`: function
-
 ### Inline (8, 2 everywhere, 1 most, 1 half)
 
 - `alignment-baseline`: property, **everywhere**
@@ -339,10 +316,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `unicode-bidi`: property, **everywhere**
 - `glyph-orientation-vertical`: property
 
-### Cascade (1, 1 everywhere, 0 most, 0 half)
-
-- `@scope`: at-rule, **everywhere**
-
 ### Contain (1, 1 everywhere, 0 most, 0 half)
 
 - `content-visibility`: property, **everywhere**
@@ -362,6 +335,22 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Viewport (1, 1 everywhere, 0 most, 0 half)
 
 - `zoom`: property, **everywhere**
+
+### Values (13, 0 everywhere, 3 most, 1 half)
+
+- `cross-origin()`: function, **most** (not Firefox)
+- `ident()`: function, **most** (not Safari)
+- `referrer-policy()`: function, **most** (not Firefox)
+- `integrity()`: function, **half** (Chrome and Edge)
+- `calc-interpolate()`: function
+- `calc-mix()`: function
+- `color-interpolate()`: function
+- `cycle()`: function
+- `first-valid()`: function
+- `interpolate()`: function
+- `src()`: function
+- `transform-interpolate()`: function
+- `transform-mix()`: function
 
 ### Masking (9, 0 everywhere, 2 most, 0 half)
 
@@ -433,16 +422,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Ruby (1, 0 everywhere, 1 most, 0 half)
 
 - `ruby-overhang`: property, **most** (not Firefox)
-
-### Mixins (7, 0 everywhere, 0 most, 3 half)
-
-- `type()`: function, **half** (Chrome and Edge)
-- `@function`: at-rule, **half** (Chrome and Edge)
-- `result`: descriptor in @function, **half** (Chrome and Edge)
-- `@apply`: at-rule
-- `@contents`: at-rule
-- `@mixin`: at-rule
-- `@private`: at-rule
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 
@@ -686,6 +665,13 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `pointer-timeline-axis`: property
 - `pointer-timeline-name`: property
 - `pointer()`: function
+
+### Mixins (4, 0 everywhere, 0 most, 0 half)
+
+- `@apply`: at-rule
+- `@contents`: at-rule
+- `@mixin`: at-rule
+- `@private`: at-rule
 
 ### Line grid (3, 0 everywhere, 0 most, 0 half)
 
