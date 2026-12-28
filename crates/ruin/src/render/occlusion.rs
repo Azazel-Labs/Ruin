@@ -244,6 +244,8 @@ const NONE: u32 = u32::MAX;
 /// The most cells a grid has: about 64 by 64 pixels each over a page 1600 wide and 12,000 tall, so that each lists
 /// only the few occluders over it.
 const CELLS: i64 = 8192;
+/// The most cells for each occluder it lists: a page with a panel or two isn't cut into thousands to find them.
+const CELLS_EACH: i64 = 16;
 
 impl Cells {
     /// Over `within` (whole pixels), the occluders `mine` (in paint order) meeting it.
@@ -251,7 +253,8 @@ impl Cells {
         let (w, h) = (within[2] - within[0], within[3] - within[1]);
         self.shift = 5;
         let cells = |shift: u32| (i64::from((w.max(1) - 1) >> shift) + 1) * (i64::from((h.max(1) - 1) >> shift) + 1);
-        while cells(self.shift) > CELLS {
+        let most = CELLS.min(CELLS_EACH * mine.len().max(1) as i64);
+        while cells(self.shift) > most {
             self.shift += 1;
         }
         self.origin = [within[0], within[1]];
