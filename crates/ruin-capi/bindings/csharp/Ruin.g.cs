@@ -2085,6 +2085,41 @@ namespace Ruin
         public IntPtr may_close;
     }
 
+    // immediate_toasts --------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How much a toast says, one of `RUIN_TOAST_LEVEL_*`: its color, and whether a screen reader says it at once.
+    /// </summary>
+    public enum RuinToastLevel : uint
+    {
+        /// <summary>
+        /// Something to know: what ruin_toasts_show says.
+        /// </summary>
+        Info = 0,
+
+        /// <summary>
+        /// Of use to who makes the program.
+        /// </summary>
+        Debug = 1,
+
+        /// <summary>
+        /// Something to look at.
+        /// </summary>
+        Warn = 2,
+
+        /// <summary>
+        /// Something went wrong.
+        /// </summary>
+        Error = 3,
+    }
+
+    /// <summary>
+    /// The toasts a host shows. The host owns it, adds to it whenever it likes, and frees it with `ruin_toasts_free`.
+    /// </summary>
+    public partial struct RuinToasts
+    {
+    }
+
     // site --------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -9477,6 +9512,89 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinUiResponse ruin_ui_dock_with(RuinUi* ui, RuinStr id, RuinString* layout, RuinDockOptions* options, IntPtr panel, void* data);
+
+        // immediate_toasts ----------------------------------------------------------------------------------------
+        //
+        // Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.
+
+        /// <summary>
+        /// Something to know: what ruin_toasts_show says.
+        /// </summary>
+        public const RuinToastLevel RUIN_TOAST_LEVEL_INFO = RuinToastLevel.Info;
+
+        /// <summary>
+        /// Of use to who makes the program.
+        /// </summary>
+        public const RuinToastLevel RUIN_TOAST_LEVEL_DEBUG = RuinToastLevel.Debug;
+
+        /// <summary>
+        /// Something to look at.
+        /// </summary>
+        public const RuinToastLevel RUIN_TOAST_LEVEL_WARN = RuinToastLevel.Warn;
+
+        /// <summary>
+        /// Something went wrong.
+        /// </summary>
+        public const RuinToastLevel RUIN_TOAST_LEVEL_ERROR = RuinToastLevel.Error;
+
+        /// <summary>
+        /// How long ruin_toasts_show shows a toast, in seconds.
+        /// </summary>
+        public const uint RUIN_TOAST_SECONDS = 5;
+
+        /// <summary>
+        /// An empty list of toasts, or null on failure.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinToasts* ruin_toasts_new();
+
+        /// <summary>
+        /// Frees a list of toasts; null does nothing.
+        ///
+        /// Safety:
+        /// `toasts` is null or a live list not in use by another call.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_toasts_free(RuinToasts* toasts);
+
+        /// <summary>
+        /// Shows `text` under the other toasts for RUIN_TOAST_SECONDS. Can be called outside a frame.
+        ///
+        /// Safety:
+        /// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_toasts_show(RuinToasts* toasts, RuinStr text);
+
+        /// <summary>
+        /// Shows `text` under the other toasts in its level's color, for `seconds`: infinity to stay until it's dismissed.
+        /// `id`, unless it's null, is set to the toast's own, never 0 and never used again, for ruin_toasts_dismiss.
+        ///
+        /// Safety:
+        /// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8; `id` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_toasts_show_with(RuinToasts* toasts, RuinStr text, RuinToastLevel level, double seconds, ulong* id);
+
+        /// <summary>
+        /// Takes toast `id` away before its time. One already gone is fine, and an id never given out fails.
+        ///
+        /// Safety:
+        /// `toasts` is null or a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_toasts_dismiss(RuinToasts* toasts, ulong id);
+
+        /// <summary>
+        /// Draws `toasts` over the page's bottom right corner, the newest last, and takes away those whose time is up or that
+        /// the user closed. Their time stops while the pointer is over them or the focus is in them. Call it in every frame,
+        /// wherever in the UI, even with none to show.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder; `toasts` is a live list used by this call alone.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_toasts(RuinUi* ui, RuinToasts* toasts);
 
         // site ----------------------------------------------------------------------------------------------------
         //

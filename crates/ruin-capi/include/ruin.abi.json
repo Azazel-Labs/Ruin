@@ -8991,6 +8991,119 @@
    ]
   },
   {
+   "name": "immediate_toasts",
+   "docs": "Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.",
+   "default_feature": "im",
+   "items": [
+    {
+     "kind": "enum",
+     "name": "RuinToastLevel",
+     "type": "u32",
+     "docs": "How much a toast says, one of `RUIN_TOAST_LEVEL_*`: its color, and whether a screen reader says it at once.",
+     "in_c": true,
+     "constants": ["RUIN_TOAST_LEVEL_INFO", "RUIN_TOAST_LEVEL_DEBUG", "RUIN_TOAST_LEVEL_WARN", "RUIN_TOAST_LEVEL_ERROR"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_INFO",
+     "type": "RuinToastLevel",
+     "value": 0,
+     "docs": "Something to know: what ruin_toasts_show says."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_DEBUG",
+     "type": "RuinToastLevel",
+     "value": 1,
+     "docs": "Of use to who makes the program."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_WARN",
+     "type": "RuinToastLevel",
+     "value": 2,
+     "docs": "Something to look at."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_LEVEL_ERROR",
+     "type": "RuinToastLevel",
+     "value": 3,
+     "docs": "Something went wrong."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOAST_SECONDS",
+     "type": "u32",
+     "value": 5,
+     "docs": "How long ruin_toasts_show shows a toast, in seconds."
+    },
+    {
+     "kind": "handle",
+     "name": "RuinToasts",
+     "docs": "The toasts a host shows. The host owns it, adds to it whenever it likes, and frees it with `ruin_toasts_free`.",
+     "free": "ruin_toasts_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_new",
+     "docs": "An empty list of toasts, or null on failure.",
+     "params": [],
+     "returns": {"type": {"pointer": "RuinToasts"}, "is": "handle", "free": "ruin_toasts_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_free",
+     "docs": "Frees a list of toasts; null does nothing.\n\n# Safety\n`toasts` is null or a live list not in use by another call.",
+     "params": [{"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_show",
+     "docs": "Shows `text` under the other toasts for RUIN_TOAST_SECONDS. Can be called outside a frame.\n\n# Safety\n`toasts` is null or a live list used by this call alone; `text` is readable UTF-8.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_show_with",
+     "docs": "Shows `text` under the other toasts in its level's color, for `seconds`: infinity to stay until it's dismissed.\n`id`, unless it's null, is set to the toast's own, never 0 and never used again, for ruin_toasts_dismiss.\n\n# Safety\n`toasts` is null or a live list used by this call alone; `text` is readable UTF-8; `id` is null or writable.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "level", "type": "RuinToastLevel"},
+      {"name": "seconds", "type": "f64"},
+      {"name": "id", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "none"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_toasts_dismiss",
+     "docs": "Takes toast `id` away before its time. One already gone is fine, and an id never given out fails.\n\n# Safety\n`toasts` is null or a live list used by this call alone.",
+     "params": [
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"},
+      {"name": "id", "type": "u64"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_toasts",
+     "docs": "Draws `toasts` over the page's bottom right corner, the newest last, and takes away those whose time is up or that\nthe user closed. Their time stops while the pointer is over them or the focus is in them. Call it in every frame,\nwherever in the UI, even with none to show.\n\n# Safety\n`ui` is the current callback's builder; `toasts` is a live list used by this call alone.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "toasts", "type": {"pointer": "RuinToasts"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
    "name": "site",
    "docs": "Where in the app's code a widget or a node was built, for the inspector: C's `__FILE__`, `__LINE__` and\n`__func__` (`RUIN_HERE`), or C++20's `std::source_location` (`ruin_site()`). Widgets built from C record\nno site but the ones given here; the inspector shows a widget without one as part of the nearest around it\nthat has one.",
    "items": [

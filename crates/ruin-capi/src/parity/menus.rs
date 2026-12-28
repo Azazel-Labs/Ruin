@@ -5,6 +5,7 @@ use ruin::widgets::ui;
 
 use super::{Part, Row, Step, has, no, str};
 use crate::immediate_layout::*;
+use crate::immediate_toasts::*;
 use crate::immediate_widgets::*;
 
 pub(super) fn rows() -> Vec<Row> {
@@ -171,7 +172,12 @@ pub(super) fn rows() -> Vec<Row> {
                 markup: has(&["toasts"], |ui, doc, at, v| {
                     ui! { ui, doc, at; [] toasts(v.toasts) };
                 }),
-                c: no("on its way, with the next change to C's functions"),
+                c: has(
+                    &["toasts"],
+                    c!(|ui, v| {
+                        ruin_ui_toasts(ui, (*v).toasts);
+                    }),
+                ),
                 steps: &[
                     Step::Seconds(3.0),
                     Step::Hover("Saved"),
