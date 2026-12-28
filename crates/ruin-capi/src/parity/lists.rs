@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 
 use ruin::document::Key;
-use ruin::im;
+use ruin::im::{self, Selected, TreeNode};
 use ruin::widgets::{Level, TableVars, TreeView, ui};
 
 use super::{CValues, Part, Row, Step, Values, columns, has, str};
@@ -95,15 +95,21 @@ fn tree() -> Row {
             what: "tree view",
             im: has(&["tree_view", "tree_item"], |ui, v| {
                 ui.tree_view("scene", |ui| {
-                    let world = ui.tree_item("World", v.row == Some(0), false, |ui| {
-                        if ui.tree_item("Sun", v.row == Some(1), true, |_| {}).clicked() {
+                    let world = ui.tree_item("World", Selected::when(v.row == Some(0)), TreeNode::Branch, |ui| {
+                        if ui
+                            .tree_item("Sun", Selected::when(v.row == Some(1)), TreeNode::Leaf, |_| {})
+                            .clicked()
+                        {
                             v.row = Some(1);
                         }
                     });
                     if world.clicked() {
                         v.row = Some(0);
                     }
-                    if ui.tree_item("Crates", v.row == Some(2), true, |_| {}).clicked() {
+                    if ui
+                        .tree_item("Crates", Selected::when(v.row == Some(2)), TreeNode::Leaf, |_| {})
+                        .clicked()
+                    {
                         v.row = Some(2);
                     }
                 });
@@ -134,11 +140,20 @@ fn tree() -> Row {
                             let world = ruin_ui_tree_item(
                                 ui,
                                 str("World"),
-                                (*v).row == 0,
-                                false,
+                                u32::from((*v).row == 0),
+                                RUIN_TREE_NODE_BRANCH,
                                 Some(c!(|ui, v| {
                                     let sun: RuinBuild = Some(leaf);
-                                    if ruin_ui_tree_item(ui, str("Sun"), (*v).row == 1, true, sun, v.cast()).clicked {
+                                    if ruin_ui_tree_item(
+                                        ui,
+                                        str("Sun"),
+                                        u32::from((*v).row == 1),
+                                        RUIN_TREE_NODE_LEAF,
+                                        sun,
+                                        v.cast(),
+                                    )
+                                    .clicked
+                                    {
                                         (*v).row = 1;
                                     }
                                 })),
@@ -148,7 +163,16 @@ fn tree() -> Row {
                                 (*v).row = 0;
                             }
                             let none: RuinBuild = Some(leaf);
-                            if ruin_ui_tree_item(ui, str("Crates"), (*v).row == 2, true, none, v.cast()).clicked {
+                            if ruin_ui_tree_item(
+                                ui,
+                                str("Crates"),
+                                u32::from((*v).row == 2),
+                                RUIN_TREE_NODE_LEAF,
+                                none,
+                                v.cast(),
+                            )
+                            .clicked
+                            {
                                 (*v).row = 2;
                             }
                         })),

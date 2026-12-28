@@ -1,7 +1,7 @@
 //! What an app's window is laid out with: panes, panels, tabs, docks and bars.
 
 use ruin::document::Key;
-use ruin::im;
+use ruin::im::{self, Selected};
 use ruin::widgets::{DockHooks, PanelOptions, ui};
 
 use super::{CValues, Part, Row, Step, Values, has, str};
@@ -400,11 +400,11 @@ fn bars() -> Vec<Row> {
                     what: "toolbar",
                     im: has(&["toolbar", "tool", "tool_separator"], |ui, v| {
                         ui.toolbar(|ui| {
-                            if ui.tool("Grid", v.on).clicked() {
+                            if ui.tool("Grid", Selected::when(v.on)).clicked() {
                                 v.on = !v.on;
                             }
                             ui.tool_separator();
-                            ui.tool("Snap", false);
+                            ui.tool("Snap", Selected::No);
                         });
                     }),
                     widgets: has(&["toolbar", "tool", "tool_separator"], |ui, doc, at, v| {
@@ -430,11 +430,11 @@ fn bars() -> Vec<Row> {
                             ruin_ui_toolbar(
                                 ui,
                                 Some(c!(|ui, v| {
-                                    if ruin_ui_tool(ui, str("Grid"), (*v).on).clicked {
+                                    if ruin_ui_tool(ui, str("Grid"), (*v).on.into()).clicked {
                                         (*v).on = !(*v).on;
                                     }
                                     ruin_ui_tool_separator(ui);
-                                    ruin_ui_tool(ui, str("Snap"), false);
+                                    ruin_ui_tool(ui, str("Snap"), RUIN_SELECTED_NO);
                                 })),
                                 v.cast(),
                             );
@@ -445,7 +445,7 @@ fn bars() -> Vec<Row> {
                 Part {
                     what: "icon",
                     im: has(&["icon"], |ui, _| {
-                        ui.icon(ICON).tool("Add", false);
+                        ui.icon(ICON).tool("Add", Selected::No);
                     }),
                     widgets: has(&["icon"], |ui, doc, at, _| {
                         ui.icon(ICON).tool(doc, at, "Add", || false, |_| {});
@@ -457,7 +457,7 @@ fn bars() -> Vec<Row> {
                         &["icon"],
                         c!(|ui, _v| {
                             ruin_ui_icon(ui, str(ICON));
-                            ruin_ui_tool(ui, str("Add"), false);
+                            ruin_ui_tool(ui, str("Add"), RUIN_SELECTED_NO);
                         }),
                     ),
                     steps: &[],

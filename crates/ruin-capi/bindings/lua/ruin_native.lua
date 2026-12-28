@@ -85,6 +85,8 @@ typedef struct RuinSort RuinSort;
 typedef struct RuinLogLine RuinLogLine;
 typedef struct RuinDockPanelOptions RuinDockPanelOptions;
 typedef struct RuinDockOptions RuinDockOptions;
+typedef uint32_t RuinToastLevel;
+typedef struct RuinToasts RuinToasts;
 typedef struct RuinSite RuinSite;
 typedef uint32_t RuinInherits;
 typedef struct RuinModelValue RuinModelValue;
@@ -889,6 +891,13 @@ struct RuinDockOptions {
 };
 RuinUiResponse ruin_ui_dock(RuinUi *ui, RuinStr id, RuinString *layout, RuinDockPanel panel, void *data);
 RuinUiResponse ruin_ui_dock_with(RuinUi *ui, RuinStr id, RuinString *layout, const RuinDockOptions *options, RuinDockPanel panel, void *data);
+
+RuinToasts *ruin_toasts_new(void);
+void ruin_toasts_free(RuinToasts *toasts);
+RuinStatus ruin_toasts_show(RuinToasts *toasts, RuinStr text);
+RuinStatus ruin_toasts_show_with(RuinToasts *toasts, RuinStr text, RuinToastLevel level, double seconds, uint64_t *id);
+RuinChange ruin_toasts_dismiss(RuinToasts *toasts, uint64_t id);
+RuinStatus ruin_ui_toasts(RuinUi *ui, RuinToasts *toasts);
 
 struct RuinSite {
     const char *file;
@@ -2130,6 +2139,11 @@ return {
     RUIN_DOCK_ACTION_CLOSE_ALL = 16,
     RUIN_DOCK_ACTION_FLOAT = 32,
     RUIN_DOCK_ACTION_AUTO_HIDE = 64,
+    RUIN_TOAST_LEVEL_INFO = 0,
+    RUIN_TOAST_LEVEL_DEBUG = 1,
+    RUIN_TOAST_LEVEL_WARN = 2,
+    RUIN_TOAST_LEVEL_ERROR = 3,
+    RUIN_TOAST_SECONDS = 5,
     RUIN_INHERITS_NO = 0,
     RUIN_INHERITS_YES = 1,
     RUIN_DEFINE_FOCUSABLE = 1,

@@ -5311,6 +5311,68 @@ RuinUiResponse ruin_ui_dock_with(
     RuinDockPanel panel,
     void *data);
 
+// immediate_toasts ----------------------------------------------------------------------------------------------------
+//
+// Toasts for C immediate-mode hosts: short messages over the page's corner that go away by themselves.
+
+// How much a toast says, one of `RUIN_TOAST_LEVEL_*`: its color, and whether a screen reader says it at once.
+typedef uint32_t RuinToastLevel;
+
+// Something to know: what ruin_toasts_show says.
+#define RUIN_TOAST_LEVEL_INFO 0u
+
+// Of use to who makes the program.
+#define RUIN_TOAST_LEVEL_DEBUG 1u
+
+// Something to look at.
+#define RUIN_TOAST_LEVEL_WARN 2u
+
+// Something went wrong.
+#define RUIN_TOAST_LEVEL_ERROR 3u
+
+// How long ruin_toasts_show shows a toast, in seconds.
+#define RUIN_TOAST_SECONDS 5u
+
+// The toasts a host shows. The host owns it, adds to it whenever it likes, and frees it with `ruin_toasts_free`.
+typedef struct RuinToasts RuinToasts;
+
+// An empty list of toasts, or null on failure.
+RuinToasts *ruin_toasts_new(void);
+
+// Frees a list of toasts; null does nothing.
+//
+// Safety:
+// `toasts` is null or a live list not in use by another call.
+void ruin_toasts_free(RuinToasts *toasts);
+
+// Shows `text` under the other toasts for RUIN_TOAST_SECONDS. Can be called outside a frame.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8.
+RuinStatus ruin_toasts_show(RuinToasts *toasts, RuinText text);
+
+// Shows `text` under the other toasts in its level's color, for `seconds`: infinity to stay until it's dismissed.
+// `id`, unless it's null, is set to the toast's own, never 0 and never used again, for ruin_toasts_dismiss.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone; `text` is readable UTF-8; `id` is null or writable.
+RuinStatus ruin_toasts_show_with(RuinToasts *toasts, RuinText text, RuinToastLevel level, double seconds, uint64_t *id);
+
+// Takes toast `id` away before its time. RUIN_UNCHANGED says that it had gone already, and an id never given out
+// fails.
+//
+// Safety:
+// `toasts` is null or a live list used by this call alone.
+RuinChange ruin_toasts_dismiss(RuinToasts *toasts, uint64_t id);
+
+// Draws `toasts` over the page's bottom right corner, the newest last, and takes away those whose time is up or that
+// the user closed. Their time stops while the pointer is over them or the focus is in them. Call it in every frame,
+// wherever in the UI, even with none to show.
+//
+// Safety:
+// `ui` is the current callback's builder; `toasts` is a live list used by this call alone.
+RuinStatus ruin_ui_toasts(RuinUi *ui, RuinToasts *toasts);
+
 // site ----------------------------------------------------------------------------------------------------------------
 //
 // Where in the app's code a widget or a node was built, for the inspector: C's `__FILE__`, `__LINE__` and

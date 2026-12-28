@@ -43,6 +43,7 @@ use ruin::widgets::Var;
 use ruin::{im, widgets};
 
 use crate::immediate::RuinUi;
+use crate::immediate_toasts::RuinToasts;
 use crate::strings::RuinString;
 use sides::{Side, SideC, SideIm, SideWidgets};
 
@@ -273,6 +274,7 @@ struct CValues {
     widths: [f32; 2],
     view: crate::immediate_props::RuinPropsView,
     layout: *mut RuinString,
+    toasts: *mut RuinToasts,
 }
 
 /// Controls to try, by what [`Part::what`] has in it, from `RUIN_PARITY_ONLY`: all of them unless it's set.

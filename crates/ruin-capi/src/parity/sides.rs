@@ -6,12 +6,15 @@ use ruin::components::{PropsView, Sort};
 use ruin::document::{Button, Document, Input, KeyEvent, NodeId, Pointer, User, Viewport};
 use ruin::{im, widgets};
 
-use super::{BuildC, BuildIm, BuildWidgets, CValues, LAYOUT, Step, Values, Vars};
+use super::{BuildC, BuildIm, BuildWidgets, CValues, LAYOUT, Step, Values, Vars, str};
 use crate::document::{RuinDocument, handle_of, ruin_document_free, ruin_document_from_html};
-use crate::ffi::{RUIN_NUL, RUIN_OK};
+use crate::ffi::RUIN_OK;
 use crate::immediate::{RuinIm, ruin_im_frame, ruin_im_free, ruin_im_new};
 use crate::immediate_collections::{RUIN_NO_SELECTION, RuinSort};
 use crate::immediate_props::RuinPropsView;
+use crate::immediate_toasts::{
+    RUIN_TOAST_LEVEL_ERROR, RuinToasts, ruin_toasts_free, ruin_toasts_new, ruin_toasts_show, ruin_toasts_show_with,
+};
 use crate::strings::{ruin_string_free, ruin_string_new};
 
 const PAGE: &str = r#"<html><head><style>body { margin: 0 }</style></head><body><div id="ui"></div></body></html>"#;
@@ -123,13 +126,13 @@ impl SideC {
     pub(super) fn new(build: BuildC) -> SideC {
         // SAFETY: the page and the texts are readable for the lengths given, and the handles are freed in drop.
         unsafe {
-            let doc = ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len());
+            let doc = ruin_document_from_html(str(PAGE));
             let root = handle_of((*doc).doc.element_by_id("ui").unwrap());
             let im = ruin_im_new(doc, root);
             assert!(!im.is_null());
             (*doc).doc.set_stylesheet("still", STILL);
             let v = Values::default();
-            let text = |s: &str| ruin_string_new(s.as_ptr().cast(), s.len());
+            let text = |s: &str| ruin_string_new(str(s));
             let values = Box::new(CValues {
                 on: v.on,
                 choice: v.choice,
@@ -151,13 +154,27 @@ impl SideC {
                 view: RuinPropsView {
                     split: 0.0,
                     modified_only: false,
-                    filter: ruin_string_new(c"".as_ptr(), RUIN_NUL),
+                    filter: ruin_string_new(str("")),
                 },
                 layout: text(LAYOUT),
+                toasts: c_toasts(),
             });
             SideC { doc, im, values, build }
         }
     }
+}
+
+/// The toasts of [`Values`], as C makes them.
+unsafe fn c_toasts() -> *mut RuinToasts {
+    let t = ruin_toasts_new();
+    // SAFETY: the list was just made, and the texts are readable for the lengths given.
+    unsafe {
+        assert_eq!(ruin_toasts_show(t, str("Saved")), RUIN_OK);
+        let null = std::ptr::null_mut();
+        let stays = ruin_toasts_show_with(t, str("No signal"), RUIN_TOAST_LEVEL_ERROR, f64::INFINITY, null);
+        assert_eq!(stays, RUIN_OK);
+    }
+    t
 }
 
 impl Drop for SideC {
@@ -169,6 +186,7 @@ impl Drop for SideC {
             ruin_string_free(self.values.text);
             ruin_string_free(self.values.view.filter);
             ruin_string_free(self.values.layout);
+            ruin_toasts_free(self.values.toasts);
         }
     }
 }
@@ -219,8 +237,8 @@ impl Side for SideC {
                 filter: text(v.view.filter),
             },
             layout: text(v.layout).parse().unwrap(),
-            // C has none yet.
-            toasts: super::toasts(),
+            // SAFETY: as the strings.
+            toasts: unsafe { (*v.toasts).value.clone() },
         }
     }
 }
