@@ -104,6 +104,7 @@ adds 5 MB, and leaves with the crate's feature `emoji`. The font is under the SI
 | `zoom` | CSS pixels to logical pixels. The window's scale factor is applied by itself. |
 | `visible` | Off, it isn't drawn or updated and takes no input, and keeps its state. |
 | `input` | Which of the pointer, keyboard and gamepads it takes: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
+| `follow_user_settings` | Whether the page is told [what the player set in their system](../../docs/engines.md#what-the-player-set-in-their-system): less motion, more contrast, the text size and the accent color. On, unless your game has settings of its own for them. |
 
 `set_text`, `set_class`, `set_style` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
 [`Document`](../../docs/guide.md). A change made in `Update` shows in the same frame. `doc_mut()` is `None` until an

@@ -200,3 +200,32 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
         ruin_document_free(next);
     }
 }
+
+#[test]
+fn a_page_follows_the_users_settings_and_what_the_game_sets_stays() {
+    // SAFETY: the document is live until it's freed, and the markup is as long as it says.
+    unsafe {
+        let html = c"<p>Hi</p>";
+        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        // A game's own switch, whatever the system of who runs this says.
+        for reduced_motion in [true, false] {
+            let own = RuinMediaPreferences {
+                reduced_motion,
+                contrast: RUIN_CONTRAST_CUSTOM,
+                ..ruin_document_media_preferences(d)
+            };
+            assert_eq!(ruin_document_set_media_preferences(d, own), RUIN_OK);
+            for _ in 0..3 {
+                assert_eq!(ruin_document_follow_user_settings(d), RUIN_OK);
+            }
+            let now = ruin_document_media_preferences(d);
+            assert_eq!(now.contrast, RUIN_CONTRAST_CUSTOM);
+            assert!(now.reduced_motion || !reduced_motion);
+        }
+        assert_eq!(
+            ruin_document_follow_user_settings(std::ptr::null_mut()),
+            RUIN_ERROR_NULL
+        );
+        ruin_document_free(d);
+    }
+}

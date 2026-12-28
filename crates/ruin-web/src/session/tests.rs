@@ -679,3 +679,32 @@ fn what_is_in_view_stays_there_as_the_page_above_it_changes_size() {
     }
     assert!(shifts > 5, "{shifts}");
 }
+
+#[test]
+fn every_page_hears_what_the_user_set() {
+    let mut s = session();
+    assert!(!page(&mut s).doc.media_preferences().reduced_motion);
+    let prefers = Message::Prefers {
+        reduced_motion: true,
+        contrast: ruin::Contrast::More,
+        color_scheme: ruin::ColorScheme::Dark,
+    };
+    s.message(&prefers, 0.0);
+    // The page that's open, and then a new one.
+    for html in [None, Some("<p>Another</p>")] {
+        if let Some(html) = html {
+            s.message(
+                &Message::Load {
+                    name: "another.html".into(),
+                    html: html.into(),
+                },
+                0.0,
+            );
+        }
+        let now = page(&mut s).doc.media_preferences();
+        assert!(now.reduced_motion);
+        assert_eq!(now.contrast, ruin::Contrast::More);
+        // Neither has the native style, nor so a dark look.
+        assert_eq!(now.color_scheme, ruin::ColorScheme::Light);
+    }
+}

@@ -28,6 +28,10 @@ namespace Ruin.Unity
         [Tooltip("Draw the page with Ruin's CPU renderer, even where the GPU can: much slower, and the reference for how it looks.")]
         public bool drawOnCpu = false;
 
+        [Tooltip("Tell the page what the player set in their system: less motion, more contrast, the text size and the accent " +
+            "color. Turn it off for a game that has settings of its own for them.")]
+        public bool followUserSettings = true;
+
         [Tooltip("Send a gamepad's buttons and sticks to the page.")]
         [UnityEngine.Serialization.FormerlySerializedAs("gamepadButtons")]
         public bool gamepad = true;
@@ -211,6 +215,10 @@ namespace Ruin.Unity
             }
             RuinPages.Flush(model, page);
             textures.Update(doc);
+            if (followUserSettings)
+            {
+                doc.FollowUserSettings();
+            }
             var damage = doc.Update(width, height, Scale);
             // A running transition can move with the clock alone.
             bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;

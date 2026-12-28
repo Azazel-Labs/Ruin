@@ -172,6 +172,7 @@ mod trail;
 mod transforms3d;
 mod tree_counting;
 mod triggers;
+mod user_settings;
 mod vector_effect;
 mod view_transition;
 mod viewport_height;

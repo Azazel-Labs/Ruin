@@ -475,6 +475,31 @@ async function farDown(p) {
   });
 }
 
+// A page that's taller for whoever wants less motion, or more contrast.
+const SETTINGS = `<style>
+  div { height: 2000px }
+  @media (prefers-reduced-motion: reduce) { div { height: 3000px } }
+  @media (prefers-contrast: more) { div { height: 4000px } }
+</style><div></div>`;
+
+async function userSettings(p) {
+  await p.check("a page hears what the user set in their system, as it opens and after", async () => {
+    const set = (name, value) => p.call("Emulation.setEmulatedMedia", { features: name ? [{ name, value }] : [] });
+    const tall = (height, why) => p.until(why, 10000, `Math.abs(view.scrollHeight - ${height}) < 100`);
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)}; syncRuin()`);
+    await tall(2000, "the page didn't load");
+    await set("prefers-reduced-motion", "reduce");
+    await tall(3000, "the page didn't hear of less motion");
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)} + "<p>"; syncRuin()`);
+    await sleep(500);
+    await tall(3000, "the next page didn't hear of less motion");
+    await set("prefers-contrast", "more");
+    await tall(4000, "the page didn't hear of more contrast");
+    await set();
+    await tall(2000, "the page didn't hear that it's as before");
+  });
+}
+
 // A phone's browser puts a tab away: it may take the GPU device, stop the frames, or end the worker, and the network may
 // not be back when the tab is. Whatever it did, a page chosen after draws, and answers a tap.
 async function putAway(p, onGpu = false) {
@@ -595,6 +620,7 @@ try {
     ["a window", { phone: false }, byMouse],
     ["a window, without what screen readers read", { phone: false, query: "&no-access" }, byMouse],
     ["a window", { phone: false }, farDown],
+    ["a window", { phone: false }, userSettings],
     ["a window, with Ruin in the page", { phone: false, query: "&main-thread" }, farDown],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],

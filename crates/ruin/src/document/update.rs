@@ -17,6 +17,7 @@ impl Document {
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
         self.done_reading();
+        self.follow_color_scheme();
         self.finish_view_transition();
         self.finish_leaving();
         self.sync_focus_domain();

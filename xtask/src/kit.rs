@@ -122,7 +122,7 @@ const SHADERS: &[(&str, &str)] = &[
 const FORMAT: u32 = 1;
 
 /// The features to build a package with. The C API's others are for development.
-const FEATURES: [&str; 4] = ["emoji", "math", "screen", "threads"];
+const FEATURES: [&str; 5] = ["emoji", "math", "screen", "settings", "threads"];
 
 /// The features that `api` in ruin-capi's Cargo.toml stands for: a kit's header declares the functions of all of them.
 const API: [&str; 5] = ["bind", "components", "gpu", "im", "views3d"];

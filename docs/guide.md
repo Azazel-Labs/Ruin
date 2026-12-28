@@ -1014,8 +1014,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
   `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
-  C. Ruin's own window sets the last two for every page as the user has them in the system: less motion on Windows, macOS
-  and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
+  C. Ruin's own window, and [the engine integrations](engines.md#what-the-player-set-in-their-system), set the last two for every
+  page as the user has them in the system: less motion on Windows, macOS and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
   style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
@@ -1144,8 +1144,12 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
-out (`default-features = false`, with the other defaults named, or `--no-default-features --features api,threads,screen`
-for the C library) and you ship neither; a page with a formula says so in a diagnostic.
+out (`default-features = false`, with the other defaults named, or `--no-default-features --features
+api,threads,screen,settings` for the C library) and you ship neither; a page with a formula says so in a diagnostic.
+
+The feature `settings` lets a program with a window of its own, such as a game engine, keep its pages to what the user set in
+their system: `doc.follow_user_settings()`, each frame ([more](engines.md#what-the-player-set-in-their-system)). Ruin's
+window has it already.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard, or on phones with JNI (Android) and clipboard-rs (iOS). Without it the window keeps a clipboard of its own. Either way
@@ -1393,7 +1397,8 @@ can't tell which it's on, so it has a plain look unless the host says (`Document
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
 another host says so with `Document::set_media_preferences`. On a desktop this page, like any other, also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
-open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
+open; another host calls `Document::follow_user_settings` (the feature `settings`) for them, or says so itself with
+`Document::set_user_settings`. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
 wider once it's on them. Breeze's always show.
 

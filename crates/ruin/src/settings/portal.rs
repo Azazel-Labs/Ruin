@@ -8,8 +8,7 @@ use std::os::linux::net::SocketAddrExt;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::{SocketAddr, UnixStream};
 
-use super::Settings;
-use crate::document::{ColorScheme, SystemAccent};
+use crate::document::{ColorScheme, Contrast, SystemAccent, UserSettings};
 use crate::style::values::Color;
 
 const APPEARANCE: &str = "org.freedesktop.appearance";
@@ -36,13 +35,9 @@ enum Value {
 }
 
 impl Portal {
-    /// Fails without a session bus. A bus without a portal is found out as the settings are read.
-    pub(super) fn open() -> io::Result<Portal> {
-        Portal::over(connect()?)
-    }
-
-    /// Greets the bus at the other end of `bus`, and asks it for the portal's changes.
-    fn over(bus: UnixStream) -> io::Result<Portal> {
+    /// Greets the bus at the other end of `bus`, and asks it for the portal's changes. A bus without a portal is found out
+    /// as the settings are read.
+    pub(super) fn over(bus: UnixStream) -> io::Result<Portal> {
         let mut portal = Portal {
             bus,
             serial: 0,
@@ -79,7 +74,7 @@ impl Portal {
     }
 
     /// Gives `hear` the settings, and again whenever one changes, until it returns false or the bus is gone.
-    pub(super) fn follow(mut self, mut hear: impl FnMut(Settings) -> bool) {
+    pub(super) fn follow(mut self, mut hear: impl FnMut(UserSettings) -> bool) {
         loop {
             self.changed = false;
             let Ok(now) = self.read() else { return };
@@ -94,7 +89,7 @@ impl Portal {
         }
     }
 
-    fn read(&mut self) -> io::Result<Settings> {
+    fn read(&mut self) -> io::Result<UserSettings> {
         let accent = match self.get(APPEARANCE, "accent-color")? {
             Some(Value::Color(c)) => accent(c.into()),
             _ => None,
@@ -110,18 +105,21 @@ impl Portal {
                 _ => None,
             },
         };
-        Ok(Settings {
+        Ok(UserSettings {
             accent,
             text_scale: match self.get(GNOME, "text-scaling-factor")? {
                 Some(Value::Number(scale)) => Some(scale as f32),
                 _ => None,
             },
             reduced_motion: still,
-            scheme: whole(self.get(APPEARANCE, "color-scheme")?).map(|v| match v {
+            color_scheme: whole(self.get(APPEARANCE, "color-scheme")?).map(|v| match v {
                 1 => ColorScheme::Dark,
                 _ => ColorScheme::Light,
             }),
-            more_contrast: whole(self.get(APPEARANCE, "contrast")?).map(|v| v == 1),
+            contrast: whole(self.get(APPEARANCE, "contrast")?).map(|v| match v {
+                1 => Contrast::More,
+                _ => Contrast::NoPreference,
+            }),
         })
     }
 
@@ -207,7 +205,7 @@ impl Portal {
 }
 
 /// The session bus, where the environment says it is, or where systemd has it.
-fn connect() -> io::Result<UnixStream> {
+pub(super) fn connect() -> io::Result<UnixStream> {
     let given = std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap_or_else(|_| {
         let run = std::env::var("XDG_RUNTIME_DIR").unwrap_or_default();
         format!("unix:path={run}/bus")
@@ -503,7 +501,7 @@ mod tests {
 
     /// What `Portal` hears of a desktop, `times` over, whose settings `has` tells: it's given the group, the key and
     /// how often it's been asked for the color scheme.
-    fn heard(big: bool, times: usize, has: fn(&str, &str, u32) -> Option<Value>) -> Vec<Settings> {
+    fn heard(big: bool, times: usize, has: fn(&str, &str, u32) -> Option<Value>) -> Vec<UserSettings> {
         let (ours, theirs) = UnixStream::pair().unwrap();
         let desktop = thread::spawn(move || {
             let mut desktop = Desktop::greet(theirs, big);
@@ -550,15 +548,15 @@ mod tests {
                 (GNOME, "text-scaling-factor") => Some(Value::Number(1.25)),
                 _ => None,
             });
-            let first = Settings {
+            let first = UserSettings {
                 accent: accent((0.25, 0.5, 0.75)),
                 text_scale: Some(1.25),
                 reduced_motion: Some(true),
-                scheme: Some(ColorScheme::Dark),
-                more_contrast: Some(true),
+                color_scheme: Some(ColorScheme::Dark),
+                contrast: Some(Contrast::More),
             };
-            let then = Settings {
-                scheme: Some(ColorScheme::Light),
+            let then = UserSettings {
+                color_scheme: Some(ColorScheme::Light),
                 ..first
             };
             assert_eq!(heard, [first, then]);
@@ -570,9 +568,9 @@ mod tests {
         let heard = heard(false, 1, |group, key, _| {
             (group == GNOME && key == "enable-animations").then_some(Value::Bool(false))
         });
-        let still = Settings {
+        let still = UserSettings {
             reduced_motion: Some(true),
-            ..Settings::default()
+            ..UserSettings::default()
         };
         assert_eq!(heard, [still]);
     }

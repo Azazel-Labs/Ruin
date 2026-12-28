@@ -312,6 +312,14 @@ namespace Ruin
         double time;
 
         /// <summary>
+        /// Tells the page what the player set in their system: less motion (<c>prefers-reduced-motion</c>), more contrast
+        /// (<c>prefers-contrast</c>), the text size (<c>env(preferred-text-scale)</c>) and the accent color. Call it each
+        /// frame, before the update: it asks the system once a second. What the game sets to something else stays.
+        /// </summary>
+        public void FollowUserSettings() =>
+            RuinException.Check(Keep(RuinNative.ruin_document_follow_user_settings(Raw)), "ruin_document_follow_user_settings");
+
+        /// <summary>
         /// Brings the frame up to date for a target <paramref name="width"/> by <paramref name="height"/> pixels at
         /// <paramref name="scale"/> pixels per CSS pixel, and says what changed.
         /// </summary>

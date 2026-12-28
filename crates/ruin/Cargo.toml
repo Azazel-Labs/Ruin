@@ -56,7 +56,7 @@ winit = ["dep:winit"]
 # libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
 gamepads = ["dep:gilrs"]
 # A window drawn only by the CPU renderer, with no GPU dependency: no gamepads either, unless `gamepads` is on.
-window-software = ["screen", "winit", "dep:softbuffer", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit"]
+window-software = ["screen", "settings", "winit", "dep:softbuffer", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs"]
 # The window's page straight on the screen where Linux has no window system (an installer, a kiosk, a Raspberry Pi's
 # screen): `ruin::window::Kms`. With one running it opens a window as ever. Building it takes the headers of libinput,
 # libudev, libseat and libxkbcommon (Debian's libinput-dev, libudev-dev, libseat-dev and libxkbcommon-dev), and running
@@ -79,6 +79,9 @@ android-game-activity = ["winit?/android-game-activity"]
 surface = ["dep:softbuffer", "dep:raw-window-handle"]
 # The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
 screen = ["dep:windows-sys"]
+# What the user set in the system (less motion, more contrast, the text size, the accent color, light or dark), for a page in
+# a window of the host's own, such as a game engine's: `Document::follow_user_settings`. The window has it.
+settings = ["dep:windows", "dep:objc2-app-kit"]
 # Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
 # (UI Automation, NSAccessibility, AT-SPI) through AccessKit, in Ruin's window, and as AccessKit's tree updates for
 # hosts of your own (`ruin::AccessTree::to_accesskit`).
@@ -203,7 +206,7 @@ windows-sys = { version = "0.52", optional = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { workspace = true, optional = true }
 
-# Linux with no window system. A Linux desktop's settings take no crate: window/settings/portal.rs speaks D-Bus itself.
+# Linux with no window system. A Linux desktop's settings take no crate: settings/portal.rs speaks D-Bus itself.
 [target.'cfg(target_os = "linux")'.dependencies]
 drm = { workspace = true, optional = true }
 input = { workspace = true, optional = true }
@@ -216,7 +219,7 @@ rustix = { workspace = true, optional = true }
 [package.metadata.docs.rs]
 features = ["math", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear", "window", "winit",
     "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
-    "android-game-activity", "surface", "screen", "access", "im", "bind", "derive", "script", "components",
+    "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "derive", "script", "components",
     "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
     "tracy-lan", "cli"]
 

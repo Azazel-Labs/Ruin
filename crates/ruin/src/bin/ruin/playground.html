@@ -824,10 +824,26 @@ function greet() {
   send(enc("osk", osk.checked));
   // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
   send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
+  sendPreferences();
   sendScroll();
   if (mirror) send(enc("access", true));
   syncRuin();
 }
+
+// What the user set in their system: less motion, more contrast, light or dark.
+const PREFERS = {
+  still: matchMedia("(prefers-reduced-motion: reduce)"),
+  more: matchMedia("(prefers-contrast: more)"),
+  less: matchMedia("(prefers-contrast: less)"),
+  custom: matchMedia("(prefers-contrast: custom)"),
+  dark: matchMedia("(prefers-color-scheme: dark)"),
+};
+function sendPreferences() {
+  if (!ruin) return;
+  const contrast = ["more", "less", "custom"].find((c) => PREFERS[c].matches) || "no-preference";
+  send(enc("prefers", PREFERS.still.matches, contrast, PREFERS.dark.matches ? "dark" : "light"));
+}
+for (const setting of Object.values(PREFERS)) setting.addEventListener("change", sendPreferences);
 
 // Tells Ruin of the page, when it's new or its markup changed, and of the pane: a new page is parsed again; the
 // pane's size only updates what it changes.

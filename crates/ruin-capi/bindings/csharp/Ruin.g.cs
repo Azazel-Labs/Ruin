@@ -6248,6 +6248,23 @@ namespace Ruin
         public static extern RuinStatus ruin_document_set_media_preferences(RuinDocument* doc, RuinMediaPreferences preferences);
 
         /// <summary>
+        /// Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast
+        /// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark
+        /// (`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the
+        /// system once a second, for all the documents that call it.
+        ///
+        /// Windows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its
+        /// settings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
+        /// yourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those
+        /// to something else than the system says stays. A game with settings of its own for all of this needn't call it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_follow_user_settings(RuinDocument* doc);
+
+        /// <summary>
         /// Reads the document's host preferences. On error returns defaults and sets the thread's last status.
         /// Live reload through `ruin_document_keep_state_from` carries these preferences to the replacement document.
         ///

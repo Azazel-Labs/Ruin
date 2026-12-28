@@ -4,14 +4,13 @@
 
 use std::sync::Arc;
 
-use crate::document::{ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaScreen, Platform, UpdateRate, User};
+use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaScreen, UpdateRate, User, UserSettings};
 use winit::dpi::PhysicalSize;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::Window;
 
 use crate::window::input::Input;
 use crate::window::pipeline::HostEvent;
-use crate::window::settings::Settings;
 use crate::window::{Options, Page, density};
 
 /// How far the field being typed in stays from what covers the page above and below it, in CSS pixels.
@@ -187,7 +186,7 @@ pub(crate) struct Heard {
     told: Option<Now>,
     #[cfg(target_os = "android")]
     watch: Option<crate::window::android::Watch>,
-    settings: Option<crate::window::settings::Watch>,
+    settings: Option<crate::settings::Watch>,
     #[cfg(target_os = "ios")]
     marks: super::uikit::Marks,
     /// Whether the window was in front when it was last asked about.
@@ -205,7 +204,7 @@ impl Heard {
             told: None,
             #[cfg(target_os = "android")]
             watch: crate::window::android::Watch::new(move || _ = reader.send_event(HostEvent::News)),
-            settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+            settings: crate::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
             #[cfg(target_os = "macos")]
             in_front: false,
             #[cfg(target_os = "ios")]
@@ -269,67 +268,26 @@ impl Heard {
 }
 
 impl Page {
-    /// What the system's settings are now. CSS that asks for the accent color or the text size has them at once.
-    pub(super) fn hear_settings(&mut self, now: Settings) {
-        // A preview of another system's look has that system's accent.
-        if now.accent.is_some() && self.doc.platform() == Platform::here() {
-            self.doc.set_system_accent(now.accent);
+    /// What the user's settings are now, which every page follows, unless the options say.
+    pub(super) fn hear_settings(&mut self, mut now: UserSettings) {
+        if self.options.media_preferences.is_some() {
+            now.reduced_motion = None;
+            now.contrast = None;
+            now.color_scheme = None;
         }
-        if let Some(text_scale) = now.text_scale {
-            let variables = self.doc.env_variables();
-            self.doc.set_env_variables(EnvVariables {
-                text_scale,
-                ..variables
-            });
-        }
-        self.still = now.reduced_motion.or(self.still);
-        self.scheme = now.scheme.or(self.scheme);
-        self.more_contrast = now.more_contrast.or(self.more_contrast);
+        self.doc.set_user_settings(now);
         self.redraw = true;
     }
 
-    /// Every page is told whether the user wants less motion and more contrast, and one with the native style is light or
-    /// dark as the system is, unless the options say. The icons on a phone's bars, which are over such a page, are dark on
-    /// a light one.
-    pub(super) fn follow_scheme(&mut self) {
-        self.take_preferences();
-        #[cfg(target_os = "android")]
+    /// The icons on a phone's bars, which are over a page with the native style, are dark on a light one.
+    #[cfg(target_os = "android")]
+    pub(super) fn color_bar_icons(&mut self) {
+        self.doc.follow_color_scheme();
         if self.doc.has_native_style() {
             let scheme = self.doc.media_preferences().color_scheme;
             if self.bars.replace(scheme) != Some(scheme) {
                 crate::window::android::dark_bar_icons(scheme == ColorScheme::Light);
             }
-        }
-    }
-
-    fn take_preferences(&mut self) {
-        if self.options.media_preferences.is_some() {
-            return;
-        }
-        let was = self.doc.media_preferences();
-        let mut now = was;
-        // What the app itself set is no longer what it was last told, and stays.
-        if let Some(still) = self.still.take()
-            && was.reduced_motion == self.told.0
-        {
-            now.reduced_motion = still;
-            self.told.0 = still;
-        }
-        if let Some(more) = self.more_contrast.take()
-            && was.contrast == self.told.1
-        {
-            now.contrast = if more { Contrast::More } else { Contrast::NoPreference };
-            self.told.1 = now.contrast;
-        }
-        // Any page reads right with less motion or more contrast. Dark is the page's to choose: one that never had a dark
-        // look tried would come up in half of one.
-        if self.doc.has_native_style()
-            && let Some(scheme) = self.scheme.take()
-        {
-            now.color_scheme = scheme;
-        }
-        if now != was {
-            self.doc.set_media_preferences(now);
         }
     }
 

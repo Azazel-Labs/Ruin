@@ -219,6 +219,7 @@ public:
 	uint32 ViewsDrawn(int32 Slot);
 	bool ReadsBlocks();
 	bool InWorld() const { return bInWorld; }
+	bool FollowsUserSettings() const { return bFollowUserSettings; }
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
@@ -347,6 +348,12 @@ public:
 	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */
 	void SetMipmaps(bool bEnabled) { bMipmaps = bEnabled; }
 
+	/**
+	 * Whether the page is told what the player set in their system: less motion (`prefers-reduced-motion`), more contrast,
+	 * the text size and the accent color. It is, unless you turn it off, for a game that has settings of its own for them.
+	 */
+	void SetFollowUserSettings(bool bEnabled) { bFollowUserSettings = bEnabled; }
+
 	/** Game thread only. Set an immutable per-slot renderer snapshot (null removes it). Submitted frames keep
 	 * their own reference through graph execution and latest-frame replays. Rebuild mappings after loading a new document.
 	 * Slot 0 is the shown page; inspector and selftest slots are independent. */
@@ -388,6 +395,7 @@ private:
 	bool bDirectSlate = false;
 	bool bMipmaps = false;
 	bool bInWorld = false;
+	bool bFollowUserSettings = true;
 
 	/** The game's textures by the page's names for them; what the page was told of each, and its key in a frame. */
 	UPROPERTY(Transient)

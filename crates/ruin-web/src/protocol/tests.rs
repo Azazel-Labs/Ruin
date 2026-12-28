@@ -156,6 +156,11 @@ fn every_message() -> Vec<Message> {
             css_px_per_inch: 150.0,
             source: "guessed".into(),
         },
+        Message::Prefers {
+            reduced_motion: true,
+            contrast: Contrast::NoPreference,
+            color_scheme: ColorScheme::Dark,
+        },
         Message::Edit {
             seq: 0,
             edit: Edit::SetText {

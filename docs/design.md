@@ -1245,13 +1245,21 @@ color preference; `(prefers-color-scheme)` is true for either value. Reduced mot
 comparisons are invalid/unknown, including under negation. They work in nested queries and sheet attributes.
 
 The application supplies platform settings or its own overrides on the document-owning thread. The core
-does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
+does not poll the OS unless it's asked to (below), infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
 page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
 right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
-dark look nobody tried would come up in half of one. On
+dark look nobody tried would come up in half of one. That's `Document::set_user_settings(UserSettings)`: each of its
+fields is `None` where the system doesn't say, and the page remembers what it was last told, so that one an app or a game
+set to something else stays (`document/user_settings.rs`).
+
+A host with a window of its own calls `Document::follow_user_settings` each frame, with the feature `settings`
+(`ruin_document_follow_user_settings` in C). `src/settings.rs` reads the system once a second for every page that calls it,
+and asks it for no callbacks, as an engine may let go of the library that Ruin is in: once no page follows it, no thread or
+handler of it is left. The engine integrations call it; the playground sends what the browser's media queries say
+(`Message::Prefers`). On
 phones the window also sets the safe area insets and text scale below. It asks Android through JNI
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
@@ -2850,12 +2858,12 @@ classes a page names its parts with) followed by the system's own sheet, all in 
 - Light and dark come from winit on Windows, macOS and the web, from the settings portal on Linux, and from the system
   itself on Android and iOS, as the text size does.
 - On Windows the window reads the accent color, the text size and whether animations are on from
-  `Windows.UI.ViewManagement.UISettings` (`window/settings.rs`), through the `windows` crate, whose calls to it are
+  `Windows.UI.ViewManagement.UISettings` (`src/settings.rs`), through the `windows` crate, whose calls to it are
   safe. Windows tells of a change on a thread of its own, which wakes the window's. What an app set itself
   (`Options::media_preferences`) stays.
 - A Mac's accent color and Reduce Motion come from AppKit through `objc2-app-kit`, read again when the window is back
   in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
-  (a small client of Ruin's own, `window/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
+  (a small client of Ruin's own, `src/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
   `contrast` and `reduced-motion`, and GNOME's text size and animation setting.
 - A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
   the Mac (`Document::place_pickers`), and under the select elsewhere.

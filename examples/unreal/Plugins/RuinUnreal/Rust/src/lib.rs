@@ -81,6 +81,8 @@ pub trait ViewBase {
     fn reads_blocks(&self) -> bool;
     /// Whether the page is drawn straight into the scene, as a panel in it.
     fn in_world(&self) -> bool;
+    /// Whether the page is told what the player set in their system: less motion, more contrast and so on.
+    fn follows_user_settings(&self) -> bool;
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
     /// of them: see [`textures::flush`].
     fn image_textures(&self, all: bool) -> String;
@@ -517,6 +519,9 @@ impl RuinView {
         page.scale = scale;
         page.doc.set_time(time);
         page.doc.set_in_world(self.in_world());
+        if self.follows_user_settings() {
+            page.doc.follow_user_settings();
+        }
         let (mut wrote, mut problems) = (false, Vec::new());
         // Two would both fill in what the page asks for.
         if !self.bound {

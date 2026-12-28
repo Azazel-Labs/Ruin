@@ -193,6 +193,8 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
+mod user_settings;
+pub use user_settings::UserSettings;
 mod view_transition;
 mod views3d;
 mod virtual_list;
@@ -270,6 +272,12 @@ pub struct Document {
     env_variables: EnvVariables,
     /// The system's accent color, if the host said: see [`Document::set_system_accent`].
     accent: Option<SystemAccent>,
+    /// What it was last told of the user's settings: see [`Document::set_user_settings`].
+    told: user_settings::Told,
+    /// The system's own that it follows, and which reading of them it has: `Some(None)` where the system isn't asked. See
+    /// [`Document::follow_user_settings`].
+    #[cfg(feature = "settings")]
+    follows: Option<Option<(Arc<crate::settings::Shared>, u64)>>,
     /// The system whose look the native style has; see [`Document::set_platform`].
     platform: Option<Platform>,
     sources: Sources,

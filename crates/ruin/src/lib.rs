@@ -68,6 +68,8 @@ pub use ruin_layout::flow;
 #[cfg(feature = "screen")]
 #[doc(hidden)]
 pub mod screen;
+#[cfg(feature = "settings")]
+mod settings;
 
 /// AccessKit, at the version the `access` feature builds against: for hosts of their own that hand
 /// [`AccessTree::to_accesskit`]'s updates to its adapters.

@@ -644,7 +644,7 @@ jobs:
         if: ${{ !matrix.homebrew }}
         run: |
           crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
-          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
               # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
