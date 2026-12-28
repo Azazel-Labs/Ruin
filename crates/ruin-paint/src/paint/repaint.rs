@@ -83,6 +83,7 @@ pub fn patch(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
         showing: None,
     };

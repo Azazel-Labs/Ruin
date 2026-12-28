@@ -32,6 +32,14 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn boxed(&mut self, i: usize) {
+        if !self.plainly_boxed(i) {
+            self.wholly_boxed(i);
+        }
+    }
+
+    /// Draws box `i`, whatever its style and the host do to it.
+    #[inline(never)]
+    fn wholly_boxed(&mut self, i: usize) {
         let layout = self.layout;
         let Some(style) = self.styles.get(layout.boxes[i].node) else {
             return;

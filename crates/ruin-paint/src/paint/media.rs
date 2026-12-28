@@ -364,6 +364,27 @@ impl Media {
             .reduce(|(x, y), (dx, dy)| (x + dx, y + dy))
     }
 
+    /// Whether the host moves, hides or fills no box at all: [`Media::sets`] is false of every one.
+    pub(crate) fn sets_none(&self) -> bool {
+        self.translate.is_empty()
+            && self.follow.is_empty()
+            && self.hidden.is_empty()
+            && self.images.is_empty()
+            && self.playing.is_empty()
+            && self.views.is_empty()
+            && self.leaving.is_empty()
+    }
+
+    /// Whether the host moves box `node` or hides it, or it draws an image, an animation, a 3D view or what left the page.
+    pub(crate) fn sets(&self, node: NodeId) -> bool {
+        self.translated(node)
+            || self.hides(node)
+            || self.images.contains_key(&node)
+            || self.playing.contains_key(&node)
+            || self.views.contains_key(&node)
+            || self.leaving.contains_key(&node)
+    }
+
     /// Whether the host moves a box, or it follows its anchor, or is on its way to where it's laid out.
     #[inline]
     pub fn translated(&self, node: NodeId) -> bool {

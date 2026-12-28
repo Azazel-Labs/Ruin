@@ -197,6 +197,7 @@ pub fn splice(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
         showing: None,
     };
@@ -336,6 +337,7 @@ pub fn slide(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
         showing: None,
     };

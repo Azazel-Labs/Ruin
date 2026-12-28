@@ -11,6 +11,7 @@ mod filter;
 mod game_art;
 mod joins;
 mod motion;
+mod plain;
 mod splices;
 mod viewport;
 

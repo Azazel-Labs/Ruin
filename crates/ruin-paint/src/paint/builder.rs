@@ -61,6 +61,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) space: u32,
     /// The scroll container's child being drawn, in the index's units, or [`NO_CMD`] outside any.
     pub(crate) unit: u32,
+    /// What's drawn the short way ([`Builder::plainly_boxed`]).
+    pub(crate) plain: Plain,
     /// The box being drawn as a plane of a 3D scene, the scene placing it (see [`Builder::scene`]).
     pub(crate) plane: Option<u32>,
     /// While a view transition draws, the element its picture is being drawn of.
@@ -278,6 +280,7 @@ pub fn rebuild(
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
         showing: None,
     };

@@ -35,6 +35,7 @@ mod math;
 mod media;
 mod motion;
 mod picture;
+mod plain;
 mod recolor;
 mod redraw;
 mod repaint;
@@ -98,6 +99,7 @@ pub use list::*;
 pub use media::*;
 pub use motion::{motion_transform, transform_rect};
 pub use picture::{MAX_PICTURE_TILES, Picture};
+use plain::Plain;
 use recolor::*;
 pub use repaint::*;
 #[doc(inline)]

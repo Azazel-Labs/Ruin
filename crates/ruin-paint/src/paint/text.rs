@@ -469,6 +469,14 @@ fn past(line: &Line, shift: f32, [left, right]: [f32; 2], rtl: bool) -> bool {
 
 impl<'a> Builder<'a> {
     pub(crate) fn text(&mut self, i: usize) {
+        if !self.plainly_texted(i) {
+            self.wholly_texted(i);
+        }
+    }
+
+    /// Draws text `i`, whatever its styles and the host do to it.
+    #[inline(never)]
+    fn wholly_texted(&mut self, i: usize) {
         let layout = self.layout;
         let t = &layout.texts[i];
         let start = self.cmds.len();
@@ -484,8 +492,14 @@ impl<'a> Builder<'a> {
             self.text_cmds(i, t, start);
             self.boxes = false;
         }
-        let end = self.cmds.len();
         let cut = self.index.is_some() && self.may_cut(t);
+        self.index_text(i, t, start, cut);
+    }
+
+    /// Notes in the index what text `i` drew, from command `start` on and in `text_runs`, and whether its lines may
+    /// be `cut` for an ellipsis.
+    pub(crate) fn index_text(&mut self, i: usize, t: &TextLayout, start: usize, cut: bool) {
+        let end = self.cmds.len();
         if let Some(index) = &mut self.index {
             index.texts[i] = narrow(start..end);
             index.drawn_texts.push(i as u32);

@@ -663,6 +663,13 @@ impl Styles {
         self.slab.iter().any(|s| s.host_look.is_some())
     }
 
+    /// [`Styles::get`], and a number for the style, the same for every element that shares it.
+    #[doc(hidden)]
+    #[inline]
+    pub fn shared(&self, node: NodeId) -> Option<(u32, &ComputedStyle)> {
+        self.id(node).map(|id| (id.0, self.style(id)))
+    }
+
     #[inline]
     fn id(&self, node: NodeId) -> Option<StyleId> {
         let &i = self.by_slot.get(node.index())?;
