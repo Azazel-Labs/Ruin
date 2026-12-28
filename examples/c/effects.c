@@ -60,7 +60,7 @@ int main(void) {
     assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
     first = image_hash(doc);
-    assert(ruin_document_set_time(doc, 1.0) == RUIN_OK);
+    assert(ruin_document_set_time(doc, 1.0));
     assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
     animated = image_hash(doc);
@@ -69,7 +69,7 @@ int main(void) {
         RuinNode dot = ruin_document_element(doc, "dot", RUIN_NUL);
         RuinStr radius = {"radius", RUIN_NUL};
         RuinEffectValue value = {17.0f, 0};
-        assert(ruin_document_set_effect_input(doc, dot, name, radius, RUIN_EFFECT_LENGTH, value) == RUIN_OK);
+        assert(ruin_document_set_effect_input(doc, dot, name, radius, RUIN_EFFECT_LENGTH, value));
         assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
         assert(image_hash(doc) != animated);
         assert(ruin_document_clear_effect_input(doc, dot, name, radius) == RUIN_OK);

@@ -35,7 +35,7 @@ impl Inspect {
         viewport: Viewport,
         scale: f32,
     ) -> Option<&mut Document> {
-        self.inspector.follow(page, PageFrame::new(changed, scale));
+        self.inspector.follow(page, PageFrame::new(scale).with_changed(changed));
         let doc = self.inspector.document_mut()?;
         doc.set_time(page.time());
         doc.update(viewport);

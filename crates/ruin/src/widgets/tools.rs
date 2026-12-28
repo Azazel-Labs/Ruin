@@ -198,8 +198,7 @@ impl Ui {
                 let dx = x - x0;
                 if s.moved.get() || dx.abs() > DRAG_THRESHOLD {
                     s.moved.set(true);
-                    let m = doc.modifiers(e.user);
-                    let v = spec.scrub(v0, dx, m.shift, m.alt);
+                    let v = spec.scrub(v0, dx, doc.modifiers(e.user));
                     if v != g() {
                         w(v);
                     }

@@ -1,6 +1,7 @@
 //! Menu keyboard behavior through the exported C ABI and host input route.
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{
     document::*, domain::*, ffi::*, immediate::*, immediate_layout::*, immediate_widgets::*, input::*, tree::*,
 };
@@ -66,7 +67,15 @@ unsafe fn key(im: *mut RuinIm, doc: *mut RuinDocument, state: &mut State, key: &
     // SAFETY: handles and key string are live; step borrows State only during callbacks.
     unsafe {
         for down in [true, false] {
-            ruin_document_key(doc, key.as_ptr(), RUIN_NUL, key.as_ptr(), RUIN_NUL, down, false, 0);
+            ruin_document_key(
+                doc,
+                key.as_ptr(),
+                RUIN_NUL,
+                key.as_ptr(),
+                RUIN_NUL,
+                if down { RUIN_PRESS_DOWN } else { RUIN_PRESS_UP },
+                0,
+            );
         }
         step(im, doc, state);
     }
@@ -83,7 +92,7 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
         let bar = ruin_document_first_child(doc, root);
         let menu = ruin_document_first_child(doc, bar);
         let head = ruin_document_first_child(doc, menu);
-        assert!(ruin_document_focus(doc, 1, head));
+        assert_eq!(ruin_document_focus(doc, 1, head), RUIN_CHANGED);
         key(im, doc, &mut state, c"ArrowDown");
         assert_eq!(ruin_document_focused(doc, 1), state.first);
         // A committed prefix and Enter can arrive before the immediate frame.
@@ -103,8 +112,7 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
             RUIN_NUL,
             c"Enter".as_ptr(),
             RUIN_NUL,
-            true,
-            false,
+            RUIN_PRESS_DOWN,
             0,
         );
         let count = ruin_document_event_count(doc);
@@ -122,7 +130,15 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
             ruin_document_focus(doc, 2, state.after);
             assert_eq!(ruin_document_focused(doc, 2), state.after);
             let mods = if name == c"F10" { RUIN_MOD_SHIFT } else { 0 };
-            ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, true, false, mods);
+            ruin_document_key(
+                doc,
+                name.as_ptr(),
+                RUIN_NUL,
+                name.as_ptr(),
+                RUIN_NUL,
+                RUIN_PRESS_DOWN,
+                mods,
+            );
             step(im, doc, &mut state);
             assert_eq!(ruin_document_focused(doc, 2), state.context_action);
             assert_eq!(ruin_document_focused(doc, 1), state.after);

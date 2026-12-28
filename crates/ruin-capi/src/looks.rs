@@ -114,9 +114,9 @@ fn control(c: &HostControl, scale: f32, out: &mut String) -> RuinControl {
     }
 }
 
-/// Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out
+/// Says the host draws the look `name`: elements styled `appearance: host(name)` are laid out
 /// and Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any
-/// other, with a warning that names the look.
+/// other, with a warning that names the look. [`ruin_document_release_look`] gives it back.
 ///
 /// # Safety
 ///
@@ -126,7 +126,6 @@ pub unsafe extern "C" fn ruin_document_claim_look(
     doc: *mut RuinDocument,
     name: *const c_char,
     len: usize,
-    on: bool,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
@@ -135,11 +134,28 @@ pub unsafe extern "C" fn ruin_document_claim_look(
             if name.is_empty() {
                 return Err(Fail::range("a look needs a name"));
             }
-            if on {
-                d.doc.claim_look(name);
-            } else {
-                d.doc.release_look(name);
-            }
+            d.doc.claim_look(name);
+            Ok(())
+        })
+    }
+}
+
+/// Gives back the look `name`, which the host claimed with [`ruin_document_claim_look`] and draws no more: from the next
+/// update Ruin draws the elements that ask for it. One that wasn't claimed changes nothing.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_release_look(
+    doc: *mut RuinDocument,
+    name: *const c_char,
+    len: usize,
+) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live, and `name` readable.
+    unsafe {
+        with_status(doc, |d| {
+            d.doc.release_look(utf8(name, len, "look")?);
             Ok(())
         })
     }

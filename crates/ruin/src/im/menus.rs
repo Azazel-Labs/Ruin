@@ -2,7 +2,7 @@
 
 use crate::components::PopupSide;
 use crate::components::menu::{self, Focus};
-use crate::document::{Document, EventKind, FocusFrom, Key, NodeId, Rect};
+use crate::document::{Document, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect};
 
 use crate::im::{Context, Kind, Response, Ui, mix, shown_part};
 
@@ -273,7 +273,7 @@ impl Context {
             let command = match event.kind {
                 EventKind::Key { key, shift } => {
                     self.menu_nav.reset_search(user);
-                    menu::key(doc, node, key, shift)
+                    menu::key(doc, node, key, Modifiers::NONE.with_shift(shift))
                 }
                 EventKind::Text { ref text, time } => self.menu_nav.text(doc, user, node, text, time),
                 _ => None,

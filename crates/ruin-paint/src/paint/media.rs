@@ -44,6 +44,17 @@ impl Translate {
     }
 }
 
+/// What a page is drawn into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DrawnIn {
+    /// A picture of the page, seen head-on.
+    Page,
+    /// A 3D scene, straight into it ([`Media::in_world`]).
+    World,
+}
+
+ruin_css::when!(DrawnIn: World else Page);
+
 /// What a page draws that isn't in its markup: loaded Lottie animations by their `src`, the time they're
 /// drawn at, how far its scroll containers are scrolled, and how far the host moved boxes.
 #[derive(Clone, Debug, Default)]
@@ -293,7 +304,7 @@ fn xywh(fragment: &str, w: u32, h: u32) -> Option<[u32; 4]> {
 #[derive(Clone, Debug)]
 pub struct Playing {
     pub animation: Arc<lottie::Animation>,
-    pub looping: bool,
+    pub repeat: lottie::Repeat,
     pub playback: lottie::Playback,
 }
 

@@ -1,6 +1,7 @@
 //! Drawing shape items: collecting geometry, painting it, and trimming paths.
 
 use super::*;
+use crate::paint::vector::Polyline;
 
 /// A shape's path in its group's coordinates, and the transform from them to the layer's.
 #[derive(Clone, Debug)]
@@ -234,7 +235,7 @@ fn fill_merged(p: &Paint<'_>, g: &Geom, rule: FillRule, f: f32, world: &Transfor
     };
     out.push(Cmd::PushClipPath(ClipPath { parts, transform: clip }));
     out.push(Cmd::Path {
-        path: new_path(&mut w.paths, |b| b.polyline(&corners, true)),
+        path: new_path(&mut w.paths, |b| b.polyline(&corners, Polyline::Closed)),
         transform: vector::concat(world, &p.xform),
         style,
         brush,

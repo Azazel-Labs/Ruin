@@ -1,5 +1,6 @@
 //! UI that belongs to one player: the `player` attribute, and what another player's input may do there.
 
+use crate::Change;
 use crate::dom::{NodeId, USERS};
 
 use super::{Document, Input, Pointer, Response, User};
@@ -43,8 +44,8 @@ impl Document {
     /// `player` attribute (`player="2"`), and everything in it. [`PlayerInput::Shared`], the default, lets anyone's
     /// input work anywhere; [`PlayerInput::Follow`] makes input act as the player whose UI it presses into;
     /// [`PlayerInput::Owner`] keeps each player's UI to that player's input.
-    pub fn set_player_input(&mut self, mode: PlayerInput) {
-        self.input.players.mode = mode;
+    pub fn set_player_input(&mut self, mode: PlayerInput) -> Change {
+        Change::set(&mut self.input.players.mode, mode)
     }
 
     /// What one player's input may do in another player's UI: see [`Document::set_player_input`].
@@ -62,12 +63,13 @@ impl Document {
     /// Makes `user`'s mouse, touch and keyboard act as `player`'s from now on, as an editor's menu of players
     /// does: what `user` acted as before lets go of what the pointer hovered and pressed. Their gamepad still
     /// plays as `user`.
-    pub fn set_acting_as(&mut self, user: User, player: User) {
+    pub fn set_acting_as(&mut self, user: User, player: User) -> Change {
         let before = self.acting_as(user);
         if before != player {
             self.dispatch(before, Input::PointerLeave(Pointer::mouse(-1.0, -1.0)));
         }
         self.input.players.acting[user.index()] = (player != user).then_some(player);
+        Change::when(before != player)
     }
 
     /// The player `node` belongs to: the nearest `player` attribute at or above it, from 1 to 8. `None` for UI

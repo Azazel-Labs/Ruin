@@ -60,7 +60,7 @@ fn radial_sets_items_around_a_circle_from_the_top_clockwise() {
     }
     // An item's own turn moves only it on, by degrees.
     let body = doc.tree().node(doc.element_by_id("w").unwrap()).parent().unwrap();
-    assert!(doc.set_class(body, "nudge", true));
+    assert!(doc.set_class(body, "nudge", true).changed());
     doc.update(viewport());
     let (x, y, ..) = place(&doc, "b");
     let a = 100f32.to_radians();
@@ -96,8 +96,8 @@ fn custom_layout_changes_draw_as_a_fresh_frame_does() {
     doc.update(viewport());
     let body = doc.tree().node(doc.element_by_id("w").unwrap()).parent().unwrap();
     for name in ["far", "turned", "spread", "nudge", "pad", "gone", "plain"] {
-        step(&mut doc, |d| assert!(d.set_class(body, name, true)));
-        step(&mut doc, |d| assert!(d.set_class(body, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(body, name, true).changed()));
+        step(&mut doc, |d| assert!(d.set_class(body, name, false).changed()));
     }
     // An item added, and one taken away.
     let w = doc.element_by_id("w").unwrap();
@@ -174,7 +174,7 @@ fn an_apps_layout_reads_its_inputs_and_its_items_text_is_laid_out() {
     // The text is an item too, after the two, as wide as its words.
     assert!(r.w > 76.0 && r.h == 20.0, "{r:?}");
     let body = doc.tree().node(doc.element_by_id("r").unwrap()).parent().unwrap();
-    step(&mut doc, |d| assert!(d.set_class(body, "x", true)));
+    step(&mut doc, |d| assert!(d.set_class(body, "x", true).changed()));
     let s = doc.element_by_id("s").unwrap();
     step(&mut doc, |d| _ = d.set_attr(s, "style", Some("--row-drop: 15px")));
 }
@@ -196,5 +196,5 @@ fn a_positioned_child_isnt_an_item_and_is_placed_as_in_a_block() {
     let (x, y, w, h) = place(&doc, "l");
     assert_eq!((x, y, w, h), (130.0, 140.0, 40.0, 20.0));
     let body = doc.tree().node(doc.element_by_id("w").unwrap()).parent().unwrap();
-    step(&mut doc, |d| assert!(d.set_class(body, "far", true)));
+    step(&mut doc, |d| assert!(d.set_class(body, "far", true).changed()));
 }

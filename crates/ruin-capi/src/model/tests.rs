@@ -1,4 +1,5 @@
 use super::*;
+use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8};
 use crate::translation::*;
 use ruin::{Document, Viewport};
@@ -119,10 +120,10 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
             calls: 0,
             bad: std::cell::Cell::new(false),
         };
-        assert_eq!(ruin_model_set(m, view("count"), number(1.0)), RUIN_OK);
+        assert_eq!(ruin_model_set(m, view("count"), number(1.0)), RUIN_CHANGED);
         assert_eq!(
             ruin_model_set_translator(m, Some(translate), (&mut locale as *mut Locale).cast()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(ruin_model_bind(m, &mut d, 0), RUIN_OK);
         let viewport = Viewport {
@@ -132,7 +133,7 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
         };
         for (count, french, want) in [(1.0, false, "1 item"), (2.0, false, "2 items"), (2.0, true, "2 objets")] {
             locale.french = french;
-            assert_eq!(ruin_model_set(m, view("count"), number(count)), RUIN_OK);
+            assert_ne!(ruin_model_set(m, view("count"), number(count)), RUIN_CHANGE_FAILED);
             assert_eq!(ruin_model_locale_changed(m), RUIN_OK);
             assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
             assert_eq!(content(&d, "items"), want);
@@ -164,7 +165,7 @@ fn c_model_formats_typed_messages_and_updates_live_text_and_attributes() {
         locale.bad.set(false);
         ruin_model_locale_changed(m);
         assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
-        assert_eq!(ruin_model_set_translator(m, None, std::ptr::null_mut()), RUIN_OK);
+        assert_eq!(ruin_model_set_translator(m, None, std::ptr::null_mut()), RUIN_CHANGED);
         assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
         assert_eq!(content(&d, "items"), "items");
         ruin_model_free(m);
@@ -180,8 +181,9 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
             "<p>{{unknown}}</p><p id='ok'>{{value}}</p><p>{{t('x', value)}}</p>",
         ));
         let m = ruin_model_new(&mut d);
-        assert_eq!(ruin_model_set(m, view("value"), text("before")), RUIN_OK);
-        assert_eq!(ruin_model_set(m, view("9bad"), number(0.0)), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_model_set(m, view("value"), text("before")), RUIN_CHANGED);
+        assert_eq!(ruin_model_set(m, view("9bad"), number(0.0)), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_model_set(
                 m,
@@ -191,8 +193,9 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
                     ..number(0.0)
                 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_model_bind(m, &mut d, 0), RUIN_ERROR_FORMAT);
         let problems = ruin_model_problems(m);
         assert!(
@@ -201,8 +204,9 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
                 .contains("named translation arguments")
         );
         assert_eq!(content(&d, "ok"), "before");
-        assert_eq!(ruin_model_set(m, view("value"), text("after")), RUIN_OK);
-        assert_eq!(ruin_model_set(m, view("new_name"), number(1.0)), RUIN_ERROR_STATE);
+        assert_eq!(ruin_model_set(m, view("value"), text("after")), RUIN_CHANGED);
+        assert_eq!(ruin_model_set(m, view("new_name"), number(1.0)), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_STATE);
         assert_eq!(ruin_model_flush(m, &mut d), RUIN_OK);
         assert_eq!(content(&d, "ok"), "after");
         let mut value = number(0.0);

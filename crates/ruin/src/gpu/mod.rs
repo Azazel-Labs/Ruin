@@ -21,6 +21,7 @@
 //! an sRGB target would convert its colors. A renderer made to blend in linear light instead
 //! ([`Renderer::with_blend`]) draws into an sRGB format, or a float one that holds linear light, such as a scene's.
 
+use crate::Change;
 use std::ops::Range;
 
 mod backdrop;
@@ -412,10 +413,13 @@ impl Renderer {
     /// Lets 3D views be drawn with the sample counts in `supported` (a bit each, 1 << n for n samples; see
     /// [`samples3d_supported`]), for this renderer and its siblings. Without it they're drawn with 1 or 4, which
     /// every device supports; a view asking for another count gets the most supported below it.
-    pub fn set_samples3d_supported(&self, supported: u32) {
-        self.shared
+    pub fn set_samples3d_supported(&self, supported: u32) -> Change {
+        let supported = supported | 2;
+        let was = self
+            .shared
             .samples3d
-            .store(supported | 2, std::sync::atomic::Ordering::Relaxed);
+            .swap(supported, std::sync::atomic::Ordering::Relaxed);
+        Change::when(was != supported)
     }
 
     /// Whether every pipeline is of shaders compiled as the program was built (feature `precompiled`): false while
@@ -461,7 +465,7 @@ impl Renderer {
         if shared.pictures.many {
             core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
         }
-        core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
+        core.set_reads_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
         const STORAGE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
         let records = records::Records::where_needed(device, &core);
         let buffer = |b, label, usage| match &records {
@@ -540,14 +544,16 @@ impl Renderer {
     /// Names the debug group each frame it draws is recorded in, which a frame debugger (RenderDoc, PIX) shows
     /// as "`name` frame 12" around the frame's targets, passes and draws: "ruin" at first. A host with several
     /// renderers (a page and an overlay) tells their frames apart by it.
-    pub fn set_debug_name(&mut self, name: &str) {
+    pub fn set_debug_name(&mut self, name: &str) -> Change {
+        let change = Change::when(self.debug_name != name);
         name.clone_into(&mut self.debug_name);
+        change
     }
 
     /// Caps the bytes the atlas of glyph and path masks may take, and lets its least recently used pages go past
     /// that: see [`RenderCore::set_atlas_budget`].
-    pub fn set_atlas_budget(&mut self, bytes: u64) {
-        self.core.set_atlas_budget(bytes);
+    pub fn set_atlas_budget(&mut self, bytes: u64) -> Change {
+        self.core.set_atlas_budget(bytes)
     }
 
     /// How full the atlas is, and what it has let go of: see [`RenderCore::atlas_stats`].
@@ -562,13 +568,13 @@ impl Renderer {
     }
 
     /// Caps the bytes of GPU memory pictures may take: see [`RenderCore::set_image_budget`].
-    pub fn set_image_budget(&mut self, bytes: u64) {
-        self.core.set_image_budget(bytes);
+    pub fn set_image_budget(&mut self, bytes: u64) -> Change {
+        self.core.set_image_budget(bytes)
     }
 
     #[doc(hidden)]
-    pub fn set_icon_side(&mut self, side: u32) {
-        self.core.set_icon_side(side);
+    pub fn set_icon_side(&mut self, side: u32) -> Change {
+        self.core.set_icon_side(side)
     }
 
     /// How much GPU memory pictures take: see [`RenderCore::image_stats`].
@@ -586,19 +592,19 @@ impl Renderer {
     /// canvas ([`RenderCore::canvas`]) are see-through. A window with nothing under the page clears it, to white
     /// as a browser does, or to transparent for a window the desktop shows through. Like any clear color of wgpu's,
     /// it's in linear light for a renderer that blends in it ([`Renderer::with_blend`]).
-    pub fn set_backdrop(&mut self, backdrop: Option<wgpu::Color>) {
-        self.backdrop = backdrop;
+    pub fn set_backdrop(&mut self, backdrop: Option<wgpu::Color>) -> Change {
         self.core.set_root_clear(backdrop.map(|c| [c.r, c.g, c.b, c.a]));
+        Change::set(&mut self.backdrop, backdrop)
     }
 
     /// What it draws many letters for the first time with, on several threads: see [`RenderCore::set_jobs`].
-    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
-        self.core.set_jobs(jobs);
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
+        self.core.set_jobs(jobs)
     }
 
     /// Caps the texels the layers of a frame may have: see [`RenderCore::set_layer_budget`].
-    pub fn set_layer_budget(&mut self, texels: u64) {
-        self.core.set_layer_budget(texels);
+    pub fn set_layer_budget(&mut self, texels: u64) -> Change {
+        self.core.set_layer_budget(texels)
     }
 
     /// Brings the GPU objects up to the core: buffers and the atlas big enough, its writes staged, and (after a
@@ -756,12 +762,13 @@ impl Renderer {
     /// Sets the time transitions are drawn at, in seconds on the document's clock ([`DisplayList::time`]): a
     /// write of four bytes, with nothing else uploaded. A host calls it each frame a transition runs, when the
     /// display list didn't change (prepare and patch take the time from the list).
-    pub fn set_time(&mut self, seconds: f64) {
-        self.core.set_time(seconds);
+    pub fn set_time(&mut self, seconds: f64) -> Change {
+        let change = self.core.set_time(seconds);
         // An effect's frame may draw more shapes than the last: a vertex buffer, in no bind group.
         let effects = &mut self.buffers[Buffer::Effects as usize];
         effects.fit(&self.device, self.core.capacity(Buffer::Effects), &mut self.retired);
         self.flush();
+        change
     }
 
     /// Forgets the glyphs and paths the atlas holds, for a display list whose fonts aren't the last one's (see
@@ -842,9 +849,10 @@ impl Renderer {
 
     /// Sets the size of the target [`Renderer::render`] draws into and the page pixel at its top-left corner.
     /// It's one small write: scrolling and resizing the target don't need a new [`Renderer::prepare`].
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
-        self.core.set_view(size, origin);
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
+        let change = self.core.set_view(size, origin);
         self.flush();
+        change
     }
 
     /// A group 1 binding of a layer texture, and a mask's, called `label`.

@@ -30,7 +30,7 @@ final class RuinPage: ObservableObject {
     func picture(_ size: CGSize, scale: Double, dimmed: Bool, change: (RuinPage, [RuinNode]) -> Void) -> CGImage? {
         self.scale = scale
         ruin_document_set_time(doc, Self.now)
-        ruin_document_set_screen_kind(doc, dimmed ? RUIN_UPDATE_SLOW : RUIN_UPDATE_FAST, false)
+        ruin_document_set_screen_kind(doc, dimmed ? RUIN_UPDATE_SLOW : RUIN_UPDATE_FAST, RUIN_SCREEN_SHAPE_RECT)
         change(self, pressed)
         let damage = ruin_document_update(doc, UInt32(size.width * scale), UInt32(size.height * scale), Float(scale))
         if damage != RUIN_DAMAGE_NONE || picture == nil {

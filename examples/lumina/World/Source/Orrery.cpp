@@ -61,12 +61,12 @@ namespace Lumina
 
         void SetText(RuinDocument* Page, RuinNode Node, const char* Text)
         {
-            RuinLumina::CheckStatus(ruin_document_set_text(Page, Node, Text, RUIN_NUL), "set a text");
+            RuinLumina::Check(ruin_document_set_text(Page, Node, Text, RUIN_NUL), "set a text");
         }
 
         void SetStyle(RuinDocument* Page, RuinNode Node, const char* Style)
         {
-            RuinLumina::CheckStatus(ruin_document_set_attr(Page, Node, "style", RUIN_NUL, Style, RUIN_NUL), "set a style");
+            RuinLumina::Check(ruin_document_set_attr(Page, Node, "style", RUIN_NUL, Style, RUIN_NUL), "set a style");
         }
 
         RuinNode Element(RuinDocument* Page, const std::string& Id)
@@ -279,7 +279,7 @@ namespace Lumina
         const std::string Html = Project + "/Source/almanac.html";
         Page = ruin_document_open(Html.c_str(), Html.size());
         Check(Page != nullptr, "open almanac.html");
-        CheckStatus(ruin_document_set_in_world(Page, true), "say that the page is in a world");
+        Check(ruin_document_set_in_world(Page, true), "say that the page is in a world");
         const RuinStr Problems = ruin_document_diagnostics(Page);
         if (Problems.len != 0)
         {
@@ -411,8 +411,8 @@ namespace Lumina
 
             // A quarter of a turn around, it's between the sun and the page's reader.
             const bool bCrosses = std::abs(Part - 0.25) < kCrossing;
-            CheckStatus(ruin_document_set_class(Page, P.Button, "now", RUIN_NUL, bCrosses), "mark a planet");
-            CheckStatus(ruin_document_set_class(Page, P.Button, "kept", RUIN_NUL, I == Kept), "keep a planet");
+            Check(ruin_document_set_class(Page, P.Button, "now", RUIN_NUL, bCrosses), "mark a planet");
+            Check(ruin_document_set_class(Page, P.Button, "kept", RUIN_NUL, I == Kept), "keep a planet");
             P.StemSurface->SetVectorValue("Glow", I == Kept ? FVector4(P.Color * 2.5f, 0.0f) : FVector4(0.0f));
             const double Wait = (Part < 0.25 ? 0.25 - Part : 1.25 - Part) * P.Year;
             if (bCrosses && Crossing < 0)
@@ -436,7 +436,7 @@ namespace Lumina
         }
         SetText(Page, SaysText, Text);
 
-        CheckStatus(ruin_document_set_time(Page, Time), "set the time");
+        Check(ruin_document_set_time(Page, Time), "set the time");
         ruin_document_update(Page, uint32(kPageWidth), uint32(kPageHeight), 1.0f);
         CheckStatus(ruin_core_update(Core, Page), "read the page");
         ruin_document_curve(Page, &Curve);

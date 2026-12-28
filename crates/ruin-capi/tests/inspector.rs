@@ -30,7 +30,23 @@ mod enabled {
 
     unsafe fn key(doc: *mut RuinDocument, name: &CStr, down: bool, repeat: bool, mods: u32) -> RuinResponse {
         // SAFETY: callers own doc and name is a live NUL-terminated string.
-        unsafe { ruin_document_key(doc, name.as_ptr(), RUIN_NUL, c"".as_ptr(), 0, down, repeat, mods) }
+        unsafe {
+            ruin_document_key(
+                doc,
+                name.as_ptr(),
+                RUIN_NUL,
+                c"".as_ptr(),
+                0,
+                if !down {
+                    RUIN_PRESS_UP
+                } else if repeat {
+                    RUIN_PRESS_HELD
+                } else {
+                    RUIN_PRESS_DOWN
+                },
+                mods,
+            )
+        }
     }
 
     unsafe fn pick_rect(overlay: *mut RuinDocument) -> RuinRect {
@@ -190,9 +206,9 @@ mod enabled {
                 column: 3,
                 function: std::ptr::null(),
             };
-            assert_eq!(ruin_capi::site::ruin_document_set_site(doc, target, site), RUIN_OK);
+            assert_eq!(ruin_capi::site::ruin_document_set_site(doc, target, site), RUIN_CHANGED);
             ruin_document_update(doc, 800, 600, 1.0);
-            assert!(ruin_document_focus(doc, 2, target));
+            assert_eq!(ruin_document_focus(doc, 2, target), RUIN_CHANGED);
             ruin_document_set_event_log(doc, true);
             assert_eq!(ruin_document_enable_inspector(doc, true), RUIN_OK);
             let mods = RUIN_MOD_CTRL | RUIN_MOD_SHIFT;
@@ -314,7 +330,7 @@ mod enabled {
             let doc = ruin_document_from_html(c"<body><input id='field' value='seed'></body>".as_ptr(), RUIN_NUL);
             ruin_document_update(doc, 800, 600, 1.0);
             let field = ruin_document_element(doc, c"field".as_ptr(), RUIN_NUL);
-            assert!(ruin_document_focus(doc, 1, field));
+            assert_eq!(ruin_document_focus(doc, 1, field), RUIN_CHANGED);
             ruin_document_enable_inspector(doc, true);
             key(doc, c"w", true, false, RUIN_MOD_CTRL | RUIN_MOD_SHIFT);
             key(doc, c"w", false, false, 0);
@@ -325,16 +341,16 @@ mod enabled {
             );
             // Even if application code changes focus behind the open panel, pending
             // OS text/composition callbacks must follow the inspector's keyboard owner.
-            assert!(ruin_document_focus(doc, 1, RUIN_NO_NODE));
-            assert!(ruin_document_focus(doc, 1, field));
+            assert_eq!(ruin_document_focus(doc, 1, RUIN_NO_NODE), RUIN_CHANGED);
+            assert_eq!(ruin_document_focus(doc, 1, field), RUIN_CHANGED);
             assert!(!ruin_document_text_input(doc, std::ptr::null_mut()));
             assert!(ruin_document_text(doc, c"leak".as_ptr(), RUIN_NUL).taken);
-            assert!(ruin_document_commit_text(doc, c"leak".as_ptr(), RUIN_NUL, true).taken);
+            assert!(ruin_document_commit_text(doc, c"leak".as_ptr(), RUIN_NUL, RUIN_SUBMIT_YES).taken);
             let value = ruin_document_value(doc, field);
             assert_eq!(std::slice::from_raw_parts(value.ptr.cast::<u8>(), value.len), b"seed");
             ruin_document_set_input_user(doc, 2);
-            assert!(ruin_document_focus(doc, 2, field));
-            ruin_document_commit_text(doc, c"user2".as_ptr(), RUIN_NUL, false);
+            assert_eq!(ruin_document_focus(doc, 2, field), RUIN_CHANGED);
+            ruin_document_commit_text(doc, c"user2".as_ptr(), RUIN_NUL, RUIN_SUBMIT_NO);
             let value = ruin_document_value(doc, field);
             assert_eq!(std::slice::from_raw_parts(value.ptr.cast::<u8>(), value.len), b"user2");
             ruin_document_free(doc);

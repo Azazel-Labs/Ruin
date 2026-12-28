@@ -1,6 +1,7 @@
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, domain::*, ffi::*, immediate::*, immediate_spin::*, input::*, tree::*};
 use std::{ffi::c_void, ptr};
 
@@ -65,7 +66,7 @@ fn c_spin_box_clicks_types_reuses_and_rejects_invalid_settings() {
         assert!(state.changed);
         assert_eq!(state.value, 2.5);
         ruin_document_update(doc, 400, 200, 1.0);
-        assert!(ruin_document_focus(doc, 1, field));
+        assert_eq!(ruin_document_focus(doc, 1, field), RUIN_CHANGED);
         // Select all through the same native key path a C host uses.
         ruin_document_key(
             doc,
@@ -73,8 +74,7 @@ fn c_spin_box_clicks_types_reuses_and_rejects_invalid_settings() {
             RUIN_NUL,
             c"KeyA".as_ptr(),
             RUIN_NUL,
-            true,
-            false,
+            RUIN_PRESS_DOWN,
             RUIN_MOD_CTRL,
         );
         ruin_document_key(
@@ -83,13 +83,20 @@ fn c_spin_box_clicks_types_reuses_and_rejects_invalid_settings() {
             RUIN_NUL,
             c"KeyA".as_ptr(),
             RUIN_NUL,
-            false,
-            false,
+            RUIN_PRESS_UP,
             0,
         );
         ruin_document_text(doc, c"4.74".as_ptr(), RUIN_NUL);
         for down in [true, false] {
-            ruin_document_key(doc, c"Enter".as_ptr(), RUIN_NUL, ptr::null(), 0, down, false, 0);
+            ruin_document_key(
+                doc,
+                c"Enter".as_ptr(),
+                RUIN_NUL,
+                ptr::null(),
+                0,
+                if down { RUIN_PRESS_DOWN } else { RUIN_PRESS_UP },
+                0,
+            );
         }
         assert_eq!(ruin_im_frame(im, doc, Some(build), data), RUIN_OK);
         assert_eq!(state.value, 4.7);

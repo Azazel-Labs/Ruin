@@ -7,11 +7,12 @@
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{
-    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, free, keep,
-    last_failure, utf8, with, with_status,
+    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinChange, RuinStatus, RuinStr,
+    free, keep, last_failure, utf8, with, with_change, with_status,
 };
 use crate::model_calls::Held;
 use crate::model_uses::HeldUse;
+use ruin::Change;
 use ruin::bind::{Bindings, Data, Model, Value, Var};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -149,17 +150,19 @@ pub unsafe extern "C" fn ruin_model_free(model: *mut RuinModel) {
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, value: RuinModelValue) -> RuinStatus {
+pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, value: RuinModelValue) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let value = value.read()?;
             if m.data.contains_key(name) {
                 return Err(Fail::new(RUIN_ERROR_STATE, format!("`{name}` is a list or a record")));
             }
             if let Some(var) = m.values.get(name) {
+                let changed = var.peek() != value;
                 var.set(value);
+                return Ok(Change::when(changed));
             } else {
                 if m.bound {
                     return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
@@ -168,7 +171,7 @@ pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, va
                 m.model.value(name, &var);
                 m.values.insert(name.into(), var);
             }
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }

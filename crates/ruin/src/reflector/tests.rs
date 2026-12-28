@@ -157,7 +157,7 @@ fn a_pick_shows_its_line_in_the_outline() {
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
-        panel.sync(overlay, page, false, 0.0);
+        panel.sync(overlay, page, PageUpdate::Unchanged, 0.0);
         overlay.update(viewport());
     };
     frame(&mut overlay, &mut panel, &page);
@@ -200,7 +200,7 @@ fn the_panel_floats_as_a_window_and_docks_again() {
     let mut page = page();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
-        panel.sync(overlay, page, false, 0.0);
+        panel.sync(overlay, page, PageUpdate::Unchanged, 0.0);
         overlay.update(viewport());
     };
     frame(&mut overlay, &mut panel, &page);
@@ -624,7 +624,7 @@ fn picks_add_the_page_offset_the_host_scrolls_by() {
     );
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     overlay.update(viewport());
     let mut input = InspectorInput::default();
     input.set_page_offset(0.0, 100.0);
@@ -683,7 +683,7 @@ fn pointing_at_an_outline_row_shows_its_element_on_the_page() {
     let (a, b) = (page.element_by_id("a").unwrap(), page.element_by_id("b").unwrap());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
-        panel.sync(overlay, page, false, 0.0);
+        panel.sync(overlay, page, PageUpdate::Unchanged, 0.0);
         overlay.update(viewport());
     };
     frame(&mut overlay, &mut panel, &page);
@@ -732,7 +732,7 @@ fn outlines_follow_a_translated_window() {
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     let frame = |overlay: &mut Document, panel: &mut InspectorPanel, page: &Document| {
-        panel.sync(overlay, page, false, 0.0);
+        panel.sync(overlay, page, PageUpdate::Unchanged, 0.0);
         overlay.update(viewport());
     };
     frame(&mut overlay, &mut panel, &page);

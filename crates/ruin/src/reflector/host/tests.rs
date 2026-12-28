@@ -31,7 +31,7 @@ impl Host {
     fn frame(&mut self) {
         let damage = self.page.update(VIEW);
         self.inspector
-            .follow(&mut self.page, PageFrame::new(damage != Damage::None, 1.0));
+            .follow(&mut self.page, PageFrame::new(1.0).with_changed(damage != Damage::None));
         self.page.give_back_damage(damage);
         if let Some(doc) = self.inspector.document_mut() {
             doc.update(VIEW);
@@ -44,7 +44,7 @@ impl Host {
         } else {
             KeyEvent::up(key, code)
         };
-        let event = event.with_mods(Modifiers::new(chord, chord, false, false));
+        let event = event.with_mods(Modifiers::NONE.with_shift(chord).with_ctrl(chord));
         self.inspector.input(&mut self.page, Input::Key(event))
     }
 
@@ -129,7 +129,7 @@ fn a_renderer_on_another_thread_says_later_what_it_did() {
     host.open();
     let panel = host.inspector.panel_mut().unwrap();
     panel.show_section("Cost");
-    panel.record_frames(true);
+    panel.set_recording(true);
     host.frame();
     let frame = host.page.frame_history().last().unwrap().frame;
     let note = RenderNote {

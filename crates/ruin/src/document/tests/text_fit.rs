@@ -59,7 +59,7 @@ fn fitted_text_grows_or_shrinks_to_its_width() {
     assert!(small.iter().all(|g| g.2 < 20.0 && g.2 > 5.0), "{small:?}");
     assert!(ink_end(&small) < 80.0);
     let height = rect(&doc, label).h;
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     class(&mut doc, label, "off", true);
     let natural = glyphs_in(&doc, label);
     assert!(natural.iter().all(|g| g.2 == 20.0));
@@ -133,7 +133,7 @@ fn box_fitted_text_fits_its_box_at_one_size() {
     let small = in_box(&doc, card);
     assert!(small < 20.0 && small > 8.0, "{small}");
     assert_eq!(rect(&doc, card).h, 60.0);
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     // Room to spare: as it is when it shrinks, bigger when it grows.
     class(&mut doc, card, "tall", true);
     assert_eq!(in_box(&doc, card), 20.0);

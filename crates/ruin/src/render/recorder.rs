@@ -2,10 +2,11 @@
 //! ([`FrameRecorder`]), to step back through one frame at a time after a hitch, and kept in a file
 //! ([`Recording`]).
 
+use crate::Change;
 use std::collections::VecDeque;
 
 use super::*;
-use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath};
+use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath, Toward};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
 /// What a recording file starts with, and the version of its form this reads and writes. It's a `.ruincap` as a
@@ -95,10 +96,11 @@ impl FrameRecorder {
     }
 
     /// Keeps the last `capacity` frames (at least one) from now on, letting go of older ones it has.
-    pub fn set_capacity(&mut self, capacity: usize) {
-        self.capacity = capacity.max(1);
+    pub fn set_capacity(&mut self, capacity: usize) -> Change {
+        let change = Change::set(&mut self.capacity, capacity.max(1));
         let extra = self.frames.len().saturating_sub(self.capacity);
         self.frames.drain(..extra);
+        change
     }
 
     /// Whether `page`'s last update is one to record: it's recording, and hasn't recorded that update. Without the
@@ -108,12 +110,12 @@ impl FrameRecorder {
         self.on && page.frame_history().last().is_some_and(|r| self.last != Some(r.frame))
     }
 
-    /// Records `page`'s last update, with `costs` counted for it (`drawn` saying how, see [`FrameReport::drawn`]),
+    /// Records `page`'s last update, with `costs` counted for it (`from` saying how),
     /// keeping its `elements` costliest, if it [`FrameRecorder::wants`] it. Returns whether it did.
-    pub fn record(&mut self, page: &Document, costs: &FrameCosts, drawn: bool, elements: usize) -> bool {
+    pub fn record(&mut self, page: &Document, costs: &FrameCosts, from: CostSource, elements: usize) -> bool {
         let wanted = self.wants(page);
         if wanted {
-            self.push(FrameReport::of(page, costs, drawn, elements));
+            self.push(FrameReport::of(page, costs, from, elements));
         }
         wanted
     }
@@ -156,9 +158,10 @@ impl FrameRecorder {
         Some((from + by).clamp(0, last as isize) as usize)
     }
 
-    /// The nearest frame before frame `at` (after it, `forward`) that was built again: a hitch. `None` past the
+    /// The nearest frame before frame `at` (or after it) that was built again: a hitch. `None` past the
     /// last one. From the live frame (`at` `None`), back from the newest.
-    pub fn step_rebuilt(&self, at: Option<usize>, forward: bool) -> Option<usize> {
+    pub fn step_rebuilt(&self, at: Option<usize>, toward: Toward) -> Option<usize> {
+        let forward = toward == Toward::Next;
         let n = self.frames.len();
         let rebuilt = |i: &usize| self.frames[*i].rebuilt.is_some();
         match (at, forward) {
@@ -232,7 +235,7 @@ impl Recording {
     /// doc.update(Viewport { width: 128.0, height: 64.0, auto_height: false });
     /// let list = doc.current().unwrap().display_list.clone();
     /// let costs = FrameCosts::of_list(&list, doc.engine_mut());
-    /// let recording = Recording { frames: vec![FrameReport::of(&doc, &costs, false, 10)] };
+    /// let recording = Recording { frames: vec![FrameReport::of(&doc, &costs, CostSource::List, 10)] };
     /// assert_eq!(Recording::load(&recording.save()).unwrap(), recording);
     /// ```
     pub fn save(&self) -> Vec<u8> {

@@ -454,7 +454,7 @@ From C, `ruin_document_set_cues`, `ruin_document_take_cue` (one `RuinCue` at a t
 
 Send buttons as `Input::Pad { button, down }` and sticks as `Input::Axis { axis, value }` (-1 to 1, y down).
 `PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which browsers share.
-From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down)` and
+From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)` and
 `ruin_document_pad_axis(doc, RUIN_PAD_AXIS_LEFT_Y, value)`, with a name for each.
 
 A stick pushed right or **down** is positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive, so

@@ -1,4 +1,5 @@
 use super::*;
+use crate::{Change, Modifiers};
 
 fn pointer(doc: &Document, option: &str) -> Pointer {
     let r = doc.drawn_rect(mirror(doc, id(doc, option))).unwrap();
@@ -100,7 +101,7 @@ fn each_user_keeps_their_own_shift_anchor() {
     moved(&mut d, U, e);
     assert_eq!(picked(&d, m), ["B", "D", "E"]);
     up(&mut d, U, e);
-    step(&mut d, |d| d.key_down(u2, Key::Home, true));
+    step(&mut d, |d| d.key_down(u2, Key::Home, Modifiers::SHIFT));
     assert_eq!(picked(&d, m), ["A", "B", "D", "E", "F"]);
 }
 
@@ -142,7 +143,7 @@ fn live_edits_cancel_invalid_drags_and_keep_valid_refills() {
             "hidden" => d.set_attr(m, "style", Some("display:none")),
             "removed" => {
                 d.remove(anchor).unwrap();
-                true
+                Change::Changed
             }
             "shape" => d.set_attr(m, "multiple", None),
             _ => d.set_attr(id(d, "e"), "label", Some("Renamed")),

@@ -9,6 +9,7 @@
 //! next. Nothing takes them: every front end on the page reads the same frame's events, and each update starts
 //! the next frame's.
 
+use crate::Change;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
@@ -224,7 +225,7 @@ impl Document {
     /// elements, for [`Document::events`]. Turning it off drops what's logged; with several front ends on one
     /// page, any of them may have turned it on, so leave it on. Optional development event observers are
     /// independent: this setting neither starts nor stops their histories.
-    pub fn set_event_log(&mut self, on: bool) {
+    pub fn set_event_log(&mut self, on: bool) -> Change {
         if on != self.events.on {
             self.animating.events.clear();
             self.events.transition_events.clear();
@@ -234,12 +235,17 @@ impl Document {
                 self.events.transitions.clear();
             }
         }
-        self.events.on = on;
+        let change = Change::set(&mut self.events.on, on);
         if !on {
             self.events.events.clear();
             self.events.carried.clear();
         }
-        self.animating.report(on, &self.media, &self.tree);
+        if on {
+            self.animating.start_reports(&self.media, &self.tree);
+        } else {
+            self.animating.stop_reports();
+        }
+        change
     }
 
     /// What input did to the page's elements since the last [`Document::update`], oldest first: this frame's
@@ -387,6 +393,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Submit;
     use crate::document::{Button, Input, Pointer, Viewport};
 
     fn viewport() -> Viewport {
@@ -513,19 +520,19 @@ mod tests {
         let mut doc = doc();
         doc.set_event_log(true);
         let f = id(&doc, "f");
-        assert_eq!(doc.commit_text(U, "no field", true), KeyOutcome::Ignored);
+        assert_eq!(doc.commit_text(U, "no field", Submit::Yes), KeyOutcome::Ignored);
         assert!(drain(&mut doc).is_empty());
         doc.focus(U, Some(f), crate::document::FocusFrom::Script);
 
-        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Edited(f));
+        assert_eq!(doc.commit_text(U, "hi", Submit::No), KeyOutcome::Edited(f));
         assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Edited)]);
-        assert_eq!(doc.commit_text(U, "hi", false), KeyOutcome::Caret(f));
+        assert_eq!(doc.commit_text(U, "hi", Submit::No), KeyOutcome::Caret(f));
         assert!(drain(&mut doc).is_empty(), "it was that already");
 
-        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        assert_eq!(doc.commit_text(U, "done", Submit::Yes), KeyOutcome::Submitted(f));
         let both = vec![(f, EventKind::Edited), (f, EventKind::Submitted)];
         assert_eq!(kinds(&drain(&mut doc)), both);
-        assert_eq!(doc.commit_text(U, "done", true), KeyOutcome::Submitted(f));
+        assert_eq!(doc.commit_text(U, "done", Submit::Yes), KeyOutcome::Submitted(f));
         assert_eq!(kinds(&drain(&mut doc)), vec![(f, EventKind::Submitted)]);
 
         assert_eq!(doc.paste(U, "!"), KeyOutcome::Edited(f));
@@ -734,7 +741,7 @@ mod tests {
     #[test]
     fn modifiers_follow_the_keys() {
         let mut doc = doc();
-        let ctrl = crate::document::Modifiers::new(false, true, false, false);
+        let ctrl = crate::document::Modifiers::CTRL;
         assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
         doc.input(
             User::FIRST,

@@ -499,6 +499,12 @@ namespace Ruin
             RuinException.Check(status, call);
         }
 
+        void Check(RuinChange change, string call)
+        {
+            GC.KeepAlive(this);
+            RuinException.Check(change, call);
+        }
+
         /// <summary>What's a value in markup, and what markup's values are in C#.</summary>
         static class Scalar
         {

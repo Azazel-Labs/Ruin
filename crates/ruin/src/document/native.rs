@@ -1,6 +1,7 @@
 //! The native style: one style sheet a page links to as `ruin:native`, which has the look of the system the page is
 //! on. The page's markup is the same everywhere; the sheet under it is the system's.
 use super::*;
+use crate::Change;
 use crate::style::values::Color;
 
 /// What a page links to for the native style: `<link rel="stylesheet" href="ruin:native">`.
@@ -149,15 +150,16 @@ impl Document {
     /// Gives the native style another system's look: for a preview while an app is made, or on the web, where the
     /// host knows the system and the program doesn't. `None` is the neutral look. An app has no need to call this:
     /// the look is already its system's.
-    pub fn set_platform(&mut self, platform: Option<Platform>) {
+    pub fn set_platform(&mut self, platform: Option<Platform>) -> Change {
         if self.platform == platform {
-            return;
+            return Change::Unchanged;
         }
         let same = std::ptr::eq(sheet(self.platform), sheet(platform));
         self.platform = platform;
         if !same && self.has_native_style() {
             self.set_stylesheet(NATIVE_STYLE, sheet(platform));
         }
+        Change::Changed
     }
 
     /// Whether the page uses the native style: it links to [`NATIVE_STYLE`], or [`Document::use_native_style`] was

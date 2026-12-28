@@ -5,6 +5,7 @@ use super::*;
 use crate::style::computed::{FontStyle, StyleSynthesis};
 use crate::style::font_face::FontFaceRule;
 use glyphux_gpu::glyphux::io::font::FontMetrics;
+use ruin_css::Change;
 
 /// The size installed fonts that draw each size its own way are drawn for, at any size: the body text of a phone's
 /// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
@@ -179,13 +180,14 @@ impl TextEngine {
     ///
     /// The font directories are read once, the first time a family is looked for, and a family's files when it's
     /// first used. Fonts added with [`TextEngine::add_face`] come first either way.
-    pub fn set_system_fonts(&mut self, on: bool) {
+    pub fn set_system_fonts(&mut self, on: bool) -> Change {
         if self.system_fonts == on {
-            return;
+            return Change::Unchanged;
         }
         self.system_fonts = on;
         // What was chosen and shaped may change.
         self.forget_shaped();
+        Change::Changed
     }
 
     /// Whether installed fonts are used: see [`TextEngine::set_system_fonts`].
@@ -194,9 +196,8 @@ impl TextEngine {
     }
 
     /// The font for the first family in `families` that's registered (generic names fall back to the built-in),
-    /// at the nearest weight, italic if asked and available.
-    pub fn choose(&mut self, families: &[Arc<str>], weight: u16, italic: bool) -> FontChoice {
-        let style = if italic { FontStyle::Italic } else { FontStyle::Normal };
+    /// at the nearest weight, italic or leaning if asked and available.
+    pub fn choose(&mut self, families: &[Arc<str>], weight: u16, style: FontStyle) -> FontChoice {
         self.choose_as(
             families,
             tuned::Wanted {

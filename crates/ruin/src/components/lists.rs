@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 
-use crate::document::Key;
+use crate::document::{Key, Modifiers};
 
 /// Where `key` moves a list's selection from row `at` of `len`: Up and Down to the row before and after, Home and
 /// End to the first and last. `None` when it doesn't move it.
@@ -24,9 +24,10 @@ pub fn list_key(key: Key, at: Option<usize>, len: usize) -> Option<usize> {
 }
 
 /// What a click on row `i` does to a list's selection `selected` (a flag for each row): alone it selects only
-/// `i`; with `ctrl` it turns `i` over; with `shift` it selects from `anchor` (the row last clicked without
-/// Shift) to `i`, and only those. Returns whether the selection changed.
-pub fn select_click(selected: &mut [bool], anchor: &mut Option<usize>, i: usize, ctrl: bool, shift: bool) -> bool {
+/// `i`; with Ctrl (or Command) held it turns `i` over; with Shift it selects from `anchor` (the row last clicked
+/// without Shift) to `i`, and only those. Returns whether the selection changed.
+pub fn select_click(selected: &mut [bool], anchor: &mut Option<usize>, i: usize, mods: Modifiers) -> bool {
+    let (ctrl, shift) = (mods.ctrl || mods.meta, mods.shift);
     if i >= selected.len() {
         return false;
     }
@@ -162,22 +163,22 @@ mod tests {
     fn clicks_select() {
         let mut s = [false; 5];
         let mut anchor = None;
-        assert!(select_click(&mut s, &mut anchor, 1, false, false));
+        assert!(select_click(&mut s, &mut anchor, 1, Modifiers::NONE));
         assert_eq!(s, [false, true, false, false, false]);
-        assert!(select_click(&mut s, &mut anchor, 3, false, true));
+        assert!(select_click(&mut s, &mut anchor, 3, Modifiers::SHIFT));
         assert_eq!(s, [false, true, true, true, false]);
         assert!(
-            select_click(&mut s, &mut anchor, 0, false, true),
+            select_click(&mut s, &mut anchor, 0, Modifiers::SHIFT),
             "the anchor stays at 1"
         );
         assert_eq!(s, [true, true, false, false, false]);
-        assert!(select_click(&mut s, &mut anchor, 4, true, false));
+        assert!(select_click(&mut s, &mut anchor, 4, Modifiers::CTRL));
         assert_eq!(s, [true, true, false, false, true]);
-        assert!(select_click(&mut s, &mut anchor, 4, true, false));
+        assert!(select_click(&mut s, &mut anchor, 4, Modifiers::CTRL));
         assert_eq!(s, [true, true, false, false, false]);
-        assert!(!select_click(&mut s, &mut anchor, 9, false, false));
-        assert!(select_click(&mut s, &mut anchor, 2, false, false));
-        assert!(!select_click(&mut s, &mut anchor, 2, false, false));
+        assert!(!select_click(&mut s, &mut anchor, 9, Modifiers::NONE));
+        assert!(select_click(&mut s, &mut anchor, 2, Modifiers::NONE));
+        assert!(!select_click(&mut s, &mut anchor, 2, Modifiers::NONE));
     }
 
     #[test]

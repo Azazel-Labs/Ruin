@@ -10,6 +10,7 @@ use ruin_capi::density::*;
 use ruin_capi::document::*;
 use ruin_capi::drag::*;
 use ruin_capi::ffi::*;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::input::*;
 use ruin_capi::markup::ruin_document_attr;
 use ruin_capi::records::*;
@@ -286,12 +287,14 @@ fn bad_strings_are_errors() {
         assert_ne!(p, RUIN_NO_NODE);
         assert_eq!(
             ruin_document_set_text(doc, p, bad.as_ptr().cast(), bad.len()),
-            RUIN_ERROR_UTF8
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_UTF8);
         assert_eq!(
             ruin_document_set_text(doc, 999_999, c"x".as_ptr(), RUIN_NUL),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_free(doc);
     }
 }
@@ -554,7 +557,7 @@ fn updates_replay_to_what_a_fresh_core_writes() {
         assert_eq!((view.width, view.height), (300, 200));
 
         // A view of its own, then back to the document's.
-        assert_eq!(ruin_core_set_view(core, 100, 80, 10.0, 20.0), RUIN_OK);
+        assert_eq!(ruin_core_set_view(core, 100, 80, 10.0, 20.0), RUIN_CHANGED);
         let mut pass = std::mem::zeroed::<RuinPass>();
         assert_eq!(ruin_core_pass(core, 0, &mut pass), RUIN_OK);
         assert_eq!(pass.frame_size, [100, 80]);
@@ -564,7 +567,7 @@ fn updates_replay_to_what_a_fresh_core_writes() {
         let size = f32::from_le_bytes(globals[0..4].try_into().unwrap());
         let origin_y = f32::from_le_bytes(globals[12..16].try_into().unwrap());
         assert_eq!((size, origin_y), (100.0, 20.0));
-        assert_eq!(ruin_core_set_view(core, 0, 0, 0.0, 0.0), RUIN_OK);
+        assert_eq!(ruin_core_set_view(core, 0, 0, 0.0, 0.0), RUIN_CHANGED);
         assert_eq!(ruin_core_view(core).width, 300);
 
         let canvas = ruin_core_canvas(core);
@@ -739,19 +742,19 @@ fn input_comes_back_as_outcomes() {
             RUIN_NUL,
             c"Enter".as_ptr(),
             RUIN_NUL,
-            true,
-            false,
+            RUIN_PRESS_DOWN,
             0,
         );
         assert_eq!(enter.outcome, RUIN_OUTCOME_SUBMITTED);
-        ruin_document_key(doc, c"Enter".as_ptr(), RUIN_NUL, std::ptr::null(), 0, false, false, 0);
+        ruin_document_key(doc, c"Enter".as_ptr(), RUIN_NUL, std::ptr::null(), 0, RUIN_PRESS_UP, 0);
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
 
         let wheel = ruin_document_wheel(doc, 0.0, 50.0);
         assert!(wheel.unscrolled_y >= 0.0);
         assert!(!ruin_document_pointer_leave(doc).taken);
-        assert_eq!(ruin_document_set_input_user(doc, 0), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_document_set_input_user(doc, 2), RUIN_OK);
+        assert_eq!(ruin_document_set_input_user(doc, 0), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_input_user(doc, 2), RUIN_CHANGED);
         ruin_document_free(doc);
     }
 }
@@ -788,23 +791,26 @@ fn edits_from_the_host_redraw() {
     // SAFETY: `doc` is live until freed, and each string is NUL-terminated or as long as its length says.
     unsafe {
         let go = ruin_document_element(doc, c"go".as_ptr(), RUIN_NUL);
-        assert_eq!(ruin_document_set_text(doc, go, c"Stop".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(
+            ruin_document_set_text(doc, go, c"Stop".as_ptr(), RUIN_NUL),
+            RUIN_CHANGED
+        );
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
         assert_eq!(
             ruin_document_set_class(doc, go, c"big".as_ptr(), RUIN_NUL, true),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(
             ruin_document_set_attr(doc, go, c"title".as_ptr(), RUIN_NUL, c"t".as_ptr(), RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(
             ruin_document_set_attr(doc, go, c"title".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(
             ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
         assert_eq!(
@@ -813,21 +819,22 @@ fn edits_from_the_host_redraw() {
         );
         assert_eq!(
             ruin_document_set_style(doc, go, c"widht".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
-            RUIN_ERROR_FORMAT
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
         assert!(text(ruin_last_error()).contains("did you mean `width`"));
         assert_eq!(
             ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(text(ruin_document_attr(doc, go, c"style".as_ptr(), RUIN_NUL)), "");
         let css = "#go { background: #123456; }";
         let name = "host.css";
         let status =
             ruin_document_set_stylesheet(doc, name.as_ptr().cast(), name.len(), css.as_ptr().cast(), css.len());
-        assert_eq!(status, RUIN_OK);
+        assert_eq!(status, RUIN_CHANGED);
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
-        assert_eq!(ruin_document_set_time(doc, 1.5), RUIN_OK);
+        assert_eq!(ruin_document_set_time(doc, 1.5), RUIN_CHANGED);
         let (mut w, mut h) = (0.0, 0.0);
         assert_eq!(ruin_document_page_size(doc, &mut w, &mut h), RUIN_OK);
         assert!(w >= 400.0 && h > 0.0, "{w} by {h}");
@@ -850,25 +857,25 @@ fn a_document_learns_how_dense_its_screen_is() {
         assert_eq!(ruin_document_inches(doc, 0.5), 48.0);
         assert_eq!(
             ruin_document_set_screen_density(doc, 192.0, RUIN_DENSITY_MEASURED),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(ruin_document_screen_density(doc, &mut source), 192.0);
         assert_eq!(source, RUIN_DENSITY_MEASURED);
         assert_eq!(ruin_document_inches(doc, 0.5), 96.0);
         // A wrong measurement is refused and changes nothing; a wrong guess is no guess.
-        assert_ne!(
+        assert_eq!(
             ruin_document_set_screen_density(doc, 5000.0, RUIN_DENSITY_MEASURED),
-            RUIN_OK
+            RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_document_screen_density(doc, std::ptr::null_mut()), 192.0);
         assert_eq!(
             ruin_document_set_screen_density(doc, f32::NAN, RUIN_DENSITY_GUESSED),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(ruin_document_screen_density(doc, &mut source), 96.0);
         assert_eq!(source, RUIN_DENSITY_UNKNOWN);
-        assert_ne!(ruin_document_set_screen_density(doc, 96.0, 7), RUIN_OK);
-        assert_eq!(ruin_document_set_input_distances(doc, 0.15, 0.0, -1.0), RUIN_OK);
+        assert_eq!(ruin_document_set_screen_density(doc, 96.0, 7), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_document_set_input_distances(doc, 0.15, 0.0, -1.0), RUIN_CHANGED);
         ruin_document_free(doc);
 
         let mut edid = [0u8; 128];
@@ -927,8 +934,9 @@ fn images_load_draw_and_reach_the_image_atlas() {
         );
         assert_eq!(
             ruin_document_set_image_rgba(doc, c"mine".as_ptr(), RUIN_NUL, 2, 1, std::ptr::null()),
-            RUIN_ERROR_NULL
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(
             ruin_document_load_image(doc, c"file.png".as_ptr(), RUIN_NUL, qoi.as_ptr(), qoi.len()),
             RUIN_OK,
@@ -937,12 +945,12 @@ fn images_load_draw_and_reach_the_image_atlas() {
         );
         assert_eq!(
             ruin_document_set_image_rgba(doc, c"mine".as_ptr(), RUIN_NUL, 2, 1, mine.as_ptr()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
         let core = ruin_core_new(8192);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
-        assert_eq!(ruin_core_set_image_budget(core, 512 * 512 * 4), RUIN_OK);
+        assert_eq!(ruin_core_set_image_budget(core, 512 * 512 * 4), RUIN_CHANGED);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
         let size = ruin_core_image_atlas_size(core);
         assert!((RUIN_ATLAS_PAGE..=512).contains(&size), "{size}");

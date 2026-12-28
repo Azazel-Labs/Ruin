@@ -1,5 +1,6 @@
 //! Native list numbering and layout are available through ordinary C markup and mutations.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGE_FAILED;
 use ruin_capi::{document::*, ffi::*};
 use std::ffi::CString;
 
@@ -60,9 +61,9 @@ fn c_list_edits_render_like_fresh_markup() {
         ] {
             for (name, value) in [(c"class", class), (c"start", start)] {
                 let value = CString::new(value).unwrap();
-                assert_eq!(
+                assert_ne!(
                     ruin_document_set_attr(doc, list, name.as_ptr(), RUIN_NUL, value.as_ptr(), RUIN_NUL),
-                    RUIN_OK
+                    RUIN_CHANGE_FAILED
                 );
             }
             let html = page(class, start);

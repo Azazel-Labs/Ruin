@@ -97,7 +97,15 @@ pub fn scene_matrix(
     let rect = transform_rect(style, b);
     let ctx = style.length_ctx(styles.root, viewport);
     let translate = media.translate(node, rect.w, rect.h);
-    let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0), media.in_world);
+    let eye = holder_eye(
+        tree,
+        styles,
+        layout,
+        viewport,
+        node,
+        (0.0, 0.0),
+        DrawnIn::when(media.in_world),
+    );
     let motion = motion_transform(tree, styles, layout, viewport, media, node);
     if let Some(k) = media.track(node, Animatable::Transform)
         && let AnimatedValue::Transform(v) = media.tracks[k].at(media.time)
@@ -588,13 +596,12 @@ fn flat_rows(m: &M4) -> [[f64; 3]; 3] {
 
 impl Scene {
     /// Piece `k`'s plane's matrix as drawn in coordinates starting at `origin` on the page: what the piece's
-    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds, on a page drawn into a 3D scene ([`Media::in_world`]) or
-    /// not.
-    pub fn drawn(&self, k: usize, origin: (f32, f32), in_world: bool) -> Placement {
+    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds, on a page `drawn_in` that.
+    pub fn drawn(&self, k: usize, origin: (f32, f32), drawn_in: DrawnIn) -> Placement {
         let m = &self.planes[self.pieces[k].plane as usize].m;
         let (ox, oy) = origin;
         let m = t3::mul(&t3::mul(&t3::translate(-ox, -oy, 0.0), m), &t3::translate(ox, oy, 0.0));
-        plane_placement(&m, in_world)
+        plane_placement(&m, drawn_in)
     }
 
     /// The clip piece `k` is drawn in where it was cut, in coordinates starting at `origin` on the page: `None`
@@ -809,7 +816,7 @@ impl Builder<'_> {
             let clip = scene.cut_clip(k, self.origin);
             let clipped = clip.is_some();
             self.cmds.extend(clip.map(Cmd::PushClipPath));
-            let flat = match scene.drawn(k, self.origin, self.media.in_world) {
+            let flat = match scene.drawn(k, self.origin, DrawnIn::when(self.media.in_world)) {
                 Placement::Flat(t) => {
                     self.cmds.push(Cmd::PushTransform(t));
                     true

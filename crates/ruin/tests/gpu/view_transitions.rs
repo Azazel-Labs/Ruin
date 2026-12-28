@@ -37,7 +37,7 @@ fn draw(name: &str, doc: &mut Document, gpu: &mut Gpu, damage: &Damage) {
     check(name, &doc.render(&frame, 1.0), &image, 1.0);
 }
 
-fn run(name: &str, rules: &str, change: impl FnOnce(&mut Document)) {
+fn run<T>(name: &str, rules: &str, change: impl FnOnce(&mut Document) -> T) {
     let Some(mut gpu) = gpu() else { return };
     let mut doc = Document::from_html(name, &PAGE.replace("RULES", rules));
     let damage = doc.update(VIEW);

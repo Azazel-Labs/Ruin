@@ -38,7 +38,7 @@ fn stops(doc: &mut Document, from: &str, back: bool) -> String {
     doc.focus(U, start, FocusFrom::Script);
     let mut out = Vec::new();
     for _ in 0..9 {
-        let KeyOutcome::Focused(n) = doc.key_down(U, Key::Tab, back) else {
+        let KeyOutcome::Focused(n) = doc.key_down(U, Key::Tab, Modifiers::NONE.with_shift(back)) else {
             panic!("Tab moved nothing");
         };
         let id = doc.attr(n, "id").unwrap().to_string();
@@ -89,7 +89,7 @@ fn the_arrow_keys_move_the_stop() {
     let c = doc.element_by_id("c").unwrap();
     let b = doc.element_by_id("b");
     doc.focus(U, b, FocusFrom::Script);
-    assert_eq!(doc.key_down(U, Key::Down, false), KeyOutcome::Edited(c));
+    assert_eq!(doc.key_down(U, Key::Down, Modifiers::NONE), KeyOutcome::Edited(c));
     assert_eq!(stops(&mut doc, "A", false), "c");
     assert_eq!(stops(&mut doc, "Z", true), "c");
 }

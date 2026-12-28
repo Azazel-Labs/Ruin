@@ -138,9 +138,9 @@ impl Game {
     }
 
     fn lock(&mut self, frame: &mut AppFrame<'_>, on: bool) {
-        self.locked = on && frame.set_cursor_grab(CursorGrab::Locked) != CursorGrab::None;
+        self.locked = on && frame.grab_cursor(CursorGrab::Locked) != CursorGrab::None;
         if !on {
-            frame.set_cursor_grab(CursorGrab::None);
+            frame.grab_cursor(CursorGrab::None);
         }
         frame.set_cursor_visible(!self.locked);
     }

@@ -1,6 +1,7 @@
 //! Functions of the app's own in expressions, and handlers named by `data-on-EVENT`.
 
 use super::*;
+use crate::Submit;
 
 /// What was called, in order.
 type Log = Rc<RefCell<Vec<String>>>;
@@ -189,7 +190,7 @@ fn functions_can_come_after_the_page_is_bound() {
     let mut doc = open("<p>{{money(3)}}</p><button id=b data-on-activated='buy(3)'>Buy</button>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     bind(&model, &mut binds, &mut doc);
     let told = || model.take_problems().len();
     assert_eq!(told(), 1, "a function is missed at once");
@@ -307,12 +308,12 @@ fn what_a_consoles_keyboard_hands_over_is_the_programs() {
     let field = doc.element_by_id("name").unwrap();
     doc.focus(User::FIRST, Some(field), FocusFrom::Script);
 
-    doc.commit_text(User::FIRST, "Lamp", false);
+    doc.commit_text(User::FIRST, "Lamp", Submit::No);
     binds.take_events(&doc, doc.events());
     assert_eq!((name.peek(), taken(&log)), ("Lamp".to_owned(), vec![]));
     binds.flush(&mut doc);
     doc.update(viewport());
-    doc.commit_text(User::FIRST, "Rope", true);
+    doc.commit_text(User::FIRST, "Rope", Submit::Yes);
     binds.take_events(&doc, doc.events());
     assert_eq!((name.peek(), taken(&log)), ("Rope".to_owned(), vec!["Rope".into()]));
 }
@@ -326,7 +327,7 @@ fn values_named_after_the_page_is_bound_are_found_everywhere() {
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     let log = Log::default();
     let heard = log.clone();
     model.handler_with("pick", None, move |args| {

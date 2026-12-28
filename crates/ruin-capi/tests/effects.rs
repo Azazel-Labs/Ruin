@@ -1,6 +1,7 @@
 //! A C-style custom effect: CSS inputs, animation, CPU/GPU data, lifetime and callback failures.
 #![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, effect_shapes::*, effects::*, ffi::*, records::*, render::*};
 use std::ffi::{CStr, c_void};
 use std::ptr;
@@ -86,7 +87,7 @@ fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
         ] {
             assert_eq!(
                 ruin_document_set_effect_input(doc, node, s(c"custom"), s(param), kind, value),
-                RUIN_OK
+                RUIN_CHANGED
             );
         }
         assert_eq!(
@@ -98,8 +99,9 @@ fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
                 RUIN_EFFECT_NUMBER,
                 RuinEffectValue { number: 10.0, color: 0 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_effect_input(
                 doc,
@@ -112,8 +114,9 @@ fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
                     color: 0
                 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_ne!(ruin_document_update(doc, 100, 60, 1.0), RUIN_DAMAGE_ERROR);
         let mut image = RuinImage {
             width: 0,
@@ -278,7 +281,7 @@ fn custom_effects_animate_reload_and_release_after_the_last_reference() {
         assert_eq!(ruin_core_update(core, old), RUIN_OK);
         assert_eq!(instances(core), 2);
         let before = pixels(old);
-        assert_eq!(ruin_document_set_time(old, 2.0), RUIN_OK);
+        assert_eq!(ruin_document_set_time(old, 2.0), RUIN_CHANGED);
         assert_ne!(ruin_document_update(old, 200, 200, 2.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_core_update(core, old), RUIN_OK);
         assert_eq!(instances(core), 2);
@@ -356,7 +359,10 @@ fn owned_frames_retain_effect_callbacks_until_render_consumption_finishes() {
         ruin_document_update(doc, 200, 120, 1.0);
         let recorder = ruin_frame_recorder_new();
         let frame = ruin_frame_new();
-        assert_eq!(ruin_document_record_frame(doc, recorder, frame, false), RUIN_OK);
+        assert_eq!(
+            ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES),
+            RUIN_OK
+        );
         ruin_document_free(doc);
         ruin_frame_recorder_free(recorder);
         assert_eq!(audit.releases.load(Ordering::Relaxed), 0);

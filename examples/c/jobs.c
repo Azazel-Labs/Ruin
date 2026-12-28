@@ -119,16 +119,16 @@ int main(void) {
     assert(doc && expected);
     jobs = ruin_jobs_new(4, dispatch, release_host, &host); serial = ruin_jobs_serial();
     assert(jobs && serial && ruin_jobs_threads(jobs) == 4);
-    assert(ruin_document_set_jobs(doc, jobs) == RUIN_OK);
-    assert(ruin_document_set_jobs(expected, serial) == RUIN_OK);
+    assert(ruin_document_set_jobs(doc, jobs));
+    assert(ruin_document_set_jobs(expected, serial));
     ruin_jobs_free(jobs); ruin_jobs_free(serial); /* Documents retain their pools. */
     collect(doc, nodes, count); collect(expected, reference, count);
     for (round = 0; round < 5; ++round) {
         RuinImage a, b;
         if (round) for (i = 0; i < count; ++i) {
             char value[32]; snprintf(value, sizeof(value), "%zu.%d", i, round);
-            assert(ruin_document_set_text(doc, nodes[i], value, RUIN_NUL) == RUIN_OK);
-            assert(ruin_document_set_text(expected, reference[i], value, RUIN_NUL) == RUIN_OK);
+            assert(ruin_document_set_text(doc, nodes[i], value, RUIN_NUL));
+            assert(ruin_document_set_text(expected, reference[i], value, RUIN_NUL));
         }
         assert(ruin_document_update(doc, 800, 600, 1) != RUIN_DAMAGE_ERROR);
         assert(ruin_document_update(expected, 800, 600, 1) != RUIN_DAMAGE_ERROR);
@@ -143,14 +143,14 @@ int main(void) {
     assert(ruin_document_keep_state_from(reload, doc) == RUIN_OK);
     ruin_document_free(doc); assert(!host.released);
     assert(ruin_document_jobs_threads(reload) == 4);
-    assert(ruin_document_set_jobs(reload, NULL) == RUIN_OK); assert(host.released);
+    assert(ruin_document_set_jobs(reload, NULL)); assert(host.released);
     /* A panic in Ruin fails the call it happened in and that document, not the program: this is how a new platform shows
        that unwinding works there. The message it prints is meant to be. */
     fputs("One panic follows, on purpose:\n", stderr);
     jobs = ruin_jobs_new(4, refuse, NULL, NULL);
-    assert(jobs && ruin_document_set_jobs(expected, jobs) == RUIN_OK);
+    assert(jobs && ruin_document_set_jobs(expected, jobs));
     ruin_jobs_free(jobs);
-    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], "7.7", RUIN_NUL) == RUIN_OK);
+    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], "7.7", RUIN_NUL));
     assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
     assert(strstr(ruin_last_error().ptr, "Ruin panicked") != NULL);
     assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);

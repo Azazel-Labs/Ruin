@@ -1,6 +1,7 @@
 //! The existing C keyboard/text ABI drives the same select search as Rust hosts.
 #![allow(unsafe_code)]
 
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{controls::*, document::*, domain::*, ffi::*, input::*, text::*};
 
 #[test]
@@ -15,9 +16,17 @@ fn committed_text_searches_once_per_key_and_expires_on_the_host_clock() {
         assert!(!doc.is_null());
         assert_ne!(ruin_document_update(doc, 400, 300, 1.0), RUIN_DAMAGE_ERROR);
         let [s, a, b, blue] = [c"s", c"a", c"b", c"blue"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
-        assert!(ruin_document_focus(doc, 1, s));
+        assert_eq!(ruin_document_focus(doc, 1, s), RUIN_CHANGED);
         assert!(!ruin_document_text_input(doc, &mut RuinTextInput::default()));
-        let r = ruin_document_key(doc, c"b".as_ptr(), RUIN_NUL, c"KeyB".as_ptr(), RUIN_NUL, true, false, 0);
+        let r = ruin_document_key(
+            doc,
+            c"b".as_ptr(),
+            RUIN_NUL,
+            c"KeyB".as_ptr(),
+            RUIN_NUL,
+            RUIN_PRESS_DOWN,
+            0,
+        );
         assert!(r.taken);
         assert_ne!(ruin_document_selected_option(doc, s), b);
         let r = ruin_document_text(doc, c"b".as_ptr(), RUIN_NUL);

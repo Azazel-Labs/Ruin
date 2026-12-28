@@ -1,5 +1,6 @@
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{
     classes::*, document::*, ffi::*, immediate::*, immediate_dock::*, immediate_widgets::*, input::*, markup::*,
     strings::*, tree::*,
@@ -93,13 +94,13 @@ fn a_dock_builds_its_shown_panels_and_writes_back_what_the_user_changes() {
 
         // The host sets a layout of its own.
         let reset = c"v0.3([*A|B|C],[D])";
-        assert_eq!(ruin_string_set(layout, reset.as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_string_set(layout, reset.as_ptr(), RUIN_NUL), RUIN_CHANGED);
         frame(&raw mut state);
         assert_eq!(state.names, ["A", "D"]);
 
         // A string that isn't a layout fails, saying so.
         let bad = c"h0.5([A]";
-        assert_eq!(ruin_string_set(layout, bad.as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_string_set(layout, bad.as_ptr(), RUIN_NUL), RUIN_CHANGED);
         assert_eq!(ruin_im_frame(im, doc, Some(build), data), RUIN_ERROR_FORMAT);
         ruin_string_free(layout);
         ruin_im_free(im);

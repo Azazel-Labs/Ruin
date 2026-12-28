@@ -5,6 +5,7 @@ mod fit;
 
 use super::*;
 use crate::paint::Cmd;
+use crate::style::computed::FontStyle;
 
 const BOX: Rect = Rect {
     x: 0.0,
@@ -674,7 +675,7 @@ fn a_translucent_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
 /// A view through `camera` recording with a text engine of the built-in font.
 fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     let mut engine = crate::text::TextEngine::new();
-    let choice = engine.choose(&["sans-serif".into()], 400, false);
+    let choice = engine.choose(&["sans-serif".into()], 400, FontStyle::Normal);
     let mut v = View3d::new(camera);
     v.add_with(Some(Letters::new(&mut engine, choice)), f);
     v
@@ -1045,7 +1046,7 @@ fn a_turned_model_is_where_its_shapes_would_be_and_lit_there() {
     let at = Transform::translate([1.0, 0.5, 0.0])
         .rotate(up, 40.0)
         .scale3([2.0, 1.0, 1.0]);
-    assert!(scene.set_transform(node, at));
+    assert!(scene.set_transform(node, at).changed());
     let node = placed(&|d| scene.record(d, &|_| None));
     assert!(same(&by_hand, &node));
 }

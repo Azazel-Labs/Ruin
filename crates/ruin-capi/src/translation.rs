@@ -3,8 +3,9 @@
 //! Do not reenter the model or document from the callback. Write only through the supplied output handle;
 //! temporary host strings are copied by ruin_translation_write before that call returns.
 
-use crate::ffi::{Fail, Handle, RUIN_ERROR_PANIC, RuinStatus, RuinStr, utf8, with_status};
+use crate::ffi::{Fail, Handle, RUIN_ERROR_PANIC, RuinChange, RuinStatus, RuinStr, utf8, with_change, with_status};
 use crate::model::{RuinModel, RuinModelValue};
+use ruin::Change;
 use ruin::bind::Value;
 use std::ffi::{c_char, c_void};
 
@@ -64,10 +65,10 @@ pub unsafe extern "C" fn ruin_model_set_translator(
     model: *mut RuinModel,
     translate: RuinTranslate,
     data: *mut c_void,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides a live exclusive model and a callback valid until replacement/free.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let error = m.translation_error.clone();
             m.model.translate(move |r| {
                 let translate = translate?;
@@ -110,7 +111,7 @@ pub unsafe extern "C" fn ruin_model_set_translator(
                 }
                 found.then_some(output.text)
             });
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }

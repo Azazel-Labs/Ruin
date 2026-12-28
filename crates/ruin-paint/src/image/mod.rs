@@ -118,6 +118,16 @@ enum Source {
     },
 }
 
+/// Whether an image's colors were multiplied by their alpha before it was stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Alpha {
+    /// Not multiplied, as PNG has them.
+    Straight,
+    Premultiplied,
+}
+
+ruin_css::when!(Alpha: Premultiplied else Straight);
+
 /// An image, drawn by `img` elements and `url()` backgrounds: see the [crate docs](crate).
 pub struct Image {
     id: u64,
@@ -334,15 +344,15 @@ impl Image {
 
     /// An image of GPU blocks: its first mip level, and as many after it as there are (each half the last's
     /// size, rounded down, at least 1), each [`Format::level_bytes`] long. Its colors are sRGB-encoded, and
-    /// multiplied by their alpha if `premultiplied`.
+    /// multiplied by their alpha or not, as `alpha` says.
     pub fn from_blocks(
         width: u32,
         height: u32,
         format: Format,
         levels: Vec<Vec<u8>>,
-        premultiplied: bool,
+        alpha: Alpha,
     ) -> Result<Image, Error> {
-        Image::blocks(width, height, format, levels, premultiplied, false)
+        Image::blocks(width, height, format, levels, alpha == Alpha::Premultiplied, false)
     }
 
     fn blocks(

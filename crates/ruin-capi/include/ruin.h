@@ -95,6 +95,20 @@ typedef uint32_t RuinStatus;
 // Bytes weren't what they were meant to be: an image file it can't read, or pixels of the wrong size.
 #define RUIN_ERROR_FORMAT 7u
 
+// What a setter did. Every function that sets something answers with one: it changed (`RUIN_CHANGED`), it was so
+// already (`RUIN_UNCHANGED`), or it couldn't be set (`RUIN_CHANGE_FAILED`, which is 0), with the reason in
+// `ruin_last_error` and `ruin_last_status`. So `if (!ruin_document_set_checked(doc, node, true))` is a failure.
+typedef uint32_t RuinChange;
+
+// It couldn't be set, and is what it was: `ruin_last_error` says why.
+#define RUIN_CHANGE_FAILED 0u
+
+// It's set, and was something else before.
+#define RUIN_CHANGED 1u
+
+// It was set to that already, so nothing changed.
+#define RUIN_UNCHANGED 2u
+
 // A string length that means the string ends at its first NUL byte, for C strings.
 #define RUIN_NUL SIZE_MAX
 
@@ -1209,7 +1223,7 @@ void ruin_document_free(RuinDocument *doc);
 //
 // Safety:
 // `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
-RuinStatus ruin_document_set_stylesheet(
+RuinChange ruin_document_set_stylesheet(
     RuinDocument *doc,
     const char *name,
     size_t name_len,
@@ -1225,13 +1239,13 @@ RuinStatus ruin_document_set_stylesheet(
 // Page and application styling, including inline styles.
 #define RUIN_ORIGIN_AUTHOR 2u
 
-// Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author,
-// user, then user agent; important priority reverses that order. Invalid origins return
-// `RUIN_ERROR_RANGE` without changing the sheet. The strings are copied before returning.
+// Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author, user, then user
+// agent; important priority reverses that order. An invalid origin fails with `RUIN_ERROR_RANGE` and changes
+// nothing. The strings are copied before returning.
 //
 // Safety:
 // `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
-RuinStatus ruin_document_set_stylesheet_origin(
+RuinChange ruin_document_set_stylesheet_origin(
     RuinDocument *doc,
     const char *name,
     size_t name_len,
@@ -1260,7 +1274,7 @@ RuinStatus ruin_document_load_image(
 // Safety:
 // `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says, and `pixels` to
 // `width * height * 4`.
-RuinStatus ruin_document_set_image_rgba(
+RuinChange ruin_document_set_image_rgba(
     RuinDocument *doc,
     const char *src,
     size_t src_len,
@@ -1279,7 +1293,7 @@ RuinStatus ruin_document_remove_image(RuinDocument *doc, const char *src, size_t
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_time(RuinDocument *doc, double seconds);
+RuinChange ruin_document_set_time(RuinDocument *doc, double seconds);
 
 // Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's drawn.
 //
@@ -1326,23 +1340,23 @@ RuinNode ruin_document_element(RuinDocument *doc, const char *id, size_t len);
 //
 // Safety:
 // `doc` is null or a live document; `text` points to `len` readable bytes.
-RuinStatus ruin_document_set_text(RuinDocument *doc, RuinNode node, const char *text, size_t len);
+RuinChange ruin_document_set_text(RuinDocument *doc, RuinNode node, const char *text, size_t len);
 
-// Adds class `name` to an element, or takes it away when `on` is false.
-// The name must be one nonempty token without ASCII whitespace (`RUIN_ERROR_FORMAT` otherwise).
-// Removed nodes return `RUIN_ERROR_RANGE`; non-elements return `RUIN_ERROR_STATE`.
-// For repeated edits, register a class with `ruin_document_class` and use `ruin_document_set_class_id`.
+// Adds class `name` to an element, or takes it away when `on` is false. The name must be one nonempty token without
+// ASCII whitespace (it fails with `RUIN_ERROR_FORMAT` otherwise). A removed node fails with `RUIN_ERROR_RANGE`, and
+// one that isn't an element with `RUIN_ERROR_STATE`. For repeated edits, register a class with `ruin_document_class`
+// and use `ruin_document_set_class_id`.
 //
 // Safety:
 // `doc` is null or a live document; `name` points to `len` readable bytes.
-RuinStatus ruin_document_set_class(RuinDocument *doc, RuinNode node, const char *name, size_t len, bool on);
+RuinChange ruin_document_set_class(RuinDocument *doc, RuinNode node, const char *name, size_t len, bool on);
 
 // Sets attribute `name` of an element to `value`, or removes it when `value` is null.
 //
 // Safety:
 // `doc` is null or a live document; `name` and `value` (when not null) point to as many readable bytes as their
 // lengths say.
-RuinStatus ruin_document_set_attr(
+RuinChange ruin_document_set_attr(
     RuinDocument *doc,
     RuinNode node,
     const char *name,
@@ -1359,7 +1373,7 @@ RuinStatus ruin_document_set_attr(
 // Safety:
 // `doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their
 // lengths say.
-RuinStatus ruin_document_set_style(
+RuinChange ruin_document_set_style(
     RuinDocument *doc,
     RuinNode node,
     const char *property,
@@ -1635,7 +1649,7 @@ RuinStatus ruin_document_problem(RuinDocument *doc, uint32_t index, RuinProblem 
 // zero for nothing there.
 // Safety:
 // `doc` is live and exclusive; src and reference bytes are readable for this call.
-RuinStatus ruin_document_set_image_texture(
+RuinChange ruin_document_set_image_texture(
     RuinDocument *doc,
     RuinStr src,
     uint32_t width,
@@ -1650,7 +1664,7 @@ RuinStatus ruin_document_set_image_texture(
 // (`RuinTextureWrite::level`).
 // Safety:
 // `doc` is live and exclusive; src and reference bytes are readable for this call.
-RuinStatus ruin_document_set_image_texture_as(
+RuinChange ruin_document_set_image_texture_as(
     RuinDocument *doc,
     RuinStr src,
     uint32_t width,
@@ -1817,7 +1831,7 @@ typedef struct RuinPointerEvent {
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_input_user(RuinDocument *doc, uint32_t user);
+RuinChange ruin_document_set_input_user(RuinDocument *doc, uint32_t user);
 
 // The mouse moved to (`x`, `y`), in target pixels.
 //
@@ -1868,7 +1882,19 @@ RuinResponse ruin_document_wheel(RuinDocument *doc, float dx, float dy);
 // `doc` is null or a live document.
 RuinResponse ruin_document_wheel_lines(RuinDocument *doc, float dx, float dy);
 
-// A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
+// What a key or a button did.
+typedef uint32_t RuinPress;
+
+// It was let go.
+#define RUIN_PRESS_UP 0u
+
+// It was pressed.
+#define RUIN_PRESS_DOWN 1u
+
+// It's a key still held, sent again by the system's key repeat.
+#define RUIN_PRESS_HELD 2u
+
+// A key went down or up, as `press` says. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
 // `"Enter"`, `"ArrowLeft"`); `code` is which key it is whatever the layout (`"KeyA"`), or empty. `mods` is
 // `RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`. A name spelled another
 // way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
@@ -1881,8 +1907,7 @@ RuinResponse ruin_document_key(
     size_t key_len,
     const char *code,
     size_t code_len,
-    bool down,
-    bool repeat,
+    RuinPress press,
     uint32_t mods);
 
 // Text typed into the field the user is editing: what a key typed, a paste, or what an input method committed.
@@ -1897,12 +1922,12 @@ RuinResponse ruin_document_text(RuinDocument *doc, const char *text, size_t len)
 // `doc` is null or a live document.
 RuinResponse ruin_document_blur(RuinDocument *doc);
 
-// A gamepad's button went down or up: `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest, the standard layout's order
+// A gamepad's button went down or up (`press`, never `RUIN_PRESS_HELD`: Ruin repeats a held one itself): `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest, the standard layout's order
 // (a browser's `Gamepad.buttons`).
 //
 // Safety:
 // `doc` is null or a live document.
-RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, bool down);
+RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPress press);
 
 // A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and
 // **down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of
@@ -2072,7 +2097,7 @@ bool ruin_document_dropped_item(RuinDocument *doc, size_t index, RuinDragItem *i
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_screen_density(RuinDocument *doc, float css_px_per_inch, uint32_t source);
+RuinChange ruin_document_set_screen_density(RuinDocument *doc, float css_px_per_inch, uint32_t source);
 
 // How many CSS pixels make an inch on the document's screen (96 until a host says), with how sure that is in
 // `source` (`RUIN_DENSITY_UNKNOWN` and the rest) when it isn't null. 96 for a null or unusable document.
@@ -2088,7 +2113,7 @@ float ruin_document_screen_density(RuinDocument *doc, uint32_t *source);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_input_distances(RuinDocument *doc, float drag, float touch_slop, float multi_click);
+RuinChange ruin_document_set_input_distances(RuinDocument *doc, float drag, float touch_slop, float multi_click);
 
 // Turns touch adjustment on (the default) or off. While it's on, a touch that goes down on nothing that takes taps
 // presses the nearest button, link, field, `<label>` for a checkbox, or element with a `tabindex` or `draggable`
@@ -2098,7 +2123,7 @@ RuinStatus ruin_document_set_input_distances(RuinDocument *doc, float drag, floa
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
 
 // Whether touch adjustment is on (see `ruin_document_set_touch_adjustment`); false for a null or unusable
 // document.
@@ -2112,7 +2137,7 @@ bool ruin_document_touch_adjustment(RuinDocument *doc);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_edit_menu(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_edit_menu(RuinDocument *doc, bool on);
 
 // Whether a right click in a text field opens a menu (see `ruin_document_set_edit_menu`); false for a null or
 // unusable document.
@@ -2171,7 +2196,7 @@ typedef struct RuinUpdateTimings {
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_update_timing(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_update_timing(RuinDocument *doc, bool on);
 
 // Whether the document's updates time their stages. False for a null or unusable document.
 //
@@ -2230,22 +2255,22 @@ RuinStatus ruin_document_show_perf_overlay(RuinDocument *doc, bool shown);
 // `doc` is null or a live document.
 bool ruin_document_perf_overlay_shown(RuinDocument *doc);
 
-// The key that shows and hides the perf overlay for user 1, as `"F3"` or `"Ctrl+Shift+P"` (UTF-8): a key's name
-// or code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An
-// empty or null `key` takes the key away, as a shipped game has it. `RUIN_ERROR_FORMAT` for a key that doesn't
-// read, which changes nothing.
+// The key that shows and hides the perf overlay for user 1, as `"F3"` or `"Ctrl+Shift+P"` (UTF-8): a key's name or
+// code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An empty
+// or null `key` takes the key away, as a shipped game has it. Fails with `RUIN_ERROR_FORMAT` for a key that
+// doesn't read, and changes nothing.
 //
 // Safety:
 // `doc` is null or a live document; `key` is null or points to `len` readable bytes (to a NUL byte, for
 // `RUIN_NUL`).
-RuinStatus ruin_document_set_perf_overlay_key(RuinDocument *doc, const char *key, size_t len);
+RuinChange ruin_document_set_perf_overlay_key(RuinDocument *doc, const char *key, size_t len);
 
-// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a
-// sixtieth of a second by default. `RUIN_ERROR_RANGE` unless it's above zero and finite.
+// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a sixtieth
+// of a second by default. Fails with `RUIN_ERROR_RANGE` unless it's above zero and finite.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_perf_overlay_budget(RuinDocument *doc, double seconds);
+RuinChange ruin_document_set_perf_overlay_budget(RuinDocument *doc, double seconds);
 
 // The shown perf overlay's borrowed document, or null while it's hidden. The owner's update lays it out at the
 // same size, scale and time. Fetch it after updating the owner, feed it to a separate `ruin_core_update`, and
@@ -2308,12 +2333,12 @@ typedef struct RuinMediaPreferences {
     bool forced_colors;
 } RuinMediaPreferences;
 
-// Changes media-query inputs for the next document update. Invalid color schemes leave both preferences
-// unchanged and return `RUIN_ERROR_RANGE`, as do invalid contrast preferences. Existing layout, animation and transition rules apply normally.
+// Changes media-query inputs for the next document update. A color scheme or a contrast that isn't one fails with
+// `RUIN_ERROR_RANGE` and changes neither. Existing layout, animation and transition rules apply normally.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
+RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
 
 // Reads the document's host preferences. On error returns defaults and sets the thread's last status.
 // Live reload through `ruin_document_keep_state_from` carries these preferences to the replacement document.
@@ -2325,12 +2350,12 @@ RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 // Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one
 // on dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's
 // desktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update
-// restyles what reads it, and `ruin_document_keep_state_from` carries it over. A color over `0xFFFFFF` is
-// `RUIN_ERROR_RANGE`.
+// restyles what reads it, and `ruin_document_keep_state_from` carries it over. Fails with `RUIN_ERROR_RANGE` for a
+// color over `0xFFFFFF`.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
+RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
 
 // media ---------------------------------------------------------------------------------------------------------------
 //
@@ -2359,11 +2384,11 @@ typedef struct RuinMediaInput {
     bool any_hover;
 } RuinMediaInput;
 
-// Supply pointing capabilities for the next update. An unknown pointer constant returns RUIN_ERROR_RANGE
-// without changing any capability. This does not change pointer routing or :hover interaction state.
+// Supply pointing capabilities for the next update. An unknown pointer constant fails with RUIN_ERROR_RANGE and
+// changes none. This does not change pointer routing or :hover interaction state.
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_media_input(RuinDocument *doc, RuinMediaInput input);
+RuinChange ruin_document_set_media_input(RuinDocument *doc, RuinMediaInput input);
 
 // Read current pointing capabilities; on error returns defaults and sets the thread's last status.
 // Safety:
@@ -2375,7 +2400,7 @@ RuinMediaInput ruin_document_media_input(RuinDocument *doc);
 // and leave the override unchanged. This affects media queries and `image-set()`, not layout or render scaling.
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_media_resolution(RuinDocument *doc, float dppx);
+RuinChange ruin_document_set_media_resolution(RuinDocument *doc, float dppx);
 
 // Current media resolution in dppx, or positive infinity for vector output. Defaults to 1 before updating.
 // On error returns 1 and sets the thread's last status. The override and input capabilities survive keep_state_from.
@@ -2456,12 +2481,12 @@ typedef struct RuinEnvVariables {
     float text_scale;
 } RuinEnvVariables;
 
-// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive
-// (or both zero), returns `RUIN_ERROR_RANGE` and changes nothing.
+// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive (or
+// both zero), fails with `RUIN_ERROR_RANGE` and changes nothing.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
+RuinChange ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
 
 // Reads the document's screen. On error returns defaults and sets the thread's last status.
 //
@@ -2469,19 +2494,28 @@ RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen scr
 // `doc` is null or a live document.
 RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
 
-// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's
-// round, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.
-//
-// Safety:
-// `doc` is null or a live document.
-RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
+// A screen's shape, for `shape` queries.
+typedef uint32_t RuinScreenShape;
 
-// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
-// isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
+// With corners (the default).
+#define RUIN_SCREEN_SHAPE_RECT 0u
+
+// Round, as many watches' are.
+#define RUIN_SCREEN_SHAPE_ROUND 1u
+
+// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and its
+// shape (one of the `RUIN_SCREEN_SHAPE_*`), for `shape`. An unknown rate or shape fails and changes nothing.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
+RuinChange ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, RuinScreenShape shape);
+
+// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that isn't
+// finite fails with `RUIN_ERROR_RANGE` and changes nothing.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
 
 // Reads the document's environment variables. On error returns zeros and sets the thread's last status.
 //
@@ -2533,7 +2567,7 @@ RuinStatus ruin_document_lottie_seek(RuinDocument *doc, RuinNode node, float fra
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_lottie_set_speed(RuinDocument *doc, RuinNode node, double speed);
+RuinChange ruin_document_lottie_set_speed(RuinDocument *doc, RuinNode node, double speed);
 
 // Plays frames `from` up to `to` (in the file's frames) of `node`'s animation, from the first (the last, playing
 // backwards), looping or holding the last as the element says.
@@ -2618,7 +2652,7 @@ size_t ruin_jobs_threads(const RuinJobs *jobs);
 // This changes scheduling, not styles or cached frames; it does not force a redraw.
 // Safety:
 // doc is null or live and exclusive; jobs is null or a live handle not freed during this call.
-RuinStatus ruin_document_set_jobs(RuinDocument *doc, const RuinJobs *jobs);
+RuinChange ruin_document_set_jobs(RuinDocument *doc, const RuinJobs *jobs);
 
 // Read the document's current worker concurrency hint. Zero on error.
 // Safety:
@@ -2797,13 +2831,13 @@ RUIN_STATIC_ASSERT(sizeof(RuinClass) == 16, RuinClass_is_16_bytes);
 // `doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
 RuinClass ruin_document_class(RuinDocument *doc, const char *name, size_t len);
 
-// Sets one registered class on an element. An unchanged class succeeds without invalidating the frame.
-// A foreign/unregistered class or removed node returns `RUIN_ERROR_RANGE`; a non-element returns
-// `RUIN_ERROR_STATE`. Failed calls do not change the page.
+// Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A
+// foreign/unregistered class or a removed node fails with `RUIN_ERROR_RANGE`, a node that isn't an element with
+// `RUIN_ERROR_STATE`, and the page stays as it was.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
+RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
 
 // Reads whether an element has a registered class. On success, writes the result to `out_present` if it
 // is non-null. On failure, leaves the output unchanged. Rejects foreign class handles and removed/non-element
@@ -2830,12 +2864,12 @@ RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 // `doc` is null or a live document.
 int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
 
-// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others
-// of its group. Returns whether it changed (false for a node that's neither).
+// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others of
+// its group. Fails for a node that's neither.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
+RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
 
 // Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
 // (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
@@ -2853,12 +2887,12 @@ int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 
-// Chooses an option of the select it's in, as a script would; in a `multiple` select, adds it to those chosen.
-// Returns whether the choice changed (false for a node that isn't an option of a select).
+// Chooses an option of the select it's in, as a script would; in a `multiple` select, adds it to those chosen. Fails
+// for a node that isn't an option of a select.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_select_option(RuinDocument *doc, RuinNode option);
+RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
 
 // Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.
 // A `multiple` select's chosen options are those this says 1 for.
@@ -2868,12 +2902,12 @@ bool ruin_document_select_option(RuinDocument *doc, RuinNode option);
 int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
 
 // Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a
-// `multiple` select on its own. In another select, choosing one lets the last go, and letting the chosen one go
-// does nothing. Returns whether the choice changed (false for a node that isn't an option of a select).
+// `multiple` select on its own. In another select, choosing one lets the last go, and letting the chosen one go does
+// nothing. Fails for a node that isn't an option of a select.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
+RuinChange ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
 
 // Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.
 //
@@ -2888,12 +2922,12 @@ int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
 
-// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling
-// it ends it. Returns whether it changed (false for a node that isn't a checkbox).
+// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling it
+// ends it. Fails for a node that isn't a checkbox.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
+RuinChange ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 
 // The document's target element (`:target`), or `RUIN_NO_NODE` when it has none.
 //
@@ -2901,13 +2935,12 @@ bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 // `doc` is null or a live document.
 RuinNode ruin_document_target(RuinDocument *doc);
 
-// Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves
-// it with none. A host following a link to `#id` finds the element with `ruin_document_element`. Returns
-// whether the target changed.
+// Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves it with
+// none. A host following a link to `#id` finds the element with `ruin_document_element`.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
+RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
 // access --------------------------------------------------------------------------------------------------------------
 //
@@ -3485,13 +3518,13 @@ RuinStatus ruin_document_join_focus_domain(RuinDocument *doc, const RuinFocusDom
 // `doc` is null or a live document.
 RuinNode ruin_document_focused(RuinDocument *doc, uint32_t user);
 
-// Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer),
-// or takes it away with `RUIN_NO_NODE`. In a focus domain, it takes the user's focus from the other documents
-// there. Returns whether it moved: an element that can't take the focus leaves it where it was.
+// Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer), or
+// takes it away with `RUIN_NO_NODE`. In a focus domain, it takes the user's focus from the other documents there.
+// Fails for an element that can't take the focus, which leaves it where it was.
 //
 // Safety:
 // `doc` is null or a live document.
-bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
+RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 
 // events --------------------------------------------------------------------------------------------------------------
 //
@@ -3822,7 +3855,7 @@ RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, Ruin
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_event_log(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 
 // How many events input logged since the last update.
 //
@@ -3908,7 +3941,7 @@ RUIN_STATIC_ASSERT(sizeof(RuinCue) == 24, RuinCue_is_24_bytes);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_cues(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_cues(RuinDocument *doc, bool on);
 
 // Takes the oldest cue into `out`: false when none is left. Cues are kept across updates until taken.
 //
@@ -4035,7 +4068,7 @@ bool ruin_document_input_hints_of(RuinDocument *doc, RuinNode node, RuinInputHin
 //
 // Safety:
 // `doc` is null or a live document; `hints` is readable.
-RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
+RuinChange ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
 
 // The user types on a keyboard the host has: a real one, or the system's on-screen keyboard, which the host opens
 // while `ruin_document_text_input` says there's a field to type into. The default, and what phones and tablets have.
@@ -4050,7 +4083,7 @@ RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
+RuinChange ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
 
 // Which keyboard `user` (1 to 8) types into text fields on: a `RUIN_KEYBOARD_*` mode (the host's when `doc` is null
 // or `user` isn't from 1 to 8).
@@ -4092,7 +4125,7 @@ uint32_t ruin_pad_identify(uint32_t vendor, uint32_t product, const char *name, 
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
+RuinChange ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
 
 // What `user` (1 to 8) plays with, whichever they used last by the input the host sent: one of the `RUIN_PAD_*`,
 // RUIN_PAD_NONE for the keyboard and mouse (and when `user` isn't one).
@@ -4107,7 +4140,7 @@ uint32_t ruin_document_playing_with(RuinDocument *doc, uint32_t user);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
+RuinChange ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
 
 // players -------------------------------------------------------------------------------------------------------------
 //
@@ -4132,7 +4165,7 @@ RuinStatus ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
+RuinChange ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
 
 // What one player's input may do in another player's UI: a `RUIN_PLAYER_INPUT_*` mode (the shared one when
 // `doc` is null).
@@ -4155,7 +4188,7 @@ uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
+RuinChange ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
 
 // The player `node` belongs to: the nearest `player` attribute at or above it, from 1 to 8. 0 for UI that
 // belongs to no one, which every player's input may use, and for a node that isn't the document's.
@@ -4294,7 +4327,7 @@ bool ruin_document_touch_away(RuinDocument *doc);
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_touch_editing(RuinDocument *doc, bool on);
 
 // The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for
 // each shape of screen it plays on.
@@ -4308,7 +4341,7 @@ bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
+RuinChange ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
 
 // text ----------------------------------------------------------------------------------------------------------------
 //
@@ -4328,9 +4361,18 @@ RuinStatus ruin_document_load_font(
     const uint8_t *bytes,
     size_t len);
 
+// How a font face stands.
+typedef uint32_t RuinFontStyle;
+
+// Upright.
+#define RUIN_FONT_STYLE_NORMAL 0u
+
+// Italic, for `font-style: italic`.
+#define RUIN_FONT_STYLE_ITALIC 1u
+
 // Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A
 // static face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range
-// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with `RUIN_ERROR_FORMAT`
+// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. `style` says whether it's the family's italic. Fails with `RUIN_ERROR_FORMAT`
 // when the data isn't a font.
 //
 // Safety:
@@ -4343,14 +4385,14 @@ RuinStatus ruin_document_add_font(
     size_t data_len,
     uint16_t weight,
     uint16_t max_weight,
-    bool italic);
+    RuinFontStyle style);
 
 // Whether font families are also looked for among the fonts installed on the machine, with the platform's
 // fallback fonts for characters the chosen font lacks. Off by default, so every machine draws a page the same.
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_system_fonts(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_system_fonts(RuinDocument *doc, bool on);
 
 // An input method's composition: `text` shown in the field the user is editing, at the caret, not yet typed.
 // Its selected part is bytes `cursor_start` to `cursor_end` of `text`; `RUIN_NUL` for `cursor_start` puts the
@@ -4391,12 +4433,21 @@ RUIN_STATIC_ASSERT(sizeof(RuinTextInput) == 56, RuinTextInput_is_56_bytes);
 // `doc` is null or a live document; `out` is null or writable.
 bool ruin_document_text_input(RuinDocument *doc, RuinTextInput *out);
 
+// Whether text that's put in a field submits it too, as Enter would.
+typedef uint32_t RuinSubmit;
+
+// It only fills the field.
+#define RUIN_SUBMIT_NO 0u
+
+// It submits it as well.
+#define RUIN_SUBMIT_YES 1u
+
 // Puts `value` in the field the document's user is editing, all of it, as a system's text prompt returns it;
-// with `submit`, then submits it as Enter would.
+// `submit` says whether to submit it then, as Enter would.
 //
 // Safety:
 // `doc` is null or a live document; `value` points to `len` readable bytes.
-RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, size_t len, bool submit);
+RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, size_t len, RuinSubmit submit);
 
 // The mouse pointer to show for the document's user, as CSS names it (`default`, `pointer`, `text`, ...): the
 // `cursor` of the element under their pointer, with `auto` worked out. Valid until the next call on the
@@ -4482,7 +4533,7 @@ void ruin_string_free(RuinString *text);
 //
 // Safety:
 // `text` is null or live and exclusively used; `value` points to `len` readable bytes (or `RUIN_NUL`).
-RuinStatus ruin_string_set(RuinString *text, const char *value, size_t len);
+RuinChange ruin_string_set(RuinString *text, const char *value, size_t len);
 
 // A NUL-terminated copy of the value, valid until the next get or free on this string.
 //
@@ -4841,19 +4892,28 @@ RuinUiResponse ruin_ui_list_box(RuinUi *ui, RuinStr label, size_t *current, cons
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinUiResponse ruin_ui_tabs(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
 
+// Whether an option, a tool or a row is the one chosen.
+typedef uint32_t RuinSelected;
+
+// It isn't.
+#define RUIN_SELECTED_NO 0u
+
+// It is, and looks it.
+#define RUIN_SELECTED_YES 1u
+
 // An option inside a custom combo.
 //
 // Safety:
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
-RuinUiResponse ruin_ui_option(RuinUi *ui, RuinStr label, bool selected);
+RuinUiResponse ruin_ui_option(RuinUi *ui, RuinStr label, RuinSelected selected);
 
-// A toolbar button.
+// A toolbar button, `selected` while what it turns on is on.
 //
 // Safety:
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
-RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, bool on);
+RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, RuinSelected selected);
 
 // A menu action, with an optional shortcut label.
 //
@@ -5070,12 +5130,27 @@ RuinStatus ruin_ui_split_v(RuinUi *ui, RuinStr id, float *fraction, RuinBuild bu
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinStatus ruin_ui_combo_with(RuinUi *ui, RuinStr label, RuinStr preview, RuinBuild build, void *data);
 
+// Whether a row of a tree can open.
+typedef uint32_t RuinTreeNode;
+
+// It has rows of its own, and an arrow that opens and closes it.
+#define RUIN_TREE_NODE_BRANCH 0u
+
+// It has none, and no arrow.
+#define RUIN_TREE_NODE_LEAF 1u
+
 // A selectable tree row; children are built only while expanded.
 //
 // Safety:
 // `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
-RuinUiResponse ruin_ui_tree_item(RuinUi *ui, RuinStr label, bool selected, bool leaf, RuinBuild build, void *data);
+RuinUiResponse ruin_ui_tree_item(
+    RuinUi *ui,
+    RuinStr label,
+    RuinSelected selected,
+    RuinTreeNode node,
+    RuinBuild build,
+    void *data);
 
 // A context menu attached to a node in this document.
 //
@@ -5301,7 +5376,7 @@ typedef struct RuinSite {
 // Safety:
 // `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
 // call.
-RuinStatus ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
+RuinChange ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
 
 // The file the app's code that built `node` is in, with its line and column put in `line` and `column` (each
 // may be null); empty, with 0s, when no site was recorded. Valid until the next call on `doc` that returns a
@@ -5333,7 +5408,7 @@ RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 //
 // Safety:
 // `doc` is null or live and exclusively used; `text` is readable for `len` bytes (or `RUIN_NUL`).
-bool ruin_document_set_value(RuinDocument *doc, RuinNode node, const char *text, size_t len);
+RuinChange ruin_document_set_value(RuinDocument *doc, RuinNode node, const char *text, size_t len);
 
 // Reads an element's attribute. A null result pointer means absent; an empty attribute has a nonnull
 // pointer and length zero. The result lasts until the next call on the document.
@@ -5350,12 +5425,12 @@ RuinStr ruin_document_attr(RuinDocument *doc, RuinNode node, const char *name, s
 // `doc` is null or a live document exclusively used during this call.
 RuinStr ruin_document_text_content(RuinDocument *doc, RuinNode node);
 
-// Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Returns whether it
-// changed. Update before the first call and after any change, as with other document edits.
+// Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Update before the first call
+// and after any change, as with other document edits.
 //
 // Safety:
 // `doc` is null or a live document exclusively used during this call.
-bool ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
+RuinChange ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
 
 // Reads a node's scroll offset in target pixels. `x` and `y` must be writable.
 //
@@ -5386,7 +5461,7 @@ RuinNode ruin_document_hit_test(RuinDocument *doc, float x, float y);
 //
 // Safety:
 // `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
-RuinStatus ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);
+RuinChange ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);
 
 // custom --------------------------------------------------------------------------------------------------------------
 //
@@ -5411,13 +5486,13 @@ bool ruin_document_emit(
     size_t detail_len);
 
 // Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
-// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Returns whether
-// it changed. Fails with `RUIN_ERROR_RANGE` when `node` isn't an element, or
-// `state` is empty or has whitespace or parentheses.
+// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Fails with
+// `RUIN_ERROR_RANGE` when `node` isn't an element, or `state` is empty or has
+// whitespace or parentheses.
 //
 // Safety:
 // `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
-bool ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len, bool on);
+RuinChange ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len, bool on);
 
 // Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.
 //
@@ -5434,6 +5509,15 @@ bool ruin_document_has_custom_state(RuinDocument *doc, RuinNode node, const char
 // `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
 RuinStr ruin_document_custom_property(RuinDocument *doc, RuinNode node, const char *name, size_t len);
 
+// Whether a registered custom property's value passes to an element's children.
+typedef uint32_t RuinInherits;
+
+// Each element has the initial value unless it's given one.
+#define RUIN_INHERITS_NO 0u
+
+// An element has its parent's unless it's given one.
+#define RUIN_INHERITS_YES 1u
+
 // Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
 // descriptor writes it (`"<length>"`, `"<color>"`, `"*"`), whether it inherits, and its initial value (null for
 // none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
@@ -5447,7 +5531,7 @@ RuinStatus ruin_document_register_property(
     RuinDocument *doc,
     const char *name,
     const char *syntax,
-    bool inherits,
+    RuinInherits inherits,
     const char *initial);
 
 // For `ruin_document_define_element`: the element takes focus in the Tab order (`tabindex="0"` unless it has a
@@ -5782,7 +5866,7 @@ RuinStatus ruin_browser_add_font(
     size_t data_len,
     uint16_t weight,
     uint16_t max_weight,
-    bool italic);
+    RuinFontStyle style);
 
 #endif // RUIN_FEATURE_BROWSER
 
@@ -5832,7 +5916,7 @@ void ruin_model_free(RuinModel *model);
 // Names follow markup identifier syntax. Strings are copied. Fields write strings/bools back to these values.
 // Safety:
 // `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
-RuinStatus ruin_model_set(RuinModel *model, RuinStr name, RuinModelValue value);
+RuinChange ruin_model_set(RuinModel *model, RuinStr name, RuinModelValue value);
 
 // Reads a scalar. Missing names return an error. A string view lasts until the next model call.
 // Safety:
@@ -5939,7 +6023,7 @@ RuinStatus ruin_model_function_changed(RuinModel *model, RuinStr name);
 // given counts.
 // Safety:
 // `answer` is null or the running callback's. A string in `value` is readable for its length.
-RuinStatus ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
+RuinChange ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
 
 // Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.
 // Safety:
@@ -6003,7 +6087,7 @@ RuinStr ruin_model_take_problems(RuinModel *model);
 // Safety:
 // `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
 // counts (or null with a count of 0), and so are the strings in them for their lengths.
-RuinStatus ruin_model_set_list(
+RuinChange ruin_model_set_list(
     RuinModel *model,
     RuinStr name,
     const RuinStr *fields,
@@ -6014,7 +6098,7 @@ RuinStatus ruin_model_set_list(
 // Sets one value of a list: `field` of row `row`, or the row itself for an empty `field`, in a list of plain values.
 // Safety:
 // `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
-RuinStatus ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
+RuinChange ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
 
 // Reads one value of a list, as `ruin_model_set_list_value` names it. A string view lasts until the next model call.
 // Safety:
@@ -6031,7 +6115,7 @@ size_t ruin_model_list_len(RuinModel *model, RuinStr name);
 // nothing, and `data-if="enemy"` is false.
 // Safety:
 // As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
-RuinStatus ruin_model_set_record(
+RuinChange ruin_model_set_record(
     RuinModel *model,
     RuinStr name,
     const RuinStr *fields,
@@ -6135,7 +6219,7 @@ typedef bool (*RuinTranslate)(const RuinTranslation *request, RuinTranslationOut
 // Safety:
 // `model` is null or live and exclusive on its owning thread. The callback and data obey the documented
 // lifetimes and borrowing contract for every later bind/flush call, until replacement/free.
-RuinStatus ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
+RuinChange ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
 
 // Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes
 // plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
@@ -6198,7 +6282,16 @@ typedef struct RuinFxStroke {
 // `fx` is null or the current paint callback's builder, exclusively used during the call.
 RuinStatus ruin_fx_line(RuinFx *fx, RuinFxPoint a, RuinFxPoint b, RuinFxStroke stroke);
 
-// Adds a polyline with round joins; closed joins the last point to the first. Optional widths has one
+// Whether a line through points ends where it stops.
+typedef uint32_t RuinPolyline;
+
+// It has two ends.
+#define RUIN_POLYLINE_OPEN 0u
+
+// It goes back to its first point.
+#define RUIN_POLYLINE_CLOSED 1u
+
+// Adds a polyline with round joins, open or closed as `ends` says. Optional widths has one
 // nonnegative width per point; null uses stroke.width. Dashes and gradients run along the whole line.
 // Safety:
 // `fx` is scoped to the callback. points is readable for count records; widths is null or count floats.
@@ -6207,7 +6300,7 @@ RuinStatus ruin_fx_polyline(
     const RuinFxPoint *points,
     const float *widths,
     size_t count,
-    bool closed,
+    RuinPolyline ends,
     RuinFxStroke stroke);
 
 // Adds a filled disc.
@@ -6276,7 +6369,7 @@ typedef struct RuinEffectParam {
 // Replacing/unregistering an effect clears its overrides. Live reload keeps compatible overrides by element.
 // Safety:
 // `doc` is live and exclusive; the string views are readable for this call.
-RuinStatus ruin_document_set_effect_input(
+RuinChange ruin_document_set_effect_input(
     RuinDocument *doc,
     RuinNode node,
     RuinStr effect,
@@ -6532,13 +6625,20 @@ typedef struct RuinControl {
     RuinRect shown;
 } RuinControl;
 
-// Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out
+// Says the host draws the look `name`: elements styled `appearance: host(name)` are laid out
 // and Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any
-// other, with a warning that names the look.
+// other, with a warning that names the look. `ruin_document_release_look` gives it back.
 //
 // Safety:
 // `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
-RuinStatus ruin_document_claim_look(RuinDocument *doc, const char *name, size_t len, bool on);
+RuinStatus ruin_document_claim_look(RuinDocument *doc, const char *name, size_t len);
+
+// Gives back the look `name`, which the host claimed with `ruin_document_claim_look` and draws no more: from the next
+// update Ruin draws the elements that ask for it. One that wasn't claimed changes nothing.
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+RuinStatus ruin_document_release_look(RuinDocument *doc, const char *name, size_t len);
 
 // Takes into `out` a change to the controls the host draws: one that's new, that changed (its state, its value,
 // where it is, a custom property it may read), or that's gone. False when none is left, which is at once while nothing
@@ -6804,12 +6904,12 @@ typedef struct RuinRound3d {
     RuinVec3 normal;
 } RuinRound3d;
 
-// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it
-// is. CSS sizes, clips and transforms the box as any other. Removed nodes return `RUIN_ERROR_RANGE`.
+// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it is. CSS
+// sizes, clips and transforms the box as any other. Fails with `RUIN_ERROR_RANGE` for a removed node.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
+RuinChange ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
 
 // Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
 // of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
@@ -6860,11 +6960,12 @@ RuinStatus ruin_view3d_style(RuinDocument *doc, RuinStyle3d style);
 // `doc` is null or live.
 RuinStatus ruin_view3d_segment(RuinDocument *doc, RuinVec3 a, RuinVec3 b);
 
-// Adds lines through `count` points, closed back to the first (and filled) when `closed` is true.
+// Adds lines through `count` points, or with `RUIN_POLYLINE_CLOSED` for
+// `ends`, closed back to the first and filled.
 //
 // Safety:
 // `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
-RuinStatus ruin_view3d_polyline(RuinDocument *doc, const RuinVec3 *points, size_t count, bool closed);
+RuinStatus ruin_view3d_polyline(RuinDocument *doc, const RuinVec3 *points, size_t count, RuinPolyline ends);
 
 // Adds a ring, arc, disc or sector. A kind, orientation or unit out of range returns `RUIN_ERROR_RANGE`.
 //
@@ -6994,19 +7095,19 @@ RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, 
 RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
 
 // Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to
-// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory
-// and time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost
+// memory and time. Fails with `RUIN_ERROR_STATE` for a node that isn't a 3D view.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
+RuinChange ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
 
 // Draws the document's 3D views with `samples` samples a pixel, as `ruin_view3d_set_samples` takes them, unless a view
 // says otherwise. It starts at 1.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
+RuinChange ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
 
 // Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor
 // (`anchor_x`, `anchor_y`, shares of its border box: 0.5, 1 is the middle of its bottom edge) is where the point
@@ -7197,7 +7298,7 @@ RuinStatus ruin_scene_add(
 //
 // Safety:
 // `doc` is null or live; `shape` points to a shape whose points and text are readable as it says.
-RuinStatus ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
+RuinChange ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
 
 // Removes node `node`, and everything in it, from 3D view `view`'s scene.
 //
@@ -7212,25 +7313,25 @@ RuinStatus ruin_scene_remove(RuinDocument *doc, RuinNode view, uint64_t node);
 // `doc` is null or live.
 RuinStatus ruin_scene_move(RuinDocument *doc, RuinNode view, uint64_t node, uint64_t parent);
 
-// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite,
-// or a zero quaternion other than all zeros, returns `RUIN_ERROR_RANGE`.
+// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite, or
+// a zero quaternion other than all zeros, fails with `RUIN_ERROR_RANGE`.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_scene_set_transform(RuinDocument *doc, RuinNode view, uint64_t node, RuinTransform3d transform);
+RuinChange ruin_scene_set_transform(RuinDocument *doc, RuinNode view, uint64_t node, RuinTransform3d transform);
 
 // Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
 // `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
-// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which
-// of the node's values: its own (`RUIN_SCENE_OWN`), its overrides, over all its other values, as a
-// selection's are (`RUIN_SCENE_OVERRIDES`), or those it has while a pointer is on it or on a node in it
-// (`RUIN_SCENE_HOVER`) or presses it (`RUIN_SCENE_ACTIVE`). An unknown property or layer, or a value the
-// property doesn't take, returns `RUIN_ERROR_RANGE`, with the reason in the last error.
+// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which of the
+// node's values: its own (`RUIN_SCENE_OWN`), its overrides, over all its other values, as a selection's are
+// (`RUIN_SCENE_OVERRIDES`), or those it has while a pointer is on it or on a node in it (`RUIN_SCENE_HOVER`) or
+// presses it (`RUIN_SCENE_ACTIVE`). An unknown property or layer, or a value the property doesn't take, fails with
+// `RUIN_ERROR_RANGE`, and the reason in the last error.
 //
 // Safety:
 // `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
 // `RUIN_NUL`).
-RuinStatus ruin_scene_set_property(
+RuinChange ruin_scene_set_property(
     RuinDocument *doc,
     RuinNode view,
     uint64_t node,
@@ -7245,7 +7346,7 @@ RuinStatus ruin_scene_set_property(
 //
 // Safety:
 // `doc` is null or live; the strings hold their lengths' bytes (or are NUL-terminated for `RUIN_NUL`).
-RuinStatus ruin_scene_set_material(
+RuinChange ruin_scene_set_material(
     RuinDocument *doc,
     RuinNode view,
     const char *material,
@@ -7265,7 +7366,7 @@ RuinStatus ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t no
 //
 // Safety:
 // `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`, or null).
-RuinStatus ruin_scene_set_name(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len);
+RuinChange ruin_scene_set_name(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len);
 
 // Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0
 // when none is.
@@ -7279,14 +7380,14 @@ RuinStatus ruin_scene_find(RuinDocument *doc, RuinNode view, const char *name, s
 //
 // Safety:
 // `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`).
-RuinStatus ruin_scene_set_class(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len, bool on);
+RuinChange ruin_scene_set_class(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len, bool on);
 
 // Lights 3D view `view`'s scene's spheres, capsules and blocks from direction `toward`. A zero direction leaves
 // the light as it was.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_scene_set_light(RuinDocument *doc, RuinNode view, RuinVec3 toward);
+RuinChange ruin_scene_set_light(RuinDocument *doc, RuinNode view, RuinVec3 toward);
 
 // Writes the node of 3D view `view`'s scene under page point (`x`, `y`) to `out_node`, as `ruin_view3d_pick`
 // finds a shape: 0 when there's none, or what's there is a shape the host drew over the scene.
@@ -7466,13 +7567,13 @@ RuinStatus ruin_scene_add_model(
 //
 // Safety:
 // `doc` is null or live; `mesh` is null or live.
-RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
+RuinChange ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
 
 // Makes node `node` of 3D view `view`'s scene draw `model`, as `ruin_scene_set_shape` gives it a shape: another level of detail, or voxels that were dug.
 //
 // Safety:
 // `doc` is null or live; `model` is null or live.
-RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
+RuinChange ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
 
 // voxels3d ------------------------------------------------------------------------------------------------------------
 //
@@ -7926,7 +8027,7 @@ const uint32_t *ruin_core_texture_drops(RuinCore *core, size_t *count);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_blocks(RuinCore *core, bool read);
+RuinChange ruin_core_set_reads_blocks(RuinCore *core, bool read);
 
 // Forgets the writes waiting, once the backend copied them.
 //
@@ -8083,7 +8184,7 @@ RuinColor ruin_core_canvas(RuinCore *core);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_view(RuinCore *core, uint32_t width, uint32_t height, float x, float y);
+RuinChange ruin_core_set_view(RuinCore *core, uint32_t width, uint32_t height, float x, float y);
 
 // The backend's own target's size and the page pixel at its top-left corner, as the core draws them (all 0
 // before the first update).
@@ -8097,7 +8198,7 @@ RuinView ruin_core_view(RuinCore *core);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_time(RuinCore *core, double seconds);
+RuinChange ruin_core_set_time(RuinCore *core, double seconds);
 
 // Caps the bytes the atlas may take, `RUIN_ATLAS_BUDGET` to begin with. At 16 MiB
 // (or its budget, if that's less) the pages of masks a frame doesn't draw are let go of, least recently used first,
@@ -8106,7 +8207,7 @@ RuinStatus ruin_core_set_time(RuinCore *core, double seconds);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
+RuinChange ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
 
 // Caps the bytes pictures may take on the GPU, `RUIN_IMAGE_BUDGET` to begin with:
 // their own textures and the image atlas. Where a page's pictures don't fit, the biggest are drawn from smaller mip
@@ -8114,14 +8215,14 @@ RuinStatus ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_image_budget(RuinCore *core, uint64_t bytes);
+RuinChange ruin_core_set_image_budget(RuinCore *core, uint64_t bytes);
 
 // Caps the texels a frame's layers may have, `RUIN_LAYER_BUDGET` to begin
 // with: a layer opened past it fades each thing it draws on its own. It takes effect from the next full build.
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
+RuinChange ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
 
 // How the atlas is doing.
 //
@@ -8204,15 +8305,28 @@ void ruin_frame_recorder_free(RuinFrameRecorder *recorder);
 // frame is null or live and not mutated/freed during this call; out is null or writable and non-overlapping.
 RuinStatus ruin_frame_info(const RuinFrame *frame, RuinFrameInfo *out);
 
+// How much of a document `ruin_document_record_frame` records.
+typedef uint32_t RuinFrameKind;
+
+// What changed since the recorder's last frame, or all of it when that can't be told.
+#define RUIN_FRAME_KIND_CHANGES 0u
+
+// All of it, as after dropped packets or for a new renderer.
+#define RUIN_FRAME_KIND_FULL 1u
+
 // Record the last completed document update into frame, reusing its storage. It owns everything needed by
 // the render core and remains valid after later updates or after freeing doc/recorder. No update is run here.
-// full requests an independent snapshot, suitable after dropped packets or for a new renderer. The first
+// `RUIN_FRAME_KIND_FULL` asks for an independent snapshot, suitable after dropped packets or for a new renderer. The first
 // capture, a different document, skipped document updates, or a changed scale also records a full snapshot.
 // Capturing the same update again records a clock-only packet. Each capture advances the stream sequence.
 // Multiple recorders may independently capture a document. A frame is reusable with any recorder.
 // Safety:
 // All handles are null or live and exclusively borrowed for this call; no consumer may still read frame.
-RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *recorder, RuinFrame *frame, bool full);
+RuinStatus ruin_document_record_frame(
+    RuinDocument *doc,
+    RuinFrameRecorder *recorder,
+    RuinFrame *frame,
+    RuinFrameKind kind);
 
 // Apply an owned frame on the render owner, without accessing its document. Core writes and passes have
 // their usual borrowed lifetimes; finish copying them before another core mutation. This call invalidates
@@ -8353,7 +8467,7 @@ RUIN_STATIC_ASSERT(sizeof(RuinCall3d) == 48, RuinCall3d_is_48_bytes);
 //
 // Safety:
 // `core` is null or a live core.
-RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
+RuinChange ruin_core_set_draws_3d(RuinCore *core, bool draws);
 
 // The 3D views to draw again, and their count at `count`: none unless `ruin_core_set_draws_3d` said so. It works out
 // what the other functions here give, so call it first, after each change to the core and before
@@ -8471,7 +8585,7 @@ typedef struct RuinWorldView {
 //
 // Safety:
 // `doc` is null or a live document.
-RuinStatus ruin_document_set_in_world(RuinDocument *doc, bool in_world);
+RuinChange ruin_document_set_in_world(RuinDocument *doc, bool in_world);
 
 // Whether the document is drawn into a 3D scene (`ruin_document_set_in_world`); false for a null or unusable
 // document.

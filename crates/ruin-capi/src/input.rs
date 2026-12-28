@@ -7,12 +7,13 @@
 #![cfg_attr(abi, values(RuinPadButton = RUIN_PAD_BUTTON_*, RuinPadAxis = RUIN_PAD_AXIS_*))]
 #![cfg_attr(abi, flags(RuinMods = RUIN_MOD_*))]
 
+use ruin::Change;
 use std::ffi::c_char;
 
 use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, User};
 
 use crate::document::{FAILED, RuinDocument, RuinResponse};
-use crate::ffi::{Fail, RuinStatus, utf8, with, with_status};
+use crate::ffi::{Fail, RuinChange, second, utf8, with, with_change};
 
 /// A pointer's button: the main one (the left mouse button, a touch, a pen's tip).
 pub const RUIN_BUTTON_PRIMARY: u32 = 0;
@@ -157,15 +158,15 @@ fn pointer_kind_of(k: u32) -> Result<PointerKind, Fail> {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_input_user(doc: *mut RuinDocument, user: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_input_user(doc: *mut RuinDocument, user: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
-            d.user = u8::try_from(user)
+        with_change(doc, |d| {
+            let user = u8::try_from(user)
                 .ok()
                 .and_then(User::new)
                 .ok_or_else(|| Fail::range(format!("user {user} isn't from 1 to 8")))?;
-            Ok(())
+            Ok(Change::set(&mut d.user, user))
         })
     }
 }
@@ -316,7 +317,16 @@ pub unsafe extern "C" fn ruin_document_wheel_lines(doc: *mut RuinDocument, dx: f
     unsafe { ruin_document_wheel(doc, dx * RUIN_WHEEL_LINE, dy * RUIN_WHEEL_LINE) }
 }
 
-/// A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
+/// What a key or a button did.
+pub type RuinPress = u32;
+/// It was let go.
+pub const RUIN_PRESS_UP: RuinPress = 0;
+/// It was pressed.
+pub const RUIN_PRESS_DOWN: RuinPress = 1;
+/// It's a key still held, sent again by the system's key repeat.
+pub const RUIN_PRESS_HELD: RuinPress = 2;
+
+/// A key went down or up, as `press` says. `key` is what it means on the user's layout, as the UI Events spec names it (`"a"`,
 /// `"Enter"`, `"ArrowLeft"`); `code` is which key it is whatever the layout (`"KeyA"`), or empty. `mods` is
 /// [`RUIN_MOD_SHIFT`] and the rest, or'd. Send what it types after it, with [`ruin_document_text`]. A name spelled another
 /// way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
@@ -336,8 +346,7 @@ pub unsafe extern "C" fn ruin_document_key(
     key_len: usize,
     code: *const c_char,
     code_len: usize,
-    down: bool,
-    repeat: bool,
+    press: RuinPress,
     mods: u32,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
@@ -345,19 +354,19 @@ pub unsafe extern "C" fn ruin_document_key(
         with(doc, FAILED, |d| {
             let key = utf8(key, key_len, "key")?;
             let code = utf8(code, code_len, "code")?;
-            let m = Modifiers::new(
-                mods & RUIN_MOD_SHIFT != 0,
-                mods & RUIN_MOD_CTRL != 0,
-                mods & RUIN_MOD_ALT != 0,
-                mods & RUIN_MOD_META != 0,
-            )
-            .with_alt_graph(mods & RUIN_MOD_ALT_GRAPH != 0);
-            let event = if down {
-                KeyEvent::down(key, code)
-            } else {
-                KeyEvent::up(key, code)
+            let m = Modifiers::NONE
+                .with_shift(mods & RUIN_MOD_SHIFT != 0)
+                .with_ctrl(mods & RUIN_MOD_CTRL != 0)
+                .with_alt(mods & RUIN_MOD_ALT != 0)
+                .with_meta(mods & RUIN_MOD_META != 0)
+                .with_alt_graph(mods & RUIN_MOD_ALT_GRAPH != 0);
+            let event = match press {
+                RUIN_PRESS_UP => KeyEvent::up(key, code),
+                RUIN_PRESS_DOWN => KeyEvent::down(key, code),
+                RUIN_PRESS_HELD => KeyEvent::down(key, code).repeated(true),
+                _ => return Err(Fail::range(format!("{press} isn't a RuinPress"))),
             };
-            Ok(d.send(Input::Key(event.with_mods(m).repeated(repeat))))
+            Ok(d.send(Input::Key(event.with_mods(m))))
         })
     }
 }
@@ -389,7 +398,7 @@ pub unsafe extern "C" fn ruin_document_blur(doc: *mut RuinDocument) -> RuinRespo
     unsafe { with(doc, FAILED, |d| Ok(d.send(Input::Blur))) }
 }
 
-/// A gamepad's button went down or up: `index` is [`RUIN_PAD_BUTTON_SOUTH`] and the rest, the standard layout's order
+/// A gamepad's button went down or up (`press`, never [`RUIN_PRESS_HELD`]: Ruin repeats a held one itself): `index` is [`RUIN_PAD_BUTTON_SOUTH`] and the rest, the standard layout's order
 /// (a browser's `Gamepad.buttons`).
 ///
 /// # Safety
@@ -397,12 +406,17 @@ pub unsafe extern "C" fn ruin_document_blur(doc: *mut RuinDocument) -> RuinRespo
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(index = RuinPadButton))]
-pub unsafe extern "C" fn ruin_document_pad_button(doc: *mut RuinDocument, index: u32, down: bool) -> RuinResponse {
+pub unsafe extern "C" fn ruin_document_pad_button(
+    doc: *mut RuinDocument,
+    index: u32,
+    press: RuinPress,
+) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
         with(doc, FAILED, |d| {
             let button = PadButton::standard(index as usize)
                 .ok_or_else(|| Fail::range(format!("{index} isn't a standard gamepad button")))?;
+            let down = second(press, "button's press")?;
             Ok(d.send(Input::Pad { button, down }))
         })
     }

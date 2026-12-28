@@ -154,9 +154,19 @@ pub fn filter_envelope(track: &Track) -> Vec<FilterSegment> {
     out
 }
 
+/// Which blur of a filter's segment [`filter_geometry_track`] lowers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FilterPart {
+    Content,
+    Shadow,
+}
+
+ruin_css::when!(FilterPart: Shadow else Content);
+
 /// Lowers one segment's geometric arguments for the shader. Combining several Gaussian blurs requires a
 /// square root of summed variances after interpolation, so that segment is evaluated by the render core.
-pub fn filter_geometry_track(track: &Track, segment: usize, shadow: bool) -> Option<Track> {
+pub fn filter_geometry_track(track: &Track, segment: usize, of: FilterPart) -> Option<Track> {
+    let shadow = of == FilterPart::Shadow;
     use crate::style::transition::filter::{FilterData, compatible};
     let data = |value: &AnimatedValue, discrete: bool| {
         let AnimatedValue::Filters(values) = value else {

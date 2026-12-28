@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::bind::Var;
 use crate::components::{
-    self as c, DragSpec, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_hex,
+    self as c, DragSpec, Hex, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_hex,
     write_square_style, write_square_thumb, write_strip_thumb,
 };
 use crate::document::{Document, EventKind, NodeId, User};
@@ -69,7 +69,7 @@ impl Ui {
         let mut hex = String::new();
         let (made, _) = self.popup_inner(doc, parent, &c::COLOR, label, move || {
             hex.clear();
-            write_hex(v.with(rgba_of), alpha, &mut hex);
+            write_hex(v.with(rgba_of), Hex::when(alpha), &mut hex);
             hex.clone()
         });
         let popup = made.body.expect("a color has a picker");
@@ -200,7 +200,7 @@ impl Ui {
         let (v, t, mut buf) = (value.clone(), typing.clone(), String::new());
         self.effect(doc, move |doc| {
             buf.clear();
-            write_hex(v.with(rgba_of), alpha, &mut buf);
+            write_hex(v.with(rgba_of), Hex::when(alpha), &mut buf);
             if t.get().is_none() && doc.value(field) != Some(buf.as_str()) {
                 doc.set_value(field, &buf);
             }
@@ -229,7 +229,7 @@ impl Ui {
             }
             typing.set(None);
             buf.clear();
-            write_hex(v.with(rgba_of), alpha, &mut buf);
+            write_hex(v.with(rgba_of), Hex::when(alpha), &mut buf);
             doc.set_value(field, &buf);
         });
     }

@@ -1,6 +1,7 @@
 //! 3D views for a backend that draws them on its GPU: what the core lists is whole, and it's asked for.
 #![cfg(all(feature = "gpu", feature = "views3d"))]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*};
 use std::collections::HashMap;
 use std::ffi::CStr;
@@ -49,7 +50,7 @@ unsafe fn look(doc: *mut RuinDocument, a: RuinNode, eye: RuinVec3) {
         near: 0.1,
     };
     // SAFETY: the caller's document is live.
-    unsafe { assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK) }
+    unsafe { assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED) }
 }
 
 #[test]
@@ -104,7 +105,7 @@ fn a_backend_that_asks_draws_views_from_buffers() {
         let size = (pixels.width, pixels.height);
         assert!(pixels.len > 0 && pixels.len == (size.0 * size.1 * 4) as usize);
 
-        assert_eq!(ruin_core_set_draws_3d(core, true), RUIN_OK);
+        assert_eq!(ruin_core_set_draws_3d(core, true), RUIN_CHANGED);
         let [pass] = *list(core, ruin_core_passes3d) else {
             panic!("one view")
         };
@@ -164,11 +165,12 @@ fn a_backend_that_asks_draws_views_from_buffers() {
         assert!(list(core, ruin_core_buffer_writes3d).is_empty());
         assert_eq!(list(core, ruin_core_texture_writes).len(), 1);
 
-        assert_eq!(ruin_core_set_draws_3d(core, false), RUIN_OK);
+        assert_eq!(ruin_core_set_draws_3d(core, false), RUIN_CHANGED);
         assert!(list(core, ruin_core_passes3d).is_empty());
         assert!(list(core, ruin_core_texture_writes)[0].len > 0);
 
-        assert_eq!(ruin_core_set_draws_3d(null_mut(), true), RUIN_ERROR_NULL);
+        assert_eq!(ruin_core_set_draws_3d(null_mut(), true), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         ruin_model3d_free(house);
         ruin_core_free(core);
         ruin_document_free(doc);

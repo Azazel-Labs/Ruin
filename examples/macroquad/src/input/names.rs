@@ -17,7 +17,11 @@ pub(super) fn button(button: MouseButton) -> Option<Button> {
 pub(super) fn modifiers(before: Modifiers, key: KeyCode, mods: KeyMods, down: bool) -> Modifiers {
     use KeyCode as K;
     let meta = mods.logo || (super::WEB && before.meta);
-    let mut now = Modifiers::new(mods.shift, mods.ctrl, mods.alt, meta);
+    let mut now = Modifiers::NONE
+        .with_shift(mods.shift)
+        .with_ctrl(mods.ctrl)
+        .with_alt(mods.alt)
+        .with_meta(meta);
     match key {
         K::LeftShift | K::RightShift => now.shift = down,
         K::LeftControl | K::RightControl => now.ctrl = down,

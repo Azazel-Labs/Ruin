@@ -618,7 +618,8 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let focused = |doc: &mut Document, b: &mut Baked, state: usize| {
         for &r in &rows {
             assert!(
-                doc.focus(user, Some(b.nodes[r as usize].at), FocusFrom::Keyboard),
+                !doc.focus(user, Some(b.nodes[r as usize].at), FocusFrom::Keyboard)
+                    .failed(),
                 "a row that can't be focused"
             );
             let frame = doc.frame(view);
@@ -808,7 +809,7 @@ fn change(doc: &mut Document, changes: &[(&str, &str)]) {
                 let alt = attr(doc, node, "data-alt").expect("a data-alt");
                 doc.set_attr(node, "class", Some(&alt));
             }
-            "focus" => assert!(doc.focus(User::FIRST, Some(node), FocusFrom::Keyboard)),
+            "focus" => assert!(!doc.focus(User::FIRST, Some(node), FocusFrom::Keyboard).failed()),
             _ => match doc.tree().node(node).first_child() {
                 Some(text) => {
                     doc.set_text(text, value);

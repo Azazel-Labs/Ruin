@@ -1,13 +1,22 @@
 //! An arrow into a `navscope` wall from C: the blocked outcome, its event, its cue and the restart.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{cues::*, document::*, domain::*, events::*, ffi::*, input::*};
 
 /// Presses and lets go of a key named `name` (its `key` and `code` alike).
 unsafe fn press(doc: *mut RuinDocument, name: &std::ffi::CStr) -> RuinResponse {
     // SAFETY: passed on from the caller, with live strings.
     unsafe {
-        let r = ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, true, false, 0);
-        ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, false, false, 0);
+        let r = ruin_document_key(
+            doc,
+            name.as_ptr(),
+            RUIN_NUL,
+            name.as_ptr(),
+            RUIN_NUL,
+            RUIN_PRESS_DOWN,
+            0,
+        );
+        ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, RUIN_PRESS_UP, 0);
         r
     }
 }
@@ -24,9 +33,9 @@ fn a_wall_blocks_cues_and_logs_once() {
         assert!(!doc.is_null());
         ruin_document_update(doc, 400, 300, 1.0);
         let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
-        assert!(ruin_document_focus(doc, 1, a));
-        assert_eq!(ruin_document_set_cues(doc, true), RUIN_OK);
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_focus(doc, 1, a), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_cues(doc, true), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         let r = press(doc, c"ArrowRight");
         assert_eq!((r.taken, r.outcome, r.node), (true, RUIN_OUTCOME_BLOCKED, a));
         let blocked = (0..ruin_document_event_count(doc))

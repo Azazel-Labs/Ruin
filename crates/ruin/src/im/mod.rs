@@ -99,6 +99,7 @@ pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::{Prop, PropResponse};
 pub use ruin_macros::Inspect;
+pub use tree::TreeNode;
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
 /// page as the style sheet named [`ruin::components::THEME_NAME`]; replace it with [`Document::set_stylesheet`]
@@ -240,6 +241,15 @@ impl Display for Problem {
         write!(f, "{}: {}", self.location, self.message)
     }
 }
+
+/// Whether a row, an option or a tool is the one chosen: `Selected::when(i == current)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Selected {
+    No,
+    Yes,
+}
+
+ruin_css::when!(Selected: Yes else No);
 
 /// What a widget did this frame.
 #[derive(Clone, Copy, Debug)]
@@ -1066,7 +1076,7 @@ impl Ui<'_> {
     /// when `select`.
     fn focus_now(&mut self, node: NodeId, from: FocusFrom, select: bool) {
         let user = self.cx.user;
-        if self.doc.focus(user, Some(node), from) && select {
+        if self.doc.focus(user, Some(node), from).changed() && select {
             self.doc.select_all(user);
         }
     }

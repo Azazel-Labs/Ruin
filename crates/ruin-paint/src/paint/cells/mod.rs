@@ -13,6 +13,7 @@ mod fit;
 mod lines;
 mod walk;
 
+use ruin_css::Change;
 use std::ops::Range;
 
 use super::*;
@@ -148,11 +149,10 @@ impl Painter {
     }
 
     /// The terminal's own background, which shows where the page is see-through.
-    pub fn set_backdrop(&mut self, color: [u8; 3]) {
-        if self.under != color {
-            self.under = color;
-            self.stale = true;
-        }
+    pub fn set_backdrop(&mut self, color: [u8; 3]) -> Change {
+        let change = Change::set(&mut self.under, color);
+        self.stale |= change.changed();
+        change
     }
 
     /// The last frame's cells.

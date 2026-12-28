@@ -147,7 +147,7 @@ fn the_page_has_a_scrollbar_of_its_own_where_the_host_scrolls_it() {
     // It's over everything, as the page under it changes too.
     let p = doc.element_by_id("p").unwrap();
     step(&mut doc, |d| {
-        assert!(d.set_attr(p, "style", Some("color: blue; height: 40px")))
+        assert!(d.set_attr(p, "style", Some("color: blue; height: 40px")).changed())
     });
     let last = doc.current().unwrap().display_list.cmds.last().cloned();
     assert!(matches!(last, Some(Cmd::Fill { .. })), "{last:?}");

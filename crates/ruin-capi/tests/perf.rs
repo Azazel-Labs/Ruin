@@ -1,5 +1,6 @@
 #![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, input::*, markup::*, perf::*, render::*, tree::*};
 
 /// The center of the overlay's element `id`, in target pixels.
@@ -96,15 +97,27 @@ fn its_key_shows_and_hides_it_and_a_bad_key_or_budget_is_an_error() {
         ruin_document_update(doc, 400, 300, 1.0);
         assert_eq!(
             ruin_document_set_perf_overlay_key(doc, c"Ctrl+Hyper+P".as_ptr(), RUIN_NUL),
-            RUIN_ERROR_FORMAT
+            RUIN_CHANGE_FAILED
         );
-        assert_eq!(ruin_document_set_perf_overlay_budget(doc, 0.0), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_document_set_perf_overlay_budget(doc, 1.0 / 120.0), RUIN_OK);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
+        assert_eq!(ruin_document_set_perf_overlay_budget(doc, 0.0), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_perf_overlay_budget(doc, 1.0 / 120.0), RUIN_CHANGED);
         assert_eq!(
             ruin_document_set_perf_overlay_key(doc, c"F3".as_ptr(), RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
-        let key = |down| ruin_document_key(doc, c"F3".as_ptr(), RUIN_NUL, c"F3".as_ptr(), RUIN_NUL, down, false, 0);
+        let key = |down| {
+            ruin_document_key(
+                doc,
+                c"F3".as_ptr(),
+                RUIN_NUL,
+                c"F3".as_ptr(),
+                RUIN_NUL,
+                if down { RUIN_PRESS_DOWN } else { RUIN_PRESS_UP },
+                0,
+            )
+        };
         assert!(key(true).taken && key(false).taken);
         assert!(ruin_document_perf_overlay_shown(doc));
         ruin_document_update(doc, 400, 300, 1.0);
@@ -112,7 +125,10 @@ fn its_key_shows_and_hides_it_and_a_bad_key_or_budget_is_an_error() {
         assert!(key(true).taken && key(false).taken);
         assert!(!ruin_document_perf_overlay_shown(doc));
         // Taken away, the key reaches the page again.
-        assert_eq!(ruin_document_set_perf_overlay_key(doc, std::ptr::null(), 0), RUIN_OK);
+        assert_eq!(
+            ruin_document_set_perf_overlay_key(doc, std::ptr::null(), 0),
+            RUIN_CHANGED
+        );
         key(true);
         assert!(!ruin_document_perf_overlay_shown(doc));
         ruin_document_free(doc);

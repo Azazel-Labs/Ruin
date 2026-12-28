@@ -2,6 +2,7 @@
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, immediate::*, immediate_site::*, immediate_widgets::*, site::*};
 use std::ffi::{CStr, c_void};
 
@@ -70,14 +71,15 @@ fn widgets_and_nodes_built_from_c_say_where() {
             column: 12,
             function: std::ptr::null(),
         };
-        assert_eq!(ruin_document_set_site(doc, root, site), RUIN_OK);
+        assert_eq!(ruin_document_set_site(doc, root, site), RUIN_CHANGED);
         assert_eq!(text(ruin_document_site(doc, root, &mut line, &mut column)), "hud.cpp");
         assert_eq!((line, column), (7, 12));
         let bad = RuinSite {
             file: std::ptr::null(),
             ..site
         };
-        assert_eq!(ruin_document_set_site(doc, root, bad), RUIN_ERROR_NULL);
+        assert_eq!(ruin_document_set_site(doc, root, bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         ruin_im_free(im);
         ruin_document_free(doc);
     }

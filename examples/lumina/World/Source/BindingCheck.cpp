@@ -91,15 +91,15 @@ namespace
         void Press(const char* Id)
         {
             ruin_document_focus(Document, 1, ruin_document_element(Document, Id, RUIN_NUL));
-            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, true, false, 0);
-            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, false, false, 0);
+            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, 0);
+            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_UP, 0);
             Frame();
         }
 
         void Type(const char* Id, const char* Letters)
         {
             ruin_document_focus(Document, 1, ruin_document_element(Document, Id, RUIN_NUL));
-            ruin_document_key(Document, "a", RUIN_NUL, "", 0, true, false, RUIN_MOD_CTRL);
+            ruin_document_key(Document, "a", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
             ruin_document_text(Document, Letters, RUIN_NUL);
             Frame();
         }

@@ -49,16 +49,16 @@ int main(void) {
     Locale locale = {false, 0};
     RuinModelValue name = {RUIN_VALUE_STRING, false, 0, {"Ada", 3}};
     assert(model);
-    assert(ruin_model_set(model, str("count"), number(1)) == RUIN_OK);
-    assert(ruin_model_set(model, str("name"), name) == RUIN_OK);
-    assert(ruin_model_set_translator(model, translate, &locale) == RUIN_OK);
+    assert(ruin_model_set(model, str("count"), number(1)));
+    assert(ruin_model_set(model, str("name"), name));
+    assert(ruin_model_set_translator(model, translate, &locale));
     assert(ruin_model_bind(model, doc, 0) == RUIN_OK);
     assert(ruin_model_problems(model).len == 0);
     RuinNode items = ruin_document_element(doc, "items", RUIN_NUL);
     RuinNode input = ruin_document_element(doc, "input", RUIN_NUL);
     assert(equal(ruin_document_text_content(doc, items), "1 item"));
     assert(ruin_document_update(doc, 400, 300, 1) != RUIN_DAMAGE_ERROR);
-    assert(ruin_model_set(model, str("count"), number(2)) == RUIN_OK);
+    assert(ruin_model_set(model, str("count"), number(2)));
     locale.french = true;
     assert(ruin_model_locale_changed(model) == RUIN_OK);
     assert(ruin_model_flush(model, doc) == RUIN_OK);
@@ -72,7 +72,7 @@ int main(void) {
     assert(ruin_model_flush(model, doc) == RUIN_OK && calls == locale.calls);
     assert(ruin_document_update(doc, 400, 300, 1) == RUIN_DAMAGE_NONE);
     /* Two-way fields share the same values read by expressions and translation arguments. */
-    assert(ruin_document_set_event_log(doc, true) == RUIN_OK);
+    assert(ruin_document_set_event_log(doc, true));
     assert(ruin_document_focus(doc, 1, input));
     ruin_document_text(doc, "!", RUIN_NUL);
     assert(ruin_model_take_events(model, doc) == RUIN_OK);

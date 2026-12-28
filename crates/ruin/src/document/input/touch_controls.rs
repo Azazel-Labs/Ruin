@@ -911,7 +911,7 @@ impl Document {
             self.set_custom_state(node, state, directions & d != 0);
         }
         for (state, on) in ["full", "lock", "locked"].into_iter().zip(stick) {
-            let news = self.set_custom_state(node, state, on);
+            let news = self.set_custom_state(node, state, on).changed();
             self.input.touch.tick |= news && on && state == "lock";
         }
     }

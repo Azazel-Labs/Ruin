@@ -801,7 +801,7 @@ private:
         size_t cell = 0;
         s.objects.clear();
         const RuinStr name{s.name.c_str(), s.name.size()};
-        RuinStatus status = RUIN_OK;
+        RuinChange change = RUIN_UNCHANGED;
         if (s.holds == Holds::List) {
             const size_t count = has == Holds::List ? engine.count(s.at) : 0;
             for (size_t row = 0; row < count; ++row) {
@@ -814,19 +814,19 @@ private:
             const size_t width = std::max<size_t>(s.fields.size(), 1);
             if (whole) {
                 fill(s);
-                status = ruin_model_set_list(model, name, names.data(), names.size(), values.data(), count);
+                change = ruin_model_set_list(model, name, names.data(), names.size(), values.data(), count);
             } else {
                 for (size_t at : s.changed) {
                     const RuinStr field = s.fields.empty() ? RuinStr{"", 0} : ruin_str(s.fields[at % width].name.c_str());
-                    status = ruin_model_set_list_value(model, name, at / width, field, s.cells[at].value.view());
-                    if (status != RUIN_OK) break;
+                    change = ruin_model_set_list_value(model, name, at / width, field, s.cells[at].value.view());
+                    if (change == RUIN_CHANGE_FAILED) break;
                 }
             }
         } else if (s.holds == Holds::Record) {
             const bool there = has == Holds::Record && show_row(s, s.at, true, cell);
             if (!s.given || there != s.there || !s.changed.empty()) {
                 fill(s);
-                status = ruin_model_set_record(model, name, names.data(), values.data(), there ? names.size() : 0);
+                change = ruin_model_set_record(model, name, names.data(), values.data(), there ? names.size() : 0);
             }
             s.there = there;
         } else {
@@ -838,10 +838,10 @@ private:
             keep(s, cell);
             if (!s.given || !s.changed.empty()) {
                 s.known.read(s.cells[0].value.view());
-                status = ruin_model_set(model, name, s.known.view());
+                change = ruin_model_set(model, name, s.known.view());
             }
         }
-        if (status != RUIN_OK) failed(s.name.c_str());
+        if (change == RUIN_CHANGE_FAILED) failed(s.name.c_str());
         gave = gave || !s.given || !s.changed.empty();
         s.given = true;
     }

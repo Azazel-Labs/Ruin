@@ -28,6 +28,7 @@
 //! cursor for a drop or for none.
 
 use crate::dom::{Diagnostic, ElementState, NodeId, USERS};
+use crate::{Change, SetError};
 
 use crate::document::events::{Event, EventKind};
 use crate::document::focus::{KeyOutcome, User};
@@ -334,18 +335,18 @@ impl Document {
     }
 
     /// Replaces what `user`'s drag carries (an element's, as it starts: a whole selection rather than the one
-    /// pressed), and finds again what takes it. Returns false when they aren't dragging.
-    pub fn set_drag_data(&mut self, user: User, data: DragData) -> bool {
+    /// pressed), and finds again what takes it. Fails when they aren't dragging.
+    pub fn set_drag_data(&mut self, user: User, data: DragData) -> Change {
         let Some(s) = self.drags.users[user.index()].as_mut() else {
-            return false;
+            return Change::Failed(SetError::Gone);
         };
-        s.drag.data = data;
+        let change = Change::set(&mut s.drag.data, data);
         self.find_targets(user);
         let at = self.drags.users[user.index()]
             .as_ref()
             .map_or((0.0, 0.0), |s| s.drag.at);
         self.move_drag(user, at);
-        true
+        change
     }
 
     /// Ends `user`'s drag without dropping it: an element dragged on the page goes back where it was.

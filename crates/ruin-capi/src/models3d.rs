@@ -31,7 +31,7 @@ use ruin::view3d::{Mesh, Model3d};
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::color;
-use crate::ffi::{Fail, RuinStatus, free, guard, put, slice, status, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, free, guard, put, slice, status, with, with_change, with_status};
 use crate::scenes3d::{self, RuinTransform3d, transform};
 use crate::views3d::{RuinVec3, add, begin_model, end_model, from_vec3, vec3};
 
@@ -340,9 +340,9 @@ pub unsafe extern "C" fn ruin_scene_set_mesh(
     view: RuinNode,
     node: u64,
     mesh: *const RuinMesh3d,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and mesh.
-    unsafe { with_status(doc, |d| scenes3d::set(d, view, node, Shape::mesh(mesh_of(mesh)?))) }
+    unsafe { with_change(doc, |d| scenes3d::set(d, view, node, Shape::mesh(mesh_of(mesh)?))) }
 }
 
 /// Makes node `node` of 3D view `view`'s scene draw `model`, as `ruin_scene_set_shape` gives it a shape: another level of detail, or voxels that were dug.
@@ -355,7 +355,7 @@ pub unsafe extern "C" fn ruin_scene_set_model(
     view: RuinNode,
     node: u64,
     model: *const RuinModel3d,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and model.
-    unsafe { with_status(doc, |d| scenes3d::set(d, view, node, Shape::model(model_of(model)?))) }
+    unsafe { with_change(doc, |d| scenes3d::set(d, view, node, Shape::model(model_of(model)?))) }
 }

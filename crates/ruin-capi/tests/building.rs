@@ -6,6 +6,7 @@ use ruin_capi::controls::*;
 use ruin_capi::document::*;
 use ruin_capi::events::*;
 use ruin_capi::ffi::*;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::input::*;
 use ruin_capi::input_hints::*;
 use ruin_capi::markup::*;
@@ -148,8 +149,9 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_text(doc, hi, c"x".as_ptr(), RUIN_NUL),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_remove(doc, boxed), RUIN_ERROR_RANGE);
         let again =
             ruin_document_create_element(doc, body, RUIN_NO_NODE, c"div".as_ptr(), RUIN_NUL, std::ptr::null(), 0);
@@ -179,7 +181,7 @@ fn the_event_log_reads_what_input_did() {
         let go = ruin_document_element(doc, c"go".as_ptr(), RUIN_NUL);
         ruin_document_pointer_down(doc, 100.0, 50.0, RUIN_BUTTON_PRIMARY);
         assert_eq!(ruin_document_event_count(doc), 0, "off until turned on");
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         ruin_document_set_time(doc, 0.0);
         ruin_document_update(doc, 400, 240, 2.0);
         ruin_document_pointer_up(doc, 100.0, 50.0, RUIN_BUTTON_PRIMARY);
@@ -260,7 +262,7 @@ fn fonts_typing_and_the_cursor() {
                 font.len(),
                 100,
                 900,
-                false
+                RUIN_FONT_STYLE_NORMAL
             ),
             RUIN_OK
         );
@@ -274,11 +276,11 @@ fn fonts_typing_and_the_cursor() {
                 junk.len(),
                 400,
                 0,
-                false
+                RUIN_FONT_STYLE_NORMAL
             ),
             RUIN_ERROR_FORMAT
         );
-        assert_eq!(ruin_document_set_system_fonts(doc, false), RUIN_OK);
+        assert_ne!(ruin_document_set_system_fonts(doc, false), RUIN_CHANGE_FAILED);
         ruin_document_update(doc, 400, 240, 2.0);
 
         assert!(
@@ -317,7 +319,7 @@ fn fonts_typing_and_the_cursor() {
         assert_eq!(ruin_document_keyboard_mode(doc, 1), RUIN_KEYBOARD_HOST);
         assert_eq!(
             ruin_document_set_keyboard_mode(doc, 1, RUIN_KEYBOARD_ON_SCREEN),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(ruin_document_keyboard_mode(doc, 1), RUIN_KEYBOARD_ON_SCREEN);
         assert_eq!(
@@ -326,12 +328,17 @@ fn fonts_typing_and_the_cursor() {
             "each user's own"
         );
         assert!(!ruin_document_text_input(doc, &mut input));
-        assert_eq!(ruin_document_set_keyboard_mode(doc, 1, 2), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_keyboard_mode(doc, 1, 2), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_keyboard_mode(doc, 9, RUIN_KEYBOARD_HOST),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
-        assert_eq!(ruin_document_set_keyboard_mode(doc, 1, RUIN_KEYBOARD_HOST), RUIN_OK);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_document_set_keyboard_mode(doc, 1, RUIN_KEYBOARD_HOST),
+            RUIN_CHANGED
+        );
         assert!(ruin_document_text_input(doc, &mut input));
 
         // Hints set without markup are attributes, read back the same; numbers past the last fail.
@@ -344,17 +351,19 @@ fn fonts_typing_and_the_cursor() {
             secret: true,
         };
         let secret = ruin_document_element(doc, c"secret".as_ptr(), RUIN_NUL);
-        assert_eq!(ruin_document_set_input_hints(doc, secret, &pin), RUIN_OK);
+        assert_eq!(ruin_document_set_input_hints(doc, secret, &pin), RUIN_CHANGED);
         assert!(ruin_document_input_hints_of(doc, secret, &mut hints));
         assert_eq!(hints, pin);
         let bad = RuinInputHints { mode: 99, ..pin };
-        assert_eq!(ruin_document_set_input_hints(doc, secret, &bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_input_hints(doc, secret, &bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         let link = ruin_document_element(doc, c"link".as_ptr(), RUIN_NUL);
         assert!(
             !ruin_document_input_hints_of(doc, link, &mut hints),
             "a link isn't a text field"
         );
-        assert_eq!(ruin_document_set_input_hints(doc, link, &pin), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_input_hints(doc, link, &pin), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_set_input_hints(
             doc,
             secret,
@@ -378,10 +387,10 @@ fn fonts_typing_and_the_cursor() {
         ruin_document_text(doc, c"\u{4f60}".as_ptr(), RUIN_NUL);
         assert_eq!(text(ruin_document_value(doc, name)), "\u{4f60}");
 
-        let committed = ruin_document_commit_text(doc, c"from the prompt".as_ptr(), RUIN_NUL, false);
+        let committed = ruin_document_commit_text(doc, c"from the prompt".as_ptr(), RUIN_NUL, RUIN_SUBMIT_NO);
         assert_eq!((committed.outcome, committed.node), (RUIN_OUTCOME_EDITED, name));
         assert_eq!(text(ruin_document_value(doc, name)), "from the prompt");
-        let submitted = ruin_document_commit_text(doc, c"done".as_ptr(), RUIN_NUL, true);
+        let submitted = ruin_document_commit_text(doc, c"done".as_ptr(), RUIN_NUL, RUIN_SUBMIT_YES);
         assert_eq!(submitted.outcome, RUIN_OUTCOME_SUBMITTED);
 
         ruin_document_pointer_down(doc, 60.0, 120.0, RUIN_BUTTON_PRIMARY);
@@ -403,7 +412,7 @@ fn generated_animation_events_name_the_owner_and_pseudo_element() {
     unsafe {
         let doc = ruin_document_from_html(html.as_ptr().cast(), html.len());
         assert!(!doc.is_null());
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         ruin_document_update(doc, 100, 80, 1.0);
         let owner = ruin_document_element(doc, c"p".as_ptr(), RUIN_NUL);
         assert_eq!(ruin_document_animation_event_count(doc), 2);
@@ -432,12 +441,10 @@ fn a_form_says_whether_its_filled_in() {
     unsafe {
         let [f, mail, go, p] = [c"f", c"mail", c"go", c"p"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
         assert_eq!([f, mail, go, p].map(|n| ruin_document_is_valid(doc, n)), [0, 0, 1, -1]);
-        assert!(ruin_document_set_value(
-            doc,
-            mail,
-            c"ada@example.com".as_ptr(),
-            RUIN_NUL
-        ));
+        assert_eq!(
+            ruin_document_set_value(doc, mail, c"ada@example.com".as_ptr(), RUIN_NUL),
+            RUIN_CHANGED
+        );
         assert_eq!([f, mail].map(|n| ruin_document_is_valid(doc, n)), [1, 1]);
         assert_eq!(ruin_document_is_valid(std::ptr::null_mut(), f), -1);
         ruin_document_free(doc);
@@ -466,25 +473,25 @@ fn checkboxes_radio_buttons_and_sliders() {
         let clicked = ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         assert_eq!((clicked.outcome, clicked.node), (RUIN_OUTCOME_EDITED, c));
         assert_eq!(ruin_document_checked(doc, c), 1);
-        assert!(ruin_document_set_checked(doc, c, false));
-        assert!(!ruin_document_set_checked(doc, c, false));
-        assert!(!ruin_document_set_checked(doc, s, true));
+        assert_eq!(ruin_document_set_checked(doc, c, false), RUIN_CHANGED);
+        assert_ne!(ruin_document_set_checked(doc, c, false), RUIN_CHANGED);
+        assert_ne!(ruin_document_set_checked(doc, s, true), RUIN_CHANGED);
         assert_eq!(ruin_document_checked(doc, c), 0);
 
         // Indeterminate, which a user's toggle ends; and the target.
         assert_eq!(ruin_document_indeterminate(doc, c), 0);
         assert_eq!(ruin_document_indeterminate(doc, r), -1);
-        assert!(ruin_document_set_indeterminate(doc, c, true));
-        assert!(!ruin_document_set_indeterminate(doc, r, true));
+        assert_eq!(ruin_document_set_indeterminate(doc, c, true), RUIN_CHANGED);
+        assert_ne!(ruin_document_set_indeterminate(doc, r, true), RUIN_CHANGED);
         assert_eq!(ruin_document_indeterminate(doc, c), 1);
         ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         assert_eq!(ruin_document_indeterminate(doc, c), 0);
         assert_eq!(ruin_document_target(doc), RUIN_NO_NODE);
-        assert!(ruin_document_set_target(doc, t));
-        assert!(!ruin_document_set_target(doc, t));
+        assert_eq!(ruin_document_set_target(doc, t), RUIN_CHANGED);
+        assert_ne!(ruin_document_set_target(doc, t), RUIN_CHANGED);
         assert_eq!(ruin_document_target(doc), t);
-        assert!(ruin_document_set_target(doc, RUIN_NO_NODE));
+        assert_eq!(ruin_document_set_target(doc, RUIN_NO_NODE), RUIN_CHANGED);
         assert_eq!(ruin_document_target(doc), RUIN_NO_NODE);
         ruin_document_free(doc);
     }
@@ -512,9 +519,9 @@ fn selects_choose_options() {
         assert_eq!(clicked.outcome, RUIN_OUTCOME_PRESSED);
         assert_eq!(ruin_document_is_open(doc, s), 1);
 
-        assert!(ruin_document_select_option(doc, b));
-        assert!(!ruin_document_select_option(doc, b));
-        assert!(!ruin_document_select_option(doc, p), "not an option");
+        assert_eq!(ruin_document_select_option(doc, b), RUIN_CHANGED);
+        assert_ne!(ruin_document_select_option(doc, b), RUIN_CHANGED);
+        assert_ne!(ruin_document_select_option(doc, p), RUIN_CHANGED, "not an option");
         assert_eq!(
             text(ruin_document_value(doc, s)),
             "Banana",
@@ -537,10 +544,10 @@ fn multiple_selects_choose_any_number() {
         assert_eq!(ruin_document_option_selected(doc, a), 1);
         assert_eq!(ruin_document_option_selected(doc, b), 0);
         assert_eq!(ruin_document_option_selected(doc, p), -1);
-        assert!(ruin_document_select_option(doc, b));
+        assert_eq!(ruin_document_select_option(doc, b), RUIN_CHANGED);
         assert_eq!(ruin_document_option_selected(doc, a), 1, "multiple keeps the others");
-        assert!(ruin_document_set_option_selected(doc, a, false));
-        assert!(!ruin_document_set_option_selected(doc, a, false));
+        assert_eq!(ruin_document_set_option_selected(doc, a, false), RUIN_CHANGED);
+        assert_ne!(ruin_document_set_option_selected(doc, a, false), RUIN_CHANGED);
         assert_eq!(ruin_document_selected_option(doc, s), b);
         assert_eq!(ruin_document_is_open(doc, s), 0, "a list box never opens");
         ruin_document_free(doc);
@@ -558,7 +565,7 @@ fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
         let css = c"#c {width:40px !important}";
         assert_eq!(
             ruin_document_set_stylesheet_origin(doc, name.as_ptr(), RUIN_NUL, css.as_ptr(), RUIN_NUL, RUIN_ORIGIN_USER),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
         assert_eq!(ruin_document_element_rect(doc, node, &mut rect), RUIN_OK);
@@ -572,14 +579,15 @@ fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
                 RUIN_NUL,
                 99
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_update(doc, 400, 240, 1.0);
         assert_eq!(ruin_document_element_rect(doc, node, &mut rect), RUIN_OK);
         assert_eq!(rect.width, 40.0, "invalid origin did not replace the sheet");
         assert_eq!(
             ruin_document_set_stylesheet(doc, name.as_ptr(), RUIN_NUL, css.as_ptr(), RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
         assert_eq!(ruin_document_element_rect(doc, node, &mut rect), RUIN_OK);
@@ -602,13 +610,15 @@ fn an_empty_element_takes_text_and_one_of_elements_says_no() {
         let find = |id: &std::ffi::CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
         let empty = find(c"empty");
         let set = |node, t: &std::ffi::CStr| ruin_document_set_text(doc, node, t.as_ptr(), RUIN_NUL);
-        assert_eq!(set(empty, c"12 gold"), RUIN_OK);
+        assert_eq!(set(empty, c"12 gold"), RUIN_CHANGED);
         assert_eq!(text(ruin_document_text_content(doc, empty)), "12 gold");
-        assert_eq!(set(empty, c"13 gold"), RUIN_OK);
+        assert_eq!(set(empty, c"13 gold"), RUIN_CHANGED);
         assert_eq!(text(ruin_document_text_content(doc, empty)), "13 gold");
-        assert_eq!(set(find(c"box"), c"x"), RUIN_ERROR_RANGE);
+        assert_eq!(set(find(c"box"), c"x"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_last_error()).contains("holds only other elements"));
-        assert_eq!(set(find(c"pic"), c"x"), RUIN_ERROR_RANGE);
+        assert_eq!(set(find(c"pic"), c"x"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_last_error()).contains("never shows text"));
         ruin_document_free(doc);
     }

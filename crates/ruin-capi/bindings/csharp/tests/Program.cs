@@ -328,8 +328,8 @@ input { width: 200px; }
         doc.PointerUp(x, y);
         var typed = doc.Text("héllo");
         Check(typed.taken == 1 && typed.outcome == RUIN_OUTCOME_EDITED, $"outcome {typed.outcome}");
-        doc.Key("Backspace", "Backspace", true);
-        doc.Key("Backspace", "Backspace", false);
+        doc.Key("Backspace", "Backspace", RuinPress.Down);
+        doc.Key("Backspace", "Backspace", RuinPress.Up);
         Check(doc.Value(field) == "héll", doc.Value(field));
         doc.Update(400, 300, 1.0f);
     }
@@ -436,7 +436,7 @@ input { width: 200px; }
         var (x, y) = Center(doc, field);
         doc.PointerDown(x, y);
         doc.PointerUp(x, y);
-        doc.Key("End", "End", true);
+        doc.Key("End", "End", RuinPress.Down);
         doc.Text("!");
         model.TakeEvents();
         Check(model.Get("name").ToString() == "Ada!", model.Get("name").ToString());

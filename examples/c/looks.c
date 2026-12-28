@@ -49,7 +49,7 @@ int main(void) {
     RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
     int i;
     assert(doc);
-    for (i = 0; i < 3; ++i) assert(ruin_document_claim_look(doc, meshes[i].look, RUIN_NUL, true) == RUIN_OK);
+    for (i = 0; i < 3; ++i) assert(ruin_document_claim_look(doc, meshes[i].look, RUIN_NUL) == RUIN_OK);
     assert(draw(doc) == 3);
     assert(meshes[0].value == 0.0f && meshes[1].value == -1.0f && meshes[2].value == 0.75f);
     assert(draw(doc) == 0); /* Nothing changed, so there's nothing to do. */

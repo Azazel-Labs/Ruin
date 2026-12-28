@@ -1,6 +1,6 @@
 use ruin::document::EdgeInsets;
 use ruin::layout::{Rect, Viewport};
-use ruin::{Document, Input, Key, User};
+use ruin::{Document, Input, Key, Toward, User};
 
 use super::*;
 
@@ -172,7 +172,7 @@ fn a_knob_reaches_every_tile() {
     doc.update(view(1408.0, 792.0));
     let mut seen = Vec::new();
     for _ in 0..=TILES {
-        seen.extend(doc.focus_next(User::FIRST, false));
+        seen.extend(doc.focus_next(User::FIRST, Toward::Next));
     }
     let every: Vec<_> = game.again.into_iter().chain(game.tiles.iter().copied()).collect();
     assert_eq!(seen, every);

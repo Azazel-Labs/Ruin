@@ -4,7 +4,8 @@
 #![cfg_attr(abi, flags(RuinDefineFlags = RUIN_DEFINE_*))]
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RuinStatus, RuinStr, keep, utf8, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, second, utf8, with, with_change, with_status};
+use ruin::Inherits;
 use std::ffi::c_char;
 
 /// Raises an event of the host's own on `node` for the current input user (as
@@ -46,9 +47,9 @@ pub unsafe extern "C" fn ruin_document_emit(
 }
 
 /// Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
-/// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Returns whether
-/// it changed. Fails with [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) when `node` isn't an element, or
-/// `state` is empty or has whitespace or parentheses.
+/// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Fails with
+/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) when `node` isn't an element, or `state` is empty or has
+/// whitespace or parentheses.
 ///
 /// # Safety
 ///
@@ -60,10 +61,10 @@ pub unsafe extern "C" fn ruin_document_set_custom_state(
     state: *const c_char,
     len: usize,
     on: bool,
-) -> bool {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and `state` readable.
     unsafe {
-        with(doc, false, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
             let state = utf8(state, len, "state")?;
             if d.doc.tree().element(n).is_none() {
@@ -141,6 +142,13 @@ pub unsafe extern "C" fn ruin_document_custom_property(
     }
 }
 
+/// Whether a registered custom property's value passes to an element's children.
+pub type RuinInherits = u32;
+/// Each element has the initial value unless it's given one.
+pub const RUIN_INHERITS_NO: RuinInherits = 0;
+/// An element has its parent's unless it's given one.
+pub const RUIN_INHERITS_YES: RuinInherits = 1;
+
 /// Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
 /// descriptor writes it (`"<length>"`, `"<color>"`, `"*"`), whether it inherits, and its initial value (null for
 /// none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
@@ -157,7 +165,7 @@ pub unsafe extern "C" fn ruin_document_register_property(
     doc: *mut RuinDocument,
     name: *const c_char,
     syntax: *const c_char,
-    inherits: bool,
+    inherits: RuinInherits,
     initial: *const c_char,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the strings NUL-terminated or (`initial`) null.
@@ -176,6 +184,7 @@ pub unsafe extern "C" fn ruin_document_register_property(
             } else {
                 Some(utf8(initial, crate::ffi::RUIN_NUL, "initial value")?)
             };
+            let inherits = Inherits::when(second(inherits, "RuinInherits")?);
             d.doc
                 .register_property(name, syntax, inherits, initial)
                 .map_err(|e| Fail::range(e.to_string()))

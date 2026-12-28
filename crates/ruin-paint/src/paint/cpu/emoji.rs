@@ -414,7 +414,7 @@ impl Raster {
             if stroke > 0.0 {
                 continue;
             }
-            let (tile, shape) = emoji.place(emoji_at(origin, g, smooth));
+            let (tile, shape) = emoji.place(emoji_at(origin, g, EmojiAt::when(smooth)));
             let (w, h) = emoji.image.size();
             let tint = [255, 255, 255, packed.0.to_le_bytes()[3]];
             let how = (ImageFilter::Smooth, [false; 4]);
@@ -423,10 +423,19 @@ impl Raster {
     }
 }
 
+/// Where [`emoji_at`] puts a color glyph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EmojiAt {
+    WholePixel,
+    OwnPlace,
+}
+
+ruin_css::when!(EmojiAt: OwnPlace else WholePixel);
+
 /// Where a color glyph's origin goes, in a run from `origin`: on a whole pixel, or for one drawn as big or scaled
-/// text is (`smooth`), at its own place.
-pub fn emoji_at(origin: [f32; 2], g: &GlyphPos, smooth: bool) -> [f32; 2] {
-    if smooth {
+/// text is, at its own place.
+pub fn emoji_at(origin: [f32; 2], g: &GlyphPos, at: EmojiAt) -> [f32; 2] {
+    if at == EmojiAt::OwnPlace {
         return [origin[0] + g.x, origin[1] + g.y];
     }
     let (x, y, sub) = snap_glyph_at(origin, g.x, g.y);

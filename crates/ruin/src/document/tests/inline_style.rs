@@ -1,4 +1,5 @@
 use super::*;
+use crate::Change;
 
 #[test]
 fn a_property_set_on_an_element_matches_a_fresh_frame() {
@@ -33,10 +34,18 @@ fn a_property_set_on_an_element_matches_a_fresh_frame() {
         (far, "font-size", Some("30px")),
     ] {
         step(&mut doc, |d| {
-            assert_eq!(d.set_style(node, property, value), Ok(true), "{property}: {value:?}");
+            assert_eq!(
+                d.set_style(node, property, value),
+                Change::Changed,
+                "{property}: {value:?}"
+            );
         });
         // The same again is nothing to do.
-        assert_eq!(doc.set_style(node, property, value), Ok(false), "{property}: {value:?}");
+        assert_eq!(
+            doc.set_style(node, property, value),
+            Change::Unchanged,
+            "{property}: {value:?}"
+        );
         assert!(matches!(doc.update(viewport()), Damage::None));
     }
     assert_eq!(
@@ -47,7 +56,7 @@ fn a_property_set_on_an_element_matches_a_fresh_frame() {
     );
     for property in ["background", "margin", "transform", "--share"] {
         step(&mut doc, |d| {
-            assert_eq!(d.set_style(bar, property, None), Ok(true));
+            assert_eq!(d.set_style(bar, property, None), Change::Changed);
         });
     }
     assert_eq!(doc.attr(bar, "style"), None);
@@ -59,8 +68,8 @@ fn a_style_that_is_not_one_is_refused_and_says_why() {
     let node = doc.element_by_id("a").unwrap();
     let text = doc.tree().children(node).next().unwrap();
     step(&mut doc, |_| {});
-    let why = |r: Result<bool, StyleError>| match r {
-        Err(StyleError::Invalid(why)) => why,
+    let why = |r: Change<StyleError>| match r {
+        Change::Failed(StyleError::Invalid(why)) => why,
         other => panic!("{other:?}"),
     };
     let typo = why(doc.set_style(node, "widht", Some("4px")));
@@ -75,7 +84,13 @@ fn a_style_that_is_not_one_is_refused_and_says_why() {
     assert!(matches!(doc.update(viewport()), Damage::None));
     assert!(doc.diagnostics().is_empty());
 
-    assert_eq!(doc.set_style(text, "width", Some("4px")), Err(StyleError::NotAnElement));
+    assert_eq!(
+        doc.set_style(text, "width", Some("4px")),
+        Change::Failed(StyleError::NotAnElement)
+    );
     doc.remove(node).unwrap();
-    assert_eq!(doc.set_style(node, "width", Some("4px")), Err(StyleError::StaleNode));
+    assert_eq!(
+        doc.set_style(node, "width", Some("4px")),
+        Change::Failed(StyleError::StaleNode)
+    );
 }

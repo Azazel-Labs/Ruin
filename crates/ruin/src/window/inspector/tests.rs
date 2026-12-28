@@ -464,7 +464,7 @@ fn a_renderer_on_another_thread_says_why_it_built_a_frame_again() {
     toggle(&mut page);
     let panel = &mut page.inspector.as_mut().unwrap().panel;
     panel.show_section("Cost");
-    panel.record_frames(true);
+    panel.set_recording(true);
     for _ in 0..3 {
         page.started -= Duration::from_millis(16);
         frame(&mut page, &mut out, &mut mirror);

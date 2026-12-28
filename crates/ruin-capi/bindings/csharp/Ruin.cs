@@ -94,6 +94,18 @@ namespace Ruin
                 throw new RuinException(status, $"{call}: {status}: {RuinNative.ruin_last_error()}");
             }
         }
+
+        /// <summary>
+        /// Throws when a setter failed. Returns whether it changed what it sets: false when it was so already.
+        /// </summary>
+        public static bool Check(RuinChange change, string call)
+        {
+            if (change == RuinChange.ChangeFailed)
+            {
+                throw Last(call);
+            }
+            return change == RuinChange.Changed;
+        }
     }
 
     /// <summary>A <c>RuinDocument*</c> that <c>ruin_document_free</c> frees when it's disposed or collected.</summary>
@@ -443,7 +455,7 @@ namespace Ruin
         /// <paramref name="code"/> the physical key (<c>"KeyA"</c>) or empty, <paramref name="mods"/>
         /// <c>RUIN_MOD_*</c> or'd.
         /// </summary>
-        public RuinResponse Key(string key, string code, bool down, bool repeat = false, uint mods = 0)
+        public RuinResponse Key(string key, string code, RuinPress press, uint mods = 0)
         {
             var k = Utf8.Bytes(key);
             var c = Utf8.Bytes(code);
@@ -451,7 +463,7 @@ namespace Ruin
             fixed (byte* cp = c)
             {
                 return Keep(RuinNative.ruin_document_key(
-                    Raw, kp, (nuint)(k.Length - 1), cp, (nuint)(c.Length - 1), down, repeat, mods));
+                    Raw, kp, (nuint)(k.Length - 1), cp, (nuint)(c.Length - 1), press, mods));
             }
         }
 
@@ -465,7 +477,8 @@ namespace Ruin
             }
         }
 
-        public RuinResponse PadButton(uint index, bool down) => Keep(RuinNative.ruin_document_pad_button(Raw, index, down));
+        public RuinResponse PadButton(uint index, RuinPress press) =>
+            Keep(RuinNative.ruin_document_pad_button(Raw, index, press));
 
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
 

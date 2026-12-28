@@ -12,9 +12,10 @@ use ruin::atomic::AtomicU64;
 use ruin::{Damage, Document, Input, KeyOutcome, NodeId, Response, StyleError, Template, User, Viewport};
 
 use crate::ffi::{
-    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_STATE, RuinStatus, RuinStr, free, guard, handle, keep,
-    put, status, utf8, with, with_status,
+    Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, free, guard,
+    handle, keep, put, status, utf8, with, with_change, with_status,
 };
+use ruin::Change;
 
 /// A page: its markup, style sheets, fonts, layout, input state and the frame its last update made. Make one with
 /// [`ruin_document_from_html`] or [`ruin_document_open`], and free it with [`ruin_document_free`].
@@ -450,7 +451,7 @@ pub unsafe extern "C" fn ruin_document_set_stylesheet(
     name_len: usize,
     css: *const c_char,
     css_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises the same document and string validity as the origin setter.
     unsafe { ruin_document_set_stylesheet_origin(doc, name, name_len, css, css_len, RUIN_ORIGIN_AUTHOR) }
 }
@@ -462,9 +463,9 @@ pub const RUIN_ORIGIN_USER: u32 = 1;
 /// Page and application styling, including inline styles.
 pub const RUIN_ORIGIN_AUTHOR: u32 = 2;
 
-/// Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author,
-/// user, then user agent; important priority reverses that order. Invalid origins return
-/// `RUIN_ERROR_RANGE` without changing the sheet. The strings are copied before returning.
+/// Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author, user, then user
+/// agent; important priority reverses that order. An invalid origin fails with `RUIN_ERROR_RANGE` and changes
+/// nothing. The strings are copied before returning.
 ///
 /// # Safety
 ///
@@ -478,10 +479,10 @@ pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
     css: *const c_char,
     css_len: usize,
     origin: u32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let origin = match origin {
                 RUIN_ORIGIN_USER_AGENT => ruin::style::Origin::UserAgent,
                 RUIN_ORIGIN_USER => ruin::style::Origin::User,
@@ -490,8 +491,7 @@ pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
             };
             let name = utf8(name, name_len, "name")?;
             let css = utf8(css, css_len, "css")?;
-            d.doc.set_stylesheet_with_origin(name, css, origin);
-            Ok(())
+            Ok(d.doc.set_stylesheet_with_origin(name, css, origin))
         })
     }
 }
@@ -541,10 +541,10 @@ pub unsafe extern "C" fn ruin_document_set_image_rgba(
     width: u32,
     height: u32,
     pixels: *const u8,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, `src` readable and `pixels` as many bytes as its size.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let src = utf8(src, src_len, "src")?;
             let len = (width as usize)
                 .checked_mul(height as usize)
@@ -553,8 +553,7 @@ pub unsafe extern "C" fn ruin_document_set_image_rgba(
             let pixels = byte_slice(pixels, len, "pixels")?.to_vec();
             let image = ruin::image::Image::from_rgba8(width, height, pixels)
                 .map_err(|e| Fail::new(RUIN_ERROR_FORMAT, format!("{src}: {e}")))?;
-            d.doc.set_image(src, std::sync::Arc::new(image));
-            Ok(())
+            Ok(d.doc.set_image(src, std::sync::Arc::new(image)))
         })
     }
 }
@@ -601,14 +600,9 @@ pub(crate) unsafe fn byte_slice<'a>(ptr: *const u8, len: usize, what: &str) -> R
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_time(doc: *mut RuinDocument, seconds: f64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_time(doc: *mut RuinDocument, seconds: f64) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_time(seconds);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_time(seconds))) }
 }
 
 /// Whether a transition or animation is running or an animated picture plays, so the clock moving changes what's drawn.
@@ -727,10 +721,10 @@ pub unsafe extern "C" fn ruin_document_set_text(
     node: RuinNode,
     text: *const c_char,
     len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let t = utf8(text, len, "text")?;
             let n = d.node(node)?;
             if !d.doc.takes_text(n) {
@@ -746,16 +740,15 @@ pub unsafe extern "C" fn ruin_document_set_text(
                 };
                 return Err(Fail::range(format!("node {node}, a `{tag}`, {why}")));
             }
-            d.doc.set_text(n, t);
-            Ok(())
+            Ok(d.doc.set_text(n, t))
         })
     }
 }
 
-/// Adds class `name` to an element, or takes it away when `on` is false.
-/// The name must be one nonempty token without ASCII whitespace (`RUIN_ERROR_FORMAT` otherwise).
-/// Removed nodes return `RUIN_ERROR_RANGE`; non-elements return `RUIN_ERROR_STATE`.
-/// For repeated edits, register a class with `ruin_document_class` and use `ruin_document_set_class_id`.
+/// Adds class `name` to an element, or takes it away when `on` is false. The name must be one nonempty token without
+/// ASCII whitespace (it fails with `RUIN_ERROR_FORMAT` otherwise). A removed node fails with `RUIN_ERROR_RANGE`, and
+/// one that isn't an element with `RUIN_ERROR_STATE`. For repeated edits, register a class with `ruin_document_class`
+/// and use `ruin_document_set_class_id`.
 ///
 /// # Safety
 ///
@@ -767,15 +760,19 @@ pub unsafe extern "C" fn ruin_document_set_class(
     name: *const c_char,
     len: usize,
     on: bool,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let name = utf8(name, len, "class")?;
             let n = d.node(node)?;
             let class = d.doc.class(name).map_err(crate::classes::failure)?;
-            d.doc.set_class_id(n, class, on).map_err(crate::classes::failure)?;
-            Ok(())
+            Ok(Change::when(
+                d.doc
+                    .set_class_id(n, class, on)
+                    .result()
+                    .map_err(crate::classes::failure)?,
+            ))
         })
     }
 }
@@ -795,10 +792,10 @@ pub unsafe extern "C" fn ruin_document_set_attr(
     name_len: usize,
     value: *const c_char,
     value_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let name = utf8(name, name_len, "name")?;
             let value = if value.is_null() {
                 None
@@ -806,8 +803,7 @@ pub unsafe extern "C" fn ruin_document_set_attr(
                 Some(utf8(value, value_len, "value")?)
             };
             let n = d.node(node)?;
-            d.doc.set_attr(n, name, value);
-            Ok(())
+            Ok(d.doc.set_attr(n, name, value))
         })
     }
 }
@@ -831,10 +827,10 @@ pub unsafe extern "C" fn ruin_document_set_style(
     property_len: usize,
     value: *const c_char,
     value_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let property = utf8(property, property_len, "property")?;
             let value = if value.is_null() {
                 None
@@ -842,12 +838,13 @@ pub unsafe extern "C" fn ruin_document_set_style(
                 Some(utf8(value, value_len, "value")?)
             };
             let n = d.node(node)?;
-            d.doc.set_style(n, property, value).map_err(|e| match e {
-                StyleError::StaleNode => Fail::range(e.to_string()),
-                StyleError::NotAnElement => Fail::new(RUIN_ERROR_STATE, e.to_string()),
-                StyleError::Invalid(why) => Fail::new(RUIN_ERROR_FORMAT, why),
-            })?;
-            Ok(())
+            Ok(Change::when(d.doc.set_style(n, property, value).result().map_err(
+                |e| match e {
+                    StyleError::StaleNode => Fail::range(e.to_string()),
+                    StyleError::NotAnElement => Fail::new(RUIN_ERROR_STATE, e.to_string()),
+                    StyleError::Invalid(why) => Fail::new(RUIN_ERROR_FORMAT, why),
+                },
+            )?))
         })
     }
 }

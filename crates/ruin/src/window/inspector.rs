@@ -150,7 +150,7 @@ impl Inspector {
         // The renderer is on another thread, so the costs are counted as the GPU would draw the frame afresh.
         let frame = PageFrame {
             scroll,
-            ..PageFrame::new(changed, scale)
+            ..PageFrame::new(scale).with_changed(changed)
         };
         self.panel.follow(&mut self.doc, page, frame);
         let in_window = self.in_window();

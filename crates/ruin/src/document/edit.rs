@@ -813,8 +813,8 @@ mod tests {
         // Refused edits change nothing; the removal draws as markup without the list.
         matches(&mut doc, &[&["a", "b"]]);
         // Stale ids are refused by the other setters too.
-        assert!(!doc.set_class(c, "x", true));
-        assert!(!doc.set_text(c, "x"));
+        assert!(!doc.set_class(c, "x", true).changed());
+        assert!(!doc.set_text(c, "x").changed());
     }
 
     #[test]
@@ -869,7 +869,10 @@ mod tests {
         assert!(codes.contains(&"planned-input-type"), "{codes:?}");
         doc.update(viewport());
         // Focused and edited, then removed: its field is let go of.
-        assert!(doc.focus(User::FIRST, Some(f), crate::document::FocusFrom::Pointer));
+        assert!(
+            doc.focus(User::FIRST, Some(f), crate::document::FocusFrom::Pointer)
+                .changed()
+        );
         doc.update(viewport());
         doc.remove(made[0]).unwrap();
         assert_eq!(doc.focused(User::FIRST), None);
@@ -885,7 +888,7 @@ mod tests {
         );
         doc.update(viewport());
         let s = id(&doc, "s");
-        assert!(doc.scroll_to(s, (0.0, 10.0)));
+        assert!(doc.scroll_to(s, (0.0, 10.0)).changed());
         doc.update(viewport());
         doc.remove(s).unwrap();
         assert!(doc.media.scroll.is_empty());
@@ -910,40 +913,40 @@ mod tests {
         };
         let (p, area, label) = (id(&doc, "p"), id(&doc, "area"), id(&doc, "label"));
         // Nothing put into nothing makes no text, so it's still `:empty`.
-        assert!(!doc.set_text(p, ""));
+        assert!(!doc.set_text(p, "").changed());
         assert_eq!(doc.tree().children(p).count(), 0);
-        assert!(doc.set_text(p, "Gold: 5"));
-        assert!(!doc.set_text(p, "Gold: 5"));
+        assert!(doc.set_text(p, "Gold: 5").changed());
+        assert!(!doc.set_text(p, "Gold: 5").changed());
         same(&mut doc, page("Gold: 5", "", ""));
         // The next one changes the text that was made, and one emptied takes text again.
-        assert!(doc.set_text(p, "Gold: 6"));
+        assert!(doc.set_text(p, "Gold: 6").changed());
         assert_eq!(doc.tree().children(p).count(), 1);
-        assert!(doc.set_text(p, ""));
+        assert!(doc.set_text(p, "").changed());
         same(&mut doc, page("", "", ""));
-        assert!(doc.set_text(p, "Gold: 7"));
-        assert!(doc.set_text(area, "a note"));
-        assert!(doc.set_text(label, "42"));
+        assert!(doc.set_text(p, "Gold: 7").changed());
+        assert!(doc.set_text(area, "a note").changed());
+        assert!(doc.set_text(label, "42").changed());
         same(&mut doc, page("Gold: 7", "a note", "42"));
         assert_eq!(doc.value(area), Some("a note"));
         // A text area with a starting value changes to the new one, until a user or the program sets what it holds.
-        assert!(doc.set_text(area, "another"));
+        assert!(doc.set_text(area, "another").changed());
         same(&mut doc, page("Gold: 7", "another", "42"));
-        assert!(doc.set_value(area, "typed") && doc.set_text(area, "a third"));
+        assert!(doc.set_value(area, "typed").changed() && doc.set_text(area, "a third").changed());
         doc.update(viewport());
         assert_eq!(doc.value(area), Some("typed"));
         // Set before the first update too.
         let mut early = Document::from_html("early.html", &page("", "", ""));
         let p = id(&early, "p");
-        assert!(early.set_text(p, "now"));
+        assert!(early.set_text(p, "now").changed());
         same(&mut early, page("now", "", ""));
 
         for none in ["list", "i", "s", "r"] {
             let n = id(&doc, none);
-            assert!(!doc.takes_text(n) && !doc.set_text(n, "x"), "{none}");
+            assert!(!doc.takes_text(n) && !doc.set_text(n, "x").changed(), "{none}");
         }
         assert!(!doc.takes_text(doc.tree().root()));
         let gone = id(&doc, "p");
         doc.remove(gone).unwrap();
-        assert!(!doc.takes_text(gone) && !doc.set_text(gone, "x"));
+        assert!(!doc.takes_text(gone) && !doc.set_text(gone, "x").changed());
     }
 }

@@ -110,7 +110,7 @@ fn a_page_that_asks_for_values_is_told_of_once_until_a_model_is_bound() {
                 number: 3.0,
                 text: view(""),
             };
-            assert_eq!(ruin_model_set(model, view(name), three), RUIN_OK);
+            assert_eq!(ruin_model_set(model, view(name), three), RUIN_CHANGED);
         }
         assert_eq!(ruin_model_bind(model, doc, 0), RUIN_OK);
         assert_eq!(ruin_document_check(doc), 0);

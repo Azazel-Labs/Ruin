@@ -38,6 +38,7 @@ use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RuinStatus, RuinStr, free, guard, keep, put, utf8, with,
     with_status,
 };
+use crate::text::RuinFontStyle;
 
 /// A browser: the pages it has shown and is loading, and its page's document. Make one with
 /// [`ruin_browser_new`] and free it with [`ruin_browser_free`].
@@ -663,7 +664,7 @@ pub unsafe extern "C" fn ruin_browser_add_font(
     data_len: usize,
     weight: u16,
     max_weight: u16,
-    italic: bool,
+    style: RuinFontStyle,
 ) -> RuinStatus {
     // SAFETY: the caller promises `browser` is null or live, and the string and data readable.
     unsafe {
@@ -675,7 +676,7 @@ pub unsafe extern "C" fn ruin_browser_add_font(
             let data = std::slice::from_raw_parts(data, data_len).to_vec();
             let info = FaceInfo {
                 weight,
-                italic,
+                italic: crate::ffi::second(style, "RuinFontStyle")?,
                 variable_weight: (max_weight != 0).then_some((weight, max_weight)),
             };
             if !b.lend(|browser| browser.add_font(family, data, info)) {

@@ -120,7 +120,7 @@ int ruin_first(const char **why) {
         goto done;
     }
 
-    CHECK("setting the clock", ruin_document_set_time(doc, 0.0) == RUIN_OK);
+    CHECK("setting the clock", ruin_document_set_time(doc, 0.0));
     CHECK("the first update", ruin_document_update(doc, 80, 20, 1.0f) == RUIN_DAMAGE_FULL);
     CHECK("drawing", ruin_document_render_cpu(doc, &image) == RUIN_OK);
     CHECK("the image's size", image.width == 80 && image.height == 20 && image.len == 80 * 20 * 4);
@@ -132,7 +132,7 @@ int ruin_first(const char **why) {
     CHECK("the background", is(&image, 70, 10, 0x10, 0x20, 0x30));
     ruin_image_free(&image);
 
-    CHECK("setting the clock again", ruin_document_set_time(doc, 0.5) == RUIN_OK);
+    CHECK("setting the clock again", ruin_document_set_time(doc, 0.5));
     /* It may well say that nothing changed: a running animation moves with the clock alone. */
     CHECK("the second update", ruin_document_update(doc, 80, 20, 1.0f) != RUIN_DAMAGE_ERROR);
     CHECK("drawing again", ruin_document_render_cpu(doc, &image) == RUIN_OK);

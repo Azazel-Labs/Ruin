@@ -241,9 +241,9 @@ namespace RuinLumina
                 PlayingWith = Now;
                 if (Now != RUIN_PAD_NONE)
                 {
-                    CheckStatus(ruin_document_set_pad(Document, 1, Now), "say which gamepad there is");
+                    Check(ruin_document_set_pad(Document, 1, Now), "say which gamepad there is");
                 }
-                CheckStatus(ruin_document_set_playing_with(Document, 1, Now), "say what's played with");
+                Check(ruin_document_set_playing_with(Document, 1, Now), "say what's played with");
             }
         }
 
@@ -269,7 +269,7 @@ namespace RuinLumina
                 ToFocus.clear();
             }
             const std::chrono::duration<double> Time = std::chrono::steady_clock::now() - Start;
-            CheckStatus(ruin_document_set_time(Document, Time.count()), "set the time");
+            Check(ruin_document_set_time(Document, Time.count()), "set the time");
             FWindow* Window = Windowing::TryGetPrimaryWindowHandle();
             const float Density = Window != nullptr ? std::max(Window->GetContentScale(), 1.0f) : 1.0f;
             Check(ruin_document_update(Document, Screen.Extent.x, Screen.Extent.y, Density) != RUIN_DAMAGE_ERROR, "update the page");
@@ -334,7 +334,7 @@ namespace RuinLumina
                 {
                     const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
                                         (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-                    const RuinResponse Did = ruin_document_key(Document, Name.ptr, Name.len, "", 0, In.bPressed, In.bRepeat, Mods);
+                    const RuinResponse Did = ruin_document_key(Document, Name.ptr, Name.len, "", 0, !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
                     bBack |= In.Key == EKey::Escape && In.bPressed && !In.bRepeat && !Did.taken;
                 }
             });
@@ -398,7 +398,7 @@ namespace RuinLumina
                 {
                     const bool bDown = (Down >> I & 1) != 0;
                     Held ^= 1u << I;
-                    const RuinResponse Did = ruin_document_pad_button(Document, I, bDown);
+                    const RuinResponse Did = ruin_document_pad_button(Document, I, bDown ? RUIN_PRESS_DOWN : RUIN_PRESS_UP);
                     const bool bBackButton = kPadButtons[I] == EGamepadButton::FaceRight || kPadButtons[I] == EGamepadButton::Start;
                     bBack |= bBackButton && bDown && !Did.taken;
                 }

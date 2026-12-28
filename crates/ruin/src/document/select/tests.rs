@@ -101,7 +101,7 @@ fn click(doc: &mut Document, at: (f32, f32), time: f64) -> KeyOutcome {
 }
 
 fn ctrl(key: &'static str, code: &'static str) -> Input<'static> {
-    Input::Key(KeyEvent::down(key, code).with_mods(Modifiers::new(false, true, false, false)))
+    Input::Key(KeyEvent::down(key, code).with_mods(Modifiers::CTRL))
 }
 
 /// Where a line of an element's text starts and ends, a little in.

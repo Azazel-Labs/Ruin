@@ -19,10 +19,11 @@
 #![cfg_attr(abi, flags(RuinSceneStates = RUIN_SCENE_HOVERED RUIN_SCENE_PRESSED))]
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RuinStatus, put, slice, utf8, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, put, slice, utf8, with_change, with_status};
 use crate::views3d::{
     RUIN_ORIENT3D_FACING, RUIN_ORIENT3D_GROUND, RUIN_ORIENT3D_NORMAL, RuinLength3d, RuinVec3, length, vec3,
 };
+use ruin::Change;
 use ruin::NodeId;
 use ruin::view3d::scene::{NodeState, Scene, SceneNode, Shape, Transform};
 use std::ffi::c_char;
@@ -222,11 +223,10 @@ pub(crate) fn add(d: &mut RuinDocument, view: RuinNode, parent: u64, s: Shape) -
 }
 
 /// Makes node `n` of `view`'s scene shape `s`.
-pub(crate) fn set(d: &mut RuinDocument, view: RuinNode, n: u64, s: Shape) -> Result<(), Fail> {
+pub(crate) fn set(d: &mut RuinDocument, view: RuinNode, n: u64, s: Shape) -> Result<Change, Fail> {
     let scene = scene(d, view)?;
     let n = node(scene, n)?;
-    scene.set_shape(n, s);
-    Ok(())
+    Ok(scene.set_shape(n, s))
 }
 
 /// Text from the host, or `None` for an empty string.
@@ -313,10 +313,10 @@ pub unsafe extern "C" fn ruin_scene_set_shape(
     view: RuinNode,
     node: u64,
     shape: *const RuinShape3d,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and a readable shape.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let s = shape.as_ref().ok_or_else(|| Fail::null("shape"))?;
             let s = self::shape(s)?;
             set(d, view, node, s)
@@ -361,8 +361,8 @@ pub unsafe extern "C" fn ruin_scene_move(doc: *mut RuinDocument, view: RuinNode,
     }
 }
 
-/// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite,
-/// or a zero quaternion other than all zeros, returns `RUIN_ERROR_RANGE`.
+/// Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite, or
+/// a zero quaternion other than all zeros, fails with `RUIN_ERROR_RANGE`.
 ///
 /// # Safety
 /// `doc` is null or live.
@@ -372,26 +372,25 @@ pub unsafe extern "C" fn ruin_scene_set_transform(
     view: RuinNode,
     node: u64,
     transform: RuinTransform3d,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let t = self::transform(&transform)?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
-            scene.set_transform(n, t);
-            Ok(())
+            Ok(scene.set_transform(n, t))
         })
     }
 }
 
 /// Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,
 /// `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,
-/// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which
-/// of the node's values: its own ([`RUIN_SCENE_OWN`]), its overrides, over all its other values, as a
-/// selection's are ([`RUIN_SCENE_OVERRIDES`]), or those it has while a pointer is on it or on a node in it
-/// ([`RUIN_SCENE_HOVER`]) or presses it ([`RUIN_SCENE_ACTIVE`]). An unknown property or layer, or a value the
-/// property doesn't take, returns `RUIN_ERROR_RANGE`, with the reason in the last error.
+/// `opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which of the
+/// node's values: its own ([`RUIN_SCENE_OWN`]), its overrides, over all its other values, as a selection's are
+/// ([`RUIN_SCENE_OVERRIDES`]), or those it has while a pointer is on it or on a node in it ([`RUIN_SCENE_HOVER`]) or
+/// presses it ([`RUIN_SCENE_ACTIVE`]). An unknown property or layer, or a value the property doesn't take, fails with
+/// `RUIN_ERROR_RANGE`, and the reason in the last error.
 ///
 /// # Safety
 /// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
@@ -407,10 +406,10 @@ pub unsafe extern "C" fn ruin_scene_set_property(
     name_len: usize,
     value: *const c_char,
     value_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and readable strings.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let (name, value) = (utf8(name, name_len, "name")?, utf8(value, value_len, "value")?);
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
@@ -421,7 +420,7 @@ pub unsafe extern "C" fn ruin_scene_set_property(
                 RUIN_SCENE_ACTIVE => scene.set_state_property(n, NodeState::Active, name, value),
                 _ => return Err(Fail::range(format!("{layer} isn't a layer of a scene node's values"))),
             };
-            set.map_err(|e| Fail::range(e.to_string()))
+            Ok(Change::when(set.result().map_err(|e| Fail::range(e.to_string()))?))
         })
     }
 }
@@ -441,16 +440,15 @@ pub unsafe extern "C" fn ruin_scene_set_material(
     name_len: usize,
     value: *const c_char,
     value_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and readable strings.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let material =
                 text(material, material_len, "material")?.ok_or_else(|| Fail::range("an empty material name"))?;
             let (name, value) = (utf8(name, name_len, "name")?, utf8(value, value_len, "value")?);
-            scene(d, view)?
-                .set_material_property(material, name, value)
-                .map_err(|e| Fail::range(e.to_string()))
+            let set = scene(d, view)?.set_material_property(material, name, value);
+            Ok(Change::when(set.result().map_err(|e| Fail::range(e.to_string()))?))
         })
     }
 }
@@ -490,15 +488,14 @@ pub unsafe extern "C" fn ruin_scene_set_name(
     node: u64,
     name: *const c_char,
     len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and a readable string.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let name = text(name, len, "name")?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
-            scene.set_name(n, name);
-            Ok(())
+            Ok(scene.set_name(n, name))
         })
     }
 }
@@ -541,15 +538,14 @@ pub unsafe extern "C" fn ruin_scene_set_class(
     name: *const c_char,
     len: usize,
     on: bool,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and a readable string.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let class = text(name, len, "class")?.ok_or_else(|| Fail::range("an empty class"))?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
-            scene.set_class(n, class, on);
-            Ok(())
+            Ok(scene.set_class(n, class, on))
         })
     }
 }
@@ -560,14 +556,9 @@ pub unsafe extern "C" fn ruin_scene_set_class(
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_scene_set_light(doc: *mut RuinDocument, view: RuinNode, toward: RuinVec3) -> RuinStatus {
+pub unsafe extern "C" fn ruin_scene_set_light(doc: *mut RuinDocument, view: RuinNode, toward: RuinVec3) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
-    unsafe {
-        with_status(doc, |d| {
-            scene(d, view)?.set_light(vec3(toward));
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(scene(d, view)?.set_light(vec3(toward)))) }
 }
 
 /// Writes the node of 3D view `view`'s scene under page point (`x`, `y`) to `out_node`, as `ruin_view3d_pick`

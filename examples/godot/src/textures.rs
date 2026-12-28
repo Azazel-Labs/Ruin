@@ -93,7 +93,7 @@ impl Textures {
                 Image::from_rgba8(w, h, picture.get_data().to_vec())
             };
             match image {
-                Ok(image) => page.doc.set_image(src, Arc::new(image)),
+                Ok(image) => _ = page.doc.set_image(src, Arc::new(image)),
                 Err(e) => godot_warn!("Ruin can't draw the texture of {src}: {e}"),
             }
         }

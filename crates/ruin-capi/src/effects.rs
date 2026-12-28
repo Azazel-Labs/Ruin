@@ -10,7 +10,8 @@ use std::ffi::c_void;
 
 use crate::document::{RuinDocument, RuinNode, RuinRect};
 use crate::effect_shapes::{RuinFx, color, finite, pack};
-use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, slice, string, utf8, with, with_status};
+use crate::ffi::{Fail, RUIN_OK, RuinChange, RuinStatus, RuinStr, slice, string, utf8, with, with_change, with_status};
+use ruin::Change;
 use ruin::fx::effect::{Effect, Frame, Inputs, Param, Value};
 
 /// Unitless number parameter.
@@ -54,10 +55,10 @@ pub unsafe extern "C" fn ruin_document_set_effect_input(
     param: RuinStr,
     kind: u32,
     value: RuinEffectValue,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller lends the document and readable string views for this call.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let node = d.node(node)?;
             let effect = string(effect)?;
             let param = string(param)?;
@@ -80,10 +81,12 @@ pub unsafe extern "C" fn ruin_document_set_effect_input(
             } else {
                 Value::Number(value.number)
             };
-            d.doc
-                .set_effect_input(node, effect, param, Some(value))
-                .map_err(|e| Fail::range(e.to_string()))?;
-            Ok(())
+            Ok(Change::when(
+                d.doc
+                    .set_effect_input(node, effect, param, Some(value))
+                    .result()
+                    .map_err(|e| Fail::range(e.to_string()))?,
+            ))
         })
     }
 }
@@ -104,6 +107,7 @@ pub unsafe extern "C" fn ruin_document_clear_effect_input(
             let node = d.node(node)?;
             d.doc
                 .set_effect_input(node, string(effect)?, string(param)?, None)
+                .result()
                 .map_err(|e| Fail::range(e.to_string()))?;
             Ok(())
         })

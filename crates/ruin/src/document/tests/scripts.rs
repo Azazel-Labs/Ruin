@@ -32,12 +32,12 @@ fn a_font_draws_the_shapes_of_the_texts_language() {
     assert_ne!(ur, none);
     assert_eq!((&pk, &fa, &inside), (&ur, &none, &ur));
     let around = doc.element_by_id("around").unwrap();
-    step(&mut doc, |d| assert!(d.set_attr(around, "lang", Some("fa"))));
+    step(&mut doc, |d| assert!(d.set_attr(around, "lang", Some("fa")).changed()));
     assert_eq!(all(&doc)[4], none);
-    step(&mut doc, |d| assert!(d.set_attr(around, "lang", None)));
+    step(&mut doc, |d| assert!(d.set_attr(around, "lang", None).changed()));
     assert_eq!(all(&doc)[4], none);
     let p = doc.element_by_id("none").unwrap();
-    step(&mut doc, |d| assert!(d.set_attr(p, "lang", Some("ur"))));
+    step(&mut doc, |d| assert!(d.set_attr(p, "lang", Some("ur")).changed()));
     assert_eq!(all(&doc)[0], ur);
 }
 
@@ -105,7 +105,7 @@ fn a_line_read_from_the_right_is_cut_at_its_left() {
         "one that fits is whole"
     );
     let a = doc.element_by_id("a").unwrap();
-    step(&mut doc, |d| assert!(d.set_class(a, "cut", false)));
+    step(&mut doc, |d| assert!(d.set_class(a, "cut", false).changed()));
     assert_eq!(drawn(&doc, "a").len(), whole.len());
 }
 

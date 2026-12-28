@@ -1,26 +1,25 @@
 //! The document's clock: animations, transitions and the effects they draw with.
 
 use super::*;
-use crate::paint::lottie::Playback;
+use crate::Change;
+use crate::paint::lottie::{Playback, Repeat};
 use crate::paint::{DECOR_IMAGES, MASK};
 
 impl Document {
     /// Sets the clock animations play by, in seconds from when they start. The next [`Document::update`]
     /// repaints the ones whose frame moved.
-    pub fn set_time(&mut self, seconds: f64) {
+    pub fn set_time(&mut self, seconds: f64) -> Change {
         let before = std::mem::replace(&mut self.media.time, seconds);
         // Copies of an animation playing alike (a list of spinners) find whether its frame moved once.
-        let mut last: Option<(*const Animation, bool, Playback, bool)> = None;
+        let mut last: Option<(*const Animation, Repeat, Playback, bool)> = None;
         let moved = self.media.playing.iter().filter_map(|(&n, p)| {
             let a = Arc::as_ptr(&p.animation);
             let moved = match last {
-                Some((b, looping, playback, moved)) if b == a && looping == p.looping && playback == p.playback => {
-                    moved
-                }
+                Some((b, repeat, playback, moved)) if b == a && repeat == p.repeat && playback == p.playback => moved,
                 _ => {
-                    let at = |t| p.playback.frame(&p.animation, t, p.looping);
+                    let at = |t| p.playback.frame(&p.animation, t, p.repeat);
                     let moved = at(before) != at(seconds);
-                    last = Some((a, p.looping, p.playback, moved));
+                    last = Some((a, p.repeat, p.playback, moved));
                     moved
                 }
             };
@@ -105,6 +104,7 @@ impl Document {
             }
         }
         self.advance_input(seconds, seconds - before);
+        Change::when(seconds != before)
     }
 
     /// Where the clock was moved past the start or end of one of several animations of a property and there has been
@@ -175,7 +175,7 @@ impl Document {
         self.media
             .playing
             .values()
-            .any(|p| p.playback.moving(&p.animation, time, p.looping))
+            .any(|p| p.playback.moving(&p.animation, time, p.repeat))
             || self.animating.needs_clock()
             || self
                 .media
@@ -235,12 +235,14 @@ impl Document {
 
     /// Registers every effect in `effects` in place of those registered before: a host's set, given to each
     /// document it opens. Changing registries clears host input overrides. The next update draws the page anew.
-    pub fn set_effects(&mut self, effects: crate::fx::effect::Effects) {
-        if !crate::fx::effect::Effects::same(&self.media.effects, &effects) {
-            self.media.effects = effects;
-            self.media.effect_inputs.clear();
-            self.current = None;
+    pub fn set_effects(&mut self, effects: crate::fx::effect::Effects) -> Change {
+        if crate::fx::effect::Effects::same(&self.media.effects, &effects) {
+            return Change::Unchanged;
         }
+        self.media.effects = effects;
+        self.media.effect_inputs.clear();
+        self.current = None;
+        Change::Changed
     }
 
     /// The effects registered (see [`Document::register_effect`]).
@@ -270,7 +272,7 @@ impl Document {
                 n,
                 Playing {
                     animation: Arc::clone(animation),
-                    looping: e.attr(looping).is_some_and(|a| a.value != "false"),
+                    repeat: Repeat::when(e.attr(looping).is_some_and(|a| a.value != "false")),
                     playback: was.get(&n).map_or_else(Playback::default, |p| p.playback),
                 },
             );

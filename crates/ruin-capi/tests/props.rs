@@ -2,6 +2,7 @@
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, immediate::*, immediate_layout::*, immediate_props::*, input::*};
 use ruin_capi::{immediate_widgets::*, strings::*, tree::*};
 use std::ffi::{CStr, c_void};
@@ -163,7 +164,7 @@ fn c_keeps_the_divider_and_the_search() {
         assert_eq!(step(), RUIN_OK);
         assert_eq!((*data.cast::<State>()).speed, 1.0);
         // A search leaves the rows out of the page.
-        assert_eq!(ruin_string_set(filter, c"dens".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_string_set(filter, c"dens".as_ptr(), RUIN_NUL), RUIN_CHANGED);
         assert_eq!(step(), RUIN_OK);
         assert_eq!(cell(0).width, 0.0);
         assert!(cell(2).width > 0.0);

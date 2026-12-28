@@ -50,7 +50,7 @@ impl Document {
         };
         self.set_state(node, ElementState::OUT_OF_RANGE, out_of_range);
         self.set_state(node, ElementState::INDETERMINATE, indeterminate);
-        if self.set_state(node, ElementState::INVALID, invalid) {
+        if self.set_state(node, ElementState::INVALID, invalid).changed() {
             self.form_changed(node, false);
         }
     }

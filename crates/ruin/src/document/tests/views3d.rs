@@ -38,7 +38,7 @@ fn a_view_draws_and_redraws_as_a_fresh_frame_does() {
     let a = doc.element_by_id("a").unwrap();
     assert!(!doc.draw3d(a, |d| radar(d, 1)), "not a view before it has a camera");
     step(&mut doc, |d| {
-        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 20.0)));
+        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 20.0)).changed());
     });
     assert_eq!(shapes_in(&doc), 0);
     step(&mut doc, |d| {
@@ -56,7 +56,7 @@ fn a_view_draws_and_redraws_as_a_fresh_frame_does() {
     });
     assert_eq!(shapes_in(&doc), 3);
     step(&mut doc, |d| {
-        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 80.0, 60.0, 25.0)));
+        assert!(d.set_camera(a, Camera::orbit([0.0; 3], 80.0, 60.0, 25.0)).changed());
     });
     assert_eq!(shapes_in(&doc), 3);
     step(&mut doc, |d| {
@@ -188,7 +188,7 @@ fn a_pinned_label_follows_its_point() {
 /// The page with view `#a` `w` pixels wide.
 fn resize(d: &mut Document, a: NodeId, w: u32) {
     let style = format!("margin:20px;padding:10px;border:5px solid red;width:{w}px;height:100px");
-    assert!(d.set_attr(a, "style", Some(&style)));
+    assert!(d.set_attr(a, "style", Some(&style)).changed());
 }
 
 #[test]
@@ -228,10 +228,10 @@ fn a_camera_keeps_what_is_drawn_in_view_as_it_the_box_and_the_camera_change() {
     edges(seen(&doc, 70.0), 90.0);
     // Turned, it's placed at once, so what's drawn next can go by where the camera is.
     step(&mut doc, |d| {
-        assert!(d.set_camera(a, aim(40.0)));
+        assert!(d.set_camera(a, aim(40.0)).changed());
         let camera = d.view3d(a).unwrap().camera;
         assert!(camera.eye[0] > 1.0, "{camera:?}");
-        assert!(!d.set_camera(a, aim(40.0)), "it looks that way already");
+        assert!(!d.set_camera(a, aim(40.0)).changed(), "it looks that way already");
         assert_eq!(d.view3d(a).unwrap().camera, camera);
     });
     edges(seen(&doc, 70.0), 90.0);

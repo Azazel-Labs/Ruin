@@ -22,7 +22,7 @@ use crate::document::{
 /// doc.update(Viewport { width: 128.0, height: 128.0, auto_height: false });
 /// let list = doc.current().unwrap().display_list.clone();
 /// let costs = FrameCosts::of_list(&list, doc.engine_mut());
-/// let report = FrameReport::of(&doc, &costs, false, 10);
+/// let report = FrameReport::of(&doc, &costs, CostSource::List, 10);
 /// let first = &report.elements[0];
 /// assert_eq!(first.element.as_ref().unwrap().label, "div#glow");
 /// // Picking against the report finds the element at a point, whether or not the page still has it.
@@ -70,10 +70,22 @@ pub struct Rebuild {
     pub element: Option<CapturedElement>,
 }
 
+/// Where a frame's costs come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CostSource {
+    /// Counted from its list as if it were drawn afresh, every layer drawn ([`FrameCosts::of_list`]).
+    List,
+    /// The renderer's that drew it ([`RenderCore::costs`]).
+    Renderer,
+}
+
+ruin_css::when!(CostSource: Renderer else List);
+
 impl FrameReport {
-    /// Reports `page`'s live frame from `costs`, counted for it (`drawn` saying how, see [`FrameReport::drawn`]),
+    /// Reports `page`'s live frame from `costs`, counted for it (`from` saying how),
     /// keeping its `elements` costliest. Before the first update it reports nothing.
-    pub fn of(page: &Document, costs: &FrameCosts, drawn: bool, elements: usize) -> FrameReport {
+    pub fn of(page: &Document, costs: &FrameCosts, from: CostSource, elements: usize) -> FrameReport {
+        let drawn = from == CostSource::Renderer;
         let all = costs.by_element(&page.command_owners());
         let record = page.frame_history().last().copied();
         let rebuilt = record.as_ref().and_then(why_rebuilt);

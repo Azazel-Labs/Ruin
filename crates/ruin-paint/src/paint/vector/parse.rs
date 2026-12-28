@@ -1,6 +1,7 @@
 //! Reading SVG's attribute syntax: path data, number lists and transforms.
 
 use super::{IDENTITY, Path, PathBuilder, Point, Transform, concat};
+use crate::paint::vector::{ArcSize, ArcTurn};
 use crate::style::path::Numbers;
 
 /// Reads SVG path data (`d`). Like SVG, it draws up to the first error, and reports whether there was one.
@@ -73,7 +74,7 @@ pub fn parse_path_data(d: &str) -> (Path, bool) {
                     let (rx, ry, rot) = (r.number()?, r.number()?, r.number()?);
                     let (large, sweep) = (r.flag()?, r.flag()?);
                     let e = pt(&mut r)?;
-                    p.arc_to(rx, ry, rot, large, sweep, e);
+                    p.arc_to(rx, ry, rot, ArcSize::when(large), ArcTurn::when(sweep), e);
                 }
                 _ => return None,
             }

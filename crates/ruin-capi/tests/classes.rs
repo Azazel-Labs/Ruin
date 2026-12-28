@@ -1,5 +1,7 @@
 //! Registered classes through the C boundary, including invalid and foreign values.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_UNCHANGED;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{classes::*, document::*, ffi::*, tree::*};
 
 unsafe fn has(doc: *mut RuinDocument, node: RuinNode, class: RuinClass) -> Result<bool, RuinStatus> {
@@ -24,14 +26,15 @@ fn class_values_are_reusable_and_document_scoped() {
         assert_ne!(class, RuinClass::default());
         assert_eq!(ruin_document_class(doc, c"selected".as_ptr(), RUIN_NUL), class);
         assert_eq!(has(doc, node, class), Ok(true));
-        assert_eq!(ruin_document_set_class_id(doc, node, class, true), RUIN_OK);
+        assert_eq!(ruin_document_set_class_id(doc, node, class, true), RUIN_UNCHANGED);
         assert_eq!(ruin_document_update(doc, 200, 100, 1.0), RUIN_DAMAGE_NONE);
         let name = ruin_document_class_name(doc, class);
         assert_eq!(std::slice::from_raw_parts(name.ptr.cast::<u8>(), name.len), b"selected");
         assert_eq!(
             ruin_document_set_class_id(other, other_node, class, false),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_class_id(
                 doc,
@@ -42,8 +45,9 @@ fn class_values_are_reusable_and_document_scoped() {
                 },
                 false
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         let mut unchanged = true;
         assert_eq!(
             ruin_document_has_class_id(doc, node, RuinClass::default(), &mut unchanged),
@@ -51,12 +55,14 @@ fn class_values_are_reusable_and_document_scoped() {
         );
         assert!(unchanged);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_document_set_class_id(doc, node, class, false), RUIN_OK);
+        assert_eq!(ruin_document_set_class_id(doc, node, class, false), RUIN_CHANGED);
         assert_eq!(has(doc, node, class), Ok(false));
         let text = ruin_document_first_child(doc, node);
-        assert_eq!(ruin_document_set_class_id(doc, text, class, true), RUIN_ERROR_STATE);
+        assert_eq!(ruin_document_set_class_id(doc, text, class, true), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_STATE);
         assert_eq!(ruin_document_remove(doc, node), RUIN_OK);
-        assert_eq!(ruin_document_set_class_id(doc, node, class, true), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_class_id(doc, node, class, true), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_free(doc);
         assert_eq!(has(other, other_node, class), Err(RUIN_ERROR_RANGE));
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
@@ -79,8 +85,9 @@ fn invalid_class_names_are_errors_without_poisoning_the_document() {
             assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
             assert_eq!(
                 ruin_document_set_class(doc, body, name.as_ptr().cast(), name.len(), true),
-                RUIN_ERROR_FORMAT
+                RUIN_CHANGE_FAILED
             );
+            assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
         }
         assert_eq!(
             ruin_document_class(doc, [255u8].as_ptr().cast(), 1),
@@ -95,7 +102,7 @@ fn invalid_class_names_are_errors_without_poisoning_the_document() {
         let name = "équipe";
         let class = ruin_document_class(doc, name.as_ptr().cast(), name.len());
         assert_ne!(class, RuinClass::default());
-        assert_eq!(ruin_document_set_class_id(doc, body, class, true), RUIN_OK);
+        assert_eq!(ruin_document_set_class_id(doc, body, class, true), RUIN_CHANGED);
         assert_eq!(has(doc, body, class), Ok(true));
         ruin_document_free(doc);
     }

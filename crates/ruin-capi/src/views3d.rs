@@ -9,9 +9,10 @@
 #![cfg_attr(abi, values(RuinOrient3d = RUIN_ORIENT3D_*, RuinFit3dKind = RUIN_FIT3D_*))]
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::effect_shapes::color;
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, slice, utf8, with_status};
+use crate::effect_shapes::{RuinPolyline, color, polyline};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, put, slice, utf8, with_change, with_status};
 use ruin::NodeId;
+use ruin::fx::Polyline;
 use ruin::view3d::scene::SceneNode;
 use ruin::view3d::{
     Camera, Color, Draw3d, Fit, HIDDEN, LIGHT, Length, LineCap, LineJoin, Model3d, Stroke, Vec3, View3d,
@@ -259,8 +260,8 @@ pub(crate) fn add(d: &mut RuinDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Resu
     Ok(())
 }
 
-/// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it
-/// is. CSS sizes, clips and transforms the box as any other. Removed nodes return `RUIN_ERROR_RANGE`.
+/// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it is. CSS
+/// sizes, clips and transforms the box as any other. Fails with `RUIN_ERROR_RANGE` for a removed node.
 ///
 /// # Safety
 /// `doc` is null or live.
@@ -269,17 +270,16 @@ pub unsafe extern "C" fn ruin_view3d_set_camera(
     doc: *mut RuinDocument,
     node: RuinNode,
     camera: RuinCamera,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
             let camera = Camera::look_at(vec3(camera.eye), vec3(camera.target))
                 .up(vec3(camera.up))
                 .fov_deg(camera.fov_deg)
                 .near(camera.near);
-            d.doc.set_camera(n, camera);
-            Ok(())
+            Ok(d.doc.set_camera(n, camera))
         })
     }
 }
@@ -465,7 +465,8 @@ pub unsafe extern "C" fn ruin_view3d_segment(doc: *mut RuinDocument, a: RuinVec3
     }
 }
 
-/// Adds lines through `count` points, closed back to the first (and filled) when `closed` is true.
+/// Adds lines through `count` points, or with [`RUIN_POLYLINE_CLOSED`](crate::effect_shapes::RUIN_POLYLINE_CLOSED) for
+/// `ends`, closed back to the first and filled.
 ///
 /// # Safety
 /// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
@@ -474,18 +475,18 @@ pub unsafe extern "C" fn ruin_view3d_polyline(
     doc: *mut RuinDocument,
     points: *const RuinVec3,
     count: usize,
-    closed: bool,
+    ends: RuinPolyline,
 ) -> RuinStatus {
     // SAFETY: the caller promises a live/null document and `count` readable points.
     unsafe {
         with_status(doc, |d| {
             let points: Vec<Vec3> = slice(points, count)?.iter().copied().map(vec3).collect();
+            let ends = polyline(ends)?;
             add(d, |draw| {
-                if closed {
-                    draw.polygon(&points);
-                } else {
-                    draw.polyline(&points);
-                }
+                match ends {
+                    Polyline::Closed => draw.polygon(&points),
+                    Polyline::Open => draw.polyline(&points),
+                };
             })
         })
     }
@@ -780,7 +781,7 @@ pub unsafe extern "C" fn ruin_view3d_end(doc: *mut RuinDocument, out_changed: *m
                 .drawing3d
                 .take()
                 .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
-            let changed = d.doc.set_shapes3d(r.node, r.view.into_shapes());
+            let changed = d.doc.set_shapes3d(r.node, r.view.into_shapes()).changed();
             put(out_changed, changed);
             Ok(())
         })
@@ -860,20 +861,19 @@ pub unsafe extern "C" fn ruin_view3d_ray(
 }
 
 /// Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to
-/// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory
-/// and time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+/// what the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost
+/// memory and time. Fails with `RUIN_ERROR_STATE` for a node that isn't a 3D view.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_view3d_set_samples(doc: *mut RuinDocument, node: RuinNode, samples: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_view3d_set_samples(doc: *mut RuinDocument, node: RuinNode, samples: u32) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = view(d, node)?;
-            d.doc
-                .set_view_samples3d(n, (samples > 0).then_some(samples.min(8) as u8));
-            Ok(())
+            Ok(d.doc
+                .set_view_samples3d(n, (samples > 0).then_some(samples.min(8) as u8)))
         })
     }
 }
@@ -884,14 +884,9 @@ pub unsafe extern "C" fn ruin_view3d_set_samples(doc: *mut RuinDocument, node: R
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_samples3d(doc: *mut RuinDocument, samples: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_samples3d(doc: *mut RuinDocument, samples: u32) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_samples3d(samples.min(8) as u8);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_samples3d(samples.min(8) as u8))) }
 }
 
 /// Pins element `label` to scene point `point` of 3D view `view`: each update moves it so that its anchor

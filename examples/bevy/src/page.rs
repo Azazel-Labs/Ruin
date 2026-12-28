@@ -14,7 +14,9 @@ use bevy::window::{PrimaryWindow, RequestRedraw};
 use ruin::cook::Cooked;
 use ruin::document::RenderNote;
 use ruin::dom::NodeKind;
-use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport};
+use ruin::{
+    Change, Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport,
+};
 
 use crate::asset::{RuinHtml, report};
 use crate::input::PageInput;
@@ -218,7 +220,7 @@ impl RuinPage {
     /// takes it away. Returns whether there is one. One that Ruin doesn't take is a warning in the log.
     pub fn set_style(&mut self, id: &str, property: &str, value: Option<&str>) -> bool {
         self.with_element(id, |doc, node| {
-            if let Err(e) = doc.set_style(node, property, value) {
+            if let Change::Failed(e) = doc.set_style(node, property, value) {
                 warn!("{e}");
             }
         })

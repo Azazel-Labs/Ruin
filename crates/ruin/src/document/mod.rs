@@ -70,17 +70,20 @@ pub use event_names::{EVENTS, event_name, is_event_name};
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
-pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
-pub use focus::{FocusFrom, Key, KeyOutcome, User};
+pub use field::{
+    Capitalize, EnterKey, InputMode, KeyboardFocus, KeyboardLayout, KeyboardMode, Selection, TextInputHints,
+};
+pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
 pub use inline_style::StyleError;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
-    TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
+    Submit, TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace,
+    WHEEL_LINE,
 };
 pub use pads::{PadKind, PlayingWith};
 pub use page_files::PageFiles;
 pub use players::PlayerInput;
-pub use property::PropertyError;
+pub use property::{Inherits, PropertyError};
 pub use scaled::{ListChange, ScaledList};
 pub use scene_input::SceneEvent;
 pub use small_text::{DECK_SCREEN, DECK_TEXT_HEIGHT};
@@ -488,7 +491,7 @@ fn natural_size(styles: &Styles, node: NodeId, sprite: &crate::paint::Sprite) ->
 
 /// [`Document::scroll_range`] in a layout.
 fn scroll_range_in(styles: &Styles, layout: &LayoutResult, node: NodeId) -> Option<(f32, f32)> {
-    Extent::new(node).measure(styles, layout, false)
+    Extent::new(node).measure(styles, layout, extent::Keep::Nothing)
 }
 
 /// Measures how far every scroll container scrolls in a new layout, for its scrollbars (`media.scroll_range`),
@@ -538,7 +541,7 @@ fn clamp_scrolls(
         let node = e.node;
         let range = in_place
             .and_then(|(from, texts)| e.update(styles, layout, &moved[from..end], texts))
-            .or_else(|| e.measure(styles, layout, true));
+            .or_else(|| e.measure(styles, layout, extent::Keep::Parts));
         if let Some(r) = range {
             ranges.push((node, r));
         }

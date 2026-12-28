@@ -113,7 +113,7 @@ pub fn reads_blocks(rd: &Gd<RenderingDevice>) -> bool {
 }
 
 impl Gpu {
-    /// Whether the graphics card reads block-compressed textures, for [`RenderCore::set_blocks`].
+    /// Whether the graphics card reads block-compressed textures, for [`RenderCore::set_reads_blocks`].
     pub fn reads_blocks(&self) -> bool {
         reads_blocks(&self.rd)
     }

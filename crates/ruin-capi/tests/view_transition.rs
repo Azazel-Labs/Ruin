@@ -1,5 +1,6 @@
 //! View transitions through the C boundary.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, view_transition::*};
 
 #[test]
@@ -19,7 +20,7 @@ fn a_page_changes_with_a_transition_and_without() {
         assert!(ruin_document_start_view_transition(doc, c"far back".as_ptr(), RUIN_NUL));
         assert_eq!(
             ruin_document_set_class(doc, node, c"b".as_ptr(), RUIN_NUL, true),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 200, 100, 1.0);
         assert!(ruin_document_in_view_transition(doc));

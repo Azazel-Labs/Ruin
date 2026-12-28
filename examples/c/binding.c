@@ -79,9 +79,9 @@ int main(int argc, char **argv) {
     bool ok = shows(doc, "title", "Ada's shop") && shows(doc, "gold", "You have 25 g");
 
     /* The first Buy button, from the keyboard. */
-    ruin_document_key(doc, "Tab", RUIN_NUL, "Tab", RUIN_NUL, true, false, 0);
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, true, false, 0);
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, false, false, 0);
+    ruin_document_key(doc, "Tab", RUIN_NUL, "Tab", RUIN_NUL, RUIN_PRESS_DOWN, 0);
+    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, RUIN_PRESS_DOWN, 0);
+    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, RUIN_PRESS_UP, 0);
     frame(model, doc, &game);
     ok = ok && game.shop_count == 1 && shows(doc, "gold", "You have 13 g");
 

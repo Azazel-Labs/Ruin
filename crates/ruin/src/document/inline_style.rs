@@ -1,5 +1,6 @@
 //! Changing one CSS property of an element, in its `style` attribute.
 
+use crate::Change;
 use crate::document::Document;
 use crate::dom::{Diagnostic, NodeId};
 #[cfg(feature = "bind")]
@@ -41,37 +42,38 @@ impl StyleError {
 impl Document {
     /// Sets one CSS property in an element's `style` attribute, or takes it away with `None` or an empty value, and
     /// leaves what else is in there: a bar's `width`, a marker's `translate`, a custom property the page's CSS reads.
-    /// `value` is as CSS writes it, `!important` too. Returns whether that changed the element.
+    /// `value` is as CSS writes it, `!important` too.
     ///
     /// It wins over what the attribute said of the same before: `margin` takes a `margin-left` with it. A shorthand
     /// stays when only a part of it is taken away.
     ///
     /// ```
-    /// use ruin::Document;
+    /// use ruin::{Change, Document};
     ///
     /// let mut doc = Document::from_html("hud", r#"<body><div id="health" style="height: 8px"></div></body>"#);
     /// let bar = doc.element_by_id("health").unwrap();
-    /// assert_eq!(doc.set_style(bar, "width", Some("40%")), Ok(true));
+    /// assert_eq!(doc.set_style(bar, "width", Some("40%")), Change::Changed);
     /// assert_eq!(doc.attr(bar, "style"), Some("height: 8px; width: 40%"));
-    /// assert!(doc.set_style(bar, "width", Some("40 %")).is_err());
+    /// assert!(doc.set_style(bar, "width", Some("40 %")).failed());
     /// ```
     ///
-    /// # Errors
-    ///
-    /// When `node` isn't an element of the page, or `property` and `value` aren't one declaration that Ruin takes: an
+    /// Fails when `node` isn't an element of the page, or `property` and `value` aren't one declaration that Ruin takes: an
     /// unknown property, say. The element stays as it was.
-    pub fn set_style(&mut self, node: NodeId, property: &str, value: Option<&str>) -> Result<bool, StyleError> {
+    pub fn set_style(&mut self, node: NodeId, property: &str, value: Option<&str>) -> Change<StyleError> {
         if self.tree.get(node).is_none() {
-            return Err(StyleError::StaleNode);
+            return Change::Failed(StyleError::StaleNode);
         }
         if self.tree.element(node).is_none() {
-            return Err(StyleError::NotAnElement);
+            return Change::Failed(StyleError::NotAnElement);
         }
         let style = self.attr(node, "style").unwrap_or_default();
         match crate::style::with_declaration(style, property, value) {
-            Ok(None) => Ok(false),
-            Ok(Some(style)) => Ok(self.set_attr(node, "style", Some(style.as_str()).filter(|s| !s.is_empty()))),
-            Err(problem) => Err(StyleError::from_problem(problem)),
+            Ok(None) => Change::Unchanged,
+            Ok(Some(style)) => {
+                let style = Some(style.as_str()).filter(|s| !s.is_empty());
+                Change::when(self.set_attr(node, "style", style).changed())
+            }
+            Err(problem) => Change::Failed(StyleError::from_problem(problem)),
         }
     }
 
@@ -102,7 +104,7 @@ impl Document {
         }
         let mut text = String::new();
         value.write(numbers, &mut text);
-        let changed = self.set_style(node, value.property(), Some(&text));
+        let changed = self.set_style(node, value.property(), Some(&text)).result();
         if changed.is_ok()
             && let Some(e) = self.tree.element(node)
             && let Some(a) = self.atoms.get("style").and_then(|style| e.attr(style))

@@ -180,7 +180,10 @@ fn directional_route_transitions_sample_the_input_clock_and_explicit_inheritance
             doc.set_time(time);
             // Input consumes the current clock even before the next frame update.
             let expected = doc.element_by_id(target).unwrap();
-            assert_eq!(doc.key_down(User::FIRST, key, false), KeyOutcome::Focused(expected));
+            assert_eq!(
+                doc.key_down(User::FIRST, key, Modifiers::NONE),
+                KeyOutcome::Focused(expected)
+            );
             doc.update(VP);
             let frame = doc.current().unwrap().clone();
             assert_eq!(frame.display_list, doc.frame(VP).display_list);
@@ -209,7 +212,7 @@ fn route_keyframes_switch_without_a_transition_and_respect_importance() {
         doc.focus(User::FIRST, Some(a), FocusFrom::Keyboard);
         doc.update(VP);
         assert_eq!(
-            doc.key_down(User::FIRST, Key::Right, false),
+            doc.key_down(User::FIRST, Key::Right, Modifiers::NONE),
             KeyOutcome::Focused(doc.element_by_id(name).unwrap())
         );
     }

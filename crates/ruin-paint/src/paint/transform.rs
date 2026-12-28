@@ -190,7 +190,7 @@ pub const WORLD_PERSPECTIVE: f32 = 10000.0;
 /// pixels in front of `(x, y)` (its `perspective-origin`), in the coordinates the box is drawn in, which are the
 /// page's moved by `origin`. `None` when the parent has none.
 ///
-/// On a page drawn into a 3D scene (`in_world`, [`Media::in_world`]) the camera is the eye, wherever it goes, and what the
+/// On a page drawn into a 3D scene ([`DrawnIn::World`]) the camera is the eye, wherever it goes, and what the
 /// page says of its own is left out but for having one: what's lifted `z` off the page stands `z` off it, right in front of
 /// where it was. The map here only has to say how far, so every eye is [`WORLD_PERSPECTIVE`] in front of the page's corner:
 /// a point is then divided by its depth and nothing else.
@@ -201,12 +201,12 @@ pub fn holder_eye(
     viewport: (f32, f32),
     node: NodeId,
     origin: (f32, f32),
-    in_world: bool,
+    drawn_in: DrawnIn,
 ) -> Option<[f32; 3]> {
     let parent = tree.get(node)?.parent()?;
     let style = styles.get(parent)?;
     let d = style.perspective?;
-    if in_world {
+    if drawn_in == DrawnIn::World {
         return Some([-origin.0, -origin.1, WORLD_PERSPECTIVE]);
     }
     let ctx = style.length_ctx(styles.root, viewport);
@@ -259,20 +259,20 @@ pub fn box_matrix4(
     m.iter().all(|v| v.is_finite()).then_some(m)
 }
 
-/// What a 4×4 matrix makes of a box, on a page drawn into a 3D scene ([`Media::in_world`]) or not: [`Placement`].
-pub fn placement_of(style: &ComputedStyle, m: &M4, in_world: bool) -> Placement {
+/// What a 4×4 matrix makes of a box, on a page `drawn_in` a 3D scene or not: [`Placement`].
+pub fn placement_of(style: &ComputedStyle, m: &M4, drawn_in: DrawnIn) -> Placement {
     if style.backface_visibility == crate::style::computed::BackfaceVisibility::Hidden && t3::back_facing(m) {
         return Placement::Hidden;
     }
-    plane_placement(m, in_world)
+    plane_placement(m, drawn_in)
 }
 
 /// [`placement_of`] for a plane whichever way it faces: flat when its projection is a 2D matrix, unless that would lose
 /// how far off the page it is in a 3D scene.
-pub(crate) fn plane_placement(m: &M4, in_world: bool) -> Placement {
+pub(crate) fn plane_placement(m: &M4, drawn_in: DrawnIn) -> Placement {
     let p = t3::flatten(m);
     match t3::as_2d(&p) {
-        Some(t) if !in_world || p[8] == 1.0 => Placement::Flat(t),
+        Some(t) if drawn_in == DrawnIn::Page || p[8] == 1.0 => Placement::Flat(t),
         _ => Placement::Projected(p),
     }
 }
@@ -313,14 +313,14 @@ fn drawn_placement(
             let pivot = transform_pivot(style, rect, ctx, translate);
             let m =
                 crate::style::transition::placed(pivot, eye.unwrap_or_default(), &with_motion4(&v.matrix4(), motion));
-            return Some(match placement_of(style, &m, media.in_world) {
+            return Some(match placement_of(style, &m, DrawnIn::when(media.in_world)) {
                 Placement::Hidden => Placement::Projected(HIDDEN),
                 Placement::Flat(t) => Placement::Projected(vector::projective_of(&t)),
                 p => p,
             });
         }
     } else if let Some(m) = box_matrix4(style, rect, ctx, translate, eye, motion) {
-        return Some(placement_of(style, &m, media.in_world));
+        return Some(placement_of(style, &m, DrawnIn::when(media.in_world)));
     }
     let t = drawn_transform(style, rect, ctx, translate, motion, track.is_some());
     match track {
@@ -341,7 +341,7 @@ pub(crate) fn with_motion4(v: &M4, motion: Option<vector::Transform>) -> M4 {
 impl Builder<'_> {
     /// [`holder_eye`] for box `node`, in the coordinates being drawn in.
     pub(crate) fn eye(&self, node: NodeId) -> Option<[f32; 3]> {
-        let in_world = self.media.in_world;
+        let drawn_in = DrawnIn::when(self.media.in_world);
         holder_eye(
             self.tree,
             self.styles,
@@ -349,7 +349,7 @@ impl Builder<'_> {
             self.viewport,
             node,
             self.origin,
-            in_world,
+            drawn_in,
         )
     }
 
@@ -413,7 +413,15 @@ pub fn placement_now(
         None => style.transforms().iter().any(TransformFn::is_3d),
     };
     if off_plane {
-        let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0), media.in_world);
+        let eye = holder_eye(
+            tree,
+            styles,
+            layout,
+            viewport,
+            node,
+            (0.0, 0.0),
+            DrawnIn::when(media.in_world),
+        );
         return match drawn_placement(style, rect, &ctx, media, node, eye, track, motion)? {
             Placement::Projected(HIDDEN) => Some(Placement::Hidden),
             p => Some(p),
@@ -450,10 +458,11 @@ impl Placement {
 /// placed on device pixels; canvases and effects draw into device pixels themselves. A projection around one
 /// that's drawn into a layer is too, so the layer's own transforms stay affine. Both renderers follow it.
 ///
-/// Drawn into a 3D scene (`in_world`, [`crate::paint::Media::in_world`]), which only the GPU renderer does, a page's own
+/// Drawn into a 3D scene ([`DrawnIn::World`]), which only the GPU renderer does, a page's own
 /// projections are never a layer's: a filter inside one draws in a flat page of its own, which the scene shows through
 /// the projection. Only one inside such a pass is as above, and clip paths are placed by the pixel, so they make none.
-pub fn projection_layers(cmds: &[Cmd], in_world: bool) -> Vec<bool> {
+pub fn projection_layers(cmds: &[Cmd], drawn_in: DrawnIn) -> Vec<bool> {
+    let in_world = drawn_in == DrawnIn::World;
     let mut layers = Vec::new();
     // The projections open, each with how many passes it was opened in.
     let mut open: Vec<(usize, usize)> = Vec::new();

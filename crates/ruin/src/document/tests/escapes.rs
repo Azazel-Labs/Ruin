@@ -64,7 +64,9 @@ fn escaped_class_dependencies_and_directional_ids_update_live() {
         d.focus(User::FIRST, Some(source), FocusFrom::Keyboard);
     });
     let mut outcome = KeyOutcome::Ignored;
-    step(&mut doc, |d| outcome = d.key_down(User::FIRST, Key::Right, false));
+    step(&mut doc, |d| {
+        outcome = d.key_down(User::FIRST, Key::Right, Modifiers::NONE)
+    });
     assert_eq!(outcome, KeyOutcome::Focused(target));
     step(&mut doc, |d| {
         d.set_class(parent, "state:on", false);

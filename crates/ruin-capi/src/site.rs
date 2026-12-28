@@ -9,7 +9,7 @@ use std::ffi::c_char;
 use ruin::CodeSite;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{Fail, RUIN_NUL, RuinChange, RuinStr, keep, put, utf8, with, with_change};
 
 /// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
 /// one-based, and `column` is one-based or 0 when unknown. Ruin copies the strings.
@@ -55,13 +55,12 @@ pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
 /// `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
 /// call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and readable strings.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
-            d.doc.set_site(n, code_site(site)?);
-            Ok(())
+            Ok(d.doc.set_site(n, code_site(site)?))
         })
     }
 }

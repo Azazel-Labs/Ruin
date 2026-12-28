@@ -3,6 +3,7 @@
 //! draws a frame each display frame. A second canvas, laid over the pane, shows the inspector when it's open
 //! (see [`crate::inspector`]).
 
+use ruin::reflector::PageUpdate;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -387,7 +388,14 @@ impl Playground {
         let gpu = self.gpu.as_mut().ok().and_then(Gpu::time);
         page.report_timing(layout_ms, draw_ms, gpu);
         Ok(drawn_json(
-            &canvas, renderer, changed, layout_ms, draw_ms, gpu, page, &overlay,
+            &canvas,
+            renderer,
+            PageUpdate::when(changed),
+            layout_ms,
+            draw_ms,
+            gpu,
+            page,
+            &overlay,
         ))
     }
 
@@ -660,7 +668,7 @@ impl Gpu {
         let mut screen = crate::ahead::compiled_ahead(&device, make).await;
         // The page's frame is kept, and drawn again only where it changes.
         screen.renderer.set_retained(true);
-        let timestamps = screen.renderer.set_gpu_timing(&queue, true);
+        let timestamps = !screen.renderer.set_gpu_timing(&queue, true).failed();
         let max_side = device.limits().max_texture_dimension_2d;
         Ok(Gpu {
             page: Surface {

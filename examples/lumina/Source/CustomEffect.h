@@ -41,7 +41,7 @@ namespace CustomEffect
         Stroke.dash_phase = Turn;
         const RuinFxPoint Points[] = { {X - 10, Y + 62}, {X + 40, Y + 70}, {X + 80, Y + 60} };
         const float Widths[] = { 1.0f, 4.0f, 2.0f };
-        ruin_fx_polyline(Fx, Points, Widths, 3, false, Stroke);
+        ruin_fx_polyline(Fx, Points, Widths, 3, RUIN_POLYLINE_OPEN, Stroke);
         return ruin_fx_line(Fx, {X + 170, Y + 60}, {X + 220, Y + 70}, Stroke);
     }
 

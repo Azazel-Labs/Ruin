@@ -4,9 +4,10 @@
 //! whole of it over one page, as [`crate::render::PerfOverlay`] is the perf overlay: the host gives it the page's
 //! input first and the page's frame after, and draws its document over the page as it draws the page.
 
+use crate::Change;
 use crate::document::{Document, Input, KeyEvent, Modifiers, NodeId, RenderNote, User};
 use crate::paint::DisplayList;
-use crate::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use crate::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageUpdate};
 use crate::render::capture::FrameCapture;
 use crate::render::{FrameCosts, RenderCore};
 
@@ -26,14 +27,20 @@ pub struct PageFrame<'a> {
 }
 
 impl PageFrame<'_> {
-    /// A frame at `scale` device pixels per CSS pixel, of a page that does its own scrolling, with no core at hand.
-    pub fn new(changed: bool, scale: f32) -> Self {
+    /// A frame at `scale` device pixels per CSS pixel, that an update changed, of a page that does its own scrolling,
+    /// with no core at hand.
+    pub fn new(scale: f32) -> Self {
         PageFrame {
-            changed,
+            changed: true,
             scale,
             scroll: 0.0,
             drawn: None,
         }
+    }
+
+    /// Whether the update changed anything: `damage != Damage::None`.
+    pub fn with_changed(self, changed: bool) -> Self {
+        PageFrame { changed, ..self }
     }
 }
 
@@ -59,7 +66,7 @@ impl InspectorPanel {
                 self.show_costs(page, &costs, frame.drawn.is_some());
             }
         }
-        self.sync(overlay, page, frame.changed, frame.scroll);
+        self.sync(overlay, page, PageUpdate::when(frame.changed), frame.scroll);
         if std::mem::take(&mut self.capturing) {
             if let Some(capture) = FrameCapture::current(page, frame.scale) {
                 self.show_capture(capture);
@@ -105,14 +112,14 @@ impl InspectorPanel {
 /// let viewport = Viewport { width: 800.0, height: 600.0, auto_height: false };
 ///
 /// // Input goes to it first: Ctrl+Shift+W opens it.
-/// let key = KeyEvent::down("W", "KeyW").with_mods(Modifiers::new(true, true, false, false));
+/// let key = KeyEvent::down("W", "KeyW").with_mods(Modifiers::SHIFT | Modifiers::CTRL);
 /// if !inspector.input(&mut page, Input::Key(key)) {
 ///     page.input(User::FIRST, Input::Key(key));
 /// }
 ///
 /// // Each frame, after the page's update.
 /// let damage = page.update(viewport);
-/// inspector.follow(&mut page, PageFrame::new(damage != Damage::None, 1.0));
+/// inspector.follow(&mut page, PageFrame::new(1.0).with_changed(damage != Damage::None));
 /// page.give_back_damage(damage);
 /// if let Some(overlay) = inspector.document_mut() {
 ///     let damage = overlay.update(viewport); // Draw its frame over the page's.
@@ -143,12 +150,14 @@ impl PageInspector {
 
     /// Opens it over `page`, or closes it, as Ctrl+Shift+W does: for a game's own debug menu, or where there's no
     /// keyboard.
-    pub fn set_open(&mut self, page: &mut Document, open: bool) {
-        if open != self.is_open() {
+    pub fn set_open(&mut self, page: &mut Document, open: bool) -> Change {
+        let change = Change::when(open != self.is_open());
+        if change.changed() {
             // What the page had of the keyboard and the pointer is let go.
             page.input(User::FIRST, Input::Blur);
             self.toggle(page);
         }
+        change
     }
 
     fn toggle(&mut self, page: &mut Document) {
@@ -169,7 +178,7 @@ impl PageInspector {
     pub fn input(&mut self, page: &mut Document, input: Input<'_>) -> bool {
         let input = match input {
             Input::Key(e) if cfg!(target_family = "wasm") && web_shortcut(&e) => {
-                Input::Key(e.with_mods(Modifiers::new(true, true, false, false)))
+                Input::Key(e.with_mods(Modifiers::SHIFT | Modifiers::CTRL))
             }
             other => other,
         };

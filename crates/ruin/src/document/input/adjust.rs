@@ -5,6 +5,7 @@
 //! look. A tap that lands on something that takes taps is never moved, so a neighbor nearer the edge can't
 //! steal it.
 
+use crate::Change;
 use crate::layout::Rect;
 
 use super::{Pointer, PointerKind};
@@ -44,8 +45,8 @@ impl Document {
     /// and click, and a slider's drag then go to it; scrolling, `touch-action` and gestures go by where the touch
     /// really is. A mouse and a pen are never adjusted. A host whose touches are already exact (a game's own
     /// targeting) turns it off.
-    pub fn set_touch_adjustment(&mut self, on: bool) {
-        self.input.touch_adjustment_off = !on;
+    pub fn set_touch_adjustment(&mut self, on: bool) -> Change {
+        Change::set(&mut self.input.touch_adjustment_off, !on)
     }
 
     /// Whether touch adjustment is on: see [`Document::set_touch_adjustment`].

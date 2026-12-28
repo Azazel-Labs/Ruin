@@ -2,6 +2,7 @@
 //! around its reader, which the page can say, and animate. The app bends its panel; Ruin lays the page out flat.
 
 use super::*;
+use crate::Change;
 use crate::paint::root_element;
 use crate::style::transition::{Animatable, AnimatedValue};
 
@@ -10,11 +11,12 @@ impl Document {
     /// ([`crate::render::WORLD_CORE`]) and no texture of the page between (docs/world.md). What a transform lifts off the
     /// page then stands off it, head-on too, and text and paths are drawn to be sharp from anywhere. It isn't to begin
     /// with; the next update draws all of the page again when this changes.
-    pub fn set_in_world(&mut self, in_world: bool) {
-        if self.media.in_world != in_world {
-            self.media.in_world = in_world;
+    pub fn set_in_world(&mut self, in_world: bool) -> Change {
+        let change = Change::set(&mut self.media.in_world, in_world);
+        if change.changed() {
             self.current = None;
         }
+        change
     }
 
     /// Whether the app draws the page straight into its 3D scene ([`Document::set_in_world`]).

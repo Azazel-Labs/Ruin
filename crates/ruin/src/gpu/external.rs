@@ -1,5 +1,6 @@
 //! Pictures' textures: one for each picture too big for the image atlas, the host's own, and 3D views', all drawn from
 //! beside the atlas, by the ids the core gives them ([`RenderCore::texture_writes`]).
+use crate::Change;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -116,19 +117,24 @@ impl Renderer {
         queue: &wgpu::Queue,
         key: u64,
         texture: Option<wgpu::Texture>,
-    ) -> Result<(), &'static str> {
+    ) -> Change<&'static str> {
         if key == 0 {
-            return Err("a texture key must be nonzero");
+            return Change::Failed("a texture key must be nonzero");
         }
         if let Some(t) = &texture {
-            check_texture(t)?;
+            if let Err(why) = check_texture(t) {
+                return Change::Failed(why);
+            }
             let mut images = (self.core.textures())
                 .filter(|p| p.key == Some(key))
                 .filter_map(|p| p.image);
             if images.any(|image| !suits(image, t)) {
-                return Err("the texture's size, mip levels or linear light aren't the image's: see texture_image");
+                return Change::Failed(
+                    "the texture's size, mip levels or linear light aren't the image's: see texture_image",
+                );
             }
         }
+        let change = Change::when(texture.is_some() || self.textures.contains_key(&key));
         match texture {
             Some(t) => {
                 self.textures.insert(key, t);
@@ -143,7 +149,7 @@ impl Renderer {
             .filter_map(|p| Some((p.id, p.key, None, p.image?.clone(), p.level)))
             .collect();
         self.fill_pictures(&self.device.clone(), queue, again);
-        Ok(())
+        change
     }
 
     /// Brings the pictures' textures up to the core's: lets go of those nothing draws any more, and makes and fills

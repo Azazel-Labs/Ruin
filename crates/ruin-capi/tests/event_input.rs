@@ -1,5 +1,6 @@
 //! Application-owned input survives the C event reader without lossy OTHER events.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{density::*, document::*, domain::*, events::*, ffi::*, input::*};
 #[test]
 fn custom_input_exports_keys_context_and_borrowed_utf8() {
@@ -14,7 +15,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         assert!(!doc.is_null());
         ruin_document_update(doc, 400, 300, 2.0);
         let b = ruin_document_element(doc, c"b".as_ptr(), RUIN_NUL);
-        assert!(ruin_document_focus(doc, 2, b));
+        assert_eq!(ruin_document_focus(doc, 2, b), RUIN_CHANGED);
         ruin_document_set_input_user(doc, 2);
         ruin_document_set_event_log(doc, true);
         ruin_document_set_time(doc, 0.25);
@@ -32,8 +33,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_NUL,
             c"ArrowDown".as_ptr(),
             RUIN_NUL,
-            true,
-            false,
+            RUIN_PRESS_DOWN,
             RUIN_MOD_SHIFT,
         );
         let mut key = RuinEvent::default();
@@ -64,8 +64,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_NUL,
             c"F10".as_ptr(),
             RUIN_NUL,
-            true,
-            false,
+            RUIN_PRESS_DOWN,
             RUIN_MOD_SHIFT,
         );
         assert_eq!(ruin_document_event_count(doc), 2);
@@ -125,7 +124,7 @@ fn a_touch_beside_a_small_button_is_adjusted_onto_it() {
         assert_eq!((up.outcome, up.node), (RUIN_OUTCOME_ACTIVATED, b));
         ruin_document_update(doc, 400, 300, 2.0);
         // Turned off, the touch hits only where it lands.
-        assert_eq!(ruin_document_set_touch_adjustment(doc, false), RUIN_OK);
+        assert_eq!(ruin_document_set_touch_adjustment(doc, false), RUIN_CHANGED);
         assert!(!ruin_document_touch_adjustment(doc));
         assert!(!ruin_document_pointer_event(doc, &touch(RUIN_PHASE_DOWN)).taken);
         let up = ruin_document_pointer_event(doc, &touch(RUIN_PHASE_UP));
@@ -169,12 +168,16 @@ fn c_closes_or_turns_off_a_fields_right_click_menu() {
         assert!(ruin_document_pointer_event(doc, &press).taken);
         assert!(ruin_document_close_edit_menu(doc));
         assert!(!ruin_document_close_edit_menu(doc));
-        assert_eq!(ruin_document_set_edit_menu(doc, false), RUIN_OK);
+        assert_eq!(ruin_document_set_edit_menu(doc, false), RUIN_CHANGED);
         assert!(!ruin_document_edit_menu(doc));
         ruin_document_pointer_event(doc, &press);
         assert!(!ruin_document_close_edit_menu(doc));
         ruin_document_free(doc);
         assert!(!ruin_document_edit_menu(std::ptr::null_mut()));
-        assert_eq!(ruin_document_set_edit_menu(std::ptr::null_mut(), true), RUIN_ERROR_NULL);
+        assert_eq!(
+            ruin_document_set_edit_menu(std::ptr::null_mut(), true),
+            RUIN_CHANGE_FAILED
+        );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
     }
 }

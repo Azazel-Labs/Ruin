@@ -1,5 +1,6 @@
 //! Counter mutations use the ordinary C markup and frame update path.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGE_FAILED;
 use ruin_capi::{document::*, ffi::*};
 use std::ffi::CString;
 unsafe fn pixels(doc: *mut RuinDocument) -> Vec<u8> {
@@ -38,9 +39,9 @@ fn counters_update_through_c_and_match_fresh_reference_frames() {
             "counter-reset:n -8",
         ] {
             let value = CString::new(style).unwrap();
-            assert_eq!(
+            assert_ne!(
                 ruin_document_set_attr(doc, root, c"style".as_ptr(), RUIN_NUL, value.as_ptr(), RUIN_NUL),
-                RUIN_OK
+                RUIN_CHANGE_FAILED
             );
             let html = page(style);
             let fresh = ruin_document_from_html(html.as_ptr(), RUIN_NUL);

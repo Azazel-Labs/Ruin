@@ -993,7 +993,7 @@ impl Document {
         let can = |a: Actions| n.actions.contains(a);
         let out = match action {
             AccessAction::Focus if can(Actions::FOCUS) => {
-                if self.focus(user, Some(node), FocusFrom::Keyboard) || self.focused(user) == Some(node) {
+                if self.focus(user, Some(node), FocusFrom::Keyboard).changed() || self.focused(user) == Some(node) {
                     KeyOutcome::Focused(node)
                 } else {
                     KeyOutcome::Ignored
@@ -1007,7 +1007,7 @@ impl Document {
                 }
             }
             AccessAction::SetValue(v) if can(Actions::SET_VALUE) => {
-                if self.set_value(node, v) {
+                if self.set_value(node, v).changed() {
                     KeyOutcome::Edited(node)
                 } else {
                     KeyOutcome::Pressed
@@ -1032,7 +1032,7 @@ impl Document {
                 if let Some(lo) = r.min {
                     v = v.max(lo);
                 }
-                if self.set_value(node, &format_number(v)) {
+                if self.set_value(node, &format_number(v)).changed() {
                     KeyOutcome::Edited(node)
                 } else {
                     KeyOutcome::Pressed

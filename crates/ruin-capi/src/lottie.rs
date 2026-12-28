@@ -4,12 +4,15 @@
 //! Every element plays by the document's clock ([`ruin_document_set_time`](crate::document::ruin_document_set_time)).
 //! The play functions fail with `RUIN_ERROR_STATE` for a node that plays no loaded animation.
 
+use ruin::Change;
 use std::ffi::c_char;
 
 use ruin::NodeId;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinStatus, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, utf8, with, with_change, with_status,
+};
 
 /// Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What
 /// the file uses that Ruin doesn't draw becomes diagnostics. Fails with `RUIN_ERROR_FORMAT` when it isn't a
@@ -38,6 +41,11 @@ pub unsafe extern "C" fn ruin_document_load_animation(
     }
 }
 
+/// The failure for a `node` that plays no loaded animation.
+fn not_playing(node: RuinNode) -> Fail {
+    Fail::new(RUIN_ERROR_STATE, format!("{node:#x} plays no loaded animation"))
+}
+
 /// Runs `f` on the document and `node`, failing when `node` plays no loaded animation (`f` returns false).
 ///
 /// # Safety
@@ -54,10 +62,7 @@ unsafe fn play(
             let n = d.node(node)?;
             match f(&mut d.doc, n) {
                 true => Ok(()),
-                false => Err(Fail::new(
-                    RUIN_ERROR_STATE,
-                    format!("{node:#x} plays no loaded animation"),
-                )),
+                false => Err(not_playing(node)),
             }
         })
     }
@@ -107,9 +112,15 @@ pub unsafe extern "C" fn ruin_document_lottie_set_speed(
     doc: *mut RuinDocument,
     node: RuinNode,
     speed: f64,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe { play(doc, node, |d, n| d.set_lottie_speed(n, speed)) }
+    unsafe {
+        with_change(doc, |d| {
+            let n = d.node(node)?;
+            let set = d.doc.set_lottie_speed(n, speed).result();
+            Ok(Change::when(set.map_err(|_| not_playing(node))?))
+        })
+    }
 }
 
 /// Plays frames `from` up to `to` (in the file's frames) of `node`'s animation, from the first (the last, playing

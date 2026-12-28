@@ -219,7 +219,7 @@ namespace
         const float PerInch = ruin_screen_density_for_window(ThreadWindow(), &Measured);
         if (Measured == RUIN_DENSITY_MEASURED)
         {
-            CheckStatus(ruin_document_set_screen_density(Doc, PerInch, RUIN_DENSITY_MEASURED), "set the density");
+            Check(ruin_document_set_screen_density(Doc, PerInch, RUIN_DENSITY_MEASURED), "set the density");
         }
         uint32 Source = 0;
         const float Density = ruin_document_screen_density(Doc, &Source);
@@ -307,7 +307,7 @@ namespace
             }
             const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
                                 (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-            ruin_document_key(Doc, Name.ptr, Name.len, "", 0, In.bPressed, In.bRepeat, Mods);
+            ruin_document_key(Doc, Name.ptr, Name.len, "", 0, !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
         });
     }
 
@@ -395,16 +395,16 @@ namespace
         FTexture Preview = MakeTexture(128, 96, EFormat::RGBA8_UNORM,
             RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::ColorAttachment, "Engine preview");
         Ruin.TextureSources[PreviewKey] = Preview.Slot;
-        CheckStatus(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey, nullptr, 0),
+        Check(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey, nullptr, 0),
             "register engine texture source");
         constexpr uint64 AlternateKey = 0x200000001ull;
         FTexture Alternate = MakeTexture(128, 96, EFormat::RGBA8_UNORM,
             RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::ColorAttachment, "Alternate engine preview");
         Ruin.TextureSources[AlternateKey] = Alternate.Slot;
-        CheckStatus(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey, nullptr, 0),
+        Check(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey, nullptr, 0),
             "register alternate engine texture");
         const uint8 Tile[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255};
-        CheckStatus(ruin_document_set_image_rgba(Doc, "atlas://tile", RUIN_NUL, 2, 2, Tile), "register atlas image");
+        Check(ruin_document_set_image_rgba(Doc, "atlas://tile", RUIN_NUL, 2, 2, Tile), "register atlas image");
         const RuinNode HostEffect = ruin_document_element(Doc, "host-effect", RUIN_NUL);
         RuinCore* Core = ruin_core_new(8192);
         Check(Core != nullptr, "make the core");
@@ -416,7 +416,7 @@ namespace
         const RuinNode Tools = ruin_document_element(Doc, "tools", RUIN_NUL);
         RuinIm* Immediate = ruin_im_new(Doc, Tools);
         Check(Immediate != nullptr, "mount immediate UI alongside markup");
-        CheckStatus(ruin_document_set_theme(Doc, "editor", RUIN_NUL), "set component theme");
+        Check(ruin_document_set_theme(Doc, "editor", RUIN_NUL), "set component theme");
         const RuinNode Go = ruin_document_element(Doc, "go", RUIN_NUL);
         const RuinNode Status = ruin_document_element(Doc, "status", RUIN_NUL);
         int Presses = 0;
@@ -458,9 +458,9 @@ namespace
             const double Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - Start).count();
             const double Time = bSelfTest ? (Frame < 4 ? 1.0 : 1.7) : Seconds;
             Host.Time = (float)Time;
-            CheckStatus(ruin_document_set_time(Doc, Time), "set the time");
+            Check(ruin_document_set_time(Doc, Time), "set the time");
             CheckStatus(ruin_im_frame(Immediate, Doc, BuildTools, &Scene), "build immediate UI");
-            CheckStatus(ruin_document_set_effect_input(Doc, HostEffect, {"orbit", RUIN_NUL}, {"radius", RUIN_NUL},
+            Check(ruin_document_set_effect_input(Doc, HostEffect, {"orbit", RUIN_NUL}, {"radius", RUIN_NUL},
                 RUIN_EFFECT_LENGTH, {Scene.AAWidth * 5.0f, 0}), "set typed effect radius");
             // The live demo never reads its GPU target back. Self-test supplies an independent CPU reference.
             if (bSelfTest)
@@ -471,10 +471,10 @@ namespace
                 Ruin.TextureSources[PreviewKey] = Swap ? Alternate.Slot : Preview.Slot;
                 Ruin.TextureSources[AlternateKey] = Swap ? Preview.Slot : Alternate.Slot;
                 const auto Reference = SceneReference::Render(128, 96, Host.Time + (Swap ? 1.0f : 0.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
-                CheckStatus(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey,
+                Check(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey,
                     Reference.data(), Reference.size()), "set engine texture CPU reference");
                 const auto Other = SceneReference::Render(128, 96, Host.Time + (Swap ? 0.0f : 1.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
-                CheckStatus(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey,
+                Check(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey,
                     Other.data(), Other.size()), "set alternate CPU reference");
             }
 #if RUIN_DEVELOPMENT_INSPECTOR
@@ -486,8 +486,8 @@ namespace
                 // It opens picking an element: the first Escape stops that, and the second closes it.
                 for (int Press = Close ? 0 : 1; Press < 2; ++Press)
                 {
-                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, true, false, Mods).taken, "inspector shortcut down");
-                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, false, false, 0).taken, "inspector shortcut up");
+                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, RUIN_PRESS_DOWN, Mods).taken, "inspector shortcut down");
+                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, RUIN_PRESS_UP, 0).taken, "inspector shortcut up");
                 }
                 Check((ruin_document_inspector(Doc) == nullptr) == Close, "inspector open/close state");
             }

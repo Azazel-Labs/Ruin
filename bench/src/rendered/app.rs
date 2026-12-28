@@ -235,6 +235,7 @@ fn open(scene: Scene, scale: f32) -> Result<Document, String> {
     let mut doc = Document::from_html("rendered-bench.html", &page(scene, scale));
     if scene == Scene::Spinners {
         doc.set_animation("spinner.json", SPINNER_JSON)
+            .result()
             .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
     }
     #[cfg(ruin_pictures)]

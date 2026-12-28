@@ -2,6 +2,8 @@
 //! time, wrapped in a text box, aligned, tracked and stroked as the file says.
 
 use super::*;
+use crate::style::computed::FontStyle;
+use ruin_css::Change;
 
 use crate::text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
 
@@ -482,7 +484,7 @@ impl Animation {
     /// and marks are joined, a cluster of glyphs drawn from their outlines as one path. Text in fonts the engine
     /// doesn't have is set in its default font. Call it again when the engine has new fonts; frames kept in a
     /// [`Scratch`] from before are drawn again.
-    pub fn set_fonts(&mut self, engine: &mut TextEngine) {
+    pub fn set_fonts(&mut self, engine: &mut TextEngine) -> Change {
         let mut warnings = Vec::new();
         // Each font's choice in the engine, its skew when the engine slants it, chosen when a document needs it.
         let mut chosen: Vec<Option<(FontId, f32)>> = vec![None; self.fonts.len()];
@@ -499,8 +501,11 @@ impl Animation {
                 let (font, skew) = *chosen[i].get_or_insert_with(|| {
                     let f = &mut fonts[i];
                     let (weight, italic) = weight_of(&f.style);
-                    let choice = engine.choose(&[f.family.as_str().into()], weight, italic);
-                    if choice.font == engine.choose(&["sans-serif".into()], weight, italic).font
+                    let choice = engine.choose(&[f.family.as_str().into()], weight, FontStyle::when(italic));
+                    if choice.font
+                        == engine
+                            .choose(&["sans-serif".into()], weight, FontStyle::when(italic))
+                            .font
                         && !f.family.eq_ignore_ascii_case("inter")
                         && !f.family.eq_ignore_ascii_case("sans-serif")
                     {
@@ -524,7 +529,7 @@ impl Animation {
             }
         }
         if !set {
-            return;
+            return Change::Unchanged;
         }
         self.warnings.retain(|w| w != NO_GLYPHS);
         for w in warnings {
@@ -533,6 +538,7 @@ impl Animation {
             }
         }
         self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Change::Changed
     }
 }
 

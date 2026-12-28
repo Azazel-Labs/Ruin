@@ -1,5 +1,7 @@
 //! Host preference mutation, validation and reload through the C boundary.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_UNCHANGED;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, preferences::*};
 
 #[test]
@@ -12,7 +14,18 @@ fn a_page_can_tell_a_round_screen_and_one_thats_seldom_drawn() {
         let d = ruin_document_from_html(html.as_ptr().cast(), html.len());
         let p = ruin_document_element(d, c"p".as_ptr(), RUIN_NUL);
         let width = |update, round| {
-            assert_eq!(ruin_document_set_screen_kind(d, update, round), RUIN_OK);
+            assert_ne!(
+                ruin_document_set_screen_kind(
+                    d,
+                    update,
+                    if round {
+                        RUIN_SCREEN_SHAPE_ROUND
+                    } else {
+                        RUIN_SCREEN_SHAPE_RECT
+                    }
+                ),
+                RUIN_CHANGE_FAILED
+            );
             ruin_document_update(d, 200, 200, 1.0);
             let mut rect = RuinRect::default();
             assert_eq!(ruin_document_element_rect(d, p, &mut rect), RUIN_OK);
@@ -21,7 +34,11 @@ fn a_page_can_tell_a_round_screen_and_one_thats_seldom_drawn() {
         assert_eq!(width(RUIN_UPDATE_FAST, false), 10.0);
         assert_eq!(width(RUIN_UPDATE_FAST, true), 20.0);
         assert_eq!(width(RUIN_UPDATE_SLOW, true), 30.0);
-        assert_eq!(ruin_document_set_screen_kind(d, 9, true), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_document_set_screen_kind(d, 9, RUIN_SCREEN_SHAPE_ROUND),
+            RUIN_CHANGE_FAILED
+        );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         // The rest of the screen is as it was.
         assert_eq!(ruin_document_media_screen(d), RuinMediaScreen::default());
         ruin_document_free(d);
@@ -48,7 +65,7 @@ fn c_preferences_restyle_validate_and_survive_reload() {
             contrast: RUIN_CONTRAST_MORE,
             forced_colors: true,
         };
-        assert_eq!(ruin_document_set_media_preferences(d, preferences), RUIN_OK);
+        assert_eq!(ruin_document_set_media_preferences(d, preferences), RUIN_CHANGED);
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
         assert_eq!((rect.x, rect.width, rect.height), (5.0, 30.0, 40.0));
@@ -60,8 +77,9 @@ fn c_preferences_restyle_validate_and_survive_reload() {
                     ..RuinMediaPreferences::default()
                 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_media_preferences(
                 d,
@@ -70,8 +88,9 @@ fn c_preferences_restyle_validate_and_survive_reload() {
                     ..RuinMediaPreferences::default()
                 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_media_preferences(d), preferences);
         assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
         assert_eq!(ruin_document_media_preferences(next), preferences);
@@ -81,15 +100,16 @@ fn c_preferences_restyle_validate_and_survive_reload() {
         assert_eq!((rect.width, rect.height), (30.0, 40.0));
         assert_eq!(
             ruin_document_set_media_preferences(d, RuinMediaPreferences::default()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
         assert_eq!((rect.width, rect.height), (10.0, 10.0));
         assert_eq!(
             ruin_document_set_media_preferences(std::ptr::null_mut(), preferences),
-            RUIN_ERROR_NULL
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(
             ruin_document_media_preferences(std::ptr::null_mut()),
             RuinMediaPreferences::default()
@@ -108,13 +128,15 @@ fn c_system_accent_restyles_validates_and_survives_reload() {
         let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         ruin_document_update(d, 100, 100, 1.0);
-        assert_eq!(ruin_document_set_system_accent(d, 0x11_2233, 0x44_5566), RUIN_OK);
+        assert_eq!(ruin_document_set_system_accent(d, 0x11_2233, 0x44_5566), RUIN_CHANGED);
         assert!(ruin_document_update(d, 100, 100, 1.0) != RUIN_DAMAGE_NONE);
-        assert_eq!(ruin_document_set_system_accent(d, 0x100_0000, 0), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_system_accent(d, 0x100_0000, 0), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_system_accent(std::ptr::null_mut(), 0, 0),
-            RUIN_ERROR_NULL
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
         ruin_document_free(d);
         ruin_document_free(next);
@@ -137,7 +159,10 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
         };
         assert_eq!(ruin_document_env_variables(d), unset);
         // Zeroed variables stand for the usual text size.
-        assert_eq!(ruin_document_set_env_variables(d, RuinEnvVariables::default()), RUIN_OK);
+        assert_eq!(
+            ruin_document_set_env_variables(d, RuinEnvVariables::default()),
+            RUIN_UNCHANGED
+        );
         assert_eq!(ruin_document_env_variables(d), unset);
         let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
         let mut rect = RuinRect::default();
@@ -164,8 +189,8 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
             text_scale: 1.5,
             ..RuinEnvVariables::default()
         };
-        assert_eq!(ruin_document_set_media_screen(d, screen), RUIN_OK);
-        assert_eq!(ruin_document_set_env_variables(d, variables), RUIN_OK);
+        assert_eq!(ruin_document_set_media_screen(d, screen), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_env_variables(d, variables), RUIN_CHANGED);
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
         assert_eq!((rect.x, rect.width, rect.height), (3.0, 20.0, 30.0));
@@ -173,15 +198,19 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
             display_mode: 99,
             ..screen
         };
-        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         let bad = RuinMediaScreen { width: -1.0, ..screen };
-        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         let mut bad = variables;
         bad.keyboard.height = f32::NAN;
-        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         let mut bad = variables;
         bad.text_scale = -1.0;
-        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_media_screen(d), screen);
         assert_eq!(ruin_document_env_variables(d), variables);
         assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
@@ -189,8 +218,9 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
         assert_eq!(ruin_document_env_variables(next), variables);
         assert_eq!(
             ruin_document_set_env_variables(std::ptr::null_mut(), variables),
-            RUIN_ERROR_NULL
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(
             ruin_document_env_variables(std::ptr::null_mut()),
             RuinEnvVariables::default()

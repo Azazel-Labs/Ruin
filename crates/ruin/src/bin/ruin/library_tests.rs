@@ -1,6 +1,6 @@
 //! The game library's shelf, driven as a user would: swiped, clicked and stepped through with keys.
 
-use ruin::{Button, Document, FocusFrom, Input, Key, Pointer, User, Viewport};
+use ruin::{Button, Document, FocusFrom, Input, Key, Modifiers, Pointer, User, Viewport};
 
 use crate::samples::{self, App};
 
@@ -164,7 +164,7 @@ fn a_click_a_tap_and_the_keys_send_the_shelf_to_a_game() {
     };
     page.doc.focus(User::FIRST, Some(radio), FocusFrom::Keyboard);
     for _ in 0..3 {
-        page.doc.key_down(User::FIRST, Key::Left, false);
+        page.doc.key_down(User::FIRST, Key::Left, Modifiers::NONE);
         page.frame();
     }
     page.settle();
@@ -173,11 +173,11 @@ fn a_click_a_tap_and_the_keys_send_the_shelf_to_a_game() {
     page.swipe(700.0, -100.0, 5.0, 12);
     page.settle();
     page.rests_on("pines");
-    page.doc.key_down(User::FIRST, Key::Right, false);
+    page.doc.key_down(User::FIRST, Key::Right, Modifiers::NONE);
     page.settle();
     page.rests_on("drift");
     // A finger that stops it on the way picks the game it's let go by.
-    page.doc.key_down(User::FIRST, Key::Home, false);
+    page.doc.key_down(User::FIRST, Key::Home, Modifiers::NONE);
     page.click(640.0 - 430.0 * 0.75, 190.0);
     for _ in 0..8 {
         page.frame();

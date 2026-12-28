@@ -5,6 +5,7 @@
 
 use ruin_capi::document::*;
 use ruin_capi::ffi::*;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::input::*;
 use ruin_capi::players::*;
 
@@ -24,8 +25,12 @@ fn players_input_modes_and_acting_as() {
         assert_eq!(ruin_document_player_of(doc, id("free")), 0);
 
         assert_eq!(ruin_document_player_input(doc), RUIN_PLAYER_INPUT_SHARED);
-        assert_eq!(ruin_document_set_player_input(doc, 3), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_document_set_player_input(doc, RUIN_PLAYER_INPUT_FOLLOW), RUIN_OK);
+        assert_eq!(ruin_document_set_player_input(doc, 3), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_document_set_player_input(doc, RUIN_PLAYER_INPUT_FOLLOW),
+            RUIN_CHANGED
+        );
         assert_eq!(ruin_document_player_input(doc), RUIN_PLAYER_INPUT_FOLLOW);
 
         // Pressing into player 2's UI makes the mouse act as player 2.
@@ -36,14 +41,18 @@ fn players_input_modes_and_acting_as() {
         assert_eq!(ruin_document_acting_as(doc, 1), 2);
 
         // A host's menu of players sets it, and back.
-        assert_eq!(ruin_document_set_acting_as(doc, 1, 3), RUIN_OK);
+        assert_eq!(ruin_document_set_acting_as(doc, 1, 3), RUIN_CHANGED);
         assert_eq!(ruin_document_acting_as(doc, 1), 3);
-        assert_eq!(ruin_document_set_acting_as(doc, 1, 1), RUIN_OK);
+        assert_eq!(ruin_document_set_acting_as(doc, 1, 1), RUIN_CHANGED);
         assert_eq!(ruin_document_acting_as(doc, 1), 1);
-        assert_eq!(ruin_document_set_acting_as(doc, 1, 9), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_acting_as(doc, 1, 9), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_acting_as(doc, 0), 0);
 
-        assert_eq!(ruin_document_set_player_input(doc, RUIN_PLAYER_INPUT_OWNER), RUIN_OK);
+        assert_eq!(
+            ruin_document_set_player_input(doc, RUIN_PLAYER_INPUT_OWNER),
+            RUIN_CHANGED
+        );
         assert_eq!(ruin_document_player_input(doc), RUIN_PLAYER_INPUT_OWNER);
         ruin_document_free(doc);
         // A null document fails softly.

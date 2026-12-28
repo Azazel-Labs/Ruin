@@ -1,7 +1,11 @@
 //! Document-scoped class handles: register a name once, then query and toggle it without string lookup.
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with, with_change,
+    with_status,
+};
+use ruin::Change;
 use ruin::{ClassError, ClassId};
 use std::ffi::c_char;
 
@@ -67,9 +71,9 @@ pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: *cons
     }
 }
 
-/// Sets one registered class on an element. An unchanged class succeeds without invalidating the frame.
-/// A foreign/unregistered class or removed node returns `RUIN_ERROR_RANGE`; a non-element returns
-/// `RUIN_ERROR_STATE`. Failed calls do not change the page.
+/// Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A
+/// foreign/unregistered class or a removed node fails with `RUIN_ERROR_RANGE`, a node that isn't an element with
+/// `RUIN_ERROR_STATE`, and the page stays as it was.
 ///
 /// # Safety
 /// `doc` is null or live.
@@ -79,14 +83,15 @@ pub unsafe extern "C" fn ruin_document_set_class_id(
     node: RuinNode,
     class_id: RuinClass,
     on: bool,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let class = d.class_of(class_id)?;
             let node = d.node(node)?;
-            d.doc.set_class_id(node, class, on).map_err(failure)?;
-            Ok(())
+            Ok(Change::when(
+                d.doc.set_class_id(node, class, on).result().map_err(failure)?,
+            ))
         })
     }
 }

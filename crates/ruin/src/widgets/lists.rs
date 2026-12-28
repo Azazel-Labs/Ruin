@@ -9,7 +9,7 @@ use crate::bind::Var;
 use crate::components::{
     self as c, Column, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
-use crate::document::{Document, Event, EventKind, FocusFrom, Key, NodeId, VirtualList};
+use crate::document::{Document, Event, EventKind, FocusFrom, Key, Modifiers, NodeId, VirtualList};
 
 use crate::widgets::basic::set_label;
 use crate::widgets::{Reply, Ui};
@@ -86,11 +86,11 @@ impl Ui {
         let anchor = Rc::new(Cell::new(None::<usize>));
         let choose = {
             let (sel, anchor) = (selected.clone(), anchor.clone());
-            move |i: usize, ctrl: bool, shift: bool| {
+            move |i: usize, mods: Modifiers| {
                 let mut s = sel.peek();
                 s.resize(len, false);
                 let mut a = anchor.get();
-                let changed = select_click(&mut s, &mut a, i, ctrl, shift);
+                let changed = select_click(&mut s, &mut a, i, mods);
                 anchor.set(a);
                 if changed {
                     sel.set(s);
@@ -99,12 +99,11 @@ impl Ui {
         };
         let ch = choose.clone();
         let click = move |doc: &mut Document, i: usize, e: &Event| {
-            let m = doc.modifiers(e.user);
-            ch(i, m.ctrl || m.meta, m.shift);
+            ch(i, doc.modifiers(e.user));
         };
         let key: Rc<ListKeyFn> = Rc::new(move |key, shift, at| {
             let to = list_key(key, at, len)?;
-            choose(to, false, shift);
+            choose(to, Modifiers::NONE.with_shift(shift));
             Some(to)
         });
         self.list_input(node, &rows, click, key);

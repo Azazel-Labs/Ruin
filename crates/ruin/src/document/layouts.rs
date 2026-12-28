@@ -2,6 +2,7 @@
 //! names that isn't defined.
 
 use super::*;
+use crate::Change;
 use crate::layout::custom::{CustomLayout, Layouts};
 
 impl Document {
@@ -87,11 +88,12 @@ impl Document {
 
     /// Lays out with every layout in `layouts`, in place of those defined before: a host's set, given to each
     /// document it opens. The next update lays the page out anew, unless it's the set the document has.
-    pub fn set_layouts(&mut self, layouts: Layouts) {
-        if !Layouts::same(self.layouter.layouts(), &layouts) {
-            self.layouter.set_layouts(layouts);
+    pub fn set_layouts(&mut self, layouts: Layouts) -> Change {
+        let change = self.layouter.set_layouts(layouts);
+        if change.changed() {
             self.current = None;
         }
+        change
     }
 
     /// The custom layouts defined.

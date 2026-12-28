@@ -1,4 +1,5 @@
 use super::*;
+use crate::ffi::RUIN_CHANGED;
 use crate::{document::*, ffi::*, frames::*};
 use std::ptr;
 
@@ -107,7 +108,19 @@ fn ordered_frames_match_live_pixels_and_core_passes_through_mutations() {
             }
             let scale = if step >= 6 { 2.0 } else { 1.0 };
             assert_ne!(ruin_document_update(doc, 320, 160, scale), RUIN_DAMAGE_ERROR);
-            assert_eq!(ruin_document_record_frame(doc, recorder, frame, step == 9), RUIN_OK);
+            assert_eq!(
+                ruin_document_record_frame(
+                    doc,
+                    recorder,
+                    frame,
+                    if step == 9 {
+                        RUIN_FRAME_KIND_FULL
+                    } else {
+                        RUIN_FRAME_KIND_CHANGES
+                    }
+                ),
+                RUIN_OK
+            );
             kinds.push((*frame).info.damage);
             assert_eq!(ruin_core_apply_frame(core, frame), RUIN_OK);
             assert_eq!(ruin_core_update(direct, doc), RUIN_OK);
@@ -155,13 +168,22 @@ fn sequence_errors_leave_the_core_intact_and_full_packets_recover() {
         assert_eq!(ruin_frame_info(first, &mut info), RUIN_ERROR_STATE);
         assert_eq!(ruin_core_apply_frame(core, first), RUIN_ERROR_STATE);
         assert_eq!(
-            ruin_document_record_frame(doc, recorder, first, false),
+            ruin_document_record_frame(doc, recorder, first, RUIN_FRAME_KIND_CHANGES),
             RUIN_ERROR_STATE
         );
         ruin_document_update(doc, 320, 160, 1.0);
-        assert_eq!(ruin_document_record_frame(doc, recorder, first, false), RUIN_OK);
-        assert_eq!(ruin_document_record_frame(doc, recorder, second, false), RUIN_OK);
-        assert_eq!(ruin_document_record_frame(doc, recorder, third, false), RUIN_OK);
+        assert_eq!(
+            ruin_document_record_frame(doc, recorder, first, RUIN_FRAME_KIND_CHANGES),
+            RUIN_OK
+        );
+        assert_eq!(
+            ruin_document_record_frame(doc, recorder, second, RUIN_FRAME_KIND_CHANGES),
+            RUIN_OK
+        );
+        assert_eq!(
+            ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_CHANGES),
+            RUIN_OK
+        );
         assert_eq!((*second).info.damage, RUIN_DAMAGE_NONE);
         assert_eq!(ruin_core_apply_frame(core, first), RUIN_OK);
         let before = (*core).frame.as_ref().unwrap().mirror.list.clone();
@@ -181,23 +203,23 @@ fn sequence_errors_leave_the_core_intact_and_full_packets_recover() {
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_OK);
         assert_eq!(ruin_core_apply_frame(core, second), RUIN_ERROR_STATE);
         // Skip a captured packet, then explicitly recover with a newer full one.
-        ruin_document_record_frame(doc, recorder, second, false);
-        ruin_document_record_frame(doc, recorder, third, true);
+        ruin_document_record_frame(doc, recorder, second, RUIN_FRAME_KIND_CHANGES);
+        ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_FULL);
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_OK);
         assert_eq!(ruin_core_apply_frame(core, first), RUIN_ERROR_STATE);
         // Each recorder owns its font cursor; another stream starts independently.
-        ruin_document_record_frame(doc, other, second, false);
+        ruin_document_record_frame(doc, other, second, RUIN_FRAME_KIND_CHANGES);
         assert_eq!((*second).info.damage, RUIN_DAMAGE_FULL);
         assert_eq!(ruin_core_apply_frame(core, second), RUIN_OK);
-        ruin_document_record_frame(doc, recorder, third, false);
+        ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_CHANGES);
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_ERROR_STATE);
-        ruin_document_record_frame(doc, recorder, third, true);
+        ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_FULL);
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_OK);
         // Direct consumption invalidates the stream; a full capture restores it.
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
-        ruin_document_record_frame(doc, recorder, third, false);
+        ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_CHANGES);
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_ERROR_STATE);
-        ruin_document_record_frame(doc, recorder, third, true);
+        ruin_document_record_frame(doc, recorder, third, RUIN_FRAME_KIND_FULL);
         assert_eq!(ruin_core_apply_frame(core, third), RUIN_OK);
         assert_eq!(ruin_frame_info(third, &mut info), RUIN_OK);
         assert_eq!(info.width, 320);
@@ -233,10 +255,10 @@ fn packets_own_fonts_and_pixels_after_the_document_dies_and_cross_threads() {
         let rgba = [255, 128, 0, 255].repeat(16);
         assert_eq!(
             ruin_document_set_image_rgba(doc, c"owned".as_ptr(), RUIN_NUL, 4, 4, rgba.as_ptr()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 320, 160, 1.0);
-        ruin_document_record_frame(doc, recorder, frame, false);
+        ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES);
         let (live, engine) = (*doc).doc.current_with_engine().unwrap();
         let expected = ruin::paint::cpu::render(&live.display_list, engine).pixels;
         ruin_document_free(doc);
@@ -267,14 +289,14 @@ fn reload_resets_font_identity_and_preserves_explicit_view() {
         let frame = ruin_frame_new();
         let core = ruin_core_new(1024);
         ruin_document_update(doc, 320, 160, 1.0);
-        ruin_document_record_frame(doc, recorder, frame, false);
+        ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES);
         assert_eq!(ruin_core_apply_frame(core, frame), RUIN_OK);
         ruin_document_keep_state_from(next, doc);
         ruin_document_free(doc);
         let node = ruin_document_element(next, c"box".as_ptr(), RUIN_NUL);
         ruin_document_set_text(next, node, c"Replacement page".as_ptr(), RUIN_NUL);
         ruin_document_update(next, 200, 100, 1.25);
-        ruin_document_record_frame(next, recorder, frame, false);
+        ruin_document_record_frame(next, recorder, frame, RUIN_FRAME_KIND_CHANGES);
         assert_eq!((*frame).info.damage, RUIN_DAMAGE_FULL);
         (*core).view = Some(((512, 256), (8.0, 4.0)));
         (*core).core.set_view((512, 256), (8.0, 4.0));
@@ -305,7 +327,10 @@ fn scrolling_splices_apply_incrementally_and_match_a_fresh_frame() {
         for y in [0.0, 400.0, 900.0, 300.0, 0.0] {
             (*doc).doc.scroll_to(list, (0.0, y));
             ruin_document_update(doc, 320, 160, 1.0);
-            assert_eq!(ruin_document_record_frame(doc, recorder, frame, false), RUIN_OK);
+            assert_eq!(
+                ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES),
+                RUIN_OK
+            );
             splices += usize::from((*frame).info.damage == RUIN_DAMAGE_SPLICE);
             assert_eq!(ruin_core_apply_frame(core, frame), RUIN_OK);
             check(&mut *doc, &mut *core);
@@ -359,7 +384,10 @@ fn producer_and_renderer_recycle_packets_while_advancing_independently() {
             let text = format!("Frame {i}");
             ruin_document_set_text(doc, node, text.as_ptr().cast(), text.len());
             ruin_document_update(doc, 320, 160, 1.0);
-            assert_eq!(ruin_document_record_frame(doc, recorder, &mut *frame, false), RUIN_OK);
+            assert_eq!(
+                ruin_document_record_frame(doc, recorder, &mut *frame, RUIN_FRAME_KIND_CHANGES),
+                RUIN_OK
+            );
             let (live, engine) = (*doc).doc.current_with_engine().unwrap();
             let expected = ruin::paint::cpu::render(&live.display_list, engine).pixels;
             send.send((frame, expected)).unwrap();

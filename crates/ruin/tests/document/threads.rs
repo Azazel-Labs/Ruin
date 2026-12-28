@@ -44,16 +44,16 @@ fn steps(doc: &Document) -> Vec<Step> {
     let text = doc.tree().children(doc.element_by_id("p").unwrap()).next().unwrap();
     let list = doc.element_by_id("l").unwrap();
     vec![
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
         // Glyphs the renderer hasn't drawn: outlines from its own fonts.
         ("text", Box::new(move |d| _ = d.set_text(text, "Quickly jumping foxes"))),
         // A weight not used before: a font the engine adds, passed on with the delta.
         ("heavy", Box::new(move |d| _ = d.set_class(a, "heavy", true))),
         ("wide", Box::new(move |d| _ = d.set_class(b, "wide", true))),
         // A running transition: frames where only the clock moves.
-        ("fade", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
-        ("tick", Box::new(move |d| d.set_time(0.25))),
-        ("tick-again", Box::new(move |d| d.set_time(0.5))),
+        ("fade", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
+        ("tick", Box::new(move |d| _ = d.set_time(0.25))),
+        ("tick-again", Box::new(move |d| _ = d.set_time(0.5))),
         ("same", Box::new(|_| {})),
         // Rows that slide in at one end and out at the other: splices.
         ("scroll", Box::new(move |d| _ = d.scroll_to(list, (0.0, 300.0)))),

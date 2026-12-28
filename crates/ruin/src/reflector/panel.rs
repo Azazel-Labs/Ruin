@@ -1,6 +1,7 @@
 //! Renderer-neutral inspector panel shared by native and foreign hosts.
 
-use crate::document::{Document, EventCursor, EventKind, NodeId, Rect};
+use crate::Change;
+use crate::document::{Document, EventCursor, EventKind, NodeId, Rect, Toward};
 use crate::reflector::Reflector;
 use crate::widgets::{Edge, resize_rect};
 
@@ -83,6 +84,16 @@ const MIN_H: f32 = 180.0;
 const KEEP: f32 = 48.0;
 /// How wide a docked panel opens.
 const DOCK_W: f32 = 380.0;
+
+/// What the inspected page's last update did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageUpdate {
+    /// Nothing: `damage` was `Damage::None`.
+    Unchanged,
+    Changed,
+}
+
+ruin_css::when!(PageUpdate: Changed else Unchanged);
 
 /// The inspector's widgets and highlight, in a separate document owned by the host.
 /// Keep the document returned by `create` paired with this panel.
@@ -172,18 +183,18 @@ impl InspectorPanel {
     /// Dock the panel, float it (kept on screen at the next sync), fill the overlay with it, or put it in a window
     /// of its own. A host that shows [`PanelPlace::Window`] opens that window when it sees the place and closes it
     /// when the place changes, as the panel's own buttons change it.
-    pub fn set_place(&mut self, place: PanelPlace) {
+    pub fn set_place(&mut self, place: PanelPlace) -> Change {
         if place == PanelPlace::Full && self.chrome.place != PanelPlace::Full {
             self.chrome.before_full = self.chrome.place;
         }
-        self.chrome.place = place;
         self.chrome.grab = None;
+        Change::set(&mut self.chrome.place, place)
     }
 
     /// Says whether the host can show the panel in a window of its own: the panel's Window button shows, and
     /// pressing it sets [`PanelPlace::Window`]. Off by default.
-    pub fn set_windows(&mut self, can: bool) {
-        self.chrome.windows = can;
+    pub fn set_windows(&mut self, can: bool) -> Change {
+        Change::set(&mut self.chrome.windows, can)
     }
 
     /// Whether the outline of what's picked shows over the page: the host draws the overlay's own outline, or with
@@ -234,16 +245,16 @@ impl InspectorPanel {
         self.dirty = true;
     }
 
-    /// Starts recording the page's frames, or stops: see [`crate::reflector::Reflector::record_frames`].
-    pub fn record_frames(&mut self, on: bool) {
-        self.reflector.record_frames(on);
+    /// Starts recording the page's frames, or stops: see [`crate::reflector::Reflector::set_recording`].
+    pub fn set_recording(&mut self, on: bool) -> Change {
         self.dirty = true;
+        self.reflector.set_recording(on)
     }
 
     /// Gives what the Save buttons save to the host rather than writing it to a file: see
     /// [`crate::reflector::Reflector::set_saves_to_host`].
-    pub fn set_saves_to_host(&mut self, on: bool) {
-        self.reflector.set_saves_to_host(on);
+    pub fn set_saves_to_host(&mut self, on: bool) -> Change {
+        self.reflector.set_saves_to_host(on)
     }
 
     /// The oldest save the host hasn't had: see [`crate::reflector::Reflector::take_save`].
@@ -309,8 +320,8 @@ impl InspectorPanel {
 
     /// Shows the next section (or the one before), as Ctrl+Tab (Ctrl+Shift+Tab) does: see
     /// [`crate::reflector::Reflector::next_section`].
-    pub fn next_section(&mut self, forward: bool) -> &'static str {
-        self.reflector.next_section(forward)
+    pub fn next_section(&mut self, toward: Toward) -> &'static str {
+        self.reflector.next_section(toward)
     }
 
     /// Whether its sections are side by side, the panel being wide enough: see [`crate::reflector::Reflector::is_wide`].
@@ -352,13 +363,14 @@ impl InspectorPanel {
             .is_some_and(|r| x >= r.x && y >= r.y && x < r.right() && y < r.bottom())
     }
 
-    /// Apply panel events and refresh inspected data before updating the overlay.
+    /// Apply panel events and refresh inspected data before updating the overlay, `update` saying what the page's own
+    /// update did.
     /// `scroll` is the host's vertical translation of the entire inspected page.
-    pub fn sync(&mut self, overlay: &mut Document, page: &Document, changed: bool, scroll: f32) {
+    pub fn sync(&mut self, overlay: &mut Document, page: &Document, update: PageUpdate, scroll: f32) {
         self.chrome.handle(overlay, self.panel);
         let old = self.reflector.selected();
         self.reflector.update(overlay);
-        if changed || self.dirty || old != self.reflector.selected() {
+        if update == PageUpdate::Changed || self.dirty || old != self.reflector.selected() {
             self.reflector.inspect(page);
             self.reflector.update(overlay);
             self.dirty = false;

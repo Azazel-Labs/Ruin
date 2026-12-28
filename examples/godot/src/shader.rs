@@ -225,7 +225,11 @@ mod tests {
         assert!(WORLD.iter().all(|s| s.binds(3)));
         let reads = |part: Part, set: u32| WORLD[part as usize].binds(set);
         // What draws most of a panel needs no layer, and a path or a mark no picture either.
-        assert!(![Part::Plain, Part::PlainGradients, Part::Path, Part::Mark].iter().any(|&p| reads(p, 1)));
+        assert!(
+            ![Part::Plain, Part::PlainGradients, Part::Path, Part::Mark]
+                .iter()
+                .any(|&p| reads(p, 1))
+        );
         assert!(![Part::Path, Part::Mark, Part::Backdrop].iter().any(|&p| reads(p, 2)));
         assert!(reads(Part::Pictures, 1) && reads(Part::Pictures, 2) && reads(Part::Backdrop, 1));
     }

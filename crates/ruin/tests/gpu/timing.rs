@@ -5,6 +5,7 @@
 
 use ruin::document::{Document, Viewport};
 use ruin::gpu::{GpuPass, Renderer, block_on, wgpu};
+use ruin::{Change, SetError};
 
 use crate::common::*;
 
@@ -29,7 +30,15 @@ const VIEW: Viewport = Viewport {
 fn timed_frames_draw_the_same_and_say_what_they_took() {
     let Some(mut gpu) = gpu() else { return };
     let has = gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
-    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, true), has);
+    let timed = gpu.renderer.set_gpu_timing(&gpu.queue, true);
+    assert_eq!(
+        timed,
+        if has {
+            Change::Changed
+        } else {
+            Change::Failed(SetError::NotTaken)
+        }
+    );
     let mut doc = Document::from_html("timed.html", HTML);
     compare("timed-frame", &mut doc, &mut gpu, VIEW, 1.0);
     // Frames recorded into encoders that are never submitted leave nothing waiting.
@@ -98,7 +107,8 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
         assert_eq!(frame, None);
     }
     // Off again, there's no time.
-    assert!(!gpu.renderer.set_gpu_timing(&gpu.queue, false));
+    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, false), Change::Changed);
+    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, false), Change::Unchanged);
     gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
     assert_eq!(gpu.renderer.gpu_time(), None);
 }
@@ -116,6 +126,9 @@ fn a_device_without_timestamps_times_nothing() {
     }))
     .expect("a device");
     let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
-    assert!(!renderer.set_gpu_timing(&queue, true));
+    assert_eq!(
+        renderer.set_gpu_timing(&queue, true),
+        Change::Failed(SetError::NotTaken)
+    );
     assert_eq!(renderer.gpu_time(), None);
 }

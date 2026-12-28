@@ -2,7 +2,7 @@
 #![cfg_attr(abi, flags(RuinTextureFlags = RUIN_TEXTURE_*))]
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RuinStatus, RuinStr, slice, string, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStr, slice, string, with_change};
 
 /// A texture's texels aren't multiplied by their alpha ([`ruin_document_set_image_texture_as`]).
 pub const RUIN_TEXTURE_STRAIGHT: u32 = 1;
@@ -34,7 +34,7 @@ pub unsafe extern "C" fn ruin_document_set_image_texture(
     texture: u64,
     reference: *const u8,
     reference_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: this function and the one it calls have the same contract.
     unsafe { ruin_document_set_image_texture_as(doc, src, width, height, texture, 1, 0, reference, reference_len) }
 }
@@ -56,10 +56,10 @@ pub unsafe extern "C" fn ruin_document_set_image_texture_as(
     flags: u32,
     reference: *const u8,
     reference_len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller lends the document and readable input views for the duration of this call.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let src = string(src)?;
             if flags & !(RUIN_TEXTURE_STRAIGHT | RUIN_TEXTURE_LINEAR | RUIN_TEXTURE_OPAQUE) != 0 {
                 return Err(Fail::range(format!("{flags} has flags no texture has")));
@@ -90,8 +90,7 @@ pub unsafe extern "C" fn ruin_document_set_image_texture_as(
                 straight: flags & RUIN_TEXTURE_STRAIGHT != 0,
                 opaque: flags & RUIN_TEXTURE_OPAQUE != 0,
             });
-            d.doc.set_image(src, std::sync::Arc::new(image));
-            Ok(())
+            Ok(d.doc.set_image(src, std::sync::Arc::new(image)))
         })
     }
 }

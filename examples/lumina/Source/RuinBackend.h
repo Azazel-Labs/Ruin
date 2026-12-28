@@ -421,7 +421,7 @@ namespace RuinLumina
             }
 
             // Pictures' own textures: those nothing draws any more go, then the new ones are made. They're RGBA8, as
-            // ruin_core_set_blocks wasn't called; an engine that reads BC formats keeps such files compressed.
+            // ruin_core_set_reads_blocks wasn't called; an engine that reads BC formats keeps such files compressed.
             size_t DropCount = 0;
             const uint32_t* Drops = ruin_core_texture_drops(Core, &DropCount);
             for (size_t I = 0; I < DropCount; ++I)

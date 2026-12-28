@@ -1,5 +1,6 @@
 //! A sparse generated-content program: only counter/quote owners and their ancestors participate.
 //! Structural changes rebuild its order; unrelated paint/text changes reuse its resolved strings.
+use crate::document::generated::counters::Counted;
 use crate::dom::{Atoms, NodeId, Tree};
 use crate::hash::{FastMap, FastSet};
 use crate::style::{
@@ -230,7 +231,12 @@ impl State {
                 let hidden = parent.1 || input.hidden;
                 counters.enter(level);
                 if !hidden {
-                    counters.apply(input.operations.as_deref(), level, parent.3, input.list_item);
+                    counters.apply(
+                        input.operations.as_deref(),
+                        level,
+                        parent.3,
+                        Counted::when(input.list_item),
+                    );
                 }
                 let state = (
                     input.language.as_deref().unwrap_or(parent.0),
@@ -269,14 +275,19 @@ impl State {
                         }
                         String::new()
                     } else {
-                        counters.apply(part.operations.as_deref(), level + 1, barrier, part.list_item);
+                        counters.apply(
+                            part.operations.as_deref(),
+                            level + 1,
+                            barrier,
+                            Counted::when(part.list_item),
+                        );
                         let saved = part.contained.then_some(depth);
                         let part_barrier = if part.contained { Some(level + 1) } else { barrier };
                         if which < 2
                             && let Some(marker) = &input.parts[which + 3]
                         {
                             counters.enter(level + 2);
-                            counters.apply(marker.operations.as_deref(), level + 2, part_barrier, false);
+                            counters.apply(marker.operations.as_deref(), level + 2, part_barrier, Counted::Nothing);
                             let text = render(marker, language, &mut depth, &mut counters, level + 2, emit);
                             if emit {
                                 self.texts.insert((*node, which + 3), text);
@@ -318,7 +329,7 @@ fn alternative<K>(part: &Part, at: K, counters: &mut super::counters::Counters, 
             ContentPart::Attr(name) => {
                 out.push_str((part.attributes.iter().find(|(n, _)| n == name)).map_or("", |(_, v)| v));
             }
-            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, true)),
+            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level)),
             ContentPart::Quote(_) | ContentPart::Alt => {}
         }
     }
@@ -347,7 +358,8 @@ fn render(
                 }
             }
             ContentPart::Alt => break,
-            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, emit)),
+            ContentPart::Counter(reference) if emit => out.push_str(&counters.read(reference, level)),
+            ContentPart::Counter(reference) => counters.touch(reference, level),
             ContentPart::Quote(kind) => match kind {
                 Quote::Open | Quote::NoOpen => {
                     if emit && *kind == Quote::Open {

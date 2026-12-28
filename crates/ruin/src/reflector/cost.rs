@@ -5,6 +5,7 @@
 //! frame history, which the host fills in with [`Document::note_render`]. Its recorder ([`record`]) keeps the
 //! reports of many frames, to step back through them and show each here as it was.
 
+use crate::Change;
 use crate::document::{Document, FrameRecord, NodeId, Rect, RenderNote};
 use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, Saves, why_rebuilt};
 use crate::widgets::{Ui, Var, ui};
@@ -177,12 +178,12 @@ impl CostView {
         self.record.recorder()
     }
 
-    pub(crate) fn set_recording(&mut self, on: bool) {
-        self.record.set_recording(on);
+    pub(crate) fn set_recording(&mut self, on: bool) -> Change {
+        self.record.set_recording(on)
     }
 
-    pub(crate) fn set_recorded_frames(&mut self, frames: usize) {
-        self.record.set_capacity(frames);
+    pub(crate) fn set_recorded_frames(&mut self, frames: usize) -> Change {
+        self.record.set_capacity(frames)
     }
 
     /// Holds `recording`'s frames, as if recorded, showing its first frame built again.

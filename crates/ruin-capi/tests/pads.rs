@@ -5,6 +5,7 @@
 use ruin_capi::document::*;
 use ruin_capi::domain::*;
 use ruin_capi::ffi::*;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::input::*;
 use ruin_capi::pads::*;
 
@@ -27,7 +28,7 @@ fn pads_are_named_and_followed() {
         assert!(!doc.is_null());
         ruin_document_update(doc, 300, 200, 1.0);
         assert_eq!(ruin_document_playing_with(doc, 1), RUIN_PAD_NONE);
-        assert_eq!(ruin_document_set_pad(doc, 1, RUIN_PAD_PLAYSTATION), RUIN_OK);
+        assert_eq!(ruin_document_set_pad(doc, 1, RUIN_PAD_PLAYSTATION), RUIN_CHANGED);
         assert_eq!(ruin_document_playing_with(doc, 1), RUIN_PAD_PLAYSTATION);
         ruin_document_pointer_down(doc, 1.0, 1.0, RUIN_BUTTON_PRIMARY);
         assert_eq!(
@@ -35,17 +36,19 @@ fn pads_are_named_and_followed() {
             RUIN_PAD_NONE,
             "the mouse was clicked"
         );
-        ruin_document_pad_button(doc, 0, true);
+        ruin_document_pad_button(doc, 0, RUIN_PRESS_DOWN);
         assert_eq!(ruin_document_playing_with(doc, 1), RUIN_PAD_PLAYSTATION);
-        assert_eq!(ruin_document_set_playing_with(doc, 1, RUIN_PAD_NONE), RUIN_OK);
+        assert_eq!(ruin_document_set_playing_with(doc, 1, RUIN_PAD_NONE), RUIN_CHANGED);
         assert_eq!(ruin_document_playing_with(doc, 1), RUIN_PAD_NONE);
-        assert_eq!(ruin_document_set_playing_with(doc, 2, RUIN_PAD_XBOX), RUIN_OK);
+        assert_eq!(ruin_document_set_playing_with(doc, 2, RUIN_PAD_XBOX), RUIN_CHANGED);
         assert_eq!(ruin_document_playing_with(doc, 2), RUIN_PAD_XBOX);
-        assert_eq!(ruin_document_set_pad(doc, 2, RUIN_PAD_NONE), RUIN_OK);
+        assert_eq!(ruin_document_set_pad(doc, 2, RUIN_PAD_NONE), RUIN_CHANGED);
         assert_eq!(ruin_document_playing_with(doc, 2), RUIN_PAD_NONE, "it was unplugged");
 
-        assert_eq!(ruin_document_set_pad(doc, 9, RUIN_PAD_XBOX), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_document_set_pad(doc, 1, 6), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_pad(doc, 9, RUIN_PAD_XBOX), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_pad(doc, 1, 6), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_playing_with(doc, 0), RUIN_PAD_NONE);
         ruin_document_free(doc);
         assert_eq!(ruin_document_playing_with(std::ptr::null_mut(), 1), RUIN_PAD_NONE);

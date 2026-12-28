@@ -329,13 +329,13 @@ struct Game {
     }
     void press(const char *id) {
         ruin_document_focus(page, 1, find(id));
-        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, true, false, 0);
-        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, false, false, 0);
+        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, 0);
+        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_UP, 0);
         frame();
     }
     void type(const char *id, const char *text) {
         ruin_document_focus(page, 1, find(id));
-        ruin_document_key(page, "a", RUIN_NUL, "", 0, true, false, RUIN_MOD_CTRL);
+        ruin_document_key(page, "a", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
         ruin_document_text(page, text, RUIN_NUL);
         frame();
     }

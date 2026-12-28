@@ -1,6 +1,8 @@
 //! 3D views through the C boundary: a camera, a recorded frame, picking and its errors.
 #![cfg(feature = "views3d")]
 #![allow(unsafe_code)]
+use ruin_capi::effect_shapes::RUIN_POLYLINE_OPEN;
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{custom::*, document::*, ffi::*, views3d::*};
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
@@ -26,7 +28,7 @@ fn a_view_records_draws_and_picks() {
             fov_deg: 60.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let dot = RuinRound3d {
             kind: RUIN_ROUND3D_DISC,
             radius: RuinLength3d { value: 10.0, unit: PX },
@@ -61,7 +63,10 @@ fn a_view_records_draws_and_picks() {
             };
             assert_eq!(ruin_view3d_round(doc, ring), RUIN_OK);
             let square = [v(-4.0, -2.0, 0.0), v(4.0, -2.0, 0.0), v(4.0, 2.0, 0.0)];
-            assert_eq!(ruin_view3d_polyline(doc, square.as_ptr(), square.len(), false), RUIN_OK);
+            assert_eq!(
+                ruin_view3d_polyline(doc, square.as_ptr(), square.len(), RUIN_POLYLINE_OPEN),
+                RUIN_OK
+            );
             assert_eq!(
                 ruin_view3d_grid(doc, v(-2.0, -2.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), 4, 4),
                 RUIN_OK
@@ -111,7 +116,10 @@ fn a_view_records_draws_and_picks() {
         };
         assert_eq!(ruin_view3d_round(doc, bad), RUIN_ERROR_RANGE);
         assert_eq!(ruin_view3d_round(doc, RuinRound3d { kind: 9, ..dot }), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_view3d_polyline(doc, std::ptr::null(), 3, false), RUIN_ERROR_NULL);
+        assert_eq!(
+            ruin_view3d_polyline(doc, std::ptr::null(), 3, RUIN_POLYLINE_OPEN),
+            RUIN_ERROR_NULL
+        );
         // Pinned, a label goes where its point is seen.
         assert_eq!(ruin_view3d_pin(doc, p, a, v(0.0, 0.0, 0.0), 0.0, 0.0), RUIN_OK);
         ruin_document_update(doc, 400, 400, 2.0);
@@ -139,7 +147,7 @@ fn spheres_and_capsules_are_lit_and_picked() {
             fov_deg: 60.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(
             ruin_view3d_light(doc, v(0.0, 1.0, 0.0)),
             RUIN_ERROR_STATE,
@@ -232,7 +240,7 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
             fov_deg: 60.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
         let px = |value| RuinLength3d {
             value,
@@ -299,7 +307,7 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             fov_deg: 60.0,
             near: 0.01,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_OK);
         let is = |x: f32, z: f32| {
             let mut c = RuinCamera::default();
@@ -365,7 +373,8 @@ fn a_view_takes_samples_and_its_labels_make_room() {
             <i id='m' class='l'></i></div>";
         let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         let [a, l, m] = [c"a", c"l", c"m"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
-        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_ERROR_STATE, "not a view yet");
+        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_CHANGE_FAILED, "not a view yet");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_STATE);
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 10.0),
             up: v(0.0, 1.0, 0.0),
@@ -373,16 +382,16 @@ fn a_view_takes_samples_and_its_labels_make_room() {
             near: 0.1,
             ..Default::default()
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let (mut from, mut way) = (v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0));
         assert_eq!(
             ruin_view3d_ray(doc, a, 1.0, 1.0, &mut from, &mut way),
             RUIN_ERROR_STATE,
             "not laid out"
         );
-        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_OK);
-        assert_eq!(ruin_view3d_set_samples(doc, a, 0), RUIN_OK);
-        assert_eq!(ruin_document_set_samples3d(doc, 300), RUIN_OK);
+        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_CHANGED);
+        assert_eq!(ruin_view3d_set_samples(doc, a, 0), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_samples3d(doc, 300), RUIN_CHANGED);
         for (label, rank) in [(l, 1), (m, 2)] {
             assert_eq!(ruin_view3d_pin(doc, label, a, v(0.0, 0.0, 0.0), 0.5, 0.5), RUIN_OK);
             assert_eq!(ruin_view3d_rank_pin(doc, label, rank, 2.0), RUIN_OK);

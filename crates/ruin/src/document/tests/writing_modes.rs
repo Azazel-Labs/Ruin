@@ -40,7 +40,10 @@ fn vertical_text_updates_as_a_fresh_frame() {
                 d.set_attr(p, "class", Some("v"));
             }
             5 => {
-                assert!(d.set_text(d.tree().children(s).next().unwrap(), "もっと長い文章です"));
+                assert!(
+                    d.set_text(d.tree().children(s).next().unwrap(), "もっと長い文章です")
+                        .changed()
+                );
             }
             6 => {
                 d.set_attr(p, "class", None);
@@ -55,13 +58,13 @@ fn vertical_text_updates_as_a_fresh_frame() {
                 d.set_attr(v, "class", Some("v up"));
             }
             10 => {
-                assert!(d.set_text(d.tree().children(n).next().unwrap(), "100"));
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "100").changed());
             }
             11 => {
                 d.set_attr(n, "class", None);
             }
             12 => {
-                assert!(d.set_text(d.tree().children(n).next().unwrap(), "7"));
+                assert!(d.set_text(d.tree().children(n).next().unwrap(), "7").changed());
             }
             _ => {}
         });

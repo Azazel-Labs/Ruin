@@ -129,7 +129,7 @@ impl Document {
     fn sync_pressed(&mut self, view: NodeId) {
         let Some(slot) = self.scenes.get_mut(&view) else { return };
         let pressed: Vec<SceneNode> = slot.presses.iter().map(|p| p.node).collect();
-        if slot.scene.set_pressed(&pressed) {
+        if slot.scene.set_pressed(&pressed).changed() {
             slot.dirty = true;
         }
     }
@@ -158,7 +158,7 @@ impl Document {
                 }
             }
             let slot = self.scenes.get_mut(&view).expect("the view has a scene");
-            if slot.scene.set_hovered(&on) {
+            if slot.scene.set_hovered(&on).changed() {
                 slot.dirty = true;
             }
         }

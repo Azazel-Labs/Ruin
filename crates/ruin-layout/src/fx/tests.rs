@@ -59,7 +59,7 @@ fn joints_cover_each_pixel_once() {
     let mut fx = Fx::new();
     let half = Color::rgba(1.0, 0.0, 0.0, 0.5);
     let points = [[5.0, 35.0], [20.0, 5.0], [35.0, 35.0], [50.0, 8.0], [58.0, 30.0]];
-    fx.polyline(&points, false, &Stroke::new(8.0, half));
+    fx.polyline(&points, Polyline::Open, &Stroke::new(8.0, half));
     let px = raster(&fx, (64, 40));
     let most = px.iter().map(|p| p[3]).fold(0.0, f32::max);
     assert!(most <= HALF + 1e-5, "a pixel was covered twice: {most}");
@@ -71,7 +71,7 @@ fn joints_cover_each_pixel_once() {
     let mut fx = Fx::new();
     fx.polyline(
         &[[10.0, 10.0], [50.0, 10.0], [30.0, 35.0]],
-        true,
+        Polyline::Closed,
         &Stroke::new(6.0, half),
     );
     let px = raster(&fx, (64, 40));
@@ -125,7 +125,7 @@ fn gradients_run_along_a_polyline() {
     let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
     fx.polyline(
         &[[0.0, 5.0], [20.0, 5.0], [40.0, 5.0]],
-        false,
+        Polyline::Open,
         &Stroke::new(4.0, RED).gradient(blue).cap(Cap::Butt),
     );
     let px = raster(&fx, (40, 10));
@@ -262,7 +262,7 @@ fn shapes_are_drawn_where_their_quads_are() {
     fx.polyline_widths(
         &[[10.0, 40.0], [30.0, 12.0], [50.0, 44.0]],
         &[1.0, 9.0, 3.0],
-        false,
+        Polyline::Open,
         &Stroke::new(4.0, RED).glow(7.0, 1.0).feather(2.0),
     );
     fx.arc([80.0, 30.0], 12.0, 1.0, 4.0, &Stroke::new(5.0, RED).glow(5.0, 1.0));
@@ -301,17 +301,17 @@ fn segments_color_nothing_past_their_turned_quads() {
     fx.polyline_widths(
         &[[10.0, 40.0], [30.0, 12.0], [33.0, 44.0], [12.0, 30.0], [60.0, 31.0]],
         &[1.0, 9.0, 3.0, 0.2, 6.0],
-        false,
+        Polyline::Open,
         &Stroke::new(4.0, RED).glow(7.0, 1.0).feather(2.0),
     );
     fx.polyline(
         &[[70.0, 10.0], [90.0, 40.0], [72.0, 12.0]],
-        false,
+        Polyline::Open,
         &Stroke::new(0.4, RED).glow(3.0, 1.0),
     );
     fx.polyline(
         &[[20.0, 70.0], [80.0, 60.0]],
-        false,
+        Polyline::Open,
         &Stroke::new(3.0, RED).dash(4.0, 3.0),
     );
     let shape = RRect::new(

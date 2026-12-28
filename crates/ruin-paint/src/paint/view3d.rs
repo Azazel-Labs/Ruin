@@ -27,6 +27,7 @@ pub mod voxels;
 #[cfg(test)]
 mod tests;
 
+use ruin_css::Change;
 use std::sync::Arc;
 
 use crate::paint::vector::Point;
@@ -385,8 +386,12 @@ impl View3d {
     }
 
     /// Replaces its shapes.
-    pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) {
+    pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) -> Change {
+        if self.shapes() == shapes {
+            return Change::Unchanged;
+        }
         *self.shapes_mut() = shapes;
+        Change::Changed
     }
 
     /// Its shapes, taken out of it.
@@ -403,8 +408,8 @@ impl View3d {
     /// Draws it with `samples` a pixel (1, 2, 4 or 8; others are taken as the nearest below, and a GPU holds it
     /// to what it supports), or with its document's for `None`. More samples smooth its edges at a cost in
     /// memory and fill: on the CPU, 1 draws one sample a pixel, 2 two and 4 or 8 four.
-    pub fn set_samples(&mut self, samples: Option<u8>) {
-        self.samples = samples.map(held_samples);
+    pub fn set_samples(&mut self, samples: Option<u8>) -> Change {
+        Change::set(&mut self.samples, samples.map(held_samples))
     }
 
     /// Records the view's shapes again: what `f` draws replaces what was there.

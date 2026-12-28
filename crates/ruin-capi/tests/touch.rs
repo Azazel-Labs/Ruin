@@ -1,5 +1,6 @@
 //! A page's touch controls from C: the gamepad they make, looking around, events, and a player's own places for them.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, input::*, pads::*, touch::*};
 
 const PAGE: &std::ffi::CStr = c"<body style='margin:0'>
@@ -61,7 +62,7 @@ fn touch_controls_are_a_gamepad_and_events() {
             finger(doc, id, RUIN_PHASE_UP, 0.0, 0.0);
         }
         assert!(!ruin_document_touch_away(doc));
-        assert_eq!(ruin_document_set_playing_with(doc, 1, RUIN_PAD_XBOX), RUIN_OK);
+        assert_eq!(ruin_document_set_playing_with(doc, 1, RUIN_PAD_XBOX), RUIN_CHANGED);
         assert!(ruin_document_touch_away(doc));
         finger(doc, 1, RUIN_PHASE_DOWN, 100.0, 300.0);
         assert!(!ruin_document_touch_away(doc));
@@ -78,14 +79,14 @@ fn a_players_places_are_read_and_put_back() {
         let jump = ruin_document_element(doc, c"jump".as_ptr(), RUIN_NUL);
         let mut place = RuinTouchPlace::default();
         assert!(!ruin_document_touch_place(doc, 0, &mut place));
-        assert_eq!(ruin_document_set_touch_editing(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_touch_editing(doc, true), RUIN_CHANGED);
         finger(doc, 1, RUIN_PHASE_DOWN, 350.0, 250.0);
         finger(doc, 1, RUIN_PHASE_MOVE, 390.0, 220.0);
         finger(doc, 1, RUIN_PHASE_UP, 390.0, 220.0);
         assert!(ruin_document_touch_place(doc, 0, &mut place));
         assert_eq!((place.node, place.x, place.y, place.scale), (jump, 40.0, -30.0, 1.0));
         assert!(!ruin_document_touch_place(doc, 1, &mut place));
-        assert_eq!(ruin_document_set_touch_place(doc, jump, 0.0, 0.0, 1.0), RUIN_OK);
+        assert_eq!(ruin_document_set_touch_place(doc, jump, 0.0, 0.0, 1.0), RUIN_CHANGED);
         assert!(
             !ruin_document_touch_place(doc, 0, &mut place),
             "it's back where the page has it"

@@ -1,6 +1,7 @@
 //! Scenes in 3D views through the C boundary: nodes, properties, picking, pins and their errors.
 #![cfg(feature = "views3d")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, events::*, ffi::*, input::*, scenes3d::*, views3d::*};
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
@@ -22,7 +23,7 @@ fn a_scene_is_built_styled_picked_and_cleared() {
             fov_deg: 60.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let mut group = 0;
         assert_eq!(ruin_scene_add(doc, a, 0, &RuinShape3d::default(), &mut group), RUIN_OK);
         assert_ne!(group, 0);
@@ -49,11 +50,17 @@ fn a_scene_is_built_styled_picked_and_cleared() {
                 RUIN_NUL,
             )
         };
-        assert_eq!(set(node, c"fill", c"var(--ink)"), RUIN_OK);
-        assert_eq!(set(node, c"fill", c"var(ink)"), RUIN_ERROR_RANGE);
-        assert_eq!(set(node, c"colour", c"red"), RUIN_ERROR_RANGE);
-        assert_eq!(set(node + 1, c"fill", c"red"), RUIN_ERROR_RANGE, "not a node");
-        assert_eq!(ruin_scene_set_name(doc, a, node, c"dot".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(set(node, c"fill", c"var(--ink)"), RUIN_CHANGED);
+        assert_eq!(set(node, c"fill", c"var(ink)"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(set(node, c"colour", c"red"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(set(node + 1, c"fill", c"red"), RUIN_CHANGE_FAILED, "not a node");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_scene_set_name(doc, a, node, c"dot".as_ptr(), RUIN_NUL),
+            RUIN_CHANGED
+        );
         let mut found = 0;
         assert_eq!(ruin_scene_find(doc, a, c"dot".as_ptr(), RUIN_NUL, &mut found), RUIN_OK);
         assert_eq!(found, node);
@@ -78,18 +85,20 @@ fn a_scene_is_built_styled_picked_and_cleared() {
             rotate: [0.0; 4],
             scale: v(1.0, 1.0, 1.0),
         };
-        assert_eq!(ruin_scene_set_transform(doc, a, group, moved), RUIN_OK);
+        assert_eq!(ruin_scene_set_transform(doc, a, group, moved), RUIN_CHANGED);
         let nan = RuinTransform3d {
             translate: v(f32::NAN, 0.0, 0.0),
             ..moved
         };
-        assert_eq!(ruin_scene_set_transform(doc, a, group, nan), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_scene_set_transform(doc, a, group, nan), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_update(doc, 400, 400, 2.0);
         assert_eq!(ruin_scene_pick(doc, a, 200.0, 100.0, &mut picked), RUIN_OK);
         assert_eq!(picked, 0);
         // Removing the group removes the dot.
         assert_eq!(ruin_scene_remove(doc, a, group), RUIN_OK);
-        assert_eq!(set(node, c"fill", c"red"), RUIN_ERROR_RANGE);
+        assert_eq!(set(node, c"fill", c"red"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_scene_clear(doc, a), RUIN_OK);
         ruin_document_free(doc);
     }
@@ -101,7 +110,7 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
     unsafe {
         let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
         let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 10.0),
@@ -110,7 +119,7 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
             fov_deg: 60.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         let dot = RuinShape3d {
             kind: RUIN_SHAPE3D_DISC,
             size: RuinLength3d {
@@ -134,10 +143,11 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
                 RUIN_NUL,
             )
         };
-        assert_eq!(set(RUIN_SCENE_OWN, c"white"), RUIN_OK);
-        assert_eq!(set(RUIN_SCENE_HOVER, c"gold"), RUIN_OK);
-        assert_eq!(set(RUIN_SCENE_ACTIVE, c"red"), RUIN_OK);
-        assert_eq!(set(7, c"red"), RUIN_ERROR_RANGE, "no such layer");
+        assert_eq!(set(RUIN_SCENE_OWN, c"white"), RUIN_CHANGED);
+        assert_eq!(set(RUIN_SCENE_HOVER, c"gold"), RUIN_CHANGED);
+        assert_eq!(set(RUIN_SCENE_ACTIVE, c"red"), RUIN_CHANGED);
+        assert_eq!(set(7, c"red"), RUIN_CHANGE_FAILED, "no such layer");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_update(doc, 400, 400, 2.0);
         let states = || {
             let mut s = 99;

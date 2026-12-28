@@ -1,5 +1,6 @@
 //! The `ruin` command.
 
+use crate::samples::PageFrom;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
@@ -493,7 +494,11 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             match &args.export {
                 Some(dir) => playground::export(dir)?,
-                None => playground::serve(args.port.unwrap_or(8642), args.open)?,
+                None => playground::serve(args.port.unwrap_or(8642), |url| {
+                    if args.open {
+                        playground::open_in_browser(url);
+                    }
+                })?,
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -575,7 +580,7 @@ fn view(args: Args) -> Result<ExitCode, String> {
     // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
     // app drives (which isn't reloaded when its file changes).
     let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
-    let app_name = samples::app_name(&page, built).filter(|n| samples::has_app(n));
+    let app_name = samples::app_name(&page, PageFrom::when(built)).filter(|n| samples::has_app(n));
     if let Some(name) = app_name {
         let doc = if built {
             samples::document(&name, "")
@@ -696,7 +701,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     // popup's place, a log's lines in view) it reads back the next.
     let mut canvases = None;
     let app = (!args.browser)
-        .then(|| samples::app_name(&page, built))
+        .then(|| samples::app_name(&page, PageFrom::when(built)))
         .flatten()
         .and_then(|n| samples::app(&n, doc));
     if let Some(mut app) = app {

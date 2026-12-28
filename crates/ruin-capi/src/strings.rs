@@ -1,8 +1,9 @@
 //! Growable UTF-8 strings owned by the host, for immediate-mode text fields. No fixed buffer or truncation.
 
+use ruin::Change;
 use std::ffi::c_char;
 
-use crate::ffi::{Handle, RuinStatus, RuinStr, free, guard, keep, utf8, with, with_status};
+use crate::ffi::{Handle, RuinChange, RuinStr, free, guard, keep, utf8, with, with_change};
 
 /// A growable UTF-8 value. The host owns it and frees it with [`ruin_string_free`].
 pub struct RuinString {
@@ -51,12 +52,11 @@ pub unsafe extern "C" fn ruin_string_free(text: *mut RuinString) {
 /// # Safety
 /// `text` is null or live and exclusively used; `value` points to `len` readable bytes (or `RUIN_NUL`).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_string_set(text: *mut RuinString, value: *const c_char, len: usize) -> RuinStatus {
+pub unsafe extern "C" fn ruin_string_set(text: *mut RuinString, value: *const c_char, len: usize) -> RuinChange {
     // SAFETY: the caller provides the live handle and readable text.
     unsafe {
-        with_status(text, |s| {
-            s.value = utf8(value, len, "value")?.to_owned();
-            Ok(())
+        with_change(text, |s| {
+            Ok(Change::set(&mut s.value, utf8(value, len, "value")?.to_owned()))
         })
     }
 }

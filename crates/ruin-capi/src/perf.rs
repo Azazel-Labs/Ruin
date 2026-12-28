@@ -6,14 +6,18 @@
 //! as a recording `ruin capture` and the inspector open. It's in every build: hidden, it keeps nothing and costs
 //! one check an update and an input.
 
+use ruin::Change;
 use std::ffi::c_char;
 use std::time::Duration;
 
-use ruin::render::{FrameCosts, PerfOverlay};
+use ruin::render::{CostSource, FrameCosts, PerfOverlay};
 use ruin::{Document, Input, User};
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_RANGE, RuinStatus, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_RANGE, RuinChange, RuinStatus, utf8, with, with_change,
+    with_status,
+};
 
 /// A document's perf overlay, and the handle its document is lent out by.
 ///
@@ -68,8 +72,8 @@ impl Perf {
     pub(crate) fn restart(&mut self) {
         if self.overlay.is_shown() {
             self.with(|o| {
-                o.show(false);
-                o.show(true);
+                o.set_shown(false);
+                o.set_shown(true);
             });
         }
     }
@@ -93,7 +97,7 @@ impl Perf {
             let list = page.current()?.display_list.scaled(scale);
             Some(FrameCosts::of_list(&list, page.engine_mut()))
         });
-        self.with(|o| o.sync(page, costs.flatten().as_ref(), false));
+        self.with(|o| o.sync(page, costs.flatten().as_ref(), CostSource::List));
         if let Some((_, handle)) = &mut self.handle {
             handle.doc.set_time(page.time());
             handle.update_frame(size.0, size.1, scale);
@@ -130,7 +134,7 @@ pub unsafe extern "C" fn ruin_document_show_perf_overlay(doc: *mut RuinDocument,
         with_status(doc, |d| {
             let p = perf(d);
             if shown != p.overlay.is_shown() {
-                p.with(|o| o.show(shown));
+                p.with(|o| o.set_shown(shown));
             }
             Ok(())
         })
@@ -152,10 +156,10 @@ pub unsafe extern "C" fn ruin_document_perf_overlay_shown(doc: *mut RuinDocument
     }
 }
 
-/// The key that shows and hides the perf overlay for user 1, as `"F3"` or `"Ctrl+Shift+P"` (UTF-8): a key's name
-/// or code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An
-/// empty or null `key` takes the key away, as a shipped game has it. [`RUIN_ERROR_FORMAT`] for a key that doesn't
-/// read, which changes nothing.
+/// The key that shows and hides the perf overlay for user 1, as `"F3"` or `"Ctrl+Shift+P"` (UTF-8): a key's name or
+/// code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An empty
+/// or null `key` takes the key away, as a shipped game has it. Fails with [`RUIN_ERROR_FORMAT`] for a key that
+/// doesn't read, and changes nothing.
 ///
 /// # Safety
 ///
@@ -166,37 +170,34 @@ pub unsafe extern "C" fn ruin_document_set_perf_overlay_key(
     doc: *mut RuinDocument,
     key: *const c_char,
     len: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and `len` readable bytes at `key`.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let key = utf8(key, len, "key")?;
-            perf(d)
-                .overlay
-                .set_hotkey((!key.is_empty()).then_some(key))
-                .map_err(|e| Fail::new(RUIN_ERROR_FORMAT, e.to_string()))
+            let set = perf(d).overlay.set_hotkey((!key.is_empty()).then_some(key)).result();
+            let changed = set.map_err(|e| Fail::new(RUIN_ERROR_FORMAT, e.to_string()))?;
+            Ok(Change::when(changed))
         })
     }
 }
 
-/// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a
-/// sixtieth of a second by default. [`RUIN_ERROR_RANGE`] unless it's above zero and finite.
+/// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a sixtieth
+/// of a second by default. Fails with [`RUIN_ERROR_RANGE`] unless it's above zero and finite.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_perf_overlay_budget(doc: *mut RuinDocument, seconds: f64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_perf_overlay_budget(doc: *mut RuinDocument, seconds: f64) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let budget = Duration::try_from_secs_f64(seconds)
                 .ok()
                 .filter(|b| !b.is_zero())
                 .ok_or_else(|| Fail::new(RUIN_ERROR_RANGE, format!("{seconds} s isn't a frame time")))?;
-            let p = perf(d);
-            p.with(|o| o.set_budget(budget));
-            Ok(())
+            Ok(perf(d).with(|o| o.set_budget(budget)))
         })
     }
 }

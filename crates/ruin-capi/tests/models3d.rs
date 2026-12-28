@@ -5,6 +5,7 @@
 use ruin::view3d::scene::{Shape, Transform};
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Stroke, Voxel, Voxels};
 use ruin::{Document, NodeId, Viewport};
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, scenes3d::*, views3d::*, voxels3d::*};
 use std::ffi::CStr;
 use std::ptr::{null, null_mut};
@@ -60,7 +61,7 @@ fn open() -> (*mut RuinDocument, RuinNode) {
             fov_deg: 50.0,
             near: 0.1,
         };
-        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
         (doc, a)
     }
 }
@@ -484,9 +485,9 @@ fn a_scene_holds_meshes_models_and_voxels() {
         let (name, value) = (c"fill".as_ptr(), c"white".as_ptr());
         assert_eq!(
             ruin_scene_set_property(doc, a, sheet, RUIN_SCENE_OWN, name, RUIN_NUL, value, RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
-        assert_eq!(ruin_scene_set_transform(doc, a, terrain, AT), RUIN_OK);
+        assert_eq!(ruin_scene_set_transform(doc, a, terrain, AT), RUIN_CHANGED);
         let before = pixels(doc);
         let scene = |ground: Voxels| {
             by_rust(move |doc, a| {
@@ -505,10 +506,12 @@ fn a_scene_holds_meshes_models_and_voxels() {
         r.dig([1.0, 0.0, 1.0], 1.0);
         assert_eq!(pixels(doc), before, "a model stays as it was");
         let dug = ruin_voxels_model(ground);
-        assert_eq!(ruin_scene_set_model(doc, a, terrain, dug), RUIN_OK);
+        assert_eq!(ruin_scene_set_model(doc, a, terrain, dug), RUIN_CHANGED);
         same(&pixels(doc), &scene(r));
-        assert_eq!(ruin_scene_set_mesh(doc, a, terrain, null()), RUIN_ERROR_NULL);
-        assert_eq!(ruin_scene_set_mesh(doc, a, 12345, mesh), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_scene_set_mesh(doc, a, terrain, null()), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
+        assert_eq!(ruin_scene_set_mesh(doc, a, 12345, mesh), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         for m in [model, dug] {
             ruin_model3d_free(m);
         }

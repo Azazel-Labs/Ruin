@@ -3,6 +3,7 @@
 #![allow(unsafe_code)]
 
 use ruin_capi::document::{ruin_document_free, ruin_document_from_html, ruin_document_update};
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::ffi::{RUIN_NUL, RUIN_OK};
 use ruin_capi::records::{RUIN_ITEM_BACKDROP, RUIN_SHADING_PAGE, RUIN_SHADING_PLAIN, RUIN_SHADING_PLAIN_GRADIENTS};
 use ruin_capi::render::{
@@ -21,7 +22,7 @@ fn a_page_goes_into_a_world() {
     unsafe {
         let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
         assert!(!ruin_document_in_world(doc));
-        assert_eq!(ruin_document_set_in_world(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_in_world(doc, true), RUIN_CHANGED);
         assert!(ruin_document_in_world(doc));
         ruin_document_update(doc, 200, 100, 1.0);
         let mut curve = 0.0;

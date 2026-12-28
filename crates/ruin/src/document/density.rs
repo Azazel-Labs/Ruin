@@ -1,6 +1,7 @@
 //! How big a CSS pixel is on the screen: what a host measures, guesses or doesn't know, and the input distances
 //! (how far a press moves before it drags, say) that are lengths on the glass rather than pixels.
 
+use crate::Change;
 use crate::document::Document;
 
 /// How sure a [`ScreenDensity`] is.
@@ -173,10 +174,12 @@ pub fn edid_size_mm(edid: &[u8]) -> Option<(f32, f32)> {
 impl Document {
     /// Tells the document how big a CSS pixel is on the screen it's shown on (a host does, when it opens and
     /// whenever the window moves to another screen or its scale changes). Input distances follow it.
-    pub fn set_screen_density(&mut self, screen: ScreenDensity) {
-        if self.density.screen != screen {
-            self.density = Density::of(screen, self.density.distances);
+    pub fn set_screen_density(&mut self, screen: ScreenDensity) -> Change {
+        if self.density.screen == screen {
+            return Change::Unchanged;
         }
+        self.density = Density::of(screen, self.density.distances);
+        Change::Changed
     }
 
     /// How big a CSS pixel is on the screen, as the host said: [`ScreenDensity::UNKNOWN`] until it does.
@@ -190,8 +193,12 @@ impl Document {
     }
 
     /// Sets how far input moves before it means something else (see [`InputDistances`]).
-    pub fn set_input_distances(&mut self, distances: InputDistances) {
+    pub fn set_input_distances(&mut self, distances: InputDistances) -> Change {
+        if self.density.distances == distances {
+            return Change::Unchanged;
+        }
         self.density = Density::of(self.density.screen, distances);
+        Change::Changed
     }
 
     pub fn input_distances(&self) -> InputDistances {

@@ -14,6 +14,7 @@
 #[path = "common/mod.rs"]
 mod common;
 
+use ruin::Toward;
 use std::path::Path;
 
 use ruin::document::{
@@ -657,7 +658,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     let (first, second) = (id(doc, "first"), id(doc, "second"));
     doc.focus(USER, Some(first), FocusFrom::Keyboard);
     tick(doc, t);
-    let next = doc.focus_next(USER, false);
+    let next = doc.focus_next(USER, Toward::Next);
     tick(doc, t);
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));

@@ -9,6 +9,7 @@
 
 mod frames;
 
+use ruin::Change;
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -17,7 +18,9 @@ use ruin::render::{PassItem, RenderCore, Shading, TextureSource};
 use ruin::{Damage, ListChange, ScaledList};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, with, with_status};
+use crate::ffi::{
+    Fail, Handle, RUIN_ERROR_STATE, RuinChange, RuinStatus, free, guard, handle, put, with, with_change, with_status,
+};
 use crate::records::{
     RUIN_GLOBALS_STRIDE, RUIN_ITEM_BACKDROP, RUIN_ITEM_EFFECT, RUIN_ITEM_HOST, RUIN_ITEM_IMAGE, RUIN_ITEM_INSTANCES,
     RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_BOXES, RUIN_SHADING_CLIPPED,
@@ -387,7 +390,7 @@ pub unsafe extern "C" fn ruin_core_update(core: *mut RuinCore, doc: *mut RuinDoc
                 .list
                 .update(&frame.display_list, d.damage.as_ref().unwrap_or(&Damage::Full), scale)
             {
-                ListChange::Time(t) => c.core.set_time(t),
+                ListChange::Time(t) => _ = c.core.set_time(t),
                 ListChange::Patch(list, ranges) => {
                     c.core.patch(list, ranges, engine);
                 }
@@ -639,14 +642,9 @@ pub unsafe extern "C" fn ruin_core_texture_drops(core: *mut RuinCore, count: *mu
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_blocks(core: *mut RuinCore, read: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_reads_blocks(core: *mut RuinCore, read: bool) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
-    unsafe {
-        with_status(core, |c| {
-            c.core.set_blocks(read);
-            Ok(())
-        })
-    }
+    unsafe { with_change(core, |c| Ok(c.core.set_reads_blocks(read))) }
 }
 
 /// Forgets the writes waiting, once the backend copied them.
@@ -1260,20 +1258,20 @@ pub unsafe extern "C" fn ruin_core_set_view(
     height: u32,
     x: f32,
     y: f32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
     unsafe {
-        with_status(core, |c| {
+        with_change(core, |c| {
             if width == 0 || height == 0 {
-                c.view = None;
+                let changed = c.view.take().is_some();
                 if c.target != (0, 0) {
                     c.core.set_view(c.target, (0.0, 0.0));
                 }
-                return Ok(());
+                return Ok(Change::when(changed));
             }
-            c.view = Some(((width, height), (x, y)));
-            c.core.set_view((width, height), (x, y));
-            Ok(())
+            let view = ((width, height), (x, y));
+            c.core.set_view(view.0, view.1);
+            Ok(Change::set(&mut c.view, Some(view)))
         })
     }
 }
@@ -1308,14 +1306,9 @@ pub unsafe extern "C" fn ruin_core_view(core: *mut RuinCore) -> RuinView {
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_time(core: *mut RuinCore, seconds: f64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_time(core: *mut RuinCore, seconds: f64) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
-    unsafe {
-        with_status(core, |c| {
-            c.core.set_time(seconds);
-            Ok(())
-        })
-    }
+    unsafe { with_change(core, |c| Ok(c.core.set_time(seconds))) }
 }
 
 /// Caps the bytes the atlas may take, [`RUIN_ATLAS_BUDGET`](crate::records::RUIN_ATLAS_BUDGET) to begin with. At 16 MiB
@@ -1327,14 +1320,9 @@ pub unsafe extern "C" fn ruin_core_set_time(core: *mut RuinCore, seconds: f64) -
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_atlas_budget(core: *mut RuinCore, bytes: u64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_atlas_budget(core: *mut RuinCore, bytes: u64) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
-    unsafe {
-        with_status(core, |c| {
-            c.core.set_atlas_budget(bytes);
-            Ok(())
-        })
-    }
+    unsafe { with_change(core, |c| Ok(c.core.set_atlas_budget(bytes))) }
 }
 
 /// Caps the bytes pictures may take on the GPU, [`RUIN_IMAGE_BUDGET`](crate::records::RUIN_IMAGE_BUDGET) to begin with:
@@ -1345,14 +1333,9 @@ pub unsafe extern "C" fn ruin_core_set_atlas_budget(core: *mut RuinCore, bytes: 
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_image_budget(core: *mut RuinCore, bytes: u64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_image_budget(core: *mut RuinCore, bytes: u64) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
-    unsafe {
-        with_status(core, |c| {
-            c.core.set_image_budget(bytes);
-            Ok(())
-        })
-    }
+    unsafe { with_change(core, |c| Ok(c.core.set_image_budget(bytes))) }
 }
 
 /// Caps the texels a frame's layers may have, [`RUIN_LAYER_BUDGET`](crate::records::RUIN_LAYER_BUDGET) to begin
@@ -1362,14 +1345,9 @@ pub unsafe extern "C" fn ruin_core_set_image_budget(core: *mut RuinCore, bytes: 
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_layer_budget(core: *mut RuinCore, texels: u64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_layer_budget(core: *mut RuinCore, texels: u64) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
-    unsafe {
-        with_status(core, |c| {
-            c.core.set_layer_budget(texels);
-            Ok(())
-        })
-    }
+    unsafe { with_change(core, |c| Ok(c.core.set_layer_budget(texels))) }
 }
 
 /// How the atlas is doing.

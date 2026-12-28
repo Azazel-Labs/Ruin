@@ -5,7 +5,7 @@ use crate::components::icons;
 use crate::document::NodeId;
 
 use crate::im::props::Act;
-use crate::im::{Kind, Prop, Response, Ui};
+use crate::im::{Kind, Prop, Response, Selected, Ui};
 
 /// What a list's rows edit.
 pub(crate) trait Items {
@@ -151,13 +151,13 @@ impl Ui<'_> {
                 }
                 let n = items.count();
                 let r = ui.text(format_args!("{n} {}", if n == 1 { "item" } else { "items" }));
-                let add = ui.icon(icons::PLUS).tool("##add", false);
+                let add = ui.icon(icons::PLUS).tool("##add", Selected::No);
                 ui.tooltip(&add, "Add one");
                 if add.clicked() {
                     items.insert(n);
                     added = true;
                 }
-                let clear = ui.icon(icons::TRASH).tool("##clear", false);
+                let clear = ui.icon(icons::TRASH).tool("##clear", Selected::No);
                 ui.tooltip(&clear, "Remove all");
                 if clear.clicked() && n > 0 {
                     items.clear();

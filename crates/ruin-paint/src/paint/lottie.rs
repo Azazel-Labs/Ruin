@@ -40,6 +40,7 @@ use model::*;
 use modifiers::*;
 use outline::*;
 pub use playback::{Marker, Playback};
+use ruin_css::{Change, SetError};
 use shapes::*;
 use spec::*;
 use star::*;
@@ -62,6 +63,18 @@ const MAX_DEPTH: u32 = 16;
 
 /// The circle's Bézier constant: control points this far along the tangent, over the radius.
 const KAPPA: f32 = 0.552_284_8;
+
+/// What an animation does when it gets to its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Repeat {
+    /// It holds its last frame.
+    #[default]
+    Once,
+    /// It goes round again.
+    Loop,
+}
+
+ruin_css::when!(Repeat: Loop else Once);
 
 /// A parsed Lottie animation.
 #[derive(Clone, Debug)]
@@ -183,7 +196,7 @@ impl Animation {
 
     /// Gives the image layers that show image file `file` (as [`Animation::image_files`] names it) its pixels.
     /// Frames kept in a [`Scratch`] from before are drawn again.
-    pub fn set_image(&mut self, file: &str, image: Arc<crate::image::Image>) {
+    pub fn set_image(&mut self, file: &str, image: Arc<crate::image::Image>) -> Change {
         let mut set = false;
         for a in self.images.values_mut() {
             if a.file.as_deref() == Some(file) {
@@ -191,9 +204,11 @@ impl Animation {
                 set = true;
             }
         }
-        if set {
-            self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if !set {
+            return Change::Failed(SetError::NotTaken);
         }
+        self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Change::Changed
     }
 
     /// Its marker named `name`, the first when it has more than one.
@@ -207,7 +222,8 @@ impl Animation {
     }
 
     /// The frame shown `seconds` after it starts: looping, or holding the last frame.
-    pub fn frame_at(&self, seconds: f64, looping: bool) -> f32 {
+    pub fn frame_at(&self, seconds: f64, repeat: Repeat) -> f32 {
+        let looping = repeat == Repeat::Loop;
         let frames = f64::from((self.out_point - self.in_point).max(0.0));
         let mut f = seconds.max(0.0) * f64::from(self.fps);
         if looping && frames > 0.0 {

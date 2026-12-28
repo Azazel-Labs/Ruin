@@ -7,7 +7,7 @@ use ruin::PadKind;
 
 use crate::document::RuinDocument;
 use crate::domain::user_of;
-use crate::ffi::{Fail, RuinStatus, guard, utf8, with, with_status};
+use crate::ffi::{Fail, RuinChange, guard, utf8, with, with_change};
 
 /// No gamepad: the keyboard and mouse.
 pub const RUIN_PAD_NONE: u32 = 0;
@@ -61,14 +61,9 @@ pub unsafe extern "C" fn ruin_pad_identify(vendor: u32, product: u32, name: *con
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_pad(doc: *mut RuinDocument, user: u32, pad: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_pad(doc: *mut RuinDocument, user: u32, pad: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_pad(user_of(user)?, kind(pad)?);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_pad(user_of(user)?, kind(pad)?))) }
 }
 
 /// What `user` (1 to 8) plays with, whichever they used last by the input the host sent: one of the `RUIN_PAD_*`,
@@ -91,10 +86,10 @@ pub unsafe extern "C" fn ruin_document_playing_with(doc: *mut RuinDocument, user
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_playing_with(doc: *mut RuinDocument, user: u32, pad: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_playing_with(doc: *mut RuinDocument, user: u32, pad: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let (user, pad) = (user_of(user)?, kind(pad)?);
             let mut playing = d.doc.playing(user);
             if pad.is_some() {
@@ -103,8 +98,7 @@ pub unsafe extern "C" fn ruin_document_set_playing_with(doc: *mut RuinDocument, 
             } else {
                 playing.use_keys();
             }
-            d.doc.set_playing(user, playing);
-            Ok(())
+            Ok(d.doc.set_playing(user, playing))
         })
     }
 }

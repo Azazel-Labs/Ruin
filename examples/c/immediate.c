@@ -68,7 +68,7 @@ int main(void) {
     app.name = ruin_string_new("hello", RUIN_NUL);
     app.notes = ruin_string_new("first\nsecond", RUIN_NUL);
     assert(im && core && app.name && app.notes);
-    assert(ruin_document_set_theme(doc, "editor", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_set_theme(doc, "editor", RUIN_NUL));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
@@ -98,13 +98,13 @@ int main(void) {
     RuinStr tag = ruin_document_tag(doc, area);
     assert(tag.len == 8 && memcmp(tag.ptr, "textarea", 8) == 0);
     assert(ruin_document_focus(doc, 1, area));
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, true, false, 0);
+    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, RUIN_PRESS_DOWN, 0);
     ruin_document_text(doc, "third", RUIN_NUL);
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(app.multiline.changed && !app.multiline.submitted);
     RuinStr notes = ruin_string_get(app.notes);
     assert(notes.len == 18 && memcmp(notes.ptr, "first\nsecond\nthird", 18) == 0);
-    assert(ruin_string_set(app.notes, "host\nreplacement", RUIN_NUL) == RUIN_OK);
+    assert(ruin_string_set(app.notes, "host\nreplacement", RUIN_NUL));
     assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(!app.multiline.changed);
     notes = ruin_document_value(doc, area);
@@ -112,7 +112,7 @@ int main(void) {
     assert(ruin_document_element(doc, "markup", RUIN_NUL) == retained);
     RuinNode retained_field = ruin_document_element(doc, "retained-field", RUIN_NUL);
     assert(ruin_document_set_value(doc, retained_field, "after", RUIN_NUL));
-    assert(ruin_document_set_text(doc, retained, "Updated markup", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_set_text(doc, retained, "Updated markup", RUIN_NUL));
     assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
     assert(ruin_core_update(core, doc) == RUIN_OK);
     RuinImage image;

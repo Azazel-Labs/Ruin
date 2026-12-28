@@ -1,5 +1,6 @@
 #![allow(unsafe_code)]
 //! A host's own events, custom states and custom properties, from C.
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{custom::*, document::*, events::*, ffi::*, input::*, markup::*};
 
 fn bytes<'a>(ptr: *const std::ffi::c_char, len: usize) -> &'a [u8] {
@@ -60,11 +61,23 @@ fn custom_states_and_properties_read_back_after_an_update() {
             RUIN_NUL,
         );
         assert_eq!(
-            ruin_document_register_property(doc, c"--size".as_ptr(), c"<length>".as_ptr(), false, c"2px".as_ptr()),
+            ruin_document_register_property(
+                doc,
+                c"--size".as_ptr(),
+                c"<length>".as_ptr(),
+                RUIN_INHERITS_NO,
+                c"2px".as_ptr()
+            ),
             RUIN_OK
         );
         assert_eq!(
-            ruin_document_register_property(doc, c"--bad".as_ptr(), c"<length>".as_ptr(), false, std::ptr::null()),
+            ruin_document_register_property(
+                doc,
+                c"--bad".as_ptr(),
+                c"<length>".as_ptr(),
+                RUIN_INHERITS_NO,
+                std::ptr::null()
+            ),
             RUIN_ERROR_RANGE
         );
         let dial = ruin_document_element(doc, c"d".as_ptr(), RUIN_NUL);
@@ -89,34 +102,25 @@ fn custom_states_and_properties_read_back_after_an_update() {
                 .is_null()
         );
 
-        assert!(ruin_document_set_custom_state(
-            doc,
-            dial,
-            c"open".as_ptr(),
-            RUIN_NUL,
-            true
-        ));
+        assert_eq!(
+            ruin_document_set_custom_state(doc, dial, c"open".as_ptr(), RUIN_NUL, true),
+            RUIN_CHANGED
+        );
         assert!(ruin_document_has_custom_state(doc, dial, c"open".as_ptr(), RUIN_NUL));
-        assert!(!ruin_document_set_custom_state(
-            doc,
-            dial,
-            c"a b".as_ptr(),
-            RUIN_NUL,
-            true
-        ));
+        assert_ne!(
+            ruin_document_set_custom_state(doc, dial, c"a b".as_ptr(), RUIN_NUL, true),
+            RUIN_CHANGED
+        );
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_update(doc, 100, 100, 1.0);
         assert_eq!(look(doc), b"open");
         // A registered length computes to pixels.
         let size = ruin_document_custom_property(doc, dial, c"--size".as_ptr(), RUIN_NUL);
         assert_eq!(bytes(size.ptr, size.len), b"48px");
-        assert!(ruin_document_set_custom_state(
-            doc,
-            dial,
-            c"open".as_ptr(),
-            RUIN_NUL,
-            false
-        ));
+        assert_eq!(
+            ruin_document_set_custom_state(doc, dial, c"open".as_ptr(), RUIN_NUL, false),
+            RUIN_CHANGED
+        );
         ruin_document_update(doc, 100, 100, 1.0);
         assert_eq!(look(doc), b"plain");
         ruin_document_free(doc);

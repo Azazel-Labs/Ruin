@@ -2,6 +2,7 @@
 
 use super::tests::{content, number, text, view};
 use super::*;
+use crate::ffi::RUIN_CHANGED;
 use crate::model_calls::*;
 use crate::model_lists::*;
 use crate::model_uses::*;
@@ -125,7 +126,7 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
         let cells = [text("Lamp"), number(12.0), text("Rope"), number(3.0)];
         assert_eq!(
             ruin_model_set_list(m, view("prices"), fields.as_ptr(), 2, cells.as_ptr(), 2),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(ruin_model_handler(m, view("buy"), 3), RUIN_OK);
         assert_eq!(ruin_model_bind(m, d, 0), RUIN_OK, "{}", said(ruin_model_problems(m)));

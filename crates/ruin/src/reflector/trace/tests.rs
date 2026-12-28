@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::{FocusFrom, Input, Key, User, Viewport};
-use crate::reflector::{InspectorPanel, Reflector};
+use crate::reflector::{InspectorPanel, PageUpdate, Reflector};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -37,11 +37,11 @@ fn page() -> Document {
 fn overlay_refreshes_events_without_page_damage_and_closes_its_observer() {
     let mut page = page();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     overlay.update(viewport());
     key(&mut page);
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(text(&overlay).contains("user 1 Key"));
     assert!(text(&overlay).contains("button#target"));
     assert!(page.events().is_empty());
@@ -59,20 +59,20 @@ fn history_displays_transition_lifecycle_without_enabling_the_application_log() 
     );
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     let node = page.element_by_id("a").unwrap();
     page.set_attr(node, "class", Some("on"));
     page.update(viewport());
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(text(&overlay).contains("transition Run opacity None (0.000s)"));
     page.set_time(1.0);
     assert_eq!(page.update(viewport()), crate::document::Damage::None);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(text(&overlay).contains("transition Start opacity None (0.000s)"));
     page.set_time(1.5);
     page.remove(node).unwrap();
     page.update(viewport());
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(text(&overlay).contains("transition Cancel opacity None (0.500s)"));
     assert!(page.transition_events().is_empty());
     overlay.update(viewport());
@@ -131,7 +131,7 @@ fn panel_buttons_pause_clear_and_select_the_recorded_widget() {
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     key(&mut page);
     panel.show_section("Events");
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     let activate = |overlay: &mut Document, label: &str| {
         overlay.update(viewport());
         let tree = overlay.tree();
@@ -157,21 +157,21 @@ fn panel_buttons_pause_clear_and_select_the_recorded_widget() {
         );
     };
     activate(&mut overlay, "user 1 Key");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert_eq!(panel.selected(), Some(target));
     activate(&mut overlay, "Pause");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     key(&mut page);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert_eq!(text(&overlay).matches("user 1 Key").count(), 1);
     assert!(text(&overlay).contains("paused"));
     activate(&mut overlay, "Clear");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(!text(&overlay).contains("user 1 Key"));
     activate(&mut overlay, "Resume");
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     key(&mut page);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert_eq!(text(&overlay).matches("user 1 Key").count(), 1);
 }
 
@@ -204,7 +204,7 @@ fn history_shows_where_an_adjusted_touch_landed() {
     );
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     overlay.update(viewport());
     let touch = crate::document::Pointer::touch(1, 104.0, 112.0);
     page.input(
@@ -215,7 +215,7 @@ fn history_shows_where_an_adjusted_touch_landed() {
         },
     );
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let shown = text(&overlay);
     assert!(shown.contains("TouchAdjusted from (104.0, 112.0)"), "{shown}");
     assert!(shown.contains("button#small"), "{shown}");

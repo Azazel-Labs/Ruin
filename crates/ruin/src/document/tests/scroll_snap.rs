@@ -53,10 +53,10 @@ fn a_scroll_by_goes_on_to_the_next_item_and_a_scroll_to_the_nearest() {
     assert_eq!(y(&doc), 160.0, "past one, to the nearest of those ahead");
     step(&mut doc, |d| assert!(d.scroll_by(l, (0.0, -5.0))));
     assert_eq!(y(&doc), 80.0);
-    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 130.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 130.0)).changed()));
     assert_eq!(y(&doc), 160.0);
     // The last item can't come to the top: it snaps to the end.
-    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 10_000.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 10_000.0)).changed()));
     assert_eq!(y(&doc), 700.0);
     assert!(!doc.is_animating(), "jumps land at once");
 }
@@ -66,14 +66,14 @@ fn keys_scroll_an_item_at_a_time() {
     let mut doc = page("");
     let item = doc.element_by_id("i0").unwrap();
     doc.set_hovered(User::FIRST, Some(item));
-    let outcome = doc.key_down(User::FIRST, Key::Down, false);
+    let outcome = doc.key_down(User::FIRST, Key::Down, Modifiers::NONE);
     assert_eq!(outcome, KeyOutcome::Scrolled(list(&doc)));
     assert_eq!(y(&doc), 80.0);
-    doc.key_down(User::FIRST, Key::PageDown, false);
+    doc.key_down(User::FIRST, Key::PageDown, Modifiers::NONE);
     assert_eq!(y(&doc), 160.0);
-    doc.key_down(User::FIRST, Key::End, false);
+    doc.key_down(User::FIRST, Key::End, Modifiers::NONE);
     assert_eq!(y(&doc), 700.0);
-    doc.key_down(User::FIRST, Key::Up, false);
+    doc.key_down(User::FIRST, Key::Up, Modifiers::NONE);
     assert_eq!(y(&doc), 640.0);
 }
 
@@ -114,7 +114,7 @@ fn a_fling_lands_on_an_item_and_a_slow_release_on_the_nearest() {
     assert!(landed > 80.0 && landed % 80.0 == 0.0 || landed == 700.0, "{landed}");
     assert!(!doc.is_animating());
     // Dragged a little and held still, it goes back.
-    step(&mut doc, |d| assert!(d.scroll_to(list(d), (0.0, 0.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(list(d), (0.0, 0.0)).changed()));
     doc.input(u, touch(0, 50.0, 90.0, 4.0));
     doc.input(u, touch(1, 50.0, 60.0, 4.1));
     assert_eq!(y(&doc), 30.0, "held where the touch is");
@@ -194,14 +194,16 @@ fn smooth_lists_glide_where_theyre_sent() {
     // Without snapping too, and a wheel takes over from the glide.
     let mut doc = page(".list { scroll-behavior: smooth; scroll-snap-type: none }");
     let l = list(&doc);
-    assert!(doc.scroll_to(l, (0.0, 200.0)));
+    assert!(doc.scroll_to(l, (0.0, 200.0)).changed());
     doc.set_time(0.05);
     doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(50.0, 50.0)));
     doc.input(User::FIRST, Input::Wheel { dx: 0.0, dy: 5.0 });
     assert!(!doc.is_animating());
     // One whose list goes away ends.
-    assert!(doc.scroll_to(l, (0.0, 200.0)));
-    step(&mut doc, |d| assert!(d.set_attr(l, "style", Some("display: none"))));
+    assert!(doc.scroll_to(l, (0.0, 200.0)).changed());
+    step(&mut doc, |d| {
+        assert!(d.set_attr(l, "style", Some("display: none")).changed())
+    });
     doc.set_time(0.1);
     assert!(!doc.is_animating());
     // Not smooth, it jumps.
@@ -221,7 +223,7 @@ fn a_list_opens_where_it_was_put_before_the_first_frame() {
             <div id="list"><div id="in"></div></div>"#,
         );
         let l = list(&doc);
-        assert!(doc.scroll_to(l, (0.0, to)));
+        assert!(doc.scroll_to(l, (0.0, to)).changed());
         doc.update(viewport());
         assert_eq!(y(&doc), at);
         step(&mut doc, |_| {});
@@ -314,10 +316,12 @@ fn items_that_dont_align_and_lists_that_dont_snap_rest_anywhere() {
     // Turned on by a rule, it snaps from then on, its frames as fresh ones.
     let mut doc = page(".list.off { scroll-snap-type: none }");
     let l = list(&doc);
-    step(&mut doc, |d| assert!(d.set_attr(l, "class", Some("list off"))));
-    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 33.0))));
+    step(&mut doc, |d| {
+        assert!(d.set_attr(l, "class", Some("list off")).changed())
+    });
+    step(&mut doc, |d| assert!(d.scroll_to(l, (0.0, 33.0)).changed()));
     assert_eq!(y(&doc), 33.0);
-    step(&mut doc, |d| assert!(d.set_attr(l, "class", Some("list"))));
+    step(&mut doc, |d| assert!(d.set_attr(l, "class", Some("list")).changed()));
     step(&mut doc, |d| assert!(d.scroll_by(l, (0.0, 1.0))));
     assert_eq!(y(&doc), 80.0);
 }

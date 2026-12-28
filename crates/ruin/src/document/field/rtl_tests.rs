@@ -2,6 +2,7 @@
 
 use super::tests::{has_class, id, step};
 use super::*;
+use crate::Modifiers;
 use crate::document::focus::{FocusFrom, Key};
 use crate::text::FallbackFont;
 
@@ -40,7 +41,7 @@ fn at(doc: &Document) -> usize {
 }
 
 fn key(doc: &mut Document, k: Key, shift: bool) {
-    step(doc, |d| d.key_down(P1, k, shift));
+    step(doc, |d| d.key_down(P1, k, Modifiers::NONE.with_shift(shift)));
 }
 
 fn width(style: &str) -> f32 {

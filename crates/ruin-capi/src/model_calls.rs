@@ -12,10 +12,12 @@
 //! `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of
 //! the model's values any argument of a handler is from.
 
+use ruin::Change;
 use std::ffi::{c_char, c_void};
 
 use crate::ffi::{
-    Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status,
+    Fail, Handle, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with,
+    with_change, with_status,
 };
 use crate::model::{RUIN_VALUE_RECORD, RuinModel, RuinModelValue};
 use crate::model_lists::tagged;
@@ -214,14 +216,13 @@ pub unsafe extern "C" fn ruin_model_function_changed(model: *mut RuinModel, name
 /// # Safety
 /// `answer` is null or the running callback's. A string in `value` is readable for its length.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_answer_set(answer: *mut RuinAnswer, value: RuinModelValue) -> RuinStatus {
+pub unsafe extern "C" fn ruin_answer_set(answer: *mut RuinAnswer, value: RuinModelValue) -> RuinChange {
     // SAFETY: the caller provides the running callback's answer and a readable value.
     unsafe {
-        with_status(answer, |a| {
+        with_change(answer, |a| {
             // A bad value is a failure of the function's, and not the answer before it.
             let value = value.read().inspect_err(|e| a.result = Err(e.message.clone()))?;
-            a.result = Ok(value);
-            Ok(())
+            Ok(Change::set(&mut a.result, Ok(value)))
         })
     }
 }

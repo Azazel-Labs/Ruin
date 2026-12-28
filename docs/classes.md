@@ -35,9 +35,9 @@ use the same class name.
 ```c
 RuinClass selected = ruin_document_class(doc, "selected", RUIN_NUL);
 if (selected.value == 0) { /* read ruin_last_error() */ }
-RuinStatus status = ruin_document_set_class_id(doc, card, selected, true);
+if (!ruin_document_set_class_id(doc, card, selected, true)) { /* read ruin_last_error() */ }
 bool present = false;
-status = ruin_document_has_class_id(doc, card, selected, &present);
+RuinStatus status = ruin_document_has_class_id(doc, card, selected, &present);
 /* Read present only when status == RUIN_OK. */
 ```
 

@@ -19,6 +19,7 @@
 //! # Ok(()) }
 //! ```
 
+use crate::Change;
 use std::num::NonZeroU32;
 
 pub use raw_window_handle;
@@ -139,9 +140,9 @@ impl<W: HasDisplayHandle + HasWindowHandle> Surface<W> {
     /// Splits big drawings (a whole page, much of one changing) across `jobs`' threads: rayon's global pool by default
     /// with Ruin's `threads` feature, the calling thread alone otherwise. A library the host may unload, such as an
     /// audio plugin, can't leave a pool's threads behind: [`Scoped`](crate::jobs::Scoped)'s end with each drawing.
-    pub fn set_jobs(&mut self, jobs: Pool) {
-        self.picture.renderer.set_jobs(jobs.clone());
-        self.picture.jobs = jobs;
+    pub fn set_jobs(&mut self, jobs: Pool) -> Change {
+        self.picture.jobs = jobs.clone();
+        self.picture.renderer.set_jobs(jobs)
     }
 
     /// The window lost what it showed, as the system says when it uncovers one: the next [`Surface::draw`] shows the

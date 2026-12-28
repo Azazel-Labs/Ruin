@@ -2,6 +2,7 @@
 //! CPU did, the findings, the costliest draws, a draw or a pixel in full, and with `--gpu-time` what the GPU
 //! takes to draw it and what each top finding's draws take of that.
 
+use crate::samples::PageFrom;
 use std::path::PathBuf;
 
 use ruin::Document;
@@ -152,7 +153,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<(FrameCapture, Op
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());
-    let mut app = samples::app_name(page, built).and_then(|n| samples::app(&n, &mut doc));
+    let mut app = samples::app_name(page, PageFrom::when(built)).and_then(|n| samples::app(&n, &mut doc));
     // An app that draws canvases changes the page for them (a game's world drops the still backdrop it covers),
     // as it does in a window: the capture is of the page it draws over. The canvases themselves are the app's
     // drawing, not Ruin's, and stay empty.

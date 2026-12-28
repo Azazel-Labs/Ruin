@@ -169,8 +169,8 @@ test("typing writes the state", function()
     local page = ruin.page [[<input id="i" data-value="name"><p id="p">{{name}}</p>]]
     page:bind { state = state }
     page:update(300, 200)
-    page:key("Tab", true)
-    page:key("End", true)
+    page:key("Tab", "down")
+    page:key("End", "down")
     assert(page:type "é!")
     page:update(300, 200)
     equal(state.name, "Adaé!")

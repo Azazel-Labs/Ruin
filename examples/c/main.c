@@ -239,7 +239,7 @@ int main(int argc, char **argv) {
     RuinResponse up = ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
     check(up.outcome == RUIN_OUTCOME_ACTIVATED && up.node == go, "a click activates the button");
     RuinNode status = ruin_document_element(doc, "status", RUIN_NUL);
-    check_status(ruin_document_set_text(doc, status, "Pressed once", RUIN_NUL), "set the status");
+    check(ruin_document_set_text(doc, status, "Pressed once", RUIN_NUL), "set the status");
     ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "click it");
 
@@ -263,7 +263,7 @@ int main(int argc, char **argv) {
     frame(doc, core, "scroll the list");
 
     /* Building without markup: a row made from a template, and the event log read once a frame. */
-    check_status(ruin_document_set_event_log(doc, true), "turn on the event log");
+    check(ruin_document_set_event_log(doc, true), "turn on the event log");
     RuinNode list = ruin_document_element(doc, "list", RUIN_NUL);
     RuinTemplate row = ruin_document_template(doc, "<p class=\"row\">Made in C</p>", RUIN_NUL);
     check(row != RUIN_NO_TEMPLATE, "make a template");

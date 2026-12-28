@@ -1,4 +1,5 @@
 use super::*;
+use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use crate::{document::*, ffi::*};
 use std::collections::HashSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -82,8 +83,9 @@ fn pool_handles_validate_share_replace_and_survive_reload() {
         assert_eq!(ruin_jobs_threads(pool), 4);
         let doc = ruin_document_from_html(c"<div>old</div>".as_ptr(), RUIN_NUL);
         let next = ruin_document_from_html(c"<div>new</div>".as_ptr(), RUIN_NUL);
-        assert_eq!(ruin_document_set_jobs(doc, pool), RUIN_OK);
-        assert_eq!(ruin_document_set_jobs(std::ptr::null_mut(), pool), RUIN_ERROR_NULL);
+        assert_eq!(ruin_document_set_jobs(doc, pool), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_jobs(std::ptr::null_mut(), pool), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(ruin_document_keep_state_from(next, doc), RUIN_OK);
         ruin_jobs_free(pool);
         ruin_document_free(doc);
@@ -91,11 +93,11 @@ fn pool_handles_validate_share_replace_and_survive_reload() {
         assert_eq!(ruin_document_jobs_threads(next), 4);
         let serial = ruin_jobs_serial();
         assert_eq!(ruin_jobs_threads(serial), 1);
-        assert_eq!(ruin_document_set_jobs(next, serial), RUIN_OK);
+        assert_eq!(ruin_document_set_jobs(next, serial), RUIN_CHANGED);
         ruin_jobs_free(serial);
         assert_eq!(stats.released.load(Ordering::SeqCst), 1);
         assert_eq!(ruin_document_jobs_threads(next), 1);
-        assert_eq!(ruin_document_set_jobs(next, std::ptr::null()), RUIN_OK);
+        assert_eq!(ruin_document_set_jobs(next, std::ptr::null()), RUIN_CHANGED);
         assert_eq!(ruin_document_jobs_threads(next), Pool::default().threads());
         ruin_document_free(next);
         ruin_jobs_free(std::ptr::null_mut());
@@ -202,7 +204,7 @@ fn real_text_batches_match_serial_and_fresh_frames_through_c_job_registration() 
     serial.set_jobs(Pool::serial());
     // SAFETY: live exclusive document and live pool; attaching retains the pool.
     unsafe {
-        assert_eq!(ruin_document_set_jobs(&mut doc, pool), RUIN_OK);
+        assert_eq!(ruin_document_set_jobs(&mut doc, pool), RUIN_CHANGED);
         ruin_jobs_free(pool);
     }
     let nodes: Vec<_> = doc

@@ -9,7 +9,7 @@ use crate::outline;
 use crate::outline::cascade::{self, CascadeAsk};
 use crate::outline::events;
 use crate::outline::motion::Motion;
-use crate::render::{FrameCosts, FrameReport, RenderCore};
+use crate::render::{CostSource, FrameCosts, FrameReport, RenderCore};
 
 use super::message::{self, Tell};
 use super::packet::{Channel, crc32, tick};
@@ -326,7 +326,7 @@ impl Watching {
             let core = self.core.get_or_insert_with(|| Box::new(RenderCore::new(8192)));
             let costs = FrameCosts::of_list_with(core, &list, page.engine_mut());
             if let Some((last, _)) = self.kept.back_mut() {
-                *last = FrameReport::of(page, &costs, false, ROWS);
+                *last = FrameReport::of(page, &costs, CostSource::List, ROWS);
             }
         }
         while self.kept.len() > MOST_KEPT {

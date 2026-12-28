@@ -1,5 +1,6 @@
 #![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, records::*, render::*, textures::*};
 use std::ptr;
 
@@ -16,7 +17,7 @@ fn bindless_composites_keep_sources_order_and_late_passes_after_resize() {
         for (width, key) in [(100, 0x1_0000_0001), (160, 0x2_0000_0001), (80, 7)] {
             assert_eq!(
                 ruin_document_set_image_texture(doc, image, 4, 4, key, ptr::null(), 0),
-                RUIN_OK
+                RUIN_CHANGED
             );
             assert_ne!(ruin_document_update(doc, width, 300, 1.0), RUIN_DAMAGE_ERROR);
             assert_eq!(ruin_core_update(core, doc), RUIN_OK);
@@ -131,23 +132,23 @@ fn mixed_image_batches_follow_source_replacement_and_keep_draw_order() {
         };
         assert_eq!(
             ruin_document_set_image_rgba(doc, c"atlas".as_ptr(), RUIN_NUL, 4, 4, pixels.as_ptr()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(
             ruin_document_set_image_texture(doc, source(c"b"), 4, 4, 0x2_0000_0001, ptr::null(), 0),
-            RUIN_OK
+            RUIN_CHANGED
         );
         for step in 0..3 {
             if step < 2 {
                 assert_eq!(
                     ruin_document_set_image_texture(doc, source(c"a"), 4, 4, 0x1_0000_0001 + step, ptr::null(), 0),
-                    RUIN_OK
+                    RUIN_CHANGED
                 );
             } else {
                 // A formerly external image becomes an atlas image; its old selectors disappear.
                 assert_eq!(
                     ruin_document_set_image_rgba(doc, c"a".as_ptr(), RUIN_NUL, 4, 4, pixels.as_ptr()),
-                    RUIN_OK
+                    RUIN_CHANGED
                 );
             }
             assert_ne!(
@@ -227,16 +228,18 @@ fn engine_image_sources_cross_c_without_uploading_pixels() {
         let pixels = [255u8, 0, 0, 255].repeat(4);
         assert_eq!(
             ruin_document_set_image_texture(doc, src, 2, 2, key, pixels.as_ptr(), pixels.len()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_eq!(
             ruin_document_set_image_texture(doc, src, 2, 2, 0, ptr::null(), 0),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_image_texture(doc, src, 2, 2, key, pixels.as_ptr(), 3),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_ne!(ruin_document_update(doc, 20, 20, 1.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
         let mut count = 0;
@@ -267,7 +270,7 @@ fn engine_image_sources_cross_c_without_uploading_pixels() {
         // Optional CPU pixels are absent: transparent reference, same host key on the GPU.
         assert_eq!(
             ruin_document_set_image_texture(doc, src, 2, 2, key, ptr::null(), 0),
-            RUIN_OK
+            RUIN_CHANGED
         );
         assert_ne!(ruin_document_update(doc, 20, 20, 1.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_document_render_cpu(doc, &mut cpu), RUIN_OK);
@@ -290,7 +293,7 @@ fn pictures_come_as_textures_of_their_own_and_go_when_nothing_draws_them() {
         let pixels = [10u8, 200, 30, 255].repeat(300 * 200);
         assert_eq!(
             ruin_document_set_image_rgba(doc, c"photo".as_ptr(), RUIN_NUL, 300, 200, pixels.as_ptr()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         let engine = RuinStr {
             ptr: c"engine".as_ptr(),
@@ -298,9 +301,11 @@ fn pictures_come_as_textures_of_their_own_and_go_when_nothing_draws_them() {
         };
         let set =
             |levels, flags| ruin_document_set_image_texture_as(doc, engine, 64, 64, 7, levels, flags, ptr::null(), 0);
-        assert_eq!(set(8, 0), RUIN_ERROR_RANGE, "64 texels have seven levels");
-        assert_eq!(set(3, 8), RUIN_ERROR_RANGE, "no such flag");
-        assert_eq!(set(7, RUIN_TEXTURE_LINEAR | RUIN_TEXTURE_OPAQUE), RUIN_OK);
+        assert_eq!(set(8, 0), RUIN_CHANGE_FAILED, "64 texels have seven levels");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(set(3, 8), RUIN_CHANGE_FAILED, "no such flag");
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(set(7, RUIN_TEXTURE_LINEAR | RUIN_TEXTURE_OPAQUE), RUIN_CHANGED);
         assert_ne!(ruin_document_update(doc, 400, 300, 1.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
         let mut count = 0;

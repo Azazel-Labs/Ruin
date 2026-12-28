@@ -2,6 +2,7 @@
 #![cfg(feature = "im")]
 #![allow(unsafe_code)]
 
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{
     document::*, ffi::*, immediate::*, immediate_layout::*, immediate_widgets::*, input::*, markup::*, strings::*,
     theme::*, tree::*,
@@ -91,7 +92,10 @@ fn markup_and_immediate_mode_share_input_and_incremental_rendering() {
                 .is_null()
         );
         let field = ruin_document_element(doc, c"field".as_ptr(), RUIN_NUL);
-        assert!(ruin_document_set_value(doc, field, c"after".as_ptr(), RUIN_NUL));
+        assert_eq!(
+            ruin_document_set_value(doc, field, c"after".as_ptr(), RUIN_NUL),
+            RUIN_CHANGED
+        );
         assert_eq!(text(ruin_document_value(doc, field)), "after");
         assert_eq!(ruin_im_frame(im, doc, Some(build), data), RUIN_OK);
         ruin_document_update(doc, 600, 500, 1.0);
@@ -170,7 +174,8 @@ fn growable_strings_preserve_unicode_and_reject_invalid_utf8() {
         let value = "漢字🙂".repeat(8192);
         let owned = ruin_string_new(value.as_ptr().cast(), value.len());
         assert_eq!(text(ruin_string_get(owned)), value);
-        assert_eq!(ruin_string_set(owned, [0xffu8].as_ptr().cast(), 1), RUIN_ERROR_UTF8);
+        assert_eq!(ruin_string_set(owned, [0xffu8].as_ptr().cast(), 1), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_UTF8);
         assert_eq!(text(ruin_string_get(owned)), value);
         ruin_string_free(owned);
     }
@@ -185,19 +190,19 @@ fn markup_scrolling_and_hit_tests_use_target_pixels() {
             RUIN_NUL,
         );
         assert!(!doc.is_null());
-        assert_eq!(ruin_document_set_theme(doc, c"editor".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_document_set_theme(doc, c"editor".as_ptr(), RUIN_NUL), RUIN_CHANGED);
         let scroll = ruin_document_element(doc, c"scroll".as_ptr(), RUIN_NUL);
         let child = ruin_document_element(doc, c"child".as_ptr(), RUIN_NUL);
         assert_ne!(ruin_document_update(doc, 400, 400, 2.0), RUIN_DAMAGE_ERROR);
         assert_eq!(text(ruin_document_text_content(doc, child)), "Before inside after");
-        assert!(ruin_document_scroll_to(doc, scroll, 0.0, 60.0));
+        assert_eq!(ruin_document_scroll_to(doc, scroll, 0.0, 60.0), RUIN_CHANGED);
         assert_ne!(ruin_document_update(doc, 400, 400, 2.0), RUIN_DAMAGE_ERROR);
         let (mut x, mut y) = (-1.0, -1.0);
         assert_eq!(ruin_document_scroll_offset(doc, scroll, &mut x, &mut y), RUIN_OK);
         assert_eq!((x, y), (0.0, 60.0));
         assert_eq!(ruin_document_hit_test(doc, 40.0, 40.0), child);
-        assert!(!ruin_document_scroll_to(doc, scroll, 0.0, 60.0));
-        assert!(!ruin_document_scroll_to(doc, scroll, 0.0, f32::NAN));
+        assert_ne!(ruin_document_scroll_to(doc, scroll, 0.0, 60.0), RUIN_CHANGED);
+        assert_ne!(ruin_document_scroll_to(doc, scroll, 0.0, f32::NAN), RUIN_CHANGED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_free(doc);
     }

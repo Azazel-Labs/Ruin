@@ -219,8 +219,8 @@ int main(int argc, char **argv) {
     World w;
     assert(doc && ruin_abi_version() == RUIN_ABI_VERSION);
     w.stage = ruin_document_element(doc, "stage", RUIN_NUL);
-    assert(ruin_view3d_set_camera(doc, w.stage, camera) == RUIN_OK);
-    assert(ruin_view3d_set_samples(doc, w.stage, 4) == RUIN_OK);
+    assert(ruin_view3d_set_camera(doc, w.stage, camera));
+    assert(ruin_view3d_set_samples(doc, w.stage, 4));
     w.ground = make_ground();
     w.house = make_house(doc, w.stage);
     w.tree = make_tree(doc, w.stage);

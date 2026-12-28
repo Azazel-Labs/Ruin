@@ -3,8 +3,8 @@
 
 #![cfg_attr(abi, values(RuinFxCap = RUIN_FX_CAP_*))]
 
-use crate::ffi::{Fail, RUIN_OK, RuinStatus, run, slice};
-use ruin::fx::{Blend, Cap, Dash, Fill, Fx, Glow, Stroke};
+use crate::ffi::{Fail, RUIN_OK, RuinStatus, run, second, slice};
+use ruin::fx::{Blend, Cap, Dash, Fill, Fx, Glow, Polyline, Stroke};
 use ruin::style::values::Color;
 
 /// Borrowed shape builder, valid only on the thread and inside the paint callback receiving it.
@@ -169,7 +169,18 @@ pub unsafe extern "C" fn ruin_fx_line(
     }
 }
 
-/// Adds a polyline with round joins; closed joins the last point to the first. Optional widths has one
+/// Whether a line through points ends where it stops.
+pub type RuinPolyline = u32;
+/// It has two ends.
+pub const RUIN_POLYLINE_OPEN: RuinPolyline = 0;
+/// It goes back to its first point.
+pub const RUIN_POLYLINE_CLOSED: RuinPolyline = 1;
+
+pub(crate) fn polyline(ends: RuinPolyline) -> Result<Polyline, Fail> {
+    Ok(Polyline::when(second(ends, "RuinPolyline")?))
+}
+
+/// Adds a polyline with round joins, open or closed as `ends` says. Optional widths has one
 /// nonnegative width per point; null uses stroke.width. Dashes and gradients run along the whole line.
 /// # Safety
 /// `fx` is scoped to the callback. points is readable for count records; widths is null or count floats.
@@ -180,7 +191,7 @@ pub unsafe extern "C" fn ruin_fx_polyline(
     points: *const RuinFxPoint,
     widths: *const f32,
     count: usize,
-    closed: bool,
+    ends: RuinPolyline,
     stroke: RuinFxStroke,
 ) -> RuinStatus {
     // SAFETY: the caller supplies the scoped builder and readable arrays.
@@ -191,14 +202,15 @@ pub unsafe extern "C" fn ruin_fx_polyline(
                 .map(|p| point(*p))
                 .collect::<Result<_, _>>()?;
             let stroke = stroke.get()?;
+            let ends = polyline(ends)?;
             if widths.is_null() {
-                fx.polyline(&points, closed, &stroke);
+                fx.polyline(&points, ends, &stroke);
             } else {
                 let widths = slice(widths, count)?;
                 for &w in widths {
                     positive(w)?;
                 }
-                fx.polyline_widths(&points, widths, closed, &stroke);
+                fx.polyline_widths(&points, widths, ends, &stroke);
             }
             Ok(())
         })

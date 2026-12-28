@@ -301,7 +301,7 @@ local function give(self, name, v)
     else
         status = give_table(self, name, kind, v == nil and {} or v)
     end
-    if status ~= K.RUIN_OK then
+    if status == K.RUIN_CHANGE_FAILED then
         bad(name, "can't be shown: " .. text(C.ruin_last_error()))
     end
 end
@@ -572,17 +572,24 @@ function Page:click(id)
     return taken
 end
 
+local presses = { up = K.RUIN_PRESS_UP, down = K.RUIN_PRESS_DOWN, held = K.RUIN_PRESS_HELD }
+
+local function pressed(press)
+    return presses[press] or error(('ruin: a press is "down", "up" or "held", not %s'):format(tostring(press)), 3)
+end
+
 --- A key went down or up. `key` is what it means, as a browser names it: "a", "Enter", "ArrowLeft", "Tab". What it
---- types comes after it, with `type`. `options` has its place on the keyboard as `code` ("KeyA"), whether it's being
---- held as `repeating`, and `ruin.K.RUIN_MOD_SHIFT` and the rest, added up, as `mods`.
+--- types comes after it, with `type`. `press` is "down", "up", or "held" when the system's key repeat sends it again.
+--- `options` has its place on the keyboard as `code` ("KeyA"), and `ruin.K.RUIN_MOD_SHIFT` and the rest, added up, as
+--- `mods`.
 ---@param key string
----@param down boolean
----@param options? { code?: string, repeating?: boolean, mods?: integer }
+---@param press "down" | "up" | "held"
+---@param options? { code?: string, mods?: integer }
 ---@return boolean taken
-function Page:key(key, down, options)
+function Page:key(key, press, options)
     options = options or {}
     local code = options.code or key
-    return C.ruin_document_key(self.doc, key, #key, code, #code, down, options.repeating or false, options.mods or 0).taken
+    return C.ruin_document_key(self.doc, key, #key, code, #code, pressed(press), options.mods or 0).taken
 end
 
 --- Text typed into the field that has the focus.
@@ -593,9 +600,11 @@ function Page:type(typed)
 end
 
 --- A gamepad's button went down or up, by its number on the standard layout: 0 is the bottom face button.
+---@param index integer
+---@param press "down" | "up"
 ---@return boolean taken
-function Page:pad_button(index, down)
-    return C.ruin_document_pad_button(self.doc, index, down).taken
+function Page:pad_button(index, press)
+    return C.ruin_document_pad_button(self.doc, index, pressed(press)).taken
 end
 
 --- A gamepad's stick moved, -1 to 1: axes 0 and 1 are the left stick's.

@@ -2,6 +2,7 @@
 #![allow(unsafe_code)]
 use std::ffi::CStr;
 
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{access::*, controls::*, document::*, events::*, ffi::*, tree::*};
 
 /// The string at `s`, or `None` when it isn't there.
@@ -95,7 +96,7 @@ fn a_host_reads_the_tree_and_acts_on_it() {
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_text(doc, find(c"s"), c"Saved".as_ptr(), RUIN_NUL),
-            RUIN_OK
+            RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 300, 2.0);
         assert_eq!(ruin_document_access_update(doc, 1, &mut up), RUIN_OK);

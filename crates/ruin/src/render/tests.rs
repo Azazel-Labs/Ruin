@@ -148,29 +148,29 @@ fn replayed_writes_are_the_cores_records() {
     let text = doc.tree().children(doc.element_by_id("p").unwrap()).next().unwrap();
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: Vec<Step> = vec![
-        ("tilt", Box::new(move |d| d.set_hovered(User::FIRST, Some(tilt)))),
-        ("svg", Box::new(move |d| d.set_hovered(User::FIRST, Some(icon)))),
+        ("tilt", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(tilt)))),
+        ("svg", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(icon)))),
         (
             "svg-path",
             Box::new(move |d| _ = d.set_attr(icon_path, "d", Some("M4 12L12 4L20 12L12 20Z"))),
         ),
-        ("hover-a", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
+        ("hover-a", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
         ("dark", Box::new(move |d| _ = d.set_class(a, "dark", true))),
         ("light", Box::new(move |d| _ = d.set_class(a, "dark", false))),
         ("longer", Box::new(move |d| _ = d.set_text(text, "Hover me, quickly!"))),
         ("shorter", Box::new(move |d| _ = d.set_text(text, "Hi"))),
-        ("fade", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
-        ("tick", Box::new(|d| d.set_time(0.25))),
-        ("tick-again", Box::new(|d| d.set_time(0.5))),
+        ("fade", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
+        ("tick", Box::new(|d| _ = d.set_time(0.25))),
+        ("tick-again", Box::new(|d| _ = d.set_time(0.5))),
         ("grow", Box::new(move |d| _ = d.set_class(a, "grow", true))),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
-        ("done", Box::new(|d| d.set_time(2.0))),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
+        ("done", Box::new(|d| _ = d.set_time(2.0))),
     ];
     let mut patched = 0;
     for (name, change) in steps {
         change(&mut doc);
         match doc.update(viewport) {
-            Damage::None => core.set_time(doc.current().unwrap().display_list.time),
+            Damage::None => _ = core.set_time(doc.current().unwrap().display_list.time),
             Damage::Paint(ranges) => {
                 list.patch_scaled(&doc.current().unwrap().display_list, &ranges, scale);
                 patched += usize::from(core.patch(&list, &ranges, doc.engine_mut()));
@@ -938,18 +938,18 @@ fn effects_patched_and_ticked_are_what_a_fresh_core_makes() {
     let b = doc.element_by_id("b").unwrap();
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: Vec<Step> = vec![
-        ("tick", Box::new(|d| d.set_time(0.1))),
+        ("tick", Box::new(|d| _ = d.set_time(0.1))),
         ("hot", Box::new(move |d| _ = d.set_class(z, "hot", true))),
         ("move", Box::new(move |d| _ = d.set_class(t, "on", true))),
-        ("moving", Box::new(|d| d.set_time(0.4))),
-        ("moved", Box::new(|d| d.set_time(1.5))),
+        ("moving", Box::new(|d| _ = d.set_time(0.4))),
+        ("moved", Box::new(|d| _ = d.set_time(1.5))),
         ("cold", Box::new(move |d| _ = d.set_class(z, "hot", false))),
-        ("later", Box::new(|d| d.set_time(2.0))),
+        ("later", Box::new(|d| _ = d.set_time(2.0))),
         ("widen", Box::new(move |d| _ = d.set_class(b, "wide", true))),
-        ("widening", Box::new(|d| d.set_time(2.2))),
+        ("widening", Box::new(|d| _ = d.set_time(2.2))),
         ("narrow", Box::new(move |d| _ = d.set_class(b, "wide", false))),
-        ("narrowing", Box::new(|d| d.set_time(2.25))),
-        ("narrowed", Box::new(|d| d.set_time(3.0))),
+        ("narrowing", Box::new(|d| _ = d.set_time(2.25))),
+        ("narrowed", Box::new(|d| _ = d.set_time(3.0))),
     ];
     let mut ticks = 0;
     // Inputs set live, or transitioning, patch in place: what changes is the call, not the boxes.
@@ -1113,7 +1113,7 @@ fn spinners_patched_frame_by_frame_on_a_small_budget_draw_what_fresh_cores_do() 
     for frame in 1..=90 {
         doc.set_time(f64::from(frame) / 60.0);
         match doc.update(viewport) {
-            Damage::None => core.set_time(doc.current().unwrap().display_list.time),
+            Damage::None => _ = core.set_time(doc.current().unwrap().display_list.time),
             Damage::Paint(ranges) => {
                 list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
                 patched += usize::from(core.patch(&list, &ranges, doc.engine_mut()));

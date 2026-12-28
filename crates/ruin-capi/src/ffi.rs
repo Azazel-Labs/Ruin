@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use ruin::{Change, SetError};
+
 /// A status: [`RUIN_OK`], or what went wrong. [`ruin_last_error`] has a message for the last failure.
 pub type RuinStatus = u32;
 
@@ -26,6 +28,18 @@ pub const RUIN_ERROR_PANIC: RuinStatus = 5;
 pub const RUIN_ERROR_STATE: RuinStatus = 6;
 /// Bytes weren't what they were meant to be: an image file it can't read, or pixels of the wrong size.
 pub const RUIN_ERROR_FORMAT: RuinStatus = 7;
+
+/// What a setter did. Every function that sets something answers with one: it changed ([`RUIN_CHANGED`]), it was so
+/// already ([`RUIN_UNCHANGED`]), or it couldn't be set ([`RUIN_CHANGE_FAILED`], which is 0), with the reason in
+/// [`ruin_last_error`] and [`ruin_last_status`]. So `if (!ruin_document_set_checked(doc, node, true))` is a failure.
+pub type RuinChange = u32;
+
+/// It couldn't be set, and is what it was: [`ruin_last_error`] says why.
+pub const RUIN_CHANGE_FAILED: RuinChange = 0;
+/// It's set, and was something else before.
+pub const RUIN_CHANGED: RuinChange = 1;
+/// It was set to that already, so nothing changed.
+pub const RUIN_UNCHANGED: RuinChange = 2;
 
 /// A string length that means the string ends at its first NUL byte, for C strings.
 pub const RUIN_NUL: usize = usize::MAX;
@@ -78,6 +92,16 @@ impl Fail {
 
     pub(crate) fn range(message: impl Into<String>) -> Fail {
         Fail::new(RUIN_ERROR_RANGE, message)
+    }
+}
+
+impl From<SetError> for Fail {
+    fn from(why: SetError) -> Fail {
+        let status = match why {
+            SetError::NotTaken => RUIN_ERROR_STATE,
+            _ => RUIN_ERROR_RANGE,
+        };
+        Fail::new(status, why.to_string())
     }
 }
 
@@ -196,6 +220,30 @@ pub(crate) unsafe fn with<H: Handle, T>(h: *mut H, fail: T, f: impl FnOnce(&mut 
 pub(crate) unsafe fn with_status<H: Handle>(h: *mut H, f: impl FnOnce(&mut H) -> Result<(), Fail>) -> RuinStatus {
     // SAFETY: passed on from the caller, who promises what `run_with` needs.
     unsafe { run_with(h, f) }.err().unwrap_or(RUIN_OK)
+}
+
+/// [`with`] for a call that sets something, which says what it did.
+///
+/// # Safety
+///
+/// As [`with`].
+pub(crate) unsafe fn with_change<H: Handle>(h: *mut H, f: impl FnOnce(&mut H) -> Result<Change, Fail>) -> RuinChange {
+    // SAFETY: passed on from the caller, who promises what `run_with` needs.
+    let changed = unsafe { run_with(h, |h| f(h)?.result().map_err(Fail::from)) };
+    match changed {
+        Ok(true) => RUIN_CHANGED,
+        Ok(false) => RUIN_UNCHANGED,
+        Err(_) => RUIN_CHANGE_FAILED,
+    }
+}
+
+/// Which of two constants, 0 and 1, `value` is: whether it's the second. `what` names their type for the error.
+pub(crate) fn second(value: u32, what: &str) -> Result<bool, Fail> {
+    match value {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(Fail::range(format!("{value} isn't a {what}"))),
+    }
 }
 
 /// Frees a handle made with `Box::into_raw`, catching a panic in its drop. Null does nothing.

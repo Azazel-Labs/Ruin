@@ -1,6 +1,7 @@
 //! Drawing a frame: the scratch a frame reuses, moved commands, masks and each layer's world transform.
 
 use super::*;
+use crate::paint::vector::Polyline;
 
 /// Working memory for drawing frames, kept between them: see [`Animation::draw_with`]. Paths drawn earlier that
 /// nothing holds any more ([`Scratch::recycle`]) are filled again for the next frame's.
@@ -257,7 +258,9 @@ pub(crate) fn push_masks(masks: &[Mask], f: f32, world: &Transform, out: &mut Ve
     let slots = Arc::make_mut(&mut parts);
     let (first, rest) = slots.split_at_mut(n - masks.len());
     if let (Some(corners), [part]) = (corners, first) {
-        rebuild(&mut part.path, &mut sc.work.paths, |b| b.polyline(&corners, true));
+        rebuild(&mut part.path, &mut sc.work.paths, |b| {
+            b.polyline(&corners, Polyline::Closed)
+        });
         part.rule = FillRule::NonZero;
         part.op = ClipOp::Union;
         part.inverted = false;
@@ -313,7 +316,7 @@ pub(crate) fn push_feathered(masks: &[Mask], f: f32, world: &Transform, out: &mu
     }
     let frame = sc.frame;
     let mut path = Arc::default();
-    rebuild(&mut path, &mut sc.work.paths, |b| b.polyline(&frame, true));
+    rebuild(&mut path, &mut sc.work.paths, |b| b.polyline(&frame, Polyline::Closed));
     out.push(Cmd::Path {
         path,
         transform: IDENTITY,

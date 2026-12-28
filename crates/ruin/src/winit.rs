@@ -281,7 +281,11 @@ impl WindowInput {
 
 /// winit's modifiers as the page has them.
 pub(crate) fn modifiers(m: ModifiersState) -> Modifiers {
-    Modifiers::new(m.shift_key(), m.control_key(), m.alt_key(), m.super_key())
+    Modifiers::NONE
+        .with_shift(m.shift_key())
+        .with_ctrl(m.control_key())
+        .with_alt(m.alt_key())
+        .with_meta(m.super_key())
 }
 
 /// The modifiers held once `key` went down or up, when `held` were before it. `None` if it's no modifier.

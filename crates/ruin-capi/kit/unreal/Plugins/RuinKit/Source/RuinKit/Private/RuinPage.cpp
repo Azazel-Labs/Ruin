@@ -45,6 +45,14 @@ namespace
 		UE_LOG(LogRuinKit, Error, TEXT("Ruin: %s: %s"), What, *Taken(ruin_last_error()));
 		return false;
 	}
+
+	/** Logs why a setter failed. True when it didn't, whether or not it changed anything. */
+	bool IsSet(RuinChange Change, const TCHAR* What)
+	{
+		if (Change != RUIN_CHANGE_FAILED) { return true; }
+		UE_LOG(LogRuinKit, Error, TEXT("Ruin: %s: %s"), What, *Taken(ruin_last_error()));
+		return false;
+	}
 }
 
 /** An object of the game's, and the page's names that are found in it. */
@@ -186,7 +194,7 @@ bool FRuinPage::Update(FIntPoint Size, float Scale, double Seconds)
 	bDrawn = false;
 	// The streamer and a resize change the game's textures under the page.
 	for (const TPair<FString, FGiven>& Pair : Given) { Describe(Pair.Key, Pair.Value.Texture.Get(), Pair.Value.Key); }
-	if (!Worked(ruin_document_set_time(Document, Seconds), TEXT("set the clock"))) { return false; }
+	if (!IsSet(ruin_document_set_time(Document, Seconds), TEXT("set the clock"))) { return false; }
 	if (ruin_document_update(Document, Size.X, Size.Y, Scale) == RUIN_DAMAGE_ERROR)
 	{
 		return Worked(RUIN_ERROR_STATE, TEXT("lay out the page"));
@@ -196,7 +204,7 @@ bool FRuinPage::Update(FIntPoint Size, float Scale, double Seconds)
 		// The largest texture that Direct3D 12's and Vulkan's hardware all take.
 		Core = ruin_core_new(FMath::Min<uint32>(8192, GetMax2DTextureDimension()));
 		if (!Core) { return Worked(RUIN_ERROR_STATE, TEXT("make the render core")); }
-		ruin_core_set_blocks(Core, ReadsRuinBlocks());
+		ruin_core_set_reads_blocks(Core, ReadsRuinBlocks());
 		Renderer = MakeShared<FRuinRenderer, ESPMode::ThreadSafe>();
 	}
 	if (!Worked(ruin_core_update(Core, Document), TEXT("update the render core"))) { return false; }
@@ -251,14 +259,14 @@ bool FRuinPage::SetText(const FString& Id, const FString& Text)
 {
 	const RuinNode At = Node(Id);
 	const FUtf8 New(Text);
-	return At != RUIN_NO_NODE && Worked(ruin_document_set_text(Document, At, New.Data(), New.Len()), TEXT("change a text"));
+	return At != RUIN_NO_NODE && IsSet(ruin_document_set_text(Document, At, New.Data(), New.Len()), TEXT("change a text"));
 }
 
 bool FRuinPage::SetClass(const FString& Id, const FString& Class, bool bOn)
 {
 	const RuinNode At = Node(Id);
 	const FUtf8 Named(Class);
-	return At != RUIN_NO_NODE && Worked(ruin_document_set_class(Document, At, Named.Data(), Named.Len(), bOn), TEXT("change a class"));
+	return At != RUIN_NO_NODE && IsSet(ruin_document_set_class(Document, At, Named.Data(), Named.Len(), bOn), TEXT("change a class"));
 }
 
 bool FRuinPage::AddLightning(const FString& Name)
@@ -325,7 +333,7 @@ void FRuinPage::Describe(const FString& Src, UTexture* Texture, uint64 Key)
 	Entry.Size = Size;
 	Entry.Levels = Levels;
 	const FUtf8 Named(Src);
-	Worked(ruin_document_set_image_texture_as(Document, Named.Str(), Size.X, Size.Y, Key, FMath::Max(Levels, 1), Flags,
+	IsSet(ruin_document_set_image_texture_as(Document, Named.Str(), Size.X, Size.Y, Key, FMath::Max(Levels, 1), Flags,
 		Entry.Reference.IsEmpty() ? nullptr : Entry.Reference.GetData(), Entry.Reference.Num()), TEXT("give the page a texture"));
 }
 
@@ -347,13 +355,13 @@ bool FRuinPage::Took(int32 Player, const RuinResponse& Response)
 
 void FRuinPage::KeepPlayersApart()
 {
-	Worked(ruin_document_set_player_input(Document, RUIN_PLAYER_INPUT_OWNER), TEXT("keep the players apart"));
+	IsSet(ruin_document_set_player_input(Document, RUIN_PLAYER_INPUT_OWNER), TEXT("keep the players apart"));
 }
 
 bool FRuinPage::Focus(int32 Player, const FString& Id)
 {
 	const RuinNode At = Node(Id);
-	return At != RUIN_NO_NODE && ruin_document_focus(Document, Player, At);
+	return At != RUIN_NO_NODE && RUIN_CHANGE_FAILED != ruin_document_focus(Document, Player, At);
 }
 
 bool FRuinPage::HasFocus(int32 Player, const FString& Id) const
@@ -369,13 +377,13 @@ bool FRuinPage::Key(int32 Player, const FKey& Key, const FString& Character, boo
 	{
 		const int32 Button = RuinPadButton(Key);
 		// Ruin repeats a held direction itself.
-		return Button != INDEX_NONE && (bRepeat || Took(Player, ruin_document_pad_button(Document, Button, bDown)));
+		return Button != INDEX_NONE && (bRepeat || Took(Player, ruin_document_pad_button(Document, Button, bDown ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)));
 	}
 	const FRuinKeyNames Names = RuinKeyNames(Key, Character, Mods.IsShiftDown());
 	const FUtf8 Means(Names.Key), Code(Names.Code);
 	const uint32 Bits = (Mods.IsShiftDown() ? RUIN_MOD_SHIFT : 0) | (Mods.IsControlDown() ? RUIN_MOD_CTRL : 0)
 		| (Mods.IsAltDown() ? RUIN_MOD_ALT : 0) | (Mods.IsCommandDown() ? RUIN_MOD_META : 0);
-	return Took(Player, ruin_document_key(Document, Means.Data(), Means.Len(), Code.Data(), Code.Len(), bDown, bRepeat, Bits));
+	return Took(Player, ruin_document_key(Document, Means.Data(), Means.Len(), Code.Data(), Code.Len(), !bDown ? RUIN_PRESS_UP : bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Bits));
 }
 
 bool FRuinPage::Axis(int32 Player, const FKey& Key, float Value)
@@ -436,7 +444,7 @@ void FRuinPage::LetGo(int32 Player)
 void FRuinPage::SetGamepad(int32 Player, bool bHas, const FString& Name)
 {
 	const FUtf8 Named(Name);
-	Worked(ruin_document_set_pad(Document, Player, bHas ? ruin_pad_identify(0, 0, Named.Data(), Named.Len()) : RUIN_PAD_NONE), TEXT("say which gamepad a player has"));
+	IsSet(ruin_document_set_pad(Document, Player, bHas ? ruin_pad_identify(0, 0, Named.Data(), Named.Len()) : RUIN_PAD_NONE), TEXT("say which gamepad a player has"));
 }
 
 bool FRuinPage::IsTyping(int32 Player, FString& OutValue)
@@ -452,7 +460,7 @@ bool FRuinPage::CommitField(int32 Player, const FString& Value, bool bSubmit)
 {
 	As(Player);
 	const FUtf8 New(Value);
-	return Took(Player, ruin_document_commit_text(Document, New.Data(), New.Len(), bSubmit));
+	return Took(Player, ruin_document_commit_text(Document, New.Data(), New.Len(), bSubmit ? RUIN_SUBMIT_YES : RUIN_SUBMIT_NO));
 }
 
 TArray<FColor> FRuinPage::ReadPixels() const

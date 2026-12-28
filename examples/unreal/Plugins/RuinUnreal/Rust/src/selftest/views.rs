@@ -141,7 +141,7 @@ pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
     };
     views.draw(big, 20.0, 1.0);
     // Whatever pages are drawn with.
-    if !views.doc.set_view_samples3d(big, Some(4)) {
+    if views.doc.set_view_samples3d(big, Some(4)).failed() {
         views.out.push(failure("views: samples"));
     }
     views.check("first", 1..=1);

@@ -519,7 +519,7 @@ impl Ui {
     pub fn update(&mut self, doc: &mut Document) -> usize {
         // A field shown last update can take the focus now that it's drawn.
         if let Some((user, node, from, select)) = self.shared.focus.take()
-            && doc.focus(user, Some(node), from)
+            && doc.focus(user, Some(node), from).changed()
             && select
         {
             doc.select_all(user);

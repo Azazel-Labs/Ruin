@@ -1,7 +1,7 @@
 //! Exercises real registered callbacks, typed overrides, retained clocks and effect draw ordering.
 use super::*;
 use ruin::fx::effect::{Effect, Frame, Inputs, Param, Value};
-use ruin::fx::{Fill, Fx, Stroke};
+use ruin::fx::{Fill, Fx, Polyline, Stroke};
 use ruin::style::values::Color;
 
 const HTML: &str = r#"<html><head><style>
@@ -33,7 +33,11 @@ impl Effect for Shapes {
         let stroke = Stroke::new(2.0, ink);
         fx.rect(at(2.0, 2.0), [18.0, 12.0], 4.0, &Fill::new(ink));
         fx.line(at(4.0, 25.0), at(90.0, 19.0), &stroke.dash(5.0, 3.0));
-        fx.polyline(&[at(2.0, 44.0), at(18.0, 30.0), at(35.0, 44.0)], false, &stroke);
+        fx.polyline(
+            &[at(2.0, 44.0), at(18.0, 30.0), at(35.0, 44.0)],
+            Polyline::Open,
+            &stroke,
+        );
         fx.ring(at(65.0, 44.0), 9.0, &stroke.glow(3.0, 0.5).add());
         fx.arc(at(90.0, 48.0), 10.0, frame.time as f32, 2.0, &stroke);
         fx.pie(at(44.0, 58.0), 9.0, 0.5, 2.5, &Fill::new(Color::from_hex(0xffaa44)));

@@ -1,5 +1,6 @@
 //! Quotation generation and locale changes use the shared document path through C.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGE_FAILED;
 use ruin_capi::{document::*, ffi::*};
 use std::ffi::CString;
 
@@ -37,9 +38,9 @@ fn automatic_marks_follow_c_locale_edits_and_match_explicit_pairs() {
             ("ja", "'「' '」' '『' '』'"),
         ] {
             let language = CString::new(language).unwrap();
-            assert_eq!(
+            assert_ne!(
                 ruin_document_set_attr(doc, root, c"lang".as_ptr(), RUIN_NUL, language.as_ptr(), RUIN_NUL),
-                RUIN_OK
+                RUIN_CHANGE_FAILED
             );
             let html = CString::new(format!(r#"<div style="quotes:{pairs}"><q>Outer<q>inner</q></q></div>"#)).unwrap();
             let reference = ruin_document_from_html(html.as_ptr(), RUIN_NUL);

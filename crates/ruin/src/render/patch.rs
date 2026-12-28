@@ -516,7 +516,7 @@ impl RenderCore {
         {
             return Err(RenderFallback::ProjectionPlanChanged);
         }
-        let plan = crate::paint::projection_layers(&list.cmds, list.in_world);
+        let plan = crate::paint::projection_layers(&list.cmds, DrawnIn::when(list.in_world));
         let (mut k, mut new, mut run) = (0, 0, 0);
         for (i, c) in list.cmds.iter().enumerate() {
             if !adds(c) {
@@ -545,7 +545,7 @@ impl RenderCore {
     /// pass, or back. With none, a patch can't add one (a splice can: see `spliced_projection_plan`).
     fn same_projection_plan(&self, list: &DisplayList) -> bool {
         self.projection_plan.is_empty()
-            || crate::paint::projection_layers(&list.cmds, list.in_world) == self.projection_plan
+            || crate::paint::projection_layers(&list.cmds, DrawnIn::when(list.in_world)) == self.projection_plan
     }
 
     pub(crate) fn try_patch(

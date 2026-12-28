@@ -1421,7 +1421,7 @@ run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
     Box::new(move |doc, frame| {
         for input in frame.input() {
             match input {
-                AppInput::Button { down: true, taken: false, .. } => _ = frame.set_cursor_grab(CursorGrab::Locked),
+                AppInput::Button { down: true, taken: false, .. } => _ = frame.grab_cursor(CursorGrab::Locked),
                 AppInput::MouseMotion { dx, dy } => camera.turn(*dx, *dy),
                 AppInput::CloseRequested => doc.set_class(ask, "open", true), // frame.close() when they say so
                 _ => {}
@@ -1438,7 +1438,7 @@ pointer over its elements, except the page's `html` and `body` and the app's own
 showing an `Image::external` texture (`Document::is_app_view`). An element with `pointer-events: none`, a HUD's
 container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
 belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
-edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
+edge. `frame.grab_cursor` locks or confines the cursor where the system can (Windows and X11 confine it
 when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations`, `set_maximized`,
 `set_minimized` and `close` command the window, and `frame.window()` is winit's window for the rest
 (`ruin::window::winit` is the version Ruin uses).
@@ -2433,7 +2433,7 @@ A tab's right click, or Context Menu or Shift+F10 on a focused tab, opens its me
 menus: Close, Close all but this, Close all to the left, Close all to the right, Close all, Float (Dock when
 floating) and Auto-hide (Pin when hidden). Items the panel's options rule out aren't there; items with nothing to
 do are disabled. The closes act on the tab's stack and skip panels that can't close, which keep their tabs.
-`hide_tab_action` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
+`set_tab_action_hidden` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
 its own: `DockApp::tab_menu` in immediate mode (`ui.dock_with`), `DockHooks::tab_menu` in retained widgets
 (`ui.dock_with`), and C's `RuinDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
 for (to confirm unsaved work, say). From code, `close`, `close_others`, `close_left`, `close_right` and

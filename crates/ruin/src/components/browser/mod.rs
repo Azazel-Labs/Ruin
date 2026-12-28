@@ -66,6 +66,7 @@
 //! assert_eq!(browser.title().as_deref(), Some("Home"));
 //! ```
 
+use crate::Change;
 use std::collections::VecDeque;
 
 use crate::document::{Diagnostic, Document, EventCursor, EventKind, FaceInfo, NodeId};
@@ -191,8 +192,10 @@ impl Browser {
     }
 
     /// Runs pages' scripts with `engine`, from the next page loaded on; `None` runs none.
-    pub fn set_scripting(&mut self, engine: Option<Box<dyn Scripting>>) {
+    pub fn set_scripting(&mut self, engine: Option<Box<dyn Scripting>>) -> Change {
+        let change = Change::when(self.scripting.is_some() || engine.is_some());
         self.scripting = engine;
+        change
     }
 
     /// The page shown, to update and draw as any page is.
@@ -438,7 +441,7 @@ impl Browser {
             None => {
                 let tree = self.doc.tree();
                 let html = tree.children(tree.root()).find(|&n| tree.element(n).is_some());
-                html.is_none_or(|h| self.doc.scroll_to(h, (0.0, 0.0)))
+                html.is_none_or(|h| self.doc.scroll_to(h, (0.0, 0.0)).changed())
             }
         }
     }

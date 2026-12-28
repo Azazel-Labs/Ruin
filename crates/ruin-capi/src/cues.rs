@@ -4,7 +4,7 @@
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::events::nav_code;
-use crate::ffi::{Fail, RuinStatus, with, with_status};
+use crate::ffi::{Fail, RuinChange, with, with_change};
 
 /// The focus moved by a key or the gamepad.
 pub const RUIN_CUE_MOVE: u32 = 0;
@@ -50,14 +50,9 @@ const _: () = assert!(size_of::<RuinCue>() == 24);
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_cues(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_cues(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_cues(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_cues(on))) }
 }
 
 /// Takes the oldest cue into `out`: false when none is left. Cues are kept across updates until taken.

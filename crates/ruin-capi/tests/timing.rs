@@ -1,5 +1,6 @@
 //! Update timing through the C boundary.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, timing::*};
 
 #[test]
@@ -17,7 +18,7 @@ fn c_update_timing_is_off_until_turned_on_and_adds_up() {
         assert_eq!(ruin_document_update_timings(d, &mut t), RUIN_OK);
         assert_eq!(t, RuinUpdateTimings::default());
 
-        assert_eq!(ruin_document_set_update_timing(d, true), RUIN_OK);
+        assert_eq!(ruin_document_set_update_timing(d, true), RUIN_CHANGED);
         assert!(ruin_document_update_timing(d));
         ruin_document_update(d, 300, 100, 1.0);
         assert_eq!(ruin_document_update_timings(d, &mut t), RUIN_OK);

@@ -3,10 +3,13 @@
 
 use std::ffi::c_char;
 
-use ruin::{FaceInfo, Input, Response};
+use ruin::{FaceInfo, Input, Response, Submit};
 
 use crate::document::{FAILED, RuinDocument, RuinRect, RuinResponse, handle_of};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_NUL, RuinChange, RuinStatus, RuinStr, keep, put, second, utf8, with, with_change,
+    with_status,
+};
 use crate::input_hints::RuinInputHints;
 
 /// Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or
@@ -39,9 +42,16 @@ pub unsafe extern "C" fn ruin_document_load_font(
     }
 }
 
+/// How a font face stands.
+pub type RuinFontStyle = u32;
+/// Upright.
+pub const RUIN_FONT_STYLE_NORMAL: RuinFontStyle = 0;
+/// Italic, for `font-style: italic`.
+pub const RUIN_FONT_STYLE_ITALIC: RuinFontStyle = 1;
+
 /// Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A
 /// static face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range
-/// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with [`RUIN_ERROR_FORMAT`]
+/// as `weight` to `max_weight`, and a static one gives 0 for `max_weight`. `style` says whether it's the family's italic. Fails with [`RUIN_ERROR_FORMAT`]
 /// when the data isn't a font.
 ///
 /// # Safety
@@ -56,7 +66,7 @@ pub unsafe extern "C" fn ruin_document_add_font(
     data_len: usize,
     weight: u16,
     max_weight: u16,
-    italic: bool,
+    style: RuinFontStyle,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the string and data readable.
     unsafe {
@@ -68,7 +78,7 @@ pub unsafe extern "C" fn ruin_document_add_font(
             let data = std::slice::from_raw_parts(data, data_len).to_vec();
             let info = FaceInfo {
                 weight,
-                italic,
+                italic: second(style, "RuinFontStyle")?,
                 variable_weight: (max_weight != 0).then_some((weight, max_weight)),
             };
             if !d.doc.add_font(family, data, info) {
@@ -89,14 +99,9 @@ pub unsafe extern "C" fn ruin_document_add_font(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_system_fonts(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_system_fonts(on))) }
 }
 
 /// An input method's composition: `text` shown in the field the user is editing, at the caret, not yet typed.
@@ -191,8 +196,15 @@ pub unsafe extern "C" fn ruin_document_text_input(doc: *mut RuinDocument, out: *
     }
 }
 
+/// Whether text that's put in a field submits it too, as Enter would.
+pub type RuinSubmit = u32;
+/// It only fills the field.
+pub const RUIN_SUBMIT_NO: RuinSubmit = 0;
+/// It submits it as well.
+pub const RUIN_SUBMIT_YES: RuinSubmit = 1;
+
 /// Puts `value` in the field the document's user is editing, all of it, as a system's text prompt returns it;
-/// with `submit`, then submits it as Enter would.
+/// `submit` says whether to submit it then, as Enter would.
 ///
 /// # Safety
 ///
@@ -202,12 +214,13 @@ pub unsafe extern "C" fn ruin_document_commit_text(
     doc: *mut RuinDocument,
     value: *const c_char,
     len: usize,
-    submit: bool,
+    submit: RuinSubmit,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
             let value = utf8(value, len, "value")?;
+            let submit = Submit::when(second(submit, "RuinSubmit")?);
             #[cfg(feature = "inspector")]
             if d.user == ruin::User::FIRST
                 && let Some(panel) = d.inspector.as_mut().and_then(|i| i.typed_in())

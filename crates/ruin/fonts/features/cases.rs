@@ -60,8 +60,15 @@ pub const CASES: &[(&str, &str, &str)] = &[
     ("font:small-caps 40px 'Ruin Features'", "aA", "\u{e000}A"),
 ];
 
-pub fn html(css: &str, text: &str, svg: bool) -> String {
-    let content = if svg {
+/// What the tested text is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextIn {
+    Html,
+    Svg,
+}
+
+pub fn html(css: &str, text: &str, within: TextIn) -> String {
+    let content = if within == TextIn::Svg {
         format!(r#"<svg width="200" height="60"><text x="0" y="40">{text}</text></svg>"#)
     } else {
         format!("<span>{text}</span>")

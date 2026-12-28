@@ -1,5 +1,6 @@
 //! Lottie animations through C: loaded from JSON a host read, and each element played on its own.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, lottie::*};
 
 /// A 10 fps, 10 frame animation of a square sliding across, with a marker on its second half.
@@ -33,13 +34,13 @@ fn c_lottie_loads_and_plays_each_element() {
         );
         ruin_document_update(d, 200, 200, 1.0);
         let near = |f: f32, want: f32| (f - want).abs() < 1e-3;
-        assert_eq!(ruin_document_set_time(d, 0.3), RUIN_OK);
+        assert_eq!(ruin_document_set_time(d, 0.3), RUIN_CHANGED);
         assert!(near(ruin_document_lottie_frame(d, a), 3.0));
         assert_eq!(ruin_document_lottie_pause(d, a), RUIN_OK);
         ruin_document_set_time(d, 0.6);
         assert!(near(ruin_document_lottie_frame(d, a), 3.0));
         assert!(!ruin_document_is_animating(d));
-        assert_eq!(ruin_document_lottie_set_speed(d, a, 2.0), RUIN_OK);
+        assert_eq!(ruin_document_lottie_set_speed(d, a, 2.0), RUIN_CHANGED);
         assert_eq!(ruin_document_lottie_play(d, a), RUIN_OK);
         ruin_document_set_time(d, 0.7);
         assert!(near(ruin_document_lottie_frame(d, a), 5.0));

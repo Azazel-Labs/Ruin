@@ -14,7 +14,7 @@ use std::ffi::c_char;
 use ruin::{AnimationEventKind, EventKind, SceneEvent};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, keep, put, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, keep, put, with, with_change, with_status};
 
 /// A button or link was activated, by a click, a key or a gamepad.
 pub const RUIN_EVENT_ACTIVATED: u32 = 0;
@@ -367,14 +367,9 @@ const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAn
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_event_log(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_event_log(on))) }
 }
 
 /// How many events input logged since the last update.

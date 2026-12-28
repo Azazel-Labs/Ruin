@@ -151,7 +151,7 @@ impl TouchDemo {
                     doc.set_class(body, "arranging", true);
                     doc.set_touch_editing(true);
                 }
-                "reset" => doc.set_touch_places(&[]),
+                "reset" => _ = doc.set_touch_places(&[]),
                 "done" => {
                     doc.set_touch_editing(false);
                     doc.set_class(body, "arranging", false);
