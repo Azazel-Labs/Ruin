@@ -15,6 +15,20 @@ class Hud extends RuinView:
 	func _notification(what: int) -> void: calls[what] = true
 
 
+## Keeps what goes wrong in a script. Godot prints it and goes on with the next line, so no check would fail.
+class ScriptErrors extends Logger:
+	var said := PackedStringArray()
+	var one_at_a_time := Mutex.new()
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor: bool,
+			type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_SCRIPT:
+			return
+		one_at_a_time.lock()
+		said.append("%s:%d: %s" % [file, line, rationale if rationale else code])
+		one_at_a_time.unlock()
+
+
 const PAGE := "res://pages/api-selftest.html"
 const BOUND := """<p id=gold>{{gold}} gold</p>
 	<div id=shop><i data-for="i in shop">{{i.name}} {{i.price}}{{i.price > gold ? '!' : ''}};</i></div>
@@ -27,14 +41,18 @@ var checks := 0
 var failures := 0
 var heard := []
 var played := false
+var script_errors := ScriptErrors.new()
 
 
 func _ready() -> void:
 	# The window has no size with --headless, and Godot drops a mouse move outside it.
 	get_window().size = Vector2i(1280, 720)
+	OS.add_logger(script_errors)
 	await play()
+	OS.remove_logger(script_errors)
 	# A script error stops it halfway, with no check that fails.
 	check("it played to its end", played, true)
+	check("no script error", script_errors.said, PackedStringArray())
 	if failures == 0:
 		print("RUIN API SELFTEST PASSED: %d checks" % checks)
 	else:
@@ -259,9 +277,10 @@ func play() -> void:
 	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3.0}, 1.0, true], ["activated", "buy"]])
 	await frames()
 	check("a handler's change", view.get_element_text("gold"), "1 g")
-	view.set_function("money", func(n): return "%d s" % n)
+	# The page shows it of a list too.
+	view.set_function("money", func(n): return "%d in all" % n.size() if n is Array else "%d s" % n)
 	await frames()
-	check("another function", view.get_element_text("gold"), "1 s")
+	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
 	view.page = PAGE
 	await frames()
 
