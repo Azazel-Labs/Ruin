@@ -103,8 +103,10 @@ pub unsafe extern "C" fn ruin_ui_prop_list(
 /// sets `*count`. RUIN_LIST_INSERT copies its item from `new_item`, or makes one of zeros when that's null. Fails, with
 /// the array as it was, when it's full or has no such item.
 ///
-///     Wave waves[16]; // the first wave_count are in use
-///     ruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);
+/// ```c
+/// Wave waves[16]; // the first wave_count are in use
+/// ruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);
+/// ```
 ///
 /// Items are copied as bytes. So after RUIN_LIST_DUPLICATE, two items own what a pointer in one pointed to, and
 /// RUIN_LIST_REMOVE and RUIN_LIST_CLEAR free nothing: a host whose items own something does the edit itself. So does one
