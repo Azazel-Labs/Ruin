@@ -6,7 +6,7 @@ change does what its note says, whether what looks different looks right, and wh
 enough. A person can do it. Usually an agent does, on a schedule, on a computer with a real GPU and the engines
 installed.
 
-It takes 15 to 45 minutes. Don't run tests again that the workflows ran.
+It takes 30 minutes to an hour. Don't run tests again that the workflows ran.
 
 ## Before you start
 
@@ -31,7 +31,7 @@ Also read the run's summary: its tables say what grew, slowed down or stopped bu
 
 ## What to do
 
-What `review` lists as reviewed when it landed was tried by itself already. For those, do 2, 4 and 7, and look at how
+What `review` lists as reviewed when it landed was tried by itself already. For those, do 2, 4, 7 and 8, and look at how
 they work together: two of them on one page, the older samples with all of them in, a line of the changelog that another
 change made untrue. The rest gets all of this:
 
@@ -58,6 +58,20 @@ change made untrue. The rest gets all of this:
      too.
 
    On a computer someone uses, keep windows off their screen, and never take their mouse or keyboard.
+8. **Use Ruin from one language as someone who writes that language every day would.** Take one whose layer this release
+   touches: Rust, C, C++, C#, Lua, Python, Swift, or an engine's plugin (Unreal, Unity, Godot, Bevy). When it touches none,
+   take the next in that list after the one the last review names. Write a small real program in it, such as a shop whose
+   list changes and whose button buys, and don't only read the wrapper. Does it feel made for that language?
+
+   - Its own strings go in and come out, and so does a literal, with no lengths or encoding to think of.
+   - Its own enums, its own casing, and its own way to say what failed.
+   - Things are freed as that language frees them, and in any order.
+   - Its own loops go over elements and events, and its closures, delegates or signals hear them.
+   - No habit of C shows through: no prefix left on a name, no number where there's an enum, no pointer to carry along.
+
+   Write down each line that had to be awkward, with the one that would feel right. That's for later, unless the name is
+   new in this release (step 5): then say it now, as it's hard to take back once it's out. Name the language in the
+   verdict.
 
 **Do all of it, even after something that stops the release.** What the next one has to have fixed is then all in one
 list, and when only words change until then, nobody has to look at the rest again.
@@ -89,6 +103,8 @@ This lists what landed on main and nobody has reviewed. Look at each commit by i
 - **Its note is true.** Try it, as in step 1 above. Something that people would notice and no note says is a finding.
 - **What it touched still works**, and what's beside it. Compare with the last release's `ruin`. For a change to live
   updates, change a live page and compare it with a fresh one.
+- **It feels natural in each language it touches.** When it changes what someone calls from Rust, C, C++, C#, Lua, Python,
+  Swift or an engine, write the few lines that use it as they would, as in step 8 above. What's awkward is a finding.
 - **Read it closely** when it touches live updates, caches, threads, input, the network, files, or memory handed to C.
   Think of the case its tests don't have, and try it. What can someone else's page, file or request make it do?
 
@@ -96,7 +112,6 @@ Skip what only changes the film, the website or a sample's looks, unless somethi
 release](#what-stops-a-release) is a fail, with the commit that has the mistake. When there are several, write all of them
 down and name the oldest. Anything else is for later.
 
-## What stops a release
 ## What stops a release
 
 Only something that can be shown again:
