@@ -3122,7 +3122,7 @@ cargo run -p ruin-conform --release -- --standard target/wpt/standard.json
 floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,900 cases in
 all. They come with the boxes a browser (Chrome) measured, and Ruin compares the border box of every element with those,
 to the pixel; Ruin's own, listed in `conform/taffy/own.txt`, `python scripts/measure-fixtures.py` measures in Chrome. They
-take seconds, so every push runs them:
+take seconds, so every push runs them, and the pages in `conform/lines/`, about lines of text, with `cargo test`:
 
 ```sh
 cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases

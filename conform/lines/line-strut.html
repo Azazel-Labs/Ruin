@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Half-leading: a line's height is line-height, shared above and below the text</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a" style="line-height:40px">X<i class="p" id="a1"></i></div>
+<div id="b" style="line-height:2">X<i class="p" id="b1"></i></div>
+<div id="c" style="line-height:10px">X<i class="p" id="c1"></i></div>
+<div id="d" style="line-height:150%"><span style="font-size:40px">X</span><i class="p" id="d1"></i></div>
+<div id="e" style="line-height:1.5"><span style="font-size:40px">X</span><i class="p" id="e1"></i></div>
+<div id="f" style="line-height:0">X<i class="p" id="f1"></i></div>
+<div id="g"><span style="line-height:60px">X</span><i class="p" id="g1"></i></div>
+<div id="h"><i class="p" id="h1"></i></div>
+<div id="j" style="font-size:0"><i class="p" id="j1"></i></div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>display: inline on a block element, and display: contents</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a">X<div style="display:inline;width:100px;height:50px">X</div><i class="p" id="a1"></i></div>
+<ul id="c" style="margin:0;padding:0"><li style="display:inline">X</li> <li style="display:inline">X<i class="p" id="c1"></i></li></ul>
+<div id="d">X<p style="display:inline-block;margin:0" id="d1">X</p><i class="p" id="d2"></i></div>
+<div id="e">X<span id="e1" style="display:block;width:50px">X</span>X<i class="p" id="e2"></i></div>
+<div id="f">X<span id="f1" style="float:right">X</span><i class="p" id="f2"></i></div>
+</body>
+</html>

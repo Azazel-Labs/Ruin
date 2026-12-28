@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Spans of other sizes and line heights in one line</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a">X<span style="font-size:40px">X<span style="font-size:10px">X<i class="p" id="a1"></i></span></span></div>
+<div id="b" style="line-height:1.2">X<span style="font-size:40px">X</span><i class="p" id="b1"></i></div>
+<div id="c" style="line-height:30px">X<span style="font-size:40px">X</span><i class="p" id="c1"></i></div>
+<div id="d" style="width:60px">XX <span style="font-size:30px">X</span> XX XX<i class="p" id="d1"></i></div>
+<div id="e" style="line-height:normal">X<span style="font-size:40px">X</span><i class="p" id="e1"></i></div>
+<div id="f" style="font-size:10px"><span style="font-size:20px">X</span><i class="p" id="f1"></i></div>
+</body>
+</html>
