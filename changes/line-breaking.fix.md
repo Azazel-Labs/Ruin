@@ -1,0 +1,1 @@
+Lines break by Unicode 18's rules, from 15's, and a box as narrow as its text goes (`min-content`, a flex item that shrinks) breaks wherever a line may: after a hyphen and between Chinese or Japanese characters, not only at spaces.

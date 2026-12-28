@@ -1,0 +1,2059 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruin playground</title>
+<!-- Where a coding agent finds Ruin's documentation. -->
+<link rel="describedby" type="text/markdown" href="https://azazel-labs.github.io/Ruin/llms.txt">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f8; --panel: #ffffff; --line: #dfe2ea; --text: #1d2230; --muted: #6a7184;
+  --accent: #3b6cf6; --error: #d43c3c; --warning: #b7791f; --code-bg: #fbfbfd;
+  --tok-key: #a626a4; --tok-str: #50a14f; --tok-num: #b76b01; --tok-type: #c18401; --tok-mac: #0184bc;
+  --tok-com: #8a8f9c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12141a; --panel: #1a1d25; --line: #2b303c; --text: #e6e9f0; --muted: #8e95a8;
+    --accent: #7aa2ff; --error: #ff7b7b; --warning: #f0b55a; --code-bg: #15171d;
+    --tok-key: #c792ea; --tok-str: #a5d6a7; --tok-num: #f7b267; --tok-type: #ffcb6b; --tok-mac: #82aaff;
+    --tok-com: #6b7489;
+  }
+}
+* { box-sizing: border-box }
+html, body { height: 100% }
+/* The visible height on a phone, whose browser bars come and go: 100% is the tallest it can be. */
+body { height: 100dvh }
+body {
+  margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[hidden] { display: none !important }
+header {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 650 }
+header h1 a { color: inherit; text-decoration: none }
+header h1 a:hover { color: var(--accent) }
+header h1 .version { margin-left: 4px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums }
+header > a { color: var(--accent) }
+header label { display: flex; align-items: center; gap: 6px; color: var(--muted) }
+select, button, input {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 8px;
+}
+button { cursor: pointer }
+button:hover, select:hover { border-color: var(--accent) }
+input[type=number] { width: 70px }
+/* Its width comes from its basis, never its text, so a status that grows or shrinks can't wrap the header and
+   resize the drawing (which would draw again, and change the status again). Its fields are padded to fixed widths
+   in tabular figures, so the numbers change in place instead of moving. */
+#status {
+  flex: 1 1 14em; min-width: 0; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#status.busy:empty::before { content: "drawing…"; color: var(--accent) }
+#status.failed { color: var(--error) }
+/* The controls past the sample menu: in the header's row on a wide window, behind More on a narrow one. */
+#more { display: contents }
+#more-toggle { display: none }
+main { flex: 1; display: flex; min-height: 0 }
+main.swapped { flex-direction: row-reverse }
+.pane { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column }
+main.compare .pane { flex-basis: 33.3% }
+/* Hide code: the drawing (and the browser's, comparing) has the window to itself. */
+main.codeless #edit { display: none }
+main.codeless #edit + .pane { border: 0 }
+#view:fullscreen { background: var(--bg) }
+.pane + .pane { border-left: 1px solid var(--line) }
+main.swapped .pane + .pane { border-left: 0; border-right: 1px solid var(--line) }
+.caption {
+  flex: none; padding: 3px 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.caption span { font-weight: 400; text-transform: none; letter-spacing: 0 }
+main:not(.compare) .caption { display: none }
+#monaco { flex: 1; min-height: 0 }
+/* Tabs over the editor: the markup, then the Rust behind the sample (its app, or the effects it names). */
+#tabs {
+  flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 4px 8px 0; overflow-x: auto;
+  scrollbar-width: none; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+#tabs::-webkit-scrollbar { display: none }
+#tabs button {
+  border: 0; border-radius: 6px 6px 0 0; padding: 5px 10px; background: transparent; color: var(--muted);
+  font: 12px ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; white-space: nowrap;
+}
+#tabs button:hover { color: var(--text) }
+#tabs button[aria-selected="true"] { background: var(--code-bg); color: var(--text); box-shadow: inset 0 2px var(--accent) }
+#tabs button { flex: none }
+#tabs .note {
+  flex: 1 1 0; min-width: 0; padding: 0 4px 6px 12px; text-align: right; color: var(--muted); font-size: 11.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#markup { flex: 1; min-height: 0; display: flex; flex-direction: column }
+#source {
+  flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 12px 14px; background: var(--code-bg); tab-size: 4;
+  font: 12.5px/1.5 ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; white-space: pre;
+}
+#source .k { color: var(--tok-key) }
+#source .s { color: var(--tok-str) }
+#source .n { color: var(--tok-num) }
+#source .t { color: var(--tok-type) }
+#source .m { color: var(--tok-mac) }
+#source .c { color: var(--tok-com); font-style: italic }
+textarea {
+  flex: 1; width: 100%; resize: none; border: 0; outline: none; padding: 12px 14px; margin: 0;
+  background: var(--code-bg); color: var(--text); tab-size: 2; white-space: pre; overflow: auto;
+  font: 12.5px/1.5 ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+}
+#problems {
+  flex: none; max-height: 30%; overflow: auto; margin: 0; padding: 0; list-style: none;
+  border-top: 1px solid var(--line); background: var(--panel);
+}
+#problems:empty::before { content: "No problems"; display: block; padding: 6px 12px; color: var(--muted) }
+#problems li { display: flex; gap: 8px; padding: 4px 12px; cursor: pointer; align-items: baseline }
+#problems li:hover { background: var(--bg) }
+#problems .where { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: nowrap }
+#problems .code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; font-weight: 600 }
+#problems .error .code { color: var(--error) }
+#problems .warning .code { color: var(--warning) }
+#problems .note .code { color: var(--accent) }
+#problems .help { color: var(--muted) }
+#view, #browser { flex: 1; min-height: 0 }
+/* The drawing is as wide as the pane, so it never scrolls sideways; the vertical scrollbar's room is kept
+   whether or not it shows, so a page that grows taller doesn't narrow the pane and draw again. */
+#view { position: relative; overflow: hidden auto; overflow-anchor: none; scrollbar-gutter: stable; background: var(--panel) }
+/* The text box a field being typed into has over it, for the browser's input method and a phone's keyboard:
+   there, but not seen. 16px keeps a phone from zooming in to it. */
+#ime {
+  position: absolute; z-index: 1; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none;
+  opacity: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px;
+  pointer-events: none;
+}
+/* Checks behind the drawing show where a page leaves its canvas see-through. */
+#view img, #view canvas { display: block; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 16px 16px }
+/* A long press on the drawing is the page's, as a game's or an app's is: no selection, no callout, no menu. */
+#view canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+/* The GPU's canvas is the size of the pane, and Ruin draws the part of the page that shows in it: it stays put as the
+   pane scrolls over `#rest`, as tall as the rest of the page. The CPU's holds the page whole, and scrolls. */
+#view > canvas { position: sticky; top: 0 }
+/* The canvas drawn into until now, kept over the one in its place until that one is on the screen. */
+#view > canvas.leaving { position: absolute; left: 0; pointer-events: none }
+#view .empty { padding: 24px; color: var(--muted) }
+/* What the pane shows while Ruin starts, until its first frame takes its place: the download, then the start, with a
+   bar that fills where the size is known and sweeps where it isn't. */
+#loading { display: grid; place-content: center; gap: 10px; min-height: 100%; padding: 24px; box-sizing: border-box; text-align: center }
+#loading .step { font-weight: 600 }
+#loading .detail { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; min-height: 1.3em }
+#loading .bar { position: relative; width: min(260px, 60vw); height: 4px; margin: 0 auto; overflow: hidden; border-radius: 2px; background: var(--line) }
+#loading .bar > div { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 2px; background: var(--accent); transition: width .15s }
+#loading .bar.sweep > div { width: 35%; transition: none; animation: sweep 1.2s ease-in-out infinite }
+#loading.failed .step { color: var(--error) }
+#loading.failed .bar { display: none }
+@keyframes sweep { from { left: -35% } to { left: 100% } }
+@media (prefers-reduced-motion: reduce) { #loading .bar.sweep > div { animation: none; width: 100% } }
+/* The inspector, which Ruin draws over the part of the page the pane shows: it stays put as the pane scrolls, and
+   lets the pointer through to the page's canvas, which hands Ruin the input for both. */
+#inspector-layer { position: sticky; top: 0; left: 0; z-index: 2; height: 0; pointer-events: none }
+#view #inspector-layer canvas { position: absolute; top: 0; left: 0; background: none }
+#browser { display: block; width: 100%; border: 0; background: #fff }
+/* A phone: one row on top (the name, the sample menu, More), the rest of the controls under More, and the
+   drawing in the rest of the screen. The menu shrinks to the row, however long its samples' names. */
+@media (max-width: 760px) {
+  header { flex-wrap: nowrap; gap: 8px; padding: 6px 8px }
+  header h1 { margin: 0; white-space: nowrap }
+  header h1 .version { font-size: 12px }
+  #sample-label { flex: 1 1 0; min-width: 0 }
+  #sample-label > span, #player-label > span { display: none }
+  #player-label { flex: none }
+  #sample { flex: 1; min-width: 0; width: 100%; text-overflow: ellipsis }
+  #more-toggle { display: block; flex: none }
+  #more {
+    display: none; position: absolute; z-index: 3; top: 100%; left: 0; right: 0; flex-wrap: wrap; align-items: center;
+    gap: 8px 10px; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.25);
+  }
+  header.open #more { display: flex }
+  header { position: relative }
+  #status { flex: 1 0 100%; text-align: left }
+  main, main.swapped { flex-direction: column }
+  .pane, main.compare .pane { flex-basis: auto; flex: 1 1 0; min-height: 0 }
+  .pane + .pane, main.swapped .pane + .pane { border: 0; border-top: 1px solid var(--line) }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="https://github.com/Azazel-Labs/Ruin" title="Ruin on GitHub">Ruin</a> <a class="version" href="https://github.com/Azazel-Labs/Ruin/blob/main/CHANGELOG.md" title="What's new">/*VERSION*/</a></h1>
+  <label id="sample-label"><span>Sample</span> <select id="sample"></select></label>
+  <label id="player-label" hidden title="Who this browser's mouse, touch and keyboard play as: each player has a focus, a hover and a keyboard of their own, and gamepads play as the players in their order"><span>Play as</span> <select id="player"></select></label>
+  <button id="more-toggle" type="button" aria-expanded="false" aria-controls="more" title="More controls">More</button>
+  <div id="more">
+  <button id="reset" title="Put back the sample as it was, dropping your edits">Reset</button>
+  <button id="swap" title="Swap the editor and the drawing">Swap sides</button>
+  <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
+  <button id="fullscreen" hidden title="Show only the drawing, on the whole screen (Esc leaves)">Full screen</button>
+  <button id="inspect" hidden aria-pressed="false">Inspector</button>
+  <button id="perf" hidden aria-pressed="false" title="Show Ruin's perf overlay over the drawing, as a game shows it in its own window: the last frames' times with the rebuilt ones marked, the costliest elements, and why the page was last built again. Freeze it to step back through the frames, and save them for the inspector">Perf</button>
+  <label id="cpu-label" title="Draw with the CPU reference renderer instead of the GPU"><input id="cpu" type="checkbox"> CPU</label>
+  <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
+  <label title="Show the same markup as this browser draws it, beside Ruin's drawing"><input id="compare" type="checkbox"> Compare with browser</label>
+  <label id="osk-label" hidden title="Type into fields on Ruin's own keyboard, drawn in the page, instead of this browser's"><input id="osk" type="checkbox"> Ruin keyboard</label>
+  <a id="conform-link" href="conform/" hidden title="Complete CSS inventory, missing features, Ruin additions and layout comparisons">CSS compatibility</a>
+  <span id="status"></span>
+  </div>
+</header>
+<main id="main">
+  <section class="pane" id="edit">
+    <div class="caption">Markup</div>
+    <nav id="tabs" role="tablist" aria-label="Files" hidden></nav>
+    <div id="markup">
+      <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Page markup"></textarea>
+      <div id="monaco" hidden></div>
+      <ul id="problems" aria-label="Problems"></ul>
+    </div>
+    <pre id="source" hidden aria-label="Rust source, read only"></pre>
+  </section>
+  <section class="pane">
+    <div class="caption">Ruin</div>
+    <div id="view"><div class="empty">Drawing…</div></div>
+  </section>
+  <section class="pane" id="browser-pane" hidden>
+    <div class="caption">This browser <span id="browser-note">· Ruin's built-in font names stand for Inter here too</span></div>
+    <iframe id="browser" sandbox="allow-same-origin" title="The page as this browser draws it"></iframe>
+  </section>
+</main>
+<script>
+"use strict";
+const SAMPLES = /*SAMPLES*/[];
+// What Ruin supports (`ruin spec`), for the editor's completions and hovers.
+const SPEC = /*SPEC*/null;
+// The editor, from a CDN; without it (offline, say) the page keeps its plain text box.
+const MONACO = "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs";
+// "server": `ruin playground` draws pages on this machine. "wasm": Ruin draws them in this page.
+const BACKEND = /*BACKEND*/"server";
+const $ = (id) => document.getElementById(id);
+const code = $("code"), view = $("view"), problems = $("problems"), status = $("status");
+const sample = $("sample"), main = $("main"), cpu = $("cpu");
+const compare = $("compare"), browser = $("browser"), browserPane = $("browser-pane"), system = $("system");
+const osk = $("osk");
+// This browser's mouse, touch and keyboard are user 1's, and act as player 1 or, on a page made for several
+// players, the one picked or whose UI they last pressed into (each has a focus, a hover and a keyboard of their
+// own). Gamepads play as the players in their order.
+const PLAYERS = new Map([["splitscreen.html", 4], ["players.html", 4]]);
+const player = $("player"), playerLabel = $("player-label");
+const USER = 1;
+let acting = 1;
+const KEY = "ruin-playground:";
+const original = new Map(SAMPLES);
+const store = {
+  get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, v); } catch {} },
+  remove(k) { try { localStorage.removeItem(KEY + k); } catch {} },
+};
+
+if (BACKEND === "wasm") {
+  $("cpu-label").hidden = true;
+  // The web build has only the built-in font.
+  $("system-label").hidden = true;
+  $("conform-link").hidden = false;
+  $("osk-label").hidden = false;
+  osk.checked = !!store.get("osk");
+}
+
+// The menu, under the samples' headings: pages built from Rust, effects, and plain pages.
+const sources = new Map(SAMPLES.map(([name, , , files]) => [name, files || []]));
+const groups = new Map();
+for (const [name, html, group] of SAMPLES) {
+  const title = (html.match(/<title>([^<]*)<\/title>/) || [])[1] || name;
+  if (!groups.has(group)) {
+    const g = document.createElement("optgroup");
+    g.label = group || "Pages";
+    groups.set(group, g);
+    sample.append(g);
+  }
+  groups.get(group).append(new Option(`${title} (${name})`, name));
+}
+
+// Shows sample `name`, at its tab for `file` if it has one: the address's `#name/file` links to it.
+function load(name, file) {
+  if (!original.has(name)) name = SAMPLES[0][0];
+  sample.value = name;
+  store.set("sample", name);
+  editor.set(store.get("edit:" + name) ?? original.get(name));
+  showTabs(name, file);
+  showPlayers(name);
+  schedule(0);
+}
+
+// The player picker, on a page made for several players; a page made for one is played as player 1.
+function showPlayers(name) {
+  const n = BACKEND === "wasm" ? PLAYERS.get(name) || 1 : 1;
+  playerLabel.hidden = n < 2;
+  if (player.options.length !== n) {
+    player.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(`Player ${i + 1}`, String(i + 1))));
+  }
+  // A page loaded afresh has everyone acting as themselves: the one picked before is picked again.
+  const keep = Math.min(Number(player.value) || 1, n);
+  acting = 1;
+  setPlayer(keep);
+}
+
+// Acts as player `n`: the one before lets go of what the pointer hovered and pressed, and the text box goes over
+// the field `n` is typing into, if they are.
+function setPlayer(n) {
+  player.value = String(n);
+  if (n === acting) return;
+  acting = n;
+  if (ready) {
+    send(enc("act", USER, n));
+    setTyping(null);
+    send(enc("focus", USER));
+  }
+}
+player.addEventListener("change", () => {
+  setPlayer(Number(player.value));
+  drawn()?.focus({ preventScroll: true });
+});
+
+// The tabs for sample `name`: its markup, which you edit, and the Rust behind it, which you read. A sample built
+// all from Rust has no markup, so no markup tab.
+const tabs = $("tabs"), markupPane = $("markup"), source = $("source");
+function showTabs(name, open) {
+  const files = sources.get(name) || [];
+  const rustOnly = original.get(name) === "" && files.length > 0;
+  tabs.replaceChildren();
+  tabs.hidden = files.length === 0;
+  const buttons = [...(rustOnly ? [] : [["page.html", null]]), ...files].map(([file, text]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.textContent = file === "page.html" ? name : file;
+    b.title = text === null ? "The page's markup and styles: edit them and Ruin draws them as you type"
+      : file.endsWith(".rs") ? "Rust source, read only"
+      : file.endsWith(".js") ? "The page's gameplay, in JavaScript on this page's thread: it changes the page with edits Ruin takes (read only)"
+      : "The markup or styles the Rust puts on the page, read only";
+    b.dataset.file = text === null ? "" : file;
+    b.addEventListener("click", () => showTab(b, text));
+    tabs.append(b);
+    return b;
+  });
+  if (files.length) {
+    const note = document.createElement("span");
+    note.className = "note";
+    // Gameplay in JavaScript sends the page edits from this page's thread.
+    const js = files.some(([file]) => file.endsWith(".js"));
+    const app = !js && !files.some(([file]) => file === "register.rs");
+    // An app that puts its own markup on the page (the HUD) updates it, rather than building it.
+    const markup = files.some(([file]) => !file.endsWith(".rs"));
+    note.textContent = js ? (BACKEND === "wasm" ? "JavaScript on this page's thread plays it with edits: press Pause, Heal"
+        : "JavaScript plays this page with edits in the web playground; drawn once here")
+      : !app ? "Effects written in Rust, named by the page's CSS"
+      : markup ? (BACKEND === "wasm" ? "Rust plays this page's HTML and CSS every frame: click, press Esc"
+        : "Rust plays this page's HTML and CSS every frame; drawn once here, live in the web playground")
+      : (BACKEND === "wasm" ? "Rust builds this UI, no HTML needed: click, type, drag the windows"
+        : "Rust builds this UI, no HTML needed; drawn once here, live in the web playground");
+    tabs.append(note);
+  }
+  let at = files.findIndex(([file]) => file === open);
+  if (rustOnly && at < 0) at = 0;
+  showTab(buttons[rustOnly ? at : at + 1], at < 0 ? null : files[at][1]);
+}
+function showTab(button, text) {
+  const file = button.dataset.file;
+  history.replaceState(null, "", "#" + sample.value + (file ? "/" + file : ""));
+  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", b === button ? "true" : "false");
+  markupPane.hidden = text !== null;
+  source.hidden = text === null;
+  if (text !== null) {
+    source.replaceChildren(...(button.dataset.file.endsWith(".rs") ? highlightRust(text) : [document.createTextNode(text)]));
+    source.scrollTop = 0;
+  }
+}
+
+// Colors Rust well enough to read: comments, strings, numbers, keywords, types and macros.
+const RUST = new RegExp([
+  /(\/\/[^\n]*)/.source,
+  /(r#"[\s\S]*?"#|"(?:\\.|[^"\\])*"|b?'(?:\\.|[^'\\])')/.source,
+  /\b(\d[\d_]*(?:\.\d+)?(?:e-?\d+)?(?:[iuf](?:8|16|32|64|size))?)\b/.source,
+  /\b(as|break|const|continue|crate|dyn|else|enum|false|fn|for|if|impl|in|let|loop|match|mod|move|mut|pub|ref|return|self|Self|static|struct|super|trait|true|type|unsafe|use|where|while)\b/.source,
+  /\b([A-Z][A-Za-z0-9_]*)\b/.source,
+  /\b([a-z_][a-z0-9_]*!)/.source,
+].join("|"), "g");
+function highlightRust(text) {
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(RUST)) {
+    if (m.index > at) out.push(document.createTextNode(text.slice(at, m.index)));
+    const kind = ["c", "s", "n", "k", "t", "m"][m.slice(1).findIndex((g) => g !== undefined)];
+    const span = document.createElement("span");
+    span.className = kind;
+    span.textContent = m[0];
+    out.push(span);
+    at = m.index + m[0].length;
+  }
+  out.push(document.createTextNode(text.slice(at)));
+  return out;
+}
+
+sample.addEventListener("change", () => load(sample.value));
+addEventListener("hashchange", () => {
+  const [name, file] = decodeURIComponent(location.hash.slice(1)).split("/");
+  if (original.has(name)) load(name, file);
+});
+$("reset").addEventListener("click", () => {
+  store.remove("edit:" + sample.value);
+  editor.set(original.get(sample.value));
+  schedule(0);
+});
+$("swap").addEventListener("click", () => {
+  main.classList.toggle("swapped");
+  store.set("swapped", main.classList.contains("swapped") ? "1" : "");
+});
+if (store.get("swapped")) main.classList.add("swapped");
+// Hide code puts the drawing in the editor's room too: to try a sample's UI rather than its markup. A link with
+// ?hide-code opens the page so, whatever was last chosen here.
+const hideCode = $("hide-code");
+function setCodeless(on) {
+  main.classList.toggle("codeless", on);
+  hideCode.textContent = on ? "Show code" : "Hide code";
+  hideCode.setAttribute("aria-pressed", String(on));
+}
+hideCode.addEventListener("click", () => {
+  const on = !main.classList.contains("codeless");
+  setCodeless(on);
+  store.set("codeless", on ? "1" : "0");
+});
+// A narrow screen (a phone) starts with the drawing alone, until code is shown there once; a wide one starts with
+// both. "0" is code chosen shown; older pages stored "" for it, which reads as not chosen.
+const narrow = matchMedia("(max-width: 760px)");
+const chosen = store.get("codeless");
+setCodeless(new URLSearchParams(location.search).has("hide-code") || chosen === "1" || (chosen !== "0" && narrow.matches));
+// More, on a narrow screen: the controls that don't fit the header's one row, over the top of the drawing until
+// one is used or the page is touched elsewhere.
+const header = document.querySelector("header"), moreToggle = $("more-toggle");
+function setMore(open) {
+  header.classList.toggle("open", open);
+  moreToggle.setAttribute("aria-expanded", String(open));
+}
+moreToggle.addEventListener("click", () => setMore(!header.classList.contains("open")));
+$("more").addEventListener("click", (e) => { if (e.target.closest("button, a")) setMore(false); });
+addEventListener("pointerdown", (e) => { if (!header.contains(e.target)) setMore(false); });
+// Full screen shows the drawing alone on the whole screen; the browser's Esc leaves it.
+const fullscreen = $("fullscreen");
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener("click", () => view.requestFullscreen?.().catch(() => {}));
+// The server's page clock: seconds since its markup was last loaded, so its animations start as it's shown. The
+// server draws a whole page per request, so it's asked for frames only while the page animates, each once the one
+// before it is shown. In the browser, Ruin keeps its own clock and draws every frame (see startRuin).
+let clockStart = performance.now();
+const clock = () => (performance.now() - clockStart) / 1000;
+let serverAnimating = false;
+cpu.addEventListener("change", () => schedule(0));
+system.checked = BACKEND === "server" && !!store.get("system");
+system.addEventListener("change", () => {
+  store.set("system", system.checked ? "1" : "");
+  $("browser-note").hidden = system.checked;
+  schedule(0);
+});
+function setCompare(on) {
+  compare.checked = on;
+  main.classList.toggle("compare", on);
+  browserPane.hidden = !on;
+  store.set("compare", on ? "1" : "");
+  if (on) showInBrowser();
+  else browser.srcdoc = "";
+}
+compare.addEventListener("change", () => setCompare(compare.checked));
+
+// The editor the page reads and writes the markup through: the text box, until Monaco comes.
+const editor = {
+  get: () => code.value,
+  set: (value) => { code.value = value; },
+  select: (d) => selectInText(d),
+  mark: () => {},
+};
+
+function edited() {
+  const value = editor.get();
+  if (value === original.get(sample.value)) store.remove("edit:" + sample.value);
+  else store.set("edit:" + sample.value, value);
+  schedule(120);
+}
+code.addEventListener("input", edited);
+code.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  // execCommand keeps the edit in the textarea's undo history.
+  if (!document.execCommand("insertText", false, "  ")) code.setRangeText("  ", code.selectionStart, code.selectionEnd, "end");
+  code.dispatchEvent(new Event("input"));
+});
+
+let timer = 0;
+// The markup drawn: the editor's, taken a moment after typing stops, so a big page isn't parsed per keystroke.
+let markup = null;
+function schedule(delay) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    markup = editor.get();
+    if (BACKEND === "wasm") syncRuin();
+    else draw();
+    if (compare.checked) showInBrowser();
+  }, delay);
+}
+// The pane's content box, scrollbar left out, in fractional CSS pixels: `clientWidth` rounds, and rounding up
+// would make the drawing a fraction of a pixel too big for the pane, and scroll. Only a change of size draws
+// again; the observer also sees scrollbars come and go.
+let box = null, drawnSize = "";
+const sizeKey = (r) => `${r.width}x${r.height}@${r.scale}`;
+new ResizeObserver(([entry]) => {
+  box = entry.contentRect;
+  if (BACKEND === "wasm") sendSize();
+  else if (sizeKey(request()) !== drawnSize) schedule(120);
+}).observe(view);
+
+function request() {
+  return {
+    name: sample.value,
+    width: Math.max(1, Math.floor(box ? box.width : view.clientWidth - 1)),
+    height: Math.max(1, Math.floor(box ? box.height : view.clientHeight - 1)),
+    scale: Math.min(4, Math.max(0.25, window.devicePixelRatio || 1)),
+    time: clock(),
+    html: markup ?? editor.get(),
+  };
+}
+
+// Sizes a drawing in CSS pixels: a side within a pixel of the pane's is the pane's exactly (device pixels round),
+// so a drawing that fills the pane never scrolls it.
+function fit(el, r, req) {
+  let w = r.width / r.scale, h = r.height / r.scale;
+  if (Math.abs(w - req.width) < 1) w = req.width;
+  if (Math.abs(h - req.height) < 1) h = req.height;
+  // Set only when they change: a style written every frame, even the same, has the browser check it again.
+  if (el.style.width !== w + "px") el.style.width = w + "px";
+  if (el.style.height !== h + "px") el.style.height = h + "px";
+}
+
+// The server draws one page at a time and a newer request cancels the one before it.
+let sent = 0, shown = 0, inflight = null, serverMarkup = null;
+async function drawOnServer() {
+  const seq = ++sent;
+  if (inflight) inflight.abort();
+  inflight = new AbortController();
+  const req = request();
+  if (req.html !== serverMarkup) {
+    serverMarkup = req.html;
+    clockStart = performance.now();
+    req.time = 0;
+  }
+  drawnSize = sizeKey(req);
+  const { html, ...params } = req;
+  const query = new URLSearchParams(params);
+  if (cpu.checked) query.set("cpu", "1");
+  if (system.checked) query.set("system", "1");
+  status.classList.add("busy");
+  status.classList.remove("failed");
+  const started = performance.now();
+  try {
+    const response = await fetch("render?" + query, {
+      method: "POST", body: html, signal: inflight.signal,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+    if (!response.ok) throw new Error(await response.text() || response.statusText);
+    const r = await response.json();
+    if (seq < shown) return;
+    shown = seq;
+    const img = new Image();
+    fit(img, r, req);
+    img.alt = "The page as Ruin draws it";
+    img.src = "data:image/png;base64," + r.png;
+    img.decode().catch(() => {}).then(() => view.replaceChildren(img));
+    show(r, "round trip", performance.now() - started);
+  } catch (e) {
+    if (e.name === "AbortError" || seq < shown) return;
+    shown = seq;
+    fail(e.message);
+  } finally {
+    if (seq === sent) {
+      status.classList.remove("busy");
+      if (serverAnimating) requestAnimationFrame(() => { if (seq === sent) draw(); });
+    }
+  }
+}
+
+// Ruin runs in this browser as it would in a game or an app: one page kept between frames, brought up to date with
+// what changed (a frame of an animation moves the clock), and drawn every frame with WebGPU where the browser has
+// it, on the CPU where not. It runs in a dedicated worker that owns the canvas, so style, layout, paint and the
+// GPU's submissions happen off this page's thread, which only forwards input and edits; where the browser can't
+// hand a worker the canvas, or with ?main-thread, it runs in this page, the same way. Loading the module is the
+// only wait. Either way this page talks to it in messages (see `enc`) through `ruin.send`: in this page they're
+// answered at once, from a worker later (`send` gives back undefined), and both answers go through `fromReply`.
+let ruin = null, ready = false, starting = false, cpuReason = "", fallbackNote = "", panicNote = "";
+// How many files the page names (its images, fonts and animations) are still on their way.
+let filesLoading = 0;
+// Whether the CPU draws only until the browser has compiled Ruin's shaders, and whether the GPU's canvas has a frame.
+let compiling = false, gpuShows = false;
+let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
+// The page and the pane Ruin was last told of.
+let loaded = "", sentSize = "", sentScroll = "";
+
+// A message for Ruin: its tag, then its fields after U+001F each; numbers as JavaScript writes them, flags as 1
+// or 0, and text with U+001B and U+001F escaped (as U+001B then 0, and U+001B then 1).
+const escapeText = (s) => s.replace(/\u001b/g, "\u001b0").replace(/\u001f/g, "\u001b1");
+function enc(tag, ...fields) {
+  return [tag, ...fields.map((f) => typeof f === "boolean" ? (f ? "1" : "0") : typeof f === "number" ? String(f) : escapeText(String(f ?? "")))].join("\u001f");
+}
+const send = (message) => ruin?.send(message);
+
+// Whether this browser can run Ruin in a worker that draws on this page's canvas.
+function workerCanDraw() {
+  if (new URLSearchParams(location.search).has("main-thread")) return false;
+  if (typeof OffscreenCanvas === "undefined" || !("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return false;
+  // Module workers: a browser that has them reads the options' `type`.
+  let modules = false;
+  try {
+    new Worker("data:text/javascript,", { get type() { modules = true; return "module"; } }).terminate();
+  } catch {}
+  return modules;
+}
+
+const DRAWING = "The page as Ruin draws it";
+// The canvases Ruin draws into: one for WebGPU, one for the CPU's pixels (a canvas has one kind of context).
+function newCanvases() {
+  [gpuCanvas, cpuCanvas] = [document.createElement("canvas"), document.createElement("canvas")];
+  for (const c of [gpuCanvas, cpuCanvas]) {
+    c.setAttribute("aria-label", DRAWING);
+    listen(c);
+  }
+  // The inspector's, over them: the pointer goes through to the page's canvas.
+  [overlayGpu, overlayCpu] = [document.createElement("canvas"), document.createElement("canvas")];
+  for (const c of [overlayGpu, overlayCpu]) c.setAttribute("aria-label", "Ruin's inspector");
+}
+
+// What the pane shows until Ruin's first frame: what it's doing (a `loading` message from it), and how far along.
+const loadingCard = document.createElement("div");
+loadingCard.id = "loading";
+loadingCard.setAttribute("role", "status");
+loadingCard.innerHTML = '<div class="step"></div><div class="bar"><div></div></div><div class="detail"></div>';
+const MB = (bytes) => (bytes / 1048576).toFixed(1);
+function showLoading(m) {
+  if (!loadingCard.isConnected) return;
+  const [step, bar, detail] = loadingCard.children;
+  let text, note = "", fraction = null;
+  if (m.step === "download") {
+    text = "Loading Ruin";
+    note = m.total ? `${MB(m.loaded)} of ${MB(m.total)} MB` : m.loaded ? `${MB(m.loaded)} MB` : "";
+    if (m.total) fraction = Math.min(m.loaded / m.total, 1);
+  } else {
+    text = "Starting Ruin";
+  }
+  step.textContent = text;
+  detail.textContent = note;
+  bar.classList.toggle("sweep", fraction === null);
+  bar.firstChild.style.width = fraction === null ? "" : `${fraction * 100}%`;
+}
+if (BACKEND === "wasm") {
+  view.replaceChildren(loadingCard);
+  showLoading({ step: "download", loaded: 0, total: 0 });
+}
+
+function startRuin() {
+  if (starting) return;
+  starting = true;
+  status.classList.add("busy");
+  if (workerCanDraw()) startWorker();
+  else startInPage();
+}
+
+// The seconds in view a worker has to answer after the page came back, or a sample was chosen. Drawing a big page on the
+// CPU of a slow phone keeps it from answering for some.
+const ANSWER_S = 8;
+// The waits before a new worker when the one before ended soon after it started, or never did, in milliseconds: the last
+// one is kept to from there on. The page shown again, or a sample chosen, ends the wait.
+const AGAIN_MS = [1000, 2000, 5000, 15000];
+// A worker whose Ruin ran this long had started well, in milliseconds.
+const LASTED_MS = 10000;
+// The workers in a row that lost the GPU, after which Ruin draws on the CPU until the page is next shown again.
+const LOSSES = 3;
+// What the first worker downloaded, for a new one to start from: a phone that wakes often has no network yet.
+let kept = {};
+let workersFailed = 0, gpuLosses = 0;
+
+// Runs Ruin in a worker with canvases of its own, and in a new one, with new canvases, once that one lost the GPU, ended
+// or doesn't answer (see `lost` in ruin_host.js).
+function startWorker() {
+  // Whether this worker has said anything, and when its Ruin started.
+  let heard = false, upAt = null, asking = 0;
+  const copy = kept.host ? URL.createObjectURL(kept.host) : null;
+  const worker = new Worker(copy ?? "ruin_host.js", { type: "module" });
+  const end = () => {
+    clearInterval(asking);
+    worker.terminate();
+    if (copy) URL.revokeObjectURL(copy);
+  };
+  // A worker that can't start (the browser has no WebGPU or 2D canvas off the page, say) hands over to this page.
+  const fallBack = (why) => {
+    end();
+    console.warn("Ruin runs in this page: the worker couldn't start:", why);
+    fallbackNote = why;
+    startInPage();
+  };
+  const replace = (why) => {
+    end();
+    workersFailed = upAt !== null && performance.now() - upAt > LASTED_MS ? 0 : workersFailed + 1;
+    if (!workersFailed) gpuLosses = Math.min(gpuLosses, 1);
+    inputStatus = why + ": Ruin starts afresh";
+    console.warn(inputStatus);
+    if (workersFailed > 1) fail(why);
+    // What's sent meanwhile is moot: the new worker is told the page and the settings.
+    let waiting = 0;
+    const now = () => {
+      clearTimeout(waiting);
+      waiting = setTimeout(startWorker);
+    };
+    ruin = { mode: "worker", send: () => {}, hidden: () => {}, shown: now, check: now };
+    waiting = setTimeout(startWorker, workersFailed ? AGAIN_MS[Math.min(workersFailed, AGAIN_MS.length) - 1] : 0);
+  };
+  const failedToStart = (why) => {
+    if (!ready) return fallBack(why);
+    // Where a site's rules don't let a worker be made from a copy, it's loaded again.
+    kept.host = null;
+    replace("Ruin's worker couldn't start: " + why);
+  };
+  worker.addEventListener("error", (e) => {
+    if (upAt !== null) return;
+    e.preventDefault();
+    failedToStart(e.message || "the worker didn't load");
+  });
+  worker.addEventListener("message", (e) => {
+    const m = e.data;
+    heard = true;
+    if (m.type === "ready") upAt ??= performance.now();
+    if (m.type === "pong") clearInterval(asking);
+    else if (m.type === "failed" && upAt === null) failedToStart(m.message);
+    else if (m.type === "kept") keep(m);
+    else if (m.type === "lost") {
+      gpuLosses++;
+      replace("the browser took the GPU device away");
+    } else fromRuin(m);
+  });
+  // A browser may end a worker of a tab it put away and say nothing: one that doesn't answer is replaced.
+  const ask = () => {
+    clearInterval(asking);
+    // Still downloading.
+    if (!heard) return;
+    let waited = 0;
+    asking = setInterval(() => {
+      if (!document.hidden && ++waited >= ANSWER_S) replace("Ruin's worker stopped answering");
+    }, 1000);
+    worker.postMessage({ type: "ping" });
+  };
+  newCanvases();
+  const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
+  const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
+  const canvases = { gpu, cpu, overlay, overlayPixels };
+  const { wasm, code } = kept, noGpu = gpuLosses >= LOSSES;
+  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu },
+    Object.values(canvases));
+  ruin = {
+    mode: "worker",
+    send: (message) => { worker.postMessage(message); },
+    hidden: () => { worker.postMessage({ type: "hidden" }); },
+    shown: () => {
+      if (noGpu) {
+        gpuLosses = 0;
+        replace("the browser may have a GPU again");
+        return;
+      }
+      worker.postMessage({ type: "shown" });
+      ask();
+    },
+    check: ask,
+  };
+  if (document.hidden) ruin.hidden();
+  greet();
+}
+
+// Keeps what a worker downloaded, and its own script.
+async function keep({ wasm, code }) {
+  Object.assign(kept, { wasm, code });
+  try {
+    const response = await fetch("ruin_host.js");
+    if (response.ok) kept.host = new Blob([await response.text()], { type: "text/javascript" });
+  } catch {}
+}
+
+async function startInPage() {
+  newCanvases();
+  let host = null;
+  const queue = [];
+  ruin = {
+    mode: "main thread",
+    send: (message) => {
+      if (!host) { queue.push(message); return null; }
+      const json = host.receive(message);
+      return json ? fromReply(json) : null;
+    },
+    hidden: () => host?.receive({ type: "hidden" }),
+    shown: () => host?.receive({ type: "shown" }),
+    check: () => {},
+  };
+  greet();
+  try {
+    const { Host } = await import("./ruin_host.js");
+    host = new Host(fromRuin);
+    for (const message of queue.splice(0)) host.receive(message);
+    await host.start(gpuCanvas, cpuCanvas, overlayGpu, overlayCpu);
+  } catch (e) {
+    status.classList.remove("busy");
+    fail("the renderer couldn't load: " + (e && e.message || e));
+  }
+}
+
+// What Ruin is told first, and the page.
+function greet() {
+  loaded = sentSize = sentScroll = "";
+  send(enc("osk", osk.checked));
+  // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
+  send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
+  sendScroll();
+  syncRuin();
+}
+
+// Tells Ruin of the page, when it's new or its markup changed, and of the pane: a new page is parsed again; the
+// pane's size only updates what it changes.
+function syncRuin() {
+  if (!ruin) return startRuin();
+  sendSize();
+  const name = sample.value, html = markup ?? editor.get();
+  const key = name + "\0" + html;
+  if (key === loaded) return;
+  loaded = key;
+  send(enc("load", name, html));
+  ruin.check();
+  animationStatus = "";
+  resetTimings();
+  setTyping(null);
+  startGameplay(name);
+}
+
+function sendSize() {
+  if (!ruin) return;
+  const req = request();
+  const key = sizeKey(req);
+  if (key === sentSize) return;
+  sentSize = key;
+  send(enc("size", req.width, req.height, req.scale));
+}
+// The pixel ratio changes with the browser's zoom and with the screen the window is on.
+function watchScale() {
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+    sendSize();
+    watchScale();
+  }, { once: true });
+}
+if (BACKEND === "wasm") watchScale();
+
+// What Ruin says: it's ready, it drew (a few times a second, or at once when this page has to act on it), an
+// input or an edit did something, it panicked (and loaded afresh), or it failed.
+function fromRuin(m) {
+  switch (m.type) {
+    case "loading":
+      showLoading(m);
+      break;
+    case "ready":
+      ready = true;
+      startInput();
+      break;
+    case "frames":
+      cpuReason = m.cpuReason || "";
+      filesLoading = m.files;
+      compiling = m.compiling;
+      // The CPU's times say nothing of the GPU's.
+      if (m.gpu && !gpuShows) resetTimings();
+      gpuShows = m.gpu;
+      drew(m.frames);
+      break;
+    case "reply":
+      fromReply(m.json);
+      break;
+    case "lost":
+      inputStatus = "the browser took the GPU device away: Ruin starts afresh";
+      console.warn(inputStatus);
+      break;
+    case "panic":
+      panicNote = "Ruin panicked: " + m.message;
+      problemsKey = null;
+      console.error(panicNote);
+      break;
+    case "error":
+      if (m.fatal) fail(m.message);
+      else console.error("Ruin:", m.message);
+      break;
+    case "failed":
+      fail("the renderer couldn't load: " + m.message);
+      break;
+  }
+}
+
+// Frames Ruin drew: the status line takes each in, the pane scrolls by what they scrolled past the page, and the
+// canvas they're on shows, at the drawing's size.
+function drew(frames) {
+  if (!frames.length) return;
+  status.classList.remove("busy", "failed");
+  const label = ruin.mode === "worker" ? "in worker" : "in this page";
+  frames.forEach((f, i) => {
+    const r = f.r;
+    // Where the page ends, so does its fling: the next touch is a tap.
+    const { x, y } = scrollPane(r.unscrolled);
+    if (x || y) send(enc("stopped", x, y));
+    show(r, label, f.took, f.interval, i === frames.length - 1);
+  });
+  const r = frames.at(-1).r;
+  // Once the GPU has the page, what the CPU drew last stays until the GPU's first frame is there.
+  if (r.renderer === "webgpu" && !gpuShows) return;
+  const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
+  fit(canvas, r, request());
+  if (canvas.parentNode !== view) showCanvas(canvas);
+  // The page past the canvas, for the pane to scroll over: none when it's within a pixel, as `fit` has it.
+  const below = r.page_height - r.height / r.scale;
+  const rest = (below < 1 ? 0 : below) + "px";
+  if (restOfPage.style.height !== rest) restOfPage.style.height = rest;
+  drewInspector(frames, r);
+}
+
+const restOfPage = document.createElement("div");
+restOfPage.id = "rest";
+
+// Shows `canvas` in the pane: in place of the one there, if there's one, whose keyboard focus it takes. A field being
+// typed into keeps it. The one there covers it for a few frames more, as a browser may show a canvas empty at first.
+function showCanvas(canvas) {
+  const before = drawn();
+  canvas.classList.remove("leaving");
+  canvas.style.top = "";
+  canvas.setAttribute("aria-label", DRAWING);
+  if (!before) {
+    view.replaceChildren(inspectorLayer, canvas, restOfPage, ime);
+    return;
+  }
+  // Where it is now.
+  before.style.top = before.offsetTop + "px";
+  before.after(canvas);
+  if (document.activeElement === before) canvas.focus({ preventScroll: true });
+  before.removeAttribute("aria-label");
+  before.classList.add("leaving");
+  let frames = 3;
+  const wait = () => {
+    if (frames--) requestAnimationFrame(wait);
+    else if (before.classList.contains("leaving")) before.remove();
+  };
+  wait();
+}
+
+const draw = drawOnServer;
+
+// The inspector: the panel `ruin view` and `ruin record` open with Ctrl+Shift+W, drawn by Ruin into a canvas of
+// its own over the pane, with the page's outline, each element's box, attributes and computed style, and the
+// page's problems. Ruin routes the input between it and the page, as natively; this page only asks it to open or
+// close (the toolbar's button, or the key anywhere on the page), says how far the pane is scrolled, and shows the
+// overlay's canvas while it's open. Browsers keep Ctrl+Shift+W to close the window on Windows and Linux, so
+// Alt+Shift+W opens it too; in full screen the page asks for the W key, for Ctrl+Shift+W to reach it there.
+const inspectButton = $("inspect");
+const inspectorLayer = document.createElement("div");
+inspectorLayer.id = "inspector-layer";
+let inspectorOpen = false, perfShown = false;
+const perfButton = $("perf");
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || "");
+const INSPECTOR_KEY = isMac ? "Ctrl+Shift+W" : "Alt+Shift+W";
+const isInspectorKey = (e) => e.code === "KeyW" && e.shiftKey && !e.metaKey && e.ctrlKey !== e.altKey;
+if (BACKEND === "wasm") {
+  inspectButton.hidden = false;
+  inspectButton.title = `Open Ruin's inspector over the drawing (${INSPECTOR_KEY}): the page's outline, each element's ` +
+    "box, attributes and computed style, and its problems. Pick, then point at the page.";
+  inspectButton.addEventListener("click", () => send(enc("inspector", !inspectorOpen)));
+  perfButton.hidden = false;
+  perfButton.addEventListener("click", () => send(enc("perf", !perfShown)));
+  // The key off the canvas too (in the editor, say): on the canvas, Ruin takes it with the rest of the keys.
+  addEventListener("keydown", (e) => {
+    if (!ready || !isInspectorKey(e) || e.repeat || ours(e.target)) return;
+    e.preventDefault();
+    send(enc("inspector", !inspectorOpen));
+  });
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(["KeyW"]).catch(() => {});
+    else navigator.keyboard?.unlock?.();
+  });
+  view.addEventListener("scroll", () => sendScroll());
+}
+function sendScroll() {
+  const at = enc("scroll", view.scrollLeft, view.scrollTop);
+  if (at === sentScroll) return;
+  sentScroll = at;
+  send(at);
+}
+
+// Shows the overlay canvas while the inspector is open or the perf overlay shown, at the pane's size, and what the
+// panel asked to open: a browser opens no editor, so a site in the sample's markup or one of its Rust tabs is shown
+// there.
+function drewInspector(frames, r) {
+  const shown = r.inspector;
+  if (!!shown?.open !== inspectorOpen) {
+    inspectorOpen = !!shown?.open;
+    inspectButton.setAttribute("aria-pressed", String(inspectorOpen));
+  }
+  if (!!shown?.perf !== perfShown) {
+    perfShown = !!shown?.perf;
+    perfButton.setAttribute("aria-pressed", String(perfShown));
+  }
+  const canvas = r.renderer === "webgpu" ? overlayGpu : overlayCpu;
+  if (!shown) {
+    if (inspectorLayer.firstChild) inspectorLayer.replaceChildren();
+  } else {
+    fit(canvas, { width: shown.width, height: shown.height, scale: r.scale }, request());
+    if (canvas.parentNode !== inspectorLayer) inspectorLayer.replaceChildren(canvas);
+  }
+  for (const f of frames) {
+    const i = f.r.inspector;
+    if (i?.opened) showSite(i.opened);
+    for (const file of i?.saved ?? []) download(file);
+    if (i?.error && i.error !== inspectorError) console.error("Ruin's inspector:", i.error);
+    if (i) inspectorError = i.error;
+  }
+}
+let inspectorError = null;
+
+// A capture or a recording the inspector or the perf overlay saved: a browser keeps it as a download.
+function download({ name, data }) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+function showSite(site) {
+  const file = site.file.split(/[\\/]/).pop();
+  if (file === sample.value && original.get(sample.value) !== "") {
+    const page = tabs.querySelector('button[data-file=""]');
+    if (page) showTab(page, null);
+    editor.select({ line: site.line, column: Math.max(1, site.column), end_line: site.line, end_column: Math.max(1, site.column) });
+    return;
+  }
+  const tab = [...tabs.querySelectorAll("button")].find((b) => b.dataset.file === file);
+  const text = (sources.get(sample.value) || []).find(([f]) => f === file)?.[1];
+  if (tab && text != null) {
+    showTab(tab, text);
+    const lineHeight = parseFloat(getComputedStyle(source).lineHeight) || 18;
+    source.scrollTop = Math.max(0, (site.line - 3) * lineHeight);
+    return;
+  }
+  inputStatus = `the inspector opens ${site.site}: open it in your editor`;
+  console.info("Ruin's inspector:", site.site);
+}
+
+// Input, in this page: Ruin takes the canvas's pointer events (mouse, touch, pen, with pressure and tilt), the
+// wheel and trackpad pinches (the wheel with Control), keys as the browser names them, and gamepads, as a game or
+// an app hands Ruin its own. A field being typed into on this browser's keyboard has a hidden text box over it,
+// at its caret: the browser's input method composes there and its candidates show by the caret, a phone's
+// keyboard comes up with the keys the field's hints ask for, and the clipboard's events go through it. What the page
+// scrolls past its end scrolls the pane. All of it stays on this page's thread, which sends it on as messages, as
+// the player `USER` (see the player picker).
+const ime = document.createElement("input");
+ime.id = "ime";
+ime.hidden = true;
+ime.autocomplete = "off";
+ime.spellcheck = false;
+ime.setAttribute("autocapitalize", "off");
+ime.setAttribute("autocorrect", "off");
+ime.setAttribute("aria-label", "Text for the field being typed into");
+let typing = null, inputStatus = "", animationStatus = "", touchScroll = null;
+// What the pane was asked to scroll by that it hasn't: a browser that scrolls by whole pixels drops the rest, which
+// would stop a fling slowing down short of where it goes.
+const owed = { x: 0, y: 0 };
+// Scrolls the pane, and gives back what it couldn't scroll by: the page is at its end that way.
+function scrollPane([dx, dy]) {
+  const left = { x: 0, y: 0 };
+  for (const [axis, side, d] of [["x", "scrollLeft", dx], ["y", "scrollTop", dy]]) {
+    if (!d) continue;
+    const from = view[side], by = d + owed[axis];
+    view[side] = from + by;
+    const rest = by - (view[side] - from);
+    owed[axis] = Math.abs(rest) < 1 ? rest : 0;
+    left[axis] = rest - owed[axis];
+  }
+  // Ruin draws what shows now: the browser's own event comes a frame later.
+  sendScroll();
+  return left;
+}
+const touches = new Set();
+const utf8 = new TextEncoder();
+const bytes = (s) => utf8.encode(s).length;
+
+// The page's canvas, not the inspector's over it.
+function drawn() { return view.querySelector(":scope > canvas:not(.leaving)"); }
+
+// What Ruin answered a message with: an edit's answer goes to whoever sent it, an input's is taken in (see
+// `answer`). Gives back what it read.
+function fromReply(json) {
+  const r = JSON.parse(json);
+  if ("edit" in r) {
+    const waiting = pendingEdits.get(r.edit);
+    pendingEdits.delete(r.edit);
+    if (r.error) (waiting ? waiting.reject(new Error(r.error)) : console.error("Ruin edit:", r.error));
+    else waiting?.resolve(r.handle);
+  } else if ("outcome" in r) {
+    answer(r);
+  } else if (r.error) {
+    console.error("Ruin:", r.error);
+  }
+  return r;
+}
+
+// Takes in what an input did: the pane scrolls by what the page didn't, the status line says what was activated
+// or edited, the canvas shows the pointer's cursor, the text box follows the field being typed into, and what a
+// copy or a cut took goes on the clipboard.
+function answer(r) {
+  scrollPane(r.unscrolled);
+  if (!["ignored", "caret", "pressed"].includes(r.outcome)) {
+    const value = r.value !== null && ["edited", "submitted"].includes(r.outcome) ? " " + JSON.stringify(r.value) : "";
+    inputStatus = `${r.outcome}${r.target ? " " + r.target : ""}${value}`;
+  }
+  if (r.gesture && !r.taken) inputStatus = `pinch ×${r.gesture.scale.toFixed(2)} (the host's to zoom by)`;
+  if (r.dropped) inputStatus += ": " + r.dropped.map((i) => i.name || i.value || i.type).join(", ");
+  dragTaken = r.taken;
+  // A touch control was pressed. Safari has no way to a phone's motor.
+  if (r.tick) navigator.vibrate?.(8);
+  if (r.copied != null) {
+    copied = r.copied;
+    // From a worker the answer comes after the browser's copy event: the text goes on the clipboard from here.
+    if (ruin?.mode === "worker") navigator.clipboard?.writeText(r.copied).catch(() => {});
+  }
+  if (r.outcome === "activated" && r.target) gameplay?.activated(r.target);
+  // Pressing into another player's UI acts as them: the picker follows.
+  if (r.player && r.player !== acting) {
+    acting = r.player;
+    if (player.querySelector(`option[value="${r.player}"]`)) player.value = String(r.player);
+  }
+  if (r.user === USER) {
+    clip = r.clip ?? null;
+    const canvas = drawn();
+    if (canvas) canvas.style.cursor = r.cursor;
+    // Between the finger lifting and Ruin's answer to that, answers to what came before still have it down on the
+    // field: the text box stays where the lift put it.
+    if (lifted && r.tap) return;
+    lifted = false;
+    tap = r.tap ?? null;
+    setTyping(r.typing);
+  }
+}
+
+// The field a finger that's down types into if it lifts now, as Ruin last said, and whether it lifted, with Ruin's
+// answer still to come. An iPhone shows its keyboard only for a text box focused in the tap's own event, and a worker
+// answers after it: so the page is told ahead, and focuses the text box as the finger lifts. (A pencil's press focused
+// the field already, too late for the keyboard.)
+//
+// A tap quicker than the answer lifts before the page is told of a field. The browser's click comes a little later,
+// and an iPhone takes that for the tap too, so a field the tap put the typing in by then has its text box focused again.
+//
+// A swipe quicker than the answer lifts while the page still has what Ruin said as the finger came down. A finger that
+// went this far from there, in pixels, is swiping, whatever Ruin has yet to say.
+const SWIPES = 20;
+let tap = null, lifted = false, early = false, downAt = null, swiped = false;
+function typeAtLift(e) {
+  const field = e.pointerType === "touch" ? (swiped ? null : tap) : e.pointerType === "pen" ? typing : null;
+  early = e.pointerType === "touch" && !field && !typing && !swiped;
+  if (!field) return;
+  // Focused already, with no keyboard up (a phone's Back button puts it away, say): it comes up only for a new focus.
+  const covered = innerHeight - (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
+  if (document.activeElement === ime && covered < 100) ime.blur();
+  lifted = field === tap;
+  setTyping(field);
+}
+function typeAtClick() {
+  if (!early || !typing) return;
+  early = false;
+  ime.blur();
+  setTyping(typing);
+}
+
+// What lifting the pointer now does with the clipboard, as Ruin last said: it's down on Copy, Cut or Paste in the menu
+// that text selected with a finger has. Browsers let a page reach the clipboard in the lift's own event only (an iPhone
+// asks first, for a paste), so here too the page can't wait for a worker's answer.
+let clip = null;
+function clipAtLift() {
+  if (!clip) return;
+  if (clip.paste) {
+    const text = navigator.clipboard?.readText?.() ?? Promise.reject(new Error("this browser gives pages no clipboard"));
+    // It's read after the lift is sent, so it goes in once the menu has let go.
+    text.then((t) => send(enc("paste", USER, t))).catch((e) => (inputStatus = `nothing pasted: ${e.message}`));
+  } else {
+    navigator.clipboard?.writeText(clip.copy).catch(() => {});
+  }
+  clip = null;
+}
+
+// Puts the text box over the field being typed into, at its caret, with the field's keyboard hints (inputmode,
+// enterkeyhint, autocapitalize, autocorrect) so a phone's keyboard shows the right keys; with no field, the
+// canvas has the keyboard.
+function setTyping(t) {
+  typing = t;
+  if (!t) {
+    // The canvas takes the keyboard before the text box hides: a focused element hidden drops the focus, which
+    // would read as the keyboard gone elsewhere and let go of the press that moved it (a click on a button
+    // while typing in a field).
+    if (document.activeElement === ime) drawn()?.focus({ preventScroll: true });
+    ime.hidden = true;
+    return;
+  }
+  ime.hidden = false;
+  const type = t.secret ? "password" : "text";
+  if (ime.type !== type) ime.type = type;
+  // A text box has no number mode: `type=number`'s keys are the decimal pad's.
+  ime.inputMode = t.mode === "number" ? "decimal" : t.mode;
+  ime.enterKeyHint = t.enter !== "default" ? t.enter : t.mode === "search" ? "search" : "done";
+  if (t.capitalize === "default") ime.removeAttribute("autocapitalize");
+  else ime.setAttribute("autocapitalize", t.capitalize);
+  ime.setAttribute("autocorrect", t.autocorrect ? "on" : "off");
+  ime.spellcheck = t.autocorrect;
+  const [cx, cy, ch] = t.caret;
+  const left = Math.min(Math.max(cx, t.x), t.x + t.width - 1);
+  Object.assign(ime.style, {
+    left: left + "px", top: cy + "px", height: ch + "px", width: Math.max(1, t.x + t.width - left) + "px",
+  });
+  if (document.activeElement !== ime) ime.focus({ preventScroll: true });
+}
+
+// A pointer's place on the page. While fingers are down they're on the page as the pane was scrolled when the
+// first came down, so the pane scrolling under a finger doesn't read as the finger moving.
+function pointerAt(e) {
+  const pane = view.getBoundingClientRect();
+  const [left, top] = touchScroll ?? [view.scrollLeft, view.scrollTop];
+  return [e.clientX - pane.left - view.clientLeft + left, e.clientY - pane.top - view.clientTop + top];
+}
+
+function onPointer(phase, e) {
+  const canvas = e.currentTarget;
+  if (!ready || (phase === "leave" && e.pointerType === "touch")) return;
+  if (phase === "up") {
+    typeAtLift(e);
+    clipAtLift();
+  }
+  if (phase === "down") {
+    // The caret may move.
+    forgetTyped();
+    tap = null;
+    clip = null;
+    lifted = early = swiped = false;
+    downAt = [e.clientX, e.clientY];
+    if (e.pointerType === "touch") {
+      if (!touches.size) touchScroll = [view.scrollLeft, view.scrollTop];
+      touches.add(e.pointerId);
+    }
+    canvas.setPointerCapture?.(e.pointerId);
+    if (!typing) canvas.focus({ preventScroll: true });
+  }
+  if (phase === "move" && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > SWIPES) swiped = true;
+  // A pen drawing fast moves more often than the screen shows: every move goes in.
+  let events = phase === "move" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if (!events.length) events = [e];
+  for (const p of events) {
+    const [x, y] = pointerAt(p);
+    // A pen's eraser end has the eraser button (32) down, or is the button that changed (5).
+    const eraser = p.pointerType === "pen" && ((p.buttons & 32) !== 0 || p.button === 5);
+    send(enc("pointer", USER, phase, eraser ? "eraser" : p.pointerType || "mouse", p.pointerId, x, y, p.button,
+      p.pressure, p.tiltX || 0, p.tiltY || 0, p.twist || 0, p.width || 1, p.height || 1, p.timeStamp / 1000));
+  }
+  if (e.pointerType === "touch" && (phase === "up" || phase === "cancel")) {
+    touches.delete(e.pointerId);
+    if (!touches.size) touchScroll = null;
+  }
+}
+
+function onWheel(e) {
+  if (!ready) return;
+  e.preventDefault();
+  const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? view.clientHeight : 1;
+  if (e.ctrlKey) {
+    const [x, y] = pointerAt(e);
+    send(enc("gesture", USER, x, y, 0, 0, Math.exp(-e.deltaY * k / 100)));
+  } else {
+    send(enc("wheel", USER, e.deltaX * k, e.deltaY * k));
+  }
+}
+
+// Keys go to Ruin as the browser names them, on whatever layout is on. What Ruin takes the browser doesn't also
+// do (Tab, Space on a button, arrows in a field), but a key that types still types into the text box, a dead key
+// still waits for its letter, and copy, cut and paste still reach the clipboard's events. On Ruin's keyboard there's
+// no text box: a key that types on the canvas has Ruin type its character too.
+// Whether the last key copied text selected on the page, for the canvas's copy event, and what it copied.
+let pageCopied = false, copied = "";
+// The keys a page acts on when the answer comes too late to ask (from a worker): moving the focus, the caret and
+// the selection, choosing, going back, deleting, and select all, undo and redo. The rest (the browser's shortcuts,
+// copy, cut and paste, function keys) stay the browser's.
+const PAGE_KEYS = new Set(["Tab", "Enter", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft",
+  "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+
+// An iPhone loses letters typed fast when the text box is emptied between them: a letter whose key came before the box
+// was emptied is never put in. So there the box keeps what's typed until the typing pauses, and Ruin is sent what each
+// edit changed. Other browsers have it emptied at each input: an input method's window goes where the box's text ends.
+const KEEPS_TYPED = "GestureEvent" in window && navigator.maxTouchPoints > 0;
+let typed = "", typedPause = 0, composing = false;
+
+// Empties the text box, whose text Ruin has, but not under an input method.
+function forgetTyped() {
+  if (composing) return;
+  clearTimeout(typedPause);
+  typed = "";
+  if (ime.value) ime.value = "";
+}
+
+function pauseTyped() {
+  clearTimeout(typedPause);
+  if (typed) typedPause = setTimeout(forgetTyped, 500);
+}
+
+function pressKey(key) {
+  send(enc("key", USER, key, key, true, 0, false, false));
+  send(enc("key", USER, key, key, false, 0, false, false));
+}
+
+// Sends what an edit changed in the text box: the characters it took off the end (a delete, or a word corrected), then
+// those it put there.
+function sendTyped() {
+  const text = ime.value;
+  let same = 0;
+  while (same < typed.length && text[same] === typed[same]) same++;
+  // Not half of a character.
+  if (same && /[\uD800-\uDBFF]/.test(typed[same - 1])) same--;
+  const gone = typed.slice(same);
+  for (const _ of window.Intl?.Segmenter ? new Intl.Segmenter().segment(gone) : gone) pressKey("Backspace");
+  if (text.length > same) send(enc("text", USER, text.slice(same)));
+  typed = text;
+  if (KEEPS_TYPED) pauseTyped();
+  else forgetTyped();
+}
+
+function onKey(e) {
+  if (!ready || e.isComposing || e.keyCode === 229) return;
+  if (e.currentTarget === ime && typed) {
+    // Backspace edits the text box, which sends it on.
+    if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey) return;
+    if (PAGE_KEYS.has(e.key) || e.ctrlKey || e.metaKey) forgetTyped();
+    else pauseTyped();
+  }
+  const mods = (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) |
+    (e.getModifierState?.("AltGraph") ? 16 : 0);
+  const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState?.("AltGraph");
+  const types = ([...e.key].length === 1 && !shortcut) || e.key === "Dead";
+  const onCanvas = e.currentTarget !== ime;
+  const typesHere = types && e.key !== "Dead" && e.type === "keydown" && onCanvas;
+  const r = send(enc("key", USER, e.key, e.code, e.type === "keydown", mods, e.repeat, typesHere));
+  if (r === undefined) {
+    // In a worker: the browser acts on the key before Ruin answers, so this decides as Ruin most likely will.
+    if (typesHere || isInspectorKey(e) || (!types && (shortcut ? ["a", "z", "y"].includes(e.key.toLowerCase()) : !e.altKey && PAGE_KEYS.has(e.key)))) {
+      e.preventDefault();
+    }
+    return;
+  }
+  if (!r || !r.taken) return;
+  if (typesHere) {
+    e.preventDefault();
+    return;
+  }
+  pageCopied = r.outcome === "copied" && onCanvas;
+  if (!types && !["copied", "cut", "paste"].includes(r.outcome)) e.preventDefault();
+}
+
+function onCompose(e) {
+  if (!ready) return;
+  // After what Ruin has already.
+  const at = typed.length, v = ime.value.slice(at);
+  const s = Math.max((ime.selectionStart ?? ime.value.length) - at, 0);
+  const end = Math.max((ime.selectionEnd ?? ime.value.length) - at, s);
+  send(enc("compose", USER, e.data ?? v, bytes(v.slice(0, s)), bytes(v.slice(0, end))));
+}
+
+// A drag of the browser's (files from the desktop, text or a link from another page) over the canvas goes to
+// Ruin with what it carries: while it hovers, the browser tells each item's kind and type, at the drop its files'
+// names and its strings. The page's drop targets say whether they take it, which the cursor shows (from a worker,
+// as the last answer said).
+let dragTaken = false;
+function dragItems(dt, dropped) {
+  const records = [];
+  if (dropped) {
+    for (const f of dt.files) records.push(["file", f.type, f.name, ""]);
+    for (const type of dt.types) if (type !== "Files") records.push(["string", type, "", dt.getData(type)]);
+  } else {
+    for (const item of dt.items) records.push([item.kind, item.type, "", ""]);
+  }
+  return records.map((r) => r.join("\u001f")).join("\u001e");
+}
+
+function onDrag(e) {
+  if (!ready || !e.dataTransfer) return;
+  e.preventDefault();
+  const phase = { dragenter: "enter", dragover: "over", dragleave: "leave", drop: "drop" }[e.type];
+  // Leaving for a point still on the canvas isn't leaving.
+  if (phase === "leave" && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+  const [x, y] = pointerAt(e);
+  const items = phase === "enter" || phase === "drop" ? dragItems(e.dataTransfer, phase === "drop") : "";
+  const r = send(enc("drag", USER, phase, x, y, items));
+  const taken = r === undefined ? dragTaken : !!(r && r.taken);
+  if (phase === "enter" || phase === "over") e.dataTransfer.dropEffect = taken ? "copy" : "none";
+}
+
+// The page's copy and cut: what the key copied, when Ruin answered in time (in this page).
+function onCopy(e) {
+  if (ruin?.mode === "worker") return;
+  e.preventDefault();
+  e.clipboardData.setData("text/plain", copied);
+}
+
+// A canvas takes the pointer, the wheel, drags and keys (each canvas Ruin is given, a fresh pair if the worker
+// couldn't start).
+function listen(c) {
+  c.tabIndex = 0;
+  c.style.touchAction = "none";
+  c.style.outline = "none";
+  for (const phase of ["move", "down", "up", "leave", "cancel"]) {
+    c.addEventListener("pointer" + phase, (e) => onPointer(phase, e));
+  }
+  // Ruin moves the keyboard between the canvas and the text box itself.
+  c.addEventListener("mousedown", (e) => e.preventDefault());
+  c.addEventListener("click", typeAtClick);
+  c.addEventListener("contextmenu", (e) => e.preventDefault());
+  c.addEventListener("wheel", onWheel, { passive: false });
+  for (const type of ["dragenter", "dragover", "dragleave", "drop"]) c.addEventListener(type, onDrag);
+  c.addEventListener("keydown", onKey);
+  c.addEventListener("keyup", onKey);
+  // Text selected on the page, outside a field, is copied from the canvas.
+  c.addEventListener("copy", (e) => { if (pageCopied) onCopy(e); pageCopied = false; });
+  c.addEventListener("blur", onBlur);
+  c.addEventListener("focus", onFocus);
+}
+
+// The keyboard gone to something else: presses let go, a composition is taken back. Not when it only moved
+// between the canvas and the text box, which Ruin does itself: a blur with nowhere to go is looked at again once
+// the focus has settled.
+const ours = (el) => el === ime || el === gpuCanvas || el === cpuCanvas;
+function onBlur(e) {
+  if (!ready || ours(e.relatedTarget)) return;
+  if (e.relatedTarget) {
+    send(enc("blur", USER));
+    return;
+  }
+  setTimeout(() => {
+    if (ready && (!document.hasFocus() || !ours(document.activeElement))) send(enc("blur", USER));
+  });
+}
+
+// The keyboard back from something else (or the window back): Ruin answers with where the field being typed into
+// is, and the text box goes back over it.
+function onFocus(e) {
+  if (ready && !ours(e.relatedTarget)) send(enc("focus", USER));
+}
+
+let inputStarted = false;
+function startInput() {
+  // Ruin loaded afresh after a panic keeps the listeners it had.
+  if (inputStarted) return;
+  inputStarted = true;
+  ime.addEventListener("keydown", onKey);
+  ime.addEventListener("keyup", onKey);
+  ime.addEventListener("compositionstart", (e) => {
+    composing = true;
+    clearTimeout(typedPause);
+    onCompose(e);
+  });
+  ime.addEventListener("compositionupdate", onCompose);
+  ime.addEventListener("compositionend", (e) => {
+    composing = false;
+    send(enc("text", USER, e.data ?? ime.value.slice(typed.length)));
+    forgetTyped();
+  });
+  ime.addEventListener("input", (e) => {
+    if (e.isComposing) return;
+    sendTyped();
+  });
+  // A phone's keyboard deletes without a key the page can read: it comes as the text box's edit.
+  ime.addEventListener("beforeinput", (e) => {
+    const key = { deleteContentBackward: "Backspace", deleteContentForward: "Delete" }[e.inputType];
+    if (!key || e.isComposing || (typed && key === "Backspace")) return;
+    e.preventDefault();
+    pressKey(key);
+  });
+  ime.addEventListener("copy", onCopy);
+  ime.addEventListener("cut", onCopy);
+  ime.addEventListener("paste", (e) => {
+    e.preventDefault();
+    forgetTyped();
+    send(enc("paste", USER, e.clipboardData.getData("text/plain")));
+  });
+  ime.addEventListener("blur", forgetTyped);
+  ime.addEventListener("blur", onBlur);
+  ime.addEventListener("focus", onFocus);
+  addEventListener("gamepadconnected", () => {
+    if (!polling) { polling = true; requestAnimationFrame(pollPads); }
+  });
+  osk.addEventListener("change", () => {
+    store.set("osk", osk.checked ? "1" : "");
+    send(enc("osk", osk.checked));
+    setTyping(null);
+  });
+}
+
+// Gamepads, as the browser's standard mapping numbers their buttons and axes: the first plays as player 1, the
+// next as players 2 and on, each with a focus of their own, whoever the keyboard and mouse play as. A worker can't read gamepads, so
+// this page polls them and sends what changed.
+const pads = new Map();
+let polling = false;
+function pollPads() {
+  let any = false;
+  for (const gp of navigator.getGamepads?.() ?? []) {
+    if (!gp || !ready) continue;
+    any = true;
+    const user = Math.min(8, gp.index + 1);
+    const was = pads.get(gp.index) ?? { buttons: [], axes: [] };
+    if (was.id !== gp.id) {
+      was.id = gp.id;
+      send(enc("padid", user, gp.id));
+    }
+    gp.buttons.forEach((b, i) => {
+      const down = b.pressed || b.value > 0.5;
+      if (down !== !!was.buttons[i]) {
+        was.buttons[i] = down;
+        send(enc("pad", user, i, down));
+      }
+    });
+    gp.axes.forEach((v, i) => {
+      if (Math.abs(v - (was.axes[i] ?? 0)) > 0.01) {
+        was.axes[i] = v;
+        send(enc("axis", user, i, v));
+      }
+    });
+    pads.set(gp.index, was);
+  }
+  // One that was unplugged is no one's now.
+  for (const index of pads.keys()) {
+    if (ready && !navigator.getGamepads()[index]) {
+      pads.delete(index);
+      send(enc("padid", Math.min(8, index + 1), ""));
+    }
+  }
+  if (any) requestAnimationFrame(pollPads);
+  else polling = false;
+}
+
+// A tab put away lets go of what's held: keys and presses whose release went elsewhere, fingers the browser stopped
+// telling of, pads it no longer reads. Back, Ruin draws its frame again (a browser may clear a canvas it put away)
+// at the pane's size, which may have changed meanwhile (a phone turned, say). A GPU device the browser took away
+// meanwhile Ruin finds as it draws, and loads afresh on a new one.
+function letGo() {
+  touches.clear();
+  touchScroll = null;
+  ruin?.hidden();
+  if (!ready) return;
+  send(enc("blur", USER));
+  for (const [index, was] of pads) {
+    const user = Math.min(8, index + 1);
+    was.buttons.forEach((down, i) => { if (down) send(enc("pad", user, i, false)); });
+    was.axes.forEach((v, i) => { if (v) send(enc("axis", user, i, 0)); });
+  }
+  pads.clear();
+}
+function comeBack() {
+  if (!ruin) return;
+  ruin.shown();
+  sentSize = "";
+  sendSize();
+  if (ready && !polling && [...(navigator.getGamepads?.() ?? [])].some(Boolean)) {
+    polling = true;
+    requestAnimationFrame(pollPads);
+  }
+}
+document.addEventListener("visibilitychange", () => (document.hidden ? letGo() : comeBack()));
+addEventListener("pagehide", letGo);
+addEventListener("pageshow", (e) => { if (e.persisted) comeBack(); });
+
+// Gameplay on this page's thread: a sample's JavaScript (its `.js` tab), run as the sample loads, changes the page
+// Ruin runs with edits, messages like input's. `ui` is what it's given:
+//   ui.setText(target, text), ui.setClass(target, name, on), ui.toggleClass(target, name),
+//   ui.setStyle(target, property, value) (an empty value removes it), ui.remove(target),
+//   ui.insert(parent, html): a promise of a handle (`@…`) for what it made, a target like `#id`;
+//   ui.every(ms, f): f every ms milliseconds while the sample runs; ui.onActivate(id, f): f when the element with
+//   that id is clicked or chosen.
+let editSeq = 0, gameplay = null;
+const pendingEdits = new Map();
+function editAsk(op, ...fields) {
+  const seq = ++editSeq;
+  return new Promise((resolve, reject) => {
+    pendingEdits.set(seq, { resolve, reject });
+    send(enc("edit", seq, op, ...fields));
+  });
+}
+const editTell = (op, ...fields) => send(enc("edit", 0, op, ...fields));
+
+function startGameplay(name) {
+  gameplay?.stop();
+  gameplay = null;
+  const script = (sources.get(name) || []).find(([file]) => file.endsWith(".js"));
+  if (!script) return;
+  const timers = [], listeners = [];
+  gameplay = {
+    stop: () => timers.forEach(clearInterval),
+    activated: (target) => {
+      for (const [id, f] of listeners) if (new RegExp("#" + id + "(?![\\w-])").test(target)) f();
+    },
+  };
+  const ui = {
+    setText: (target, text) => editTell("text", target, text),
+    setClass: (target, name, on = true) => editTell("class", target, name, on ? "1" : "0"),
+    toggleClass: (target, name) => editTell("class", target, name, "t"),
+    setStyle: (target, property, value) => editTell("style", target, property, value ?? ""),
+    insert: (parent, html) => editAsk("insert", parent, html),
+    remove: (target) => editTell("remove", target),
+    every: (ms, f) => { timers.push(setInterval(f, ms)); },
+    onActivate: (id, f) => { listeners.push([id, f]); },
+  };
+  try {
+    new Function("ui", script[1])(ui);
+  } catch (e) {
+    console.error(`${script[0]}:`, e);
+  }
+}
+
+function fail(message) {
+  status.textContent = status.title = "can't draw: " + message;
+  status.classList.add("failed");
+  if (loadingCard.isConnected) {
+    loadingCard.classList.add("failed");
+    loadingCard.querySelector(".step").textContent = "Ruin couldn't start";
+    loadingCard.querySelector(".detail").textContent = message;
+  }
+}
+
+// Frame times jump about from frame to frame, so the status shows each one through a Kalman filter: an estimate
+// of the steady time and how sure it is, moved toward each new frame's time by how far it can trust it. A frame
+// far over the estimate (by more than four of its standard deviations, and by a millisecond at least, unless the
+// filter is given its own test) is an outlier: it's kept out of the estimate, and `add` says so. A run of them
+// means the steady time itself changed: the estimate starts again from there, and `add` takes the run back. The
+// noise is relative (the process drifts by about 2% of the time a frame, a frame's time is off by about 20%), so
+// fast and slow pages filter alike.
+class Kalman {
+  constructor(far = null, q = 0.0004, r = 0.04, run = 5) {
+    this.far = far; this.q = q; this.r = r; this.run = run; this.reset();
+  }
+  reset() { this.x = null; this.p = 0; this.over = 0; }
+  // Takes one frame's time, and gives what that does to the count of outliers.
+  add(z) {
+    const scale = Math.max(this.x ?? z, 0.1) ** 2;
+    if (this.x === null) { this.x = z; this.p = this.r * scale; return 0; }
+    const p = this.p + this.q * scale;
+    const s = p + this.r * scale;
+    if (this.far ? this.far(z, this.x) : z - this.x > Math.max(4 * Math.sqrt(s), 1)) {
+      if (++this.over < this.run) { this.p = p; return 1; }
+      const counted = this.over - 1;
+      this.over = 0;
+      this.x = z;
+      this.p = this.r * Math.max(z, 0.1) ** 2;
+      return -counted;
+    }
+    this.over = 0;
+    const k = p / s;
+    this.x += k * (z - this.x);
+    this.p = (1 - k) * p;
+    return 0;
+  }
+}
+// A hitch is a frame presented late: more than one and a half of the steady interval between frames since the last,
+// and never less than one and a half of a 60 Hz frame. Without that floor, a page with next to nothing on it,
+// presenting at a fast display's full rate, would count the first frames of anything put on it as hitches. What
+// Ruin took for a frame doesn't decide it, as a frame far over Ruin's usual time can still be well inside the
+// display's.
+const late = (interval, steady) => interval > 1.5 * Math.max(steady, 1000 / 60);
+const filters = {
+  layout: new Kalman(), draw: new Kalman(), gpu: new Kalman(), took: new Kalman(), frame: new Kalman(late),
+};
+let hitches = 0, lastHitch = 0, lastStatus = 0, problemsKey = null, resumed = false;
+// Frames the renderer built again when it was asked to change them in place, and the last one's reason and element.
+let rebuilds = 0, lastRebuild = null;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumed = true; });
+function resetTimings() {
+  for (const f of Object.values(filters)) f.reset();
+  hitches = 0;
+  lastHitch = 0;
+  rebuilds = 0;
+  lastRebuild = null;
+  problemsKey = null;
+}
+
+// Pads to a width in figure spaces, as wide as a digit in tabular figures.
+const pad = (text, width) => String(text).padStart(width, "\u2007");
+const ms = (value) => pad(value.toFixed(2), 5) + " ms";
+
+// Takes in a drawing: `took` is how long it took where it was drawn, `interval` the time since the drawing before it
+// was presented (0 for none, or a server's), and `last` whether it's the latest of those that came together, which
+// the status line shows.
+function show(r, label, took, interval = 0, last = true) {
+  // The last animation event the page's keyframe animations reported, as a browser names it: kept for the tooltip,
+  // not the status line, so the numbers stay put.
+  const event = (r.animations || []).at(-1);
+  if (event) animationStatus = `animation${event.kind} ${event.target} (${event.name}, ${event.elapsed.toFixed(2)} s)`;
+  // Which renderer drew, and in the browser, on which thread: Ruin's own worker, or the page's.
+  const renderer = (r.renderer === "wasm" ? "WebAssembly (CPU)" : r.renderer === "webgpu" ? "WebGPU" : r.renderer.toUpperCase()) +
+    (ruin ? ` · ${ruin.mode}` : "");
+  filters.layout.add(r.layout_ms);
+  filters.draw.add(r.draw_ms);
+  // With WebGPU, what the GPU took for the newest frame it finished, a frame or a few back: its own time where the
+  // browser has timestamp queries, else from submitting the frame to done. Its hitches aren't counted.
+  if (r.gpu_ms != null) filters.gpu.add(r.gpu_ms);
+  filters.took.add(took);
+  // How often frames are presented, from one to the next: what the browser manages with all of its own work, which
+  // the times above leave out. A page that was hidden had no frames for a while: that gap is a pause, not a hitch.
+  if (interval && !resumed) {
+    const counted = filters.frame.add(interval);
+    hitches += counted;
+    if (counted > 0) lastHitch = interval;
+  }
+  resumed = false;
+  if (r.render?.fallback) {
+    rebuilds++;
+    lastRebuild = { ...r.render, at: performance.now() };
+  }
+  // The status line a few times a second, not every frame: text that changes makes the browser lay out and paint
+  // the header again, work that would land on the very frames it measures.
+  const now = performance.now();
+  if (last && now - lastStatus >= 250) {
+    lastStatus = now;
+    const fps = filters.frame.x ? ` · ${pad(Math.round(1000 / filters.frame.x), 4)} fps · hitches ${pad(hitches, 3)}` : "";
+    const gpuLabel = r.gpu === "latency" ? "gpu latency" : "gpu";
+    const gpu = r.gpu_ms != null && filters.gpu.x !== null ? ` · ${gpuLabel} ${ms(filters.gpu.x)}` : "";
+    // Why the renderer last built a frame again, for two seconds after: the reason, and the element it names.
+    const rebuilt = lastRebuild && now - lastRebuild.at < 2000
+      ? ` · rebuilt: ${lastRebuild.fallback}${lastRebuild.element ? ` (${lastRebuild.element})` : ""}` : "";
+    const loading = filesLoading ? ` · loading ${filesLoading} ${filesLoading === 1 ? "file" : "files"}` : "";
+    // The numbers first, so a narrow header cuts the renderer's name rather than them; but a slow start's reason
+    // before both.
+    status.textContent =
+      (compiling ? "Compiling shaders, so the CPU draws for now · " : "") + `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
+      `${rebuilt}${loading} · ${renderer}`;
+    // The latest frame's own times, and what the page last reported, on hover.
+    status.title =
+      `This frame: layout ${r.layout_ms.toFixed(2)} ms, draw ${r.draw_ms.toFixed(2)} ms, ${label} ${took.toFixed(2)} ms` +
+      ` at ${r.width}×${r.height}` +
+      (gpu ? `; ${gpuLabel} ${r.gpu_ms.toFixed(2)} ms, for the newest frame the GPU finished` : "") +
+      "\nThe status shows them smoothed by a Kalman filter." +
+      `\nlayout and draw are Ruin's time on the CPU, ${ruin?.mode === "worker" ? "in its worker" : "on this page's thread"}: draw records and submits the GPU's work.` +
+      (gpu && r.gpu !== "latency" ? "\ngpu is the GPU's own time for a frame, from the start of its first render pass to the end of its last, by timestamp queries (which the browser may round, to 0.1 ms in Chrome)." : "") +
+      (gpu && r.gpu === "latency" ? "\ngpu latency is from submitting a frame to the GPU saying it's done: this browser has no timestamp queries, so it's the GPU's time plus whatever waited ahead of it, not the GPU's time alone." : "") +
+      (fps ? "\nfps is how often frames are presented: the browser's own work counts there, and the display's rate caps it." +
+        " A hitch is a frame presented late: more than 1.5 times the steady time between frames after the one before, and at least 1.5 times a 60 Hz frame (25 ms)." : "") +
+      (fallbackNote ? `\nNot in a worker: ${fallbackNote}` : "") +
+      (ruin?.mode === "worker" ? "\nRuin runs in a worker that owns the canvas: style, layout, paint and drawing all happen off this page's thread." : "") +
+      (compiling ? "\nThe browser compiles Ruin's shaders the first time it runs them. Animations are smoother once the GPU draws." : "") +
+      (r.renderer === "wasm" && cpuReason && !compiling ? `\nOn the CPU: ${cpuReason}` : "") +
+      (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms between frames` : "") +
+      (lastRebuild ? `\nRebuilt ${rebuilds} ${rebuilds === 1 ? "frame" : "frames"} the renderer was asked to change in place; the last because ${lastRebuild.why ?? lastRebuild.fallback}` +
+        (lastRebuild.element ? `, at ${lastRebuild.element}` : "") + ". The inspector's Cost section lists them." : "") +
+      (inputStatus ? `\nInput: ${inputStatus}` : "") + (animationStatus ? `\nAnimation: ${animationStatus}` : "");
+  }
+  serverAnimating = r.animating;
+  // The problems list and the editor's marks only when they change: rebuilt every frame, they'd cost the browser
+  // more than Ruin's whole frame. A drawing whose diagnostics are the ones sent before has them as null.
+  if (r.diagnostics !== null) lastDiagnostics = r.diagnostics;
+  const key = [panicNote, ...r.notes].join("\n");
+  if (r.diagnostics === null && key === problemsKey) return;
+  problemsKey = key;
+  const items = [];
+  if (panicNote) items.push(item("error", "panic", panicNote, null, ""));
+  for (const note of r.notes) items.push(item("note", "playground", note, null, ""));
+  for (const d of lastDiagnostics) {
+    const ours = d.file === sample.value;
+    const where = (ours ? "" : d.file + ":") + d.line + ":" + d.column;
+    items.push(item(d.severity, d.code, d.message, ours ? d : null, where, d.help));
+  }
+  problems.replaceChildren(...items);
+  editor.mark(lastDiagnostics.filter((d) => d.file === sample.value));
+}
+let lastDiagnostics = [];
+
+// The browser pane shows the markup as it is, but for fonts: the family names Ruin draws with its built-in Inter
+// name Inter here too (generic families by rewriting them, the rest with @font-face), so the two drawings
+// differ by what each engine does, not by which fonts the machine has. Formulas are in the font Ruin sets them in.
+const ALIASES = ["Inter", "Segoe UI", "-apple-system", "BlinkMacSystemFont", "Helvetica", "Helvetica Neue", "Arial", "Roboto"];
+const FONT_CSS = ALIASES.flatMap((name) => [
+  `@font-face{font-family:"${name}";src:url(fonts/InterVariable.ttf);font-weight:100 900;font-style:normal}`,
+  `@font-face{font-family:"${name}";src:url(fonts/InterVariable-Italic.ttf);font-weight:100 900;font-style:italic}`,
+]).join("\n") + "\nhtml{font-family:Inter}" +
+  '\n@font-face{font-family:"STIX Two Math";src:url(fonts/STIXTwoMath.woff2)}\nmath{font-family:"STIX Two Math",math}';
+const GENERIC = /(^|[\s,])(sans-serif|serif|monospace|system-ui|ui-sans-serif|ui-serif|ui-monospace)(?=\s*(,|!|$))/gi;
+
+function browserDocument(html) {
+  // With installed fonts, both draw with them: the markup goes as it is.
+  if (system.checked) return html;
+  html = html.replace(/(font-family\s*:)([^;}<]*)/gi, (_, key, value) => key + value.replace(GENERIC, "$1Inter"));
+  // First in the head, so the page's own styles come after it; never before the doctype.
+  const style = `<style>\n${FONT_CSS}\n</style>`;
+  const head = html.match(/<head(\s[^>]*)?>/i);
+  if (head) return html.slice(0, head.index + head[0].length) + style + html.slice(head.index + head[0].length);
+  const doctype = html.match(/^\s*<!doctype[^>]*>/i);
+  const at = doctype ? doctype[0].length : 0;
+  return html.slice(0, at) + style + html.slice(at);
+}
+
+let browserScroll = [0, 0];
+function showInBrowser() {
+  const win = browser.contentWindow;
+  if (win && win.document.body) browserScroll = [win.scrollX, win.scrollY];
+  browser.srcdoc = browserDocument(editor.get());
+}
+browser.addEventListener("load", () => browser.contentWindow?.scrollTo(...browserScroll));
+// Scrolling Ruin's drawing scrolls the browser's along with it.
+view.addEventListener("scroll", () => {
+  if (compare.checked) browser.contentWindow?.scrollTo(view.scrollLeft, view.scrollTop);
+});
+
+// Monaco, from the CDN, with completions and hovers for what Ruin supports: its elements and attributes in the
+// markup, its properties and their values in style sheets and style attributes, and its diagnostics as squiggles.
+function loadMonaco() {
+  if (!SPEC) return;
+  const script = document.createElement("script");
+  script.src = MONACO + "/loader.js";
+  script.onload = () => {
+    // Its workers come from the CDN too, which a worker can't be started from: each starts from a data URL
+    // that loads the CDN's.
+    const base = MONACO.slice(0, -"/vs".length);
+    window.MonacoEnvironment = {
+      getWorkerUrl: () => "data:text/javascript;charset=utf-8," + encodeURIComponent(
+        `self.MonacoEnvironment={baseUrl:${JSON.stringify(base + "/")}};importScripts(${JSON.stringify(MONACO + "/base/worker/workerMain.js")});`),
+    };
+    window.require.config({ paths: { vs: MONACO } });
+    window.require(["vs/editor/editor.main"], () => startMonaco(window.monaco), () => {});
+  };
+  document.head.append(script);
+}
+
+function startMonaco(monaco) {
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const theme = () => (dark.matches ? "vs-dark" : "vs");
+  monaco.languages.html.htmlDefaults.setOptions({
+    ...monaco.languages.html.htmlDefaults.options,
+    data: { useDefaultDataProvider: false, dataProviders: { ruin: htmlData() } },
+  });
+  registerCss(monaco);
+  const model = monaco.editor.createModel(code.value, "html");
+  const host = $("monaco");
+  host.hidden = false;
+  code.hidden = true;
+  const ed = monaco.editor.create(host, {
+    model, theme: theme(), automaticLayout: true, minimap: { enabled: false }, tabSize: 2, insertSpaces: true,
+    fontSize: 12.5, lineHeight: 19, scrollBeyondLastLine: false, fixedOverflowWidgets: true,
+    fontFamily: 'ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace',
+    quickSuggestions: { other: true, comments: false, strings: true },
+  });
+  dark.addEventListener("change", () => monaco.editor.setTheme(theme()));
+  // Setting the text isn't an edit to keep.
+  let setting = false;
+  model.onDidChangeContent(() => { if (!setting) edited(); });
+  editor.get = () => model.getValue();
+  editor.set = (value) => {
+    setting = true;
+    model.setValue(value);
+    setting = false;
+  };
+  editor.select = (d) => {
+    const range = new monaco.Range(d.line, d.column, d.end_line, Math.max(d.end_column, d.column + (d.end_line === d.line ? 1 : 0)));
+    ed.setSelection(range);
+    ed.revealRangeInCenterIfOutsideViewport(range);
+    ed.focus();
+  };
+  const severity = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning };
+  editor.mark = (diagnostics) => monaco.editor.setModelMarkers(model, "ruin", diagnostics.map((d) => ({
+    severity: severity[d.severity] ?? monaco.MarkerSeverity.Info,
+    message: d.help ? `${d.message}\n${d.help}` : d.message,
+    code: d.code, source: "ruin",
+    startLineNumber: d.line, startColumn: d.column,
+    endLineNumber: d.end_line, endColumn: Math.max(d.end_column, d.column + (d.end_line === d.line ? 1 : 0)),
+  })));
+}
+
+const planned = (status) => status.startsWith("planned ") ? status.slice(8) : null;
+
+// Ruin's elements and attributes, as the HTML language's custom data.
+function htmlData() {
+  const note = (meaning, status) => planned(status) ? `${meaning} (planned for ${planned(status)}: kept, not yet drawn)` : meaning;
+  return {
+    version: 1.1,
+    tags: SPEC.elements.map((e) => ({ name: e.name, description: note(e.meaning, e.status), attributes: [] })),
+    globalAttributes: SPEC.attributes.filter((a) => !a.name.includes("*")).map((a) => ({ name: a.name, description: a.meaning })),
+  };
+}
+
+// Where the cursor is in CSS, if it is: in a style sheet or a style attribute, at a selector, a property's name,
+// or a property's value. `text` is the markup before the cursor.
+function cssContext(text) {
+  const tail = text.slice(-4000);
+  const attr = tail.match(/\sstyle\s*=\s*(["'])([^"']*)$/i);
+  if (attr) return declContext(attr[2]);
+  const lower = text.toLowerCase();
+  const open = lower.lastIndexOf("<style");
+  if (open < 0 || lower.lastIndexOf("</style") > open) return null;
+  const start = text.indexOf(">", open);
+  if (start < 0) return null;
+  const css = text.slice(start + 1).replace(/\/\*[\s\S]*?(\*\/|$)/g, " ");
+  // In declarations after a `{` that opens a rule (not an at-rule's block of rules), until a `}`.
+  let depth = [], last = 0;
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === "{") {
+      depth.push(/^\s*@(media|supports|container|layer|keyframes)\b/i.test(css.slice(last, i).split(/[;}]/).pop()) ? "rules" : "decls");
+      last = i + 1;
+    } else if (c === "}") {
+      depth.pop();
+      last = i + 1;
+    } else if (c === ";") last = i + 1;
+  }
+  if (depth.at(-1) === "decls") return declContext(css.slice(last));
+  return { kind: "selector", text: css.slice(last) };
+}
+
+function declContext(text) {
+  const decl = text.split(";").pop();
+  const colon = decl.indexOf(":");
+  if (colon < 0) return { kind: "property" };
+  return { kind: "value", property: decl.slice(0, colon).trim().toLowerCase() };
+}
+
+const COLORS = "transparent currentColor aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split(" ");
+
+// The keywords and functions a property's syntax names: `start | end | minmax(<min>, <max>)` gives `start`,
+// `end` and `minmax()`.
+function syntaxWords(syntax) {
+  const words = new Map();
+  for (const m of syntax.replace(/<[^>]*>/g, " ").matchAll(/([a-zA-Z][a-zA-Z0-9-]*)(\()?/g)) {
+    if (m[1] === "where") continue;
+    words.set(m[1], !!m[2]);
+  }
+  return words;
+}
+
+function registerCss(monaco) {
+  const props = new Map(SPEC.properties.map((p) => [p.name, p]));
+  const leftOut = new Map(SPEC.left_out.map((p) => [p.name, p.instead]));
+  const Kind = monaco.languages.CompletionItemKind;
+  const doc = (p) => ({
+    value: `**${p.name}**${planned(p.status) ? ` (planned for ${planned(p.status)}: parsed, not yet used)` : ""}\n\n` +
+      "`" + p.values + "`\n\n" + `${p.group}${p.inherited ? ", inherited" : ""}`,
+  });
+  monaco.languages.registerCompletionItemProvider("html", {
+    triggerCharacters: [":", " ", "-"],
+    provideCompletionItems(model, position, context) {
+      const at = cssContext(model.getValueInRange(new monaco.Range(1, 1, position.lineNumber, position.column)));
+      if (!at) return { suggestions: [] };
+      const typed = context.triggerKind === monaco.languages.CompletionTriggerKind.TriggerCharacter ? context.triggerCharacter : null;
+      const word = model.getWordUntilPosition(position);
+      const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+      const suggestions = [];
+      if (at.kind === "property") {
+        if (typed === ":" || typed === " ") return { suggestions };
+        for (const p of SPEC.properties) {
+          suggestions.push({
+            label: p.name, kind: Kind.Property, range, documentation: doc(p),
+            detail: planned(p.status) ? `planned for ${planned(p.status)}` : p.values,
+            insertText: p.name + ": ", sortText: (planned(p.status) ? "1" : "0") + p.name,
+            command: { id: "editor.action.triggerSuggest", title: "values" },
+          });
+        }
+      } else if (at.kind === "value") {
+        if (typed === "-") return { suggestions };
+        const p = props.get(at.property);
+        if (!p) return { suggestions };
+        for (const [w, fn] of syntaxWords(p.values)) {
+          suggestions.push(fn
+            ? { label: w + "()", kind: Kind.Function, range, insertText: w + "($0)", insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, sortText: "1" + w }
+            : { label: w, kind: Kind.Value, range, insertText: w, sortText: "0" + w });
+        }
+        if (/<color>|color/.test(p.values)) {
+          for (const c of COLORS) suggestions.push({ label: c, kind: Kind.Color, range, insertText: c, sortText: "2" + c });
+        }
+        // The page's own custom properties.
+        const names = new Set(model.getValue().match(/--[A-Za-z0-9_-]+(?=\s*:)/g) ?? []);
+        for (const n of names) suggestions.push({ label: `var(${n})`, kind: Kind.Variable, range, insertText: `var(${n})`, sortText: "3" + n });
+      } else if (at.kind === "selector" && (typed === null || typed === ":")) {
+        if (/:[\w-]*$/.test(at.text)) {
+          for (const p of SPEC.selectors.pseudo_classes) suggestions.push({ label: p, kind: Kind.Keyword, range, insertText: p.slice(1) });
+        } else if (typed === null) {
+          for (const e of SPEC.elements) suggestions.push({ label: e.name, kind: Kind.Class, range, insertText: e.name, documentation: e.meaning });
+        }
+      }
+      return { suggestions };
+    },
+  });
+  monaco.languages.registerHoverProvider("html", {
+    provideHover(model, position) {
+      const word = model.getWordAtPosition(position);
+      if (!word) return null;
+      const at = cssContext(model.getValueInRange(new monaco.Range(1, 1, position.lineNumber, word.startColumn)));
+      if (!at || at.kind !== "property") return null;
+      const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+      const p = props.get(word.word.toLowerCase());
+      if (p) return { range, contents: [doc(p)] };
+      const instead = leftOut.get(word.word.toLowerCase());
+      if (instead) return { range, contents: [{ value: `**${word.word}**: not supported. ${instead}` }] };
+      return null;
+    },
+  });
+}
+
+function item(severity, codeName, message, at, where, help) {
+  const li = document.createElement("li");
+  li.className = severity;
+  const w = document.createElement("span");
+  w.className = "where";
+  w.textContent = where;
+  const c = document.createElement("span");
+  c.className = "code";
+  c.textContent = codeName;
+  const m = document.createElement("span");
+  m.textContent = message;
+  li.append(w, c, m);
+  if (help) {
+    const h = document.createElement("span");
+    h.className = "help";
+    h.textContent = help;
+    li.append(h);
+  }
+  if (at) li.addEventListener("click", () => editor.select(at));
+  return li;
+}
+
+// Selects a diagnostic's span in the text box. Lines and columns count from 1, columns in characters.
+function selectInText(d) {
+  const lines = code.value.split("\n");
+  const offset = (line, column) => {
+    let o = 0;
+    for (let i = 0; i < Math.min(line - 1, lines.length); i++) o += lines[i].length + 1;
+    return o + Math.max(0, column - 1);
+  };
+  const start = offset(d.line, d.column);
+  const end = Math.max(start, offset(d.end_line, d.end_column));
+  code.focus();
+  code.setSelectionRange(start, end);
+  const lineHeight = parseFloat(getComputedStyle(code).lineHeight) || 18;
+  code.scrollTop = Math.max(0, (d.line - 3) * lineHeight);
+}
+
+$("browser-note").hidden = system.checked;
+loadMonaco();
+if (store.get("compare")) setCompare(true);
+{
+  const [name, file] = decodeURIComponent(location.hash.slice(1)).split("/");
+  load(original.has(name) ? name : store.get("sample") || SAMPLES[0][0], file);
+}
+</script>
+</body>
+</html>

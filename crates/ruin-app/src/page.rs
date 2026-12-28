@@ -1,0 +1,573 @@
+//! A page: what it shows, what it calls, its input and its drawing.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use ruin::bind::{Bindings, Data, Model, Var};
+use ruin::document::{
+    Button, Damage, Document, EventCursor, Input, KeyEvent, Modifiers, NodeId, PadAxis, PadButton, Pointer, User,
+    Viewport, WHEEL_LINE,
+};
+use ruin::dom::NodeKind;
+
+use crate::{PageError, Value};
+
+/// A drawn page: `width` by `height` pixels, four bytes each (red, green, blue and alpha, not premultiplied), rows from
+/// the top.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Image {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// Where an element is, in the target's pixels.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// A handler that the page's markup calls: `data-on-activated="buy(i)"`.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Call {
+    pub name: String,
+    pub arguments: Vec<Value>,
+}
+
+/// What the input since the last time asks of the app.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct Taken {
+    /// The values that the user changed, by typing into a field with `data-value="name"`, say.
+    pub changed: HashMap<String, Value>,
+    /// The handlers to call, oldest first.
+    pub calls: Vec<Call>,
+}
+
+/// A button of a mouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+}
+
+impl From<MouseButton> for Button {
+    fn from(b: MouseButton) -> Button {
+        match b {
+            MouseButton::Left => Button::Primary,
+            MouseButton::Right => Button::Secondary,
+            MouseButton::Middle => Button::Middle,
+        }
+    }
+}
+
+/// A function that works out what a page shows: `{{money(gold)}}`. It changes nothing, and doesn't use the page.
+#[uniffi::export(with_foreign)]
+pub trait Function: Send + Sync {
+    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError>;
+}
+
+/// A value the app named, and its version when the app last had it.
+struct Named {
+    var: Var<Data>,
+    seen: u64,
+}
+
+/// What a page has while it's in use. Its values are shared by `Rc`, so it can't be in [`Page`] itself, which each
+/// language may hand to any thread.
+pub(crate) struct Live {
+    /// The document. While a window has it, it's here only as the app is called.
+    pub(crate) doc: Document,
+    pub(crate) binds: Bindings,
+    model: Model,
+    values: BTreeMap<String, Named>,
+    calls: Rc<RefCell<Vec<Call>>>,
+    /// Up to which of the document's events the app has heard.
+    heard: EventCursor,
+    /// Whether the markup has been read.
+    bound: bool,
+    /// Whether a window has the document, and updates it.
+    pub(crate) running: bool,
+    /// Whether the document went with the window it was in.
+    pub(crate) over: bool,
+    scale: f32,
+}
+
+impl Named {
+    fn value(&self) -> Value {
+        self.var.with(|data| Value::from(data))
+    }
+}
+
+impl Live {
+    /// Reads the markup, once every name has been given.
+    pub(crate) fn bind(&mut self) -> Result<(), PageError> {
+        if self.bound {
+            return Ok(());
+        }
+        self.bound = true;
+        self.doc.set_event_log(true);
+        let root = self.doc.tree().root();
+        let errors = self.model.bind(&mut self.binds, &mut self.doc, root).errors;
+        if errors.is_empty() {
+            return Ok(());
+        }
+        let reasons: Vec<_> = errors.into_iter().map(|e| e.to_string()).collect();
+        Err(PageError::Markup {
+            reason: reasons.join("\n"),
+        })
+    }
+
+    fn element(&self, id: &str) -> Result<NodeId, PageError> {
+        self.doc
+            .element_by_id(id)
+            .ok_or_else(|| PageError::NoElement { id: id.to_owned() })
+    }
+
+    fn send(&mut self, input: Input<'_>) -> bool {
+        self.doc.input(User::FIRST, input).taken
+    }
+
+    /// The mouse at a point of the target's.
+    fn mouse(&self, x: f32, y: f32) -> Pointer {
+        Pointer::mouse(x / self.scale, y / self.scale)
+    }
+
+    /// Whether a function or a handler can be named `name` now.
+    fn nameable(&self, name: &str) -> Result<(), PageError> {
+        if self.bound {
+            return Err(too_late(name));
+        }
+        if !Model::is_function_name(name) {
+            return Err(PageError::Unusable {
+                reason: format!("{name:?} can't be a function's name in markup"),
+            });
+        }
+        Ok(())
+    }
+}
+
+fn too_late(name: &str) -> PageError {
+    PageError::NotNow {
+        reason: format!("name `{name}` before the page is first shown"),
+    }
+}
+
+thread_local! {
+    static PAGES: RefCell<HashMap<u64, Live>> = RefCell::default();
+}
+
+/// Pages let go of on another thread than their own, as a garbage collector does: their thread drops them when it next
+/// uses a page.
+static LET_GO: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+/// Calls `f` with page `id`, on the page's own thread.
+pub(crate) fn with<R>(id: u64, f: impl FnOnce(&mut Live) -> Result<R, PageError>) -> Result<R, PageError> {
+    let dropped: Vec<Live> = PAGES.with(|pages| {
+        let mut pages = pages.try_borrow_mut().map_err(|_| PageError::NotNow {
+            reason: "a function that works out what a page shows can't use a page".to_owned(),
+        })?;
+        let mut gone = LET_GO.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut dropped = Vec::new();
+        gone.retain(|id| pages.remove(id).map(|page| dropped.push(page)).is_none());
+        Ok::<_, PageError>(dropped)
+    })?;
+    // After the borrow: dropping a page lets go of the app's own functions, which may let go of another page.
+    drop(dropped);
+    PAGES.with_borrow_mut(|pages| {
+        let page = pages.get_mut(&id).ok_or_else(|| PageError::NotNow {
+            reason: "a page stays on the thread that made it".to_owned(),
+        })?;
+        if page.over {
+            return Err(PageError::NotNow {
+                reason: "the page went with its window: make another".to_owned(),
+            });
+        }
+        f(page)
+    })
+}
+
+/// A page of HTML and CSS: the values it shows, the handlers it calls, and a window or an image of it.
+///
+/// Name every value and function its markup uses, then run it in a window, or each frame pass it the input,
+/// [`take`](Page::take) what that asks for, [`set`](Page::set) the values, and [`update`](Page::update) it.
+#[derive(Debug, uniffi::Object)]
+pub struct Page {
+    pub(crate) id: u64,
+    /// Asks its window for a frame, from any thread. A new one for each window.
+    #[cfg(feature = "window")]
+    pub(crate) repaint: Mutex<ruin::window::RepaintHandle>,
+}
+
+impl Page {
+    fn made(doc: Document) -> Arc<Page> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let binds = Bindings::new();
+        let live = Live {
+            doc,
+            model: Model::new(&binds),
+            binds,
+            values: BTreeMap::new(),
+            calls: Rc::default(),
+            heard: EventCursor::default(),
+            bound: false,
+            running: false,
+            over: false,
+            scale: 1.0,
+        };
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        PAGES.with_borrow_mut(|pages| pages.insert(id, live));
+        Arc::new(Page {
+            id,
+            #[cfg(feature = "window")]
+            repaint: Mutex::default(),
+        })
+    }
+
+    pub(crate) fn with<R>(&self, f: impl FnOnce(&mut Live) -> Result<R, PageError>) -> Result<R, PageError> {
+        with(self.id, f)
+    }
+
+    fn send(&self, input: impl FnOnce(&Live) -> Input<'static>) -> Result<bool, PageError> {
+        self.with(|p| {
+            let input = input(p);
+            Ok(p.send(input))
+        })
+    }
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        let mine = PAGES.try_with(|pages| pages.try_borrow_mut().ok().and_then(|mut p| p.remove(&self.id)));
+        if !matches!(mine, Ok(Some(_))) {
+            LET_GO.lock().unwrap_or_else(PoisonError::into_inner).push(self.id);
+        }
+    }
+}
+
+#[uniffi::export]
+impl Page {
+    /// Makes a page from HTML, with its `<style>` elements.
+    #[uniffi::constructor]
+    pub fn from_html(html: &str) -> Arc<Page> {
+        Page::made(Document::from_html("page", html))
+    }
+
+    /// Opens an HTML file, with the style sheets and pictures it links.
+    #[uniffi::constructor]
+    pub fn open(path: &str) -> Result<Arc<Page>, PageError> {
+        let doc = Document::open(Path::new(path)).map_err(|e| PageError::Unreadable {
+            reason: format!("can't read {path}: {e}"),
+        })?;
+        Ok(Page::made(doc))
+    }
+
+    /// What's wrong with the page's HTML and CSS, with lines and fixes: empty when nothing is.
+    pub fn diagnostics(&self) -> Result<String, PageError> {
+        self.with(|p| {
+            let mut all = p.doc.diagnostics();
+            if let Some(frame) = p.doc.current() {
+                all.extend(frame.diagnostics.iter().cloned());
+            }
+            Ok(p.doc.render_diagnostics(&all))
+        })
+    }
+
+    /// Names a value for the page's markup, `{{name}}`, or changes it.
+    pub fn set(&self, name: &str, value: Value) -> Result<(), PageError> {
+        self.with(|p| {
+            let value = Data::from(value);
+            if let Some(named) = p.values.get_mut(name) {
+                named.var.set(value);
+                named.seen = named.var.version();
+                return Ok(());
+            }
+            if p.bound {
+                return Err(too_late(name));
+            }
+            if !Model::is_name(name) {
+                return Err(PageError::Unusable {
+                    reason: format!("{name:?} can't be a name in markup: use letters, digits and _"),
+                });
+            }
+            let var = p.binds.var(value);
+            p.model.data(name, &var);
+            let seen = var.version();
+            p.values.insert(name.to_owned(), Named { var, seen });
+            Ok(())
+        })
+    }
+
+    /// The value a name has now, or none.
+    pub fn get(&self, name: &str) -> Result<Option<Value>, PageError> {
+        self.with(|p| Ok(p.values.get(name).map(|n| n.value())))
+    }
+
+    /// Names a function that works out what the page shows, `{{name(gold)}}`, from this many arguments, or
+    /// from any number of them.
+    pub fn set_function(
+        &self,
+        name: &str,
+        arguments: Option<u32>,
+        function: Arc<dyn Function>,
+    ) -> Result<(), PageError> {
+        self.with(|p| {
+            p.nameable(name)?;
+            p.model.function_with(name, arguments.map(|n| n as usize), move |args| {
+                match function.call(args.iter().map(Value::from).collect()) {
+                    Ok(Value::Bool { value }) => Ok(value.into()),
+                    Ok(Value::Number { value }) => Ok(value.into()),
+                    Ok(Value::Text { value }) => Ok(value.as_str().into()),
+                    Ok(Value::Nothing) => Ok("".into()),
+                    Ok(Value::List { .. } | Value::Record { .. }) => Err("it returned a list or a record".to_owned()),
+                    Err(e) => Err(e.to_string()),
+                }
+            });
+            Ok(())
+        })
+    }
+
+    /// Names a handler for the page's events, `data-on-activated="name(i)"`, of this many arguments, or of
+    /// any number of them. [`Page::take`] says when to call it.
+    pub fn set_handler(&self, name: &str, arguments: Option<u32>) -> Result<(), PageError> {
+        self.with(|p| {
+            p.nameable(name)?;
+            let (called, calls) = (name.to_owned(), p.calls.clone());
+            p.model.handler_with(name, arguments.map(|n| n as usize), move |args| {
+                calls.borrow_mut().push(Call {
+                    name: called.clone(),
+                    arguments: args.iter().map(Value::from).collect(),
+                });
+                Ok(())
+            });
+            Ok(())
+        })
+    }
+
+    /// What the input since the last time asks of the app: what the user changed, and the handlers to call. Once a
+    /// frame, after its input and before [`Page::update`].
+    pub fn take(&self) -> Result<Taken, PageError> {
+        self.with(|p| {
+            p.bind()?;
+            p.binds.take_events(&p.doc, p.heard.read(&p.doc));
+            let mut changed = HashMap::new();
+            for (name, n) in &mut p.values {
+                if n.var.version() != n.seen {
+                    n.seen = n.var.version();
+                    changed.insert(name.clone(), n.value());
+                }
+            }
+            let calls = std::mem::take(&mut *p.calls.borrow_mut());
+            Ok(Taken { changed, calls })
+        })
+    }
+
+    /// Works out again what reads a value that has changed. [`Page::update`] and a window do it themselves: this is to
+    /// hear what went wrong ([`Page::problems`]) before the page is next shown.
+    pub fn flush(&self) -> Result<(), PageError> {
+        self.with(|p| {
+            p.bind()?;
+            p.binds.flush(&mut p.doc);
+            Ok(())
+        })
+    }
+
+    /// What went wrong in the page's functions since this was last asked, a line for each.
+    pub fn problems(&self) -> Result<String, PageError> {
+        self.with(|p| {
+            let problems: Vec<_> = p.model.take_problems().into_iter().map(|e| e.to_string()).collect();
+            Ok(problems.join("\n"))
+        })
+    }
+
+    /// Sets the page's clock, in seconds: what its animations and transitions run on. Before each [`Page::update`].
+    pub fn set_time(&self, seconds: f64) -> Result<(), PageError> {
+        self.with(|p| {
+            p.doc.set_time(seconds);
+            Ok(())
+        })
+    }
+
+    /// Brings the page up to date for a target this many pixels big, at `scale` pixels for each CSS pixel. Returns
+    /// whether it looks different, and needs drawing again.
+    pub fn update(&self, width: u32, height: u32, scale: f32) -> Result<bool, PageError> {
+        if !(scale.is_finite() && scale > 0.0) {
+            return Err(PageError::Unusable {
+                reason: format!("a scale of {scale} isn't above 0"),
+            });
+        }
+        self.with(|p| {
+            if p.running {
+                return Err(PageError::NotNow {
+                    reason: "the page is in a window, which updates it".to_owned(),
+                });
+            }
+            p.bind()?;
+            p.binds.flush(&mut p.doc);
+            p.scale = scale;
+            if let Some(resolution) = ruin::MediaResolution::dppx(scale) {
+                p.doc.set_media_resolution(resolution);
+            }
+            let damage = p.doc.update(Viewport {
+                width: width.max(1) as f32 / scale,
+                height: height.max(1) as f32 / scale,
+                auto_height: false,
+            });
+            let changed = !matches!(damage, Damage::None);
+            p.doc.give_back_damage(damage);
+            Ok(changed)
+        })
+    }
+
+    /// Whether an animation or a transition is running, so that the page needs another update as time goes on.
+    pub fn is_animating(&self) -> Result<bool, PageError> {
+        self.with(|p| Ok(p.doc.is_animating()))
+    }
+
+    /// Draws the page as it was last updated, on the CPU.
+    pub fn draw(&self) -> Result<Image, PageError> {
+        self.with(|p| {
+            let scale = p.scale;
+            let (frame, engine) = p.doc.current_with_engine().ok_or_else(|| PageError::NotNow {
+                reason: "update the page before drawing it".to_owned(),
+            })?;
+            let image = ruin::paint::cpu::render(&frame.display_list.scaled(scale), engine);
+            Ok(Image {
+                width: image.width,
+                height: image.height,
+                pixels: image.pixels,
+            })
+        })
+    }
+
+    /// The text inside the element whose `id` is `id`.
+    pub fn text(&self, id: &str) -> Result<String, PageError> {
+        self.with(|p| {
+            let tree = p.doc.tree();
+            let mut stack = vec![p.element(id)?];
+            let mut text = String::new();
+            while let Some(n) = stack.pop() {
+                if let Some(NodeKind::Text(t)) = tree.get(n).map(|n| &n.kind) {
+                    text.push_str(t);
+                }
+                let start = stack.len();
+                stack.extend(tree.children(n));
+                stack[start..].reverse();
+            }
+            Ok(text)
+        })
+    }
+
+    /// Where the element whose `id` is `id` is.
+    pub fn rect(&self, id: &str) -> Result<Rect, PageError> {
+        self.with(|p| {
+            let node = p.element(id)?;
+            let r = p.doc.element_rect(node).ok_or_else(|| PageError::NotNow {
+                reason: format!("{id:?} isn't on the page as it was last updated"),
+            })?;
+            Ok(Rect {
+                x: r.x * p.scale,
+                y: r.y * p.scale,
+                width: r.w * p.scale,
+                height: r.h * p.scale,
+            })
+        })
+    }
+
+    /// Presses and releases the left button in the middle of an element.
+    pub fn click(&self, id: &str) -> Result<bool, PageError> {
+        let r = self.rect(id)?;
+        let (x, y) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
+        self.mouse_moved(x, y)?;
+        let taken = self.mouse_button(x, y, MouseButton::Left, true)?;
+        self.mouse_button(x, y, MouseButton::Left, false)?;
+        Ok(taken)
+    }
+
+    /// The mouse is at this point of the target. Like the rest of the input, it returns whether the page took it.
+    pub fn mouse_moved(&self, x: f32, y: f32) -> Result<bool, PageError> {
+        self.send(|p| Input::PointerMove(p.mouse(x, y)))
+    }
+
+    /// The mouse left the window.
+    pub fn mouse_left(&self) -> Result<bool, PageError> {
+        self.send(|p| Input::PointerLeave(p.mouse(0.0, 0.0)))
+    }
+
+    /// A mouse button went down or up.
+    pub fn mouse_button(&self, x: f32, y: f32, button: MouseButton, down: bool) -> Result<bool, PageError> {
+        self.send(|p| {
+            let (pointer, button) = (p.mouse(x, y), button.into());
+            if down {
+                Input::PointerDown { pointer, button }
+            } else {
+                Input::PointerUp { pointer, button }
+            }
+        })
+    }
+
+    /// The wheel turned this many notches: a positive `dy` scrolls down.
+    pub fn wheel(&self, dx: f32, dy: f32) -> Result<bool, PageError> {
+        self.send(|_| Input::Wheel {
+            dx: dx * WHEEL_LINE,
+            dy: dy * WHEEL_LINE,
+        })
+    }
+
+    /// A key went down or up. `key` is what it means, as a browser names it (`"a"`, `"Enter"`, `"ArrowLeft"`), and
+    /// `code` is where it is on the keyboard (`"KeyA"`). Send what it types after it, with [`Page::type_text`].
+    #[uniffi::method(default(code = "", repeating = false, shift = false, ctrl = false, alt = false, meta = false))]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each has a name and a default in the languages this is for"
+    )]
+    pub fn key(
+        &self,
+        key: &str,
+        down: bool,
+        code: &str,
+        repeating: bool,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    ) -> Result<bool, PageError> {
+        self.with(|p| {
+            let event = if down {
+                KeyEvent::down(key, code)
+            } else {
+                KeyEvent::up(key, code)
+            };
+            let mods = Modifiers::new(shift, ctrl, alt, meta);
+            Ok(p.send(Input::Key(event.with_mods(mods).repeated(repeating))))
+        })
+    }
+
+    /// Text typed into the field that has the focus.
+    pub fn type_text(&self, text: &str) -> Result<bool, PageError> {
+        self.with(|p| Ok(p.send(Input::Text(text))))
+    }
+
+    /// A gamepad's button went down or up, by its number on the standard layout: 0 is the bottom face button.
+    pub fn pad_button(&self, index: u32, down: bool) -> Result<bool, PageError> {
+        let button = PadButton::standard(index as usize).ok_or_else(|| PageError::Unusable {
+            reason: format!("{index} isn't a standard gamepad button"),
+        })?;
+        self.send(|_| Input::Pad { button, down })
+    }
+
+    /// A gamepad's stick moved, from -1 to 1: axes 0 and 1 are the left stick's.
+    pub fn pad_axis(&self, index: u32, value: f32) -> Result<bool, PageError> {
+        let axis = PadAxis::standard(index as usize).ok_or_else(|| PageError::Unusable {
+            reason: format!("{index} isn't a standard gamepad axis"),
+        })?;
+        self.send(|_| Input::Axis { axis, value })
+    }
+}

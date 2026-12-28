@@ -1,0 +1,2 @@
+- Inline blocks and tables deep in each other's lines open in little time, whatever they're in: a flex or grid box, a table, a float. Each level could take twice as long as the one in it.
+- A box with a height of its own that's as wide as its content, such as a float with `overflow: hidden`, is as wide as a canvas or picture in it whose height is a percentage of that height. It could be no width at all, and hide it.

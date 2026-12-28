@@ -1,0 +1,22 @@
+{
+  "name": "Ruin.Runtime",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.9.0",
+      "define": "RUIN_INPUT_SYSTEM"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+<head>
+<title>Gradients, shadows, radii, filters and glass</title>
+<style>
+body { margin: 0; padding: 24px; background: #f2f3f7; font-family: inter; color: #1f2430 }
+h1 { font-size: 22px; margin: 0 0 18px }
+h2 { font-size: 13px; font-weight: 600; color: #687086; margin: 18px 0 10px; text-transform: uppercase; letter-spacing: 0.08em }
+.row { display: flex; flex-wrap: wrap; gap: 16px }
+.swatch { width: 120px; height: 84px; border-radius: 10px }
+.linear { background: linear-gradient(135deg, #ffb457, #ff5f6d) }
+.stops { background: linear-gradient(to right, #00c6ff 0%, #0072ff 50%, #7b2ff7 100%) }
+.radial { background: radial-gradient(circle at 30% 30%, #fff6b0, #ffb84d 40%, #d9480f) }
+.conic { background: conic-gradient(from 0deg, #ff5f6d, #ffc371, #47e891, #2fb4ff, #b45cff, #ff5f6d) }
+.box { width: 120px; height: 84px; background: #fff; border-radius: 12px }
+.soft { box-shadow: 0 8px 24px rgba(30, 40, 80, 0.18) }
+.hard { box-shadow: 6px 6px 0 #1f2430 }
+.layers { box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08), 0 4px 8px rgba(0, 0, 0, 0.08), 0 16px 32px rgba(0, 0, 0, 0.12) }
+.inset { background: #e7e9f0; box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.25) }
+.box:hover { background: #f7f8ff }
+.glow { background: #2f6bff; box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.25), 0 0 24px rgba(47, 107, 255, 0.6) }
+.shape { width: 120px; height: 84px; background: #4b5bd6 }
+.pill { border-radius: 999px }
+.leaf { border-radius: 0 48px }
+.blob { border-radius: 40% 60% 30% 70% }
+.ticket { border-radius: 4px 20px; border: 2px dashed #4b5bd6; background: #fff }
+.ring { border-radius: 50%; width: 64px; height: 64px; border: 10px solid #ffb457; background: transparent }
+.photo { width: 120px; height: 84px; border-radius: 10px; background: linear-gradient(135deg, #ffb457, #ff5f6d 50%, #2fb4ff) }
+.blurred { filter: blur(4px) }
+.gray { filter: grayscale(1) }
+.warm { filter: sepia(0.7) saturate(1.4) }
+.turned { filter: hue-rotate(120deg) }
+.cutout { width: 72px; height: 72px; margin: 6px 24px; border-radius: 50% 50% 8px 50%; background: #47e891;
+          filter: drop-shadow(6px 8px 6px rgba(30, 40, 80, 0.35)) }
+.photo:hover { filter: none }
+.under { position: relative; width: 120px; height: 84px; border-radius: 10px; overflow: hidden;
+         background: repeating-linear-gradient(45deg, #ff5f6d 0 8px, #fff 8px 16px, #2fb4ff 16px 24px) }
+.glass { position: absolute; left: 16px; top: 14px; width: 88px; height: 56px; border-radius: 12px;
+         background: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.7) }
+.frost { backdrop-filter: blur(6px) }
+.tint { backdrop-filter: blur(3px) grayscale(1) brightness(1.2) }
+.flip { backdrop-filter: invert(1) }
+.glass:hover { backdrop-filter: none }
+</style>
+</head>
+<body>
+<h1>Gradients, shadows, radii, filters and glass</h1>
+<h2>Gradients</h2>
+<div class="row"><div class="swatch linear"></div><div class="swatch stops"></div><div class="swatch radial"></div><div class="swatch conic"></div></div>
+<h2>Shadows</h2>
+<div class="row"><div class="box soft"></div><div class="box hard"></div><div class="box layers"></div><div class="box inset"></div><div class="box glow"></div></div>
+<h2>Radii and borders</h2>
+<div class="row"><div class="shape pill"></div><div class="shape leaf"></div><div class="shape blob"></div><div class="shape ticket"></div><div class="shape ring"></div></div>
+<h2>Filters</h2>
+<div class="row"><div class="photo blurred"></div><div class="photo gray"></div><div class="photo warm"></div><div class="photo turned"></div><div class="cutout"></div></div>
+<h2>Backdrop filters</h2>
+<div class="row"><div class="under"><div class="glass frost"></div></div><div class="under"><div class="glass tint"></div></div><div class="under"><div class="glass flip"></div></div></div>
+</body>
+</html>

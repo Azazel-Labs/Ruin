@@ -1,0 +1,10 @@
+# Cooldown rings sweep, a border turns and a badge pulses, all from @property values; hovering a stat fills its meter.
+wait 1
+move "Power" 0.5
+wait 0.8
+move "Speed" 0.3
+wait 0.8
+move "Armor" 0.3
+wait 0.8
+leave
+wait 1

@@ -1,0 +1,1 @@
+- In a box with `transform-style: preserve-3d`, when one box loses its background or border as another gets one (the pointer going from row to row), the old one is gone at once and the rest stays in place. The old one could stay, and boxes after it could be drawn elsewhere until the page was next built.

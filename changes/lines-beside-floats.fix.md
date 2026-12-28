@@ -1,0 +1,1 @@
+- Text beside a floated box moves with it on a live page: when what's in the float got longer or shorter, a line in a block of its own beside it stayed where it was.

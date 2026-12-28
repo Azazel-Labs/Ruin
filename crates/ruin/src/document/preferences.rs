@@ -1,0 +1,96 @@
+//! Host preference inputs for media queries.
+use super::*;
+
+impl Document {
+    /// Preferences used by media queries. Defaults to light and no reduced-motion preference.
+    pub fn media_preferences(&self) -> MediaPreferences {
+        self.media_preferences
+    }
+
+    /// Supply application/platform preferences. The next update reevaluates queries and restyles only
+    /// when their effective results change, including normal transitions and named animation changes.
+    /// This does not recolor controls or suppress animations unless the page's CSS requests it.
+    pub fn set_media_preferences(&mut self, preferences: MediaPreferences) {
+        self.media_preferences = preferences;
+    }
+
+    /// Primary and aggregate pointing capabilities supplied by the host, defaulting to no pointing devices.
+    pub fn media_input(&self) -> MediaInput {
+        self.media_input
+    }
+
+    /// Update pointing capabilities for the next update. Pointer events and :hover state remain independent.
+    pub fn set_media_input(&mut self, input: MediaInput) {
+        self.media_input = input;
+    }
+
+    /// Output resolution used by media queries, defaulting to one output pixel per CSS pixel.
+    pub fn media_resolution(&self) -> MediaResolution {
+        self.media_resolution
+    }
+
+    /// Update output resolution for media queries, without changing layout units or render scale.
+    /// Hosts should supply the same pixel ratio they render at (or INFINITE for vector output).
+    pub fn set_media_resolution(&mut self, resolution: MediaResolution) {
+        self.media_resolution = resolution;
+    }
+
+    /// The screen media queries describe: how the app is displayed (`display-mode`, standalone unless set) and
+    /// the screen's size (`device-width` and `device-height`, the viewport's unless set).
+    pub fn media_screen(&self) -> MediaScreen {
+        self.media_screen
+    }
+
+    /// Update the screen for media queries, from the next update.
+    ///
+    /// One that says it's a character grid, as a terminal is, has every page laid out in whole cells of 8 by 16 CSS
+    /// pixels, its text in a font that's a cell a character.
+    pub fn set_media_screen(&mut self, screen: MediaScreen) {
+        if screen.grid != self.media_screen.grid {
+            if screen.grid {
+                self.engine.add_cells();
+                self.add_grid_styles();
+            }
+            self.current = None;
+        }
+        self.media_screen = screen;
+    }
+
+    /// The environment variables `env()` reads: safe area insets, the title bar area, the virtual keyboard's
+    /// rect and the user's text size. All zero, with no title bar area and text at its usual size, unless set.
+    pub fn env_variables(&self) -> EnvVariables {
+        self.env_variables
+    }
+
+    /// Update `env()`'s variables. The next update restyles what reads `env()` when they changed.
+    pub fn set_env_variables(&mut self, variables: EnvVariables) {
+        self.env_variables = variables;
+    }
+
+    /// The color CSS reads as `AccentColor`: what the host said, or else the usual one of the system the page is on
+    /// ([`Document::platform`]).
+    pub fn system_accent(&self) -> SystemAccent {
+        self.accent
+            .or_else(|| self.platform.map(Platform::accent))
+            .unwrap_or_default()
+    }
+
+    /// Says which accent color the user picked in the system, for `AccentColor` and `AccentColorText`, which the
+    /// native style's desktop looks draw their controls with. `None` for the system's usual one. The next update
+    /// restyles what reads it. Ruin's window says it by itself, on Windows.
+    pub fn set_system_accent(&mut self, accent: Option<SystemAccent>) {
+        self.accent = accent;
+    }
+
+    pub(crate) fn media_environment(&self, viewport: Viewport) -> MediaEnvironment {
+        MediaEnvironment {
+            viewport: (viewport.width, viewport.height),
+            preferences: self.media_preferences,
+            input: self.media_input,
+            resolution: self.media_resolution,
+            screen: self.media_screen,
+            variables: self.env_variables,
+            accent: self.system_accent(),
+        }
+    }
+}

@@ -1,0 +1,106 @@
+/* No background: the page is see-through, over the game. */
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; color: #fff4fb; }
+
+.card {
+  position: absolute; border-radius: 20px; padding: 16px 20px;
+  background: linear-gradient(160deg, rgba(74, 28, 92, 0.72), rgba(28, 14, 52, 0.78));
+  border: 1px solid rgba(255, 170, 225, 0.38);
+  box-shadow: 0 12px 32px rgba(10, 0, 30, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+}
+.label { font-size: 13px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: #ffb3e0; }
+
+.score { left: 28px; top: 28px; width: 268px; transition: border-color 400ms; }
+.score.low { border-color: #ff5a6e; }
+.big {
+  font-size: 76px; line-height: 80px; font-weight: 800; color: #fff; transform-origin: 0 60%;
+  text-shadow: 0 0 26px rgba(255, 90, 190, 0.85);
+}
+.big.up { animation: up 480ms ease-out; }
+.big.down { animation: down 480ms ease-out; }
+@keyframes up { 0% { transform: scale(1); } 25% { transform: scale(1.35); color: #ffe45c; } 100% { transform: scale(1); } }
+@keyframes down { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-9px); color: #ff6b7c; } 45% { transform: translateX(8px); color: #ff6b7c; } 70% { transform: translateX(-4px); } }
+.gauge { position: relative; height: 14px; margin: 8px 0 8px; border-radius: 7px; overflow: hidden; background: rgba(8, 2, 24, 0.6); }
+.gauge .fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 33%; border-radius: 7px;
+  background: linear-gradient(90deg, #ff4f9a, #ffb14a 60%, #ffe45c);
+  transition: width 420ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.gauge .crash { position: absolute; inset: 0; background: repeating-linear-gradient(120deg, rgba(255, 90, 110, 0.35) 0 6px, transparent 6px 12px); width: 33%; }
+.row { display: flex; justify-content: space-between; font-size: 13px; color: #d9b8e6; }
+#mood { color: #ffe45c; font-weight: 700; }
+.low #mood { color: #ff8391; }
+
+.eaten { left: 28px; top: 242px; width: 268px; display: flex; align-items: center; gap: 20px; padding: 12px 20px; }
+.eaten svg { width: 38px; height: 38px; fill: #ffb3e0; }
+.eaten b { display: block; font-size: 26px; line-height: 28px; }
+.eaten span { font-size: 12px; color: #d9b8e6; }
+
+.map { right: 28px; top: 28px; width: 322px; padding: 14px 18px 18px; }
+.board {
+  position: relative; width: 284px; height: 189px; margin-top: 10px; border-radius: 10px; overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 190, 235, 0.16) 0 1px, transparent 1px 13.5238px),
+    repeating-linear-gradient(0deg, rgba(255, 190, 235, 0.16) 0 1px, transparent 1px 13.5px),
+    rgba(12, 4, 34, 0.62);
+}
+.board i { position: absolute; left: 0; top: 0; width: 13.5px; height: 13.5px; border-radius: 50%; }
+.alien { background: #7cf5a5; box-shadow: 0 0 12px #7cf5a5; transition: transform 200ms ease-out; }
+.cake { background: #ffd84a; opacity: 0; animation: ping 1s ease-out infinite; }
+.cake.on { opacity: 1; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(255, 216, 74, 0.9); } 100% { box-shadow: 0 0 0 16px rgba(255, 216, 74, 0); } }
+
+/* Its left top corner is the page's: a transform puts its middle at a place in the world. */
+.tag {
+  position: absolute; left: -52px; top: -62px; width: 104px; height: 36px; padding: 0 12px; border-radius: 18px;
+  display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity 160ms;
+  background: rgba(40, 14, 58, 0.86); border: 2px solid #ffd84a; pointer-events: none;
+}
+.tag.on { opacity: 1; }
+.tag b { width: 28px; font-size: 16px; text-align: right; }
+.fresh { flex: 1; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.2); }
+.fresh i { display: block; width: 100%; height: 100%; border-radius: 4px; background: #ffd84a; }
+.tag.stale { border-color: #ff5a6e; }
+.tag.stale .fresh i { background: #ff5a6e; }
+
+.pops { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.pop {
+  position: absolute; left: -120px; top: -40px; width: 240px; text-align: center; font-size: 46px; font-weight: 800; opacity: 0;
+  text-shadow: 0 3px 0 rgba(60, 0, 60, 0.7), 0 0 22px rgba(255, 90, 190, 0.9);
+}
+.pop.yum { color: #ffe45c; animation: rise 1100ms ease-out; }
+.pop.stale { color: #ff7a88; font-size: 34px; animation: rise 1300ms ease-out; }
+@keyframes rise {
+  0% { opacity: 0; margin-top: 10px; } 12% { opacity: 1; } 65% { opacity: 1; } 100% { opacity: 0; margin-top: -90px; }
+}
+
+.keys { position: absolute; right: 28px; bottom: 28px; width: 150px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
+kbd {
+  width: 46px; height: 46px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background: rgba(40, 14, 58, 0.72); border: 1px solid rgba(255, 170, 225, 0.38); box-shadow: 0 4px 0 rgba(14, 2, 30, 0.8);
+  transition: transform 90ms, background-color 90ms;
+}
+kbd.up { margin: 0 50px; }
+kbd i { width: 0; height: 0; border: 8px solid transparent; border-bottom-color: #ffd0ee; border-top-width: 0; }
+kbd.down i { transform: rotate(180deg); }
+kbd.left i { transform: rotate(-90deg); }
+kbd.right i { transform: rotate(90deg); }
+kbd.on { background: #ff4fae; transform: translateY(4px); box-shadow: none; }
+
+.over {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0;
+  background: rgba(24, 4, 44, 0.5); backdrop-filter: blur(10px); transition: opacity 350ms;
+}
+.over.on { visibility: visible; opacity: 1; }
+.sheet { text-align: center; }
+h1 { margin: 0; font-size: 72px; font-weight: 800; text-shadow: 0 0 40px #ff4fae; }
+p { font-size: 20px; color: #f1d3ee; }
+button {
+  height: 56px; padding: 0 34px; border: none; border-radius: 28px; font-size: 20px; font-weight: 700; color: #3a0634; cursor: pointer;
+  background: linear-gradient(180deg, #ffe98a, #ffc23d); box-shadow: 0 6px 0 #b8741a; transition: transform 120ms;
+}
+button:hover { transform: scale(1.05); }
+button:active { transform: translateY(4px); }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+small { display: block; margin-top: 16px; color: #d9b8e6; }

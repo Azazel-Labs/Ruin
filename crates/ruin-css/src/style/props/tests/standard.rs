@@ -1,0 +1,135 @@
+//! Values the CSS standard's own tests (web-platform-tests) found Ruin taking or refusing wrongly.
+
+use super::*;
+
+fn refused(name: &str, values: &[&str]) {
+    for v in values {
+        assert!(parse_str(name, v).is_err(), "{name}: {v}");
+    }
+}
+
+fn taken(name: &str, values: &[&str]) {
+    for v in values {
+        assert!(parse_str(name, v).is_ok(), "{name}: {v}");
+    }
+}
+
+#[test]
+fn sizes_are_never_negative_as_written() {
+    for name in ["width", "height", "min-width", "min-height", "max-width", "max-height"] {
+        refused(name, &["-1px", "-10%", "-2em"]);
+        taken(name, &["0", "1px", "calc(10px - 20px)"]);
+    }
+    refused("flex-basis", &["-1px"]);
+    refused("grid-template-columns", &["-1px", "-1fr", "fit-content(-1px)"]);
+    // Math is held at zero instead.
+    assert_eq!(
+        parse_str("width", "calc(10px - 20px)").unwrap(),
+        [Decl::Width(Size::Length(Length::Px(0.0)))]
+    );
+}
+
+#[test]
+fn line_widths_have_names_and_no_percentages() {
+    for name in [
+        "border-width",
+        "border-top-width",
+        "border-inline-width",
+        "outline-width",
+        "column-rule-width",
+    ] {
+        taken(name, &["thin", "Medium", "thick", "2px"]);
+        refused(name, &["-1px", "10%", "wide"]);
+    }
+    assert_eq!(
+        parse_str("border-width", "thin medium thick 7px").unwrap(),
+        [1.0, 3.0, 5.0, 7.0]
+            .iter()
+            .enumerate()
+            .map(|(k, &w)| Decl::BorderWidth(k, Length::Px(w)))
+            .collect::<Vec<_>>()
+    );
+    taken("border", &["thick solid red", "solid", "red medium double"]);
+    refused("border", &["1px 2px solid", "solid dashed", "red blue", "-1px solid"]);
+}
+
+#[test]
+fn a_shadow_has_its_lengths_together_and_no_negative_blur() {
+    taken(
+        "box-shadow",
+        &["1px 2px red", "inset 1px 2px 3px -4px red", "red 1px 2px inset"],
+    );
+    refused(
+        "box-shadow",
+        &["1px red 2px", "1px 2px -3px", "inset 1px 2px inset", "red 1px 2px blue"],
+    );
+}
+
+#[test]
+fn a_color_written_with_commas_is_all_of_one_kind() {
+    taken(
+        "color",
+        &[
+            "rgb(255, 0, 0)",
+            "rgb(100%, 0%, 0%, 50%)",
+            "hsl(120, 100%, 50%)",
+            "hsl(120deg, 100%, 50%, 0.5)",
+            "rgb(100% 0 50%)",
+        ],
+    );
+    refused(
+        "color",
+        &[
+            "rgb(100%, 0, 0)",
+            "rgb(255, 0 0)",
+            "rgb(255 0, 0)",
+            "hsl(120, 100, 50)",
+            "hsl(50%, 100%, 50%)",
+            "hwb(120, 0%, 0%)",
+            "lab(50, 0, 0)",
+        ],
+    );
+}
+
+#[test]
+fn a_background_without_an_image_keeps_how_one_repeats() {
+    let mut s = ComputedStyle::default();
+    for (name, value) in [
+        ("background", "repeat-x"),
+        ("background-image", "linear-gradient(red, blue)"),
+    ] {
+        for d in parse_str(name, value).unwrap() {
+            apply(&mut s, &d, &ComputedStyle::default(), Root::default(), (800.0, 600.0));
+        }
+    }
+    let mut whole = ComputedStyle::default();
+    for d in parse_str("background", "linear-gradient(red, blue) repeat-x").unwrap() {
+        apply(
+            &mut whole,
+            &d,
+            &ComputedStyle::default(),
+            Root::default(),
+            (800.0, 600.0),
+        );
+    }
+    assert_eq!(s.background_repeat, whole.background_repeat);
+    assert_eq!(s.background_image, whole.background_image);
+}
+
+#[test]
+fn overflow_beside_a_scroll_container_axis_computes_to_one() {
+    let axes = |v: &str| {
+        let mut s = ComputedStyle::default();
+        for d in parse_str("overflow", v).unwrap() {
+            apply(&mut s, &d, &ComputedStyle::default(), Root::default(), (800.0, 600.0));
+        }
+        s.finish_overflow();
+        (s.overflow_x, s.overflow_y)
+    };
+    use Overflow::*;
+    assert_eq!(axes("clip visible"), (Clip, Visible));
+    assert_eq!(axes("clip"), (Clip, Clip));
+    assert_eq!(axes("clip hidden"), (Hidden, Hidden));
+    assert_eq!(axes("hidden visible"), (Hidden, Auto));
+    assert_eq!(axes("visible scroll"), (Auto, Scroll));
+}

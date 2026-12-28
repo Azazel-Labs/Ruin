@@ -1,0 +1,13 @@
+# What Unity makes when it opens the project.
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
+/Build/
+*.csproj
+*.sln
+*.slnx
+/.vscode/
+/ProjectSettings/PackageManager.policy
+/ProjectSettings/Packages/

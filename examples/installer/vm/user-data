@@ -1,0 +1,11 @@
+#cloud-config
+hostname: harbor
+users:
+  - name: root
+    ssh_authorized_keys: ["@KEY@"]
+  - name: installer
+    shell: /usr/sbin/nologin
+disable_root: false
+ssh_pwauth: false
+package_update: true
+packages: [libinput10, libxkbcommon0, libseat1, xkb-data, libx11-data, kbd]
