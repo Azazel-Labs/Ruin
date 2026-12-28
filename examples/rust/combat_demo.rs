@@ -174,6 +174,8 @@ impl CombatDemo {
         if time - self.read_at < READ {
             return;
         }
+        // The first frame alone, with everything in it made, says little of what one costs.
+        let first = self.read_at == 0.0;
         self.read_at = time;
         if let Some(n) = self.shown[0] {
             doc.set_text(n, &grouped(self.pool.len() as u32));
@@ -181,6 +183,7 @@ impl CombatDemo {
         for (shown, (sum, count)) in self.shown[1..].iter().zip(&mut self.costs) {
             if let Some(n) = *shown
                 && *count > 0
+                && !first
             {
                 doc.set_text(n, &format!("{:.2}", *sum / f64::from(*count)));
             }
