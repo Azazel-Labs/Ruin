@@ -1896,6 +1896,25 @@ its Automotive images. It has been played in that emulator only, not in a real c
   car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
 - A page with [the native style](#the-native-style) turns dark at night with the car.
 
+### A TV
+
+Android TV and Google TV run an Android app of Ruin's too. [Lamplight](../examples/tv) is one, with rows of shows and a
+player: `cargo xtask android --run examples/tv` opens it on the TV or TV emulator that's connected. It has run in Google's
+emulator only, not on a real TV yet.
+
+- **A remote is a keyboard** with arrows, Enter and Back. The arrows move the focus to what's in that direction, with no
+  code, among what Tab reaches: a `button`, a link, `tabindex="0"`. A list with `navkeys="app"` leaves them to the app,
+  as the sample's rows do to remember where each was left.
+- **`:focus-visible` has to be seen from the couch.** There's no pointer and no hover: the sample's show grows and gets a
+  bright edge.
+- **Sizes:** a page is 960 by 540 pixels on every TV, whatever its resolution. Keep 48px from the sides and 27px from the
+  top and bottom, which some TVs cut off, and letters at 14px or more. The sample's tests measure its page.
+- **Back** goes to where the user came from, and from the first screen out of the app. Google Play checks that.
+- The manifest's activity has the `LEANBACK_LAUNCHER` category and the app a banner, or the home screen doesn't list it.
+  `android.hardware.touchscreen` must be marked as not required.
+- The TV sleeps in the middle of a film unless the app asks it not to: the sample does while a show plays, and stops
+  asking when it's paused.
+
 ### Electronic paper
 
 An e-paper panel shows black and white, or a few grays or inks, and keeps its picture without power. A new picture takes

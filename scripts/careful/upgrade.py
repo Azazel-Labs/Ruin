@@ -4,7 +4,7 @@
     python3 scripts/careful/upgrade.py --old CHECKOUT
 
 It lays the last release's samples over this checkout, as it's meant for a checkout of its own on CI: the `ruin` command and
-its samples, the Bevy, macroquad, Rhai, Godot, installer, handheld, terminal, Cloud Phone and Android ones,
+its samples, the Bevy, macroquad, Rhai, Godot, installer, handheld, terminal, Cloud Phone, Android and TV ones,
 the C examples and the C# tests. cargo-semver-checks
 (scripts/breaking.py) compares signatures; this finds what it can't: a type that's no longer inferred, a trait that's
 ambiguous now, a C function that's gone. What stops building must be something a `breaking` note tells people of.
@@ -34,6 +34,7 @@ def builds(root):
         ("The terminal", "examples/terminal", [*CARGO, "--all-targets"]),
         ("Cloud Phone", "examples/cloud-phone", [*CARGO, "--target", "wasm32-unknown-unknown"]),
         ("Android", "examples/android", [*CARGO, "--target", "aarch64-linux-android"]),
+        ("The TV app", "examples/tv", [*CARGO, "--target", "aarch64-linux-android"]),
     ]
     library = "target/release/libruin_capi.a"
     for path in sorted(glob.glob(f"{root}/examples/c/*.c")):

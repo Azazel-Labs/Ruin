@@ -7,7 +7,7 @@ name: Nightly
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
 # Advance, Pebble and TI-89 examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
-# boards, the PaperS3's program a run in one of its chip, the watch and car samples a run in Google's emulators, and
+# boards, the PaperS3's program a run in one of its chip, the watch, car and TV samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
 #
@@ -1311,6 +1311,56 @@ jobs:
           path: examples/harmony/target/check
           if-no-files-found: ignore
 
+  # The app for TVs on a Google TV from Google's emulator, used with a remote's keys (examples/tv/check.py). It isn't a
+  # real TV, and the runner has no GPU, so SwiftShader draws.
+  tv:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Not in target, which the cache brings back: the TV can't be made twice.
+      ANDROID_AVD_HOME: /tmp/avd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-linux-android
+      - name: Test the app and its page
+        working-directory: examples/tv
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+      - run: cargo xtask android --abi x86_64 examples/tv
+      - name: Start the TV
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;google-tv;x86_64'
+          cargo xtask sdks install android-emulator android-tv-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name tv --package "$image" --device tv_1080p
+          bash scripts/android-emulator.sh tv -memory 4096
+      - name: Use it
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-pil
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sleep 30
+          # Twice at most: on a slow machine Android may say that an app of its own isn't responding, in the middle of it.
+          python3 examples/tv/check.py || { sleep 60; python3 examples/tv/check.py; }
+      - if: failure()
+        run: tail -60 emulator.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tv-screens
+          path: examples/tv/target/check
+          if-no-files-found: ignore
+
   # The Godot sample: built, imported and played in Godot itself, with GDScript and C#. Godot's own renderer draws its
   # pages with lavapipe, and each frame must match Ruin's CPU renderer (examples/godot/src/selftest.rs).
   godot:
@@ -1419,7 +1469,7 @@ jobs:
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
       linux-phone, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, calculator, standard, package, ios,
-      wear, car, harmony, godot, engines]
+      wear, car, tv, harmony, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

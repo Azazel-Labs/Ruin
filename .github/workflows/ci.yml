@@ -532,6 +532,13 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
+      # The nightly uses it in Google's TV emulator, with a remote's keys.
+      - name: Check the sample for TVs
+        working-directory: examples/tv
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
       # The nightly uses it in real terminals.
       - name: Check the sample for terminals
         working-directory: examples/terminal

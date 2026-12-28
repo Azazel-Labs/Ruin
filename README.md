@@ -100,6 +100,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📱 **Phones and tablets** | [Android](docs/guide.md#an-android-app) and [iOS](docs/guide.md#an-ios-app), with the system's own keyboard, clipboard, fonts and text size, [HarmonyOS](examples/harmony/README.md), with all but the clipboard so far, and [phones that run Linux itself](examples/linux-phone/README.md), with Phosh or Plasma Mobile |
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them, and [phones with buttons](examples/cloud-phone/README.md) that get their apps from Cloud Phone's servers |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
+| 📺 **TVs** | [Android TV and Google TV](examples/tv/README.md), from the couch, with a remote |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
@@ -109,8 +110,8 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
-The phone apps, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only run
-in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
+The phone apps, TVs, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only
+run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
 real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
@@ -391,9 +392,11 @@ need it, builds from source, and puts the plugin where the engine looks.
   watch yet ([example](examples/pebble/README.md)).
 - **Apple Watch:** a page in a SwiftUI app, drawn by the CPU, as Apple Watch gives apps no Metal, and scrolled by the
   crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).
+- **Android TV and Google TV:** an app that shows what's on and plays it, with a remote. It runs in Google's TV emulator
+  every night, and hasn't run on a real TV yet ([example](examples/tv/README.md), [how](docs/guide.md#a-tv)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
-  32-bit ARM, glibc and musl) and the web. Every night it also runs apps in the iPhone simulator and in Android's watch
-  and car emulators. For RISC-V Linux and FreeBSD it checks only that Ruin compiles. Ruin can draw a whole
+  32-bit ARM, glibc and musl) and the web. Every night it also runs apps in the iPhone simulator and in Android's watch,
+  car and TV emulators. For RISC-V Linux and FreeBSD it checks only that Ruin compiles. Ruin can draw a whole
   app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
   in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
   screen](examples/car/README.md). The iPhone's app opens on the iPad and in a window on [Apple Vision
@@ -464,8 +467,8 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 
 ## On devices, large and small
 
-The small ones, the phones, the watches, a car, a headset and glasses, each recorded in its emulator or simulator, or for
-Meta's glasses and Cloud Phone in Chrome at their size:
+The small ones, the phones, the watches, a car, a TV, a headset and glasses, each recorded in its emulator or simulator,
+or for Meta's glasses and Cloud Phone in Chrome at their size:
 
 <table>
 <tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -536,7 +539,9 @@ Meta's glasses and Cloud Phone in Chrome at their size:
 </tr>
 </table>
 <table>
-<tr><td><a href="examples/ios/README.md#on-an-apple-vision-pro"><img src="examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
+<tr><td width="54%"><a href="examples/tv/README.md"><img src="examples/tv/lamplight.webp" width="100%" alt="An app in Google's TV emulator: a remote goes along two rows of shows, with a large picture and the story of each above them, then plays one, winds it forward, pauses it and goes back"></a><br>
+<b>Android TV and Google TV</b></td>
+<td width="46%"><a href="examples/ios/README.md#on-an-apple-vision-pro"><img src="examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
 <b>Apple Vision Pro</b>, where the iPhone's sample opens as it is</td>
 </tr>
 </table>
@@ -668,6 +673,13 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Terminal&amp;place=Terminal"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/terminal-dark.svg"><img alt="Rating for Terminal" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/terminal.svg"></picture></a></td>
 <td nowrap>Overlay in OBS<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Overlay%20in%20OBS&amp;place=Overlay%20in%20OBS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs-dark.svg"><img alt="Rating for Overlay in OBS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs.svg"></picture></a></td>
+</tr>
+<tr>
+<td rowspan="1"><b>📺 TVs</b></td>
+<td nowrap>Android TV or Google TV<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20TV%20or%20Google%20TV&amp;place=Android%20TV%20or%20Google%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-dark.svg"><img alt="Rating for Android TV or Google TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td rowspan="1"><b>⌚ Watches and cars</b></td>

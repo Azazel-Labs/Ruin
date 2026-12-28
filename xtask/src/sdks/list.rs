@@ -218,6 +218,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["android-emulator", "android-car-image"],
     ),
     platform(
+        "tv",
+        "Android TV and Google TV",
+        &[ANDROID, &["x86_64-linux-android"]],
+        &["android-emulator", "android-tv-image"],
+    ),
+    platform(
         "ios",
         "iPhone and iPad",
         &[&["xcode", "aarch64-apple-ios", "aarch64-apple-ios-sim"]],
@@ -606,6 +612,16 @@ pub(crate) const TOOLS: &[Tool] = &[
             ),
         ]),
         disk: 5800,
+        ..TOOL
+    },
+    Tool {
+        name: "android-tv-image",
+        title: "A Google TV with Android 16, for the emulator",
+        how: How::Android(&[
+            (X64, "system-images;android-36;google-tv;x86_64", 1_010_386_331),
+            (ARM64, "system-images;android-36;google-tv;arm64-v8a", 995_232_986),
+        ]),
+        disk: 8400,
         ..TOOL
     },
     Tool {
