@@ -37,7 +37,8 @@ impl Build {
         let units = self.units();
         self.mark_motion_paths();
         let snap = !matches!(units, edges::Units::Drawn);
-        let covered = || edges::covers(path, &xf, bounds) || edges::sparse(path, transform, style, bounds);
+        let covered =
+            || edges::covers(path, transform, style, &xf, bounds) || edges::sparse(path, transform, style, bounds);
         if !snap && self.index < self.edges_from && !covered() {
             self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
             if self.path_texels > self.path_budget {

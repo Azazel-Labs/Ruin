@@ -13,7 +13,7 @@ impl Raster {
         let Some(bounds) = edges::bounds_through(path, t) else {
             return false;
         };
-        if !edges::covers(path, &xf, bounds) && !edges::sparse(path, t, style, bounds) {
+        if !edges::covers(path, t, style, &xf, bounds) && !edges::sparse(path, t, style, bounds) {
             return false;
         }
         let Some(prog) = edges::unit_of(&xf, t, bounds).and_then(|unit| edges::program(path, t, style, unit)) else {
