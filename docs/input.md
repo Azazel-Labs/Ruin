@@ -107,7 +107,8 @@ document's clock). Send `PointerMove`, `PointerDown`, `PointerUp`, `PointerLeave
 
 - A mouse or pen hovers, presses what it goes down on (and focuses it), and clicks on release over the same
   element. In a field it drags a selection, and a double click selects a word, a triple click everything. On a
-  scrollbar it drags the thumb, and pressing the lane beside the thumb pages toward it.
+  scrollbar it drags the thumb, and pressing the lane beside the thumb pages toward it. When the page is laid out or
+  scrolled under a mouse that rests, the next update hovers what's under it now, unless it holds a button down.
 - A touch doesn't hover. It presses where it lands, and a tap focuses and clicks. Past a slop of 1/12 inch (8 px on a screen of CSS's inch; see
   [Screen density](#screen-density-inches-on-the-glass)) it scrolls the
   scroll container it landed in, when that element's `touch-action` allows the axis, and flings on when let go

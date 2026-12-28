@@ -135,6 +135,7 @@ mod recolor;
 mod redraw;
 mod registered;
 mod reloading;
+mod resting_pointer;
 mod restyle;
 mod ruby;
 mod scenes3d;
