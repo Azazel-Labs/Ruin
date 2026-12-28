@@ -71,7 +71,7 @@ impl AccessMirror {
                 && let Some(was) = before.get(n.node)
             {
                 let origin_was = place(before, was);
-                if was == n && origin_was == origin {
+                if was == n && origin_was == origin && !goes_by_others(before, &tree, n) {
                     continue;
                 }
                 old.clear();
@@ -112,6 +112,15 @@ impl AccessMirror {
         self.sent = Some((tree, revision));
         out
     }
+}
+
+/// Whether what's written of `n`, the same in both trees, may differ by what's around it, in it or named by it.
+fn goes_by_others(before: &AccessTree, tree: &AccessTree, n: &AccessNode) -> bool {
+    let around = |t: &AccessTree| n.parent.and_then(|p| t.get(p)).and_then(|p| p.language.clone());
+    let there = |id: &NodeId| before.get(*id).is_some() != tree.get(*id).is_some();
+    (n.role.named_by_content() && !n.children.is_empty())
+        || n.controls.iter().chain(&n.active_descendant).any(there)
+        || around(before) != around(tree)
 }
 
 /// Where `n` is, from its nearest parent that's drawn; `None` when it isn't drawn itself.
@@ -584,5 +593,39 @@ mod tests {
         let json = mirror.update(&d, User::FIRST).unwrap();
         assert!(node(&d, &json, "g").unwrap().contains(r#""lang":"de""#));
         assert_eq!(node(&d, &json, "b"), None);
+        // One that said the same as what was around it says it once that differs.
+        let b = d.element_by_id("b").unwrap();
+        d.set_attr(b, "lang", Some("de"));
+        assert_eq!(mirror.update(&d, User::FIRST), None);
+        d.set_attr(g, "lang", Some("es"));
+        let json = mirror.update(&d, User::FIRST).unwrap();
+        assert!(node(&d, &json, "b").unwrap().contains(r#""lang":"de""#));
+    }
+
+    #[test]
+    fn what_goes_by_others_is_sent_as_they_change() {
+        let mut d = doc(
+            "<body><button id=b aria-controls=c>B</button><h2 id=h>One <a href=x id=a>two</a></h2>\
+            <p id=x>t</p></body>",
+        );
+        let mut mirror = AccessMirror::default();
+        mirror.update(&d, User::FIRST).unwrap();
+        let x = d.element_by_id("x").unwrap();
+        d.insert_html(x, None, "<span role=group aria-label=C id=c>c</span>")
+            .unwrap();
+        d.update(SIZE);
+        let json = mirror.update(&d, User::FIRST).unwrap();
+        assert!(node(&d, &json, "b").unwrap().contains("aria-controls"), "{json}");
+        // The heading's own name stays, and what's in it no longer says it.
+        let (h, a) = (d.element_by_id("h").unwrap(), d.element_by_id("a").unwrap());
+        d.set_attr(h, "aria-label", Some("One two"));
+        mirror.update(&d, User::FIRST);
+        d.set_text(a, "three");
+        d.update(SIZE);
+        let json = mirror.update(&d, User::FIRST).unwrap();
+        assert!(
+            node(&d, &json, "h").unwrap().contains(r#""aria-label":"One two""#),
+            "{json}"
+        );
     }
 }

@@ -4,13 +4,17 @@
 //!
 //! What can own and be owned is what Chrome lets: the first owner in document order has it, nothing owns itself or
 //! what it's in, and a hidden owner, a text field or an owner with nothing in it (a button, an image) has none, so that
-//! what it names stays where it is.
+//! what it names stays where it is. Owning also stops where it would make the tree [`DEEPEST`] deep, which no page needs:
+//! one can name element after element, each owning the next, and every reader goes down the tree a call for each level.
 
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::{FastMap, FastSet};
 use crate::style::computed::Visibility;
 
 use crate::document::Document;
+
+/// How many levels of the tree what's owned may be under, and hold, in all.
+const DEEPEST: u32 = 128;
 
 /// Which elements of a page are owned by which: empty for a page without `aria-owns`.
 #[derive(Default)]
@@ -44,22 +48,49 @@ impl Document {
         let Some(name) = self.atoms().get("aria-owns") else {
             return owned;
         };
-        for owner in self.tree.descendants(self.tree.root()) {
+        // How many levels are in each element, at most: what's owned goes where it's counted, and isn't taken off where it
+        // was.
+        let mut levels: FastMap<NodeId, u32> = FastMap::default();
+        let all: Vec<NodeId> = self.tree.descendants(self.tree.root()).collect();
+        for &n in all.iter().rev() {
+            let own = levels.get(&n).copied().unwrap_or(0);
+            if let Some(p) = self.tree.node(n).parent() {
+                let up = levels.entry(p).or_default();
+                *up = (*up).max(own + 1);
+            }
+        }
+        let mut above: FastSet<NodeId> = FastSet::default();
+        for owner in all {
             let Some(ids) = self.tree.element(owner).and_then(|e| e.attr(name)) else {
                 continue;
             };
             if !self.can_own(owner) {
                 continue;
             }
+            above.clear();
+            above.extend(owned.chain(self, owner));
+            let deep = above.len() as u32;
             for id in ids.value.split_ascii_whitespace() {
                 let Some(child) = self.element_by_id(id) else { continue };
+                let inside = levels.get(&child).copied().unwrap_or(0);
                 let fits = !owned.owner.contains_key(&child)
-                    && self.can_be_owned(child)
-                    && !owned.chain(self, owner).any(|n| n == child);
-                if fits {
-                    owned.owner.insert(child, owner);
-                    owned.owns.entry(owner).or_default().push(child);
+                    && !above.contains(&child)
+                    && deep + 1 + inside <= DEEPEST
+                    && self.can_be_owned(child);
+                if !fits {
+                    continue;
                 }
+                let mut under = inside;
+                for n in owned.chain(self, owner) {
+                    under += 1;
+                    let own = levels.entry(n).or_default();
+                    if *own >= under {
+                        break;
+                    }
+                    *own = under;
+                }
+                owned.owner.insert(child, owner);
+                owned.owns.entry(owner).or_default().push(child);
             }
         }
         owned

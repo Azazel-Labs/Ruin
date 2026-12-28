@@ -636,3 +636,77 @@ fn what_has_no_box_is_not_in_the_tree() {
         "- document\n  - paragraph\n    - text \"here\"\n"
     );
 }
+
+#[test]
+fn a_label_with_several_fields_names_each() {
+    let d = doc("<body><label>Size <input id=w value=3> by <input id=h value=4></label></body>");
+    let tree = d.access_tree(User::FIRST);
+    let name = |id: &str| tree.get(d.element_by_id(id).unwrap()).unwrap().name.clone();
+    // Another field in the label is its value, as in any name.
+    assert_eq!((name("w"), name("h")), ("Size by 4".into(), "Size 3 by".into()));
+
+    // Labels that hold each other's field.
+    let d = doc(
+        "<body><label for=a>A <button id=b>b</button></label><label for=b>B <button id=a>a</button></label></body>",
+    );
+    let tree = d.access_tree(User::FIRST);
+    let name = |id: &str| tree.get(d.element_by_id(id).unwrap()).unwrap().name.clone();
+    assert_eq!((name("a"), name("b")), ("A b".into(), "B a".into()));
+
+    // Many in one take work by how many there are, not by that for each of the levels names are followed for.
+    let many = "<fieldset><legend><button>x</button></legend></fieldset>".repeat(60);
+    let d = doc(&format!("<body><label>{many}</label></body>"));
+    assert_eq!(d.access_tree(User::FIRST).with_role(Role::Button).count(), 60);
+}
+
+#[test]
+fn owning_ends_before_the_tree_is_too_deep() {
+    let depth = |d: &Document| {
+        let tree = d.access_tree(User::FIRST);
+        let up = |n: &AccessNode| std::iter::successors(n.parent, |&p| tree.get(p).unwrap().parent).count();
+        (tree.len(), tree.iter().map(up).max().unwrap())
+    };
+    let p = |i: usize, owns: usize| format!("<p id=a{i} aria-owns=a{owns}>x</p>");
+    // Each owns the next, and each the one before.
+    let down: String = (0..3000).map(|i| p(i, i + 1)).collect();
+    let up: String = (1..3000).map(|i| p(i, i - 1)).collect();
+    // What's owned is deep itself.
+    let tall: String = (0..100)
+        .map(|i| {
+            format!(
+                "<ul id=a{i} aria-owns=a{}><li>{}{}</li></ul>",
+                i + 1,
+                "<ul><li>".repeat(9),
+                "</li></ul>".repeat(9)
+            )
+        })
+        .collect();
+    for (html, nodes) in [(down, 6001), (up, 5999), (tall, 2001)] {
+        let (len, deep) = depth(&doc(&format!("<body>{html}</body>")));
+        assert_eq!(len, nodes);
+        assert!((60..=130).contains(&deep), "{deep}");
+    }
+}
+
+#[test]
+fn a_hidden_label_that_goes_changes_the_revision() {
+    let mut d = doc("<body><button id=b aria-labelledby=h>x</button><p id=h hidden>Hidden label</p></body>");
+    let name = |d: &Document| {
+        d.access_tree(User::FIRST)
+            .with_role(Role::Button)
+            .next()
+            .unwrap()
+            .name
+            .clone()
+    };
+    let (h, first) = (d.element_by_id("h").unwrap(), d.access_revision());
+    d.insert_html(h, None, " more").unwrap();
+    d.update(viewport());
+    assert_eq!(name(&d), "Hidden label more");
+    let second = d.access_revision();
+    assert_ne!(first, second);
+    d.remove(h).unwrap();
+    d.update(viewport());
+    assert_eq!(name(&d), "x");
+    assert_ne!(second, d.access_revision());
+}

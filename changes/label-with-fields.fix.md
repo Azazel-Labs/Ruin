@@ -1,0 +1,1 @@
+A `<label>` with two fields in it, or two labels that each hold the other's field, no longer ends the app when a screen reader or `ruin check --access` reads the page. Each field's name has the other's value in it, as in browsers.

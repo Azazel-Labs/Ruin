@@ -368,6 +368,8 @@ impl Document {
             return Err(EditError::Root);
         }
         let leaves = self.leaves(node);
+        // Something may be named by it, though it isn't drawn.
+        self.access_edits += 1;
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.release_inside(node);
@@ -460,6 +462,7 @@ impl Document {
     /// Records that `node` was added to `parent`, or `moved` there, for the next update to take in.
     pub(crate) fn added(&mut self, parent: NodeId, node: NodeId, moved: bool) {
         self.splices.parent(parent);
+        self.access_edits += 1;
         self.svgs_changed
             .extend(crate::document::svg::svg_root(&self.tree, &self.atoms, parent));
         if moved {

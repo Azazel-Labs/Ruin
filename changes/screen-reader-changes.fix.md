@@ -1,0 +1,1 @@
+Screen readers are told of changes they could miss: a name that comes from a hidden label that is removed, a heading whose own name stays while its text changes, a language that starts to differ from what is around it, and `aria-controls` once the element it names is there. A long chain of `aria-owns` ends at 128 levels.
