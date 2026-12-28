@@ -320,7 +320,7 @@ const FROSTED: &str = r##"<html><head><style>
     .panel { width: 100px; height: 80px; background: #eee }
     #glass { left: 0; top: 100px; width: 400px; height: 200px; backdrop-filter: blur(4px); background: #fff2 }
 </style></head><body>
-    <div class="box" style="left: 30px; top: 30px"></div><div class="panel" style="left: 10px; top: 10px"></div>
+    <div class="box" style="left: 30px; top: 30px"></div><div class="panel" style="left: 0; top: 0; width: 400px; height: 90px"></div>
     <div class="box" style="left: 160px; top: 150px"></div>
     <div id="glass"></div>
     <div class="panel" style="left: 130px; top: 130px"></div>
@@ -351,7 +351,7 @@ fn what_a_backdrop_reads_is_drawn_and_the_rest_left_out() {
             .map(|&(_, [_, _, w, h])| u64::from(w) * u64::from(h))
             .sum();
         let px = |v: f32| (v * scale) as u64;
-        let shown = px(100.0) * px(80.0) + px(40.0) * px(30.0);
+        let shown = px(400.0) * px(90.0) + px(40.0) * px(30.0);
         assert_eq!(around, px(400.0) * px(300.0) - shown, "@{scale}x");
         // Looked at one by one, the same.
         let quick = (core.hidden.clone(), core.trims.clone());
@@ -713,4 +713,29 @@ fn candidates_are_put_in_order() {
         crate::render::occlusion::in_order(&mut got, &mut spare);
         assert_eq!(got, want);
     }
+}
+
+/// A background under small panels is drawn whole, as each piece of what shows around them would be a draw that saves
+/// little, and one under a big panel only where it shows.
+#[test]
+fn a_background_is_cut_only_where_each_piece_saves_enough() {
+    let page = |panels: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0; background: #888 }} div {{ position: absolute; background: #eee }}</style><body>{panels}</body>"
+        );
+        let mut doc = Document::from_html("pieces.html", &html);
+        doc.update(VIEW);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+        core.trimmed(0).len()
+    };
+    // Four pieces around each: 100x80 is less than 4,096 pixels for each of them, and 200x100 more.
+    assert_eq!(
+        page(r#"<div style="left: 50px; top: 50px; width: 100px; height: 80px"></div>"#),
+        0
+    );
+    assert_eq!(
+        page(r#"<div style="left: 50px; top: 50px; width: 200px; height: 100px"></div>"#),
+        4
+    );
 }

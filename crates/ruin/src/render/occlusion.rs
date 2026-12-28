@@ -40,9 +40,10 @@ const OCCLUDERS: usize = 1024;
 /// The most instances looked at, in all, for whether an occluder hides them.
 const HIDDEN_SCAN: usize = 1 << 16;
 /// The most rectangles an instance partly hidden is drawn in, each a draw, and the fewest fragments under the
-/// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
+/// occluders for each of them: an instance that shows in more, or saves less, is drawn whole. Each draw takes the
+/// processor time to record, which a few pixels less for the GPU don't make up for.
 const TRIM_PIECES: usize = 16;
-const TRIM_SAVES: u64 = 16 * 16;
+const TRIM_SAVES: u64 = 64 * 64;
 /// The fewest instances on a page where looking for what's hidden costs enough to leave out while it finds little, the
 /// least of the page's fragments (one in this many) that isn't little, and the most times in a row it's left out.
 const MANY: usize = 4096;
@@ -941,7 +942,7 @@ impl RenderCore {
                     let page = |r: [i32; 4]| r.map(|v| v as f32);
                     let all = self.fragments_in(i as usize, page(d));
                     let left: u64 = showing.iter().map(|&s| self.fragments_in(i as usize, page(s))).sum();
-                    if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES {
+                    if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES * showing.len() as u64 {
                         continue;
                     }
                     *saves += all - left;

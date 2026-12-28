@@ -154,13 +154,13 @@ fn opaque_gradients_tiled_and_turned_hide_only_what_they_cover() {
         height: 280.0,
         auto_height: false,
     };
-    for scale in [1.0, 1.25, 2.0] {
+    for scale in [1.0, 1.75, 2.0] {
         let mut doc = Document::from_html("gradient-occluders.html", GRADIENTS);
         compare(&format!("gradient-occluders@{scale}"), &mut doc, &mut gpu, view, scale);
-        // The boxes wholly under them are left out, those partly under them trimmed.
+        // The boxes wholly under them are left out, and the page's background trimmed where that saves enough.
         let core = gpu.renderer.core();
         let hidden: usize = core.hidden(0).iter().map(|r| r.len()).sum();
         assert!(hidden >= 3, "@{scale}x: {:?}", core.hidden(0));
-        assert!(!core.trimmed(0).is_empty(), "@{scale}x");
+        assert_eq!(core.trimmed(0).is_empty(), scale == 1.0, "@{scale}x");
     }
 }
