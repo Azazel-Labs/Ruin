@@ -78,6 +78,7 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - `:root { -ruin-bend: y 40deg }` has a page bend the panel it's on, and it transitions and animates.
 - Pages restyle faster: a rule whose selector has only an attribute, such as `[lang]` or `[hidden]`, is tested on
   elements that have that attribute, not on all of them.
+- Text beside a box with a height of its own in a line of text (an inline block with `height` or `min-height`) stays lined up with it on a live page: when new text in the box wrapped onto another line, the text beside it stayed where it was.
 - An absolutely positioned box in a line of text no longer ends the line: it goes where it is in the text unless its insets place it, under the line if it was a block, and an inline element with `position: relative` around it is its containing block, as in browsers.
 - `position: relative` moves inline blocks, buttons and checkboxes in a line of text. It used to leave them where the line put them.
 - A line too long for its box starts at its start edge whatever `text-align` says, as CSS says, so a centered or right-aligned line that overflows is no longer cut off at its start.
@@ -90,10 +91,14 @@ renderers get the shader for it, and `WorldPanel`, or `ruin_world_trace` in C, f
 - When several inline elements in one text animate their background or border color, each one plays its own animation,
   on every line it's on. Before, those of one color all played on the first of them, and one that wrapped changed only
   on its first line.
+- Text beside an inline block sits on the block's last line of text when the block has another inline block in its text, too. It sat on the last of those instead.
+- Text beside an inline block that ends in a block with `overflow: hidden`, `auto` or `scroll` sits on that block's bottom edge, as the standard says, not on a line of text in it or on the inline block's own bottom edge.
 - Lines break by Unicode 18's rules, from 15's, and a box as narrow as its text goes (`min-content`, a flex item that
   shrinks) breaks wherever a line may: after a hyphen and between Chinese or Japanese characters, not only at spaces.
+- Text beside a floated box moves with it on a live page: when what's in the float got longer or shorter, a line in a block of its own beside it stayed where it was.
 - A Linux window reads the desktop's settings with a small D-Bus client of Ruin's own in place of `zbus`: 43 crates
   fewer to build, and about 1.7 MB less in a program. With the feature `access`, screen readers still bring `zbus` in.
+- A live page draws what a freshly opened one does in more places where a box is sized by what's in it: table cells, inline tables, floats and flexible boxes in text, a box with `overflow` turned on or off, and boxes with a percent width or inset after the window changes width. Text or boxes there could stay at their old size or place until something else changed.
 - A picture or emoji inside something that animates from a small size, such as a card that pops in from `scale(0)`, is
   drawn sharp on the GPU. It could stay a flat square of its average color until the page was next built.
 - The feature `threads` brings in rayon's pool alone (`rayon-core`), not all of rayon: two crates fewer to build. It's
