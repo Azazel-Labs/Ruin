@@ -372,8 +372,12 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
+mod built;
 mod cooked;
+
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
+#[doc(hidden)]
+pub use built::BUILT;
 
 /// SVG's mixed-case names, accepted as written and kept lowercase.
 const SVG_CASE: &[&str] = &[

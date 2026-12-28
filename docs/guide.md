@@ -2376,7 +2376,8 @@ the others without one; `ui.scope(key, ..)` keys a list's rows by item. Two widg
 the line that built the second (`im.problems()`). Every widget is one of Ruin's components (`ruin::components`,
 feature `components`), a plain element with an `ru-` class, and their default theme is plain CSS: restyle it from
 the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on the next widget with
-`ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
+`ui.class("danger")`, or declarations with `ui.style("width: 40%")`. `ui.element("ul", |ui| ..)` builds any element
+of the page's own, with what's in it. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored

@@ -2736,6 +2736,7 @@ what's still to come to all of them, not a release schedule.
 | Progress bar | `progress` | `progress` | `progress` | `progress` |  |  |
 | Plot | `plot_lines` | `plot` | `plot` | `plot_lines` |  |  |
 | Markup in a widget's place | `html` | `html` | `html` | `html` |  |  |
+| Elements of the page's own | `element`, `style` | `element` | a tag, as it is | `element`, `style` | any tag, with a style that follows the app's values |  |
 | Rows, groups, grids, lines and gaps | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` | `row`, `group`, `separator`, `grid`, `space` |  |  |
 | Window | `window` | `window` | `window` | `window` |  |  |
 | Collapsing header | `collapsing`, `tree_node` | `collapse`, `tree` | `collapse`, `tree` | `collapsing`, `tree_node` |  |  |

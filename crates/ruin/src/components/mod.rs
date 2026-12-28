@@ -125,7 +125,7 @@ pub struct Parts {
 }
 
 const SELF: &[u8] = &[];
-const NONE: Parts = Parts {
+pub(crate) const NONE: Parts = Parts {
     label: None,
     body: None,
     value: None,

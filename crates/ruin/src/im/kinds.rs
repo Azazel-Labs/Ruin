@@ -1,6 +1,16 @@
 //! The kinds of widget, each with its component and the name problems call it by.
 
-use crate::components::{self as c, Component};
+use crate::components::{self as c, Component, Parts};
+
+/// An element of the page's own, made by its tag rather than from the markup here.
+const ELEMENT: Component = Component {
+    name: "element",
+    markup: "<div></div>",
+    parts: Parts {
+        body: Some(&[]),
+        ..c::NONE
+    },
+};
 
 macro_rules! kinds {
     ($($kind:ident => $component:expr, $name:literal;)*) => {
@@ -117,6 +127,7 @@ kinds! {
     TableBody => c::TABLE_BODY, "table body";
     TableRow => c::TABLE_ROW, "table row";
     TableCell => c::TABLE_CELL, "table cell";
+    Element => ELEMENT, "element";
 }
 
 impl Kind {

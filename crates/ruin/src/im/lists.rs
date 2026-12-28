@@ -203,11 +203,10 @@ impl Ui<'_> {
                 });
             })
         });
-        let node = self.slot(t).node;
         let mut buf = std::mem::take(&mut self.cx.scratch);
         buf.clear();
         write_column_widths(columns, &mut buf);
-        self.doc.set_attr(node, "style", Some(&buf));
+        self.cx.set_own_style(self.doc, t, &buf);
         self.cx.scratch = buf;
         let mut r = self.response(t, false, changed);
         r.held |= held;

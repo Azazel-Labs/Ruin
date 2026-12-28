@@ -1,6 +1,6 @@
 //! Text, buttons, and the boxes things go in.
 
-use ruin::widgets::ui;
+use ruin::widgets::{px, ui};
 
 use super::{Part, Row, Step, has, str};
 use crate::immediate_layout::*;
@@ -259,6 +259,126 @@ pub(super) fn rows() -> Vec<Row> {
                 ),
                 steps: &[],
             }],
+        },
+        Row {
+            name: "Elements of the page's own",
+            about: "any tag, with a style that follows the app's values",
+            next: "",
+            parts: vec![
+                Part {
+                    what: "a list of the page's own",
+                    im: has(&["element"], |ui, _| {
+                        ui.class("bag").element("ul", |ui| {
+                            for t in ["One", "Two"] {
+                                ui.element("li", |ui| ui.text(t));
+                            }
+                        });
+                    }),
+                    widgets: has(&["element"], |ui, doc, at, _| {
+                        let list = ui.element(doc, at, r#"<ul class="bag"></ul>"#);
+                        for t in ["One", "Two"] {
+                            let item = ui.element(doc, list, "<li></li>");
+                            ui.label(doc, item, t);
+                        }
+                    }),
+                    markup: has(&[], |ui, doc, at, _| {
+                        ui! { ui, doc, at; []
+                            ul.bag {
+                                li { label("One") }
+                                li { label("Two") }
+                            }
+                        };
+                    }),
+                    c: has(
+                        &["element"],
+                        c!(|ui, v| {
+                            ruin_ui_class(ui, str("bag"));
+                            ruin_ui_element(
+                                ui,
+                                str("ul"),
+                                Some(c!(|ui, v| {
+                                    ruin_ui_element(
+                                        ui,
+                                        str("li"),
+                                        Some(c!(|ui, _v| {
+                                            ruin_ui_text(ui, str("One"));
+                                        })),
+                                        v.cast(),
+                                    );
+                                    ruin_ui_element(
+                                        ui,
+                                        str("li"),
+                                        Some(c!(|ui, _v| {
+                                            ruin_ui_text(ui, str("Two"));
+                                        })),
+                                        v.cast(),
+                                    );
+                                })),
+                                v.cast(),
+                            );
+                        }),
+                    ),
+                    steps: &[],
+                },
+                Part {
+                    what: "a card that's clicked, as wide as the clicks make it",
+                    im: has(&["element", "style"], |ui, v| {
+                        let width = format!("width: {}px", 100 + 20 * v.clicks);
+                        let (card, ()) = ui.class("card").style(&width).element("button", |ui| {
+                            ui.text("Sword");
+                            ui.text("12 gold");
+                        });
+                        if card.clicked() {
+                            v.clicks += 1;
+                        }
+                    }),
+                    widgets: has(&["element"], |ui, doc, at, v| {
+                        let card = ui.element(doc, at, r#"<button class="card"></button>"#);
+                        let clicks = v.clicks.clone();
+                        ui.bind_attr(doc, card, "style", move || {
+                            Some(format!("width: {}px", 100 + 20 * clicks.get()))
+                        });
+                        let clicks = v.clicks.clone();
+                        ui.on_click(card, move |_| clicks.update(|c| *c += 1));
+                        ui.label(doc, card, "Sword");
+                        ui.label(doc, card, "12 gold");
+                    }),
+                    markup: has(&[], |ui, doc, at, v| {
+                        let clicks = &v.clicks;
+                        ui! { ui, doc, at; [clicks]
+                            button.card(style:width = px((100 + 20 * clicks.get()) as f32)) {
+                                label("Sword")
+                                label("12 gold")
+                            } => clicks.update(|c| *c += 1)
+                        };
+                    }),
+                    c: has(
+                        &["element", "style"],
+                        c!(|ui, v| {
+                            ruin_ui_class(ui, str("card"));
+                            ruin_ui_style(ui, str(&format!("width: {}px", 100 + 20 * (*v).clicks)));
+                            let card = ruin_ui_element(
+                                ui,
+                                str("button"),
+                                Some(c!(|ui, _v| {
+                                    ruin_ui_text(ui, str("Sword"));
+                                    ruin_ui_text(ui, str("12 gold"));
+                                })),
+                                v.cast(),
+                            );
+                            if card.clicked {
+                                (*v).clicks += 1;
+                            }
+                        }),
+                    ),
+                    steps: &[
+                        Step::Click("Sword"),
+                        Step::Click("12 gold"),
+                        Step::Key(ruin::document::Key::Enter),
+                        Step::Key(ruin::document::Key::Space),
+                    ],
+                },
+            ],
         },
         Row {
             name: "Rows, groups, grids, lines and gaps",

@@ -836,6 +836,7 @@ RuinStatus ruin_ui_prop_list(RuinUi *ui, const RuinProp *prop, size_t count, Rui
 RuinChange ruin_list_edit_apply(const RuinListEdit *edit, void *items, size_t *count, size_t capacity, size_t item_size, const void *new_item);
 
 RuinStatus ruin_ui_class(RuinUi *ui, RuinStr classes);
+RuinStatus ruin_ui_style(RuinUi *ui, RuinStr css);
 RuinStatus ruin_ui_icon(RuinUi *ui, RuinStr icon);
 RuinStatus ruin_ui_input_hints(RuinUi *ui, const RuinInputHints *hints);
 RuinStatus ruin_ui_id(RuinUi *ui, uint64_t id);
@@ -844,6 +845,7 @@ RuinStatus ruin_ui_at(RuinUi *ui, float x, float y);
 RuinStatus ruin_ui_tool_separator(RuinUi *ui);
 RuinStatus ruin_ui_row(RuinUi *ui, RuinBuild build, void *data);
 RuinStatus ruin_ui_group(RuinUi *ui, RuinBuild build, void *data);
+RuinUiResponse ruin_ui_element(RuinUi *ui, RuinStr tag, RuinBuild build, void *data);
 RuinStatus ruin_ui_app(RuinUi *ui, RuinBuild build, void *data);
 RuinStatus ruin_ui_pane(RuinUi *ui, RuinBuild build, void *data);
 RuinStatus ruin_ui_toolbar(RuinUi *ui, RuinBuild build, void *data);

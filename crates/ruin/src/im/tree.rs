@@ -103,7 +103,7 @@ impl Ui<'_> {
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             _ = std::fmt::Write::write_fmt(&mut buf, format_args!("--d: {depth}"));
-            self.doc.set_attr(node, "style", Some(&buf));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.cx.scratch = buf;
         }
         self.cx.slots[s as usize].row = TreeRow { depth, open, leaf };

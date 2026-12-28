@@ -8703,6 +8703,16 @@
     },
     {
      "kind": "function",
+     "name": "ruin_ui_style",
+     "docs": "Gives the next widget declarations of the page's own, as its style attribute has them\n(`width: 40%; color: gold`): they win over the widget's own and over the style sheets'. Given twice, both are the\nwidget's. They're gone in the first frame that doesn't give them. One that can't be read is left out.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_ui_icon",
      "docs": "Configures the next widget.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
      "params": [
@@ -8780,6 +8790,18 @@
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_ui_element",
+     "docs": "Builds an element of the page's own, with what the callback builds in it. `tag` is its name, such as `li` or\n`section`, not markup, and is part of which widget it is: with another, it's another widget. It has no look of\nRuin's: give it classes with `ruin_ui_class`, or a style with `ruin_ui_style`.\n\n`clicked` is for a `button`, or an `a` with an address, wherever in it the click was: make a card that's clicked\na `button`, which a key or a gamepad can press too. A `tag` that isn't an element's name, or that holds nothing\n(`br`, `hr`, `img`, `input`), is `RUIN_ERROR_RANGE`.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "tag", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "build", "type": "RuinBuild", "is": "callback", "null": "refused"},
+      {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ],
+     "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
     {
      "kind": "function",

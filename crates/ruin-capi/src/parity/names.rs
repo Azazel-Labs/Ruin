@@ -89,9 +89,10 @@ const AROUND: &[Around] = &[
         c: &[],
     },
     Around {
-        why: "the page's own elements and components, which `ui!` writes as they are",
+        why: "components of the app's own, and text with no element around it, which `ui!` writes as they are: in \
+              immediate mode a component is a function",
         im: &[],
-        widgets: &["component", "element", "root", "static_text"],
+        widgets: &["component", "root", "static_text"],
         markup: &[],
         c: &[],
     },

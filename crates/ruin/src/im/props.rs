@@ -296,7 +296,7 @@ impl Ui<'_> {
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             write_props_style(view.split, &mut buf);
-            self.doc.set_attr(node, "style", Some(&*buf).filter(|b| !b.is_empty()));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.cx.scratch = buf;
         }
         let props = &mut self.cx.props;

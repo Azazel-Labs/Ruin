@@ -63,6 +63,7 @@ mod classes;
 mod color;
 mod dock;
 mod dock_side;
+mod elements;
 mod fields;
 mod inspect;
 mod kinds;
@@ -84,6 +85,8 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
+mod tests_elements;
+#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
@@ -102,6 +105,9 @@ pub use crate::components::{
 };
 use classes::ClassSets;
 pub use dock::DockApp;
+use elements::Styles;
+#[doc(hidden)]
+pub use elements::element_tag;
 pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::{Prop, PropResponse};
@@ -351,6 +357,9 @@ pub struct Context {
     scratch: String,
     class_sets: ClassSets,
     pending_classes: String,
+    styles: Styles,
+    /// The tag of the [`Kind::Element`] placed next.
+    pending_tag: String,
     pending_id: Option<u64>,
     pending_open: bool,
     pending_at: Option<(f32, f32)>,
@@ -482,6 +491,8 @@ impl Context {
             dock_tabs: Vec::new(),
             class_sets: ClassSets::default(),
             pending_classes: String::new(),
+            styles: Styles::default(),
+            pending_tag: String::new(),
             pending_id: None,
             pending_open: false,
             pending_at: None,
@@ -699,6 +710,7 @@ impl Context {
         slot.held = false;
         let classes = std::mem::replace(&mut slot.classes, NO_CLASSES);
         self.class_sets.release(classes);
+        self.styles.forget(s);
         if remove {
             _ = doc.remove(node);
         }
@@ -789,9 +801,12 @@ impl Context {
                         t
                     }
                 };
-                let node = doc
-                    .insert_template(body, before, &template)
-                    .expect("ruin::im's elements stay in the page");
+                let node = if kind == Kind::Element {
+                    doc.create_element(body, before, &self.pending_tag, &[])
+                } else {
+                    doc.insert_template(body, before, &template)
+                }
+                .expect("ruin::im's elements stay in the page");
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,
@@ -886,6 +901,7 @@ impl Context {
             self.slots[s as usize].classes = new;
         }
         self.pending_classes.clear();
+        self.apply_style(doc, s);
         self.pending_at = None;
         self.pending_hints = None;
         // The icon from `Ui::icon`, shown with the class `with-icon`.
