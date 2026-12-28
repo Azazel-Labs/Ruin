@@ -144,7 +144,8 @@ pub fn run(scene: Scene, frames: Frames) -> Stats {
         | Scene::TableStart
         | Scene::TableCell
         | Scene::GridStart
-        | Scene::GridCell => unreachable!("a scene for Ruin only"),
+        | Scene::GridCell
+        | Scene::HoverRecorded => unreachable!("a scene for Ruin only"),
         Scene::Startup => {
             let d = Dashboard::new();
             measure_cold(frames, |_| {

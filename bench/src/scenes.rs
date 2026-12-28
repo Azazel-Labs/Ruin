@@ -64,6 +64,9 @@ pub enum Scene {
     GridStart,
     /// [`Scene::TableCell`]'s change in that grid. Ruin's only, run only when asked for by key.
     GridCell,
+    /// [`Scene::Hover`] while its frames are recorded, as the inspector's Record does: each frame's costs are counted
+    /// and it's recorded, by a recorder that's full from the first. Ruin's only, run only when asked for by key.
+    HoverRecorded,
 }
 
 pub const SCENES: &[Scene] = &[
@@ -92,6 +95,7 @@ pub const RUIN_ONLY: &[Scene] = &[
     Scene::TableCell,
     Scene::GridStart,
     Scene::GridCell,
+    Scene::HoverRecorded,
 ];
 
 impl Scene {
@@ -118,6 +122,7 @@ impl Scene {
             Scene::TableCell => "table-cell",
             Scene::GridStart => "grid-start",
             Scene::GridCell => "grid-cell",
+            Scene::HoverRecorded => "hover-recorded",
         }
     }
 
@@ -144,6 +149,7 @@ impl Scene {
             Scene::TableCell => "Table cell",
             Scene::GridStart => "Grid start",
             Scene::GridCell => "Grid cell",
+            Scene::HoverRecorded => "Hover recorded",
         }
     }
 
@@ -164,6 +170,7 @@ impl Scene {
             Scene::LiveNumbers | Scene::TableCell | Scene::GridCell => (6, 3),
             Scene::Feed => (20, 10),
             Scene::Hover
+            | Scene::HoverRecorded
             | Scene::Scrolling
             | Scene::LongList
             | Scene::Spinners

@@ -43,7 +43,8 @@ scales with hover, focus and breakpoint variants, nested components, custom prop
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
 updates 30 such panels, as an app that builds many documents does. Four compare a table with a grid of the same cells,
 200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
-change one cell's number every frame.
+change one cell's number every frame. `hover-recorded` is Hover while its frames are recorded, as the inspector's Record
+does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`).
 
 ## Running it
 

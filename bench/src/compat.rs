@@ -45,6 +45,7 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
         Scene::ParseSheet | Scene::ParseFrame | Scene::ParseMany if !cfg!(ruin_load_links_with) => {
             Some("no linked sheets read from the host (Document::load_links_with)")
         }
+        Scene::HoverRecorded if !cfg!(ruin_recorder) => Some("no recorder of frames (ruin::render::FrameRecorder)"),
         _ => None,
     }
 }

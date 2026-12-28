@@ -36,6 +36,7 @@
 //! - `ruin_bindless`: many pictures' textures bound at once and drawn together, on a device made with what `gpu::wanted_features`
 //!   and `wanted_limits` say; before, each picture was a draw, or was packed into an atlas.
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
+//! - `ruin_recorder`: `ruin::render::FrameRecorder`, a page's last frames recorded with what each cost.
 //!
 //! And `ruin_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
 //! scene that panics there is recorded as unavailable instead of failing the run. And `ruin_sprig`: the sources are
@@ -187,6 +188,12 @@ fn main() {
             gpu.contains("pub fn wanted_limits(") && gpu.contains("Features::TEXTURE_BINDING_ARRAY"),
         ),
         ("ruin_load_links_with", doc("pub fn load_links_with(")),
+        (
+            "ruin_recorder",
+            has("pub struct FrameRecorder")
+                && has("pub fn record(&mut self, page: &Document, costs: &FrameCosts, drawn: bool, elements: usize)")
+                && has("pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource)"),
+        ),
         ("ruin_overlaid", overlaid),
         ("ruin_sprig", !one_crate),
     ];
