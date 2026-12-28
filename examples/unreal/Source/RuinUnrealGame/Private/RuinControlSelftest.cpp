@@ -90,6 +90,7 @@ FString CheckRuinControls(UWorld* World)
 	URuinControlComponent* Gauge = Control(TEXT("gauge"), FVector(0, 40, 0));
 	Gauge->Track = FRuinTrack::Line(FVector::ZeroVector, FVector(0, 0, 50));
 	UPoseableMeshComponent* Bones = NewObject<UPoseableMeshComponent>(Owner);
+	// A packaged game has no such mesh, as nothing in it but this names it: there, "the bone doesn't follow the gauge" says that.
 	Bones->SetSkinnedAssetAndUpdate(LoadObject<USkeletalMesh>(nullptr, TEXT("/Engine/EngineMeshes/SkeletalCube.SkeletalCube")));
 	Bones->SetupAttachment(Gauge);
 	Bones->RegisterComponent();

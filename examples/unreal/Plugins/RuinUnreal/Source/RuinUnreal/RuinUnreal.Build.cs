@@ -16,6 +16,11 @@ public class RuinUnreal : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "SlateCore", "RuinRender" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
+		if (Target.bBuildEditor)
+		{
+			// The cook asks it for each platform's packaging settings.
+			PrivateDependencyModuleNames.Add("TargetPlatform");
+		}
 
 		// Ruin's C API, whose functions are in the Rust library: beside it in the plugin people download, or in Ruin's repository.
 		string Api = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-capi", "include");

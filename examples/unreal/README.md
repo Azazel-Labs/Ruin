@@ -38,7 +38,8 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
       copies into the same buffer.
-    - `src/files.rs` reads a page and what it links to through Unreal's file system, and says when one changed.
+    - `src/files.rs` reads a page and what it links to through Unreal's file system, says when one changed, and cooks a page
+      for `Source/RuinUnreal/Private/RuinCook.cpp`, which Unreal's cook calls.
     - `src/scenes.rs` has the 3D scenes the game puts in the page.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/controls.rs` has the elements the game draws itself, and `src/textures.rs` the game's textures.
@@ -146,6 +147,11 @@ broadcast. A shipping build never looks.
 
 Pages are read through Unreal's file system, so they can be in a packaged game's `.pak`: add their folder to "Additional
 Non-Asset Directories to Package" in the project's packaging settings.
+
+Unreal's cook reads the pages in those folders ahead, so the packaged game doesn't parse them: each gets a `menu.html.cooked`
+beside it in the package, and the cook's log says what's wrong with a page, with its file and line. There's nothing to turn on.
+The HTML and CSS are packaged too, and are what counts: a page that isn't the one that was cooked, or that another build of Ruin
+cooked, is parsed as in the editor.
 
 ## Pages in the world
 

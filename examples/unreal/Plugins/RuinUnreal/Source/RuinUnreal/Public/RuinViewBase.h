@@ -125,6 +125,7 @@ public:
 	// Overridden in Rust (RuinView in ../../Rust/src/lib.rs, which documents each).
 
 	virtual bool OpenPage(const FString& Path) { return false; }
+	virtual TArray<uint8> CookPage(const FString& Path) { return {}; }
 	virtual uint64 FindElement(const FString& Id) { return 0; }
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }

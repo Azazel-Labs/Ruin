@@ -168,6 +168,24 @@ impl RuinView {
         self.open(path).is_some()
     }
 
+    /// Cooks the page at `path` for a packaged game, whose cook puts it beside the page. Nothing when it can't be read; what's
+    /// wrong with the page goes to the log.
+    #[uoverride]
+    fn cook_page(&self, path: &str) -> Vec<u8> {
+        match files::cook(self, path) {
+            Ok((bytes, wrong)) => {
+                if let Some(wrong) = wrong {
+                    ferreal::warn!("Ruin: {wrong}");
+                }
+                bytes
+            }
+            Err(e) => {
+                ferreal::error!("Ruin: can't cook {path}: {e}");
+                Vec::new()
+            }
+        }
+    }
+
     /// Resolves a markup ID in the current page; zero means missing. IDs must be resolved again after reload.
     #[uoverride]
     fn find_element(&self, id: &str) -> u64 {

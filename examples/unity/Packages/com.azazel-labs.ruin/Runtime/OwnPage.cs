@@ -119,7 +119,12 @@ namespace Ruin.Unity
                 Debug.LogError($"Ruin: the build has no page for {Page.GetType().Name}", Page);
                 yield break;
             }
-            var doc = Document.FromHtml(Encoding.UTF8.GetString(html));
+            byte[] cooked = null;
+            for (var reading = Read(folder + "/" + RuinPageFiles.Html + RuinPages.Cooked, bytes => cooked = bytes); reading.MoveNext();)
+            {
+                yield return reading.Current;
+            }
+            var doc = Document.FromCooked(Encoding.UTF8.GetString(html), cooked);
             while (RuinPageFiles.Wanted(doc, out uint kind, out string name))
             {
                 byte[] file = null;

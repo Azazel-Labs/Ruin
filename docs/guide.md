@@ -1263,7 +1263,7 @@ itself while a program runs.
 
 | In | |
 |---|---|
-| [Godot](../examples/godot/README.md) | The extension does it whenever you export the game, and says what's wrong with a page in the export's log. There's nothing to turn on. |
+| [Unreal](../examples/unreal/README.md), [Unity](../examples/unity/README.md), [Godot](../examples/godot/README.md) | The plugin does it whenever you package the game, and says what's wrong with a page in the build's log. There's nothing to turn on. |
 | A Rust program with its pages in it | `let mut doc = ruin::page!("menu.html");` (feature `components`), a path from the source file as for `include_str!`. It takes the style sheets along, and an error in the page is a compile error. Images and fonts are given to it as to any page. |
 | Pages beside a program, and [Bevy](../examples/bevy/README.md) | `ruin cook assets/ui` when you make a release, or `ruin::cook::folder` in a build script. It puts `menu.html.cooked` beside each `menu.html`, where `Document::open` and Bevy's loader find it. Ship both, and keep `*.cooked` out of your repository. |
 | Files kept some other way | `doc.cook()` on a page with its files loaded gives the bytes, and `PageFiles::open_cooked` or `Document::from_cooked` takes them (`ruin::cook::Cooked::read`). |

@@ -1,5 +1,7 @@
 // What a build needs of the game's RuinPage classes: their pages, with each file those name, and all the members a page can
-// call by name, which Unity would otherwise strip as nothing in C# calls them.
+// call by name, which Unity would otherwise strip as nothing in C# calls them. And it cooks each page, those in StreamingAssets
+// too, so that the game doesn't parse it: that goes beside the page in the build, never in the project, and is made in every
+// build, so nothing old stays when a page or Ruin changes.
 
 using System;
 using System.Collections.Generic;
@@ -47,6 +49,39 @@ namespace Ruin.Unity
                     context.AddAdditionalPathToStreamingAssets(file, at);
                 }
             }
+            CookStreamingAssets(context);
+        }
+
+        /// <summary>Cooks the pages that RuinOverlay and RuinPanel open by their path in StreamingAssets.</summary>
+        static void CookStreamingAssets(BuildPlayerContext context)
+        {
+            string root = UnityEngine.Application.streamingAssetsPath;
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+            foreach (string page in Directory.GetFiles(root, "*.html", SearchOption.AllDirectories))
+            {
+                string at = page.Substring(root.Length + 1).Replace('\\', '/') + RuinPages.Cooked;
+                string file = Path.GetFullPath(Path.Combine(Made, "StreamingAssets", at));
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                using (var doc = Document.Open(page))
+                {
+                    Report(page, doc);
+                    File.WriteAllBytes(file, doc.Cook());
+                }
+                context.AddAdditionalPathToStreamingAssets(file, at);
+            }
+        }
+
+        /// <summary>Says what's wrong with a page, with its file and line, while the game is built.</summary>
+        static void Report(string page, Document doc)
+        {
+            string problems = doc.Diagnostics;
+            if (problems.Length > 0)
+            {
+                UnityEngine.Debug.LogWarning($"Ruin: {page}\n{problems}");
+            }
         }
 
         static void Copy(string page, string folder)
@@ -69,6 +104,8 @@ namespace Ruin.Unity
                     }
                     RuinPageFiles.Give(doc, kind, name, bytes);
                 }
+                Report(page, doc);
+                File.WriteAllBytes(Path.Combine(folder, RuinPageFiles.Html + RuinPages.Cooked), doc.Cook());
             }
         }
 

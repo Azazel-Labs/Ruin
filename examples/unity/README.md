@@ -134,6 +134,9 @@ Add the script to a GameObject and press Play. That's all of it.
 - **`data-value="volume"`** goes both ways: a slider moves, and `volume` is set.
 - **A wrong name is an error** in the console, with its line: ``hud.html:3:4: `helth`: Hud has no Helth. Did you mean Health?``
 - **In the world,** add a [`RuinPanel`](#pages-in-the-world) to the object, and the page stands there instead of over the screen.
+- **A build parses the pages,** those in `StreamingAssets` too, so the game doesn't: it puts `page.html.cooked` beside each in the
+  build, never in your project, and says in the console what's wrong with a page, with its file and line. There's nothing to
+  turn on.
 - **Stripping** keeps what your pages' classes have, and their items', as the build writes a `link.xml` for them.
   Tried in a Windows game with Mono and the highest stripping. IL2CPP, which phones and consoles use, hasn't been tried yet.
 

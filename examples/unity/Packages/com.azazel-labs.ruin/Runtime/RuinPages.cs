@@ -11,6 +11,9 @@ namespace Ruin.Unity
 {
     static class RuinPages
     {
+        /// <summary>What's after a page's name in that of what the build cooked it to: see RuinPageBuild.cs.</summary>
+        public const string Cooked = ".cooked";
+
         /// <summary>
         /// Opens a page of StreamingAssets and hands it to <paramref name="opened"/>, before this returns where its files can
         /// be read, else some frames later.
@@ -40,7 +43,16 @@ namespace Ruin.Unity
                     Debug.LogError($"Ruin: can't read {url}: {request.error}");
                     yield break;
                 }
-                Opened(Document.FromHtml(request.downloadHandler.text), page, opened);
+                byte[] cooked = null;
+                using (var more = UnityWebRequest.Get(url + Cooked))
+                {
+                    yield return more.SendWebRequest();
+                    if (more.result == UnityWebRequest.Result.Success)
+                    {
+                        cooked = more.downloadHandler.data;
+                    }
+                }
+                Opened(Document.FromCooked(request.downloadHandler.text, cooked), page, opened);
             }
         }
 

@@ -17,8 +17,12 @@ pub struct Host {
 impl Host {
     /// Writes a file, later than those before it.
     pub fn write(&self, path: &str, text: &str) {
+        self.write_bytes(path, text.as_bytes());
+    }
+
+    pub fn write_bytes(&self, path: &str, bytes: &[u8]) {
         self.clock.set(self.clock.get() + 1);
-        let file = (text.as_bytes().to_vec(), self.clock.get());
+        let file = (bytes.to_vec(), self.clock.get());
         self.files.borrow_mut().insert(path.to_owned(), file);
     }
 }

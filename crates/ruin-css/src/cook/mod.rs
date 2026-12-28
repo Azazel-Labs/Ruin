@@ -23,7 +23,9 @@ use std::sync::{Arc, LazyLock};
 use crate::dom::{self, Atoms, Diagnostic, Markup, SourceId, Sources};
 use crate::hash::FastSet;
 use crate::style::sheet::parse_sheet_at;
-use crate::style::{GRID_CSS, Import, MOST_IMPORTS, Origin, Place, StyleSheet, USER_AGENT_CSS};
+#[cfg(any(test, debug_assertions))]
+use crate::style::{GRID_CSS, USER_AGENT_CSS};
+use crate::style::{Import, MOST_IMPORTS, Origin, Place, StyleSheet};
 use wire::{Reader, Wire, Writer};
 
 /// Which build of Ruin's parser this is: a hash of its code. What another cooked is left alone.
@@ -272,6 +274,7 @@ fn pieces(rest: &[u8], from: usize) -> Option<Vec<Piece>> {
 }
 
 /// The user agent's sheets, which every page has.
+#[cfg(any(test, debug_assertions))]
 const OWN_SHEETS: [&str; 2] = [USER_AGENT_CSS, GRID_CSS];
 
 /// [`OWN_SHEETS`] cooked, without a head: they're in the program with the code that reads them. This crate can't cook
