@@ -241,7 +241,7 @@ namespace Ruin
                         }
                         if (fits)
                         {
-                            Name(name, arguments, handler, args => Call(name, method, takes, args));
+                            Name(name, arguments, handler, args => Call(name, method, takes, args, handler));
                             return;
                         }
                         other = method;
@@ -311,8 +311,9 @@ namespace Ruin
 
             // Calling its methods.
 
-            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args)
+            ModelValue Call(string name, MethodInfo method, ParameterInfo[] takes, ModelValue[] args, bool handler)
             {
+                var from = handler ? model.origins : null;
                 var values = new object[takes.Length];
                 for (int i = 0; i < takes.Length; i++)
                 {
@@ -320,10 +321,17 @@ namespace Ruin
                     {
                         values[i] = takes[i].DefaultValue;
                     }
-                    else if (!Read(args[i], takes[i].ParameterType, out values[i]))
+                    else if (from != null && IsGone(from[i], ref args[i]))
+                    {
+                        return string.Empty;
+                    }
+                    else if (!Read(args[i], from?[i] ?? default, takes[i].ParameterType, out values[i]))
                     {
                         string what = args[i].IsRecord ? values[i]?.GetType().Name ?? "a record" : $"\"{args[i]}\"";
-                        Say("", name + "()", $"was given {what}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}");
+                        string row = args[i].IsRecord && Scalar.IsNumber(takes[i].ParameterType)
+                            ? ". For its row, name it, data-for=\"item, row in items\", and give it row"
+                            : "";
+                        Say("", name + "()", $"was given {what}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}{row}");
                         return string.Empty;
                     }
                 }
@@ -338,15 +346,40 @@ namespace Ruin
                 }
             }
 
-            /// <summary>What the page gave as a <paramref name="type"/>: for a record, the object it shows.</summary>
-            bool Read(ModelValue value, Type type, out object read)
+            /// <summary>
+            /// Makes a row's number, <c>row</c> in <c>item, row in items</c>, that of what was pressed as the list is now: the
+            /// game may have changed it since the page was drawn. True when it's gone, so there's nothing to do to it.
+            /// </summary>
+            bool IsGone(Origin from, ref ModelValue row)
             {
+                if (from.Part != RuinNative.RUIN_PART_ROW || !shown.TryGetValue(from.Name, out var s))
+                {
+                    return false;
+                }
+                int now = s.RowNow(from.Row);
+                row = now;
+                return now < 0;
+            }
+
+            /// <summary>What the page gave as a <paramref name="type"/>: for a record, the object it shows.</summary>
+            bool Read(ModelValue value, Origin from, Type type, out object read)
+            {
+                read = null;
+                Shown s;
                 if (value.IsRecord)
                 {
-                    read = shown.TryGetValue(value.List, out var s) ? s.Object(value.Row) : null;
-                    return read == null ? !type.IsValueType : type.IsInstanceOfType(read);
+                    read = shown.TryGetValue(value.List, out s) ? s.Object(value.Row) : null;
                 }
-                return Scalar.Read(value, type, out read);
+                else if ((from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE)
+                    && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own && !Scalar.Is(own.GetType()))
+                {
+                    read = own;
+                }
+                else
+                {
+                    return Scalar.Read(value, type, out read);
+                }
+                return read == null ? !type.IsValueType : type.IsInstanceOfType(read);
             }
 
             /// <summary>A value the page has, and what it was made from.</summary>
@@ -389,7 +422,7 @@ namespace Ruin
                 /// <summary>Null where the class has none: the page shows nothing there.</summary>
                 public readonly Member Member;
                 Kind kind;
-                bool edited, given, failed;
+                bool edited, listed, given, failed;
                 /// <summary>What a field shows, or was typed into it.</summary>
                 ModelValue known;
                 readonly List<string> fields = new List<string>();
@@ -407,8 +440,7 @@ namespace Ruin
                     this.of = of;
                     this.name = name;
                     Member = member;
-                    if (member != null && member.Type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(member.Type)
-                        && !typeof(IDictionary).IsAssignableFrom(member.Type))
+                    if (member != null && member.Type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(member.Type))
                     {
                         kind = Kind.List;
                     }
@@ -420,8 +452,11 @@ namespace Ruin
                     if (use == RuinNative.RUIN_USE_LIST || use == RuinNative.RUIN_USE_ITEM || use == RuinNative.RUIN_USE_ITEM_FIELD)
                     {
                         kind = Kind.List;
+                        listed = true;
                     }
-                    else if (use == RuinNative.RUIN_USE_FIELD && kind == Kind.Value)
+                    // A dictionary is a list of its entries to `data-for`, and otherwise a record: `prices.lamp`.
+                    else if (use == RuinNative.RUIN_USE_FIELD
+                        && (kind == Kind.Value || !listed && Member != null && typeof(IDictionary).IsAssignableFrom(Member.Type)))
                     {
                         kind = Kind.Record;
                     }
@@ -433,6 +468,94 @@ namespace Ruin
                 }
 
                 public object Object(int row) => row >= 0 && row < records.Count ? records[row] : null;
+
+                /// <summary>The game's own at a field of a row, or for a value that's no list, of that.</summary>
+                public object Object(int row, string field)
+                {
+                    object own = kind == Kind.Value ? Now() : Object(row);
+                    return own == null || field.Length == 0 ? own : own is IDictionary d ? d[field] : Member.Find(own.GetType(), field)?.Get(own);
+                }
+
+                /// <summary>
+                /// Where what was drawn as row <paramref name="row"/> is in the list now, or -1: the object itself, or in a list
+                /// that's made anew each time, one that shows the same.
+                /// </summary>
+                public int RowNow(int row)
+                {
+                    var now = new List<object>();
+                    if (!(Now() is IEnumerable list) || row < 0 || row >= records.Count)
+                    {
+                        return -1;
+                    }
+                    foreach (object r in list)
+                    {
+                        now.Add(r);
+                    }
+                    bool objects = records[row] != null && !records[row].GetType().IsValueType && !(records[row] is string);
+                    if (objects)
+                    {
+                        int at = Nearest(now.Count, row, i => ReferenceEquals(now[i], records[row]));
+                        if (at >= 0)
+                        {
+                            return at;
+                        }
+                    }
+                    if (!objects || !now.Exists(n => n != null && records.Exists(r => ReferenceEquals(r, n))))
+                    {
+                        int at = Nearest(now.Count, row, i => Alike(now[i], row) == Width);
+                        if (at >= 0)
+                        {
+                            return at;
+                        }
+                    }
+                    // It changed where it is, unless what's there now is another.
+                    if (row >= now.Count)
+                    {
+                        return -1;
+                    }
+                    for (int i = 0; i < records.Count; i++)
+                    {
+                        if (objects ? ReferenceEquals(records[i], now[row]) : Alike(now[row], i) == Width)
+                        {
+                            return -1;
+                        }
+                    }
+                    // A cheaper lamp is still that lamp, and a bell isn't.
+                    return Width == 1 && !objects || Alike(now[row], row) * 2 >= Width ? row : -1;
+                }
+
+                int Width => Math.Max(fields.Count, 1);
+
+                /// <summary>How many of what the page shows of row <paramref name="row"/> is so of <paramref name="record"/> too.</summary>
+                int Alike(object record, int row)
+                {
+                    if (record != null && record.GetType() != type)
+                    {
+                        FindFields(record);
+                    }
+                    int same = 0;
+                    for (int f = 0; f < Width; f++)
+                    {
+                        same += Scalar.Text(Read(record, f)).Equals(cells[row * Width + f].Value) ? 1 : 0;
+                    }
+                    return same;
+                }
+
+                static int Nearest(int count, int row, Predicate<int> isIt)
+                {
+                    for (int by = 0; by <= Math.Max(row, count); by++)
+                    {
+                        if (row - by >= 0 && row - by < count && isIt(row - by))
+                        {
+                            return row - by;
+                        }
+                        if (row + by < count && isIt(row + by))
+                        {
+                            return row + by;
+                        }
+                    }
+                    return -1;
+                }
 
                 /// <summary>Reads it, and gives the page what changed.</summary>
                 public void Show()
@@ -567,12 +690,15 @@ namespace Ruin
                     }
                     for (int f = 0; f < fields.Count; f++)
                     {
-                        object now = record == null ? null
-                            : record is IDictionary d ? d[fields[f]]
-                            : members[f]?.Get(record);
-                        Keep(ref cell, now);
+                        Keep(ref cell, Read(record, f));
                     }
                 }
+
+                /// <summary>Field <paramref name="f"/> of a record, or a plain value itself.</summary>
+                object Read(object record, int f) =>
+                    record == null || fields.Count == 0 ? record
+                    : record is IDictionary d ? d[fields[f]]
+                    : members[f]?.Get(record);
 
                 void Keep(ref int at, object now)
                 {
@@ -609,7 +735,7 @@ namespace Ruin
                     for (int f = 0; f < members.Length; f++)
                     {
                         string field = fields[f];
-                        members[f] = Member.Find(type, typeof(object), field, true);
+                        members[f] = Member.Find(type, field);
                         if (members[f] == null && field != Whole)
                         {
                             of.Say(places[f], "." + field, MissingField(type, field));
@@ -619,6 +745,16 @@ namespace Ruin
 
                 static string MissingField(Type type, string field)
                 {
+                    // Of `value.price`, the first that isn't there.
+                    for (int dot; (dot = field.IndexOf('.')) >= 0; field = field.Substring(dot + 1))
+                    {
+                        if (!(Member.Find(type, field.Substring(0, dot)) is Member outer))
+                        {
+                            field = field.Substring(0, dot);
+                            break;
+                        }
+                        type = outer.Type;
+                    }
                     if (type.FullName.StartsWith("System.ValueTuple`", StringComparison.Ordinal))
                     {
                         return "C# forgets the names in a tuple. Make it a class: class Item { public string Name; public int Price; }";
@@ -642,6 +778,8 @@ namespace Ruin
             {
                 readonly PropertyInfo property;
                 readonly FieldInfo field;
+                /// <summary>For a field of a field, <c>value.price</c>, the first.</summary>
+                Member outer;
 
                 Member(PropertyInfo property, FieldInfo field)
                 {
@@ -657,6 +795,10 @@ namespace Ruin
 
                 public object Get(object of)
                 {
+                    if (outer != null && (of = outer.Get(of)) == null)
+                    {
+                        return null;
+                    }
                     if (property == null)
                     {
                         return field.GetValue(of);
@@ -687,6 +829,23 @@ namespace Ruin
                     {
                         ExceptionDispatchInfo.Capture(e.InnerException).Throw();
                     }
+                }
+
+                /// <summary>A public one of a record's, or of one of those: <c>price</c>, or <c>value.price</c>.</summary>
+                public static Member Find(Type type, string path)
+                {
+                    Member outer = null;
+                    foreach (string name in path.Split('.'))
+                    {
+                        var member = Find(outer?.Type ?? type, typeof(object), name, true);
+                        if (member == null)
+                        {
+                            return null;
+                        }
+                        member.outer = outer;
+                        outer = member;
+                    }
+                    return outer;
                 }
 
                 /// <summary>

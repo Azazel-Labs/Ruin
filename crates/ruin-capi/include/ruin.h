@@ -5128,7 +5128,8 @@ RuinStr ruin_model_problems(RuinModel *model);
 // each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //
 // An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
-// `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
+// `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of
+// the model's values any argument of a handler is from.
 
 // A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
 // with. The strings end with a NUL byte.
@@ -5145,6 +5146,28 @@ typedef struct RuinAnswer RuinAnswer;
 // that gives none has failed. `call` and what it points to are borrowed until the callback returns. It works an answer
 // out and changes nothing: do not call the model or the document from it, throw, or longjmp out of it.
 typedef void (*RuinFunction)(const RuinCall *call, RuinAnswer *answer, void *data);
+
+// The row's number: `row` in `data-for="item, row in items"`.
+#define RUIN_PART_ROW 1u
+
+// The row itself: `item`.
+#define RUIN_PART_ITEM 2u
+
+// A field of the row: `item.price`.
+#define RUIN_PART_FIELD 3u
+
+// The value itself, outside any list: `gold`, or `enemy.name`.
+#define RUIN_PART_VALUE 4u
+
+// Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has
+// it, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what
+// the argument is of it. The strings end with a NUL byte.
+typedef struct RuinOrigin {
+    uint32_t part;
+    RuinStr name;
+    size_t row;
+    RuinStr field;
+} RuinOrigin;
 
 // Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
 // `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
@@ -5194,6 +5217,15 @@ RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);
 // Safety:
 // `model` is null or live and exclusive on its owning thread; `call` is null or writable.
 bool ruin_model_next_call(RuinModel *model, RuinCall *call);
+
+// Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one
+// that's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so
+// a row is that of what was pressed as the page has it: look for it before using it.
+//
+// `origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `origin` is null or writable.
+bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
 
 // What went wrong while the page's bindings ran since this was last asked, a line for each: a function that failed, or a
 // handler. Each line starts with the place in the page. Empty when nothing did, and valid until the next model call.

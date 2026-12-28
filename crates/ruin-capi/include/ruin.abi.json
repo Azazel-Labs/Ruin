@@ -8831,7 +8831,7 @@
   },
   {
    "name": "model_calls",
-   "docs": "Functions and handlers of the host's that markup calls by name.\n\nA function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.\nName it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when\nan argument differs or `ruin_model_function_changed` says to.\n\nA handler is called by an event: `<button data-on-activated=\"buy(item.id)\">`. Name it with `ruin_model_handler`,\nthen after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what\neach says. No callback is running then, so anything can be called, `ruin_model_set` included.\n\nAn argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is\n`RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.",
+   "docs": "Functions and handlers of the host's that markup calls by name.\n\nA function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.\nName it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when\nan argument differs or `ruin_model_function_changed` says to.\n\nA handler is called by an event: `<button data-on-activated=\"buy(item.id)\">`. Name it with `ruin_model_handler`,\nthen after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what\neach says. No callback is running then, so anything can be called, `ruin_model_set` included.\n\nAn argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is\n`RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of\nthe model's values any argument of a handler is from.",
    "default_feature": "bind",
    "items": [
     {
@@ -8877,6 +8877,41 @@
       },
       {"name": "answer", "type": {"pointer": "RuinAnswer"}, "is": "handle", "null": "never"},
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
+     ]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PART_ROW",
+     "type": "u32",
+     "value": 1,
+     "docs": "The row's number: `row` in `data-for=\"item, row in items\"`."
+    },
+    {"kind": "constant", "name": "RUIN_PART_ITEM", "type": "u32", "value": 2, "docs": "The row itself: `item`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_PART_FIELD",
+     "type": "u32",
+     "value": 3,
+     "docs": "A field of the row: `item.price`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PART_VALUE",
+     "type": "u32",
+     "value": 4,
+     "docs": "The value itself, outside any list: `gold`, or `enemy.name`."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinOrigin",
+     "docs": "Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has\nit, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what\nthe argument is of it. The strings end with a NUL byte.",
+     "size": {"64": 48, "32": 24},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {"name": "part", "type": "u32", "offset": {"64": 0, "32": 0}},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 8, "32": 4}},
+      {"name": "row", "type": "usize", "offset": {"64": 24, "32": 12}},
+      {"name": "field", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 32, "32": 16}}
      ]
     },
     {
@@ -8954,6 +8989,24 @@
       {
        "name": "call",
        "type": {"pointer": "RuinCall"},
+       "is": "value",
+       "direction": "out",
+       "null": "skipped",
+       "valid": {"until": "next_call", "on": "model"}
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_call_origin",
+     "docs": "Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one\nthat's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so\na row is that of what was pressed as the page has it: look for it before using it.\n\n`origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `origin` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "arg", "type": "usize"},
+      {
+       "name": "origin",
+       "type": {"pointer": "RuinOrigin"},
        "is": "value",
        "direction": "out",
        "null": "skipped",

@@ -284,6 +284,23 @@ pub unsafe extern "C" fn ruin_model_problems(model: *mut RuinModel) -> RuinStr {
     unsafe { with(model, RuinStr::EMPTY, |m| Ok(keep(&mut m.out, &m.problems))) }
 }
 
+/// The name of a field markup can read: `price`, or `value.price` for a field's own.
+///
+/// # Safety
+///
+/// `name` is readable for its length, unchanged while the name is used.
+pub(crate) unsafe fn field_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
+    // SAFETY: passed on from the caller.
+    let name = unsafe { utf8(name.ptr, name.len, "field name") }?;
+    if name.split('.').all(Model::is_name) {
+        Ok(name)
+    } else {
+        Err(Fail::range(
+            "field name must be a markup identifier, or several with dots between",
+        ))
+    }
+}
+
 /// A name markup can read.
 ///
 /// # Safety

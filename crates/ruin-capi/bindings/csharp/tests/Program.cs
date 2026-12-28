@@ -39,6 +39,9 @@ static unsafe class Program
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
+        Run("a method is given an item as what it is", ByNameTests.ItemsAreThemselves);
+        Run("a method is given the row that was pressed, though the list has changed", ByNameTests.RowsAreThoseDrawn);
+        Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
         Run("what's typed is set on the object", ByNameTests.Typed);
         Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);
         Run("a value that doesn't change isn't given again", ByNameTests.Quiet);

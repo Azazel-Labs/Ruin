@@ -5,13 +5,17 @@ use std::cell::Cell;
 
 use super::Data;
 
+/// A clone of one of the program's own, in its own type.
+#[doc(hidden)]
+pub type Own = Option<Box<dyn Any>>;
+
 /// An argument of a handler.
 #[doc(hidden)]
 pub struct Given {
     /// As the page has it.
     pub data: Data,
     /// For what's whole, a struct: a clone of the program's own, if it can be cloned.
-    pub own: Option<Cell<Option<Box<dyn Any>>>>,
+    pub own: Option<Cell<Own>>,
 }
 
 /// What an argument is made of.
@@ -20,7 +24,7 @@ pub trait Gives {
     fn data(&self) -> &Data;
 
     /// The program's own that it shows, the first time it's asked for.
-    fn own(&self) -> Option<Box<dyn Any>> {
+    fn own(&self) -> Own {
         None
     }
 
@@ -40,7 +44,7 @@ impl Gives for Given {
     fn data(&self) -> &Data {
         &self.data
     }
-    fn own(&self) -> Option<Box<dyn Any>> {
+    fn own(&self) -> Own {
         self.own.as_ref()?.take()
     }
     fn is_item(&self) -> bool {
@@ -85,7 +89,17 @@ pub(super) fn find_row(drawn: &[Data], now: &[Data], row: usize) -> Option<usize
     if let Some(moved) = (1..=row.max(now.len())).find_map(|by| beside(by).into_iter().flatten().find(is_it)) {
         return Some(moved);
     }
-    // It changed where it is, unless another has come to its place.
+    // It changed where it is, unless what's there now is another.
     let there = now.get(row)?;
-    (!drawn.contains(there)).then_some(row)
+    (!drawn.contains(there) && resembles(there, was)).then_some(row)
+}
+
+/// Whether a record that's in the place of another can be the same one, changed: at least half of its fields are as they
+/// were. A cheaper lamp is, and a bell isn't. A value with no fields can be.
+fn resembles(a: &Data, b: &Data) -> bool {
+    let (Data::Map(a), Data::Map(b)) = (a, b) else {
+        return true;
+    };
+    let same = a.iter().zip(b).filter(|(a, b)| a == b).count();
+    same * 2 >= a.len()
 }

@@ -1,18 +1,16 @@
 //! A page whose values and handlers are a struct of the program's own, by name: [`Bind`] and [`PageOf`].
 
-use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::model::{Origin, Part};
-use super::{Bindings, Data, Document, Model, Used, Value, Var};
+use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var};
 use crate::document::EventCursor;
 
 mod given;
 mod lists;
 use given::find_row;
-pub use given::{Given, Gives, wrong};
+pub use given::{Given, Gives, Own, wrong};
 use lists::own_at;
 
 pub use ruin_macros::{Bind, calls};
@@ -57,13 +55,13 @@ pub trait Bind {
 
     /// A clone of it, as its own type, for a method that takes one: of a derived type that has `Clone`.
     #[doc(hidden)]
-    fn own(&self) -> Option<Box<dyn Any>> {
+    fn own(&self) -> Own {
         None
     }
 
     /// A list's row `i`, or what's at `path` in it, as [`Bind::own`] has it.
     #[doc(hidden)]
-    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+    fn own_row(&self, i: usize, path: &str) -> Own {
         _ = (i, path);
         None
     }
@@ -198,10 +196,10 @@ impl<T: Bind> Bind for Option<T> {
             None => matches!(data, Data::Null),
         }
     }
-    fn own(&self) -> Option<Box<dyn Any>> {
+    fn own(&self) -> Own {
         self.as_ref()?.own()
     }
-    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+    fn own_row(&self, i: usize, path: &str) -> Own {
         self.as_ref()?.own_row(i, path)
     }
     fn take(&mut self, value: &Value) -> bool {
@@ -226,10 +224,10 @@ macro_rules! pointers {
             fn is(&self, data: &Data) -> bool {
                 (**self).is(data)
             }
-            fn own(&self) -> Option<Box<dyn Any>> {
+            fn own(&self) -> Own {
                 (**self).own()
             }
-            fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+            fn own_row(&self, i: usize, path: &str) -> Own {
                 (**self).own_row(i, path)
             }
         }
@@ -247,10 +245,10 @@ impl<T: Bind> Bind for Box<T> {
     fn take(&mut self, value: &Value) -> bool {
         (**self).take(value)
     }
-    fn own(&self) -> Option<Box<dyn Any>> {
+    fn own(&self) -> Own {
         (**self).own()
     }
-    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+    fn own_row(&self, i: usize, path: &str) -> Own {
         (**self).own_row(i, path)
     }
 }
@@ -320,12 +318,12 @@ pub mod probe {
     impl<T: 'static> NoCalls<T> for Type<T> {}
 
     impl<T: Clone + 'static> Of<&T> {
-        pub fn cloned(self) -> Option<Box<dyn Any>> {
+        pub fn cloned(self) -> Own {
             Some(Box::new(self.0.clone()))
         }
     }
     pub trait NotCloned: Sized {
-        fn cloned(self) -> Option<Box<dyn Any>> {
+        fn cloned(self) -> Own {
             None
         }
     }

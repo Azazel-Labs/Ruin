@@ -96,6 +96,66 @@ fn a_pages_names_are_found_and_its_records_say_which_they_are() {
             (RUIN_VALUE_RECORD, "shop".into(), 1.0)
         );
         assert_eq!((*call.args.add(1)).number, 2.0);
+        let mut from = std::mem::zeroed::<RuinOrigin>();
+        assert!(ruin_model_call_origin(m, 0, &mut from));
+        assert_eq!(
+            (from.part, said(from.name), from.row, said(from.field)),
+            (RUIN_PART_ITEM, "shop".into(), 1, String::new())
+        );
+        assert!(!ruin_model_call_origin(m, 1, &mut from));
+        assert!(!ruin_model_call_origin(m, 2, &mut from));
+        ruin_model_free(m);
+    }
+}
+
+/// A field of a field is one of the row's, with its dots.
+#[test]
+fn a_call_says_which_row_and_field_its_arguments_are_from() {
+    // SAFETY: every pointer is to something that lives until the end of the block, and every string is a literal.
+    unsafe {
+        let mut d = RuinDocument::new(Document::from_html(
+            "prices.html",
+            r#"<p id="all"><span data-for="e, i in prices">{{i}} {{e.key}} {{e.value.price}};</span></p>
+            <div data-for="e, i in prices"><button data-on-activated="buy(i, e.value.price, gold)">Buy</button></div>"#,
+        ));
+        let d = &raw mut d;
+        let m = ruin_model_new(d);
+        ruin_model_set(m, view("gold"), number(40.0));
+        let fields = [view("key"), view("value.price")];
+        let cells = [text("Lamp"), number(12.0), text("Rope"), number(3.0)];
+        assert_eq!(
+            ruin_model_set_list(m, view("prices"), fields.as_ptr(), 2, cells.as_ptr(), 2),
+            RUIN_OK
+        );
+        assert_eq!(ruin_model_handler(m, view("buy"), 3), RUIN_OK);
+        assert_eq!(ruin_model_bind(m, d, 0), RUIN_OK, "{}", said(ruin_model_problems(m)));
+        ruin_model_set_list_value(m, view("prices"), 1, view("value.price"), number(2.0));
+        assert_eq!(ruin_model_flush(m, d), RUIN_OK);
+        assert_eq!(content(&*d, "all"), "0 Lamp 12;1 Rope 2;");
+
+        (*d).doc.update(Viewport {
+            width: 400.0,
+            height: 300.0,
+            auto_height: false,
+        });
+        for key in [Key::Tab, Key::Tab, Key::Enter] {
+            for down in [true, false] {
+                let shift = false;
+                (*d).doc.input(User::FIRST, Input::Nav { key, down, shift });
+            }
+        }
+        assert_eq!(ruin_model_take_events(m, d), RUIN_OK);
+        let mut call = std::mem::zeroed::<RuinCall>();
+        assert!(ruin_model_next_call(m, &mut call));
+        assert_eq!([0, 1, 2].map(|i| (*call.args.add(i)).number), [1.0, 2.0, 40.0]);
+        let of = |arg| {
+            let mut from = std::mem::zeroed::<RuinOrigin>();
+            assert!(ruin_model_call_origin(m, arg, &mut from));
+            (from.part, said(from.name), from.row, said(from.field))
+        };
+        assert_eq!(of(0), (RUIN_PART_ROW, "prices".into(), 1, String::new()));
+        assert_eq!(of(1), (RUIN_PART_FIELD, "prices".into(), 1, "value.price".into()));
+        assert_eq!(of(2), (RUIN_PART_VALUE, "gold".into(), 0, String::new()));
         ruin_model_free(m);
     }
 }

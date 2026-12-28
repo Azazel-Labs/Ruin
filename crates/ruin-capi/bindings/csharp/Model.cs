@@ -436,9 +436,39 @@ namespace Ruin
             while (handle != null && RuinNative.ruin_model_next_call(handle, &call))
             {
                 string name = call.name.ToString();
-                handlers[name](Arguments(&call));
+                var args = Arguments(&call);
+                if (source != null)
+                {
+                    origins = Origins(args.Length);
+                }
+                handlers[name](args);
             }
             GC.KeepAlive(this);
+        }
+
+        /// <summary>Which of the model's values each argument of the handler that's called now is from, for <c>ByName</c>.</summary>
+        Origin[] origins;
+
+        struct Origin
+        {
+            /// <summary>One of <c>RUIN_PART_*</c>, or 0 for what's worked out.</summary>
+            public uint Part;
+            public string Name, Field;
+            public int Row;
+        }
+
+        Origin[] Origins(int count)
+        {
+            var all = new Origin[count];
+            for (int i = 0; i < count; i++)
+            {
+                RuinOrigin from;
+                if (RuinNative.ruin_model_call_origin(handle, (nuint)i, &from))
+                {
+                    all[i] = new Origin { Part = from.part, Name = from.name.ToString(), Field = from.field.ToString(), Row = (int)from.row };
+                }
+            }
+            return all;
         }
 
         /// <summary>Whether a value is <paramref name="known"/>, without making a string of it.</summary>
@@ -482,6 +512,12 @@ namespace Ruin
                     TypeCode.DBNull => false,
                     _ => true,
                 };
+            }
+
+            public static bool IsNumber(Type type)
+            {
+                type = Nullable.GetUnderlyingType(type) ?? type;
+                return Is(type) && !type.IsEnum && type != typeof(string) && type != typeof(bool) && type != typeof(char);
             }
 
             /// <summary>A property of <paramref name="source"/>, which may be null.</summary>

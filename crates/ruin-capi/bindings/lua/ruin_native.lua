@@ -77,6 +77,7 @@ typedef struct RuinModelValue RuinModelValue;
 typedef struct RuinModel RuinModel;
 typedef struct RuinCall RuinCall;
 typedef struct RuinAnswer RuinAnswer;
+typedef struct RuinOrigin RuinOrigin;
 typedef struct RuinUse RuinUse;
 typedef struct RuinTranslationArg RuinTranslationArg;
 typedef struct RuinTranslation RuinTranslation;
@@ -840,6 +841,12 @@ struct RuinCall {
     size_t arg_count;
 };
 typedef void (*RuinFunction)(const RuinCall *call, RuinAnswer *answer, void *data);
+struct RuinOrigin {
+    uint32_t part;
+    RuinStr name;
+    size_t row;
+    RuinStr field;
+};
 RuinStatus ruin_model_function(RuinModel *model, RuinStr name, size_t arg_count, RuinFunction function, void *data);
 RuinStatus ruin_model_function_changed(RuinModel *model, RuinStr name);
 RuinStatus ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
@@ -847,6 +854,7 @@ RuinStatus ruin_answer_text(RuinAnswer *answer, const char *text, size_t len);
 RuinStatus ruin_answer_fail(RuinAnswer *answer, const char *message, size_t len);
 RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);
 bool ruin_model_next_call(RuinModel *model, RuinCall *call);
+bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
 RuinStr ruin_model_take_problems(RuinModel *model);
 
 RuinStatus ruin_model_set_list(RuinModel *model, RuinStr name, const RuinStr *fields, size_t field_count, const RuinModelValue *values, size_t row_count);
@@ -1863,6 +1871,10 @@ return {
     RUIN_VALUE_NUMBER = 1,
     RUIN_VALUE_STRING = 2,
     RUIN_VALUE_RECORD = 3,
+    RUIN_PART_ROW = 1,
+    RUIN_PART_ITEM = 2,
+    RUIN_PART_FIELD = 3,
+    RUIN_PART_VALUE = 4,
     RUIN_USE_VALUE = 0,
     RUIN_USE_FIELD = 1,
     RUIN_USE_EDITED = 2,
@@ -2010,6 +2022,7 @@ return {
         RuinSite = { 24, 16 },
         RuinModelValue = { 32, 24 },
         RuinCall = { 32, 16 },
+        RuinOrigin = { 48, 24 },
         RuinUse = { 72, 48 },
         RuinTranslationArg = { 48, 32 },
         RuinTranslation = { 48, 24 },

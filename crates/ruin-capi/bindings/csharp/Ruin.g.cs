@@ -2005,6 +2005,20 @@ namespace Ruin
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public unsafe delegate void RuinFunction(RuinCall* call, RuinAnswer* answer, void* data);
 
+    /// <summary>
+    /// Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has
+    /// it, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what
+    /// the argument is of it. The strings end with a NUL byte.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinOrigin
+    {
+        public uint part;
+        public RuinStr name;
+        public nuint row;
+        public RuinStr field;
+    }
+
     // model_uses --------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -9162,7 +9176,28 @@ namespace Ruin
         // each says. No callback is running then, so anything can be called, `ruin_model_set` included.
         //
         // An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
-        // `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
+        // `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of
+        // the model's values any argument of a handler is from.
+
+        /// <summary>
+        /// The row's number: `row` in `data-for="item, row in items"`.
+        /// </summary>
+        public const uint RUIN_PART_ROW = 1;
+
+        /// <summary>
+        /// The row itself: `item`.
+        /// </summary>
+        public const uint RUIN_PART_ITEM = 2;
+
+        /// <summary>
+        /// A field of the row: `item.price`.
+        /// </summary>
+        public const uint RUIN_PART_FIELD = 3;
+
+        /// <summary>
+        /// The value itself, outside any list: `gold`, or `enemy.name`.
+        /// </summary>
+        public const uint RUIN_PART_VALUE = 4;
 
         /// <summary>
         /// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
@@ -9234,6 +9269,19 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_model_next_call(RuinModel* model, RuinCall* call);
+
+        /// <summary>
+        /// Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one
+        /// that's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so
+        /// a row is that of what was pressed as the page has it: look for it before using it.
+        ///
+        /// `origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.
+        /// Safety:
+        /// `model` is null or live and exclusive on its owning thread; `origin` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_model_call_origin(RuinModel* model, nuint arg, RuinOrigin* origin);
 
         /// <summary>
         /// What went wrong while the page's bindings ran since this was last asked, a line for each: a function that failed, or a

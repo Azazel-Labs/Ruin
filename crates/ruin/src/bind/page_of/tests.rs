@@ -211,6 +211,11 @@ fn a_handler_gets_the_row_that_was_pressed() {
     page.press("Rope");
     assert_eq!(names(&page), "Lamp Map Bell");
 
+    let mut page = Page::new(html);
+    page.game.items[1] = item("Bell", 1);
+    page.press("Rope");
+    assert_eq!(names(&page), "Lamp Bell Map");
+
     // It's cheaper than it was drawn, and still that one.
     let mut page = Page::new(html);
     page.game.items[1].price = 2;

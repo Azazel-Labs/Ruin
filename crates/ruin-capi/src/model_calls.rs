@@ -9,7 +9,8 @@
 //! each says. No callback is running then, so anything can be called, `ruin_model_set` included.
 //!
 //! An argument is a boolean, a number or a string. A list is how many records it has, and a record (`buy(item)`) is
-//! `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it.
+//! `RUIN_VALUE_RECORD`: the name of its list, and its row there as the page has it. `ruin_model_call_origin` says which of
+//! the model's values any argument of a handler is from.
 
 use std::ffi::{c_char, c_void};
 
@@ -18,7 +19,7 @@ use crate::ffi::{
 };
 use crate::model::{RUIN_VALUE_RECORD, RuinModel, RuinModelValue};
 use crate::model_lists::tagged;
-use ruin::bind::{Data, Model, Record as _, Value};
+use ruin::bind::{Data, Model, Origin, Part, Record as _, Value};
 
 /// A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
 /// with. The strings end with a NUL byte.
@@ -50,12 +51,59 @@ impl Handle for RuinAnswer {
 #[cfg_attr(abi, called(later))]
 pub type RuinFunction = Option<unsafe extern "C" fn(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void)>;
 
+/// The row's number: `row` in `data-for="item, row in items"`.
+pub const RUIN_PART_ROW: u32 = 1;
+/// The row itself: `item`.
+pub const RUIN_PART_ITEM: u32 = 2;
+/// A field of the row: `item.price`.
+pub const RUIN_PART_FIELD: u32 = 3;
+/// The value itself, outside any list: `gold`, or `enemy.name`.
+pub const RUIN_PART_VALUE: u32 = 4;
+
+/// Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has
+/// it, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what
+/// the argument is of it. The strings end with a NUL byte.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RuinOrigin {
+    pub part: u32,
+    pub name: RuinStr,
+    pub row: usize,
+    pub field: RuinStr,
+}
+
 /// A call's name and arguments, held where a `RuinCall` points.
 #[derive(Default)]
 pub(crate) struct Held {
     name: String,
     texts: Vec<String>,
     args: Vec<RuinModelValue>,
+    origins: Vec<Option<HeldOrigin>>,
+}
+
+/// An argument's origin, held where a `RuinOrigin` points.
+struct HeldOrigin {
+    part: u32,
+    name: String,
+    row: usize,
+    field: String,
+}
+
+impl HeldOrigin {
+    fn of(o: &Origin) -> HeldOrigin {
+        let (part, field) = match &o.part {
+            Part::Row => (RUIN_PART_ROW, ""),
+            Part::Item => (RUIN_PART_ITEM, ""),
+            Part::Field(f) => (RUIN_PART_FIELD, &**f),
+            Part::Value(f) => (RUIN_PART_VALUE, &**f),
+        };
+        HeldOrigin {
+            part,
+            name: format!("{}\0", o.name),
+            row: o.row,
+            field: format!("{field}\0"),
+        }
+    }
 }
 
 impl Held {
@@ -222,8 +270,15 @@ pub unsafe extern "C" fn ruin_model_handler(model: *mut RuinModel, name: RuinStr
                 return Err(Fail::new(RUIN_ERROR_STATE, "register names before binding"));
             }
             let (called, calls, lists) = (name.to_owned(), m.calls.clone(), m.lists.clone());
+            let origins = m.model.origins();
             m.model.handler_with(name, Some(arg_count), move |args| {
-                calls.borrow_mut().push_back(Held::of(&called, args, &lists.borrow()));
+                let mut held = Held::of(&called, args, &lists.borrow());
+                held.origins = origins
+                    .borrow()
+                    .iter()
+                    .map(|o| o.as_ref().map(HeldOrigin::of))
+                    .collect();
+                calls.borrow_mut().push_back(held);
                 Ok(())
             });
             Ok(())
@@ -254,6 +309,34 @@ pub unsafe extern "C" fn ruin_model_next_call(model: *mut RuinModel, call: *mut 
             let Some(next) = next else { return Ok(false) };
             m.call = next;
             put(call, m.call.call());
+            Ok(true)
+        })
+    }
+}
+
+/// Which of the model's values argument `arg` of the call that `ruin_model_next_call` gave last is from. False for one
+/// that's worked out, `gold + 1`, or written in the markup. The program may have changed its list since the page was drawn, so
+/// a row is that of what was pressed as the page has it: look for it before using it.
+///
+/// `origin`'s strings last until `ruin_model_next_call` is called again, or the model is freed.
+/// # Safety
+/// `model` is null or live and exclusive on its owning thread; `origin` is null or writable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, out(origin))]
+pub unsafe extern "C" fn ruin_model_call_origin(model: *mut RuinModel, arg: usize, origin: *mut RuinOrigin) -> bool {
+    // SAFETY: the caller provides an exclusive handle and a writable output.
+    unsafe {
+        with(model, false, |m| {
+            let Some(Some(o)) = m.call.origins.get(arg) else {
+                return Ok(false);
+            };
+            let from = RuinOrigin {
+                part: o.part,
+                name: RuinStr::of_terminated(&o.name),
+                row: o.row,
+                field: RuinStr::of_terminated(&o.field),
+            };
+            put(origin, from);
             Ok(true)
         })
     }

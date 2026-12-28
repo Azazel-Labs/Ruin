@@ -135,6 +135,124 @@ static class ByNameTests
         Is(Shown(doc, "target"), "far  ");
     }
 
+    /// <summary>Lists and dictionaries, and methods that take what's in them.</summary>
+    sealed class Bag
+    {
+        public List<Item> Items = new List<Item>
+        {
+            new Item { Name = "Lamp", Price = 12 },
+            new Item { Name = "Rope", Price = 3 },
+            new Item { Name = "Map", Price = 40 },
+        };
+        public int[] Numbers = { 70, 80, 90 };
+        public string[] Words = { "a", "b", "c" };
+        public Dictionary<string, int> Prices = new Dictionary<string, int> { ["Oil"] = 4, ["Ink"] = 9, ["Nut"] = 1 };
+        public Dictionary<int, Item> Stock = new Dictionary<int, Item>
+        {
+            [30] = new Item { Name = "Axe", Price = 7 },
+            [4] = new Item { Name = "Saw", Price = 8 },
+            [12] = new Item { Name = "Jug", Price = 2 },
+        };
+        public Item Held = new Item { Name = "Bow" };
+        /// <summary>New objects each time.</summary>
+        public IEnumerable<Item> Made
+        {
+            get
+            {
+                foreach (var i in Items)
+                {
+                    yield return new Item { Name = i.Name, Price = i.Price };
+                }
+            }
+        }
+        public string Got = "";
+
+        void Number(int n) => Got = $"number {n}";
+        void Word(string w) => Got = $"word {w}";
+        void Look(Item item) => Got = $"looked at {item.Name}";
+        void Entry(KeyValuePair<string, int> e) => Got = $"{e.Key} is {e.Value}";
+        void Drop(int row) => Got = $"dropped {row}";
+    }
+
+    /// <summary>What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn.</summary>
+    static string Pressed(string list, string call, Action<Bag> change = null)
+    {
+        string row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
+        using var doc = Document.FromHtml($"<i data-for='{list}'>{row}<button data-on-activated='{call}'>Press</button></i>");
+        var bag = new Bag();
+        var said = new List<string>();
+        using var model = Model.Of(doc, bag, said.Add);
+        Frame(doc, model);
+        change?.Invoke(bag);
+        Press(doc, "Tab");
+        Press(doc, "Tab");
+        Press(doc, "Enter");
+        model.TakeEvents();
+        return bag.Got + string.Join("\n", said);
+    }
+
+    /// <summary><c>item</c> is always the item, in its own type, whatever the list is of.</summary>
+    public static void ItemsAreThemselves()
+    {
+        Is(Pressed("n in numbers", "number(n)"), "number 80");
+        Is(Pressed("n, row in numbers", "number(row)"), "number 1");
+        Is(Pressed("w in words", "word(w)"), "word b");
+        Is(Pressed("item in items", "look(item)"), "looked at Rope");
+        Is(Pressed("item in items", "look(held)"), "looked at Bow");
+        Is(Pressed("e in prices", "word(e.key)"), "word Ink");
+        Is(Pressed("e in prices", "number(e.value)"), "number 9");
+        Is(Pressed("e in prices", "entry(e)"), "Ink is 9");
+        Is(Pressed("e in stock", "number(e.key)"), "number 4");
+        Is(Pressed("e in stock", "look(e.value)"), "looked at Saw");
+        Is(Pressed("e in stock", "number(e.value.price)"), "number 8");
+        Is(Pressed("item in items", "number(item)"), "`number()`: was given Item, and Bag.Number(int n) takes a int. "
+            + "For its row, name it, data-for=\"item, row in items\", and give it row");
+    }
+
+    /// <summary>What's pressed is what was drawn, though the game has changed its list since.</summary>
+    public static void RowsAreThoseDrawn()
+    {
+        string bell = "Bell";
+        foreach (string list in new[] { "items", "made" })
+        {
+            string Drop(Action<Bag> change) => Pressed($"item, row in {list}", "drop(row)", change);
+            Is(Drop(null), "dropped 1");
+            Is(Drop(b => b.Items.RemoveAt(0)), "dropped 0");
+            Is(Drop(b => b.Items.Insert(0, new Item { Name = bell })), "dropped 2");
+            Is(Drop(b => b.Items.RemoveAt(1)), "");
+            Is(Drop(b => b.Items.RemoveRange(1, 2)), "");
+            Is(Drop(b => b.Items[1] = new Item { Name = bell }), "");
+            Is(Drop(b => b.Items[1].Price = 2), "dropped 1");
+            Is(Drop(b => b.Items[1] = new Item { Name = "Rope", Price = 2 }), "dropped 1");
+        }
+        Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "c", "b" }), "dropped 1");
+        Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "b", "c" }), "dropped 0");
+        Is(Pressed("w, row in words", "drop(row)", b => b.Words = new[] { "a", "c" }), "");
+    }
+
+    public static void DictionariesAreLists()
+    {
+        using var doc = Document.FromHtml("<p id=all>{{prices}}: <i data-for='e, i in prices'>{{i}} {{e.key}} {{e.value}};</i></p>"
+            + "<p id=stock><i data-for='e in stock'>{{e.key}} {{e.value.name}} {{e.value.price}};</i></p>");
+        var bag = new Bag();
+        using var model = Model.Of(doc, bag);
+        Frame(doc, model);
+        Is(Shown(doc, "all"), "3: 0 Oil 4;1 Ink 9;2 Nut 1;");
+        Is(Shown(doc, "stock"), "30 Axe 7;4 Saw 8;12 Jug 2;");
+        bag.Prices.Remove("Ink");
+        bag.Prices["Oil"] = 5;
+        bag.Stock[4].Price = 6;
+        Frame(doc, model);
+        Is(Shown(doc, "all"), "2: 0 Oil 5;1 Nut 1;");
+        Is(Shown(doc, "stock"), "30 Axe 7;4 Saw 6;12 Jug 2;");
+
+        using var wrong = Document.FromHtml("<i data-for='e in stock'>{{e.value.prise}} {{e.valeu.price}}</i>");
+        var said = new List<string>();
+        using var of = Model.Of(wrong, bag, said.Add);
+        Is(string.Join("\n", said.ConvertAll(s => s.Substring(s.IndexOf('`')))), "`.value.prise`: Item has no Prise. Did you mean Price?\n"
+            + "`.valeu.price`: KeyValuePair`2 has no Valeu. Did you mean Value?");
+    }
+
     sealed class Form
     {
         string name = "Ada";

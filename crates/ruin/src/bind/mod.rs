@@ -53,11 +53,14 @@ pub use model::{
     TranslationArg, Use, Used, Value,
 };
 
+#[doc(hidden)]
+pub use model::{Origin, Origins, Part};
+
 #[cfg(feature = "derive")]
 pub use page_of::{Bind, Game, PageOf, calls};
 #[cfg(feature = "derive")]
 #[doc(hidden)]
-pub use page_of::{Call, CallRun, Given, Gives, HasCalls, is_record, probe, record, wrong};
+pub use page_of::{Call, CallRun, Given, Gives, HasCalls, Own, is_record, probe, record, wrong};
 
 /// Makes a binding's closure: clones each [`Var`] named before `=>` into it, then evaluates the expression after
 /// each time it runs. For a binding that's given something ([`Bindings::effect`] the document,

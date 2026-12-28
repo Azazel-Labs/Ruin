@@ -8,7 +8,7 @@
 use std::collections::hash_map::Entry;
 
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::model::{RuinModel, RuinModelValue, model_name};
+use crate::model::{RuinModel, RuinModelValue, field_name, model_name};
 use ruin::bind::{Data, Record, Value};
 
 /// Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the
@@ -271,7 +271,7 @@ unsafe fn names<'a>(fields: *const RuinStr, count: usize) -> Result<Vec<&'a str>
     // SAFETY: passed on from the caller.
     for f in unsafe { slice(fields, count, "field names") }? {
         // SAFETY: passed on from the caller.
-        let f = unsafe { model_name(*f) }?;
+        let f = unsafe { field_name(*f) }?;
         if out.contains(&f) {
             return Err(Fail::range(format!("field `{f}` is named twice")));
         }

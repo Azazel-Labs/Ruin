@@ -1,13 +1,12 @@
 //! The program's lists and maps, as markup goes through them with `data-for`.
 
-use std::any::Any;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::BuildHasher;
 
-use super::{Bind, Data};
+use super::{Bind, Data, Own};
 
 /// What's at `path` in `of`, in its own type: `of` itself for none, or `value.price`.
-pub(super) fn own_at(of: &dyn Bind, path: &str) -> Option<Box<dyn Any>> {
+pub(super) fn own_at(of: &dyn Bind, path: &str) -> Own {
     if path.is_empty() {
         return of.own();
     }
@@ -27,7 +26,7 @@ macro_rules! lists {
                 let Data::List(rows) = data else { return false };
                 self.len() == rows.len() && self.iter().zip(rows).all(|(v, d)| v.is(d))
             }
-            fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+            fn own_row(&self, i: usize, path: &str) -> Own {
                 own_at(self.iter().nth(i)?, path)
             }
         }
@@ -47,7 +46,7 @@ fn is_entry((key, value): (&impl Bind, &impl Bind), data: &Data) -> bool {
     matches!(data, Data::Map(had) if matches!(&had[..], [(_, k), (_, v)] if key.is(k) && value.is(v)))
 }
 
-fn own_entry((key, value): (&impl Bind, &impl Bind), path: &str) -> Option<Box<dyn Any>> {
+fn own_entry((key, value): (&impl Bind, &impl Bind), path: &str) -> Own {
     let (first, rest) = path.split_once('.').unwrap_or((path, ""));
     match first {
         KEY => own_at(key, rest),
@@ -64,7 +63,7 @@ impl<K: Bind, V: Bind> Bind for BTreeMap<K, V> {
         let Data::List(rows) = data else { return false };
         self.len() == rows.len() && self.iter().zip(rows).all(|(e, d)| is_entry(e, d))
     }
-    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+    fn own_row(&self, i: usize, path: &str) -> Own {
         own_entry(self.iter().nth(i)?, path)
     }
 }
@@ -84,7 +83,7 @@ impl<K: Bind + Ord, V: Bind, S: BuildHasher> Bind for HashMap<K, V, S> {
         let Data::List(rows) = data else { return false };
         self.len() == rows.len() && in_order(self).into_iter().zip(rows).all(|(e, d)| is_entry(e, d))
     }
-    fn own_row(&self, i: usize, path: &str) -> Option<Box<dyn Any>> {
+    fn own_row(&self, i: usize, path: &str) -> Own {
         own_entry(*in_order(self).get(i)?, path)
     }
 }
