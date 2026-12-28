@@ -127,6 +127,7 @@ impl Document {
             imports,
             linked: Vec::new(),
             current: None,
+            pictures: 0,
             restyle: Vec::new(),
             restyle_at: FastMap::default(),
             texts_changed: Vec::new(),
@@ -956,6 +957,13 @@ impl Document {
         if let Some((_, index)) = &mut self.current {
             index.give_back_splice(splice);
         }
+    }
+
+    /// Which document this is, of all the program made, and which of the pictures its updates came to it shows: what a
+    /// renderer compares to know that it has the last one.
+    #[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+    pub(crate) fn picture(&self) -> (u64, u64) {
+        (self.handle_scope, self.pictures)
     }
 
     /// Takes back whatever `damage` handed out ([`Document::give_back`], [`Document::give_back_splice`]).

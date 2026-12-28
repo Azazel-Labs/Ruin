@@ -121,6 +121,7 @@ impl Document {
             let cmds = self.current.as_ref().map_or(0, |f| f.0.display_list.cmds.len());
             self.history.finish(self.media.time, cmds);
         }
+        self.pictures += u64::from(damage != Damage::None);
         damage
     }
 

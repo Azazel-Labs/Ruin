@@ -29,6 +29,7 @@ mod external;
 mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod live;
 mod marks;
 mod modules;
 mod parsed;
@@ -47,9 +48,8 @@ mod world;
 mod zones;
 
 pub use crate::paint::Blend;
-use crate::paint::{DisplayList, NodeId, Splice};
+use crate::paint::{DisplayList, NodeId};
 use crate::render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
-use crate::text::GlyphSource;
 
 use fx::FX_GLOBALS_SIZE;
 use pipelines::Pipelines;
@@ -309,6 +309,8 @@ pub struct Renderer {
     retained: Option<retained::Retained>,
     /// What it let go of, destroyed when no frame can still draw with it.
     retired: release::Retired,
+    /// The page [`Renderer::update`] keeps it in step with.
+    live: Option<live::Live>,
 }
 
 impl Renderer {
@@ -526,6 +528,7 @@ impl Renderer {
             retain: false,
             retained: None,
             retired: Default::default(),
+            live: None,
         }
     }
 
@@ -596,56 +599,6 @@ impl Renderer {
     /// Caps the texels the layers of a frame may have: see [`RenderCore::set_layer_budget`].
     pub fn set_layer_budget(&mut self, texels: u64) {
         self.core.set_layer_budget(texels);
-    }
-
-    /// Uploads a display list (in device pixels: see [`DisplayList::scaled`]) to draw with [`Renderer::render`].
-    /// Glyphs not drawn before are rasterized into the atlas from the outlines `engine` gives: the document's
-    /// [`TextEngine`](ruin::text::TextEngine), or a [`Glyphs`](ruin::text::Glyphs) of the renderer's own when it draws on
-    /// another thread.
-    pub fn prepare(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        engine: &mut dyn GlyphSource,
-    ) {
-        self.core.prepare(list, engine);
-        self.sync(device, queue, true);
-    }
-
-    /// Updates the commands in `ranges` (indices into `list.cmds`) after they changed in place, with the list's
-    /// length and every other command the same (its page size may differ): the display list
-    /// [`Renderer::prepare`] last uploaded, patched.
-    /// Only their instances are rewritten, in the room each command was given (glyph runs get some to spare, and
-    /// unused instances draw nothing). A change that can't be patched (one that needs more instances than that,
-    /// or draws outside its layer's texture) falls back to [`Renderer::prepare`]; returns whether it patched.
-    pub fn patch(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        ranges: &[Range<usize>],
-        engine: &mut dyn GlyphSource,
-    ) -> bool {
-        let patched = self.core.patch(list, ranges, engine);
-        self.sync(device, queue, !patched);
-        patched
-    }
-
-    /// Updates the display list [`Renderer::prepare`] last uploaded after `edit` took commands out of it and put
-    /// others in ([`Splice`]): only what was added is built and uploaded. One that
-    /// can't be spliced falls back to [`Renderer::prepare`]; returns whether it spliced.
-    pub fn splice(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        edit: &Splice,
-        engine: &mut dyn GlyphSource,
-    ) -> bool {
-        let spliced = self.core.splice(list, edit, engine);
-        self.sync(device, queue, !spliced);
-        spliced
     }
 
     /// Brings the GPU objects up to the core: buffers and the atlas big enough, its writes staged, and (after a

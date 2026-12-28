@@ -287,6 +287,8 @@ pub struct Document {
     linked: Vec<PathBuf>,
     /// The live frame [`Document::update`] keeps up to date, and where its display list's commands came from.
     current: Option<(Frame, PaintIndex)>,
+    /// How many updates changed what's drawn (see [`Document::picture`]).
+    pictures: u64,
     /// Where to restyle from at the next update.
     restyle: Vec<RestyleRoot>,
     /// Where each of `restyle`'s nodes is in it, so marking a node again is a lookup, not a search.

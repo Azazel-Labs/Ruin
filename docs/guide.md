@@ -2744,14 +2744,43 @@ On the GPU, with your own wgpu device and a non-sRGB target. The device is wgpu 
 30's with `wgpu-30` in its place (with both on, by any crate in the build, it's 31's); `ruin::gpu::wgpu` is the one in use:
 
 ```rust
-let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
-renderer.prepare(&device, &queue, &frame.display_list.scaled(2.0), doc.engine_mut()); // when the page changed
-list.patch_scaled(&frame.display_list, &ranges, 2.0); // after Damage::Paint: only those commands, scaled
-renderer.patch(&device, &queue, &list, &ranges, engine); // then only their instances
-list.splice_scaled(&frame.display_list, &edit, 2.0); // after Damage::Splice (a list scrolled into another chunk)
-renderer.splice(&device, &queue, &list, &edit, engine); // only the rows that came are drawn and uploaded
-renderer.set_view((width, height), (0.0, scroll_y)); // a resize or scroll: one small write; the same view, none
-renderer.render(&mut encoder, &target_view); // every frame you present; it records the uploads first
+use ruin::gpu::{Renderer, wgpu};
+use ruin::{Document, Viewport};
+
+let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm); // once: it compiles the shaders
+
+// Each frame, for a page 1280 by 720 CSS pixels at 2 device pixels each:
+let viewport = Viewport { width: 1280.0, height: 720.0, auto_height: false };
+doc.set_time(seconds); // animations and transitions go by it
+if renderer.update(&device, &queue, &mut doc, viewport, 2.0) {
+    let mut encoder = device.create_command_encoder(&Default::default());
+    renderer.render(&mut encoder, &target_view); // the target is 2560 by 1440
+    queue.submit([encoder.finish()]);
+}
+```
+
+`Renderer::update` updates the page (don't call `Document::update` too) and uploads only what changed. It returns whether
+the page looks different, so a frame where nothing moved needs no drawing, unless the target is new or something else drew
+over it. For a target that isn't the page's size, or a page scrolled as a whole, say what it shows with
+`renderer.set_view((width, height), (0.0, scroll_y))`: one small write.
+
+To take the steps apart, as when several renderers show one page, keep a `ScaledList`. It follows the page's `Damage` and
+says what each renderer is to do:
+
+```rust
+use ruin::ListChange;
+
+let mut list = ruin::ScaledList::new(); // kept from frame to frame
+
+let damage = doc.update(viewport);
+let (frame, engine) = doc.current_with_engine().unwrap(); // there's a frame after an update
+match list.update(&frame.display_list, &damage, 2.0) {
+    ListChange::Time(seconds) => renderer.set_time(seconds), // nothing changed but the clock
+    ListChange::Patch(list, ranges) => { renderer.patch(&device, &queue, list, ranges, engine); }
+    ListChange::Splice(list, edit) => { renderer.splice(&device, &queue, list, edit, engine); }
+    ListChange::Full(list) => renderer.prepare(&device, &queue, list, engine),
+}
+doc.give_back_damage(damage); // its memory is used again
 ```
 
 Colors blend in sRGB, as in a browser. To blend in linear light instead, as most engines blend a scene, make the
