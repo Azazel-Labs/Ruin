@@ -76,9 +76,29 @@ editor of its own.
 
 ## Retained widgets
 
-The same grid with values in `Var`s: `props`, `props_with(view)` and `props_bar(view)` with a `Var<PropsView>`, `prop`,
-`prop_or(name, value, default)`, `prop_when(name, on)`, `prop_wide()` and `prop_group(name, open)`, all in `ui!` too, and
-`prop_node`, which returns where the value and the rows go. Lists, `prop_many` and `Inspect` are immediate mode's alone.
+The same grid with values in `Var`s, in `ui!` or with calls to `Ui`:
+
+```rust
+ui! { ui, doc, root; [speed, fog, density, open, waves]
+    props() {
+        prop_or("Speed", speed, 1.0, tip = "In meters a second") { drag("", speed, DragSpec::default()) }
+        prop_when("Fog", fog) { drag("", density, DragSpec::default()) }
+        prop_many("Mass", [a, b]) { mass => { drag("", mass, DragSpec::default()) } }
+        prop_node("Body", open) { value() { label("2 parts") } rows() { prop("Name") { field("", name) } } }
+        prop_list("Waves", waves, || 1) { wave => { drag_int("", wave, DragSpec::int()) } }
+    }
+}
+```
+
+`props_with(view)` and `props_bar(view)` take a `Var<PropsView>`, and there are `prop`, `prop_wide()` and
+`prop_group(name, open)` too. A list's items with rows of their own hold `value() { .. } rows() { .. }`, as `prop_node`
+does. In `ui!`, a row takes `tip = "..."`, `enabled = cond` and `mixed = cond` after its arguments. Outside it, every row
+method takes a `ruin::widgets::Prop` where it takes a name: `Prop::new("Speed").tip("..").enabled(|| ..)`, with `.mixed`,
+`.modified(is, reset)` and `.when(&on)`.
+
+`Inspect`, and the menu of a right click on a row that's no list's, are immediate mode's alone. A list's row keeps the
+focus, and stays open, wherever its item is moved to. Immediate mode knows an item by its place, so there both stay at
+the place.
 
 ## C
 

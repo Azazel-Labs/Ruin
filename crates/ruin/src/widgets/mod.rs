@@ -92,7 +92,9 @@ use popups::Popups;
 ///   row's second value is its key, what `chosen` holds when it's selected. A row with rows under it takes the
 ///   `Var<bool>` that opens it, and `tree_item(sun.name, sun.id)` is one without.
 ///   `prop_node("Body", open) { value() { .. } rows() { .. } }`, a property with rows of its own; `value`, what's
-///   beside its name, can be left out. `dock(layout) { "Scene" => { .. } name => { label(name) } }` builds each
+///   beside its name, can be left out. `prop_many("Mass", [a, b]) { mass => { drag("", mass, spec) } }` edits
+///   several values as one, and `prop_list("Waves", waves, || 1) { wave => { .. } }` a `Var<Vec<T>>`, each item named
+///   as its row builds it; items with rows of their own hold `value() { .. } rows() { .. }`. `dock(layout) { "Scene" => { .. } name => { label(name) } }` builds each
 ///   panel by its name, as a `match` does.
 /// - `tooltip(of, "What it does")` and `context_menu(on) { .. }`, for something named with `@`.
 ///   `combo_enum("Mode", mode, &NAMES)`; `combo_with("Mode", shown) { option("Fast", chosen) => pick() }`.
@@ -100,7 +102,8 @@ use popups::Popups;
 ///   an `option` that's given no values, `table { .. }`, is the plain element.
 /// - After any widget's arguments, classes of the page's own: `button("Go", class = "big", class:busy = on.get())`
 ///   ([`Ui::class`]). A `tool` or a `tree_item` takes `icon = "+"`, a `field`, a `textarea` or a `search`
-///   `hints = TextInputHints { .. }`, and a `dock` `hooks = DockHooks::new()..`.
+///   `hints = TextInputHints { .. }`, and a `dock` `hooks = DockHooks::new()..`. A property's row takes
+///   `tip = "What it does"`, `enabled = cond` and `mixed = cond` ([`Prop`]).
 /// - Plain elements: `div.card(id = "hp", title = name.get(), class:low = health.get() < 20) { .. }`. Classes
 ///   after dots and attributes given as string literals are written into the element's markup; other attributes
 ///   follow their expressions, and `class:name = on` keeps a class while `on` is true. `=> handler` after one
@@ -358,6 +361,7 @@ mod lists;
 mod log;
 mod menus;
 mod popups;
+mod prop_list;
 mod props;
 mod scene_events;
 mod spin;
@@ -378,6 +382,8 @@ mod tests_menus;
 #[cfg(test)]
 mod tests_places;
 #[cfg(test)]
+mod tests_prop_list;
+#[cfg(test)]
 mod tests_props;
 #[cfg(test)]
 mod tests_toasts;
@@ -397,6 +403,7 @@ pub use crate::components::{
 pub use dock::DockHooks;
 pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};
 pub use lists::TableVars;
+pub use props::Prop;
 pub use tree::TreeView;
 
 /// What a handler did with an event: [`Reply::Handled`] stops it going further up the tree.

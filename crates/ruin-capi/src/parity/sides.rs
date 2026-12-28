@@ -254,6 +254,10 @@ pub(super) fn take(side: &mut dyn Side, step: Option<&Step>) -> Result<(), Strin
             }
         }
         input(side, Input::PointerUp { pointer, button });
+        // What the page moved under a pointer that rests is hovered once it moves ("Status" in design.md): until then
+        // it's what was there, which immediate mode may have made into another row.
+        frames(side, SETTLE);
+        input(side, Input::PointerMove(pointer));
         Ok(())
     }
     /// A press with the key named held down.
@@ -286,6 +290,10 @@ pub(super) fn take(side: &mut dyn Side, step: Option<&Step>) -> Result<(), Strin
         Some(&Step::Seconds(s)) => {
             let now = side.doc().time();
             side.doc().set_time(now + s);
+        }
+        Some(&Step::Both(a, b)) => {
+            take(side, Some(a))?;
+            take(side, Some(b))?;
         }
     }
     frames(side, SETTLE);
@@ -347,7 +355,7 @@ pub(super) fn state(side: &mut dyn Side) -> String {
         at += 1;
     }
     let mut access = doc.access_tree(User::FIRST).snapshot();
-    if over.len() > 1 {
+    if over[1..].iter().any(|&n| doc.drawn_rect(n).is_some()) {
         // For the same reason, by what's in it and not by where.
         let mut lines: Vec<_> = access.lines().collect();
         lines.sort_unstable();

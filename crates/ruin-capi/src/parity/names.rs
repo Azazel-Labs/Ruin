@@ -169,7 +169,7 @@ fn markup() -> BTreeSet<String> {
     let options = names("words.rs", "(\"");
     assert_eq!(
         options,
-        ["icon", "hints", "hooks"],
+        ["icon", "hints", "hooks", "tip", "enabled", "mixed"],
         "the options, as `TAKERS` lists them"
     );
     let mut all: BTreeSet<String> = names("specs.rs", "name: \"").into_iter().chain(options).collect();
