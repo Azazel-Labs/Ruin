@@ -27,7 +27,12 @@ public:
 	using FFiles = TFunction<bool(const FString& Name, TArray<uint8>& Bytes)>;
 
 	/** Opens a page from its markup. Null when the library isn't this plugin's, which the log explains. */
-	static TSharedPtr<FRuinPage> FromMemory(const FString& Html, const FFiles& Files);
+	static TSharedPtr<FRuinPage> FromMemory(const FString& Html, const FFiles& Files, TConstArrayView<uint8> Cooked = {});
+	/** Cooks the page, for the game's own build to keep: FromMemory given these bytes, with the same Html and style sheets, opens
+	 * it without parsing them. Another build of Ruin's aren't used, so cook again whenever the game is packaged. */
+	TArray<uint8> Cook();
+	/** Whether the page came from what was cooked, and not from its markup. */
+	bool WasCooked() const;
 	~FRuinPage();
 	FRuinPage(const FRuinPage&) = delete;
 	FRuinPage& operator=(const FRuinPage&) = delete;

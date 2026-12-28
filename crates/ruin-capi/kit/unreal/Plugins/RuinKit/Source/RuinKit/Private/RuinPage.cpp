@@ -46,7 +46,7 @@ namespace
 	}
 }
 
-TSharedPtr<FRuinPage> FRuinPage::FromMemory(const FString& Html, const FFiles& Files)
+TSharedPtr<FRuinPage> FRuinPage::FromMemory(const FString& Html, const FFiles& Files, TConstArrayView<uint8> Cooked)
 {
 	check(IsInGameThread());
 	if (const TCHAR* Why = WhyNoRuin())
@@ -55,7 +55,7 @@ TSharedPtr<FRuinPage> FRuinPage::FromMemory(const FString& Html, const FFiles& F
 		return nullptr;
 	}
 	const FUtf8 Markup(Html);
-	RuinDocument* Made = ruin_document_from_html(Markup.Data(), Markup.Len());
+	RuinDocument* Made = ruin_document_from_cooked(Markup.Data(), Markup.Len(), Cooked.GetData(), Cooked.Num());
 	if (!Made)
 	{
 		UE_LOG(LogRuinKit, Error, TEXT("Ruin: couldn't open the page: %s"), *Taken(ruin_last_error()));
@@ -83,6 +83,20 @@ TSharedPtr<FRuinPage> FRuinPage::FromMemory(const FString& Html, const FFiles& F
 		UE_LOG(LogRuinKit, Warning, TEXT("Ruin: the page has problems:\n%s"), *Problems);
 	}
 	return Page;
+}
+
+TArray<uint8> FRuinPage::Cook()
+{
+	check(IsInGameThread());
+	RuinBytes Cooked;
+	if (ruin_document_cook(Document, &Cooked) != RUIN_OK) { return {}; }
+	return TArray<uint8>(Cooked.data, int32(Cooked.len));
+}
+
+bool FRuinPage::WasCooked() const
+{
+	check(IsInGameThread());
+	return ruin_document_was_cooked(Document);
 }
 
 FRuinPage::FRuinPage(RuinDocument* InDocument)

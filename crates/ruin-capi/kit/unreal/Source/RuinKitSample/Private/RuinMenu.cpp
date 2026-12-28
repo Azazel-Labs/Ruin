@@ -44,7 +44,7 @@ p { margin: 0; }
 @keyframes glow { from { opacity: 0.2; } to { opacity: 1; } }
 )");
 
-TSharedPtr<FRuinPage> URuinMenu::Open()
+TSharedPtr<FRuinPage> URuinMenu::Open(TConstArrayView<uint8> Cooked)
 {
 	const TSharedPtr<FRuinPage> Menu = FRuinPage::FromMemory(Markup, [](const FString& Name, TArray<uint8>& Bytes)
 	{
@@ -52,7 +52,7 @@ TSharedPtr<FRuinPage> URuinMenu::Open()
 		const FTCHARToUTF8 Text(Style);
 		Bytes.Append(reinterpret_cast<const uint8*>(Text.Get()), Text.Length());
 		return true;
-	});
+	}, Cooked);
 	if (Menu) { Menu->KeepPlayersApart(); }
 	return Menu;
 }

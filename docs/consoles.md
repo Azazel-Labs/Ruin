@@ -133,6 +133,10 @@ Page->OnActivated.AddLambda([](int32 Player, const FString& Id) { /* a button wa
 GEngine->GameViewport->AddViewportWidgetContent(SNew(SRuinPage).Page(Page));
 ```
 
+`Page->Cook()` gives the page as bytes to keep, which `FromMemory(Html, Files, Cooked)` opens it from without parsing it
+([pages cooked for a build](guide.md#pages-cooked-for-a-build)). Call it where the game's own content is built, with the
+package for that computer that was made from the same Ruin.
+
 `FRuinPage` (`RuinPage.h`) lives on the game thread and copies each frame's changes for the render thread, which draws
 them. `SRuinPage` hands it Slate's input, each user as a player of their own. For a console's own keyboard, ask
 `IsTyping` and give what the player wrote to `CommitField`. It doesn't show pages in the 3D world yet, as the plugin in

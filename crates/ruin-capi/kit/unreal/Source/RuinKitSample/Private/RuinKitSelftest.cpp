@@ -75,6 +75,8 @@ namespace
 		const TSharedPtr<FRuinPage> Menu = URuinMenu::Open();
 		if (!T.Check(Menu.IsValid(), TEXT("the menu opens from memory"))) { return; }
 		T.Check(Menu->GetDiagnostics().IsEmpty(), TEXT("the page has no problems"));
+		const TSharedPtr<FRuinPage> Cooked = URuinMenu::Open(Menu->Cook());
+		T.Check(!Menu->WasCooked() && Cooked.IsValid() && Cooked->WasCooked(), TEXT("it opens from what it was cooked to"));
 		TArray<TPair<int32, FString>> Pressed;
 		Menu->OnActivated.AddLambda([&Pressed](int32 Player, const FString& Id) { Pressed.Emplace(Player, Id); });
 		FIntPoint Size(424, 272);

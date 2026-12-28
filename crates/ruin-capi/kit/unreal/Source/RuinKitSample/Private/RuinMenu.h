@@ -20,8 +20,9 @@ class URuinMenu : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
-	/** The menu's page, and null when it can't be had, which the log explains. */
-	static TSharedPtr<FRuinPage> Open();
+	/** The menu's page, from what FRuinPage::Cook gave for it if that's given, and null when it can't be had, which the log
+	 * explains. */
+	static TSharedPtr<FRuinPage> Open(TConstArrayView<uint8> Cooked = {});
 
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;
