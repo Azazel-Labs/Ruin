@@ -48,6 +48,8 @@ const RETRY_MS = [500, 2000];
 // Ruin's files, by what they draw with: WebGPU, and WebGL 2 for a browser without it, which the most of them never
 // download. Either draws on the CPU as well.
 const FILES = { webgpu: "ruin_web", webgl2: "ruin_webgl", cpu: "ruin_web" };
+// Whether their WebAssembly is there packed too, as .br and .gz: scripts/web-pack.mjs, which packs it, writes true here.
+const PACKED = false;
 
 const scratch = () => typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
 
@@ -336,7 +338,12 @@ export class Host {
     let wasm = this.wasm;
     if (!wasm) {
       this.downloading = new AbortController();
-      wasm = await compile(await fetchCounted(new URL(`./${name}_bg.wasm`, site), progress, this.downloading.signal));
+      const { signal } = this.downloading, file = `./${name}_bg.wasm`;
+      wasm = await fetchWasm(file, PACKED, progress, signal).then(compile).catch((e) => {
+        if (!PACKED || signal.aborted) throw e;
+        console.warn("Ruin's packed download didn't work:", e);
+        return fetchWasm(file, false, progress, signal).then(compile);
+      });
       // Another is wanted by now.
       if (FILES[this.draws] !== name) throw new Error(`${name} isn't wanted any more`);
       this.wasm = wasm;
@@ -712,15 +719,34 @@ async function fetchFile(src) {
   }
 }
 
-// Fetches Ruin's WebAssembly for wasm-bindgen to compile as it streams in, telling `progress(loaded, total)` the
-// bytes read so far, a few times a second. `total` is 0 where the size isn't known: a compressed download's length
-// counts the bytes sent, not the ones read.
-async function fetchCounted(url, progress, signal) {
-  const response = await fetch(url, { signal });
-  if (!response.ok || !response.body || typeof TransformStream === "undefined") return response;
+// What unpacks a stream packed as `format` ("brotli" or "gzip"), or null in a browser that can't.
+function unpacker(format) {
+  try {
+    return new DecompressionStream(format);
+  } catch {
+    return null;
+  }
+}
+
+// Fetches Ruin's WebAssembly for wasm-bindgen to compile as it streams in, telling `progress(loaded, total)` the bytes that
+// came so far, a few times a second. Where the site has it `packed`, it comes the smallest way this browser can unpack.
+async function fetchWasm(name, packed, progress, signal) {
+  const streams = typeof TransformStream !== "undefined";
+  const [end, unpack] = !packed || !streams ? ["", null]
+    : [[".br", unpacker("brotli")], [".gz", unpacker("gzip")]].find(([, by]) => by) ?? ["", null];
+  const response = await fetch(new URL(name + end, site), { signal });
+  if (!response.ok || !response.body || !streams) return response;
+  let body = counted(response, progress);
+  if (unpack) body = body.pipeThrough(unpack);
+  return new Response(body, { headers: { "Content-Type": "application/wasm" } });
+}
+
+// A response's body, telling `progress` as `fetchWasm` does. `total` is 0 where the size isn't known: the length of a
+// download that the server packed counts the bytes sent, not the ones read.
+function counted(response, progress) {
   const total = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
   let loaded = 0, told = 0;
-  const counted = response.body.pipeThrough(new TransformStream({
+  return response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       loaded += chunk.byteLength;
       const now = performance.now();
@@ -734,7 +760,6 @@ async function fetchCounted(url, progress, signal) {
       progress(loaded, total);
     },
   }));
-  return new Response(counted, { headers: { "Content-Type": "application/wasm" } });
 }
 
 // Ruin's WebAssembly, compiled as it streams in, or once it's there where a server doesn't say what it is.

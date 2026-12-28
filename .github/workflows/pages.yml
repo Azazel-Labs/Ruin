@@ -60,6 +60,9 @@ jobs:
         run: |
           cargo build --release --locked -p ruin-web --features webgl --target wasm32-unknown-unknown
           wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-name ruin_webgl --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
+      # Smaller than GitHub Pages makes them, and with a size the page can count down from.
+      - name: Pack both for the download
+        run: node scripts/web-pack.mjs site
       # A site that shows nothing isn't published (CI checks more samples).
       - name: Check that the playground draws
         run: |

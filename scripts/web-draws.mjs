@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Opens the exported playground in headless Chrome and fails when Ruin draws nothing there: a canvas left
 // see-through, however well the frames behind it seem to go (the status line counts those), a page that never gets
-// to its first frame, one that isn't drawn with WebGPU, one whose images don't load, or an error. CI runs it on Linux
-// with SwiftShader, and Pages before it publishes the site. What's drawn being right is web-parity.mjs's to check, by
-// hand.
+// to its first frame, one that isn't drawn with WebGPU, one whose images don't load, a packed download (web-pack.mjs)
+// that doesn't work, or an error. CI runs it on Linux with SwiftShader, and Pages before it publishes the site. What's
+// drawn being right is web-parity.mjs's to check, by hand.
 //
 //   node scripts/web-draws.mjs                         builds the site, then checks a few samples
 //   node scripts/web-draws.mjs --site site hud.rs      checks a site already exported, on this sample
@@ -64,7 +64,11 @@ if (!exported) {
       "--target", "wasm32-unknown-unknown"]);
     wrap("ruin_webgl");
   }
+  run(process.execPath, [path.join(root, "scripts", "web-pack.mjs"), site]);
 }
+// Whether the site has the WebAssembly packed, and what of it the browser asked for.
+const packed = fs.existsSync(path.join(site, "ruin_web_bg.wasm.gz"));
+const downloaded = new Set();
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
   ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
@@ -75,6 +79,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
+  if (name.includes(".wasm")) downloaded.add(name);
   res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
 });
@@ -361,6 +366,9 @@ try {
 } catch (e) {
   failures.push(e.message);
 }
+// The page draws all the same: where the packed file doesn't work it takes the plain one.
+const plain = [...downloaded].filter((name) => name.endsWith(".wasm"));
+if (packed && plain.length) failures.push(`it downloaded ${plain.join(" and ")}, though the site has it packed`);
 // Asked to close first: the process started here may only have started the browser (Edge's does), and killing it would
 // leave the browser running.
 await Promise.race([whole?.call("Browser.close").catch(() => {}), sleep(5000)]);

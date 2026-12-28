@@ -177,7 +177,9 @@ With `ruin playground`, tick **System fonts** to have both draw with the fonts i
 `cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
 `wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. For browsers without
 WebGPU, put a second build beside it that draws with WebGL 2: the same two commands with `--features webgl` and
-`--out-name ruin_webgl`. A visitor downloads one of the two, and without the second those browsers draw on the CPU. That's the
+`--out-name ruin_webgl`. A visitor downloads one of the two, and without the second those browsers draw on the CPU. Last,
+`node scripts/web-pack.mjs DIR` packs them for the download, so that they come sooner and the page can say how much is
+left. That's the
 [published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
