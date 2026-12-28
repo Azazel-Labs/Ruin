@@ -210,11 +210,11 @@ namespace Ruin.Unity
         {
             if (button.wasPressedThisFrame)
             {
-                doc.PadButton(index, true);
+                doc.PadButton(index, RuinPress.Down);
             }
             if (button.wasReleasedThisFrame)
             {
-                doc.PadButton(index, false);
+                doc.PadButton(index, RuinPress.Up);
             }
         }
 

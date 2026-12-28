@@ -78,11 +78,11 @@ namespace Ruin.Unity
                     if (Input.GetKeyDown(key))
                     {
                         ShowPad(doc);
-                        doc.PadButton(button, true);
+                        doc.PadButton(button, RuinPress.Down);
                     }
                     if (Input.GetKeyUp(key))
                     {
-                        doc.PadButton(button, false);
+                        doc.PadButton(button, RuinPress.Up);
                     }
                 }
                 // The standard mapping's y is down; Unity's axes are up.
