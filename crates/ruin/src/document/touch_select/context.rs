@@ -81,11 +81,7 @@ impl Document {
                 return false;
             }
             if was != Some(field) && self.events.enabled() {
-                self.emit_event(Event {
-                    user,
-                    node: field,
-                    kind: EventKind::Focused,
-                });
+                self.emit_event(Event::new(user, field, EventKind::Focused));
             }
             if self.platform() == Some(Platform::MacOs) && self.on_field_text(user, x) {
                 self.select_word(user, self.field_is_password(field));

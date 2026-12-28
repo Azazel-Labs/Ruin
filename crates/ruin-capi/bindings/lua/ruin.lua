@@ -67,7 +67,7 @@ local function write(out, v)
     elseif kind == "boolean" then
         out.kind, out.boolean = K.RUIN_VALUE_BOOL, v
     elseif kind == "string" or v == nil then
-        out.kind, out.text.ptr, out.text.len = K.RUIN_VALUE_STRING, v or "", v and #v or 0
+        out.kind, out.text.ptr, out.text.len = K.RUIN_VALUE_TEXT, v or "", v and #v or 0
     else
         return false
     end

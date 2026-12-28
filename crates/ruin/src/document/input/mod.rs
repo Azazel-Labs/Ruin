@@ -713,7 +713,7 @@ impl Document {
             && let Some(node) = self.focused(user)
         {
             let kind = crate::document::EventKind::Key { key, shift };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         let r = self.dispatch(user, input);
         let adjusted = self.input.pointers.adjusted.take();
@@ -728,7 +728,7 @@ impl Document {
                 y: pointer.y,
                 keyboard: false,
             };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
         self.after_triggers(user, before, &input, r.outcome);
@@ -811,11 +811,11 @@ impl Document {
                     && let Some(node) = self.under(user, x, y)
                 {
                     let (dx, dy) = r.unscrolled;
-                    self.emit_event(crate::document::Event {
+                    self.emit_event(crate::document::Event::new(
                         user,
                         node,
-                        kind: crate::document::EventKind::Wheel { x, y, dx, dy },
-                    });
+                        crate::document::EventKind::Wheel { x, y, dx, dy },
+                    ));
                 }
                 // The content moved under the pointer.
                 self.hover_pointer(user);
@@ -931,7 +931,7 @@ impl Document {
             && let Some(node) = self.hit_test(g.x, g.y)
         {
             let kind = crate::document::EventKind::Gesture(g);
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
     }
 
@@ -1096,14 +1096,14 @@ impl Document {
             return KeyOutcome::Ignored;
         }
         if self.events.enabled() {
-            self.emit_event(crate::document::Event {
+            self.emit_event(crate::document::Event::new(
                 user,
                 node,
-                kind: crate::document::EventKind::Text {
+                crate::document::EventKind::Text {
                     text: text.into(),
                     time: self.time(),
                 },
-            });
+            ));
         }
         KeyOutcome::Pressed
     }

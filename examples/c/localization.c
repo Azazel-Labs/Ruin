@@ -43,7 +43,7 @@ int main(void) {
     assert(doc);
     RuinModel *model = ruin_model_new(doc);
     Locale locale = {false, 0};
-    RuinModelValue name = {RUIN_VALUE_STRING, false, 0, {"Ada", 3}};
+    RuinModelValue name = {RUIN_VALUE_TEXT, false, 0, {"Ada", 3}};
     assert(model);
     assert(ruin_model_set(model, RUIN_STR("count"), number(1)));
     assert(ruin_model_set(model, RUIN_STR("name"), name));
@@ -74,7 +74,7 @@ int main(void) {
     assert(ruin_model_take_events(model, doc) == RUIN_OK);
     assert(ruin_model_flush(model, doc) == RUIN_OK);
     assert(ruin_model_get(model, RUIN_STR("name"), &name) == RUIN_OK);
-    assert(name.kind == RUIN_VALUE_STRING && ruin_str_is(name.text, "Ada!"));
+    assert(name.kind == RUIN_VALUE_TEXT && ruin_str_is(name.text, "Ada!"));
     assert(ruin_str_is(ruin_document_text_content(doc, ruin_document_element(doc, RUIN_STR("echo"))), "Ada!"));
     ruin_model_free(model);
     ruin_document_free(doc);

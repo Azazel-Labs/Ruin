@@ -71,11 +71,7 @@ fn components_of_the_apps_own_take_arguments_children_and_handlers() {
     gold.set(7);
     ui.flush(&mut doc);
     assert_eq!(text(&doc, cards[1]), "Again7 gold");
-    let activated = Event {
-        user: User::FIRST,
-        node: c,
-        kind: EventKind::Activated,
-    };
+    let activated = Event::new(User::FIRST, c, EventKind::Activated);
     ui.dispatch(&mut doc, &activated);
     assert_eq!(opened.get(), 1);
 }
@@ -98,11 +94,7 @@ fn on_handlers_take_their_events_and_the_pointer_coming_and_going() {
     }
     ui.update(&mut doc);
     let inner = doc.tree().children(pad).next().unwrap();
-    let at = |node, kind| Event {
-        user: User::FIRST,
-        node,
-        kind,
-    };
+    let at = |node, kind| Event::new(User::FIRST, node, kind);
     // Events from inside come up to the handler; others go by it.
     assert!(ui.dispatch(&mut doc, &at(inner, EventKind::Press { x: 1.0, y: 1.0 })));
     assert!(!ui.dispatch(&mut doc, &at(pad, EventKind::Release)));

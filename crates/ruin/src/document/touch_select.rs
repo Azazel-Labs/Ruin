@@ -238,11 +238,7 @@ impl Document {
             }
             self.clear_page_selection(user);
             if self.focused(user) != was && self.events.enabled() {
-                self.emit_event(Event {
-                    user,
-                    node: field,
-                    kind: EventKind::Focused,
-                });
+                self.emit_event(Event::new(user, field, EventKind::Focused));
             }
             if self.on_field_text(user, x) {
                 self.select_word(user, self.field_is_password(field));

@@ -280,11 +280,7 @@ fn events_bubble_until_handled() {
         s.set(s.get() + 1);
         Reply::Unhandled
     });
-    let ev = |node, kind| Event {
-        user: User::FIRST,
-        node,
-        kind,
-    };
+    let ev = |node, kind| Event::new(User::FIRST, node, kind);
     assert!(ui.dispatch(&mut doc, &ev(button, EventKind::Activated)));
     assert_eq!((clicks.get(), seen.get()), (1, 0), "the button handled it");
     assert!(!ui.dispatch(&mut doc, &ev(label, EventKind::Activated)));
@@ -453,11 +449,7 @@ fn macro_elements_and_handlers() {
         .children(root)
         .find(|&n| doc.selector(n).contains("ru-button"))
         .unwrap();
-    let ev = |node| Event {
-        user: User::FIRST,
-        node,
-        kind: EventKind::Activated,
-    };
+    let ev = |node| Event::new(User::FIRST, node, EventKind::Activated);
     ui.dispatch(&mut doc, &ev(button));
     ui.flush(&mut doc);
     assert_eq!(attr(&doc, "aria-label").as_deref(), Some("10 hp"));

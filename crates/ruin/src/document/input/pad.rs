@@ -209,7 +209,7 @@ impl Document {
                 if let Some((node, kind)) = did
                     && self.events.enabled()
                 {
-                    self.emit_event(crate::document::Event { user, node, kind });
+                    self.emit_event(crate::document::Event::new(user, node, kind));
                 }
                 self.events.carry = false;
             }

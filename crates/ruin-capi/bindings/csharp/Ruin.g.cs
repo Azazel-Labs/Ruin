@@ -1560,14 +1560,15 @@ namespace Ruin
     // events ------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Something one user's input did to an element.
+    /// Something one user's input did to an element. A later release may add fields after the last, which is why
+    /// `ruin_document_event` asks for its size.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinEvent
     {
         /// <summary>
         /// The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-        /// look up from it for what matters. It may have been removed since, and then names nothing.
+        /// `id` says what it's in. It may have been removed since, and then names nothing.
         /// </summary>
         public ulong node;
 
@@ -1637,10 +1638,23 @@ namespace Ruin
         public uint scene_event;
 
         /// <summary>
+        /// The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the
+        /// rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+        /// </summary>
+        public uint mods;
+
+        /// <summary>
         /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
         /// NUL-terminated.
         /// </summary>
         public RuinStr name;
+
+        /// <summary>
+        /// The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+        /// in `&lt;button id=buy&gt;`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+        /// element is gone by now. Held as `text` is.
+        /// </summary>
+        public RuinStr id;
     }
 
     /// <summary>
@@ -1708,7 +1722,7 @@ namespace Ruin
 
     public static partial class RuinSizes
     {
-        public const int RuinEvent = 104;
+        public const int RuinEvent = 120;
         public const int RuinAnimationEvent = 40;
     }
 
@@ -2496,8 +2510,8 @@ namespace Ruin
     // model -------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-    /// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+    /// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+    /// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinModelValue
@@ -7072,13 +7086,15 @@ namespace Ruin
         // or select's value is `ruin_document_value`'s.
 
         /// <summary>
-        /// Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.
+        /// Whether a checkbox or radio button is checked. False for a node that's neither, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_checked(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_checked(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others of
@@ -7091,16 +7107,17 @@ namespace Ruin
         public static extern RuinChange ruin_document_set_checked(RuinDocument* doc, ulong node, [MarshalAs(UnmanagedType.U1)] bool @checked);
 
         /// <summary>
-        /// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
-        /// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
-        /// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
-        /// so ask this before sending what the form says.
+        /// Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,
+        /// and for a node that's neither a control nor a `form`, which `ruin_last_error` says. A
+        /// control that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid
+        /// form's button like any other, so ask this before sending what the form says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_is_valid(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_valid(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
@@ -7123,14 +7140,15 @@ namespace Ruin
         public static extern RuinChange ruin_document_select_option(RuinDocument* doc, ulong option);
 
         /// <summary>
-        /// Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.
-        /// A `multiple` select's chosen options are those this says 1 for.
+        /// Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a
+        /// select, which `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_option_selected(RuinDocument* doc, ulong option);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_option_selected(RuinDocument* doc, ulong option);
 
         /// <summary>
         /// Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a
@@ -7144,23 +7162,26 @@ namespace Ruin
         public static extern RuinChange ruin_document_set_option_selected(RuinDocument* doc, ulong option, [MarshalAs(UnmanagedType.U1)] bool selected);
 
         /// <summary>
-        /// Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.
+        /// Whether a select's list of options is open. False for a node that isn't a select, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_is_open(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_open(RuinDocument* doc, ulong node);
 
         /// <summary>
-        /// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
-        /// isn't a checkbox.
+        /// Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_indeterminate(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_indeterminate(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling it
@@ -8331,15 +8352,18 @@ namespace Ruin
         public static extern nuint ruin_document_event_count(RuinDocument* doc);
 
         /// <summary>
-        /// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-        /// such event.
+        /// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+        /// `sizeof` your event, `ruin_document_event(doc, i, &amp;e, sizeof e)`. False when there's no such event.
+        ///
+        /// A later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only
+        /// what it has room for is written. In one built after, the fields this library doesn't know are zero.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `out` is null or writable.
+        /// `doc` is null or a live document; `out` is null or `size` writable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_event(RuinDocument* doc, nuint index, RuinEvent* @out);
+        public static extern bool ruin_document_event(RuinDocument* doc, nuint index, RuinEvent* @out, nuint size);
 
         /// <summary>
         /// Writes how far across and down an element's border box the target pixel `x`, `y` is (a press's or a drag's) to
@@ -10833,7 +10857,7 @@ namespace Ruin
 
         public const uint RUIN_VALUE_NUMBER = 1;
 
-        public const uint RUIN_VALUE_STRING = 2;
+        public const uint RUIN_VALUE_TEXT = 2;
 
         /// <summary>
         /// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,

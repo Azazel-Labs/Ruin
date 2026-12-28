@@ -416,7 +416,7 @@ static inline RuinModelValue ruin_value_number(double number) {
 
 static inline RuinModelValue ruin_value_text(RuinText text) {
     RuinModelValue v = ruin_value_bool(false);
-    v.kind = RUIN_VALUE_STRING;
+    v.kind = RUIN_VALUE_TEXT;
     v.text = text;
     return v;
 }

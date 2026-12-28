@@ -686,7 +686,7 @@ impl Document {
     /// Adds an event to the log, when it's on.
     fn log(&mut self, user: User, node: NodeId, kind: EventKind) {
         if self.events.enabled() {
-            self.emit_event(Event { user, node, kind });
+            self.emit_event(Event::new(user, node, kind));
         }
     }
 }

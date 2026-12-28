@@ -16,10 +16,13 @@ use crate::dom::NodeId;
 
 use crate::paint::view3d::scene::SceneNode;
 
-use crate::document::{Document, KeyOutcome, Response, SceneEvent, User};
+use crate::document::{Document, KeyOutcome, Modifiers, Response, SceneEvent, User};
 
-/// Something one user's input did to an element: see [`Document::events`].
+/// Something one user's input did to an element: see [`Document::events`]. [`Event::new`] makes one, for an
+/// app that tells its handlers (`Ui::dispatch`) of something that wasn't input. A later release may give it more
+/// fields.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Event {
     /// Whose input it was.
     pub user: User,
@@ -27,6 +30,30 @@ pub struct Event {
     /// pointer when it went down, and the caller looks up from it for what it cares about.
     pub node: NodeId,
     pub kind: EventKind,
+    /// The modifier keys the user held when it happened, as [`Document::modifiers`] says: for a click that a held
+    /// Ctrl or Shift changes, read after the keys may have come up. [`Modifiers::NONE`] in one made with
+    /// [`Event::new`], until you set it.
+    pub mods: Modifiers,
+}
+
+impl Event {
+    /// What `user` did to `node`, as an app that takes input of its own tells it.
+    ///
+    /// ```
+    /// use ruin::{Document, Event, EventKind, User};
+    /// let doc = Document::from_html("shop.html", "<body><button id=buy>Buy</button></body>");
+    /// let buy = doc.element_by_id("buy").unwrap();
+    /// let event = Event::new(User::FIRST, buy, EventKind::Activated);
+    /// assert_eq!((event.node, event.kind), (buy, EventKind::Activated));
+    /// ```
+    pub fn new(user: User, node: NodeId, kind: EventKind) -> Event {
+        Event {
+            user,
+            node,
+            kind,
+            mods: Modifiers::NONE,
+        }
+    }
 }
 
 /// What an [`Event`] was.
@@ -70,7 +97,7 @@ pub enum EventKind {
     DragEnd { dropped: bool },
     /// A navigation key went down while the element had the user's focus, whatever the key then did: a widget
     /// that moves through its own items (a tree, a menu, a list) acts on it. Inside an element with
-    /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Document::modifiers`] has the modifier
+    /// `navkeys="app"`, the arrow, Home/End and PageUp/PageDown keys do nothing else. [`Event::mods`] has the modifier
     /// keys held.
     Key { key: crate::document::Key, shift: bool },
     /// Committed text for a focused custom control inside `navkeys="app"`. Native fields and
@@ -319,19 +346,22 @@ impl Document {
         if !self.events.enabled() || !element || !name.contains('-') || name.contains(char::is_whitespace) {
             return false;
         }
-        self.emit_event(Event {
+        self.emit_event(Event::new(
             user,
             node,
-            kind: EventKind::Custom {
+            EventKind::Custom {
                 name: name.into(),
                 detail: detail.into(),
             },
-        });
+        ));
         true
     }
 
     /// Fan out without turning a development observer into an application log reader.
-    pub(crate) fn emit_event(&mut self, event: Event) {
+    pub(crate) fn emit_event(&mut self, mut event: Event) {
+        event.mods = self.modifiers(event.user);
+        // A host that sends only `Input::Nav` says nothing else of Shift.
+        event.mods.shift |= matches!(event.kind, EventKind::Key { shift: true, .. });
         #[cfg(feature = "event-trace")]
         self.trace_input_event(&event);
         let scene = if self.scenes.is_empty() {
@@ -365,7 +395,7 @@ impl Document {
         let now = u.press_target;
         let (x, y) = u.pointer.unwrap_or_default();
         let button_down = u.button_down;
-        let mut push = |node, kind| self.emit_event(Event { user, node, kind });
+        let mut push = |node, kind| self.emit_event(Event::new(user, node, kind));
         if let Some(n) = pressed
             && now != pressed
         {
@@ -741,8 +771,8 @@ mod tests {
     #[test]
     fn modifiers_follow_the_keys() {
         let mut doc = doc();
-        let ctrl = crate::document::Modifiers::CTRL;
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        let ctrl = Modifiers::CTRL;
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
         doc.input(
             User::FIRST,
             Input::Key(crate::document::KeyEvent::down("Control", "ControlLeft")),
@@ -750,13 +780,47 @@ mod tests {
         assert_eq!(doc.modifiers(User::FIRST), ctrl);
         let up = crate::document::KeyEvent::down("Control", "ControlLeft").with_mods(ctrl);
         doc.input(User::FIRST, Input::Key(crate::document::KeyEvent { down: false, ..up }));
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
         doc.input(
             User::FIRST,
             Input::Key(crate::document::KeyEvent::down("Shift", "ShiftLeft")),
         );
         doc.input(User::FIRST, Input::Blur);
-        assert_eq!(doc.modifiers(User::FIRST), crate::document::Modifiers::NONE);
+        assert_eq!(doc.modifiers(User::FIRST), Modifiers::NONE);
+    }
+
+    #[test]
+    fn an_event_keeps_the_modifiers_it_happened_with() {
+        let mut doc = doc();
+        doc.set_event_log(true);
+        let key = |down| {
+            let key = crate::document::KeyEvent::down("Control", "ControlLeft");
+            Input::Key(crate::document::KeyEvent { down, ..key })
+        };
+        doc.input(User::FIRST, key(true));
+        down(&mut doc, 10.0, 10.0);
+        doc.input(User::FIRST, key(false));
+        up(&mut doc, 10.0, 10.0);
+        let mods = |kind: &EventKind| doc.events().iter().find(|e| e.kind == *kind).map(|e| e.mods);
+        assert_eq!(mods(&EventKind::Press { x: 10.0, y: 10.0 }), Some(Modifiers::CTRL));
+        assert_eq!(
+            mods(&EventKind::Activated),
+            Some(Modifiers::NONE),
+            "it was let go by then"
+        );
+        doc.update(viewport());
+
+        // A host with key names of its own says only whether Shift was held.
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: crate::document::Key::Down,
+                down: true,
+                shift: true,
+            },
+        );
+        let e = doc.events().iter().find(|e| matches!(e.kind, EventKind::Key { .. }));
+        assert_eq!(e.map(|e| e.mods), Some(Modifiers::SHIFT));
     }
 
     #[test]

@@ -38,13 +38,13 @@ fn scaled_pointer_drag_updates_selected_options_and_releases_without_a_click() {
         assert_eq!((response.outcome, response.node), (RUIN_OUTCOME_EDITED, s));
         assert_eq!(
             [a, b, c, d].map(|o| ruin_document_option_selected(doc, o)),
-            [1, 1, 0, 1]
+            [true, true, false, true]
         );
         let response = ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
         assert_eq!(response.outcome, RUIN_OUTCOME_PRESSED);
         assert_eq!(
             [a, b, c, d].map(|o| ruin_document_option_selected(doc, o)),
-            [1, 1, 0, 1]
+            [true, true, false, true]
         );
         assert_ne!(ruin_document_update(doc, 800, 600, 2.0), RUIN_DAMAGE_ERROR);
         ruin_document_free(doc);

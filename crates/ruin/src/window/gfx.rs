@@ -1,5 +1,6 @@
 //! Window ownership and backend selection shared by both threading models.
 
+#[cfg(feature = "window")]
 use crate::Change;
 use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::window::{Options, app::Textures, density, fps::Fps, input::Input, system};

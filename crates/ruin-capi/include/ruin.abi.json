@@ -4618,12 +4618,12 @@
     {
      "kind": "function",
      "name": "ruin_document_checked",
-     "docs": "Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a checkbox or radio button is checked. False for a node that's neither, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4639,12 +4639,12 @@
     {
      "kind": "function",
      "name": "ruin_document_is_valid",
-     "docs": "Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't\n(`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a\ndisabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,\nso ask this before sending what the form says.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,\nand for a node that's neither a control nor a `form`, which `ruin_last_error` says. A\ncontrol that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid\nform's button like any other, so ask this before sending what the form says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4669,12 +4669,12 @@
     {
      "kind": "function",
      "name": "ruin_document_option_selected",
-     "docs": "Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.\nA `multiple` select's chosen options are those this says 1 for.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a\nselect, which `ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4690,22 +4690,22 @@
     {
      "kind": "function",
      "name": "ruin_document_is_open",
-     "docs": "Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a select's list of options is open. False for a node that isn't a select, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
      "name": "ruin_document_indeterminate",
-     "docs": "Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that\nisn't a checkbox.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -6151,8 +6151,8 @@
     {
      "kind": "struct",
      "name": "RuinEvent",
-     "docs": "Something one user's input did to an element.",
-     "size": {"64": 104, "32": 88},
+     "docs": "Something one user's input did to an element. A later release may add fields after the last, which is why\n`ruin_document_event` asks for its size.",
+     "size": {"64": 120, "32": 96},
      "align": {"64": 8, "32": 8},
      "size_asserted": true,
      "fields": [
@@ -6160,7 +6160,7 @@
        "name": "node",
        "type": "RuinNode",
        "offset": {"64": 0, "32": 0},
-       "docs": "The element. For a press, a drag and a release, the deepest element under the pointer when it went down;\nlook up from it for what matters. It may have been removed since, and then names nothing."
+       "docs": "The element. For a press, a drag and a release, the deepest element under the pointer when it went down;\n`id` says what it's in. It may have been removed since, and then names nothing."
       },
       {
        "name": "kind",
@@ -6236,12 +6236,27 @@
       },
       {"name": "scene_event", "type": "u32", "values": "RuinSceneEventKind", "offset": {"64": 80, "32": 72}},
       {
+       "name": "mods",
+       "type": "u32",
+       "values": "RuinMods",
+       "offset": {"64": 84, "32": 76},
+       "docs": "The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the\nrest, or'd, as `ruin_document_key` last said: for a click that adds to a selection."
+      },
+      {
        "name": "name",
        "type": "RuinStr",
        "is": "string",
        "null": "empty",
-       "offset": {"64": 88, "32": 76},
+       "offset": {"64": 88, "32": 80},
        "docs": "For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not\nNUL-terminated."
+      },
+      {
+       "name": "id",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 104, "32": 88},
+       "docs": "The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture\nin `<button id=buy>`. So `ruin_str_is(e.id, \"buy\")` says which button it was. Empty when none has one, or the\nelement is gone by now. Held as `text` is."
       }
      ]
     },
@@ -6497,7 +6512,7 @@
     {
      "kind": "function",
      "name": "ruin_document_event",
-     "docs": "Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no\nsuch event.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "docs": "Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass\n`sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.\n\nA later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only\nwhat it has room for is written. In one built after, the fields this library doesn't know are zero.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or `size` writable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "index", "type": "usize"},
@@ -6508,7 +6523,8 @@
        "direction": "out",
        "null": "refused",
        "valid": {"until": "next_call", "on": "doc"}
-      }
+      },
+      {"name": "size", "type": "usize"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -10320,7 +10336,7 @@
     {
      "kind": "struct",
      "name": "RuinModelValue",
-     "docs": "Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;\nreturned strings last until the next call on the model. All numbers use f64, as markup expressions do.",
+     "docs": "A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;\ntext returned lasts until the next call on the model. All numbers use f64, as markup expressions do.",
      "size": {"64": 32, "32": 24},
      "align": {"64": 8, "32": 8},
      "fields": [
@@ -10332,7 +10348,7 @@
     },
     {"kind": "constant", "name": "RUIN_VALUE_BOOL", "type": "u32", "value": 0, "docs": ""},
     {"kind": "constant", "name": "RUIN_VALUE_NUMBER", "type": "u32", "value": 1, "docs": ""},
-    {"kind": "constant", "name": "RUIN_VALUE_STRING", "type": "u32", "value": 2, "docs": ""},
+    {"kind": "constant", "name": "RUIN_VALUE_TEXT", "type": "u32", "value": 2, "docs": ""},
     {
      "kind": "constant",
      "name": "RUIN_VALUE_RECORD",
@@ -10451,7 +10467,7 @@
      "name": "RuinValueKind",
      "type": "u32",
      "in_c": false,
-     "constants": ["RUIN_VALUE_BOOL", "RUIN_VALUE_NUMBER", "RUIN_VALUE_STRING", "RUIN_VALUE_RECORD"]
+     "constants": ["RUIN_VALUE_BOOL", "RUIN_VALUE_NUMBER", "RUIN_VALUE_TEXT", "RUIN_VALUE_RECORD"]
     }
    ]
   },

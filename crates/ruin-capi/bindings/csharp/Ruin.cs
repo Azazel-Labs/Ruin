@@ -436,7 +436,7 @@ namespace Ruin
             {
                 fixed (RuinEvent* e = &events[i])
                 {
-                    RuinNative.ruin_document_event(doc, (nuint)i, e);
+                    RuinNative.ruin_document_event(doc, (nuint)i, e, (nuint)sizeof(RuinEvent));
                 }
             }
             GC.KeepAlive(this);

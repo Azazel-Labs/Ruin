@@ -138,7 +138,7 @@ impl Document {
         self.set_blocked(user, Some((node, toward)));
         if self.events.enabled() {
             let kind = EventKind::NavBlocked { toward };
-            self.emit_event(Event { user, node, kind });
+            self.emit_event(Event::new(user, node, kind));
         }
         self.push_cue(Cue {
             user,

@@ -515,15 +515,15 @@ RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClas
 RuinStatus ruin_document_has_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool *out_present);
 RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 
-int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
+bool ruin_document_checked(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
-int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
-int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
+bool ruin_document_option_selected(RuinDocument *doc, RuinNode option);
 RuinChange ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
-int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
-int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_open(RuinDocument *doc, RuinNode node);
+bool ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 RuinNode ruin_document_target(RuinDocument *doc);
 RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);
@@ -618,7 +618,9 @@ struct RuinEvent {
     float dy;
     uint64_t scene_node;
     uint32_t scene_event;
+    uint32_t mods;
     RuinStr name;
+    RuinStr id;
 };
 struct RuinTransitionEvent {
     RuinNode node;
@@ -638,7 +640,7 @@ size_t ruin_document_transition_event_count(RuinDocument *doc);
 bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransitionEvent *out);
 RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 size_t ruin_document_event_count(RuinDocument *doc);
-bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
+bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out, size_t size);
 RuinStatus ruin_document_fraction_in(RuinDocument *doc, RuinNode node, float x, float y, float *across, float *down);
 size_t ruin_document_animation_event_count(RuinDocument *doc);
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
@@ -2169,7 +2171,7 @@ return {
     RUIN_DEFINE_CAPTURE = 2,
     RUIN_VALUE_BOOL = 0,
     RUIN_VALUE_NUMBER = 1,
-    RUIN_VALUE_STRING = 2,
+    RUIN_VALUE_TEXT = 2,
     RUIN_VALUE_RECORD = 3,
     RUIN_PART_ROW = 1,
     RUIN_PART_ITEM = 2,
@@ -2310,7 +2312,7 @@ return {
         RuinAnnouncement = { 32, 24 },
         RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },
-        RuinEvent = { 104, 88 },
+        RuinEvent = { 120, 96 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },
         RuinCue = { 24, 24 },

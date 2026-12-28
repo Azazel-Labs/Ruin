@@ -316,6 +316,19 @@ pub unsafe extern "C" fn ruin_document_wheel_lines(doc: *mut RuinDocument, dx: f
     unsafe { ruin_document_wheel(doc, dx * RUIN_WHEEL_LINE, dy * RUIN_WHEEL_LINE) }
 }
 
+/// `m` as [`RUIN_MOD_SHIFT`] and the rest, or'd.
+pub(crate) fn mod_bits(m: Modifiers) -> u32 {
+    [
+        (m.shift, RUIN_MOD_SHIFT),
+        (m.ctrl, RUIN_MOD_CTRL),
+        (m.alt, RUIN_MOD_ALT),
+        (m.meta, RUIN_MOD_META),
+        (m.alt_graph, RUIN_MOD_ALT_GRAPH),
+    ]
+    .into_iter()
+    .fold(0, |bits, (held, bit)| if held { bits | bit } else { bits })
+}
+
 /// What a key or a button did.
 pub type RuinPress = u32;
 /// It was let go.

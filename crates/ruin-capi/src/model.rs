@@ -18,8 +18,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-/// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-/// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+/// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+/// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinModelValue {
@@ -32,7 +32,7 @@ pub struct RuinModelValue {
 
 pub const RUIN_VALUE_BOOL: u32 = 0;
 pub const RUIN_VALUE_NUMBER: u32 = 1;
-pub const RUIN_VALUE_STRING: u32 = 2;
+pub const RUIN_VALUE_TEXT: u32 = 2;
 /// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
 /// or the record's own name and 0.
 pub const RUIN_VALUE_RECORD: u32 = 3;
@@ -42,15 +42,15 @@ impl RuinModelValue {
         match self.kind {
             RUIN_VALUE_BOOL => Ok(Value::Bool(self.boolean)),
             RUIN_VALUE_NUMBER => Ok(Value::Num(self.number)),
-            // SAFETY: the input contract supplies readable bytes for the string value.
-            RUIN_VALUE_STRING => Ok(Value::from(unsafe { utf8(self.text, "model value") }?)),
+            // SAFETY: the input contract supplies readable bytes for the text value.
+            RUIN_VALUE_TEXT => Ok(Value::from(unsafe { utf8(self.text, "model value") }?)),
             _ => Err(Fail::range("unknown model value kind")),
         }
     }
 
     pub(crate) fn from_value(value: &Value, text: RuinStr) -> Self {
         let mut result = Self {
-            kind: RUIN_VALUE_STRING,
+            kind: RUIN_VALUE_TEXT,
             boolean: false,
             number: 0.0,
             text,

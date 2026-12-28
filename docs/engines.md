@@ -273,7 +273,16 @@ handle: it stays its node's while the node is in the page, and a removed node's 
 `RUIN_ERROR_RANGE`, even after its slot is reused.
 
 Turn on the event log (`ruin_document_set_event_log`) to read what input did once a frame, with
-`ruin_document_event_count` and `ruin_document_event`, instead of acting on each `RuinResponse`;
+`ruin_document_event_count` and `ruin_document_event`, instead of acting on each `RuinResponse`:
+
+```c
+for (size_t i = 0; i < ruin_document_event_count(doc); i++) {
+    RuinEvent e;
+    if (!ruin_document_event(doc, i, &e, sizeof e)) continue; /* its size, as a later release may add to it */
+    if (e.kind == RUIN_EVENT_ACTIVATED && ruin_str_is(e.id, "buy")) buy(e.mods & RUIN_MOD_SHIFT ? 10 : 1);
+}
+```
+
 `ruin_document_animation_event` gives where keyframe animations got to. For typing, `ruin_document_text_input`
 says which field is being edited, where its caret is and what keyboard it wants (for a system keyboard or an
 input method's candidate window; `ruin_document_input_hints` gives any player's, and docs/guide.md maps the
@@ -487,8 +496,8 @@ The engine plugins do all of it, given a name and a texture:
   `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
   aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
 - **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
-- **An event's node is the deepest one there,** such as the icon in a button. `ruin_document_closest_id` gives the nearest
-  id, so `buy` for all of `<button id=buy><img ...> Buy</button>`.
+- **An event's node is the deepest one there,** such as the icon in a button. Its `id` is the nearest one around it, so
+  `buy` for all of `<button id=buy><img ...> Buy</button>`; `ruin_document_closest_id` gives any other node's.
 - **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
   gives unknown.
 

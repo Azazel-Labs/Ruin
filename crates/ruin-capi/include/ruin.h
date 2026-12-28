@@ -2838,11 +2838,12 @@ RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 // Form controls: checkboxes and radio buttons checked, and the options selects choose. A text field's, slider's
 // or select's value is `ruin_document_value`'s.
 
-// Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.
+// Whether a checkbox or radio button is checked. False for a node that's neither, which
+// `ruin_last_error` says.
 //
 // Safety:
 // `doc` is null or a live document.
-int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
+bool ruin_document_checked(RuinDocument *doc, RuinNode node);
 
 // Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others of
 // its group. Fails for a node that's neither.
@@ -2851,14 +2852,14 @@ int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
 
-// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
-// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
-// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
-// so ask this before sending what the form says.
+// Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,
+// and for a node that's neither a control nor a `form`, which `ruin_last_error` says. A
+// control that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid
+// form's button like any other, so ask this before sending what the form says.
 //
 // Safety:
 // `doc` is null or a live document.
-int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 
 // The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
 // node isn't a select.
@@ -2874,12 +2875,12 @@ RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
 
-// Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.
-// A `multiple` select's chosen options are those this says 1 for.
+// Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a
+// select, which `ruin_last_error` says.
 //
 // Safety:
 // `doc` is null or a live document.
-int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
+bool ruin_document_option_selected(RuinDocument *doc, RuinNode option);
 
 // Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a
 // `multiple` select on its own. In another select, choosing one lets the last go, and letting the chosen one go does
@@ -2889,18 +2890,19 @@ int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
 // `doc` is null or a live document.
 RuinChange ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
 
-// Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.
+// Whether a select's list of options is open. False for a node that isn't a select, which
+// `ruin_last_error` says.
 //
 // Safety:
 // `doc` is null or a live document.
-int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_open(RuinDocument *doc, RuinNode node);
 
-// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
-// isn't a checkbox.
+// Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which
+// `ruin_last_error` says.
 //
 // Safety:
 // `doc` is null or a live document.
-int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
+bool ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
 
 // Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling it
 // ends it. Fails for a node that isn't a checkbox.
@@ -3672,10 +3674,11 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // Something newer than this header knows.
 #define RUIN_EVENT_OTHER 255u
 
-// Something one user's input did to an element.
+// Something one user's input did to an element. A later release may add fields after the last, which is why
+// `ruin_document_event` asks for its size.
 typedef struct RuinEvent {
     // The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-    // look up from it for what matters. It may have been removed since, and then names nothing.
+    // `id` says what it's in. It may have been removed since, and then names nothing.
     RuinNode node;
     // What happened: `RUIN_EVENT_ACTIVATED` and the rest.
     uint32_t kind;
@@ -3709,9 +3712,16 @@ typedef struct RuinEvent {
     // `RUIN_SCENE_*` event.
     uint64_t scene_node;
     uint32_t scene_event;
+    // The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the
+    // rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+    uint32_t mods;
     // For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
     // NUL-terminated.
     RuinStr name;
+    // The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+    // in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+    // element is gone by now. Held as `text` is.
+    RuinStr id;
 } RuinEvent;
 
 // A keyframe animation started (its delay over).
@@ -3817,7 +3827,7 @@ typedef struct RuinAnimationEvent {
     uint32_t pseudo;
 } RuinAnimationEvent;
 
-RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 104, RuinEvent_is_104_bytes);
+RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 120, RuinEvent_is_120_bytes);
 RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
@@ -3832,12 +3842,15 @@ RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 // `doc` is null or a live document.
 size_t ruin_document_event_count(RuinDocument *doc);
 
-// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-// such event.
+// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+// `sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.
+//
+// A later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only
+// what it has room for is written. In one built after, the fields this library doesn't know are zero.
 //
 // Safety:
-// `doc` is null or a live document; `out` is null or writable.
-bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
+// `doc` is null or a live document; `out` is null or `size` writable bytes.
+bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out, size_t size);
 
 // Writes how far across and down an element's border box the target pixel `x`, `y` is (a press's or a drag's) to
 // `across` and `down`, each from 0 to 1 and held there when it's outside: through the transforms and the scrolls
@@ -5958,8 +5971,8 @@ RuinStatus ruin_browser_add_font(
 // the document. Free the model when finished. Its last document edits remain. Callbacks are synchronous;
 // do not reenter the model/document, throw exceptions or longjmp through Ruin. Models cannot cross threads.
 
-// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
 typedef struct RuinModelValue {
     uint32_t kind;
     bool boolean;
@@ -5971,7 +5984,7 @@ typedef struct RuinModelValue {
 
 #define RUIN_VALUE_NUMBER 1u
 
-#define RUIN_VALUE_STRING 2u
+#define RUIN_VALUE_TEXT 2u
 
 // A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
 // or the record's own name and 0.
@@ -8980,7 +8993,7 @@ static inline RuinModelValue ruin_value_number(double number) {
 
 static inline RuinModelValue ruin_value_text(RuinText text) {
     RuinModelValue v = ruin_value_bool(false);
-    v.kind = RUIN_VALUE_STRING;
+    v.kind = RUIN_VALUE_TEXT;
     v.text = text;
     return v;
 }

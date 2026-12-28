@@ -1332,11 +1332,11 @@ impl Document {
             self.scroll_list_drag(&drag, t.list_scroll * dt.min(0.1));
             let response = self.move_pointer_list(i);
             if matches!(valid.outcome, KeyOutcome::Edited(_)) || matches!(response.outcome, KeyOutcome::Edited(_)) {
-                self.emit_event(crate::document::Event {
-                    user: t.user,
-                    node: drag.node,
-                    kind: crate::document::EventKind::Edited,
-                });
+                self.emit_event(crate::document::Event::new(
+                    t.user,
+                    drag.node,
+                    crate::document::EventKind::Edited,
+                ));
             }
         }
     }
