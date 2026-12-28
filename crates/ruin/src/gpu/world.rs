@@ -10,7 +10,7 @@ use crate::gpu::modules::Shaders;
 use crate::gpu::parsed::Shader;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::gpu::pipelines::on_threads;
-use crate::gpu::{HostDraw, HostFn, Renderer, holds_light, texture_desc};
+use crate::gpu::{HostDraw, HostFn, Renderer, holds_light};
 use crate::paint::Blend;
 use crate::render::{GLOBALS_STRIDE, INSTANCE_STRIDE, PassItem, Shading, WORLD_ROWS, WORLD_VERTICES, WorldView};
 
@@ -254,17 +254,6 @@ impl WorldPipelines {
         let mark = maker.pipeline(["vs_mark", "fs_mark"], strip, &[], format, true);
         let list = wgpu::PrimitiveTopology::TriangleList;
         let backdrop = maker.pipeline(["vs_backdrop", "fs_backdrop"], list, &[], renderer.format, false);
-        let no_depth = [1, 4].map(|sample_count| {
-            let one = texture_desc(
-                "ruin no depth",
-                (1, 1),
-                wgpu::TextureFormat::Depth32Float,
-                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            );
-            device
-                .create_texture(&wgpu::TextureDescriptor { sample_count, ..one })
-                .create_view(&Default::default())
-        });
         WorldPipelines {
             parts,
             whole: Whole {
@@ -276,7 +265,7 @@ impl WorldPipelines {
             mark,
             backdrop,
             layout,
-            no_depth,
+            no_depth: crate::gpu::no_depth(device),
         }
     }
 

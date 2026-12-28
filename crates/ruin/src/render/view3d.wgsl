@@ -229,8 +229,7 @@ fn vs_mesh(
 }
 
 // Lit as both renderers light: ambient, Lambert and a Blinn highlight, on the color's sRGB values; premultiplied.
-@fragment
-fn fs_lit(in: Lit) -> @location(0) vec4f {
+fn lit(in: Lit) -> vec4f {
     if dot(in.light.xyz, in.light.xyz) < 0.01 {
         return vec4f(in.color.rgb * in.color.a, in.color.a);
     }
@@ -246,6 +245,11 @@ fn fs_lit(in: Lit) -> @location(0) vec4f {
     let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
     let rgb = clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
     return vec4f(rgb * in.color.a, in.color.a);
+}
+
+@fragment
+fn fs_lit(in: Lit) -> @location(0) vec4f {
+    return lit(in);
 }
 
 // Flat shapes (paint/view3d/flat.rs): fills, lines, arrow heads, text and translucent solids, each vertex a point
@@ -579,8 +583,8 @@ fn flat(in: FlatIn, hidden: bool) -> Flat {
     return out;
 }
 
-@fragment
-fn fs_flat(in: Flat) -> @location(0) vec4f {
+// A flat shape's color where `in` is, premultiplied, or nothing past a round end or between two dashes.
+fn inked(in: Flat) -> vec4f {
     let mode = in.flags & 15u;
     var color = in.color;
     if mode == LIT {
@@ -621,4 +625,9 @@ fn fs_flat(in: Flat) -> @location(0) vec4f {
         }
     }
     return vec4f(color.rgb * color.a, color.a);
+}
+
+@fragment
+fn fs_flat(in: Flat) -> @location(0) vec4f {
+    return inked(in);
 }

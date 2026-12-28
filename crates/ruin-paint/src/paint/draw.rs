@@ -337,7 +337,7 @@ impl<'a> Builder<'a> {
             0 => view3d::SAMPLES,
             n => n,
         };
-        view.paint(b.node.index() as u64 + 1, content.rect, samples, &mut self.cmds);
+        view.paint(view3d::id_of(b.node), content.rect, samples, &mut self.cmds);
         self.cmds.push(Cmd::PopClip);
     }
 

@@ -346,6 +346,13 @@ impl Document {
         self.media.views.get(&node).map(|v| &**v)
     }
 
+    /// What tells 3D view `node` from a page's other textures while it's drawn: the key of its texture
+    /// ([`crate::render::TextureInfo::key`]) and of its pass ([`crate::render::Pass3d::key`]), for a host that lays it
+    /// over a scene of its own. What it draws on top is a view of its own there, with another key.
+    pub fn view3d_key(&self, node: NodeId) -> u64 {
+        crate::paint::view3d::key_of(node)
+    }
+
     /// The elements that are 3D views ([`Document::set_camera`]), in no particular order.
     pub fn views3d(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.media.views.keys().copied()

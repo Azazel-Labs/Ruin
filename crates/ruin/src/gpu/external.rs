@@ -143,13 +143,17 @@ impl Renderer {
                 self.textures.remove(&key);
             }
         }
-        // What draws from it draws from the new one.
+        self.refill(queue, key);
+        change
+    }
+
+    /// Has what draws from the texture whose key is `key`, a host's or a 3D view's, draw from the one it is now.
+    pub(crate) fn refill(&mut self, queue: &wgpu::Queue, key: u64) {
         let again = (self.core.textures())
             .filter(|p| p.key == Some(key))
             .filter_map(|p| Some((p.id, p.key, None, p.image?.clone(), p.level)))
             .collect();
         self.fill_pictures(&self.device.clone(), queue, again);
-        change
     }
 
     /// Brings the pictures' textures up to the core's: lets go of those nothing draws any more, and makes and fills
@@ -203,6 +207,13 @@ impl Renderer {
             let pass = self.views3d.pass(id);
             let (texture, owned) = if let Some(texture) = host {
                 (texture.clone(), false)
+            } else if let Some(pass) = pass.as_ref().filter(|p| self.views3d.in_scene(p.key)) {
+                // One over a game's scene, drawn each time the page is, once the scene's depth is ([`ViewDepth`]).
+                let shared = (self.shared.view3d).get_or_init(|| view3d::Shared3d::new(device));
+                let texture = view3d::Views3d::texture(device, pass, &mut self.retired);
+                self.views3d
+                    .keep((device, queue), shared, pass, &texture, &mut self.retired);
+                (texture, true)
             } else if let Some(pass) = pass {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
                 let name = format!("3D view {:#x} ({width}x{height})", key.unwrap_or_default());
@@ -216,15 +227,9 @@ impl Renderer {
                     device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
                 });
                 let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
-                let texture = self.views3d.draw(
-                    device,
-                    shared,
-                    encoder,
-                    &pass,
-                    (&name, writes),
-                    supported,
-                    &mut self.retired,
-                );
+                let texture = view3d::Views3d::texture(device, &pass, &mut self.retired);
+                self.views3d
+                    .draw((device, shared), encoder, &pass, &texture, (&name, writes), supported);
                 (texture, true)
             } else {
                 // Whole blocks, for a picture made of them.

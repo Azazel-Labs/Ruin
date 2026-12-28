@@ -156,7 +156,7 @@ impl Parsed {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::render::shaders::{SHADERS, Stage};
+    use crate::render::shaders::{SHADERS, Stage, VIEW3D_SCENE};
     use wgpu::naga;
 
     /// Each is the shader of its name in the list, part by part.
@@ -199,6 +199,11 @@ mod tests {
                     // For hosts' own pipelines: Ruin's renderer has none of it, so it's compiled for nothing.
                     let hosts = written.iter().position(|e| *e == ("fs", Stage::Fragment));
                     written.remove(hosts.expect("the paint shader has the entry point hosts are told of"));
+                }
+                if set.name == VIEW3D_SCENE.name {
+                    // Those of the shader it adds to, which its own stand in for.
+                    let plain = [("fs_lit", Stage::Fragment), ("fs_flat", Stage::Fragment)];
+                    written.retain(|e| !plain.contains(e));
                 }
                 written.sort_by_key(|(name, _)| *name);
                 assert_eq!(listed, written, "{} {blend:?}", set.name);

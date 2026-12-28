@@ -1,14 +1,18 @@
 //! 3D views drawn on the GPU: the passes the core lists ([`Passes3d`]) replayed with wgpu, each into the texture of its
 //! view's image, with depth and multisampling, where it would otherwise upload the pixels the CPU draws.
 
+mod in_scene;
+pub use in_scene::ViewDepth;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::gpu::release::Retired;
 use crate::gpu::texture_desc;
+use crate::paint::view3d::render3d::UNIFORM_FLOATS;
 use crate::render::{
-    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, MESH_STRIDE, Pass3d, Passes3d, Pipeline3d,
-    ROUND_STRIDE, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE,
+    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, Call3d, FLAT_STRIDE, MESH_STRIDE, Pass3d, Passes3d,
+    Pipeline3d, ROUND_STRIDE, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE,
 };
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -38,12 +42,21 @@ pub(crate) fn for_opengl() -> String {
     wgsl
 }
 
-/// What every renderer on a device shares for 3D: the shader, the uniforms' layout and the pipelines, a set a sample
-/// count. Made the first time a page has a 3D view.
+/// What every renderer on a device shares for 3D: the shader, the uniforms' layout and the pipelines. Made the first
+/// time a page has a 3D view.
 pub(crate) struct Shared3d {
-    module: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,
+    plain: Shading3d,
+    /// What draws a view over a game's scene, made for the first of them.
+    in_scene: OnceLock<in_scene::Shared>,
+}
+
+/// A shader and the pipelines that draw with it, a set a sample count.
+struct Shading3d {
+    module: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
+    /// What shades the solids, and the flat shapes.
+    fragments: [&'static str; 2],
     /// By sample count.
     pipelines: Mutex<HashMap<u32, Arc<Pipelines>>>,
 }
@@ -102,10 +115,39 @@ impl Shared3d {
             immediate_size: 0,
         });
         Shared3d {
-            module,
             layout,
+            plain: Shading3d::new(module, pipeline_layout, ["fs_lit", "fs_flat"]),
+            in_scene: OnceLock::new(),
+        }
+    }
+
+    fn bind(&self, device: &wgpu::Device, uniforms: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ruin 3D"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: uniforms,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(VIEW3D_UNIFORMS_SIZE),
+                }),
+            }],
+        })
+    }
+}
+
+impl Shading3d {
+    fn new(
+        module: wgpu::ShaderModule,
+        pipeline_layout: wgpu::PipelineLayout,
+        fragments: [&'static str; 2],
+    ) -> Shading3d {
+        Shading3d {
+            module,
             pipeline_layout,
-            pipelines: Mutex::new(HashMap::new()),
+            fragments,
+            pipelines: Mutex::default(),
         }
     }
 
@@ -209,7 +251,7 @@ impl Shared3d {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &self.module,
-                entry_point: Some(if flat { "fs_flat" } else { "fs_lit" }),
+                entry_point: Some(self.fragments[usize::from(flat)]),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: FORMAT,
@@ -219,21 +261,6 @@ impl Shared3d {
             }),
             multiview_mask: None,
             cache: None,
-        })
-    }
-
-    fn bind(&self, device: &wgpu::Device, uniforms: &wgpu::Buffer) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ruin 3D"),
-            layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: uniforms,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(VIEW3D_UNIFORMS_SIZE),
-                }),
-            }],
         })
     }
 }
@@ -248,6 +275,17 @@ fn uniform_buffer(device: &wgpu::Device, placements: u64) -> wgpu::Buffer {
     })
 }
 
+/// The bytes of placements' uniforms [`UNIFORMS_STEP`] apart, as their buffer has them.
+fn spaced(placed: &[[f32; UNIFORM_FLOATS]]) -> Vec<u8> {
+    let mut bytes = vec![0u8; placed.len() * UNIFORMS_STEP as usize];
+    let steps = bytes.as_chunks_mut::<{ UNIFORMS_STEP as usize }>().0;
+    for (to, u) in steps.iter_mut().zip(placed) {
+        let u: &[u8] = bytemuck::cast_slice(u);
+        to[..u.len()].copy_from_slice(u);
+    }
+    bytes
+}
+
 /// The multisampled color and the depth targets views draw into, by size and sample count.
 type Targets = HashMap<(u32, u32, u32), (Option<wgpu::Texture>, wgpu::Texture, bool)>;
 
@@ -260,6 +298,109 @@ pub(crate) struct Views3d {
     /// The placements' uniforms, [`UNIFORMS_STEP`] bytes apart.
     uniforms: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     targets: Targets,
+    /// The views over a game's scene, by their keys.
+    in_scene: HashMap<u64, in_scene::InScene>,
+    /// Whether one of those changed since [`Views3d::finish`]: its size may be another.
+    kept: bool,
+}
+
+/// What a view is drawn from: its pass, the draws and uniforms that names, and the scene's depth when it's over a game's.
+struct Drawing<'a> {
+    pass: &'a Pass3d,
+    calls: &'a [Call3d],
+    uniforms: &'a wgpu::BindGroup,
+    shading: &'a Shading3d,
+    scene: Option<&'a wgpu::BindGroup>,
+}
+
+impl Drawing<'_> {
+    /// Records the draw into `out`, a view of the pass' texture ([`Views3d::draw`]).
+    #[allow(clippy::too_many_arguments)]
+    fn record(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        buffers: &HashMap<u32, wgpu::Buffer>,
+        targets: &mut Targets,
+        out: &wgpu::TextureView,
+        (name, timestamps): (&str, Option<wgpu::RenderPassTimestampWrites<'_>>),
+        supported: u32,
+    ) {
+        let (shading, (width, height)) = (self.shading, self.pass.size);
+        let samples = crate::render::supported_samples(self.pass.samples, supported);
+        let (color, depth, used) = targets.entry((width, height, samples)).or_insert_with(|| {
+            let target = |label, format| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    sample_count: samples,
+                    ..texture_desc(label, (width, height), format, wgpu::TextureUsages::RENDER_ATTACHMENT)
+                })
+            };
+            let color = (samples > 1).then(|| target("ruin 3D samples", FORMAT));
+            (color, target("ruin 3D depth", DEPTH), true)
+        });
+        *used = true;
+        let samples_view = color.as_ref().map(|t| t.create_view(&Default::default()));
+        let depth_view = depth.create_view(&Default::default());
+        let pipelines = shading.pipelines(samples);
+        encoder.push_debug_group(name);
+        let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(name),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: samples_view.as_ref().unwrap_or(out),
+                depth_slice: None,
+                resolve_target: samples_view.as_ref().map(|_| out),
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: if samples_view.is_some() {
+                        wgpu::StoreOp::Discard
+                    } else {
+                        wgpu::StoreOp::Store
+                    },
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth_view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: timestamps,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        // What's bound, so a call like the last sets only what differs.
+        let (mut pipeline, mut uniforms, mut vertices, mut indices) = (None, None, None, None);
+        if let Some(scene) = self.scene {
+            rp.set_bind_group(1, scene, &[]);
+        }
+        for call in self.calls {
+            let (Some(v), Some(i)) = (buffers.get(&call.vertices.0), buffers.get(&call.indices)) else {
+                continue;
+            };
+            if pipeline.replace(call.pipeline) != Some(call.pipeline) {
+                rp.set_pipeline(shading.pick(device, samples, &pipelines, call.pipeline));
+            }
+            if uniforms.replace(call.uniforms) != Some(call.uniforms) {
+                rp.set_bind_group(0, self.uniforms, &[call.uniforms * UNIFORMS_STEP as u32]);
+            }
+            if vertices.replace(call.vertices) != Some(call.vertices) {
+                rp.set_vertex_buffer(0, v.slice(call.vertices.1..));
+            }
+            if indices.replace(call.indices) != Some(call.indices) {
+                rp.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            if let Some((id, offset)) = call.instances {
+                let Some(b) = buffers.get(&id) else { continue };
+                rp.set_vertex_buffer(1, b.slice(offset..));
+            }
+            let range = call.first_index..call.first_index + call.index_count;
+            rp.draw_indexed(range, 0, 0..call.instance_count);
+        }
+        drop(rp);
+        encoder.pop_debug_group();
+    }
 }
 
 impl Views3d {
@@ -277,6 +418,7 @@ impl Views3d {
         retired: &mut Retired,
     ) {
         self.passes.update(core, textures);
+        self.sweep_in_scene(core, retired);
         for id in self.passes.drops() {
             if let Some(b) = self.buffers.remove(id) {
                 retired.buffer(b);
@@ -314,17 +456,7 @@ impl Views3d {
             }
         }
         if let Some((buffer, _)) = &self.uniforms {
-            let mut bytes = vec![0u8; need as usize];
-            for (to, u) in bytes
-                .as_chunks_mut::<{ UNIFORMS_STEP as usize }>()
-                .0
-                .iter_mut()
-                .zip(placed)
-            {
-                let u: &[u8] = bytemuck::cast_slice(u);
-                to[..u.len()].copy_from_slice(u);
-            }
-            queue.write_buffer(buffer, 0, &bytes);
+            queue.write_buffer(buffer, 0, &spaced(placed));
         }
     }
 
@@ -333,20 +465,8 @@ impl Views3d {
         self.passes.passes().iter().find(|p| p.texture == texture).cloned()
     }
 
-    /// Draws `pass` into a new texture it returns: RGBA8 unorm, premultiplied sRGB values, as an external image's
-    /// texture is. The draw is recorded into `encoder`, to be submitted before anything samples the texture, in a debug
-    /// group called `name`, its pass timed by `timestamps`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw(
-        &mut self,
-        device: &wgpu::Device,
-        shared: &Shared3d,
-        encoder: &mut wgpu::CommandEncoder,
-        pass: &Pass3d,
-        (name, timestamps): (&str, Option<wgpu::RenderPassTimestampWrites<'_>>),
-        supported: u32,
-        retired: &mut Retired,
-    ) -> wgpu::Texture {
+    /// A texture for `pass` to draw into: RGBA8 unorm, premultiplied sRGB values, as an external image's texture is.
+    pub(crate) fn texture(device: &wgpu::Device, pass: &Pass3d, retired: &mut Retired) -> wgpu::Texture {
         let (width, height) = pass.size;
         let size = wgpu::Extent3d {
             width,
@@ -354,90 +474,48 @@ impl Views3d {
             depth_or_array_layers: 1,
         };
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let texture = (retired.reuse_texture(size, FORMAT, usage))
-            .unwrap_or_else(|| device.create_texture(&texture_desc("ruin 3D view", (width, height), FORMAT, usage)));
-        let samples = crate::render::supported_samples(pass.samples, supported);
-        let (color, depth, used) = self.targets.entry((width, height, samples)).or_insert_with(|| {
-            let target = |label, format| {
-                device.create_texture(&wgpu::TextureDescriptor {
-                    sample_count: samples,
-                    ..texture_desc(label, (width, height), format, wgpu::TextureUsages::RENDER_ATTACHMENT)
-                })
-            };
-            let color = (samples > 1).then(|| target("ruin 3D samples", FORMAT));
-            (color, target("ruin 3D depth", DEPTH), true)
-        });
-        *used = true;
-        let out = texture.create_view(&Default::default());
-        let samples_view = color.as_ref().map(|t| t.create_view(&Default::default()));
-        let depth_view = depth.create_view(&Default::default());
-        let pipelines = shared.pipelines(samples);
-        encoder.push_debug_group(name);
-        let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(name),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: samples_view.as_ref().unwrap_or(&out),
-                depth_slice: None,
-                resolve_target: samples_view.as_ref().map(|_| &out),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: if samples_view.is_some() {
-                        wgpu::StoreOp::Discard
-                    } else {
-                        wgpu::StoreOp::Store
-                    },
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth_view,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: timestamps,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        // What's bound, so a call like the last sets only what differs.
-        let (mut pipeline, mut uniforms, mut vertices, mut indices) = (None, None, None, None);
-        for call in &self.passes.calls()[pass.calls.clone()] {
-            let (Some(v), Some(i), Some((_, bind))) = (
-                self.buffers.get(&call.vertices.0),
-                self.buffers.get(&call.indices),
-                &self.uniforms,
-            ) else {
-                continue;
-            };
-            if pipeline.replace(call.pipeline) != Some(call.pipeline) {
-                rp.set_pipeline(shared.pick(device, samples, &pipelines, call.pipeline));
-            }
-            if uniforms.replace(call.uniforms) != Some(call.uniforms) {
-                rp.set_bind_group(0, bind, &[call.uniforms * UNIFORMS_STEP as u32]);
-            }
-            if vertices.replace(call.vertices) != Some(call.vertices) {
-                rp.set_vertex_buffer(0, v.slice(call.vertices.1..));
-            }
-            if indices.replace(call.indices) != Some(call.indices) {
-                rp.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-            }
-            if let Some((id, offset)) = call.instances {
-                let Some(b) = self.buffers.get(&id) else { continue };
-                rp.set_vertex_buffer(1, b.slice(offset..));
-            }
-            let range = call.first_index..call.first_index + call.index_count;
-            rp.draw_indexed(range, 0, 0..call.instance_count);
-        }
-        drop(rp);
-        encoder.pop_debug_group();
-        texture
+        (retired.reuse_texture(size, FORMAT, usage))
+            .unwrap_or_else(|| device.create_texture(&texture_desc("ruin 3D view", (width, height), FORMAT, usage)))
     }
 
-    /// The views are drawn. When any was (`drew`), lets go of the targets none drew into since the last call.
+    /// Draws `pass`, one of [`Views3d::pass`], into `texture`. The draw is recorded into `encoder`, to be submitted before
+    /// anything samples the texture, in a debug group called `name`, its pass timed by `timestamps`. `supported` is the
+    /// sample counts the device can draw ([`samples3d_supported`]).
+    pub(crate) fn draw(
+        &mut self,
+        (device, shared): (&wgpu::Device, &Shared3d),
+        encoder: &mut wgpu::CommandEncoder,
+        pass: &Pass3d,
+        texture: &wgpu::Texture,
+        (name, timestamps): (&str, Option<wgpu::RenderPassTimestampWrites<'_>>),
+        supported: u32,
+    ) {
+        let Some((_, uniforms)) = &self.uniforms else { return };
+        let drawing = Drawing {
+            pass,
+            calls: &self.passes.calls()[pass.calls.clone()],
+            uniforms,
+            shading: &shared.plain,
+            scene: None,
+        };
+        let out = texture.create_view(&Default::default());
+        let targets = &mut self.targets;
+        drawing.record(
+            device,
+            encoder,
+            &self.buffers,
+            targets,
+            &out,
+            (name, timestamps),
+            supported,
+        );
+    }
+
+    /// The views are drawn. When any was (`drew`), or one over a scene changed, lets go of the targets none
+    /// drew into since the last call.
     pub(crate) fn finish(&mut self, drew: bool, retired: &mut Retired) {
         self.passes.clear();
-        if !drew {
+        if !(std::mem::take(&mut self.kept) || drew) {
             return;
         }
         self.targets.retain(|_, (color, depth, used)| {

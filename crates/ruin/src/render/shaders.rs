@@ -166,6 +166,23 @@ pub const VIEW3D: ShaderSet = ShaderSet {
     ],
 };
 
+/// [`VIEW3D`] for a view over a game's scene, whose depth hides what's behind it
+/// ([`crate::render::VIEW3D_SCENE_SHADER`]).
+pub const VIEW3D_SCENE: ShaderSet = ShaderSet {
+    name: "view3d_scene",
+    wgsl: crate::render::VIEW3D_SCENE_SHADER,
+    linear_wgsl: None,
+    entries: &[
+        Entry::vertex("vs_round"),
+        Entry::vertex("vs_block"),
+        Entry::vertex("vs_mesh"),
+        Entry::vertex("vs_flat"),
+        Entry::vertex("vs_hidden"),
+        Entry::fragment("fs_lit_in_scene"),
+        Entry::fragment("fs_flat_in_scene"),
+    ],
+};
+
 /// Fills a scissored rectangle with one color, replacing what's there: the backdrop under a piece of the frame
 /// drawn again.
 pub const FILL: ShaderSet = ShaderSet {
@@ -176,7 +193,16 @@ pub const FILL: ShaderSet = ShaderSet {
 };
 
 /// Every shader the wgpu renderer draws with.
-pub const SHADERS: [ShaderSet; 7] = [PAINT, PAINT_BINDLESS, WORLD, WORLD_BINDLESS, FX, VIEW3D, FILL];
+pub const SHADERS: [ShaderSet; 8] = [
+    PAINT,
+    PAINT_BINDLESS,
+    WORLD,
+    WORLD_BINDLESS,
+    FX,
+    VIEW3D,
+    VIEW3D_SCENE,
+    FILL,
+];
 
 #[cfg(test)]
 mod tests {

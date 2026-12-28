@@ -42,6 +42,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
+use super::SceneDepth;
 use crate::image::Image;
 use crate::paint::view3d::flat::FLAT_WORDS;
 use crate::paint::view3d::model::{MESH_WORDS, MeshPiece, ModelPieces, sighted};
@@ -54,6 +55,25 @@ pub const VIEW3D_SHADER: &str = include_str!("view3d.wgsl");
 
 /// The bytes of [`VIEW3D_SHADER`]'s uniforms: [`Frame3d::uniforms`] as floats.
 pub const VIEW3D_UNIFORMS_SIZE: u64 = (UNIFORM_FLOATS * 4) as u64;
+
+/// [`VIEW3D_SHADER`] for a view laid over a game's scene, with two more entry points, `fs_lit_in_scene` and
+/// `fs_flat_in_scene`: used in place of `fs_lit` and `fs_flat`, they fade what the scene's own depth hides. At group 1
+/// they read [`SceneDepth::view3d_uniforms`] (binding 0) and the depth: a `texture_depth_2d` (1) and a
+/// `texture_depth_multisampled_2d` (2), of which the one not used may be of one texel.
+pub const VIEW3D_SCENE_SHADER: &str = concat!(include_str!("view3d.wgsl"), "\n", include_str!("view3d_scene.wgsl"));
+
+/// The floats of [`SceneDepth::view3d_uniforms`].
+pub const VIEW3D_SCENE_FLOATS: usize = 8;
+
+impl SceneDepth {
+    /// What [`VIEW3D_SCENE_SHADER`] reads at group 1 binding 0 to have a 3D view over the scene this is the depth of, with
+    /// `samples` samples a pixel: [`SceneDepth::view`] is the view's content box in it, and `hidden` how much still shows
+    /// of what the scene hides, from 0 to 1.
+    pub fn view3d_uniforms(&self, samples: u32, hidden: f32) -> [f32; VIEW3D_SCENE_FLOATS] {
+        let ([x, y, w, h], [a, b]) = (self.view, self.decode);
+        [x, y, w, h, a, b, hidden.clamp(0.0, 1.0), samples as f32]
+    }
+}
 
 /// The bytes of a round's instance: four `Float32x4` attributes at locations 1 to 4.
 pub const ROUND_STRIDE: u64 = (ROUND_FLOATS * 4) as u64;

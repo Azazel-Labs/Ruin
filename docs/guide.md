@@ -2286,6 +2286,17 @@ These make gizmos of your own, each with an id, the value it changes and a `Hand
 `touches(model.bounds(), &place)` says whether something is in it. `g.draw()` is the recorder, for lines and shapes of your own
 between handles. A viewport that isn't a Ruin page's makes the input itself: `GizmoInput::new(camera, size).at(pointer).down(held)`.
 
+Over a game's own viewport, give the view the game's camera and, on the GPU, its depth, so that walls hide what's behind them:
+
+```rust
+let scene = SceneDepth::reversed([0.0, 0.0, width, height], near);         // where the view is in it, in its pixels
+let depth = ViewDepth { depth: depth_view, scene, hidden: 0.25 };          // a quarter still shows of what's behind
+renderer.set_view3d_depth(&queue, doc.view3d_key(stage), Some(depth));
+```
+
+The gizmos are on top, so they always show. [render3d.md](render3d.md#over-a-games-own-scene) has more, and what it takes in
+each engine.
+
 `examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
 snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
 

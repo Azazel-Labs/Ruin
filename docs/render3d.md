@@ -63,9 +63,30 @@ alone, then blended where nothing of the model is nearer. So what shows is the n
 that is, and everything behind the model through it. Faded models don't hide what was drawn before them, other faded ones
 among it.
 
-**A view doesn't test against a game's own depth.** A host that draws its own 3D could give a view its depth buffer and
-the camera it was drawn with, so that a marker in the view hides behind a wall. Nothing does this yet; [pages in a 3D
-world](world.md) have it for whole pages.
+## Over a game's own scene
+
+A level editor lays a view over the game's viewport, with the game's camera, and draws its handles there. The game's depth
+buffer can hide what's behind its walls: `Renderer::set_view3d_depth` takes it, where the view's box is in it
+(`SceneDepth`, as [pages in a 3D world](world.md) have it), and how much of what's hidden still shows. The view is then
+drawn with the page's own encoder, after the scene, each time the page is. A flat shape on a wall counts as on it, not
+behind it, up to a thousandth of its distance. What's drawn `on_top()` is a picture of its own and always shows whole.
+
+A backend of your own does the same with `VIEW3D_SCENE_SHADER`, whose `fs_lit_in_scene` and `fs_flat_in_scene` take the
+place of `fs_lit` and `fs_flat`. They read `SceneDepth::view3d_uniforms` and the depth texture. The view's `Pass3d`, found by
+`Document::view3d_key`, has to be drawn after the scene's depth and before the page, again in each frame that the scene
+changes in.
+
+The engine plugins don't do this yet: in them nothing of a view is hidden by the game. Each already finds the depth it
+needs, for panels in the world:
+
+| Engine | The depth | What's left to do |
+|---|---|---|
+| Bevy | `ViewDepthStencilTexture`, with `TEXTURE_BINDING` asked for | Call `set_view3d_depth` before the page is drawn |
+| Unreal | The scene textures' `SceneDepthTexture` | Draw the view's pass after the base pass, with the shader in HLSL |
+| Unity | `cameraDepthTexture` (Universal), `cameraDepthBuffer` (High Definition) | The same, in the pass that panels have |
+| Godot | The render buffers' depth, in a compositor effect | The same, in that effect |
+
+OpenGL and WebGL 2 can't look a depth up as this does, and the CPU renderer has no scene: there the whole view shows.
 
 ## What it means for apps
 

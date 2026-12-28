@@ -42,7 +42,7 @@ mod retained;
 mod scissor;
 mod view3d;
 pub use pictures::wanted_limits;
-pub use view3d::{samples3d_supported, wanted_features};
+pub use view3d::{ViewDepth, samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
 mod world;
@@ -71,6 +71,21 @@ pub use wgpu;
 #[cfg(not(feature = "wgpu"))]
 pub use wgpu_30 as wgpu;
 pub use world::{WorldPipelines, WorldScene};
+
+/// Views of depth textures of one texel, of one sample and of four, to bind where a shader takes either and has the other.
+pub(crate) fn no_depth(device: &wgpu::Device) -> [wgpu::TextureView; 2] {
+    [1, 4].map(|sample_count| {
+        let one = texture_desc(
+            "ruin no depth",
+            (1, 1),
+            wgpu::TextureFormat::Depth32Float,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+        );
+        device
+            .create_texture(&wgpu::TextureDescriptor { sample_count, ..one })
+            .create_view(&Default::default())
+    })
+}
 
 /// A 2D texture with one layer, one mip level and one sample, for either version of wgpu.
 pub(crate) fn texture_desc(
@@ -1006,6 +1021,10 @@ impl Renderer {
         if self.bind0.is_none() || !self.core.is_prepared() {
             return;
         }
+        // The 3D views over the host's scene, whose depth is this frame's.
+        let samples3d = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
+        let (shared3d, timer) = (self.shared.view3d.get(), self.timer.as_ref());
+        (self.views3d).draw_in_scenes(&self.device, shared3d, encoder, timer, samples3d);
         // The root pass draws into the kept frame, when there is one.
         let kept = world.is_none().then(|| self.retained_for(target.texture())).flatten();
         let mut retained = match kept {

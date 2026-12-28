@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 use crate::paint::vector::Point;
 pub use crate::paint::vector::{LineCap, LineJoin};
-use crate::paint::{Cmd, Rect};
+use crate::paint::{Cmd, NodeId, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
@@ -367,6 +367,17 @@ pub fn held_samples(samples: u8) -> u8 {
 
 /// What the image of a view's shapes on top has in its id, besides the view's.
 const ON_TOP: u64 = 1 << 62;
+
+/// What tells the view in element `node`'s box from a page's others ([`View3d::paint`]).
+pub(crate) fn id_of(node: NodeId) -> u64 {
+    node.index() as u64 + 1
+}
+
+/// The key of the texture of the view in element `node`'s box ([`Render3d::key`]).
+#[doc(hidden)]
+pub fn key_of(node: NodeId) -> u64 {
+    render3d::KEY_BASE | id_of(node)
+}
 
 /// A shape's longest sweep, a whole turn.
 const TURN: f32 = std::f32::consts::TAU;
