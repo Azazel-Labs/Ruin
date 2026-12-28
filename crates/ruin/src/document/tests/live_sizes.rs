@@ -192,3 +192,27 @@ fn text_sits_on_the_last_line_of_an_inline_block_with_boxes_in_it() {
     assert!(plain == picture("<i style='display:inline-block;font-style:normal'>a</i><br>b"));
     assert!(plain == picture("a<br>b<i style='position:absolute'></i>"));
 }
+
+/// A block with `overflow` in an inline block stands on the line by its bottom margin edge, not by the text in it.
+#[test]
+fn text_sits_by_the_edge_of_a_block_with_overflow_in_an_inline_block() {
+    let size = Viewport {
+        width: 420.0,
+        height: 500.0,
+        auto_height: false,
+    };
+    let picture = |outer: &str, inner: &str| {
+        let html = format!(
+            "<div>o<b style='display:inline-block;padding-bottom:20px;{outer}'><i style='width:30px;height:30px;overflow:hidden;{inner}'>a</i></b></div>"
+        );
+        let mut doc = Document::from_html("live-sizes.html", &html);
+        let frame = doc.frame(size);
+        doc.render(&frame, 1.0).pixels
+    };
+    for (height, margin) in [("30px", ""), ("50px", ";margin-bottom:20px")] {
+        let block = picture("", &format!("display:block{margin}"));
+        // An inline block's bottom margin edge is on the baseline.
+        let inline = picture(&format!("height:{height}"), &format!("display:inline-block{margin}"));
+        assert!(block == inline, "{height}");
+    }
+}

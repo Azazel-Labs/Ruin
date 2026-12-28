@@ -1,1 +1,1 @@
-- Text beside an inline block sits on the block's last line of text when the block has other boxes in its text, too (an inline block, or an absolutely positioned one). It sat on the last of those boxes instead.
+- Text beside an inline block sits on the block's last line of text when the block has another inline block in its text, too. It sat on the last of those instead.
