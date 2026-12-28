@@ -1,0 +1,2 @@
+- `ruin check` and `Document::lints` warn about more of what goes wrong without a word: characters no font has, a rule for `body` on a page without one, a class that's a letter off from a rule's, JavaScript that Ruin doesn't run, and style sheets, images, animations and fonts that a page made from text was never given.
+- In C, `ruin_document_check` and `ruin_document_problem` read a page's problems one by one, each with its severity, kind, file, line, column and fix, for a host that shows them its own way.

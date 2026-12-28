@@ -43,6 +43,8 @@ pub struct RuinDocument {
     pub(crate) cooked: Vec<u8>,
     /// The files the host said it can't have.
     pub(crate) refused: crate::files::Refused,
+    /// What the last check of the page found.
+    pub(crate) problems: crate::problems::Problems,
     /// The strings of the last dropped item handed out.
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
@@ -108,6 +110,7 @@ impl RuinDocument {
             classes: Vec::new(),
             cooked: Vec::new(),
             refused: Default::default(),
+            problems: Default::default(),
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
@@ -915,7 +918,8 @@ pub unsafe extern "C" fn ruin_document_copied(doc: *mut RuinDocument) -> RuinStr
 }
 
 /// Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there
-/// are none. Valid until the next call on the document.
+/// are none. Valid until the next call on the document. [`ruin_document_check`](crate::problems::ruin_document_check)
+/// gives them one by one, with likely mistakes besides.
 ///
 /// # Safety
 ///

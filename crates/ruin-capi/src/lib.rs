@@ -47,6 +47,7 @@ pub mod files;
 
 pub mod cook;
 
+pub mod problems;
 pub mod textures;
 
 pub mod input;

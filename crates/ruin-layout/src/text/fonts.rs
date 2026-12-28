@@ -254,6 +254,18 @@ impl TextEngine {
         })
     }
 
+    /// The characters of `text` that show and that no font here has, whatever font the text asks for: not one added, the
+    /// built-in font, or an installed one where those are used. They're drawn as empty boxes.
+    pub fn lacks(&mut self, text: &str) -> Vec<char> {
+        let fonts: Vec<FontId> = (0..self.faces.len()).map(|face| self.instance(face, 400)).collect();
+        let mut lacks = self.missing(text, &fonts, None);
+        if !lacks.is_empty() && self.falls_back() {
+            let found = self.fallbacks_for(&lacks.iter().collect::<String>(), &fonts, false);
+            lacks.retain(|&c| !found.iter().any(|f| self.fonts[f.0 as usize].has_glyph(c)));
+        }
+        lacks
+    }
+
     /// The font for `families`, and whether it's drawn for the text's `size`.
     fn choose_uncached(
         &mut self,

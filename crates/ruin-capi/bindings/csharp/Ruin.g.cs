@@ -765,6 +765,52 @@ namespace Ruin
         public nuint len;
     }
 
+    // problems ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A problem in a page (`ruin_document_problem`). Its strings end with a NUL byte that their length leaves out.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinProblem
+    {
+        /// <summary>
+        /// `RUIN_SEVERITY_WARNING` or `RUIN_SEVERITY_ERROR`.
+        /// </summary>
+        public uint severity;
+
+        /// <summary>
+        /// Where it starts: the line and the character in it, both from 1.
+        /// </summary>
+        public uint line;
+        public uint column;
+
+        /// <summary>
+        /// Where it ends, just past its last character.
+        /// </summary>
+        public uint end_line;
+        public uint end_column;
+
+        /// <summary>
+        /// Its kind, which stays the same from version to version: `unknown-property`.
+        /// </summary>
+        public RuinStr code;
+
+        /// <summary>
+        /// What's wrong, for people to read.
+        /// </summary>
+        public RuinStr message;
+
+        /// <summary>
+        /// What to do instead, or empty.
+        /// </summary>
+        public RuinStr help;
+
+        /// <summary>
+        /// The page or style sheet it's in, by the name it was given.
+        /// </summary>
+        public RuinStr file;
+    }
+
     // input -------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -5068,7 +5114,8 @@ namespace Ruin
 
         /// <summary>
         /// Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there
-        /// are none. Valid until the next call on the document.
+        /// are none. Valid until the next call on the document. `ruin_document_check`
+        /// gives them one by one, with likely mistakes besides.
         ///
         /// Safety:
         /// `doc` is null or a live document.
@@ -5246,6 +5293,50 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_cook_build();
+
+        // problems ------------------------------------------------------------------------------------------------
+        //
+        // What's wrong in a page, one problem at a time: how bad, its kind, its place and what to do about it, for a host that
+        // shows them its own way.
+        //
+        //     uint32_t n = ruin_document_check(doc);
+        //     RuinProblem p;
+        //     for (uint32_t i = 0; i < n && ruin_document_problem(doc, i, &p) == RUIN_OK; i++)
+        //         printf("%s:%u:%u: %s\n", p.file.ptr, p.line, p.column, p.message.ptr);
+
+        /// <summary>
+        /// Ruin read the page and ignored this part of it, or it's likely a mistake.
+        /// </summary>
+        public const uint RUIN_SEVERITY_WARNING = 1;
+
+        /// <summary>
+        /// The page didn't mean what it says, or couldn't be read past this point.
+        /// </summary>
+        public const uint RUIN_SEVERITY_ERROR = 2;
+
+        /// <summary>
+        /// Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those
+        /// `ruin_document_diagnostics` lists, and likely mistakes besides, such
+        /// as a file the page names that it was never given, a class close to one in a rule, or characters no font has. Call it
+        /// once the page has its files and had an update, while you work on the page: it reads all of it, so not each frame.
+        /// Returns 0 for a null or unusable document too, with the reason in
+        /// `ruin_last_error`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern uint ruin_document_check(RuinDocument* doc);
+
+        /// <summary>
+        /// Writes problem `index` of those the last `ruin_document_check` found to `out`. Its strings are valid until the
+        /// next check of the document, or until it's freed. Fails with `RUIN_ERROR_RANGE` past the last one.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_problem(RuinDocument* doc, uint index, RuinProblem* @out);
 
         // textures ------------------------------------------------------------------------------------------------
         //

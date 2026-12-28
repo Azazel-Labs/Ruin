@@ -1387,7 +1387,8 @@ RuinStatus ruin_document_element_rect(RuinDocument *doc, RuinNode node, RuinRect
 RuinStr ruin_document_copied(RuinDocument *doc);
 
 // Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there
-// are none. Valid until the next call on the document.
+// are none. Valid until the next call on the document. `ruin_document_check`
+// gives them one by one, with likely mistakes besides.
 //
 // Safety:
 // `doc` is null or a live document.
@@ -1549,6 +1550,60 @@ bool ruin_document_was_cooked(RuinDocument *doc);
 // Which build of Ruin's parser the library has, as a hash of its code: what another one cooked isn't read. For the key of
 // a cache of cooked pages, with the page's own files. Valid for as long as the library is loaded.
 RuinStr ruin_cook_build(void);
+
+// problems ------------------------------------------------------------------------------------------------------------
+//
+// What's wrong in a page, one problem at a time: how bad, its kind, its place and what to do about it, for a host that
+// shows them its own way.
+//
+//     uint32_t n = ruin_document_check(doc);
+//     RuinProblem p;
+//     for (uint32_t i = 0; i < n && ruin_document_problem(doc, i, &p) == RUIN_OK; i++)
+//         printf("%s:%u:%u: %s\n", p.file.ptr, p.line, p.column, p.message.ptr);
+
+// Ruin read the page and ignored this part of it, or it's likely a mistake.
+#define RUIN_SEVERITY_WARNING 1u
+
+// The page didn't mean what it says, or couldn't be read past this point.
+#define RUIN_SEVERITY_ERROR 2u
+
+// A problem in a page (`ruin_document_problem`). Its strings end with a NUL byte that their length leaves out.
+typedef struct RuinProblem {
+    // `RUIN_SEVERITY_WARNING` or `RUIN_SEVERITY_ERROR`.
+    uint32_t severity;
+    // Where it starts: the line and the character in it, both from 1.
+    uint32_t line;
+    uint32_t column;
+    // Where it ends, just past its last character.
+    uint32_t end_line;
+    uint32_t end_column;
+    // Its kind, which stays the same from version to version: `unknown-property`.
+    RuinStr code;
+    // What's wrong, for people to read.
+    RuinStr message;
+    // What to do instead, or empty.
+    RuinStr help;
+    // The page or style sheet it's in, by the name it was given.
+    RuinStr file;
+} RuinProblem;
+
+// Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those
+// `ruin_document_diagnostics` lists, and likely mistakes besides, such
+// as a file the page names that it was never given, a class close to one in a rule, or characters no font has. Call it
+// once the page has its files and had an update, while you work on the page: it reads all of it, so not each frame.
+// Returns 0 for a null or unusable document too, with the reason in
+// `ruin_last_error`.
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_check(RuinDocument *doc);
+
+// Writes problem `index` of those the last `ruin_document_check` found to `out`. Its strings are valid until the
+// next check of the document, or until it's freed. Fails with `RUIN_ERROR_RANGE` past the last one.
+//
+// Safety:
+// `doc` is null or a live document; `out` is null or writable.
+RuinStatus ruin_document_problem(RuinDocument *doc, uint32_t index, RuinProblem *out);
 
 // textures ------------------------------------------------------------------------------------------------------------
 //

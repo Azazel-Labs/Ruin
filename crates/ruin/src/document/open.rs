@@ -274,7 +274,7 @@ impl Document {
     }
 
     /// Each animation not loaded yet, with where it's first named.
-    fn animation_sites(&self) -> Vec<(String, Span)> {
+    pub(super) fn animation_sites(&self) -> Vec<(String, Span)> {
         let mut srcs: Vec<(String, Span)> = Vec::new();
         for n in self.lotties() {
             if let Some(src) = self.attr(n, "src")
@@ -426,7 +426,7 @@ impl Document {
     }
 
     /// Each image not loaded yet, with where it's first named.
-    fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
+    pub(super) fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
         let mut srcs: Vec<(String, SourceId, Span)> = Vec::new();
         self.image_uses(&mut |src, source, span, _| {
             if !self.media.sources.contains_key(src)

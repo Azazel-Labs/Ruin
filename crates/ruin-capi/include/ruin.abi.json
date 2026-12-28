@@ -2257,7 +2257,7 @@
     {
      "kind": "function",
      "name": "ruin_document_diagnostics",
-     "docs": "Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there\nare none. Valid until the next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there\nare none. Valid until the next call on the document. `ruin_document_check`\ngives them one by one, with likely mistakes besides.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
      "returns": {
       "type": "RuinStr",
@@ -2543,6 +2543,120 @@
      "docs": "Which build of Ruin's parser the library has, as a hash of its code: what another one cooked isn't read. For the key of\na cache of cooked pages, with the page's own files. Valid for as long as the library is loaded.",
      "params": [],
      "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    }
+   ]
+  },
+  {
+   "name": "problems",
+   "docs": "What's wrong in a page, one problem at a time: how bad, its kind, its place and what to do about it, for a host that\nshows them its own way.\n\n```c\nuint32_t n = ruin_document_check(doc);\nRuinProblem p;\nfor (uint32_t i = 0; i < n && ruin_document_problem(doc, i, &p) == RUIN_OK; i++)\n    printf(\"%s:%u:%u: %s\\n\", p.file.ptr, p.line, p.column, p.message.ptr);\n```",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_SEVERITY_WARNING",
+     "type": "u32",
+     "value": 1,
+     "docs": "Ruin read the page and ignored this part of it, or it's likely a mistake."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SEVERITY_ERROR",
+     "type": "u32",
+     "value": 2,
+     "docs": "The page didn't mean what it says, or couldn't be read past this point."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinProblem",
+     "docs": "A problem in a page (`ruin_document_problem`). Its strings end with a NUL byte that their length leaves out.",
+     "size": {"64": 88, "32": 52},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "severity",
+       "type": "u32",
+       "values": "RuinSeverity",
+       "offset": {"64": 0, "32": 0},
+       "docs": "`RUIN_SEVERITY_WARNING` or `RUIN_SEVERITY_ERROR`."
+      },
+      {
+       "name": "line",
+       "type": "u32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "Where it starts: the line and the character in it, both from 1."
+      },
+      {"name": "column", "type": "u32", "offset": {"64": 8, "32": 8}},
+      {
+       "name": "end_line",
+       "type": "u32",
+       "offset": {"64": 12, "32": 12},
+       "docs": "Where it ends, just past its last character."
+      },
+      {"name": "end_column", "type": "u32", "offset": {"64": 16, "32": 16}},
+      {
+       "name": "code",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 24, "32": 20},
+       "docs": "Its kind, which stays the same from version to version: `unknown-property`."
+      },
+      {
+       "name": "message",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 40, "32": 28},
+       "docs": "What's wrong, for people to read."
+      },
+      {
+       "name": "help",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 56, "32": 36},
+       "docs": "What to do instead, or empty."
+      },
+      {
+       "name": "file",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 72, "32": 44},
+       "docs": "The page or style sheet it's in, by the name it was given."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_check",
+     "docs": "Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those\n`ruin_document_diagnostics` lists, and likely mistakes besides, such\nas a file the page names that it was never given, a class close to one in a rule, or characters no font has. Call it\nonce the page has its files and had an update, while you work on the page: it reads all of it, so not each frame.\nReturns 0 for a null or unusable document too, with the reason in\n`ruin_last_error`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "u32", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_problem",
+     "docs": "Writes problem `index` of those the last `ruin_document_check` found to `out`. Its strings are valid until the\nnext check of the document, or until it's freed. Fails with `RUIN_ERROR_RANGE` past the last one.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "index", "type": "u32"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinProblem"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSeverity",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SEVERITY_WARNING", "RUIN_SEVERITY_ERROR"]
     }
    ]
   },
