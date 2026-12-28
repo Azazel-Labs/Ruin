@@ -4,6 +4,7 @@
 
 #include "Assets/AssetTypes/Material/Material.h"
 #include "Assets/AssetTypes/Mesh/StaticMesh/StaticMesh.h"
+#include "Core/CommandLine/CommandLine.h"
 #include "Core/Engine/Engine.h"
 #include "Log/Log.h"
 #include "Renderer/MaterialTypes.h"
@@ -82,7 +83,8 @@ namespace Lumina
 
     bool COrrery::ShouldCreate()
     {
-        return Global::GShaderCompiler != nullptr;
+        // Wickfall is another place.
+        return Global::GShaderCompiler != nullptr && !Global::GCommandLine->Has("wickfall");
     }
 
     void COrrery::OnWorldReady()

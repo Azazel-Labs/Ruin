@@ -7,6 +7,7 @@
 //
 // That's all: the page reads the object each frame, is drawn over the world's finished picture, and closes with the
 // object. As a menu it also has the mouse, the keyboard and the gamepad: `Page.Open(this, "Source/shop.html", ERuinPage::Menu)`.
+// Its pictures of buttons, `<img src="pad:south">`, are those of what the player uses, in a HUD too.
 // Saving the page's file shows at once.
 
 #include "RuinBackend.h"
@@ -17,6 +18,7 @@
 #include "Core/Windows/Window.h"
 #include "Core/Windows/WindowInput.h"
 #include "Input/Gamepad.h"
+#include "Input/InputViewport.h"
 #include "Log/Log.h"
 #include "World/Scene/RenderScene/RenderCallbacks.h"
 #include "World/Subsystems/InputSubsystem.h"
@@ -24,8 +26,10 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace RuinLumina
 {
@@ -41,6 +45,10 @@ namespace RuinLumina
     class FRuinPage
     {
     public:
+        // What Escape, B and Start do in a menu, when nothing on the page had a use for them: go back, or close it. It's called
+        // when it's safe to, also while the world is paused.
+        std::function<void()> OnBack;
+
         FRuinPage() = default;
         ~FRuinPage() { Close(); }
         LE_NO_COPYMOVE(FRuinPage);
@@ -84,6 +92,9 @@ namespace RuinLumina
             Pumped = FCoreDelegates::Get().OnInputPumped.AddLambda([this] { TakeInput(); });
             // Its textures go before the GPU does, if the game ends with the page open.
             Ending = FCoreDelegates::OnEngineShutdownStarted.AddLambda([this] { Close(); });
+            // A button that's down already, such as the one that opened this, isn't pressed here.
+            CInputSubsystem* Input = InWorld->GetInput();
+            Held = bMenu && Input != nullptr ? PadButtons(*Input) : 0;
             if (bMenu)
             {
                 Listen();
@@ -121,9 +132,15 @@ namespace RuinLumina
             ruin_document_free(Document);
             Core = nullptr;
             Document = nullptr;
+            bBack = false;
+            ToFocus.clear();
         }
 
         bool IsOpen() const { return Document != nullptr; }
+
+        // Gives the focus to the element with an id, from which the arrow keys and the d-pad go on: the first of a menu, say. It
+        // may be one that a `data-if` is about to show.
+        void Focus(const char* Id) { ToFocus = Id; }
 
         // The page itself, for the rest of ruin.h, or null while it's closed.
         RuinDocument* GetDocument() const { return Document; }
@@ -151,6 +168,7 @@ namespace RuinLumina
                 ruin_document_free(Document);
             }
             Document = New;
+            PlayingWith = RUIN_PAD_NONE;
             Saved = SavedAt();
             CObject* Owner = Game.Get();
             const CStruct* Class = Owner->GetClass();
@@ -185,17 +203,48 @@ namespace RuinLumina
                     Load();
                 }
             }
+            CInputSubsystem* Input = World.Get()->GetInput();
             if (bMenu)
             {
-                CInputSubsystem* Input = World.Get()->GetInput();
                 if (Lease == 0)
                 {
                     Lease = Input->AcquireInputMode(EInputMode::GameAndUI, EMouseMode::Normal);
                 }
                 TakePad(*Input);
             }
+            FollowDevice(*Input);
             // Nothing of this object may be used after it says no.
-            (void)Binding->take_events();
+            if (Binding->take_events() && std::exchange(bBack, false) && OnBack)
+            {
+                // A copy, as it may destroy this.
+                const std::function<void()> Back = OnBack;
+                Back();
+            }
+        }
+
+        // The page's pictures of buttons are of the gamepad while the player uses it, and else of keys and the mouse.
+        void FollowDevice(CInputSubsystem& Input)
+        {
+            uint32 Now = RUIN_PAD_NONE;
+            if (Input.IsGamepadConnected() && Input.GetLastUsedDevice() == EInputDevice::Gamepad)
+            {
+                switch (FInputViewportRegistry::Get().GetGamepads().GetCombined().Family)
+                {
+                case EGamepadFamily::Xbox:        Now = RUIN_PAD_XBOX; break;
+                case EGamepadFamily::PlayStation: Now = RUIN_PAD_PLAYSTATION; break;
+                case EGamepadFamily::Switch:      Now = RUIN_PAD_SWITCH; break;
+                default:                          Now = RUIN_PAD_GENERIC; break;
+                }
+            }
+            if (Now != PlayingWith)
+            {
+                PlayingWith = Now;
+                if (Now != RUIN_PAD_NONE)
+                {
+                    CheckStatus(ruin_document_set_pad(Document, 1, Now), "say which gamepad there is");
+                }
+                CheckStatus(ruin_document_set_playing_with(Document, 1, Now), "say what's played with");
+            }
         }
 
         void Draw(FRenderContext& Context)
@@ -206,6 +255,19 @@ namespace RuinLumina
                 return;
             }
             Binding->flush();
+            if (!ToFocus.empty())
+            {
+                const RuinNode Node = ruin_document_element(Document, ToFocus.c_str(), ToFocus.size());
+                if (Node == RUIN_NO_NODE)
+                {
+                    LOG_WARN("Ruin: {} has no element with the id {} to focus.", File.c_str(), ToFocus.c_str());
+                }
+                else
+                {
+                    ruin_document_focus(Document, 1, Node);
+                }
+                ToFocus.clear();
+            }
             const std::chrono::duration<double> Time = std::chrono::steady_clock::now() - Start;
             CheckStatus(ruin_document_set_time(Document, Time.count()), "set the time");
             FWindow* Window = Windowing::TryGetPrimaryWindowHandle();
@@ -272,7 +334,8 @@ namespace RuinLumina
                 {
                     const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
                                         (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-                    ruin_document_key(Document, Name.ptr, Name.len, "", 0, In.bPressed, In.bRepeat, Mods);
+                    const RuinResponse Did = ruin_document_key(Document, Name.ptr, Name.len, "", 0, In.bPressed, In.bRepeat, Mods);
+                    bBack |= In.Key == EKey::Escape && In.bPressed && !In.bRepeat && !Did.taken;
                 }
             });
         }
@@ -307,23 +370,37 @@ namespace RuinLumina
             return true;
         }
 
+        // Lumina's name for each of a page's buttons, in the order of the web's standard gamepad.
+        static constexpr EGamepadButton kPadButtons[] = {
+            EGamepadButton::FaceBottom, EGamepadButton::FaceRight, EGamepadButton::FaceLeft, EGamepadButton::FaceTop,
+            EGamepadButton::LeftShoulder, EGamepadButton::RightShoulder, EGamepadButton::LeftTrigger, EGamepadButton::RightTrigger,
+            EGamepadButton::Back, EGamepadButton::Start, EGamepadButton::LeftThumb, EGamepadButton::RightThumb,
+            EGamepadButton::DPadUp, EGamepadButton::DPadDown, EGamepadButton::DPadLeft, EGamepadButton::DPadRight,
+        };
+
+        // Which of them are down, a bit for each.
+        static uint32 PadButtons(CInputSubsystem& Input)
+        {
+            uint32 Down = 0;
+            for (uint32 I = 0; Input.IsGamepadConnected() && I < std::size(kPadButtons); ++I)
+            {
+                Down |= uint32(Input.IsGamepadButtonDown(kPadButtons[I])) << I;
+            }
+            return Down;
+        }
+
         void TakePad(CInputSubsystem& Input)
         {
-            // In the order of the web's standard gamepad.
-            static constexpr EGamepadButton Buttons[] = {
-                EGamepadButton::FaceBottom, EGamepadButton::FaceRight, EGamepadButton::FaceLeft, EGamepadButton::FaceTop,
-                EGamepadButton::LeftShoulder, EGamepadButton::RightShoulder, EGamepadButton::LeftTrigger, EGamepadButton::RightTrigger,
-                EGamepadButton::Back, EGamepadButton::Start, EGamepadButton::LeftThumb, EGamepadButton::RightThumb,
-                EGamepadButton::DPadUp, EGamepadButton::DPadDown, EGamepadButton::DPadLeft, EGamepadButton::DPadRight,
-            };
-            const bool bPad = Input.IsGamepadConnected();
-            for (uint32 I = 0; I < std::size(Buttons); ++I)
+            const uint32 Down = PadButtons(Input);
+            for (uint32 I = 0; Down != Held; ++I)
             {
-                const bool bDown = bPad && Input.IsGamepadButtonDown(Buttons[I]);
-                if (bDown != ((Held >> I & 1) != 0))
+                if ((Down ^ Held) >> I & 1)
                 {
+                    const bool bDown = (Down >> I & 1) != 0;
                     Held ^= 1u << I;
-                    ruin_document_pad_button(Document, I, bDown);
+                    const RuinResponse Did = ruin_document_pad_button(Document, I, bDown);
+                    const bool bBackButton = kPadButtons[I] == EGamepadButton::FaceRight || kPadButtons[I] == EGamepadButton::Start;
+                    bBack |= bBackButton && bDown && !Did.taken;
                 }
             }
             const float Sticks[] = {
@@ -374,7 +451,10 @@ namespace RuinLumina
         uint64                            Lease = 0;
         uint32                            Held = 0;
         float                             Axes[4] = {};
+        uint32                            PlayingWith = RUIN_PAD_NONE;
         bool                              bMenu = false;
+        bool                              bBack = false;
+        std::string                       ToFocus;
         std::string                       File;
         std::filesystem::file_time_type   Saved;
         std::chrono::steady_clock::time_point Start = std::chrono::steady_clock::now();

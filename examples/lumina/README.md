@@ -14,8 +14,8 @@ drawn through a separate instance of the same backend. Closing releases its CPU 
 handles are fetched each frame. The self-test opens, closes and reopens it and compares its GPU output against
 the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
-There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world, and
-[a shop](#your-class-is-the-page) over it. `RuinDemo`
+There are two samples. [`World`](#a-page-in-a-world), above, is a Lumina project with a page standing in its world,
+[a small game with a HUD and a menu](#a-hud-and-a-menu), and [a shop](#your-class-is-the-page). `RuinDemo`
 is a program with a page over its window, which checks itself against Ruin's CPU renderer. Both draw with
 [`Source/RuinBackend.h`](Source/RuinBackend.h), which is what a Lumina game needs to show pages, with the two headers beside
 it that it includes and `RuinPaint.slang` (and `RuinFx.slang` for effects).
@@ -68,7 +68,7 @@ what differs. It closes with the object. Saving the page's file shows at once.
 - **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TStrongObjectPtr`.
   To change a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.
 - **`data-value="volume"` goes both ways:** what's typed is set on `Volume`, through its setter if it has one, and then
-  `PROPERTY(Change = VolumeChanged)` is called, as in Lumina's own UI.
+  `PROPERTY(Bind, Change = VolumeChanged)` is called, as in Lumina's own UI.
 - **A wrong name is a warning in the log,** with its line and what to write:
   ``shop.html:3:4: `golds`: CShop has no Golds. Did you mean Gold?``
 - **`ERuinPage::Hud`,** the default, leaves the mouse and the keyboard to the game. A `Menu` shows the cursor and takes the
@@ -81,6 +81,54 @@ shows how).
 
 To see the shop, build `RuinWorld` as below and run it with `-shop`. `-server -checkbinding` checks every kind of member and
 function without a window ([`BindingCheck.cpp`](World/Source/BindingCheck.cpp)).
+
+## A HUD and a menu
+
+Wickfall is a small game in the same project, with the ordinary UI of one: keep a fire burning until dawn, while wisps come
+out of the wood to put it out. Build `RuinWorld` as below and run it with `-wickfall`.
+
+<img src="wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved">
+
+- **The HUD,** [`wickfall-hud.html`](World/Source/wickfall-hud.html), is over the game while it's played: a compass with the
+  wisps on it, the time until dawn, the crosshair, the fire, the flares in the gun, numbers that float up from what's hit, and
+  a prompt that stays by the fire.
+- **The menu,** [`wickfall-menu.html`](World/Source/wickfall-menu.html), opens over both with Escape or Start, and pauses the
+  world. The HUD makes room for it, all but the gun, and its settings show in the game behind it as they're changed: the
+  field of view, the brightness, the size of the HUD.
+  It works with the mouse, with the arrow keys and Enter, and with a gamepad.
+
+Both are pages of one class, [`CWickfall`](World/Source/Wickfall.h), and all the C++ there is for them is this:
+
+```cpp
+void CWickfall::OnWorldReady()
+{
+    Hud.Open(this, "Source/wickfall-hud.html");
+    Menu.OnBack = [this] { bSettings ? CloseSettings() : Resume(); };
+}
+
+void CWickfall::OpenMenu()
+{
+    GetWorld()->SetPaused(true);
+    bPaused = true;
+    Menu.Open(this, "Source/wickfall-menu.html", RuinLumina::ERuinPage::Menu);
+    Menu.Focus("resume");
+}
+
+void CWickfall::Resume()
+{
+    Menu.Close();
+    GetWorld()->SetPaused(false);
+    bPaused = false;
+}
+```
+
+- **`OnBack`** is called for Escape, B and Start in a menu, when nothing on the page had a use for them. It's called while the
+  world is paused too, when a subsystem's `OnUpdate` isn't.
+- **`Focus("resume")`** gives an element the focus, for the arrow keys and the d-pad to go on from. It may be one that a
+  `data-if` is about to show.
+- **`<img src="pad:west?key=R">`** is the button of the gamepad in the player's hands, or the key while they use the keyboard. In
+  a HUD too: `FRuinPage` tells the page which of them was used last.
+- **A page on top is one that's opened later.** The HUD is under the menu, and both follow the same settings.
 
 ## A page in a world
 

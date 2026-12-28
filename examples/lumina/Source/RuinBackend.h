@@ -20,7 +20,9 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace RuinLumina
@@ -84,9 +86,24 @@ namespace RuinLumina
         bool Compile(const std::string& Source, const char* Vertex, const char* Fragment, const char* Name,
                      bool bPremultipliedBlend, RHI::ETopology InTopology = RHI::ETopology::TriangleStrip)
         {
+            // What another page had compiled is compiled: the second one opens at once. Never freed, as the game may end first.
+            using FSpirv = std::pair<TVector<uint32>, TVector<uint32>>;
+            static auto& Made = *new std::unordered_map<std::string, FSpirv>;
+            const std::string Key = std::string(Vertex) + " " + Fragment + "\n" + Source;
+            if (const auto Before = Made.find(Key); Before != Made.end())
+            {
+                Describe(Vertex, Fragment, Name, bPremultipliedBlend, InTopology);
+                std::tie(VertexSpirv, FragmentSpirv) = Before->second;
+                return true;
+            }
             Queue(Source, Vertex, Fragment, Name, bPremultipliedBlend, InTopology);
             Global::GShaderCompiler->Flush();
-            return Compiled();
+            if (!Compiled())
+            {
+                return false;
+            }
+            Made.emplace(Key, FSpirv(VertexSpirv, FragmentSpirv));
+            return true;
         }
 
         // Starts to compile it: several at once take about as long as the slowest. It stays where it is until the shader
@@ -94,11 +111,7 @@ namespace RuinLumina
         void Queue(const std::string& Source, const char* Vertex, const char* Fragment, const char* Name,
                    bool bPremultipliedBlend, RHI::ETopology InTopology = RHI::ETopology::TriangleStrip)
         {
-            VertexEntry = Vertex;
-            FragmentEntry = Fragment;
-            bBlend = bPremultipliedBlend;
-            Topology = InTopology;
-            DebugName = Name;
+            Describe(Vertex, Fragment, Name, bPremultipliedBlend, InTopology);
             QueueSpirv(Source, Vertex, std::string(Name) + ".Vertex", VertexSpirv);
             QueueSpirv(Source, Fragment, std::string(Name) + ".Fragment", FragmentSpirv);
         }
@@ -160,6 +173,15 @@ namespace RuinLumina
         }
 
     private:
+        void Describe(const char* Vertex, const char* Fragment, const char* Name, bool bPremultipliedBlend, RHI::ETopology InTopology)
+        {
+            VertexEntry = Vertex;
+            FragmentEntry = Fragment;
+            DebugName = Name;
+            bBlend = bPremultipliedBlend;
+            Topology = InTopology;
+        }
+
         struct FEntry
         {
             EFormat         Format;

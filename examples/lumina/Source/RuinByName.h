@@ -12,7 +12,7 @@
 //     data-value="volume"                    what's typed is set on PROPERTY() float Volume;
 //
 // Case and underscores don't count, and neither does the b of bOpen. `Bind = "name"` gives a member another name, and
-// `Change = Function` is called when the page has set one, as in Lumina's own UI. RuinPage.h shows a page with it.
+// `Bind, Change = Function` is called when the page has set one, as in Lumina's own UI. RuinPage.h shows a page with it.
 
 #include "Core/Object/Class.h"
 #include "Core/Object/Object.h"

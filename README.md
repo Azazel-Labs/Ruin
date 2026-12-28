@@ -413,8 +413,10 @@ In five engines. Ruin draws the page, and the game does the rest:
 <b>Godot 4</b>, over the Third Person Shooter demo</td>
 <td width="50%"><a href="examples/bevy/README.md"><img src="examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
 <b>Bevy</b>, over Alien Cake Addict</td></tr>
-<tr><td colspan="2"><a href="examples/lumina/README.md#a-page-in-a-world"><img src="examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
-<b>Lumina</b>, with the page standing in the world, behind the orrery it follows</td></tr>
+<tr><td width="50%"><a href="examples/lumina/README.md#a-page-in-a-world"><img src="examples/lumina/orrery.webp" width="100%" alt="A brass orrery turns in a dark round room, lit by the lamp in its middle. A glowing almanac bends around it: its dial follows the planets, which pass in front of it, and the planet that crosses the sun steps out of its list"></a><br>
+<b>Lumina</b>, with the page standing in the world, behind the orrery it follows</td>
+<td width="50%"><a href="examples/lumina/README.md#a-hud-and-a-menu"><img src="examples/lumina/wickfall.webp" width="100%" alt="A small game at night: a fire in a ring of standing stones, with a compass, the time until dawn, the fire's strength and the flares left around the screen. A pause menu opens over it, and its settings change the field of view and the size of the HUD as they're moved"></a><br>
+<b>Lumina</b> again, with a small game's HUD and pause menu</td></tr>
 </table>
 
 The first four demos are their makers' own: each example's README says whose, under which license, and how to put the page
