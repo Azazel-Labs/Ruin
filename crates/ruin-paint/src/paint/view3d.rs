@@ -15,6 +15,7 @@
 
 pub mod fit;
 pub mod flat;
+pub mod gizmo;
 pub mod model;
 mod pick;
 pub mod piece;

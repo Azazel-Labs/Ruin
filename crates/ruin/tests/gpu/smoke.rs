@@ -368,6 +368,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     // Typing into a text field.
     models(doc);
     voxels(doc);
+    gizmo(doc);
     let name = id(doc, "name");
     doc.focus(USER, Some(name), FocusFrom::Keyboard);
     doc.input(USER, Input::Text("smoke"));
@@ -737,6 +738,43 @@ fn voxels(doc: &mut Document) {
         d.no_stroke().fill(yellow).block([0.0, 0.0, -3.0], [30.0, 30.0, 1.0]);
         d.voxels(&ground);
     });
+}
+
+/// Draws a handle on top of the wall in front of it, and drags it 30 pixels right, a frame at a time.
+fn gizmo(doc: &mut Document) {
+    use ruin::document::view3d::gizmo::{GizmoInput, Gizmos, HandleStyle};
+    use ruin::document::view3d::{Camera, Color, Mesh};
+    let view = id(doc, "gizmo");
+    let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
+    doc.set_camera(view, camera);
+    let (mut gizmos, mut at) = (Gizmos::default(), [0.0; 3]);
+    let style = HandleStyle {
+        size: 24.0,
+        color: Color::from_hex(0x0000ff),
+        ..HandleStyle::default()
+    };
+    let input = GizmoInput::new(camera, [112.0, 96.0]);
+    // A mesh with no normals isn't lit: a light's highlight is where the two renderers differ.
+    let corners = vec![
+        [-15.0, -15.0, 2.0],
+        [15.0, -15.0, 2.0],
+        [15.0, 15.0, 2.0],
+        [-15.0, 15.0, 2.0],
+    ];
+    let wall = std::sync::Arc::new(Mesh::new(corners, vec![[0, 1, 2], [0, 2, 3]]));
+    for (x, down) in [
+        (56.0, false),
+        (56.0, true),
+        (86.0, true),
+        (86.0, false),
+        (0.0, false),
+        (0.0, false),
+    ] {
+        doc.draw3d(view, |d| {
+            d.no_stroke().fill(Color::from_hex(0x00aa00)).mesh(&wall);
+            let _ = (gizmos.frame(d, &input.at([x, 48.0]).down(down))).axis(1, &mut at, [1.0, 0.0, 0.0], &style);
+        });
+    }
 }
 
 /// The checks the page's elements carry.

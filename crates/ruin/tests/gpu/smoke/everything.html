@@ -37,6 +37,8 @@ i { display: block; }
 #models { background: #f00; overflow: clip; }
 /* And one it draws ground of voxels in, with a hole dug through its middle. */
 #voxels { background: #f00; }
+/* And one with a wall in it, and a handle on top of it that is dragged from its middle to its right. */
+#gizmo { background: #f00; }
 #models span { position: absolute; left: 0; top: 0; width: 30px; height: 14px; }
 #models span:state(crowded) { opacity: 0; }
 
@@ -313,7 +315,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
   <img src="../../../../../examples/moba-icons.png" style="display: block; width: 112px; height: 40px; object-fit: cover; background: #f00" data-color="1 1 #071831; 111 39 #231c04">
   <img src="../../../../ruin-paint/tests/image/fixtures/bc7.dds" style="display: block; width: 112px; height: 56px; image-tint: #00ffff" data-color="5 5 #006d61; c #82b8c6; 107 51 #bbe6de">
 </div>
-<!-- Red for half a second, then green, once. -->
+<!-- Red for half a second, then green, once. It plays while it's in view, so a new tile goes after it. -->
 <div class="t" id="film" style="background: url(film.gif) 0 0 / 112px 20px no-repeat" data-color="50 10 #00aa00">
   <img src="film.gif" style="display: block; width: 60px; height: 30px; margin-top: 30px" data-color="c #00aa00">
 </div>
@@ -394,6 +396,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="osk"><input id="pad-field" style="width: 100px"><i data-color="c #00aa00"></i></div>
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
 <div class="t" id="title-bar"><b id="window-button"></b></div>
+<div class="t" id="gizmo" data-color="10 10 #00aa00; c #00aa00; 86 48 #0000ff"></div>
 
 <!-- css-text-spacing: start -->
 <style>

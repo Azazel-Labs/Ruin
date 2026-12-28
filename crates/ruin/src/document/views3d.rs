@@ -7,11 +7,14 @@ use std::sync::Arc;
 
 use crate::layout::{LayoutResult, Rect};
 
+use crate::paint::view3d::gizmo::GizmoInput;
+#[cfg(doc)]
+use crate::paint::view3d::gizmo::Gizmos;
 use crate::paint::view3d::piece::Pieces;
 use crate::paint::view3d::scene::SceneNode;
 use crate::paint::view3d::{Camera, Draw3d, Fit, Letters, Shape3d, Vec3, View3d};
 
-use crate::document::{Document, NodeId, Translate};
+use crate::document::{Document, NodeId, PointerKind, Translate, User};
 
 /// A label pinned to a point in a 3D view.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +62,8 @@ impl Fitted {
 
 /// How many pixels off a line a click on it may land and still pick it.
 const PICK_SLOP: f32 = 3.0;
+/// How many pixels off a gizmo's handle a finger still takes it.
+const TOUCH_REACH: f32 = 16.0;
 
 impl Document {
     /// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view
@@ -382,6 +387,39 @@ impl Document {
         let (px, py) = self.point_in(node, x, y)?;
         let content = Rect::new(0.0, 0.0, b.rect.w, b.rect.h).inset(b.border).inset(b.padding);
         view.ray(content, [px, py])
+    }
+
+    /// What `user`'s pointer is doing in 3D view `node`, for the gizmos drawn in it ([`Gizmos::frame`]): where it is in
+    /// the view, whether it's pressed, and whether Ctrl (steps) and Shift (fine movement) are held. The pointer is in the
+    /// view while the view itself is what it's over, not a button on it, and from a press on the view until it's let go.
+    /// `None` for a node that isn't a laid out view.
+    pub fn gizmo_input(&self, node: NodeId, user: User) -> Option<GizmoInput> {
+        let view = self.media.views.get(&node)?;
+        let (frame, _) = self.current.as_ref()?;
+        let b = frame.layout.box_of(node)?;
+        let content = Rect::new(0.0, 0.0, b.rect.w, b.rect.h).inset(b.border).inset(b.padding);
+        let ui = &self.users[user.index()];
+        let over = if ui.button_down {
+            ui.press_target
+        } else {
+            self.hovered(user)
+        };
+        let at = (over == Some(node))
+            .then(|| ui.pointer.and_then(|(x, y)| self.point_in(node, x, y)))
+            .flatten();
+        let mods = self.modifiers(user);
+        let mut input = GizmoInput::new(view.camera, [content.w, content.h]);
+        if self.pointer(user).is_some_and(|p| p.kind == PointerKind::Touch) {
+            input.reach = TOUCH_REACH;
+        }
+        Some(GizmoInput {
+            at: at.map(|(x, y)| [x - content.x, y - content.y]),
+            down: ui.button_down,
+            // Command does what Ctrl does, as on a Mac.
+            step_key: mods.ctrl || mods.meta,
+            fine: mods.shift,
+            ..input
+        })
     }
 
     /// Pins element `label` to scene point `point` of 3D view `view`: each update moves it, with a translate

@@ -24,6 +24,8 @@ mod gpu_time;
 mod help;
 mod inspect;
 #[cfg(test)]
+mod level_editor_tests;
+#[cfg(test)]
 mod library_tests;
 #[cfg(test)]
 mod loot_tests;

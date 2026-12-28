@@ -345,3 +345,72 @@ fn ranked_labels_make_room_for_each_other() {
     });
     assert_eq!(crowded(&doc), [false, true, false]);
 }
+
+#[test]
+fn a_gizmo_in_a_view_is_dragged_by_the_page_s_pointer() {
+    use crate::document::view3d::gizmo::{Gizmos, Phase, TransformGizmo};
+    use crate::document::view3d::scene::Transform;
+    use crate::document::{Button, Input, KeyEvent, Pointer};
+
+    let mut doc = Document::from_html(
+        "gizmo",
+        "<body style='margin:0'><div id='a' style='margin:20px;padding:10px;border:5px solid red;width:400px;height:300px'>\
+         <button id='b' style='position:absolute;left:40px;top:40px;width:50px;height:20px'></button></div></body>",
+    );
+    step(&mut doc, |_| {});
+    let (a, user) = (doc.element_by_id("a").unwrap(), User::FIRST);
+    assert!(doc.gizmo_input(a, user).is_none(), "not a view yet");
+    let camera = Camera::orbit([0.0; 3], 0.0, 0.0, 10.0);
+    step(&mut doc, |d| _ = d.set_camera(a, camera));
+    let input = doc.gizmo_input(a, user).unwrap();
+    assert_eq!((input.camera, input.size), (camera, [400.0, 300.0]));
+    assert_eq!((input.at, input.down), (None, false));
+
+    let (mut gizmos, mut at) = (Gizmos::default(), Transform::default());
+    let mut frame = |doc: &mut Document, input: Input<'_>| {
+        doc.input(user, input);
+        let input = doc.gizmo_input(a, user).unwrap();
+        let mut phase = None;
+        step(doc, |d| {
+            d.draw3d(a, |d| {
+                let edit = gizmos
+                    .frame(d, &input)
+                    .transform(0, &mut at, &TransformGizmo::default());
+                phase = Some(edit.phase);
+            });
+        });
+        (input, phase.unwrap(), at.translate)
+    };
+    // The view's middle is 235, 185 on the page, and scene x goes right.
+    let to = |x: f32| Pointer::mouse(x, 185.0);
+    let button = Button::Primary;
+    let (input, ..) = frame(&mut doc, Input::PointerMove(to(285.0)));
+    assert_eq!(input.at, Some([250.0, 150.0]));
+    let _ = frame(
+        &mut doc,
+        Input::PointerDown {
+            pointer: to(285.0),
+            button,
+        },
+    );
+    // Out of the view, it still has the drag.
+    let (input, phase, now) = frame(&mut doc, Input::PointerMove(to(600.0)));
+    assert_eq!(
+        (input.at, input.down, phase),
+        (Some([565.0, 150.0]), true, Phase::Dragging)
+    );
+    assert!(now[0] > 3.0 && now[1..] == [0.0, 0.0], "{now:?}");
+    let (input, ..) = frame(&mut doc, Input::Key(KeyEvent::down("Control", "ControlLeft")));
+    assert!(input.step_key && !input.fine);
+    let (_, phase, _) = frame(
+        &mut doc,
+        Input::PointerUp {
+            pointer: to(600.0),
+            button,
+        },
+    );
+    assert_eq!(phase, Phase::Ended);
+    // Over a button on the view, the pointer is the button's.
+    let (input, ..) = frame(&mut doc, Input::PointerMove(Pointer::mouse(60.0, 50.0)));
+    assert_eq!(input.at, None);
+}

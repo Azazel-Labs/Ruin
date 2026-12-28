@@ -2237,6 +2237,58 @@ playground's Orbits) has buttons for the three.
 A shape recorded after `on_top()` is drawn over the scene, whatever in it is nearer, and a click takes it first, until
 `in_scene()`. Shapes on top still hide each other by depth.
 
+#### Gizmos and handles
+
+`ruin::view3d::gizmo` has the handles a level editor puts in its viewport. They're drawn each frame like everything else in
+`draw3d`: the app keeps its own values and one `Gizmos` for each view, and the call that draws a handle also changes the
+value while it's dragged.
+
+```rust
+use ruin::view3d::gizmo::{Gizmos, Tool, TransformGizmo};
+
+let gizmo = TransformGizmo { tool: Tool::Rotate, ..Default::default() };   // kept: the toolbar sets it
+
+// Each frame. `gizmo_input` has the view's camera, the pointer over it, and Ctrl and Shift.
+let input = doc.gizmo_input(stage, User::FIRST).unwrap();
+doc.draw3d(stage, |d| {
+    draw_level(d);
+    let mut g = gizmos.frame(d, &input);
+    let edit = g.transform(1, &mut crate_at, &gizmo);
+    if let Some(before) = edit.finished(crate_at) {
+        undo.push((before, crate_at));                                     // once a drag, not each frame
+    }
+});
+```
+
+`Tool` is `Move`, `Rotate`, `Scale` or `All` of them at once. Moving has an arrow for each axis, a square for each plane and
+a ring for across the screen; the amount dragged is written beside the pointer. `space` is the world's axes or the item's
+own, and handles keep their size on the screen at any distance. The steps in `steps` apply while Ctrl is held, or with
+`StepsWhen::NotHeld` unless it is: a distance, an angle and a scale to go by, or `Step::Grid` to land on multiples. Shift
+drags a tenth as far. `transforms` takes a slice, to drag several at once about their middle, the last one or each its own
+(`pivot`), and `gizmos.before()` has what they were.
+
+`edit.phase` says how the drag stands, from `Began` to `Ended` or `Cancelled`. `gizmos.cancel()` calls a drag off and puts the
+value back, for Escape. While `gizmos.busy()` the pointer is a handle's, so it shouldn't also turn the camera or pick; a press
+that no handle took is the app's.
+
+These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size, colors and step):
+
+| Call | Changes |
+|---|---|
+| `axis(id, &mut point, along, &style)` | A point, along a line |
+| `plane(id, &mut point, normal, &style)` | A point, on a plane |
+| `point(id, &mut point, &style)` | A point, across the screen, as a spline's is |
+| `ring(id, center, axis, radius, &mut degrees, &style)` | An angle, by a knob on a ring |
+| `radius(id, center, &mut radius, &style)` | A ball's radius, as a light's or a sound's |
+| `bounds(id, &place, &mut [lo, hi], &style)` | A box's sides, in the axes of `place` |
+
+`marquee(id, color)` is a rectangle dragged over the view where no handle is. It returns a `Marquee` while there is one, whose
+`touches(model.bounds(), &place)` says whether something is in it. `g.draw()` is the recorder, for lines and shapes of your own
+between handles. A viewport that isn't a Ruin page's makes the input itself: `GizmoInput::new(camera, size).at(pointer).down(held)`.
+
+`examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
+snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
+
 #### Scenes
 
 `draw3d` draws a view again each frame. A scene keeps what a view shows instead: a tree of nodes the app builds
