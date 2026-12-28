@@ -947,6 +947,7 @@ impl Boxes {
     }
 
     pub(crate) fn set_style(&mut self, n: NodeId, style: Style) {
+        self.regrow_tables(n, &style);
         self.floaters -= usize::from(floats_matter(self.style_at(n)));
         self.floaters += usize::from(floats_matter(&style));
         // Kept before the old is let go of, so that the same style stays where it is.
