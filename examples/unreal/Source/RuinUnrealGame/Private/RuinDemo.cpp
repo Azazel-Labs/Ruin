@@ -1,4 +1,5 @@
 #include "RuinDemo.h"
+#include "RuinBindingSelftest.h"
 #include "RuinDemoCanvas.h"
 #include "RuinCanvasSelftest.h"
 #include "RuinControlSelftest.h"
@@ -24,6 +25,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogRuinDemo, Log, All);
 static constexpr int32 ShotAfter = 30;
 /** Frames drawn before the selftest runs, after the screenshot's. */
 static constexpr int32 SelftestAfter = 40;
+
+bool URuinDemo::ShouldCreateSubsystem(UObject* Outer) const
+{
+	// That's RuinShop.h's.
+	return Super::ShouldCreateSubsystem(Outer) && !FParse::Param(FCommandLine::Get(), TEXT("RuinShop"));
+}
 
 bool URuinDemo::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -85,7 +92,7 @@ void URuinDemo::Tick(float DeltaTime)
 	if (FParse::Param(FCommandLine::Get(), TEXT("RuinPanels")))
 	{
 		// What needs no picture, so it runs with -nullrhi too.
-		const FString Wrong = CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld());
+		const FString Wrong = CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld());
 		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
 		FPlatformMisc::RequestExitWithStatus(false, Wrong.IsEmpty() ? 0 : 1);
 		return;
@@ -158,6 +165,10 @@ void URuinDemo::Tick(float DeltaTime)
 	if (!bCanvasPassed)
 	{
 		Report = TEXT("FAIL: native canvas node lookup/lifetime; ") + Report;
+	}
+	if (const FString Binding = CheckRuinBinding(GetWorld()); !Binding.IsEmpty())
+	{
+		Report = TEXT("FAIL: ") + Binding + Report;
 	}
 	if (const FString Controls = CheckRuinControls(GetWorld()); !Controls.IsEmpty())
 	{

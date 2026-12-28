@@ -6,20 +6,25 @@
 #include "Dom/JsonObject.h"
 #include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerController.h"
 #include "GenerateMips.h"
 #include "HAL/FileManager.h"
 #include "JsonObjectConverter.h"
 #include "MaterialValueType.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/SWeakWidget.h"
 
 #include "ProfilingDebugging/RealtimeGPUProfiler.h"
+#include "Ferreal/RuinView.h"
+#include "RuinByName.h"
 #include "RuinRenderer.h"
 #include "SRuinView.h"
 
@@ -495,6 +500,125 @@ void URuinViewBase::RunHandlers()
 	}
 }
 
+struct FRuinBinding
+{
+	explicit FRuinBinding(UObject* InGame) : Reflection(InGame->GetClass()), Game(InGame) {}
+
+	FRuinReflection Reflection;
+	TWeakObjectPtr<UObject> Game;
+	/** The page's own names, once it's found them, and which page that was. */
+	TUniquePtr<ruin::ByName> Names;
+	uint64 Page = 0;
+	/** ShowPage's view, which stays until it's closed. */
+	TStrongObjectPtr<URuinViewBase> Shown;
+	FDelegateHandle Cleanup;
+	/** Whose input a menu took, and whether their cursor showed before. */
+	TWeakObjectPtr<APlayerController> Player;
+	bool bCursor = false;
+};
+
+URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, bool bMenu)
+{
+	UWorld* World = Game ? Game->GetWorld() : nullptr;
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport)
+	{
+		// As on a server, or in the editor with no game running.
+		UE_LOG(LogRuin, Warning, TEXT("Ruin: %s has no screen to show %s on"), Game ? *Game->GetName() : TEXT("None"), *Page);
+		return nullptr;
+	}
+	URuinView* View = NewObject<URuinView>(Game);
+	if (!View->OpenPage(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Page))) { return nullptr; }
+	View->SetDirectSlate(true);
+	View->Bind(Game);
+	View->Binding->Shown.Reset(View);
+	View->Binding->Cleanup = FWorldDelegates::OnWorldCleanup.AddUObject(View, &URuinViewBase::WorldGone);
+	View->AddToViewport(Viewport);
+	if (APlayerController* Player = bMenu ? World->GetFirstPlayerController() : nullptr)
+	{
+		View->Binding->Player = Player;
+		View->Binding->bCursor = Player->bShowMouseCursor;
+		Player->SetShowMouseCursor(true);
+		FInputModeGameAndUI Mode;
+		Mode.SetWidgetToFocus(View->TakeWidget());
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Player->SetInputMode(Mode);
+	}
+	return View;
+}
+
+void URuinViewBase::Close()
+{
+	// It may hold the last of the view.
+	const TStrongObjectPtr<URuinViewBase> Kept(this);
+	Bind(nullptr);
+	RemoveFromViewport();
+}
+
+void URuinViewBase::WorldGone(UWorld* World, bool bSessionEnded, bool bCleanupResources)
+{
+	if (Binding && (!Binding->Game.IsValid() || Binding->Game->GetWorld() == World)) { Close(); }
+}
+
+void URuinViewBase::Bind(UObject* Game)
+{
+	check(IsInGameThread());
+	if (const TSharedPtr<FRuinBinding> Old = MoveTemp(Binding))
+	{
+		FWorldDelegates::OnWorldCleanup.Remove(Old->Cleanup);
+		// So that no more of what the page called reaches the object, when one of its handlers did this.
+		Old->Names.Reset();
+		if (APlayerController* Player = Old->Player.Get())
+		{
+			Player->SetShowMouseCursor(Old->bCursor);
+			Player->SetInputMode(FInputModeGameOnly());
+		}
+		if (!Game) { BoundValues(false); }
+	}
+	Binding.Reset();
+	if (Game) { Binding = MakeShared<FRuinBinding>(Game); }
+}
+
+void URuinViewBase::Frame(int32 Width, int32 Height, float Scale, double Time)
+{
+	FrameBound();
+	TickView(Width, Height, Scale, Time);
+}
+
+void URuinViewBase::FrameBound()
+{
+	// A handler of the game's may let go of the view, close it or bind it to something else: this stays until the end.
+	const TSharedPtr<FRuinBinding> Now = Binding;
+	if (!Now) { return; }
+	UObject* Game = Now->Game.Get();
+	if (!Game)
+	{
+		if (Now->Shown.IsValid()) { Close(); }
+		else { Bind(nullptr); }
+		return;
+	}
+	if (Now->Names && BoundPage(false) == Now->Page)
+	{
+		Now->Names->take_events();
+		if (Binding != Now || !Now->Game.IsValid()) { return; }
+	}
+	// Another page may be open since: the first time, once its files changed, or by a handler.
+	uint64 Page = BoundPage(!Now->Names);
+	if (Page != Now->Page || !Now->Names)
+	{
+		// It's another page than this object's names are of, if there are any.
+		if (Now->Names) { Page = BoundPage(true); }
+		Now->Names.Reset();
+		Now->Page = Page;
+		if (!Page) { return; }
+		Now->Names = MakeUnique<ruin::ByName>(Now->Reflection, reinterpret_cast<RuinDocument*>(PageAddress()),
+			ruin::Object{ static_cast<const UStruct*>(Game->GetClass()), Game, true },
+			[](const std::string& Problem) { UE_LOG(LogRuin, Warning, TEXT("Ruin: %s"), UTF8_TO_TCHAR(Problem.c_str())); });
+	}
+	if (Now->Names->flush()) { BoundValues(true); }
+}
+
 static FString JsonText(const TSharedPtr<FJsonValue>& Value)
 {
 	FString Text;
@@ -631,6 +755,7 @@ UTextureRenderTarget2D* URuinViewBase::GetTarget(int32 Slot) const
 
 void URuinViewBase::BeginDestroy()
 {
+	Binding.Reset();
 	RemoveFromViewport();
 	Widget.Reset();
 	TArray<int32> Slots;

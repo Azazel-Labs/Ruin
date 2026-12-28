@@ -17,6 +17,14 @@ public class RuinUnreal : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "SlateCore", "RuinRender" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
 
+		// Ruin's C API, whose functions are in the Rust library: beside it in the plugin people download, or in Ruin's repository.
+		string Api = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-capi", "include");
+		if (!Directory.Exists(Api))
+		{
+			Api = Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-capi", "include");
+		}
+		PrivateIncludePaths.Add(Path.GetFullPath(Api));
+
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "ruin_unreal", "unreal");
 		// The license of the emoji font in it, beside the game's program. The plugin people download has the font's crate in
 		// Rust, and Ruin's repository has it with the others.

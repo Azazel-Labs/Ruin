@@ -17,6 +17,7 @@ use ruin::{
     Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind, Pointer,
     Response, User, Viewport, WHEEL_LINE,
 };
+use ruin_capi::document::RuinDocument;
 
 mod controls;
 pub mod data;
@@ -120,14 +121,21 @@ pub struct RuinView {
     data: PageData,
     /// Rust state: the elements the game draws itself.
     controls: Controls,
+    /// Rust state: how many pages it has opened.
+    opened: u64,
+    /// Rust state: whether the C++ gives the page its values, from an object of the game's (`Bind`), and not `data`.
+    bound: bool,
 }
 
 /// An open page and what draws it.
 struct Page {
-    doc: Document,
+    /// The C++ has its address (`page_address`), which stays: a `Page` is always in its box.
+    doc: RuinDocument,
     files: Files,
     /// Whether the game changed the page since the last frame, and may have named another file.
     changed: bool,
+    /// Whether its markup was filled in with an object of the game's (`bound_page`).
+    filled: bool,
     surface: Surface,
     #[cfg(feature = "inspector")]
     inspector: inspector::Inspector,
@@ -216,13 +224,46 @@ impl RuinView {
     /// Empty when `SetData` never gave it one, even with a control bound to it.
     #[uoverride]
     fn get_data(&mut self, name: &str) -> String {
-        self.data.get(name, self.page.as_ref().map(|p| &p.doc))
+        self.data.get(name, self.page.as_ref().map(|p| &*p.doc))
     }
 
     /// Lets the page's markup call `name`: `SetHandler` in the C++ calls this, and has what it runs.
     #[uoverride]
     fn name_handler(&mut self, name: &str) -> bool {
         self.data.handler(name)
+    }
+
+    /// Which page it is that the C++ gives an object of the game's values (`Bind`), counted from 1, or 0 with none open. A page
+    /// whose files changed opens again first, so that it's never drawn with nothing in it. So does one that's `new_to` the
+    /// object, when its markup was already filled in with other values.
+    #[uoverride]
+    fn bound_page(&mut self, new_to: bool) -> u64 {
+        self.follow_files();
+        if new_to && self.page.as_ref().is_some_and(|p| p.filled || self.data.is_bound()) {
+            self.open_again();
+        }
+        self.bound = true;
+        let Some(page) = &mut self.page else { return 0 };
+        page.filled |= new_to;
+        self.opened
+    }
+
+    /// That page's address, a `RuinDocument*`, or 0. It stays until another page opens, and the C++ uses it only between calls
+    /// here, never during one.
+    #[uoverride]
+    fn page_address(&mut self) -> u64 {
+        self.page
+            .as_mut()
+            .map_or(0, |p| std::ptr::from_mut::<RuinDocument>(&mut p.doc) as u64)
+    }
+
+    /// The C++ gave the page new values, which may name files, or `on` is false and it's done giving it any.
+    #[uoverride]
+    fn bound_values(&mut self, on: bool) {
+        self.bound = on;
+        if on && let Some(page) = &mut self.page {
+            page.changed = true;
+        }
     }
 
     /// Moves the focus to the element with `id`, as a gamepad or the keyboard would, or off the page when `id` is empty.
@@ -376,10 +417,14 @@ impl RuinView {
         page.scale = scale;
         page.doc.set_time(time);
         page.doc.set_in_world(self.in_world());
-        for (name, args) in self.data.take_events(&page.doc) {
-            self.handler_called(&name, &args);
+        let (mut wrote, mut problems) = (false, Vec::new());
+        // Two would both fill in what the page asks for.
+        if !self.bound {
+            for (name, args) in self.data.take_events(&page.doc) {
+                self.handler_called(&name, &args);
+            }
+            (wrote, problems) = self.data.flush(&mut page.doc);
         }
-        let (wrote, problems) = self.data.flush(&mut page.doc);
         for problem in problems {
             ferreal::warn!("Ruin: {problem}");
         }
@@ -537,7 +582,7 @@ impl RuinView {
         let report = selftest::run(
             self,
             page.as_deref_mut()
-                .map(|p| (&mut p.doc, &mut p.surface, p.size, p.scale)),
+                .map(|p| (&mut *p.doc, &mut p.surface, p.size, p.scale)),
         );
         #[cfg(feature = "inspector")]
         let report = match inspector::selftest::run(self) {
@@ -569,10 +614,12 @@ impl RuinView {
                 self.data.close();
                 let mut surface = Surface::new();
                 surface.core.set_blocks(self.reads_blocks());
+                self.opened += 1;
                 let page = Box::new(Page {
-                    doc,
+                    doc: doc.into(),
                     files,
                     changed: false,
+                    filled: false,
                     surface,
                     #[cfg(feature = "inspector")]
                     inspector: Default::default(),
@@ -595,9 +642,16 @@ impl RuinView {
     /// Opens the page again if its files changed, with what the player did on it.
     fn follow_files(&mut self) {
         let Some(mut page) = self.page.take() else { return };
-        let changed = page.files.changed(self).then(|| page.files.page().to_owned());
+        let changed = page.files.changed(self);
         self.page = Some(page);
-        if let Some(path) = changed
+        if changed {
+            self.open_again();
+        }
+    }
+
+    fn open_again(&mut self) {
+        let path = self.page.as_ref().map(|p| p.files.page().to_owned());
+        if let Some(path) = path
             && let Some(Some(old)) = self.open(&path)
             && let Some(page) = &mut self.page
         {

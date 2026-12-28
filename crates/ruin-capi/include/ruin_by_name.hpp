@@ -317,12 +317,17 @@ public:
         return true;
     }
 
-    /// Reads the values the page shows, and gives it those that changed. Before the page is updated.
-    void flush() {
-        if (!model) return;
+    /// Reads the values the page shows, and gives it those that changed. Before the page is updated. Returns whether any
+    /// did, for an engine that has more to do then.
+    bool flush() {
+        if (!model) return false;
+        const bool first = !flushed;
+        flushed = true;
+        gave = false;
         show();
         if (ruin_model_flush(model, page) != RUIN_OK) failed("ruin_model_flush");
         lines(ruin_model_take_problems(model));
+        return gave || first;
     }
 
 private:
@@ -393,6 +398,7 @@ private:
     std::function<void(const std::string &)> problem;
     RuinModel *model;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    bool gave = false, flushed = false;
     std::vector<Member> members;
     std::vector<Method> methods;
     std::vector<std::unique_ptr<Shown>> shown;
@@ -836,6 +842,7 @@ private:
             }
         }
         if (status != RUIN_OK) failed(s.name.c_str());
+        gave = gave || !s.given || !s.changed.empty();
         s.given = true;
     }
 

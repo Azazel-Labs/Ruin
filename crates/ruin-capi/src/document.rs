@@ -67,6 +67,27 @@ impl Handle for RuinDocument {
     }
 }
 
+/// A page that a Rust crate makes, and hands to C or C++ by its address for `ruin_model_*` and the rest: Unreal's plugin does.
+impl From<Document> for RuinDocument {
+    fn from(doc: Document) -> RuinDocument {
+        RuinDocument::new(doc)
+    }
+}
+
+impl std::ops::Deref for RuinDocument {
+    type Target = Document;
+
+    fn deref(&self) -> &Document {
+        &self.doc
+    }
+}
+
+impl std::ops::DerefMut for RuinDocument {
+    fn deref_mut(&mut self) -> &mut Document {
+        &mut self.doc
+    }
+}
+
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 impl RuinDocument {

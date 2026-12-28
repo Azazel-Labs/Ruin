@@ -11,9 +11,10 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
     base.write("test.html", "<body><input id='field' value='seed'></body>");
     let (doc, files) = Files::open(&base, "test.html", |_| {}).unwrap();
     let mut page = Page {
-        doc,
+        doc: doc.into(),
         files,
         changed: false,
+        filled: false,
         surface: Surface::new(),
         inspector: Inspector::default(),
         size: (800, 600),

@@ -94,6 +94,11 @@ impl PageData {
         true
     }
 
+    /// Whether the open page's markup is filled in with these.
+    pub fn is_bound(&self) -> bool {
+        self.bound.is_some()
+    }
+
     /// Lets go of the page, for the next one to be bound.
     pub fn close(&mut self) {
         for b in self.bound.take().into_iter().flatten() {

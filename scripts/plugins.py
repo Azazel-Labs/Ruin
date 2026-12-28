@@ -91,19 +91,22 @@ class Bundle:
         """Puts the crate with the emoji font, and the font's license, in `folder`."""
         self.copy("crates/ruin-emoji", os.path.join(folder, "ruin-emoji"))
 
+    def alone(self, file, version, text):
+        """Writes `text`, a manifest of one of the repository's crates, to `file` as one that's in no workspace."""
+        whole = read(os.path.join(ROOT, "Cargo.toml"))
+        package = dict(re.findall(r"(?m)^([\w-]+) = (.*)$", re.search(r"(?ms)^\[workspace\.package\](.*?)^\[", whole)[1]))
+        text = re.sub(r"(?m)^([\w-]+)\.workspace = true$",
+                      lambda m: f"{m[1]} = {package[m[1]]}" if m[1] in package else m[0], text)
+        text = one(r"^ruin\.workspace = true$", f'ruin = {{ version = "{version}", default-features = false }}', text)
+        write(file, text.rstrip() + "\n")
+
     def manifest(self, folder, exact):
         """Makes the Cargo.toml in `folder` one that takes this version of Ruin, exactly it or one that fits it, and has
         the emoji font's crate in that folder."""
         self.emoji(folder)
-        # On its own there, without the repository's workspace to take these from.
-        file = self.path(folder, "ruin-emoji", "Cargo.toml")
-        whole = read(os.path.join(ROOT, "Cargo.toml"))
-        package = dict(re.findall(r"(?m)^([\w-]+) = (.*)$", re.search(r"(?ms)^\[workspace\.package\](.*?)^\[", whole)[1]))
-        text = re.sub(r"(?m)^([\w-]+)\.workspace = true$",
-                      lambda m: f"{m[1]} = {package[m[1]]}" if m[1] in package else m[0], read(file))
         version = f'{"=" if exact else ""}{self.version}'
-        text = one(r"^ruin\.workspace = true$", f'ruin = {{ version = "{version}", default-features = false }}', text)
-        write(file, one(r"^\[lints\]\nworkspace = true\n?", "", text).rstrip() + "\n")
+        self.alone(self.path(folder, "ruin-emoji", "Cargo.toml"), version, one(
+            r"^\[lints\]\nworkspace = true\n?", "", read(self.path(folder, "ruin-emoji", "Cargo.toml"))))
 
         file = self.path(folder, "Cargo.toml")
         text = read(file)
@@ -209,6 +212,11 @@ def unreal(bundle):
     ignored = read(os.path.join(ROOT, UNREAL, ".gitignore"))
     write(bundle.path("RuinUnreal/.gitignore"),
           "".join(l + "\n" for l in ignored.splitlines() if l.startswith("/") and not l.endswith(".ush")))
+    # The C API that its C++ binds pages with. It's not on crates.io either.
+    bundle.copy("crates/ruin-capi", "RuinUnreal/Rust/ruin-capi", r"(src|include|shaders)/|Cargo\.toml$")
+    api = bundle.path("RuinUnreal/Rust/ruin-capi/Cargo.toml")
+    bundle.alone(api, f"={bundle.version}", OWN.sub("", read(api)))
+    bundle.edit("RuinUnreal/Rust/Cargo.toml", (r'^(ruin-capi = \{ path = ")[^"]*', r"\g<1>ruin-capi"))
     bundle.manifest("RuinUnreal/Rust", exact=True)
     bundle.lock("RuinUnreal/Rust")
 

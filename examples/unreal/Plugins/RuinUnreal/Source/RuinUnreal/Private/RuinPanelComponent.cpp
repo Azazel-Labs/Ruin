@@ -233,7 +233,7 @@ void URuinPanelComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 	bUsed = false;
 	const FIntPoint Pixels(FMath::Max(FMath::RoundToInt(PageSize.X * Resolution), 1), FMath::Max(FMath::RoundToInt(PageSize.Y * Resolution), 1));
-	Shown->TickView(Pixels.X, Pixels.Y, Resolution, Clock);
+	Shown->Frame(Pixels.X, Pixels.Y, Resolution, Clock);
 	const float Bent = GetCurve();
 	const TArray<float> Says = Shown->PageCurve();
 	PageCurve = Says.IsEmpty() ? TOptional<float>() : TOptional<float>(FMath::Clamp(Says[0], -350.f, 350.f));

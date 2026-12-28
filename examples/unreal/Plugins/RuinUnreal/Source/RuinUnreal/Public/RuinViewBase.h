@@ -7,6 +7,10 @@
 //     URuinView* View = NewObject<URuinView>(this);
 //     View->OpenPage(FPaths::ProjectDir() / TEXT("Pages/demo.html"));
 //     View->AddToViewport(GetWorld()->GetGameViewport());
+//
+// Or in one line, with the game's own object as the page's values and handlers, by their names (Bind):
+//
+//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true);
 
 #pragma once
 
@@ -24,6 +28,7 @@ class UGameViewportClient;
 class FJsonValue;
 class UTexture;
 class UTextureRenderTarget2D;
+struct FRuinBinding;
 struct FRuinFrame;
 
 /** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
@@ -127,6 +132,9 @@ public:
 	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
 	virtual bool SetData(const FString& Name, const FString& Json) { return false; }
 	virtual FString GetData(const FString& Name) { return FString(); }
+	virtual uint64 BoundPage(bool bNewTo) { return 0; }
+	virtual uint64 PageAddress() { return 0; }
+	virtual void BoundValues(bool bOn) {}
 	virtual bool NameHandler(const FString& Name) { return false; }
 	virtual bool FocusElement(const FString& Id) { return false; }
 	virtual TArray<float> DrawnRect(const FString& Id) { return {}; }
@@ -184,6 +192,32 @@ public:
 	void PageReloaded() { bReloaded = true; }
 
 	// For the game.
+
+	/**
+	 * Shows a page over the game whose values and handlers are those of Game, the object that opens it: see Bind. Page is its
+	 * file, from the project's folder. A menu shows the cursor and takes the mouse, the keyboard and the gamepad; without
+	 * bMenu the game keeps them. It closes with Game or its world, or when Close is called, and nobody has to hold on to it.
+	 * Null, and an error in the log, when there's no such page.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin", meta = (DefaultToSelf = "Game"))
+	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, bool bMenu = false);
+	/** Takes the page off the screen, and gives the game back the input that a menu took. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	void Close();
+
+	/**
+	 * Makes an object of the game's this view's values and handlers, by their names: the page's `{{gold}}` is its
+	 * UPROPERTY() Gold, or a Blueprint's variable, and `data-on-activated="buy(row)"` calls its UFUNCTION() Buy, or a
+	 * Blueprint's event. Case and underscores don't count, and neither does the b of bOpen. It's read each frame, so nothing
+	 * has to say that it changed. A name it doesn't have is a warning in the log, with its line and what to write.
+	 * Null lets go of it. SetData, SetNumber, SetHandler and the like do nothing while a view has an object.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	void Bind(UObject* Game);
+
+	/** A frame of the page: what the user did goes to the game, the game's values to the page, and it's laid out and drawn.
+	 * What shows the view calls this, and then RunHandlers. */
+	void Frame(int32 Width, int32 Height, float Scale, double Time);
 
 	/** Gives the page's markup a number, a text or a yes or no: `{{gold}}`, `data-if="gold > 0"`. See docs/binding.md. */
 	bool SetNumber(const FString& Name, double Value);
@@ -302,6 +336,11 @@ private:
 	TMap<FString, FGiven> Given;
 	TArray<FString> TakenBack;
 	uint64 LastKey = 0;
+
+	void FrameBound();
+	void WorldGone(UWorld* World, bool bSessionEnded, bool bCleanupResources);
+	/** The object the page's values are from. */
+	TSharedPtr<FRuinBinding> Binding;
 
 	TMap<FString, FRuinHandler> Handlers;
 	TArray<TPair<FString, FString>> Called;

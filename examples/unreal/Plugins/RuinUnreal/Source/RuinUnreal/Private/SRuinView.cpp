@@ -40,7 +40,7 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	const FVector2D Local = AllottedGeometry.GetLocalSize();
 	const int32 Width = FMath::Max(1, FMath::RoundToInt(Local.X * Scale));
 	const int32 Height = FMath::Max(1, FMath::RoundToInt(Local.Y * Scale));
-	View->TickView(Width, Height, Scale, Clock);
+	View->Frame(Width, Height, Scale, Clock);
 	View->RunHandlers();
 	Invalidate(EInvalidateWidgetReason::Paint);
 }

@@ -359,6 +359,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-capi"
+version = "0.220.0"
+dependencies = [
+ "ruin",
+]
+
+[[package]]
 name = "ruin-css"
 version = "0.220.0"
 dependencies = [
@@ -413,6 +420,7 @@ dependencies = [
  "ferreal",
  "ferreal-build",
  "ruin",
+ "ruin-capi",
  "ruin-emoji",
  "serde_json",
 ]

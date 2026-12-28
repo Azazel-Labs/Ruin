@@ -44,7 +44,62 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
-  over the viewport.
+  over the viewport. `URuinShop` is [a shop](#your-class-is-the-page).
+
+## Your class is the page
+
+A page over the game finds what it shows, and what it calls, in the object that opens it, by name. This is
+[all of a shop](Source/RuinUnrealGame/Private/RuinShop.h):
+
+```cpp
+#include "RuinViewBase.h"  // and "RuinUnreal" in your module's dependencies
+
+UCLASS()
+class AShop : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY()
+	int32 Gold = 25;
+
+	UPROPERTY()
+	TArray<FShopItem> Items;
+
+	UFUNCTION()
+	void Buy(int32 Row) { Gold -= Items[Row].Price; Items.RemoveAt(Row); }
+
+	void Open() { URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true); }
+};
+```
+
+```html
+<b>{{gold}} gold</b>
+<li data-for="item, row in items">
+  {{item.name}} {{item.price}} <button data-on-activated="buy(row)">Buy</button>
+</li>
+```
+
+Nothing is registered, and nothing has to say that it changed: the page reads the object each frame and works out again only
+what differs. It closes with the object or its level, or when you call `Close()` on what `ShowPage` returns. Saving the page's
+file shows at once.
+
+- **Any `UPROPERTY()` is a value,** and so is a `UFUNCTION()` that takes nothing and returns something. Case and underscores
+  don't count, and neither does the `b` of `bOpen`.
+- **Blueprints work the same way.** `Show Page` is a node, and a Blueprint's variables, functions and events are found by their
+  names, without their spaces: `{{maxHealth}}` is `Max Health`.
+- **`TArray`, `TSet` and `TMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`.
+- **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TObjectPtr`. To change
+  a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.
+- **`data-value="volume"` goes both ways:** what's typed is set on `Volume`, through its `Setter` if it has one.
+- **A wrong name is a warning in the log,** with its line and what to write:
+  ``shop.html:3:4: `golds`: AShop has no Golds. Did you mean Gold?``
+- **The last argument makes it a menu,** which shows the cursor and takes the mouse, the keyboard and the gamepad until it
+  closes. Without it the game keeps them.
+
+A page [in the world](#pages-in-the-world) binds the same way, `Panel->GetView()->Bind(this)`, and so does a view of your own. Bind another object
+later, the next shop's say, and the page opens again with that one's values.
+[docs/binding.md](../../docs/binding.md) has everything markup can say. To see the shop, play the project with `-RuinShop`.
 
 ## Building
 
@@ -178,7 +233,8 @@ control is hidden.
 
 ## The game's values in the page
 
-Give the page values by name, and its markup shows them, as [docs/binding.md](../../docs/binding.md) says:
+When no one object has what a page shows, give the page values by name in place of [`Bind`](#your-class-is-the-page), and its
+markup shows them, as [docs/binding.md](../../docs/binding.md) says:
 
 ```cpp
 URuinView* Page = Panel->GetView();
@@ -431,7 +487,7 @@ channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS 
 Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
 the game requests a failing exit status.
 
-It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
+It binds a page to an object with a member and a function of every kind, points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
 works a lever, a button and a gauge that the game draws. `-RuinPanels` does only that, and needs no graphics card: run it
 with `-nullrhi`, and look for `RUIN PANELS: PASS`.
 
