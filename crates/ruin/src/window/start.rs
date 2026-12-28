@@ -312,7 +312,12 @@ mod tests {
                 }
                 None => {
                     self.renderer.set_view(SIZE, (0.0, 0.0));
-                    self.renderer.capture(device, queue, SIZE)
+                    let image = self.renderer.capture(device, queue, SIZE);
+                    if std::env::var_os("RUIN_TELL").is_some() {
+                        let core = self.renderer.core();
+                        eprintln!("time {time:.3}: damage {:?} clear {:?}", core.root_damage(), core.root_clear(SIZE));
+                    }
+                    image
                 }
             };
             self.doc.give_back_damage(damage);
