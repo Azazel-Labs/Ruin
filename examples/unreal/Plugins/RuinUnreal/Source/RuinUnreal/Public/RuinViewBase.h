@@ -10,7 +10,7 @@
 //
 // Or in one line, with the game's own object as the page's values and handlers, by their names (Bind):
 //
-//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true);
+//     URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinPage::Menu);
 
 #pragma once
 
@@ -33,6 +33,16 @@ struct FRuinFrame;
 
 /** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
+
+/** What a page that ShowPage shows takes from the game. */
+UENUM(BlueprintType)
+enum class ERuinPage : uint8
+{
+	/** Shown over the game, which keeps the mouse, the keyboard and the gamepad. */
+	Hud,
+	/** Shows the cursor, and has the mouse, the keyboard and the gamepad until it's closed. */
+	Menu,
+};
 
 /** What a shape on a page is. */
 UENUM(BlueprintType)
@@ -231,12 +241,12 @@ public:
 
 	/**
 	 * Shows a page over the game whose values and handlers are those of Game, the object that opens it: see Bind. Page is its
-	 * file, from the project's folder. A menu shows the cursor and takes the mouse, the keyboard and the gamepad; without
-	 * bMenu the game keeps them. It closes with Game or its world, or when Close is called, and nobody has to hold on to it.
+	 * file, from the project's folder. It closes with Game or its world, or when Close is called, and nobody has to hold on to
+	 * it.
 	 * Null, and an error in the log, when there's no such page.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Ruin", meta = (DefaultToSelf = "Game"))
-	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, bool bMenu = false);
+	static URuinViewBase* ShowPage(UObject* Game, const FString& Page, ERuinPage Kind = ERuinPage::Hud);
 	/** Takes the page off the screen, and gives the game back the input that a menu took. */
 	UFUNCTION(BlueprintCallable, Category = "Ruin")
 	void Close();

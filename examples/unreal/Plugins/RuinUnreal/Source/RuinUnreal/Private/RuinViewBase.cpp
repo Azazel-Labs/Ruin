@@ -575,7 +575,7 @@ struct FRuinBinding
 	bool bCursor = false;
 };
 
-URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, bool bMenu)
+URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, ERuinPage Kind)
 {
 	UWorld* World = Game ? Game->GetWorld() : nullptr;
 	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
@@ -592,7 +592,7 @@ URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, bool 
 	View->Binding->Shown.Reset(View);
 	View->Binding->Cleanup = FWorldDelegates::OnWorldCleanup.AddUObject(View, &URuinViewBase::WorldGone);
 	View->AddToViewport(Viewport);
-	if (APlayerController* Player = bMenu ? World->GetFirstPlayerController() : nullptr)
+	if (APlayerController* Player = Kind == ERuinPage::Menu ? World->GetFirstPlayerController() : nullptr)
 	{
 		View->Binding->Player = Player;
 		View->Binding->bCursor = Player->bShowMouseCursor;

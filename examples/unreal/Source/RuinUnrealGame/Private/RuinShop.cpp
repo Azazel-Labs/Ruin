@@ -18,7 +18,7 @@ void URuinShop::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	Items = { { TEXT("Lamp"), 12 }, { TEXT("Rope"), 5 }, { TEXT("Map"), 8 }, { TEXT("Spyglass"), 40 } };
-	Page = URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true);
+	Page = URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinPage::Menu);
 }
 
 void URuinShop::Buy(int32 Row)

@@ -74,7 +74,7 @@ public:
 	UFUNCTION()
 	void Buy(int32 Row) { Gold -= Items[Row].Price; Items.RemoveAt(Row); }
 
-	void Open() { URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), true); }
+	void Open() { URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"), ERuinPage::Menu); }
 };
 ```
 

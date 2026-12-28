@@ -140,11 +140,11 @@ static FString CheckMenu(UWorld* World)
 	URuinViewBase* View = URuinViewBase::ShowPage(Game.Get(), File);
 	Look();
 	View->Close();
-	View = URuinViewBase::ShowPage(Game.Get(), File, true);
+	View = URuinViewBase::ShowPage(Game.Get(), File, ERuinPage::Menu);
 	Look();
 	View->Close();
 	Look();
-	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, true));
+	const TStrongObjectPtr<URuinViewBase> Left(URuinViewBase::ShowPage(Game.Get(), File, ERuinPage::Menu));
 	Look();
 	Game->MarkAsGarbage();
 	Left->Frame(800, 800, 1, 0);
