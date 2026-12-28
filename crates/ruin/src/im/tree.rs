@@ -3,7 +3,18 @@
 use crate::components::{TreeMove, TreeRow, tree_key};
 use crate::document::{FocusFrom, Key};
 
-use crate::im::{Kind, Response, Ui, shown_part};
+use crate::im::{Kind, Response, Selected, Ui, shown_part};
+
+/// Whether a row of a tree can open: see [`Ui::tree_item`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TreeNode {
+    /// It has rows of its own, and an arrow that opens and closes it.
+    Branch,
+    /// It has none, and no arrow.
+    Leaf,
+}
+
+ruin_css::when!(TreeNode: Leaf else Branch);
 
 impl Ui<'_> {
     /// A tree view: its [`Ui::tree_item`]s, one under another however deep. The arrow keys move through its rows
@@ -49,13 +60,20 @@ impl Ui<'_> {
         r
     }
 
-    /// A row of a [`Ui::tree_view`], shown selected while `selected`: [`Response::clicked`] when it's clicked,
+    /// A row of a [`Ui::tree_view`], shown selected when `selected` says so: [`Response::clicked`] when it's clicked,
     /// activated with a key, or the arrow keys move to it (the selection follows the focus); read
     /// [`Ui::modifiers`] for a Ctrl or Shift click. A click on its arrow opens and closes it, and `children` builds
     /// the rows under it while it's open (ids made from its own, so rows with the same label in two places are
-    /// told apart). A `leaf` has no arrow and no children. Give it an icon with [`Ui::icon`] first.
+    /// told apart). A [`TreeNode::Leaf`] has no arrow and no children. Give it an icon with [`Ui::icon`] first.
     #[track_caller]
-    pub fn tree_item(&mut self, label: &str, selected: bool, leaf: bool, children: impl FnOnce(&mut Self)) -> Response {
+    pub fn tree_item(
+        &mut self,
+        label: &str,
+        selected: Selected,
+        node: TreeNode,
+        children: impl FnOnce(&mut Self),
+    ) -> Response {
+        let (selected, leaf) = (selected == Selected::Yes, node == TreeNode::Leaf);
         let first = std::mem::take(&mut self.cx.pending_open);
         let depth = self.cx.tree_depth;
         let s = self.widget(Kind::TreeItem, Some(label));

@@ -356,7 +356,7 @@ impl Page {
                 Renderer::Gpu { synced, .. } => synced.list().map(|list| (&synced.core, list)),
                 Renderer::Cpu(_) => None,
             };
-            let mut frame = PageFrame::new(damage != Damage::None, scale);
+            let mut frame = PageFrame::new(scale).with_changed(damage != Damage::None);
             frame.drawn = drawn;
             drew |= self.inspector.frame(&mut self.doc, frame, size, time);
         }

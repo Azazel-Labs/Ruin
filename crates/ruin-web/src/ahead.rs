@@ -4,6 +4,8 @@
 //! which loses the device. `createRenderPipelineAsync` compiles on other threads, several pipelines at once, but
 //! wgpu has no call for it, so [`compiled_ahead`] makes that call on the browser's own device.
 
+// DEBT(until wgpu can make a pipeline in the background): this stands in for the browser's own method while wgpu runs.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 

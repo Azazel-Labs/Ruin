@@ -56,11 +56,11 @@ fn changes_to_the_lines_draw_as_a_fresh_frame_does() {
         "off", "red", "current", "lists", "breaks", "none", "join", "over", "beside", "span", "down", "gap", "rtl",
         "up", "column", "back", "hidden", "tight",
     ] {
-        step(&mut doc, |d| assert!(d.set_class(body, name, true)));
-        step(&mut doc, |d| assert!(d.set_class(body, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(body, name, true).changed()));
+        step(&mut doc, |d| assert!(d.set_class(body, name, false).changed()));
     }
     assert_eq!(lines(&doc), shown);
-    step(&mut doc, |d| assert!(d.set_class(body, "off", true)));
+    step(&mut doc, |d| assert!(d.set_class(body, "off", true).changed()));
     assert_eq!(lines(&doc), 0);
 }
 
@@ -80,7 +80,7 @@ fn lines_follow_gaps_that_text_moves() {
 #[test]
 fn lines_scroll_with_what_is_between_them() {
     let (mut doc, body) = page();
-    step(&mut doc, |d| assert!(d.set_class(body, "tight", true)));
+    step(&mut doc, |d| assert!(d.set_class(body, "tight", true).changed()));
     let g = doc.element_by_id("g").unwrap();
     // The line between the two rows, where it's drawn on the page.
     let row = |doc: &Document| {
@@ -131,9 +131,9 @@ fn grids_that_grow_past_the_most_lines_draw_as_a_fresh_frame_does() {
     };
     assert_eq!((left_out(&mut doc), lines(&doc)), (0, 4 * 299));
     for (name, without, drawn) in [("more", 1, 2 * 399), ("huge", 2, 0)] {
-        step(&mut doc, |d| assert!(d.set_class(body, name, true)));
+        step(&mut doc, |d| assert!(d.set_class(body, name, true).changed()));
         assert_eq!((left_out(&mut doc), lines(&doc)), (without, drawn), "{name}");
-        step(&mut doc, |d| assert!(d.set_class(body, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(body, name, false).changed()));
         assert_eq!((left_out(&mut doc), lines(&doc)), (0, 4 * 299));
     }
 }

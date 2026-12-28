@@ -37,7 +37,7 @@ fn key(
         page,
         Input::Key(
             event
-                .with_mods(Modifiers::new(chord, chord, false, false))
+                .with_mods(Modifiers::NONE.with_shift(chord).with_ctrl(chord))
                 .repeated(repeat),
         ),
     )

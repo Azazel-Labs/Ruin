@@ -55,7 +55,7 @@ fn fill(doc: &mut Document, node: NodeId, html: &str) -> Vec<NodeId> {
 
 /// Makes `text` what `node` says, whether or not it said anything before.
 fn say(doc: &mut Document, node: NodeId, text: &str) {
-    if !doc.set_text(node, text) && !text.is_empty() && doc.tree().children(node).next().is_none() {
+    if !doc.set_text(node, text).changed() && !text.is_empty() && doc.tree().children(node).next().is_none() {
         let _ = doc.create_text(node, None, text);
     }
 }

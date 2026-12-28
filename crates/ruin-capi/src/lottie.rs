@@ -4,12 +4,14 @@
 //! Every element plays by the document's clock ([`ruin_document_set_time`](crate::document::ruin_document_set_time)).
 //! The play functions fail with `RUIN_ERROR_STATE` for a node that plays no loaded animation.
 
-use std::ffi::c_char;
+use ruin::Change;
 
 use ruin::NodeId;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinStatus, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, utf8, with, with_change, with_status,
+};
 
 /// Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What
 /// the file uses that Ruin doesn't draw becomes diagnostics. Fails with `RUIN_ERROR_FORMAT` when it isn't a
@@ -17,25 +19,28 @@ use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinStatus, utf8, wi
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` and `json` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `src` and `json` are readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_load_animation(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
-    json: *const c_char,
-    json_len: usize,
+    src: RuinStr,
+    json: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
-            let json = utf8(json, json_len, "json")?;
+            let src = utf8(src, "src")?;
+            let json = utf8(json, "json")?;
             d.doc
                 .load_animation(src, json)
                 .map_err(|e| Fail::new(RUIN_ERROR_FORMAT, format!("{src}: {e}")))
         })
     }
+}
+
+/// The failure for a `node` that plays no loaded animation.
+fn not_playing(node: RuinNode) -> Fail {
+    Fail::new(RUIN_ERROR_STATE, format!("{node:#x} plays no loaded animation"))
 }
 
 /// Runs `f` on the document and `node`, failing when `node` plays no loaded animation (`f` returns false).
@@ -54,10 +59,7 @@ unsafe fn play(
             let n = d.node(node)?;
             match f(&mut d.doc, n) {
                 true => Ok(()),
-                false => Err(Fail::new(
-                    RUIN_ERROR_STATE,
-                    format!("{node:#x} plays no loaded animation"),
-                )),
+                false => Err(not_playing(node)),
             }
         })
     }
@@ -107,9 +109,15 @@ pub unsafe extern "C" fn ruin_document_lottie_set_speed(
     doc: *mut RuinDocument,
     node: RuinNode,
     speed: f64,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe { play(doc, node, |d, n| d.set_lottie_speed(n, speed)) }
+    unsafe {
+        with_change(doc, |d| {
+            let n = d.node(node)?;
+            let set = d.doc.set_lottie_speed(n, speed).result();
+            Ok(Change::when(set.map_err(|_| not_playing(node))?))
+        })
+    }
 }
 
 /// Plays frames `from` up to `to` (in the file's frames) of `node`'s animation, from the first (the last, playing
@@ -145,18 +153,17 @@ pub unsafe extern "C" fn ruin_document_lottie_play_all(doc: *mut RuinDocument, n
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` points to `len` readable bytes.
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_lottie_play_marker(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "name")?;
+            let name = utf8(name, "name")?;
             let n = d.node(node)?;
             match d.doc.play_lottie_marker(n, name) {
                 true => Ok(()),

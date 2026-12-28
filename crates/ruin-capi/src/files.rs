@@ -6,15 +6,14 @@
 //! RuinStr name;
 //! for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
 //!     Bytes b = my_archive_read(name.ptr);
-//!     if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
-//!     else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+//!     if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+//!     else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
 //! }
 //! ```
 
 #![cfg_attr(abi, values(RuinFileKind = RUIN_FILE_*))]
 
 use std::collections::HashSet;
-use std::ffi::c_char;
 
 use crate::document::{RuinDocument, byte_slice};
 use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RuinStatus, RuinStr, keep, utf8, with, with_status};
@@ -81,14 +80,13 @@ pub unsafe extern "C" fn ruin_document_wanted_file(doc: *mut RuinDocument, out: 
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `bytes` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `name` is readable; `bytes` points to `len` readable bytes.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(kind = RuinFileKind))]
 pub unsafe extern "C" fn ruin_document_load_file(
     doc: *mut RuinDocument,
     kind: u32,
-    name: *const c_char,
-    name_len: usize,
+    name: RuinStr,
     bytes: *const u8,
     len: usize,
 ) -> RuinStatus {
@@ -96,7 +94,7 @@ pub unsafe extern "C" fn ruin_document_load_file(
     unsafe {
         with_status(doc, |d| {
             // Copied, as it may be the document's own string.
-            let name = utf8(name, name_len, "name")?.to_owned();
+            let name = utf8(name, "name")?.to_owned();
             let bytes = byte_slice(bytes, len, "bytes")?;
             let text = || std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned());
             let loaded = match kind {
@@ -125,23 +123,21 @@ pub unsafe extern "C" fn ruin_document_load_file(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `why` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `name` and `why` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(kind = RuinFileKind))]
 pub unsafe extern "C" fn ruin_document_file_failed(
     doc: *mut RuinDocument,
     kind: u32,
-    name: *const c_char,
-    name_len: usize,
-    why: *const c_char,
-    why_len: usize,
+    name: RuinStr,
+    why: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
             // Copied, as it may be the document's own string.
-            let name = utf8(name, name_len, "name")?.to_owned();
-            let why = utf8(why, why_len, "why")?;
+            let name = utf8(name, "name")?.to_owned();
+            let why = utf8(why, "why")?;
             if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_FONT).contains(&kind) {
                 return Err(unknown(kind));
             }

@@ -89,7 +89,7 @@ fn the_app_is_told_of_each_control_once_and_again_when_it_changes() {
     doc.update(viewport());
     assert!(changes(&mut doc).is_empty());
 
-    assert!(doc.set_value(lever, "25"));
+    assert!(doc.set_value(lever, "25").changed());
     doc.update(viewport());
     assert_eq!(one(&mut doc).value, Some(0.5));
     doc.set_class(lever, "wide", true);
@@ -137,9 +137,9 @@ fn a_claimed_look_is_not_painted_and_a_released_one_is_again() {
     step(&mut doc, |d| {
         d.insert_html(go, None, "<i style='background: red'>now</i>").unwrap();
     });
-    step(&mut doc, |d| assert!(d.set_class(lever, "plain", true)));
-    step(&mut doc, |d| assert!(d.set_class(lever, "plain", false)));
-    step(&mut doc, |d| assert!(d.set_class(lever, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(lever, "plain", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(lever, "plain", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(lever, "wide", true).changed()));
     for name in NAMES {
         step(&mut doc, |d| assert!(d.release_look(name)));
         assert!(!doc.look_claimed(name));
@@ -350,7 +350,9 @@ fn arrows_anchored_boxes_and_screen_readers_find_a_control_where_the_app_sees_it
     };
     assert_eq!(bounds(&doc), Some(seen));
     // It keeps the place through a relayout, until it's put back.
-    step(&mut doc, |d| assert!(d.set_attr(b, "style", Some("width: 60px"))));
+    step(&mut doc, |d| {
+        assert!(d.set_attr(b, "style", Some("width: 60px")).changed())
+    });
     assert_eq!(at(&doc, tip).y, 250.0);
     step(&mut doc, |d| d.place_control(a, None));
     assert_eq!(at(&doc, tip), Rect::new(0.0, 20.0, 40.0, 10.0));

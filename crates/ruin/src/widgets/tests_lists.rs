@@ -1,7 +1,7 @@
 //! Tests of colors, list boxes and tables: what input does to each, that every frame changed live draws as a
 //! frame of the same page from scratch, and that a UI changed live draws as one built afresh with the same values.
 
-use crate::components::{self as c, Made};
+use crate::components::{self as c, Hex, Made};
 use crate::document::{Button, DisplayList, FocusFrom, Input, Key, KeyEvent, Modifiers, Pointer, User};
 
 use super::tests_tools::{center, click, click_on, down, has_class, key, mounted, run, same, up, viewport};
@@ -131,7 +131,7 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     run(&mut ui, &mut doc);
     run(&mut ui, &mut doc);
     let mut code = String::new();
-    c::write_hex(c.peek(), true, &mut code);
+    c::write_hex(c.peek(), Hex::Rgba, &mut code);
     assert_eq!(doc.value(hex), Some(code.as_str()), "left, it shows the color");
     click_on(&mut doc, hex);
     run(&mut ui, &mut doc);
@@ -221,11 +221,11 @@ fn list_boxes_choose_one_or_many() {
     click_on(&mut doc, r[1]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, false, false, false]);
-    hold(&mut doc, Modifiers::new(true, false, false, false));
+    hold(&mut doc, Modifiers::SHIFT);
     click_on(&mut doc, r[3]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, true, true, false]);
-    hold(&mut doc, Modifiers::new(false, true, false, false));
+    hold(&mut doc, Modifiers::CTRL);
     click_on(&mut doc, r[2]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, false, true, false]);

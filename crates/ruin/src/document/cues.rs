@@ -6,6 +6,7 @@
 //! it hit a wall, something was confirmed or changed, a list opened), each once, so the host plays one sound for
 //! each and nothing else.
 
+use crate::Change;
 use std::collections::VecDeque;
 
 use crate::dom::{ElementState, NodeId, USERS};
@@ -69,11 +70,11 @@ fn side(toward: Key) -> Option<ElementState> {
 impl Document {
     /// Turns cues on or off: while they're on, input (and a held direction's repeats) queue a [`Cue`] for each
     /// thing a sound answers, for [`Document::take_cues`]. Off, nothing is queued and what was is dropped.
-    pub fn set_cues(&mut self, on: bool) {
-        self.cues.on = on;
+    pub fn set_cues(&mut self, on: bool) -> Change {
         if !on {
             self.cues.list.clear();
         }
+        Change::set(&mut self.cues.on, on)
     }
 
     /// Takes the cues queued since the last take, oldest first, for the host to play a sound for each. Unlike

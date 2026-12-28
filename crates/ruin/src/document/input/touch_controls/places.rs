@@ -2,6 +2,7 @@
 //! control and two resize it, and [`Document::touch_places`] is what the game saves.
 
 use super::{ATTRIBUTE, Motion, TouchControls};
+use crate::Change;
 use crate::document::input::{Gesture, Pointer, Response};
 use crate::document::{Document, NodeId, User};
 use crate::style::property::Sample;
@@ -70,9 +71,9 @@ impl Document {
     /// Lets the players move and resize the touch controls, for a game's settings: until it's turned off again, a finger
     /// on a stick, a button or a d-pad with an `id` drags it, a second finger anywhere resizes it, and none of them
     /// plays. The controls match `:state(editing)` meanwhile. The page's own buttons still work, a Done one say.
-    pub fn set_touch_editing(&mut self, on: bool) {
+    pub fn set_touch_editing(&mut self, on: bool) -> Change {
         if self.input.touch.editing == on {
-            return;
+            return Change::Unchanged;
         }
         for user in User::ALL {
             self.release_touch_controls(user);
@@ -82,6 +83,7 @@ impl Document {
         for n in self.movable_touch_controls() {
             self.set_custom_state(n, EDITING, on);
         }
+        Change::Changed
     }
 
     /// Whether the touch controls are being moved: see [`Document::set_touch_editing`].
@@ -109,8 +111,9 @@ impl Document {
 
     /// Puts the controls where `places` says, and any it doesn't name where the page has them: what was saved, or none
     /// to start over. One for an `id` that's no control's now is left out.
-    pub fn set_touch_places(&mut self, places: &[TouchPlace]) {
-        for n in self.input.touch.placed.keys().copied().collect::<Vec<_>>() {
+    pub fn set_touch_places(&mut self, places: &[TouchPlace]) -> Change {
+        let before = self.input.touch.placed.clone();
+        for n in before.keys().copied() {
             self.put_touch_control(n, HOME);
         }
         for p in places {
@@ -120,6 +123,7 @@ impl Document {
                 self.put_touch_control(n, Place { x: p.x, y: p.y, scale });
             }
         }
+        Change::when(self.input.touch.placed != before)
     }
 
     fn put_touch_control(&mut self, node: NodeId, place: Place) {

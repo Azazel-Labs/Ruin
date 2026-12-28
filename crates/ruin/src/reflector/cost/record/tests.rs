@@ -122,11 +122,11 @@ fn picking_on_a_recorded_frame_finds_what_it_drew_there_and_outlines_it_where_it
     let mut page = Document::from_html("page.html", PAGE);
     page.update(viewport());
     let (mut panel, mut r) = mount();
-    r.record_frames(true);
+    r.set_recording(true);
     for i in 0..4 {
         frame(&mut page, &mut panel, &mut r, i * 50, false);
     }
-    r.record_frames(false);
+    r.set_recording(false);
     let glow = page.element_by_id("glow").unwrap();
     // Live, the glow is at 150 px: nothing of it at 60.
     r.start_picking();

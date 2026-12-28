@@ -197,7 +197,7 @@ fn a_reader_follows_a_fields_caret() {
         let mut page = page(game);
         let doc = page.doc_mut().expect("its document");
         let name = doc.element_by_id("name").expect("the field");
-        assert!(doc.set_value(name, text));
+        assert!(doc.set_value(name, text).changed());
     };
     write(&mut game, &long);
     game.app.update();

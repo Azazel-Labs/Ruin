@@ -120,7 +120,8 @@ namespace Ruin.Unity
                     {
                         held.Remove(e.keyCode);
                     }
-                    taken = SendKey(doc, key, code, down, repeat, mods);
+                    RuinPress press = !down ? RuinPress.Up : repeat ? RuinPress.Held : RuinPress.Down;
+                    taken = SendKey(doc, key, code, press, mods);
                 }
             }
             // A typed character comes as a key-down of its own (Windows sends it apart from the key).

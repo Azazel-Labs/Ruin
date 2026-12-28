@@ -174,12 +174,11 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
         return vec![doc.input(input)];
     }
     if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
-        let mods = Modifiers::new(
-            k.is_shift_pressed(),
-            k.is_ctrl_pressed(),
-            k.is_alt_pressed(),
-            k.is_meta_pressed(),
-        );
+        let mods = Modifiers::NONE
+            .with_shift(k.is_shift_pressed())
+            .with_ctrl(k.is_ctrl_pressed())
+            .with_alt(k.is_alt_pressed())
+            .with_meta(k.is_meta_pressed());
         let typed = char::from_u32(k.get_unicode()).filter(|c| !c.is_control());
         let key = key_name(k.get_keycode(), typed);
         let code = code_name(k.get_physical_keycode());

@@ -5,6 +5,8 @@ use std::cell::RefCell;
 use std::ffi::{CStr, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use ruin::{Change, SetError};
+
 /// A status: [`RUIN_OK`], or what went wrong. [`ruin_last_error`] has a message for the last failure.
 pub type RuinStatus = u32;
 
@@ -27,25 +29,55 @@ pub const RUIN_ERROR_STATE: RuinStatus = 6;
 /// Bytes weren't what they were meant to be: an image file it can't read, or pixels of the wrong size.
 pub const RUIN_ERROR_FORMAT: RuinStatus = 7;
 
+/// What a setter did. Every function that sets something answers with one: it changed ([`RUIN_CHANGED`]), it was so
+/// already ([`RUIN_UNCHANGED`]), or it couldn't be set ([`RUIN_CHANGE_FAILED`], which is 0), with the reason in
+/// [`ruin_last_error`] and [`ruin_last_status`]. So `if (!ruin_document_set_checked(doc, node, true))` is a failure.
+pub type RuinChange = u32;
+
+/// It couldn't be set, and is what it was: [`ruin_last_error`] says why.
+pub const RUIN_CHANGE_FAILED: RuinChange = 0;
+/// It's set, and was something else before.
+pub const RUIN_CHANGED: RuinChange = 1;
+/// It was set to that already, so nothing changed.
+pub const RUIN_UNCHANGED: RuinChange = 2;
+
 /// A string length that means the string ends at its first NUL byte, for C strings.
 pub const RUIN_NUL: usize = usize::MAX;
 
-/// A UTF-8 view: `len` bytes from `ptr`. As an input, it borrows the host's bytes for the call; `RUIN_NUL`
-/// reads up to a NUL terminator. Returned views belong to Ruin and include a NUL byte after `len` bytes.
-/// Callback input views can be length-delimited without a terminator, as documented by that callback.
-/// Each returning function says how long they stay valid. An empty view may have a null `ptr`.
+/// Text, in and out: `len` bytes of UTF-8 from `ptr`. `RUIN_STR("score")` makes one of a literal and `ruin_str(text)`
+/// one of a C string, and in C++ a function also takes a literal, a `std::string` or a `std::string_view` as it is.
+///
+/// Text given to a function is the host's, read during the call: Ruin copies what it keeps. It needs no NUL byte after
+/// it, and a `len` of [`RUIN_NUL`] says that it ends at its first one. Text that Ruin gives is Ruin's: each function says
+/// how long it stays valid. It has a NUL byte after its `len` bytes, except where a callback says otherwise. An empty one
+/// may have a null `ptr`. "Readable" text, as the functions here ask for, has `len` bytes that can be read, or a NUL byte
+/// somewhere when `len` is [`RUIN_NUL`], or no bytes at all: a null `ptr` and `len` 0.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RuinStr {
     pub ptr: *const c_char,
     pub len: usize,
 }
 
+impl Default for RuinStr {
+    fn default() -> RuinStr {
+        RuinStr::EMPTY
+    }
+}
+
 impl RuinStr {
-    pub(crate) const EMPTY: RuinStr = RuinStr {
+    pub const EMPTY: RuinStr = RuinStr {
         ptr: std::ptr::null(),
         len: 0,
     };
+
+    /// A view of `s`, without a NUL byte after it.
+    pub const fn of(s: &str) -> RuinStr {
+        RuinStr {
+            ptr: s.as_ptr().cast(),
+            len: s.len(),
+        }
+    }
 
     /// A view of `s`, which ends with a NUL byte that isn't counted.
     pub(crate) fn of_terminated(s: &str) -> RuinStr {
@@ -78,6 +110,16 @@ impl Fail {
 
     pub(crate) fn range(message: impl Into<String>) -> Fail {
         Fail::new(RUIN_ERROR_RANGE, message)
+    }
+}
+
+impl From<SetError> for Fail {
+    fn from(why: SetError) -> Fail {
+        let status = match why {
+            SetError::NotTaken => RUIN_ERROR_STATE,
+            _ => RUIN_ERROR_RANGE,
+        };
+        Fail::new(status, why.to_string())
     }
 }
 
@@ -198,6 +240,30 @@ pub(crate) unsafe fn with_status<H: Handle>(h: *mut H, f: impl FnOnce(&mut H) ->
     unsafe { run_with(h, f) }.err().unwrap_or(RUIN_OK)
 }
 
+/// [`with`] for a call that sets something, which says what it did.
+///
+/// # Safety
+///
+/// As [`with`].
+pub(crate) unsafe fn with_change<H: Handle>(h: *mut H, f: impl FnOnce(&mut H) -> Result<Change, Fail>) -> RuinChange {
+    // SAFETY: passed on from the caller, who promises what `run_with` needs.
+    let changed = unsafe { run_with(h, |h| f(h)?.result().map_err(Fail::from)) };
+    match changed {
+        Ok(true) => RUIN_CHANGED,
+        Ok(false) => RUIN_UNCHANGED,
+        Err(_) => RUIN_CHANGE_FAILED,
+    }
+}
+
+/// Which of two constants, 0 and 1, `value` is: whether it's the second. `what` names their type for the error.
+pub(crate) fn second(value: u32, what: &str) -> Result<bool, Fail> {
+    match value {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(Fail::range(format!("{value} isn't a {what}"))),
+    }
+}
+
 /// Frees a handle made with `Box::into_raw`, catching a panic in its drop. Null does nothing.
 ///
 /// # Safety
@@ -216,14 +282,14 @@ pub(crate) unsafe fn free<H>(h: *mut H) {
     }
 }
 
-/// The UTF-8 string of `len` bytes at `ptr` ([`RUIN_NUL`]: up to its first NUL byte). A null `ptr` is the empty
-/// string when `len` is 0 or [`RUIN_NUL`].
+/// The text of a [`RuinStr`], up to its first NUL byte when its length is [`RUIN_NUL`]. A null `ptr` is the empty
+/// string when `len` is 0 or [`RUIN_NUL`]. `what` names it in an error.
 ///
 /// # Safety
 ///
-/// `ptr` is null or points to `len` readable bytes (to a NUL byte, for [`RUIN_NUL`]) that stay unchanged while
-/// the string is used.
-pub(crate) unsafe fn utf8<'a>(ptr: *const c_char, len: usize, what: &str) -> Result<&'a str, Fail> {
+/// `text` is readable, and its bytes stay unchanged while the string is used.
+pub(crate) unsafe fn utf8<'a>(text: RuinStr, what: &str) -> Result<&'a str, Fail> {
+    let RuinStr { ptr, len } = text;
     if ptr.is_null() {
         return if len == 0 || len == RUIN_NUL {
             Ok("")
@@ -239,6 +305,16 @@ pub(crate) unsafe fn utf8<'a>(ptr: *const c_char, len: usize, what: &str) -> Res
         unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len) }
     };
     std::str::from_utf8(bytes).map_err(|e| Fail::new(RUIN_ERROR_UTF8, format!("{what} isn't UTF-8: {e}")))
+}
+
+/// The text of a C string, empty for null.
+///
+/// # Safety
+///
+/// `ptr` is null or a NUL-terminated string that stays unchanged while it's used.
+pub(crate) unsafe fn c_str<'a>(ptr: *const c_char, what: &str) -> Result<&'a str, Fail> {
+    // SAFETY: as the caller promises.
+    unsafe { utf8(RuinStr { ptr, len: RUIN_NUL }, what) }
 }
 
 /// Refuses a number that's infinite or isn't one.
@@ -257,7 +333,7 @@ pub(crate) fn finite(value: f32) -> Result<(), Fail> {
 /// It's readable, and stays unchanged while the text is used.
 pub(crate) unsafe fn string<'a>(value: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: callers promise readable string arguments for the duration of the call.
-    unsafe { utf8(value.ptr, value.len, "UI text") }
+    unsafe { utf8(value, "UI text") }
 }
 
 /// `count` items that are borrowed for a call; null is fine for none.

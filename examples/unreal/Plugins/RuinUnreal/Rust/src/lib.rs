@@ -14,8 +14,8 @@ use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
 use ruin::{
-    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind, Pointer,
-    Response, User, Viewport, WHEEL_LINE,
+    Button, Change, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind,
+    Pointer, Response, User, Viewport, WHEEL_LINE,
 };
 use ruin_capi::document::RuinDocument;
 
@@ -217,7 +217,7 @@ impl RuinView {
     fn set_element_style(&mut self, id: &str, property: &str, value: &str) -> bool {
         let mut taken = true;
         self.change(id, |doc, node| {
-            if let Err(why) = doc.set_style(node, property, Some(value)) {
+            if let Change::Failed(why) = doc.set_style(node, property, Some(value)) {
                 ferreal::error!("Ruin: {why}");
                 taken = false;
             }
@@ -357,7 +357,7 @@ impl RuinView {
     fn focus_element(&mut self, id: &str) -> bool {
         let Some(page) = &mut self.page else { return false };
         let node = page.doc.element_by_id(id);
-        (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard)
+        (id.is_empty() || node.is_some()) && page.doc.focus(User::FIRST, node, FocusFrom::Keyboard).changed()
     }
 
     /// Where the element with `id` was drawn in the last frame, transforms and scrolling included: x, y, width and
@@ -636,7 +636,13 @@ impl RuinView {
             KeyEvent::up(&name, code)
         };
         let event = event
-            .with_mods(Modifiers::new(shift, mods & 2 != 0, mods & 4 != 0, mods & 8 != 0))
+            .with_mods(
+                Modifiers::NONE
+                    .with_shift(shift)
+                    .with_ctrl(mods & 2 != 0)
+                    .with_alt(mods & 4 != 0)
+                    .with_meta(mods & 8 != 0),
+            )
             .repeated(repeat);
         let response = page.input(self, Input::Key(event));
         page.act(response);
@@ -739,7 +745,7 @@ impl RuinView {
                 }
                 self.data.close();
                 let mut surface = Surface::new();
-                surface.core.set_blocks(self.reads_blocks());
+                surface.core.set_reads_blocks(self.reads_blocks());
                 self.opened += 1;
                 let page = Box::new(Page {
                     doc: doc.into(),

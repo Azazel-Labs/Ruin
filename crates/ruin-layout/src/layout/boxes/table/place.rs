@@ -405,13 +405,19 @@ impl<M: Measure> View<'_, M> {
                 && self.boxes.hoisted_of(k).is_empty()
                 && (self.alike_unstretched(k) || ((rect.h - p.natural).abs() < 1e-3 && !definite)));
         let mut natural = p.natural;
+        let mut known = p.known;
         if !alike {
             let reach;
             // Percentages of its height made its content taller, perhaps.
-            (out, reach) = self.lay_out_cell(k, p.width, Some(rect.h), table, definite);
+            LaidCell { out, reach, known } = self.lay_out_cell(k, p.width, Some(rect.h), table, definite);
             natural = natural.max(reach.min(rect.h));
         } else if p.rough {
-            (out, _) = self.lay_out_cell(k, p.width, None, table, false);
+            LaidCell { out, known, .. } = self.lay_out_cell(k, p.width, None, table, false);
+        }
+        if let Some(lines) = known {
+            self.boxes.known_lines.insert(index(k), lines);
+        } else if !self.boxes.known_lines.is_empty() {
+            self.boxes.known_lines.remove(&index(k));
         }
         let room = rect.h - natural;
         let shift = match p.align {
@@ -473,7 +479,7 @@ impl<M: Measure> View<'_, M> {
         let edges = style.padding.resolve_or_zero(None, calc) + style.border.resolve_or_zero(None, calc);
         let content = self.boxes.kids_of(k).iter().filter(|&&c| !self.boxes.out_of_flow(c));
         // As it was laid out: kept from the last time, it's still where its alignment moved it then.
-        let moved = self.boxes.shifts.get(&k).map_or(0.0, |by| by * self.boxes.down_in(k).1);
+        let moved = self.boxes.shifted_down(k);
         content
             .map(|&c| {
                 let l = self.boxes.layout(c);

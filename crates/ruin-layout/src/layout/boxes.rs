@@ -392,6 +392,9 @@ pub(crate) struct Boxes {
     /// is. Without, a few of them in each other would each double how often the next is laid out. Let go of with its
     /// cache.
     measured: FastMap<usize, Vec<Measured>>,
+    /// By cell that was placed as it was known to come out, and not laid out: where its first and last lines are (see
+    /// [`Measured::lines`]). What's in it is where another layout put it.
+    known_lines: FastMap<usize, [Option<f32>; 2]>,
     /// How many times a text's inline boxes were sized.
     objects_sized: usize,
     /// How many times a table's cells were laid out or measured for how tall they are.
@@ -532,6 +535,7 @@ impl Default for Boxes {
             bands: Vec::new(),
             caches: Vec::new(),
             measured: FastMap::default(),
+            known_lines: FastMap::default(),
             objects_sized: 0,
             tables_sized: 0,
             measuring: false,
@@ -697,6 +701,7 @@ impl Boxes {
         self.floaters = 0;
         self.caches.clear();
         self.measured.clear();
+        self.known_lines.clear();
         self.grown.clear();
         self.spill.clear();
         self.layouts.clear();

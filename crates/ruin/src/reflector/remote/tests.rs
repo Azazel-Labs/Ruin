@@ -40,7 +40,7 @@ impl Both {
         for _ in 0..n {
             for (name, page) in &mut self.pages {
                 page.update(PAGE);
-                self.device.follow(name, page, PageFrame::new(true, 1.0));
+                self.device.follow(name, page, PageFrame::new(1.0));
             }
             self.device.poll();
             self.inspector.update(&mut self.doc);
@@ -189,9 +189,9 @@ fn it_records_the_devices_frames() {
         .collect();
     assert!(labels.contains(&"div#box"), "{labels:?}");
     // Recording, every frame is kept and some have costs.
-    both.inspector.reflector().record_frames(true);
+    both.inspector.reflector().set_recording(true);
     both.frames(60);
-    both.inspector.reflector().record_frames(false);
+    both.inspector.reflector().set_recording(false);
     both.frames(1);
     let frames = both.inspector.reflector().recorder().frames().clone();
     assert!(frames.len() > 50, "{}", frames.len());

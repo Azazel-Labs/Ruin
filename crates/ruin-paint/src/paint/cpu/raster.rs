@@ -535,7 +535,7 @@ impl Raster {
 
     /// Plans how `list`'s projections are drawn ([`crate::paint::projection_layers`]), before drawing it.
     pub(crate) fn plan(&mut self, list: &DisplayList) {
-        self.projection_plan = crate::paint::projection_layers(&list.cmds, false);
+        self.projection_plan = crate::paint::projection_layers(&list.cmds, crate::paint::DrawnIn::Page);
     }
 
     /// Keeps a path's mask for the next drawing, but in a band's raster.
@@ -927,7 +927,9 @@ impl Raster {
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
                         if s[3] > 0.0 {
-                            let shown = mask_value(space.encoded(*m), *luminance, *inverted);
+                            let by = MaskBy::when(*luminance);
+                            let shown = mask_value(space.encoded(*m), by);
+                            let shown = if *inverted { 1.0 - shown } else { shown };
                             blend(d, *s, top.opacity * shown);
                         }
                     }

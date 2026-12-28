@@ -286,7 +286,7 @@ impl Twin {
         };
         for (name, doc, view) in [("screen", &mut self.report, room), ("page", &mut self.page, self.view)] {
             let damage = doc.update(view);
-            device.follow(name, doc, PageFrame::new(damage != Damage::None, 1.0));
+            device.follow(name, doc, PageFrame::new(1.0).with_changed(damage != Damage::None));
             doc.give_back_damage(damage);
         }
         device.poll();

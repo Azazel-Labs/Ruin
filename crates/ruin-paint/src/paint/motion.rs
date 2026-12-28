@@ -4,6 +4,7 @@
 use super::*;
 use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box, polygon_points};
 use crate::paint::clip::{rounded_polygon, shape_path};
+use crate::paint::vector::{ArcSize, ArcTurn, Polyline};
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
     holds_absolute, holds_fixed,
@@ -242,7 +243,7 @@ fn path_geometry(
                     if round > 0.0 {
                         return Some((rounded_polygon(&pts, round), true));
                     }
-                    p.polyline(&pts, true);
+                    p.polyline(&pts, Polyline::Closed);
                 }
                 BasicShape::Shape { path, .. } => {
                     let path = shape_path(path, cb, ctx).transformed(&[1.0, 0.0, 0.0, 1.0, cb.x, cb.y]);
@@ -264,13 +265,20 @@ fn rounded(p: &mut vector::PathBuilder, r: Rect, radii: [f32; 4]) {
     let (x1, y1) = (r.x + r.w, r.y + r.h);
     p.move_to([r.x + tl[0], r.y]);
     p.line_to([x1 - tr[0], r.y]);
-    p.arc_to(tr[0], tr[1], 0.0, false, true, [x1, r.y + tr[1]]);
+    p.arc_to(tr[0], tr[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [x1, r.y + tr[1]]);
     p.line_to([x1, y1 - br[1]]);
-    p.arc_to(br[0], br[1], 0.0, false, true, [x1 - br[0], y1]);
+    p.arc_to(br[0], br[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [x1 - br[0], y1]);
     p.line_to([r.x + bl[0], y1]);
-    p.arc_to(bl[0], bl[1], 0.0, false, true, [r.x, y1 - bl[1]]);
+    p.arc_to(bl[0], bl[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [r.x, y1 - bl[1]]);
     p.line_to([r.x, r.y + tl[1]]);
-    p.arc_to(tl[0], tl[1], 0.0, false, true, [r.x + tl[0], r.y]);
+    p.arc_to(
+        tl[0],
+        tl[1],
+        0.0,
+        ArcSize::Small,
+        ArcTurn::Clockwise,
+        [r.x + tl[0], r.y],
+    );
     p.close();
 }
 

@@ -6,6 +6,7 @@
 //! What's drawn is [`ruin::paint`](crate::paint)'s; here is when.
 
 use super::*;
+use crate::Change;
 use crate::paint::{PageBar, Scrollbar, ScrollbarLook, page_scrollbar, root_element};
 
 /// How a system's scrollbars look, and when they come and go. Times are in seconds.
@@ -163,15 +164,17 @@ impl Document {
     /// while after. The view is as large as the viewport the page is updated with. Dragging it, or pressing beside its
     /// thumb, scrolls the page by [`Response::unscrolled`]. The root element's `scrollbar-color` and `scrollbar-width`
     /// style it. Ruin's window has it on.
-    pub fn set_page_scrollbar(&mut self, on: bool) {
-        if self.bars.page != on {
-            self.bars.page = on;
-            self.media.page_bar = on.then_some(PageBar {
-                view: Rect::default(),
-                range: 0.0,
-            });
-            self.current = None;
+    pub fn set_page_scrollbar(&mut self, on: bool) -> Change {
+        if self.bars.page == on {
+            return Change::Unchanged;
         }
+        self.bars.page = on;
+        self.media.page_bar = on.then_some(PageBar {
+            view: Rect::default(),
+            range: 0.0,
+        });
+        self.current = None;
+        Change::Changed
     }
 
     pub fn page_scrollbar(&self) -> bool {

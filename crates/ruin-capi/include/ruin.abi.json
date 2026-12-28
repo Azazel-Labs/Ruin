@@ -1,18 +1,18 @@
 {
  "format": 1,
- "abi_version": 25,
+ "abi_version": 26,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
   {
    "name": "lib",
-   "docs": "Ruin's C API: a page, its input and its draw data behind a C ABI, for an engine or app in C, C++ or any\nlanguage that calls C, drawn with its own GPU code.\n\nA program links this crate's static or dynamic library, includes `include/ruin.h` (generated from these\nsources by `ruin-capi-gen`, and checked against them in CI), and makes two handles:\n\n- a `RuinDocument`: a page from HTML and CSS, brought up to date for a target's\n  size with `ruin_document_update`, which takes pointer, wheel, key and\n  text input along the way;\n- a `RuinCore`: the render core, which `ruin_core_update`\n  brings up to the document doing only the work its last update's damage needs, and which hands the program\n  what its backend uploads and draws: byte ranges of nine buffers, rectangles of an R8 atlas, layer target\n  sizes, passes and their items, and one shader, in WGSL (`ruin_shader_wgsl`) or as\n  HLSL math that an engine binds its own way (`shaders`).\n\n```c\nRuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);\nRuinCore *core = ruin_core_new(8192);\nfor (;;) {\n    ruin_document_pointer_move(doc, mouse_x, mouse_y);\n    ruin_document_update(doc, width, height, scale);\n    ruin_core_update(core, doc);\n    my_backend_draw(core); // uploads the writes, draws the passes\n}\n```\n\n`records` is the backend's half of the contract, written out field by field: the records the buffers hold,\nthe shader's bindings, and the numbers it reads. The header has it all as C structs and macros, with static\nassertions of the records' sizes on both sides. `examples/c/backend.h` is a backend in plain C that draws on the\nCPU, checked against Ruin's own CPU renderer.\n\nNo call unwinds into C: a panic comes back as `RUIN_ERROR_PANIC`, and leaves the\nhandle it happened in unusable. Strings are UTF-8, passed as a pointer and a length in bytes\n(`RUIN_NUL` for one that ends at a NUL byte). Each handle is freed by its own function, and\nused by one thread at a time.",
+   "docs": "Ruin's C API: a page, its input and its draw data behind a C ABI, for an engine or app in C, C++ or any\nlanguage that calls C, drawn with its own GPU code.\n\nA program links this crate's static or dynamic library, includes `include/ruin.h` (generated from these\nsources by `ruin-capi-gen`, and checked against them in CI), and makes two handles:\n\n- a `RuinDocument`: a page from HTML and CSS, brought up to date for a target's\n  size with `ruin_document_update`, which takes pointer, wheel, key and\n  text input along the way;\n- a `RuinCore`: the render core, which `ruin_core_update`\n  brings up to the document doing only the work its last update's damage needs, and which hands the program\n  what its backend uploads and draws: byte ranges of nine buffers, rectangles of an R8 atlas, layer target\n  sizes, passes and their items, and one shader, in WGSL (`ruin_shader_wgsl`) or as\n  HLSL math that an engine binds its own way (`shaders`).\n\n```c\nRuinDocument *doc = ruin_document_from_html(ruin_str(html));\nRuinCore *core = ruin_core_new(8192);\nfor (;;) {\n    ruin_document_pointer_move(doc, mouse_x, mouse_y);\n    ruin_document_update(doc, width, height, scale);\n    ruin_core_update(core, doc);\n    my_backend_draw(core); // uploads the writes, draws the passes\n}\n```\n\n`records` is the backend's half of the contract, written out field by field: the records the buffers hold,\nthe shader's bindings, and the numbers it reads. The header has it all as C structs and macros, with static\nassertions of the records' sizes on both sides. `examples/c/backend.h` is a backend in plain C that draws on the\nCPU, checked against Ruin's own CPU renderer.\n\nNo call unwinds into C: a panic comes back as `RUIN_ERROR_PANIC`, and leaves the\nhandle it happened in unusable. Strings are UTF-8, each a pointer and a length in bytes\n(`RuinStr`). Each handle is freed by its own function, and\nused by one thread at a time.",
    "items": [
     {
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 25,
+     "value": 26,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
@@ -89,6 +89,35 @@
      "docs": "Bytes weren't what they were meant to be: an image file it can't read, or pixels of the wrong size."
     },
     {
+     "kind": "enum",
+     "name": "RuinChange",
+     "type": "u32",
+     "docs": "What a setter did. Every function that sets something answers with one: it changed (`RUIN_CHANGED`), it was so\nalready (`RUIN_UNCHANGED`), or it couldn't be set (`RUIN_CHANGE_FAILED`, which is 0), with the reason in\n`ruin_last_error` and `ruin_last_status`. So `if (!ruin_document_set_checked(doc, node, true))` is a failure.",
+     "in_c": true,
+     "constants": ["RUIN_CHANGE_FAILED", "RUIN_CHANGED", "RUIN_UNCHANGED"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CHANGE_FAILED",
+     "type": "RuinChange",
+     "value": 0,
+     "docs": "It couldn't be set, and is what it was: `ruin_last_error` says why."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_CHANGED",
+     "type": "RuinChange",
+     "value": 1,
+     "docs": "It's set, and was something else before."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_UNCHANGED",
+     "type": "RuinChange",
+     "value": 2,
+     "docs": "It was set to that already, so nothing changed."
+    },
+    {
      "kind": "constant",
      "name": "RUIN_NUL",
      "type": "usize",
@@ -98,7 +127,7 @@
     {
      "kind": "struct",
      "name": "RuinStr",
-     "docs": "A UTF-8 view: `len` bytes from `ptr`. As an input, it borrows the host's bytes for the call; `RUIN_NUL`\nreads up to a NUL terminator. Returned views belong to Ruin and include a NUL byte after `len` bytes.\nCallback input views can be length-delimited without a terminator, as documented by that callback.\nEach returning function says how long they stay valid. An empty view may have a null `ptr`.",
+     "docs": "Text, in and out: `len` bytes of UTF-8 from `ptr`. `RUIN_STR(\"score\")` makes one of a literal and `ruin_str(text)`\none of a C string, and in C++ a function also takes a literal, a `std::string` or a `std::string_view` as it is.\n\nText given to a function is the host's, read during the call: Ruin copies what it keeps. It needs no NUL byte after\nit, and a `len` of `RUIN_NUL` says that it ends at its first one. Text that Ruin gives is Ruin's: each function says\nhow long it stays valid. It has a NUL byte after its `len` bytes, except where a callback says otherwise. An empty one\nmay have a null `ptr`. \"Readable\" text, as the functions here ask for, has `len` bytes that can be read, or a NUL byte\nsomewhere when `len` is `RUIN_NUL`, or no bytes at all: a null `ptr` and `len` 0.",
      "size": {"64": 16, "32": 8},
      "align": {"64": 8, "32": 4},
      "fields": [
@@ -1934,21 +1963,15 @@
     {
      "kind": "function",
      "name": "ruin_document_from_html",
-     "docs": "Makes a document from a page's HTML (`len` bytes, or `RUIN_NUL` for a NUL-terminated\nstring), with its `<style>` elements. It opens no files: hand over those that the page names\n(`ruin_document_wanted_file`), or draw it without them. Problems in it are\ndiagnostics (`ruin_document_diagnostics`), not failures. Returns null on a failure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
-     "params": [
-      {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["html"]}
-     ],
+     "docs": "Makes a document from a page's HTML, with its `<style>` elements. It opens no files: hand over those that the page names\n(`ruin_document_wanted_file`), or draw it without them. Problems in it are\ndiagnostics (`ruin_document_diagnostics`), not failures. Returns null on a failure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` is readable.",
+     "params": [{"name": "html", "type": "RuinStr", "is": "string", "null": "empty"}],
      "returns": {"type": {"pointer": "RuinDocument"}, "is": "handle", "free": "ruin_document_free", "failure": null}
     },
     {
      "kind": "function",
      "name": "ruin_document_open",
-     "docs": "Makes a document from an HTML file at `path` (UTF-8), with the style sheets it links, read from beside it.\nReturns null on a failure: `RUIN_ERROR_IO` when the file can't be read.\n\n# Safety\n\n`path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
-     "params": [
-      {"name": "path", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["path"]}
-     ],
+     "docs": "Makes a document from an HTML file at `path` (UTF-8), with the style sheets it links, read from beside it.\nReturns null on a failure: `RUIN_ERROR_IO` when the file can't be read.\n\n# Safety\n\n`path` is readable.",
+     "params": [{"name": "path", "type": "RuinStr", "is": "string", "null": "empty"}],
      "returns": {"type": {"pointer": "RuinDocument"}, "is": "handle", "free": "ruin_document_free", "failure": null}
     },
     {
@@ -1970,21 +1993,13 @@
     {
      "kind": "function",
      "name": "ruin_document_set_stylesheet",
-     "docs": "Adds an author style sheet after the page's own (`name` is for diagnostics).\n\n# Safety\n\n`doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.",
+     "docs": "Adds an author style sheet after the page's own (`name` is for diagnostics).\n\n# Safety\n\n`doc` is null or a live document; `name` and `css` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {"name": "css", "type": {"pointer": "char", "const": true}, "is": "string", "count": "css_len", "null": "empty"},
-      {"name": "css_len", "type": "usize", "is": "count", "of": ["css"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "constant",
@@ -2010,31 +2025,22 @@
     {
      "kind": "function",
      "name": "ruin_document_set_stylesheet_origin",
-     "docs": "Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author,\nuser, then user agent; important priority reverses that order. Invalid origins return\n`RUIN_ERROR_RANGE` without changing the sheet. The strings are copied before returning.\n\n# Safety\n\n`doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.",
+     "docs": "Adds or replaces a named style sheet with a `RUIN_ORIGIN_*` origin. Normal priority is author, user, then user\nagent; important priority reverses that order. An invalid origin fails with `RUIN_ERROR_RANGE` and changes\nnothing. The strings are copied before returning.\n\n# Safety\n\n`doc` is null or a live document; `name` and `css` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {"name": "css", "type": {"pointer": "char", "const": true}, "is": "string", "count": "css_len", "null": "empty"},
-      {"name": "css_len", "type": "usize", "is": "count", "of": ["css"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "origin", "type": "u32", "values": "RuinOrigin"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_load_image",
-     "docs": "Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2, whatever its name) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
+     "docs": "Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2, whatever its name) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
-      {"name": "src_len", "type": "usize", "is": "count", "of": ["src"]},
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "bytes",
        "type": {"pointer": "u8", "const": true},
@@ -2050,11 +2056,10 @@
     {
      "kind": "function",
      "name": "ruin_document_set_image_rgba",
-     "docs": "Shows `width` by `height` straight-alpha RGBA8 pixels, rows top to bottom (`width * height * 4` bytes at\n`pixels`, copied before it returns), in every `img` whose `src` is `src`: for an image the host made or decoded\nitself.\n\n# Safety\n\n`doc` is null or a live document; `src` points to as many readable bytes as `src_len` says, and `pixels` to\n`width * height * 4`.",
+     "docs": "Shows `width` by `height` straight-alpha RGBA8 pixels, rows top to bottom (`width * height * 4` bytes at\n`pixels`, copied before it returns), in every `img` whose `src` is `src`: for an image the host made or decoded\nitself.\n\n# Safety\n\n`doc` is null or a live document; `src` is readable, and `pixels` to\n`width * height * 4`.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
-      {"name": "src_len", "type": "usize", "is": "count", "of": ["src"]},
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "width", "type": "u32"},
       {"name": "height", "type": "u32"},
       {
@@ -2066,16 +2071,15 @@
        "null": "empty"
       }
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_remove_image",
-     "docs": "Forgets the image given under `src`: the `img`s showing it are empty until another is.\n\n# Safety\n\n`doc` is null or a live document; `src` points to as many readable bytes as `src_len` says.",
+     "docs": "Forgets the image given under `src`: the `img`s showing it are empty until another is.\n\n# Safety\n\n`doc` is null or a live document; `src` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
-      {"name": "src_len", "type": "usize", "is": "count", "of": ["src"]}
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -2087,7 +2091,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "seconds", "type": "f64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -2129,90 +2133,59 @@
     {
      "kind": "function",
      "name": "ruin_document_element",
-     "docs": "The element whose `id` attribute is `id`, or `RUIN_NO_NODE`.\n\n# Safety\n\n`doc` is null or a live document; `id` points to `len` readable bytes.",
+     "docs": "The element whose `id` attribute is `id`, or `RUIN_NO_NODE`.\n\n# Safety\n\n`doc` is null or a live document; `id` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "id", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["id"]}
+      {"name": "id", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinNode", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_text",
-     "docs": "Replaces a text node's text, or an element's first text child's. Fails with\n`RUIN_ERROR_RANGE` for an element with no text in it.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
+     "docs": "Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text as\nits content. A `textarea`'s is its starting value, which shows until a user edits it. Fails with\n`RUIN_ERROR_RANGE` for an element that holds only other elements (give the one the\ntext belongs in), and for one that never shows text of its own, such as `img` or `input`\n(`ruin_document_set_value` sets a field's).\n\n# Safety\n\n`doc` is null or a live document; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_class",
-     "docs": "Adds class `name` to an element, or takes it away when `on` is false.\nThe name must be one nonempty token without ASCII whitespace (`RUIN_ERROR_FORMAT` otherwise).\nRemoved nodes return `RUIN_ERROR_RANGE`; non-elements return `RUIN_ERROR_STATE`.\nFor repeated edits, register a class with `ruin_document_class` and use `ruin_document_set_class_id`.\n\n# Safety\n\n`doc` is null or a live document; `name` points to `len` readable bytes.",
+     "docs": "Adds class `name` to an element, or takes it away when `on` is false. The name must be one nonempty token without\nASCII whitespace (it fails with `RUIN_ERROR_FORMAT` otherwise). A removed node fails with `RUIN_ERROR_RANGE`, and\none that isn't an element with `RUIN_ERROR_STATE`. For repeated edits, register a class with `ruin_document_class`\nand use `ruin_document_set_class_id`.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_attr",
-     "docs": "Sets attribute `name` of an element to `value`, or removes it when `value` is null.\n\n# Safety\n\n`doc` is null or a live document; `name` and `value` (when not null) point to as many readable bytes as their\nlengths say.",
+     "docs": "Sets attribute `name` of an element to `value`, or removes it when `value` has a null `ptr`.\n\n# Safety\n\n`doc` is null or a live document; `name` and `value` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {
-       "name": "value",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "value_len",
-       "null": "none"
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_style",
-     "docs": "Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there.\nA null or empty `value` takes the property away. `value` is as CSS writes it: `40%`, or `40% !important`.\nFails with `RUIN_ERROR_FORMAT` when that isn't one declaration Ruin takes, a misspelled property say, and\n`RUIN_ERROR_STATE` for a node that isn't an element; `ruin_last_error` says why, and the element\nstays as it was.\n\n# Safety\n\n`doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their\nlengths say.",
+     "docs": "Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there.\nA null or empty `value` takes the property away. `value` is as CSS writes it: `40%`, or `40% !important`.\nFails with `RUIN_ERROR_FORMAT` when that isn't one declaration Ruin takes, a misspelled property say, and\n`RUIN_ERROR_STATE` for a node that isn't an element; `ruin_last_error` says why, and the element\nstays as it was.\n\n# Safety\n\n`doc` is null or a live document; `property` and `value` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {
-       "name": "property",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "property_len",
-       "null": "empty"
-      },
-      {"name": "property_len", "type": "usize", "is": "count", "of": ["property"]},
-      {
-       "name": "value",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "value_len",
-       "null": "none"
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "property", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -2257,7 +2230,7 @@
     {
      "kind": "function",
      "name": "ruin_document_diagnostics",
-     "docs": "Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there\nare none. Valid until the next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Every problem found in the page's markup and CSS so far, as text with source lines and fixes: empty when there\nare none. Valid until the next call on the document. `ruin_document_check`\ngives them one by one, with likely mistakes besides.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
      "returns": {
       "type": "RuinStr",
@@ -2362,7 +2335,7 @@
   },
   {
    "name": "files",
-   "docs": "A page's files from memory: which style sheets, animations, images and fonts it names, and handing over each, for a\ngame that keeps its files in an archive of its own. Ruin opens no file for a document made by\n`ruin_document_from_html`: it's given them, or draws without them.\n\n```c\nRuinStr name;\nfor (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {\n    Bytes b = my_archive_read(name.ptr);\n    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);\n    else ruin_document_file_failed(doc, kind, name.ptr, name.len, \"not in the archive\", RUIN_NUL);\n}\n```",
+   "docs": "A page's files from memory: which style sheets, animations, images and fonts it names, and handing over each, for a\ngame that keeps its files in an archive of its own. Ruin opens no file for a document made by\n`ruin_document_from_html`: it's given them, or draws without them.\n\n```c\nRuinStr name;\nfor (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {\n    Bytes b = my_archive_read(name.ptr);\n    if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);\n    else ruin_document_file_failed(doc, kind, name, RUIN_STR(\"not in the archive\"));\n}\n```",
    "items": [
     {
      "kind": "constant",
@@ -2419,18 +2392,11 @@
     {
      "kind": "function",
      "name": "ruin_document_load_file",
-     "docs": "Gives the page the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), from its `len` bytes, which are\ncopied or decoded before this returns: a style sheet or an animation as UTF-8, an image or a font in a format that\n`ruin_document_load_image` or\n`ruin_document_load_font` reads. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't that, which also counts as\n`ruin_document_file_failed`, and with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` and `bytes` point to as many readable bytes as their lengths say.",
+     "docs": "Gives the page the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), from its `len` bytes, which are\ncopied or decoded before this returns: a style sheet or an animation as UTF-8, an image or a font in a format that\n`ruin_document_load_image` or\n`ruin_document_load_font` reads. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't that, which also counts as\n`ruin_document_file_failed`, and with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable; `bytes` points to `len` readable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "kind", "type": "u32", "values": "RuinFileKind"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "bytes",
        "type": {"pointer": "u8", "const": true},
@@ -2446,20 +2412,12 @@
     {
      "kind": "function",
      "name": "ruin_document_file_failed",
-     "docs": "Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for\npeople to read: the page's diagnostics have it as an error\n(`ruin_document_diagnostics`), `missing-stylesheet`,\n`missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of\nits rule is wanted instead, and the error comes once none is left. A file that turns up after all can still be\nloaded, but for a style sheet, which `ruin_document_set_stylesheet`\nadds. Fails with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` and `why` point to as many readable bytes as their lengths say.",
+     "docs": "Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for\npeople to read: the page's diagnostics have it as an error\n(`ruin_document_diagnostics`), `missing-stylesheet`,\n`missing-animation`, `missing-image` or `missing-font`, and it's drawn without the file. For a font, the next file of\nits rule is wanted instead, and the error comes once none is left. A file that turns up after all can still be\nloaded, but for a style sheet, which `ruin_document_set_stylesheet`\nadds. Fails with `RUIN_ERROR_RANGE` for a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document; `name` and `why` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "kind", "type": "u32", "values": "RuinFileKind"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {"name": "why", "type": {"pointer": "char", "const": true}, "is": "string", "count": "why_len", "null": "empty"},
-      {"name": "why_len", "type": "usize", "is": "count", "of": ["why"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "why", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -2474,7 +2432,7 @@
   },
   {
    "name": "cook",
-   "docs": "Pages cooked when a game is built: what parsing a page's HTML and CSS gives, as bytes to package beside them, so that\nopening the page in the game doesn't parse it.\n\n```c\n// When the game is built, with the library that the game will have: open the page and give it its files, as the game does.\nRuinDocument *doc = ruin_document_from_html(html, html_len);\ngive_files(doc);\nreport(ruin_document_diagnostics(doc));\nRuinBytes cooked;\nruin_document_cook(doc, &cooked);\nwrite_file(\"menu.html.cooked\", cooked.data, cooked.len);\n\n// In the game: the same, with those bytes.\nRuinDocument *doc = ruin_document_from_cooked(html, html_len, cooked, cooked_len);\ngive_files(doc);\n```",
+   "docs": "Pages cooked when a game is built: what parsing a page's HTML and CSS gives, as bytes to package beside them, so that\nopening the page in the game doesn't parse it.\n\n```c\n// When the game is built, with the library that the game will have: open the page and give it its files, as the game does.\nRuinDocument *doc = ruin_document_from_html(html);\ngive_files(doc);\nreport(ruin_document_diagnostics(doc));\nRuinBytes cooked;\nruin_document_cook(doc, &cooked);\nwrite_file(\"menu.html.cooked\", cooked.data, cooked.len);\n\n// In the game: the same, with those bytes.\nRuinDocument *doc = ruin_document_from_cooked(html, cooked, cooked_len);\ngive_files(doc);\n```",
    "items": [
     {
      "kind": "struct",
@@ -2514,10 +2472,9 @@
     {
      "kind": "function",
      "name": "ruin_document_from_cooked",
-     "docs": "`ruin_document_from_html` for a page that was cooked: what\n`ruin_document_cook` gave (`cooked_len` bytes, copied before this returns) is read rather than parse the HTML and the\nstyle sheets the page is given. It makes the same page. Whatever isn't what was cooked, to the byte, is parsed, and all\nof it is when another build of Ruin cooked it or there are no bytes: `ruin_document_was_cooked` tells. Returns null on a\nfailure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` and `cooked` point to as many readable bytes as their lengths say (`html` to a NUL byte, for `RUIN_NUL`).",
+     "docs": "`ruin_document_from_html` for a page that was cooked: what\n`ruin_document_cook` gave (`cooked_len` bytes, copied before this returns) is read rather than parse the HTML and the\nstyle sheets the page is given. It makes the same page. Whatever isn't what was cooked, to the byte, is parsed, and all\nof it is when another build of Ruin cooked it or there are no bytes: `ruin_document_was_cooked` tells. Returns null on a\nfailure (the HTML isn't UTF-8).\n\n# Safety\n\n`html` is readable; `cooked` points to `cooked_len` readable bytes.",
      "params": [
-      {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["html"]},
+      {"name": "html", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "cooked",
        "type": {"pointer": "u8", "const": true},
@@ -2543,6 +2500,120 @@
      "docs": "Which build of Ruin's parser the library has, as a hash of its code: what another one cooked isn't read. For the key of\na cache of cooked pages, with the page's own files. Valid for as long as the library is loaded.",
      "params": [],
      "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    }
+   ]
+  },
+  {
+   "name": "problems",
+   "docs": "What's wrong in a page, one problem at a time: how bad, its kind, its place and what to do about it, for a host that\nshows them its own way.\n\n```c\nuint32_t n = ruin_document_check(doc);\nRuinProblem p;\nfor (uint32_t i = 0; i < n && ruin_document_problem(doc, i, &p) == RUIN_OK; i++)\n    printf(\"%s:%u:%u: %s\\n\", p.file.ptr, p.line, p.column, p.message.ptr);\n```",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_SEVERITY_WARNING",
+     "type": "u32",
+     "value": 1,
+     "docs": "Ruin read the page and ignored this part of it, or it's likely a mistake."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SEVERITY_ERROR",
+     "type": "u32",
+     "value": 2,
+     "docs": "The page didn't mean what it says, or couldn't be read past this point."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinProblem",
+     "docs": "A problem in a page (`ruin_document_problem`). Its strings end with a NUL byte that their length leaves out.",
+     "size": {"64": 88, "32": 52},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {
+       "name": "severity",
+       "type": "u32",
+       "values": "RuinSeverity",
+       "offset": {"64": 0, "32": 0},
+       "docs": "`RUIN_SEVERITY_WARNING` or `RUIN_SEVERITY_ERROR`."
+      },
+      {
+       "name": "line",
+       "type": "u32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "Where it starts: the line and the character in it, both from 1."
+      },
+      {"name": "column", "type": "u32", "offset": {"64": 8, "32": 8}},
+      {
+       "name": "end_line",
+       "type": "u32",
+       "offset": {"64": 12, "32": 12},
+       "docs": "Where it ends, just past its last character."
+      },
+      {"name": "end_column", "type": "u32", "offset": {"64": 16, "32": 16}},
+      {
+       "name": "code",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 24, "32": 20},
+       "docs": "Its kind, which stays the same from version to version: `unknown-property`."
+      },
+      {
+       "name": "message",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 40, "32": 28},
+       "docs": "What's wrong, for people to read."
+      },
+      {
+       "name": "help",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 56, "32": 36},
+       "docs": "What to do instead, or empty."
+      },
+      {
+       "name": "file",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 72, "32": 44},
+       "docs": "The page or style sheet it's in, by the name it was given."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_check",
+     "docs": "Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those\n`ruin_document_diagnostics` lists, and likely mistakes besides, such\nas a file the page names that it was never given, a class close to one in a rule, characters no font has, or\n`{{gold}}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.\nReturns 0 for a null or unusable document too, with the reason in\n`ruin_last_error`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "u32", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_problem",
+     "docs": "Writes problem `index` of those the last `ruin_document_check` found to `out`. Its strings are valid until the\nnext check of the document, or until it's freed. Fails with `RUIN_ERROR_RANGE` past the last one.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "index", "type": "u32"},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinProblem"},
+       "is": "value",
+       "direction": "out",
+       "null": "refused",
+       "valid": {"until": "next_call", "on": "doc"}
+      }
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSeverity",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SEVERITY_WARNING", "RUIN_SEVERITY_ERROR"]
     }
    ]
   },
@@ -2591,7 +2662,7 @@
       },
       {"name": "reference_len", "type": "usize", "is": "count", "of": ["reference"]}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -2615,7 +2686,7 @@
       },
       {"name": "reference_len", "type": "usize", "is": "count", "of": ["reference"]}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "flags",
@@ -2711,6 +2782,123 @@
      "docs": "AltGr, which types a layout's third character."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_SOUTH",
+     "type": "u32",
+     "value": 0,
+     "docs": "A gamepad's button, by where it is on the standard layout, as `ruin_document_pad_button` takes it: the bottom face\nbutton (A, Cross). It presses what's focused."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_EAST",
+     "type": "u32",
+     "value": 1,
+     "docs": "The right face button (B, Circle). It goes back."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_WEST",
+     "type": "u32",
+     "value": 2,
+     "docs": "The left face button (X, Square)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_NORTH",
+     "type": "u32",
+     "value": 3,
+     "docs": "The top face button (Y, Triangle)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_LEFT_BUMPER",
+     "type": "u32",
+     "value": 4,
+     "docs": "The left bumper (LB, L1)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_RIGHT_BUMPER",
+     "type": "u32",
+     "value": 5,
+     "docs": "The right bumper (RB, R1)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_LEFT_TRIGGER",
+     "type": "u32",
+     "value": 6,
+     "docs": "The left trigger (LT, L2)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_RIGHT_TRIGGER",
+     "type": "u32",
+     "value": 7,
+     "docs": "The right trigger (RT, R2)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_SELECT",
+     "type": "u32",
+     "value": 8,
+     "docs": "The smaller middle button on the left: Back, View, Share or Select."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_START",
+     "type": "u32",
+     "value": 9,
+     "docs": "The smaller middle button on the right: Start, Menu or Options."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_LEFT_STICK",
+     "type": "u32",
+     "value": 10,
+     "docs": "The left stick, pressed in."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_BUTTON_RIGHT_STICK",
+     "type": "u32",
+     "value": 11,
+     "docs": "The right stick, pressed in."
+    },
+    {"kind": "constant", "name": "RUIN_PAD_BUTTON_UP", "type": "u32", "value": 12, "docs": "The d-pad, up."},
+    {"kind": "constant", "name": "RUIN_PAD_BUTTON_DOWN", "type": "u32", "value": 13, "docs": "The d-pad, down."},
+    {"kind": "constant", "name": "RUIN_PAD_BUTTON_LEFT", "type": "u32", "value": 14, "docs": "The d-pad, left."},
+    {"kind": "constant", "name": "RUIN_PAD_BUTTON_RIGHT", "type": "u32", "value": 15, "docs": "The d-pad, right."},
+    {"kind": "constant", "name": "RUIN_PAD_BUTTON_HOME", "type": "u32", "value": 16, "docs": "The logo button."},
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_AXIS_LEFT_X",
+     "type": "u32",
+     "value": 0,
+     "docs": "A gamepad's stick axis, as `ruin_document_pad_axis` takes it: the left stick's, positive to the right."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_AXIS_LEFT_Y",
+     "type": "u32",
+     "value": 1,
+     "docs": "The left stick's, positive **down**: Unity, Unreal and Bevy have up positive, so send the negation of theirs."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_AXIS_RIGHT_X",
+     "type": "u32",
+     "value": 2,
+     "docs": "The right stick's, positive to the right."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_AXIS_RIGHT_Y",
+     "type": "u32",
+     "value": 3,
+     "docs": "The right stick's, positive **down**."
+    },
+    {
      "kind": "struct",
      "name": "RuinPointerEvent",
      "docs": "A pointer event of any kind, for `ruin_document_pointer_event`.",
@@ -2763,7 +2951,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -2853,23 +3041,31 @@
      "returns": {"type": "RuinResponse", "failure": "zero"}
     },
     {
+     "kind": "enum",
+     "name": "RuinPress",
+     "type": "u32",
+     "docs": "What a key or a button did.",
+     "in_c": true,
+     "constants": ["RUIN_PRESS_UP", "RUIN_PRESS_DOWN", "RUIN_PRESS_HELD"]
+    },
+    {"kind": "constant", "name": "RUIN_PRESS_UP", "type": "RuinPress", "value": 0, "docs": "It was let go."},
+    {"kind": "constant", "name": "RUIN_PRESS_DOWN", "type": "RuinPress", "value": 1, "docs": "It was pressed."},
+    {
+     "kind": "constant",
+     "name": "RUIN_PRESS_HELD",
+     "type": "RuinPress",
+     "value": 2,
+     "docs": "It's a key still held, sent again by the system's key repeat."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_key",
-     "docs": "A key went down or up. `key` is what it means on the user's layout, as the UI Events spec names it (`\"a\"`,\n`\"Enter\"`, `\"ArrowLeft\"`); `code` is which key it is whatever the layout (`\"KeyA\"`), or empty. `mods` is\n`RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`.\n\n# Safety\n\n`doc` is null or a live document; `key` and `code` point to as many readable bytes as their lengths say.",
+     "docs": "A key went down or up, as `press` says. `key` is what it means on the user's layout, as the UI Events spec names it (`\"a\"`,\n`\"Enter\"`, `\"ArrowLeft\"`); `code` is which key it is whatever the layout (`\"KeyA\"`), or empty. `mods` is\n`RUIN_MOD_SHIFT` and the rest, or'd. Send what it types after it, with `ruin_document_text`. A name spelled another\nway (`\"enter\"`, `\"Return\"`) does nothing, and is one of the document's problems (`unknown-key`).\n\n# Safety\n\n`doc` is null or a live document; `key` and `code` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "key", "type": {"pointer": "char", "const": true}, "is": "string", "count": "key_len", "null": "empty"},
-      {"name": "key_len", "type": "usize", "is": "count", "of": ["key"]},
-      {
-       "name": "code",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "code_len",
-       "null": "empty"
-      },
-      {"name": "code_len", "type": "usize", "is": "count", "of": ["code"]},
-      {"name": "down", "type": "bool"},
-      {"name": "repeat", "type": "bool"},
+      {"name": "key", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "code", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "press", "type": "RuinPress"},
       {"name": "mods", "type": "u32", "values": "RuinMods"}
      ],
      "returns": {"type": "RuinResponse", "failure": "zero"}
@@ -2877,11 +3073,10 @@
     {
      "kind": "function",
      "name": "ruin_document_text",
-     "docs": "Text typed into the field the user is editing: what a key typed, a paste, or what an input method committed.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
+     "docs": "Text typed into the field the user is editing: what a key typed, a paste, or what an input method committed.\n\n# Safety\n\n`doc` is null or a live document; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinResponse", "failure": "zero"}
     },
@@ -2895,21 +3090,21 @@
     {
      "kind": "function",
      "name": "ruin_document_pad_button",
-     "docs": "A gamepad's button went down or up, by its index on the standard layout (0 is the bottom face button).\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "A gamepad's button went down or up (`press`, never `RUIN_PRESS_HELD`: Ruin repeats a held one itself): `index` is `RUIN_PAD_BUTTON_SOUTH` and the rest, the standard layout's order\n(a browser's `Gamepad.buttons`).\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "index", "type": "u32"},
-      {"name": "down", "type": "bool"}
+      {"name": "index", "type": "u32", "values": "RuinPadButton"},
+      {"name": "press", "type": "RuinPress"}
      ],
      "returns": {"type": "RuinResponse", "failure": "zero"}
     },
     {
      "kind": "function",
      "name": "ruin_document_pad_axis",
-     "docs": "A gamepad's stick moved, by its axis' index on the standard layout (0 left x, 1 left y, 2 right x, 3 right y),\nto `value` from -1 to 1.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "A gamepad's stick moved: `index` is `RUIN_PAD_AXIS_LEFT_X` and the rest, and `value` goes from -1 to 1, right and\n**down** positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive: send the negation of\ntheir y.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "index", "type": "u32"},
+      {"name": "index", "type": "u32", "values": "RuinPadAxis"},
       {"name": "value", "type": "f32"}
      ],
      "returns": {"type": "RuinResponse", "failure": "zero"}
@@ -2934,6 +3129,38 @@
      "type": "u32",
      "in_c": false,
      "constants": ["RUIN_PHASE_MOVE", "RUIN_PHASE_DOWN", "RUIN_PHASE_UP", "RUIN_PHASE_LEAVE", "RUIN_PHASE_CANCEL"]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinPadButton",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_PAD_BUTTON_SOUTH",
+      "RUIN_PAD_BUTTON_EAST",
+      "RUIN_PAD_BUTTON_WEST",
+      "RUIN_PAD_BUTTON_NORTH",
+      "RUIN_PAD_BUTTON_LEFT_BUMPER",
+      "RUIN_PAD_BUTTON_RIGHT_BUMPER",
+      "RUIN_PAD_BUTTON_LEFT_TRIGGER",
+      "RUIN_PAD_BUTTON_RIGHT_TRIGGER",
+      "RUIN_PAD_BUTTON_SELECT",
+      "RUIN_PAD_BUTTON_START",
+      "RUIN_PAD_BUTTON_LEFT_STICK",
+      "RUIN_PAD_BUTTON_RIGHT_STICK",
+      "RUIN_PAD_BUTTON_UP",
+      "RUIN_PAD_BUTTON_DOWN",
+      "RUIN_PAD_BUTTON_LEFT",
+      "RUIN_PAD_BUTTON_RIGHT",
+      "RUIN_PAD_BUTTON_HOME"
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinPadAxis",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_PAD_AXIS_LEFT_X", "RUIN_PAD_AXIS_LEFT_Y", "RUIN_PAD_AXIS_RIGHT_X", "RUIN_PAD_AXIS_RIGHT_Y"]
     },
     {
      "kind": "flags",
@@ -2967,11 +3194,11 @@
     },
     {
      "kind": "function",
-     "name": "ruin_document_open_inspector",
-     "docs": "Opens the inspector over the document (`open`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,\nor a device without a keyboard. `RUIN_ERROR_STATE` when opening one that\n`ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.\n\n# Safety\n`doc` is null or a live document, used exclusively for this call.",
+     "name": "ruin_document_show_inspector",
+     "docs": "Opens the inspector over the document (`show`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,\nor a device without a keyboard. `RUIN_ERROR_STATE` when opening one that\n`ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.\n\n# Safety\n`doc` is null or a live document, used exclusively for this call.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "open", "type": "bool"}
+      {"name": "show", "type": "bool"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -3059,7 +3286,7 @@
     {
      "kind": "struct",
      "name": "RuinDragItem",
-     "docs": "One thing a drag carries, its strings each as a pointer and a length in bytes. Given to Ruin, a string\nneedn't end with a NUL byte (or its length is `RUIN_NUL` when it does), and one\nthat's absent is null with length 0. From Ruin, each ends with a NUL byte that isn't counted.",
+     "docs": "One thing a drag carries, with its strings. One that's absent is empty. From Ruin, each ends with a NUL byte\nthat isn't counted.",
      "size": {"64": 72, "32": 36},
      "align": {"64": 8, "32": 4},
      "fields": [
@@ -3072,44 +3299,36 @@
       },
       {
        "name": "mime",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "mime_len",
        "null": "empty",
        "offset": {"64": 8, "32": 4},
        "docs": "Its MIME type (`image/png`): for a file given only a path, guessed from its extension when empty."
       },
-      {"name": "mime_len", "type": "usize", "is": "count", "of": ["mime"], "offset": {"64": 16, "32": 8}},
       {
        "name": "name",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "name_len",
        "null": "empty",
        "offset": {"64": 24, "32": 12},
        "docs": "A file's name."
       },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"], "offset": {"64": 32, "32": 16}},
       {
        "name": "path",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "path_len",
        "null": "empty",
        "offset": {"64": 40, "32": 20},
        "docs": "A file's path, where the host has one: its name is the path's last part when `name` is empty."
       },
-      {"name": "path_len", "type": "usize", "is": "count", "of": ["path"], "offset": {"64": 48, "32": 24}},
       {
        "name": "value",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "value_len",
        "null": "empty",
        "offset": {"64": 56, "32": 28},
        "docs": "The text, the link, or what an element dragged on the page carries (its `drag-value`)."
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"], "offset": {"64": 64, "32": 32}}
+      }
      ]
     },
     {
@@ -3208,7 +3427,7 @@
       {"name": "css_px_per_inch", "type": "f32"},
       {"name": "source", "type": "u32", "values": "RuinDensitySource"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3237,7 +3456,7 @@
       {"name": "touch_slop", "type": "f32"},
       {"name": "multi_click", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3247,7 +3466,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3264,7 +3483,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3374,7 +3593,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3409,11 +3628,10 @@
     {
      "kind": "function",
      "name": "ruin_document_save_frame_capture",
-     "docs": "Saves the document's frame, as its last update left it, to a capture file at `path` (UTF-8; `.ruincap` by\nconvention): its display list drawn at the last update's scale, with its glyphs and images, the elements it\ndraws for, the frame history, and every draw in order. `RUIN_ERROR_STATE` before the first update,\n`RUIN_ERROR_IO` when the file can't be written.\n\n# Safety\n\n`doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "Saves the document's frame, as its last update left it, to a capture file at `path` (UTF-8; `.ruincap` by\nconvention): its display list drawn at the last update's scale, with its glyphs and images, the elements it\ndraws for, the frame history, and every draw in order. `RUIN_ERROR_STATE` before the first update,\n`RUIN_ERROR_IO` when the file can't be written.\n\n# Safety\n\n`doc` is null or a live document; `path` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "path", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["path"]}
+      {"name": "path", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     }
@@ -3443,23 +3661,22 @@
     {
      "kind": "function",
      "name": "ruin_document_set_perf_overlay_key",
-     "docs": "The key that shows and hides the perf overlay for user 1, as `\"F3\"` or `\"Ctrl+Shift+P\"` (UTF-8): a key's name\nor code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An\nempty or null `key` takes the key away, as a shipped game has it. `RUIN_ERROR_FORMAT` for a key that doesn't\nread, which changes nothing.\n\n# Safety\n\n`doc` is null or a live document; `key` is null or points to `len` readable bytes (to a NUL byte, for\n`RUIN_NUL`).",
+     "docs": "The key that shows and hides the perf overlay for user 1, as `\"F3\"` or `\"Ctrl+Shift+P\"` (UTF-8): a key's name or\ncode, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An empty\nor null `key` takes the key away, as a shipped game has it. Fails with `RUIN_ERROR_FORMAT` for a key that\ndoesn't read, and changes nothing.\n\n# Safety\n\n`doc` is null or a live document; `key` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "key", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["key"]}
+      {"name": "key", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_perf_overlay_budget",
-     "docs": "The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a\nsixtieth of a second by default. `RUIN_ERROR_RANGE` unless it's above zero and finite.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a sixtieth\nof a second by default. Fails with `RUIN_ERROR_RANGE` unless it's above zero and finite.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "seconds", "type": "f64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3471,11 +3688,10 @@
     {
      "kind": "function",
      "name": "ruin_document_save_perf_overlay",
-     "docs": "Saves the frames the shown perf overlay keeps to a recording file at `path` (UTF-8; `.ruincap` by\nconvention), which `ruin capture` and the inspector open to step through. The overlay's Save button saves to\nthe folder `RUIN_CAPTURE_DIR` names, or the working folder. `RUIN_ERROR_IO` when the file can't be written.\n\n# Safety\n\n`doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "Saves the frames the shown perf overlay keeps to a recording file at `path` (UTF-8; `.ruincap` by\nconvention), which `ruin capture` and the inspector open to step through. The overlay's Save button saves to\nthe folder `RUIN_CAPTURE_DIR` names, or the working folder. `RUIN_ERROR_IO` when the file can't be written.\n\n# Safety\n\n`doc` is null or a live document; `path` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "path", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["path"]}
+      {"name": "path", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     }
@@ -3567,12 +3783,12 @@
     {
      "kind": "function",
      "name": "ruin_document_set_media_preferences",
-     "docs": "Changes media-query inputs for the next document update. Invalid color schemes leave both preferences\nunchanged and return `RUIN_ERROR_RANGE`, as do invalid contrast preferences. Existing layout, animation and transition rules apply normally.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Changes media-query inputs for the next document update. A color scheme or a contrast that isn't one fails with\n`RUIN_ERROR_RANGE` and changes neither. Existing layout, animation and transition rules apply normally.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "preferences", "type": "RuinMediaPreferences"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3584,13 +3800,13 @@
     {
      "kind": "function",
      "name": "ruin_document_set_system_accent",
-     "docs": "Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one\non dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's\ndesktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update\nrestyles what reads it, and `ruin_document_keep_state_from` carries it over. A color over `0xFFFFFF` is\n`RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one\non dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's\ndesktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update\nrestyles what reads it, and `ruin_document_keep_state_from` carries it over. Fails with `RUIN_ERROR_RANGE` for a\ncolor over `0xFFFFFF`.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "light", "type": "u32"},
       {"name": "dark", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -3644,12 +3860,12 @@
     {
      "kind": "function",
      "name": "ruin_document_set_media_input",
-     "docs": "Supply pointing capabilities for the next update. An unknown pointer constant returns RUIN_ERROR_RANGE\nwithout changing any capability. This does not change pointer routing or :hover interaction state.\n# Safety\n`doc` is null or a live document.",
+     "docs": "Supply pointing capabilities for the next update. An unknown pointer constant fails with RUIN_ERROR_RANGE and\nchanges none. This does not change pointer routing or :hover interaction state.\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "input", "type": "RuinMediaInput"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3666,7 +3882,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "dppx", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3844,12 +4060,12 @@
     {
      "kind": "function",
      "name": "ruin_document_set_media_screen",
-     "docs": "Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive\n(or both zero), returns `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive (or\nboth zero), fails with `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "screen", "type": "RuinMediaScreen"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3859,25 +4075,47 @@
      "returns": {"type": "RuinMediaScreen", "failure": "the defaults"}
     },
     {
+     "kind": "enum",
+     "name": "RuinScreenShape",
+     "type": "u32",
+     "docs": "A screen's shape, for `shape` queries.",
+     "in_c": true,
+     "constants": ["RUIN_SCREEN_SHAPE_RECT", "RUIN_SCREEN_SHAPE_ROUND"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SCREEN_SHAPE_RECT",
+     "type": "RuinScreenShape",
+     "value": 0,
+     "docs": "With corners (the default)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SCREEN_SHAPE_ROUND",
+     "type": "RuinScreenShape",
+     "value": 1,
+     "docs": "Round, as many watches' are."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_set_screen_kind",
-     "docs": "Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's\nround, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and its\nshape (one of the `RUIN_SCREEN_SHAPE_*`), for `shape`. An unknown rate or shape fails and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "update", "type": "RuinUpdateRate"},
-      {"name": "round", "type": "bool"}
+      {"name": "shape", "type": "RuinScreenShape"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_env_variables",
-     "docs": "Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that\nisn't finite returns `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that isn't\nfinite fails with `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "variables", "type": "RuinEnvVariables"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3895,19 +4133,11 @@
     {
      "kind": "function",
      "name": "ruin_document_load_animation",
-     "docs": "Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What\nthe file uses that Ruin doesn't draw becomes diagnostics. Fails with `RUIN_ERROR_FORMAT` when it isn't a\nLottie file.\n\n# Safety\n\n`doc` is null or a live document; `src` and `json` point to as many readable bytes as their lengths say.",
+     "docs": "Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What\nthe file uses that Ruin doesn't draw becomes diagnostics. Fails with `RUIN_ERROR_FORMAT` when it isn't a\nLottie file.\n\n# Safety\n\n`doc` is null or a live document; `src` and `json` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
-      {"name": "src_len", "type": "usize", "is": "count", "of": ["src"]},
-      {
-       "name": "json",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "json_len",
-       "null": "empty"
-      },
-      {"name": "json_len", "type": "usize", "is": "count", "of": ["json"]}
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "json", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -3951,7 +4181,7 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "speed", "type": "f64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -3978,12 +4208,11 @@
     {
      "kind": "function",
      "name": "ruin_document_lottie_play_marker",
-     "docs": "Plays the stretch of `node`'s animation its marker `name` marks, as `ruin_document_lottie_play_segment`\ndoes. Fails with `RUIN_ERROR_STATE` too when the animation has no such marker.\n\n# Safety\n\n`doc` is null or a live document; `name` points to `len` readable bytes.",
+     "docs": "Plays the stretch of `node`'s animation its marker `name` marks, as `ruin_document_lottie_play_segment`\ndoes. Fails with `RUIN_ERROR_STATE` too when the animation has no such marker.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -4087,7 +4316,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "jobs", "type": {"pointer": "RuinJobs", "const": true}, "is": "handle", "null": "none"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4105,28 +4334,12 @@
     {
      "kind": "struct",
      "name": "RuinAttr",
-     "docs": "An attribute for `ruin_document_create_element`: its name and value, each as many bytes as its length says\n(or up to its first NUL byte, for `RUIN_NUL`).",
+     "docs": "An attribute for `ruin_document_create_element`: its name and value.",
      "size": {"64": 32, "32": 16},
      "align": {"64": 8, "32": 4},
      "fields": [
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty",
-       "offset": {"64": 0, "32": 0}
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"], "offset": {"64": 8, "32": 4}},
-      {
-       "name": "value",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "value_len",
-       "null": "empty",
-       "offset": {"64": 16, "32": 8}
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"], "offset": {"64": 24, "32": 12}}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 0, "32": 0}},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 16, "32": 8}}
      ]
     },
     {
@@ -4147,13 +4360,12 @@
     {
      "kind": "function",
      "name": "ruin_document_create_element",
-     "docs": "Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`\n(`RUIN_NO_NODE`: after its last child), and returns it; `RUIN_NO_NODE` when it fails. Nothing is\nparsed, and what's made is what `ruin_document_insert_html` makes of the same element: an `input` is a text\nfield. Names are lowercased.\n\n# Safety\n\n`doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable\nattributes (it may be null when `count` is 0), each pointing to readable strings.",
+     "docs": "Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`\n(`RUIN_NO_NODE`: after its last child), and returns it; `RUIN_NO_NODE` when it fails. Nothing is\nparsed, and what's made is what `ruin_document_insert_html` makes of the same element: an `input` is a text\nfield. Names are lowercased.\n\n# Safety\n\n`doc` is null or a live document; `tag` is readable; `attrs` points to `count` readable\nattributes (it may be null when `count` is 0), each pointing to readable strings.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
       {"name": "before", "type": "RuinNode"},
-      {"name": "tag", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["tag"]},
+      {"name": "tag", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "attrs",
        "type": {"pointer": "RuinAttr", "const": true},
@@ -4169,26 +4381,24 @@
     {
      "kind": "function",
      "name": "ruin_document_create_text",
-     "docs": "Makes a text node of `text`, puts it into `parent` before its child `before` (`RUIN_NO_NODE`: after its last\nchild), and returns it; `RUIN_NO_NODE` when it fails.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
+     "docs": "Makes a text node of `text`, puts it into `parent` before its child `before` (`RUIN_NO_NODE`: after its last\nchild), and returns it; `RUIN_NO_NODE` when it fails.\n\n# Safety\n\n`doc` is null or a live document; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
       {"name": "before", "type": "RuinNode"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinNode", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_insert_html",
-     "docs": "Parses `html` and puts what it makes into `parent` before its child `before` (`RUIN_NO_NODE`: after its last\nchild). Writes how many top-level nodes it made to `count`, and the first `cap` of them, in order, to `out`.\nMarkup errors are reported with the page's diagnostics; a `<style>` or `<link>` in it is reported and not\napplied (add style sheets with `ruin_document_set_stylesheet`).\n\n# Safety\n\n`doc` is null or a live document; `html` points to `len` readable bytes; `out` is null or has room for `cap`\nnodes; `count` is null or writable.",
+     "docs": "Parses `html` and puts what it makes into `parent` before its child `before` (`RUIN_NO_NODE`: after its last\nchild). Writes how many top-level nodes it made to `count`, and the first `cap` of them, in order, to `out`.\nMarkup errors are reported with the page's diagnostics; a `<style>` or `<link>` in it is reported and not\napplied (add style sheets with `ruin_document_set_stylesheet`).\n\n# Safety\n\n`doc` is null or a live document; `html` is readable; `out` is null or has room for `cap`\nnodes; `count` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
       {"name": "before", "type": "RuinNode"},
-      {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["html"]},
+      {"name": "html", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "out",
        "type": {"pointer": "RuinNode"},
@@ -4240,11 +4450,10 @@
     {
      "kind": "function",
      "name": "ruin_document_template",
-     "docs": "Parses `html`, which makes exactly one element, once, to copy into the page with\n`ruin_document_insert_template` as often as wanted with no parsing. Returns `RUIN_NO_TEMPLATE` when it\nfails (`RUIN_ERROR_STATE` unless it makes one element). Free it with `ruin_document_drop_template`.\n\n# Safety\n\n`doc` is null or a live document; `html` points to `len` readable bytes.",
+     "docs": "Parses `html`, which makes exactly one element, once, to copy into the page with\n`ruin_document_insert_template` as often as wanted with no parsing. Returns `RUIN_NO_TEMPLATE` when it\nfails (`RUIN_ERROR_STATE` unless it makes one element). Free it with `ruin_document_drop_template`.\n\n# Safety\n\n`doc` is null or a live document; `html` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "html", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["html"]}
+      {"name": "html", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinTemplate", "failure": 0}
     },
@@ -4302,6 +4511,22 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_closest_id",
+     "docs": "The `id` of `node` or, when it has none, of the nearest element around it that has one; empty when none has. An\nevent's or a response's node is the deepest element there, such as the icon in a button, so this is how a program\ntells which of its buttons that was. A node that's gone fails with\n`RUIN_ERROR_RANGE` and gives an empty string. Valid until the next call on the\ndocument.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_tag",
      "docs": "An element's tag name, lowercase (`div`); empty for a text node or the document node. Valid until the next\ncall on the document.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
@@ -4337,25 +4562,24 @@
     {
      "kind": "function",
      "name": "ruin_document_class",
-     "docs": "Registers one case-sensitive class token. Repeated registration returns the same value. Names must be\nnonempty and contain no ASCII whitespace. Returns all zeroes on error; `ruin_last_error` explains it.\nRegistration does not change the page or cause redraws. No separate free is needed for class values.\n\n# Safety\n`doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).",
+     "docs": "Registers one case-sensitive class token. Repeated registration returns the same value. Names must be\nnonempty and contain no ASCII whitespace. Returns all zeroes on error; `ruin_last_error` explains it.\nRegistration does not change the page or cause redraws. No separate free is needed for class values.\n\n# Safety\n`doc` is null or live; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinClass", "failure": "zero"}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_class_id",
-     "docs": "Sets one registered class on an element. An unchanged class succeeds without invalidating the frame.\nA foreign/unregistered class or removed node returns `RUIN_ERROR_RANGE`; a non-element returns\n`RUIN_ERROR_STATE`. Failed calls do not change the page.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A\nforeign/unregistered class or a removed node fails with `RUIN_ERROR_RANGE`, a node that isn't an element with\n`RUIN_ERROR_STATE`, and the page stays as it was.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "class_id", "type": "RuinClass"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4404,13 +4628,13 @@
     {
      "kind": "function",
      "name": "ruin_document_set_checked",
-     "docs": "Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others\nof its group. Returns whether it changed (false for a node that's neither).\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others of\nits group. Fails for a node that's neither.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "checked", "type": "bool"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4435,12 +4659,12 @@
     {
      "kind": "function",
      "name": "ruin_document_select_option",
-     "docs": "Chooses an option of the select it's in, as a script would; in a `multiple` select, adds it to those chosen.\nReturns whether the choice changed (false for a node that isn't an option of a select).\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Chooses an option of the select it's in, as a script would; in a `multiple` select, adds it to those chosen. Fails\nfor a node that isn't an option of a select.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4455,13 +4679,13 @@
     {
      "kind": "function",
      "name": "ruin_document_set_option_selected",
-     "docs": "Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a\n`multiple` select on its own. In another select, choosing one lets the last go, and letting the chosen one go\ndoes nothing. Returns whether the choice changed (false for a node that isn't an option of a select).\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a\n`multiple` select on its own. In another select, choosing one lets the last go, and letting the chosen one go does\nnothing. Fails for a node that isn't an option of a select.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"},
       {"name": "selected", "type": "bool"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4486,13 +4710,13 @@
     {
      "kind": "function",
      "name": "ruin_document_set_indeterminate",
-     "docs": "Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling\nit ends it. Returns whether it changed (false for a node that isn't a checkbox).\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling it\nends it. Fails for a node that isn't a checkbox.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -4504,12 +4728,12 @@
     {
      "kind": "function",
      "name": "ruin_document_set_target",
-     "docs": "Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves\nit with none. A host following a link to `#id` finds the element with `ruin_document_element`. Returns\nwhether the target changed.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves it with\nnone. A host following a link to `#id` finds the element with `ruin_document_element`.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -5319,14 +5543,13 @@
     {
      "kind": "function",
      "name": "ruin_document_access_action",
-     "docs": "Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`\nbytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input\nfrom a user has, which the event log has too: a button clicked this way is acted on as any other. It's\n`RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.\n\n# Safety\n\n`doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).",
+     "docs": "Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the\nnew `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input\nfrom a user has, which the event log has too: a button clicked this way is acted on as any other. It's\n`RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.\n\n# Safety\n\n`doc` is null or a live document; `value` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"},
       {"name": "action", "type": "u32", "values": "RuinAccessAction"},
-      {"name": "value", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "u32", "values": "RuinOutcome", "failure": 0}
     },
@@ -5553,13 +5776,13 @@
     {
      "kind": "function",
      "name": "ruin_document_focus",
-     "docs": "Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer),\nor takes it away with `RUIN_NO_NODE`. In a focus domain, it takes the user's focus from the other documents\nthere. Returns whether it moved: an element that can't take the focus leaves it where it was.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer), or\ntakes it away with `RUIN_NO_NODE`. In a focus domain, it takes the user's focus from the other documents there.\nFails for an element that can't take the focus, which leaves it where it was.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -5986,14 +6209,12 @@
       },
       {
        "name": "text",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "text_len",
        "null": "empty",
        "offset": {"64": 40, "32": 40},
        "docs": "For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not\nNUL-terminated.\nValid until the next document update, disabling its log, or freeing it. Copy to retain it."
       },
-      {"name": "text_len", "type": "usize", "is": "count", "of": ["text"], "offset": {"64": 48, "32": 44}},
       {
        "name": "time",
        "type": "f64",
@@ -6016,14 +6237,12 @@
       {"name": "scene_event", "type": "u32", "values": "RuinSceneEventKind", "offset": {"64": 80, "32": 72}},
       {
        "name": "name",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "name_len",
        "null": "empty",
        "offset": {"64": 88, "32": 76},
        "docs": "For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not\nNUL-terminated."
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"], "offset": {"64": 96, "32": 80}}
+      }
      ]
     },
     {
@@ -6108,14 +6327,12 @@
       {"name": "elapsed", "type": "f32", "offset": {"64": 12, "32": 12}, "docs": "Active seconds, excluding delay."},
       {
        "name": "property",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "property_len",
        "null": "empty",
        "offset": {"64": 16, "32": 16},
        "docs": "UTF-8 property name followed by NUL; valid until the next call on this document."
       },
-      {"name": "property_len", "type": "usize", "is": "count", "of": ["property"], "offset": {"64": 24, "32": 20}},
       {
        "name": "pseudo",
        "type": "u32",
@@ -6245,14 +6462,12 @@
       },
       {
        "name": "name",
-       "type": {"pointer": "char", "const": true},
+       "type": "RuinStr",
        "is": "string",
-       "count": "name_len",
        "null": "empty",
        "offset": {"64": 16, "32": 16},
-       "docs": "Its `@keyframes` rule's name, `name_len` bytes followed by a NUL byte: valid until the next call on the\ndocument."
+       "docs": "Its `@keyframes` rule's name, followed by a NUL byte: valid until the next call on the document."
       },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"], "offset": {"64": 24, "32": 20}},
       {
        "name": "pseudo",
        "type": "u32",
@@ -6270,7 +6485,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -6553,7 +6768,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -6806,7 +7021,7 @@
        "null": "refused"
       }
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "constant",
@@ -6831,7 +7046,7 @@
       {"name": "user", "type": "u32"},
       {"name": "mode", "type": "u32", "values": "RuinKeyboardMode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -6923,12 +7138,11 @@
     {
      "kind": "function",
      "name": "ruin_pad_identify",
-     "docs": "The kind of a gamepad, one of the `RUIN_PAD_*`, by its USB vendor and product id (0 when the host can't say) and\n`len` bytes of its name as UTF-8 (`RUIN_NUL` when it ends in a NUL byte), as the system or an engine gives them: a\nname alone will do, such as `\"Xbox Wireless Controller\"` or `\"DualSense\"`. RUIN_PAD_GENERIC when they say nothing.\n\n# Safety\n\n`name` is null or points to `len` readable bytes (to a NUL byte, for RUIN_NUL).",
+     "docs": "The kind of a gamepad, one of the `RUIN_PAD_*`, by its USB vendor and product id (0 when the host can't say) and\nits name, as the system or an engine gives them: a name alone will do, such as `\"Xbox Wireless Controller\"` or `\"DualSense\"`. RUIN_PAD_GENERIC when they say nothing.\n\n# Safety\n\n`name` is readable.",
      "params": [
       {"name": "vendor", "type": "u32"},
       {"name": "product", "type": "u32"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "u32", "failure": 0}
     },
@@ -6941,7 +7155,7 @@
       {"name": "user", "type": "u32"},
       {"name": "pad", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -6962,7 +7176,7 @@
       {"name": "user", "type": "u32"},
       {"name": "pad", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -6999,7 +7213,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "mode", "type": "u32", "values": "RuinPlayerInput"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -7027,7 +7241,7 @@
       {"name": "user", "type": "u32"},
       {"name": "player", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -7268,7 +7482,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -7292,7 +7506,7 @@
       {"name": "y", "type": "f32"},
       {"name": "scale", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "enum",
@@ -7320,11 +7534,10 @@
     {
      "kind": "function",
      "name": "ruin_document_load_font",
-     "docs": "Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or\nWOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next\nupdate. Fails with `RUIN_ERROR_FORMAT` when the bytes aren't a font.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
+     "docs": "Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or\nWOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next\nupdate. Fails with `RUIN_ERROR_FORMAT` when the bytes aren't a font.\n\n# Safety\n\n`doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
-      {"name": "src_len", "type": "usize", "is": "count", "of": ["src"]},
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "bytes",
        "type": {"pointer": "u8", "const": true},
@@ -7338,19 +7551,28 @@
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
+     "kind": "enum",
+     "name": "RuinFontStyle",
+     "type": "u32",
+     "docs": "How a font face stands.",
+     "in_c": true,
+     "constants": ["RUIN_FONT_STYLE_NORMAL", "RUIN_FONT_STYLE_ITALIC"]
+    },
+    {"kind": "constant", "name": "RUIN_FONT_STYLE_NORMAL", "type": "RuinFontStyle", "value": 0, "docs": "Upright."},
+    {
+     "kind": "constant",
+     "name": "RUIN_FONT_STYLE_ITALIC",
+     "type": "RuinFontStyle",
+     "value": 1,
+     "docs": "Italic, for `font-style: italic`."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_add_font",
-     "docs": "Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A\nstatic face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range\nas `weight` to `max_weight`, and a static one gives 0 for `max_weight`. Fails with `RUIN_ERROR_FORMAT`\nwhen the data isn't a font.\n\n# Safety\n\n`doc` is null or a live document; `family` points to `family_len` readable bytes; `data` to `data_len`.",
+     "docs": "Adds a font face, `data_len` bytes of a TrueType, OpenType or WOFF2 file (copied), for `font-family: <family>`. A\nstatic face has weight `weight` (400 is normal, 700 bold); a variable face with a `wght` axis gives its range\nas `weight` to `max_weight`, and a static one gives 0 for `max_weight`. `style` says whether it's the family's italic. Fails with `RUIN_ERROR_FORMAT`\nwhen the data isn't a font.\n\n# Safety\n\n`doc` is null or a live document; `family` is readable; `data` points to `data_len` readable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {
-       "name": "family",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "family_len",
-       "null": "empty"
-      },
-      {"name": "family_len", "type": "usize", "is": "count", "of": ["family"]},
+      {"name": "family", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "data",
        "type": {"pointer": "u8", "const": true},
@@ -7362,7 +7584,7 @@
       {"name": "data_len", "type": "usize", "is": "count", "of": ["data"]},
       {"name": "weight", "type": "u16"},
       {"name": "max_weight", "type": "u16"},
-      {"name": "italic", "type": "bool"}
+      {"name": "style", "type": "RuinFontStyle"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -7374,16 +7596,15 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_compose",
-     "docs": "An input method's composition: `text` shown in the field the user is editing, at the caret, not yet typed.\nIts selected part is bytes `cursor_start` to `cursor_end` of `text`; `RUIN_NUL` for `cursor_start` puts the\ncaret at its end. Each replaces the last; empty `text` takes it back, and `ruin_document_text` commits it.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes.",
+     "docs": "An input method's composition: `text` shown in the field the user is editing, at the caret, not yet typed.\nIts selected part is bytes `cursor_start` to `cursor_end` of `text`; `RUIN_NUL` for `cursor_start` puts the\ncaret at its end. Each replaces the last; empty `text` takes it back, and `ruin_document_text` commits it.\n\n# Safety\n\n`doc` is null or a live document; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "cursor_start", "type": "usize"},
       {"name": "cursor_end", "type": "usize"}
      ],
@@ -7434,14 +7655,35 @@
      "returns": {"type": "bool", "failure": false}
     },
     {
+     "kind": "enum",
+     "name": "RuinSubmit",
+     "type": "u32",
+     "docs": "Whether text that's put in a field submits it too, as Enter would.",
+     "in_c": true,
+     "constants": ["RUIN_SUBMIT_NO", "RUIN_SUBMIT_YES"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUBMIT_NO",
+     "type": "RuinSubmit",
+     "value": 0,
+     "docs": "It only fills the field."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SUBMIT_YES",
+     "type": "RuinSubmit",
+     "value": 1,
+     "docs": "It submits it as well."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_commit_text",
-     "docs": "Puts `value` in the field the document's user is editing, all of it, as a system's text prompt returns it;\nwith `submit`, then submits it as Enter would.\n\n# Safety\n\n`doc` is null or a live document; `value` points to `len` readable bytes.",
+     "docs": "Puts `value` in the field the document's user is editing, all of it, as a system's text prompt returns it;\n`submit` says whether to submit it then, as Enter would.\n\n# Safety\n\n`doc` is null or a live document; `value` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "value", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["value"]},
-      {"name": "submit", "type": "bool"}
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "submit", "type": "RuinSubmit"}
      ],
      "returns": {"type": "RuinResponse", "failure": "zero"}
     },
@@ -7462,7 +7704,7 @@
   },
   {
    "name": "window",
-   "docs": "## A host's window\n\nHelp for a host that has a window of its own. The UI Events name of a key from GLFW's, SDL's or Win32's codes,\nfor `ruin_document_key`; and the density of the screen a native window\nis on, for `ruin_document_set_screen_density`.\n\nA key's name is what it means on a US layout: GLFW and Win32 name keys by where they are, so `;` on a layout\nthat puts another character there comes back as `\";\"`. Shortcuts care about letters, which come back lower\ncase. What a key types is sent as text, from the system's character events, with\n`ruin_document_text`. Every name is valid for as long as the library\nis loaded, and NUL-terminated; a code with no name gives an empty string.",
+   "docs": "## A host's window\n\nHelp for a host that has a window of its own. The UI Events name and code of a key from GLFW's, SDL's or Win32's\nnumbers, for `ruin_document_key`; and the density of the screen a native window\nis on, for `ruin_document_set_screen_density`.\n\nA key's name is what it means on a US layout: GLFW and Win32 name keys by where they are, so `;` on a layout\nthat puts another character there comes back as `\";\"`. Shortcuts care about letters, which come back lower\ncase. What a key types is sent as text, from the system's character events, with\n`ruin_document_text`. Every name is valid for as long as the library\nis loaded, and NUL-terminated; a code with no name gives an empty string.",
    "items": [
     {
      "kind": "function",
@@ -7483,6 +7725,27 @@
      "name": "ruin_key_name_win32",
      "docs": "The UI Events name of Win32 virtual key `vk` (`VK_ESCAPE` gives `\"Escape\"`, `'A'` gives `\"a\"`), or an empty\nstring. The punctuation keys (`VK_OEM_1` and the rest) name what they type on a US layout.",
      "params": [{"name": "vk", "type": "u32"}],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_key_code_glfw",
+     "docs": "The UI Events code of GLFW key `key`, which says where the key is whatever the layout (`GLFW_KEY_A` gives `\"KeyA\"`,\n`GLFW_KEY_KP_1` gives `\"Numpad1\"`), or an empty string: `ruin_document_key`'s `code`.",
+     "params": [{"name": "key", "type": "i32"}],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_key_code_sdl",
+     "docs": "The UI Events code of SDL scancode `scancode` (an `SDL_Scancode`, SDL 2's or SDL 3's: the event's `scancode`, not its\n`key`), which says where the key is whatever the layout (`SDL_SCANCODE_A` gives `\"KeyA\"`), or an empty string:\n`ruin_document_key`'s `code`. SDL's keycodes follow the layout, so a shortcut such\nas Ctrl+C needs it where the layout's letters aren't Latin.",
+     "params": [{"name": "scancode", "type": "u32"}],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_key_code_win32",
+     "docs": "The UI Events code of the key with Win32 scan code `scan_code`, which says where the key is whatever the layout\n(0x1E gives `\"KeyA\"`), or an empty string: `ruin_document_key`'s `code`. From a\n`WM_KEYDOWN`'s `lParam` it's `(lParam >> 16) & 0x1FF`, whose top bit tells the arrows from the keypad; a scan code\nwritten with the prefix 0xE0 (0xE04B) is taken too.",
+     "params": [{"name": "scan_code", "type": "u32"}],
      "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
     },
     {
@@ -7519,11 +7782,8 @@
     {
      "kind": "function",
      "name": "ruin_string_new",
-     "docs": "Copies UTF-8 into a new growable string, or returns null on failure.\n\n# Safety\n`text` points to `len` readable bytes, or is NUL-terminated when `len` is `RUIN_NUL`.",
-     "params": [
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
-     ],
+     "docs": "Copies UTF-8 into a new growable string, or returns null on failure.\n\n# Safety\n`text` is readable.",
+     "params": [{"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}],
      "returns": {"type": {"pointer": "RuinString"}, "is": "handle", "free": "ruin_string_free", "failure": null}
     },
     {
@@ -7535,13 +7795,12 @@
     {
      "kind": "function",
      "name": "ruin_string_set",
-     "docs": "Copies a new UTF-8 value into the string.\n\n# Safety\n`text` is null or live and exclusively used; `value` points to `len` readable bytes (or `RUIN_NUL`).",
+     "docs": "Copies a new UTF-8 value into the string.\n\n# Safety\n`text` is null or live and exclusively used; `value` is readable.",
      "params": [
       {"name": "text", "type": {"pointer": "RuinString"}, "is": "handle", "null": "refused"},
-      {"name": "value", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -8206,24 +8465,40 @@
      "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
     {
+     "kind": "enum",
+     "name": "RuinSelected",
+     "type": "u32",
+     "docs": "Whether an option, a tool or a row is the one chosen.",
+     "in_c": true,
+     "constants": ["RUIN_SELECTED_NO", "RUIN_SELECTED_YES"]
+    },
+    {"kind": "constant", "name": "RUIN_SELECTED_NO", "type": "RuinSelected", "value": 0, "docs": "It isn't."},
+    {
+     "kind": "constant",
+     "name": "RUIN_SELECTED_YES",
+     "type": "RuinSelected",
+     "value": 1,
+     "docs": "It is, and looks it."
+    },
+    {
      "kind": "function",
      "name": "ruin_ui_option",
      "docs": "An option inside a custom combo.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
      "params": [
       {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},
-      {"name": "selected", "type": "bool"}
+      {"name": "selected", "type": "RuinSelected"}
      ],
      "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
     {
      "kind": "function",
      "name": "ruin_ui_tool",
-     "docs": "A toolbar button.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
+     "docs": "A toolbar button, `selected` while what it turns on is on.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
      "params": [
       {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},
-      {"name": "on", "type": "bool"}
+      {"name": "selected", "type": "RuinSelected"}
      ],
      "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
@@ -8573,14 +8848,36 @@
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
+     "kind": "enum",
+     "name": "RuinTreeNode",
+     "type": "u32",
+     "docs": "Whether a row of a tree can open.",
+     "in_c": true,
+     "constants": ["RUIN_TREE_NODE_BRANCH", "RUIN_TREE_NODE_LEAF"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TREE_NODE_BRANCH",
+     "type": "RuinTreeNode",
+     "value": 0,
+     "docs": "It has rows of its own, and an arrow that opens and closes it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TREE_NODE_LEAF",
+     "type": "RuinTreeNode",
+     "value": 1,
+     "docs": "It has none, and no arrow."
+    },
+    {
      "kind": "function",
      "name": "ruin_ui_tree_item",
      "docs": "A selectable tree row; children are built only while expanded.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; value\npointers are aligned and exclusively writable for the call. No pointers are retained.",
      "params": [
       {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},
-      {"name": "selected", "type": "bool"},
-      {"name": "leaf", "type": "bool"},
+      {"name": "selected", "type": "RuinSelected"},
+      {"name": "node", "type": "RuinTreeNode"},
       {"name": "build", "type": "RuinBuild", "is": "callback", "null": "refused"},
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
@@ -9028,7 +9325,7 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "site", "type": "RuinSite"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -9074,24 +9371,22 @@
     {
      "kind": "function",
      "name": "ruin_document_set_value",
-     "docs": "Sets a field or control's value (including textarea, slider and select), returning whether it changed.\nUnlike changing a value attribute, this changes the live edited value. A non-value node is an error.\n\n# Safety\n`doc` is null or live and exclusively used; `text` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Sets a field or control's value (including textarea, slider and select), returning whether it changed.\nUnlike changing a value attribute, this changes the live edited value. A non-value node is an error.\n\n# Safety\n`doc` is null or live and exclusively used; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_attr",
-     "docs": "Reads an element's attribute. A null result pointer means absent; an empty attribute has a nonnull\npointer and length zero. The result lasts until the next call on the document.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Reads an element's attribute. A null result pointer means absent; an empty attribute has a nonnull\npointer and length zero. The result lasts until the next call on the document.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {
       "type": "RuinStr",
@@ -9120,14 +9415,14 @@
     {
      "kind": "function",
      "name": "ruin_document_scroll_to",
-     "docs": "Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Returns whether it\nchanged. Update before the first call and after any change, as with other document edits.\n\n# Safety\n`doc` is null or a live document exclusively used during this call.",
+     "docs": "Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Update before the first call\nand after any change, as with other document edits.\n\n# Safety\n`doc` is null or a live document exclusively used during this call.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "x", "type": "f32"},
       {"name": "y", "type": "f32"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -9173,13 +9468,12 @@
     {
      "kind": "function",
      "name": "ruin_document_set_theme",
-     "docs": "Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.\nMarkup using the component classes can share the immediate-mode UI's styling.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.\nMarkup using the component classes can share the immediate-mode UI's styling.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -9190,63 +9484,46 @@
     {
      "kind": "function",
      "name": "ruin_document_emit",
-     "docs": "Raises an event of the host's own on `node` for the current input user (as\n`ruin_document_set_input_user` set it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of\nthe host's own tells the page what it did, as `on:knob-change` reads it from Rust. Returns false when the event\nlog is off, so nothing was logged. Fails with `RUIN_ERROR_RANGE` when `node`\nisn't an element, or `name` has no hyphen in it (which keeps it apart from Ruin's own events) or has\nwhitespace.\n\n# Safety\n\n`doc` is null or a live document; `name` and `detail` are each readable for their lengths (or `RUIN_NUL`).",
+     "docs": "Raises an event of the host's own on `node` for the current input user (as\n`ruin_document_set_input_user` set it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of\nthe host's own tells the page what it did, as `on:knob-change` reads it from Rust. Returns false when the event\nlog is off, so nothing was logged. Fails with `RUIN_ERROR_RANGE` when `node`\nisn't an element, or `name` has no hyphen in it (which keeps it apart from Ruin's own events) or has\nwhitespace.\n\n# Safety\n\n`doc` is null or a live document; `name` and `detail` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {
-       "name": "detail",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "detail_len",
-       "null": "empty"
-      },
-      {"name": "detail_len", "type": "usize", "is": "count", "of": ["detail"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "detail", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_custom_state",
-     "docs": "Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:\n`my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Returns whether\nit changed. Fails with `RUIN_ERROR_RANGE` when `node` isn't an element, or\n`state` is empty or has whitespace or parentheses.\n\n# Safety\n\n`doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:\n`my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Fails with\n`RUIN_ERROR_RANGE` when `node` isn't an element, or `state` is empty or has\nwhitespace or parentheses.\n\n# Safety\n\n`doc` is null or a live document; `state` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "state", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["state"]},
+      {"name": "state", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_has_custom_state",
-     "docs": "Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.\n\n# Safety\n\n`doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.\n\n# Safety\n\n`doc` is null or a live document; `state` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "state", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["state"]}
+      {"name": "state", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
      "name": "ruin_document_custom_property",
-     "docs": "Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()`\nwould put in its place, after `@property` initial values and inheritance. A null result pointer means the\nelement has no such property, or wasn't styled. The result lasts until the next call on the document. Fails\nwith `RUIN_ERROR_STATE` before the first update.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()`\nwould put in its place, after `@property` initial values and inheritance. A null result pointer means the\nelement has no such property, or wasn't styled. The result lasts until the next call on the document. Fails\nwith `RUIN_ERROR_STATE` before the first update.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {
       "type": "RuinStr",
@@ -9257,15 +9534,37 @@
      }
     },
     {
+     "kind": "enum",
+     "name": "RuinInherits",
+     "type": "u32",
+     "docs": "Whether a registered custom property's value passes to an element's children.",
+     "in_c": true,
+     "constants": ["RUIN_INHERITS_NO", "RUIN_INHERITS_YES"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INHERITS_NO",
+     "type": "RuinInherits",
+     "value": 0,
+     "docs": "Each element has the initial value unless it's given one."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INHERITS_YES",
+     "type": "RuinInherits",
+     "value": 1,
+     "docs": "An element has its parent's unless it's given one."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_register_property",
-     "docs": "Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`\ndescriptor writes it (`\"<length>\"`, `\"<color>\"`, `\"*\"`), whether it inherits, and its initial value (null for\nnone, which only `\"*\"` allows). It wins over the page's `@property` rules of the same name; the next update\nstyles the page anew. Fails with `RUIN_ERROR_RANGE`, and the reason in\n`ruin_last_error`, when the name, the syntax or the initial value is wrong.\n\n# Safety\n\n`doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or\nNUL-terminated.",
+     "docs": "Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`\ndescriptor writes it (`\"<length>\"`, `\"<color>\"`, `\"*\"`), whether it inherits, and its initial value (a null\n`ptr` for none, which only `\"*\"` allows). It wins over the page's `@property` rules of the same name; the next update\nstyles the page anew. Fails with `RUIN_ERROR_RANGE`, and the reason in\n`ruin_last_error`, when the name, the syntax or the initial value is wrong.\n\n# Safety\n\n`doc` is null or a live document; `name`, `syntax` and `initial` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "refused"},
-      {"name": "syntax", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "refused"},
-      {"name": "inherits", "type": "bool"},
-      {"name": "initial", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "none"}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "syntax", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "inherits", "type": "RuinInherits"},
+      {"name": "initial", "type": "RuinStr", "is": "string", "null": "none"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -9286,12 +9585,12 @@
     {
      "kind": "function",
      "name": "ruin_document_define_element",
-     "docs": "Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does\nfrom Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or null;\na `<slot>` in it is where the element's own children go), the definition's style sheet `css` (or null) gives\nit its default look, under the page's own rules, and `:defined` matches it. `flags` are\n`RUIN_DEFINE_FOCUSABLE` and `RUIN_DEFINE_CAPTURE`. Fails with\n`RUIN_ERROR_RANGE` when the name isn't a custom element name or is defined\nalready, or `flags` has a bit this header doesn't name.\n\n# Safety\n\n`doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or\nNUL-terminated.",
+     "docs": "Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does\nfrom Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or a null `ptr`;\na `<slot>` in it is where the element's own children go), the definition's style sheet `css` (or a null `ptr`) gives\nit its default look, under the page's own rules, and `:defined` matches it. `flags` are\n`RUIN_DEFINE_FOCUSABLE` and `RUIN_DEFINE_CAPTURE`. Fails with\n`RUIN_ERROR_RANGE` when the name isn't a custom element name or is defined\nalready, or `flags` has a bit this header doesn't name.\n\n# Safety\n\n`doc` is null or a live document; `name`, `markup` and `css` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "refused"},
-      {"name": "markup", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "none"},
-      {"name": "css", "type": {"pointer": "char", "const": true}, "is": "c_string", "null": "none"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "markup", "type": "RuinStr", "is": "string", "null": "none"},
+      {"name": "css", "type": "RuinStr", "is": "string", "null": "none"},
       {"name": "flags", "type": "u32", "values": "RuinDefineFlags"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
@@ -9299,11 +9598,10 @@
     {
      "kind": "function",
      "name": "ruin_document_is_defined",
-     "docs": "Whether elements named `name` have a definition (`ruin_document_define_element`).\n\n# Safety\n\n`doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Whether elements named `name` have a definition (`ruin_document_define_element`).\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -9318,7 +9616,7 @@
   },
   {
    "name": "browser",
-   "docs": "The browser that isn't one: web pages, HTML and CSS written for browsers, shown with Ruin, fetched by the\nhost's own HTTP code.\n\nExperimental: only in a library built with the `browser` feature, and declared when `RUIN_FEATURE_BROWSER` is\ndefined before this header is included. Its functions may change in any release.\n\nA browser asks for what it needs (a page, its style sheets, images and scripts) as requests, and the host\nanswers each whenever it has the bytes, from any thread. It shows a new page once the page and its style sheets\nare in. Its page is a document of its own (`ruin_browser_document`), updated, drawn and given input as any\nis. It runs no scripts: a page shows what its markup and style sheets say.\n\n```c\nRuinBrowser *browser = ruin_browser_new();\nRuinDocument *page = ruin_browser_document(browser); // the same pointer whatever page is shown\nruin_browser_navigate(browser, \"https://example.org/\", RUIN_NUL);\nfor (;;) {\n    RuinRequest request;\n    while (ruin_browser_next_request(browser, &request)) {\n        my_http_get(request.url, request.id); // answers later with ruin_responder_respond\n    }\n    ruin_document_pointer_move(page, mouse_x, mouse_y); // input, as for any document\n    RuinNavigation went;\n    if (ruin_browser_poll(browser, &went) && went.kind == RUIN_NAVIGATION_EXTERNAL) {\n        my_open_url(went.url); // a mailto: link, say\n    }\n    ruin_document_update(page, width, height, scale);\n    ruin_core_update(core, page);\n}\n```",
+   "docs": "The browser that isn't one: web pages, HTML and CSS written for browsers, shown with Ruin, fetched by the\nhost's own HTTP code.\n\nExperimental: only in a library built with the `browser` feature, and declared when `RUIN_FEATURE_BROWSER` is\ndefined before this header is included. Its functions may change in any release.\n\nA browser asks for what it needs (a page, its style sheets, images and scripts) as requests, and the host\nanswers each whenever it has the bytes, from any thread. It shows a new page once the page and its style sheets\nare in. Its page is a document of its own (`ruin_browser_document`), updated, drawn and given input as any\nis. It runs no scripts: a page shows what its markup and style sheets say.\n\n```c\nRuinBrowser *browser = ruin_browser_new();\nRuinDocument *page = ruin_browser_document(browser); // the same pointer whatever page is shown\nruin_browser_navigate(browser, RUIN_STR(\"https://example.org/\"));\nfor (;;) {\n    RuinRequest request;\n    while (ruin_browser_next_request(browser, &request)) {\n        my_http_get(request.url, request.id); // answers later with ruin_responder_respond\n    }\n    ruin_document_pointer_move(page, mouse_x, mouse_y); // input, as for any document\n    RuinNavigation went;\n    if (ruin_browser_poll(browser, &went) && went.kind == RUIN_NAVIGATION_EXTERNAL) {\n        my_open_url(went.url); // a mailto: link, say\n    }\n    ruin_document_update(page, width, height, scale);\n    ruin_core_update(core, page);\n}\n```",
    "feature": "browser",
    "items": [
     {
@@ -9478,36 +9776,21 @@
     {
      "kind": "function",
      "name": "ruin_browser_navigate",
-     "docs": "Loads the page at `address` (resolved against the page's, so a relative one works as a link does), after the\npage in the history. The browser asks for it, and shows it once it's in (`ruin_browser_poll` says when);\nthe page shown stays until then. Fails with `RUIN_ERROR_IO` when the address can't be loaded at all (a\n`data:` address that doesn't decode): an error page shows why.\n\n# Safety\n\n`browser` is null or a live browser; `address` points to `len` readable bytes (to a NUL byte, for\n`RUIN_NUL`).",
+     "docs": "Loads the page at `address` (resolved against the page's, so a relative one works as a link does), after the\npage in the history. The browser asks for it, and shows it once it's in (`ruin_browser_poll` says when);\nthe page shown stays until then. Fails with `RUIN_ERROR_IO` when the address can't be loaded at all (a\n`data:` address that doesn't decode): an error page shows why.\n\n# Safety\n\n`browser` is null or a live browser; `address` is readable.",
      "params": [
       {"name": "browser", "type": {"pointer": "RuinBrowser"}, "is": "handle", "null": "refused"},
-      {"name": "address", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["address"]}
+      {"name": "address", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_browser_show_html",
-     "docs": "Shows `html` as the page at `address`, after the page in the history: markup the host has already, or made\nitself. What it links to is asked for as a page's would be.\n\n# Safety\n\n`browser` is null or a live browser; `address` and `html` point to as many readable bytes as their lengths say.",
+     "docs": "Shows `html` as the page at `address`, after the page in the history: markup the host has already, or made\nitself. What it links to is asked for as a page's would be.\n\n# Safety\n\n`browser` is null or a live browser; `address` and `html` are readable.",
      "params": [
       {"name": "browser", "type": {"pointer": "RuinBrowser"}, "is": "handle", "null": "refused"},
-      {
-       "name": "address",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "address_len",
-       "null": "empty"
-      },
-      {"name": "address_len", "type": "usize", "is": "count", "of": ["address"]},
-      {
-       "name": "html",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "html_len",
-       "null": "empty"
-      },
-      {"name": "html_len", "type": "usize", "is": "count", "of": ["html"]}
+      {"name": "address", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "html", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -9593,7 +9876,7 @@
     {
      "kind": "function",
      "name": "ruin_browser_respond",
-     "docs": "Answers request `id` with its bytes, now: `len` of them from `bytes` (copied), and `url`, where they came from\nwhen a redirect moved the request (null or empty for the address asked for: a page's relative links resolve\nagainst it). An answer the browser no longer wants is dropped.\n\n# Safety\n\n`browser` is null or a live browser; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url`\nto `url_len` (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "Answers request `id` with its bytes, now: `len` of them from `bytes` (copied), and `url`, where they came from\nwhen a redirect moved the request (empty for the address asked for: a page's relative links resolve\nagainst it). An answer the browser no longer wants is dropped.\n\n# Safety\n\n`browser` is null or a live browser; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url`\nis readable.",
      "params": [
       {"name": "browser", "type": {"pointer": "RuinBrowser"}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "u64"},
@@ -9606,20 +9889,18 @@
        "null": "empty"
       },
       {"name": "len", "type": "usize", "is": "count", "of": ["bytes"]},
-      {"name": "url", "type": {"pointer": "char", "const": true}, "is": "string", "count": "url_len", "null": "empty"},
-      {"name": "url_len", "type": "usize", "is": "count", "of": ["url"]}
+      {"name": "url", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_browser_fail",
-     "docs": "Answers request `id` with why there are no bytes for it (not found, no network): the browser shows an error\npage in place of a page, and goes on without a style sheet, image or script, listing it in its diagnostics.\n\n# Safety\n\n`browser` is null or a live browser; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "Answers request `id` with why there are no bytes for it (not found, no network): the browser shows an error\npage in place of a page, and goes on without a style sheet, image or script, listing it in its diagnostics.\n\n# Safety\n\n`browser` is null or a live browser; `reason` is readable.",
      "params": [
       {"name": "browser", "type": {"pointer": "RuinBrowser"}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "u64"},
-      {"name": "reason", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["reason"]}
+      {"name": "reason", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -9640,7 +9921,7 @@
     {
      "kind": "function",
      "name": "ruin_responder_respond",
-     "docs": "`ruin_browser_respond` from any thread: the browser takes the answer at its next poll.\n\n# Safety\n\n`r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` to\n`url_len` (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "`ruin_browser_respond` from any thread: the browser takes the answer at its next poll.\n\n# Safety\n\n`r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` is\nreadable.",
      "params": [
       {"name": "r", "type": {"pointer": "RuinResponder", "const": true}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "u64"},
@@ -9653,20 +9934,18 @@
        "null": "empty"
       },
       {"name": "len", "type": "usize", "is": "count", "of": ["bytes"]},
-      {"name": "url", "type": {"pointer": "char", "const": true}, "is": "string", "count": "url_len", "null": "empty"},
-      {"name": "url_len", "type": "usize", "is": "count", "of": ["url"]}
+      {"name": "url", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_responder_fail",
-     "docs": "`ruin_browser_fail` from any thread: the browser takes the answer at its next poll.\n\n# Safety\n\n`r` is null or a live responder; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).",
+     "docs": "`ruin_browser_fail` from any thread: the browser takes the answer at its next poll.\n\n# Safety\n\n`r` is null or a live responder; `reason` is readable.",
      "params": [
       {"name": "r", "type": {"pointer": "RuinResponder", "const": true}, "is": "handle", "null": "refused"},
       {"name": "id", "type": "u64"},
-      {"name": "reason", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["reason"]}
+      {"name": "reason", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -9745,17 +10024,10 @@
     {
      "kind": "function",
      "name": "ruin_browser_add_font",
-     "docs": "Adds a font face for `font-family: <family>` to the page and every page after it, as\n`ruin_document_add_font` does for one document (whose fonts are that\npage's alone). The host's other settings of the page (media input and resolution, preferences, effects, the\njob pool, system fonts) carry on to the next page by themselves.\n\n# Safety\n\n`browser` is null or a live browser; `family` points to `family_len` readable bytes; `data` to `data_len`.",
+     "docs": "Adds a font face for `font-family: <family>` to the page and every page after it, as\n`ruin_document_add_font` does for one document (whose fonts are that\npage's alone). The host's other settings of the page (media input and resolution, preferences, effects, the\njob pool, system fonts) carry on to the next page by themselves.\n\n# Safety\n\n`browser` is null or a live browser; `family` is readable; `data` points to `data_len` readable bytes.",
      "params": [
       {"name": "browser", "type": {"pointer": "RuinBrowser"}, "is": "handle", "null": "refused"},
-      {
-       "name": "family",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "family_len",
-       "null": "empty"
-      },
-      {"name": "family_len", "type": "usize", "is": "count", "of": ["family"]},
+      {"name": "family", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "data",
        "type": {"pointer": "u8", "const": true},
@@ -9767,7 +10039,7 @@
       {"name": "data_len", "type": "usize", "is": "count", "of": ["data"]},
       {"name": "weight", "type": "u16"},
       {"name": "max_weight", "type": "u16"},
-      {"name": "italic", "type": "bool"}
+      {"name": "style", "type": "RuinFontStyle"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     }
@@ -9836,7 +10108,7 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "value", "type": "RuinModelValue"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -10032,27 +10304,25 @@
       {"name": "answer", "type": {"pointer": "RuinAnswer"}, "is": "handle", "null": "refused"},
       {"name": "value", "type": "RuinModelValue"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_answer_text",
-     "docs": "Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.\n# Safety\n`answer` is null or the running callback's. `text` is readable for `len` bytes, or to its NUL byte.",
+     "docs": "Answers a call with text, copied.\n# Safety\n`answer` is null or the running callback's. `text` is readable.",
      "params": [
       {"name": "answer", "type": {"pointer": "RuinAnswer"}, "is": "handle", "null": "refused"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_answer_fail",
-     "docs": "Says that a call can't be answered, and why: the page shows nothing for it, and the message is in\n`ruin_model_take_problems` with the call's place in the page.\n# Safety\n`answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.",
+     "docs": "Says that a call can't be answered, and why: the page shows nothing for it, and the message is in\n`ruin_model_take_problems` with the call's place in the page.\n# Safety\n`answer` is null or the running callback's. `message` is readable.",
      "params": [
       {"name": "answer", "type": {"pointer": "RuinAnswer"}, "is": "handle", "null": "refused"},
-      {"name": "message", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["message"]}
+      {"name": "message", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -10148,7 +10418,7 @@
       },
       {"name": "row_count", "type": "usize"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -10161,7 +10431,7 @@
       {"name": "field", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "value", "type": "RuinModelValue"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -10218,7 +10488,7 @@
       },
       {"name": "field_count", "type": "usize", "is": "count", "of": ["fields", "values"]}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -10431,16 +10701,15 @@
       {"name": "translate", "type": "RuinTranslate", "is": "callback", "null": "refused"},
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_translation_write",
-     "docs": "Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes\nplus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,\neven if the callback ignores the status or returns false. Partial document edits can remain after an error.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread. `text` is readable for\n`len` bytes (or RUIN_NUL); only this function may use the output handle during the callback.",
+     "docs": "Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes\nplus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,\neven if the callback ignores the status or returns false. Partial document edits can remain after an error.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread. `text` is readable;\nonly this function may use the output handle during the callback.",
      "params": [
       {"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     }
@@ -10526,9 +10795,25 @@
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
+     "kind": "enum",
+     "name": "RuinPolyline",
+     "type": "u32",
+     "docs": "Whether a line through points ends where it stops.",
+     "in_c": true,
+     "constants": ["RUIN_POLYLINE_OPEN", "RUIN_POLYLINE_CLOSED"]
+    },
+    {"kind": "constant", "name": "RUIN_POLYLINE_OPEN", "type": "RuinPolyline", "value": 0, "docs": "It has two ends."},
+    {
+     "kind": "constant",
+     "name": "RUIN_POLYLINE_CLOSED",
+     "type": "RuinPolyline",
+     "value": 1,
+     "docs": "It goes back to its first point."
+    },
+    {
      "kind": "function",
      "name": "ruin_fx_polyline",
-     "docs": "Adds a polyline with round joins; closed joins the last point to the first. Optional widths has one\nnonnegative width per point; null uses stroke.width. Dashes and gradients run along the whole line.\n# Safety\n`fx` is scoped to the callback. points is readable for count records; widths is null or count floats.",
+     "docs": "Adds a polyline with round joins, open or closed as `ends` says. Optional widths has one\nnonnegative width per point; null uses stroke.width. Dashes and gradients run along the whole line.\n# Safety\n`fx` is scoped to the callback. points is readable for count records; widths is null or count floats.",
      "params": [
       {"name": "fx", "type": {"pointer": "RuinFx"}, "is": "handle", "null": "refused"},
       {
@@ -10548,7 +10833,7 @@
        "null": "none"
       },
       {"name": "count", "type": "usize", "is": "count", "of": ["points", "widths"]},
-      {"name": "closed", "type": "bool"},
+      {"name": "ends", "type": "RuinPolyline"},
       {"name": "stroke", "type": "RuinFxStroke"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
@@ -10700,7 +10985,7 @@
       {"name": "kind", "type": "u32", "values": "RuinEffectKind"},
       {"name": "value", "type": "RuinEffectValue"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -10817,22 +11102,20 @@
     {
      "kind": "function",
      "name": "ruin_document_register_lightning",
-     "docs": "Registers Ruin's lightning under `name`, replacing any effect registered there before. An element\nstyled `effect: name` draws it. Its custom properties start with `--name-`: color, core, arcs, strikes,\nrate, reach, span, aura, width, glow and brightness. For example, register \"lightning\", then use\n`effect: lightning; --lightning-color: gold; --lightning-reach: 8px`.\n\nCall before updating the page. The CPU renderer handles it; a GPU host must replay RUIN_ITEM_EFFECT\nwith the effect shader and ruin_core_effect_place. Registration survives live-reload state transfer.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Registers Ruin's lightning under `name`, replacing any effect registered there before. An element\nstyled `effect: name` draws it. Its custom properties start with `--name-`: color, core, arcs, strikes,\nrate, reach, span, aura, width, glow and brightness. For example, register \"lightning\", then use\n`effect: lightning; --lightning-color: gold; --lightning-reach: 8px`.\n\nCall before updating the page. The CPU renderer handles it; a GPU host must replay RUIN_ITEM_EFFECT\nwith the effect shader and ruin_core_effect_place. Registration survives live-reload state transfer.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_document_unregister_effect",
-     "docs": "Removes the named effect, returning whether it was registered. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Removes the named effect, returning whether it was registered. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -11022,22 +11305,20 @@
     {
      "kind": "function",
      "name": "ruin_document_define_radial_layout",
-     "docs": "Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled\n`display: layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.\nIts custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)\nand spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by\nthat many degrees more. For example, define \"radial\", then use\n`display: layout(radial); --radial-radius: 120px`. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled\n`display: layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.\nIts custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)\nand spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by\nthat many degrees more. For example, define \"radial\", then use\n`display: layout(radial); --radial-radius: 120px`. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_document_remove_layout",
-     "docs": "Takes away the named layout, returning whether there was one. Elements that named it lay their children out\nas `flow-root` does. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Takes away the named layout, returning whether there was one. Elements that named it lay their children out\nas `flow-root` does. Update the page afterwards.\n\n# Safety\n`doc` is null or live and exclusively used; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -11183,12 +11464,20 @@
     {
      "kind": "function",
      "name": "ruin_document_claim_look",
-     "docs": "Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out\nand Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any\nother, with a warning that names the look.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).",
+     "docs": "Says the host draws the look `name`: elements styled `appearance: host(name)` are laid out\nand Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any\nother, with a warning that names the look. `ruin_document_release_look` gives it back.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
-      {"name": "on", "type": "bool"}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_release_look",
+     "docs": "Gives back the look `name`, which the host claimed with `ruin_document_claim_look` and draws no more: from the next\nupdate Ruin draws the elements that ask for it. One that wasn't claimed changes nothing.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -11261,12 +11550,11 @@
     {
      "kind": "function",
      "name": "ruin_document_custom_number",
-     "docs": "Reads custom property `name` (`--` and all) of an element as a number, a length in CSS pixels, as the last update\ncomputed it: part way through a transition, for one that's registered (`@property`) and transitions. False when it\nisn't set or isn't a number.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.",
+     "docs": "Reads custom property `name` (`--` and all) of an element as a number, a length in CSS pixels, as the last update\ncomputed it: part way through a transition, for one that's registered (`@property`) and transitions. False when it\nisn't set or isn't a number.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable; `out` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "out", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
      "returns": {"type": "bool", "failure": false}
@@ -11274,12 +11562,11 @@
     {
      "kind": "function",
      "name": "ruin_document_custom_color",
-     "docs": "Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte: see\n`ruin_document_custom_number`. False when it isn't set or isn't a color.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.",
+     "docs": "Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte: see\n`ruin_document_custom_number`. False when it isn't set or isn't a color.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable; `out` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "out", "type": {"pointer": "u32"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
      "returns": {"type": "bool", "failure": false}
@@ -11430,11 +11717,10 @@
     {
      "kind": "function",
      "name": "ruin_document_start_view_transition",
-     "docs": "Shows what the host changes in the page next as a view transition: call it, change the page (put another screen in it,\nsort a list, set a class), and update as ever. The page as it's drawn now fades into the page as the update has it, and\nelements with a `view-transition-name` travel to where the one with their name is then. The page's rules for\n`::view-transition-group()` and the rest say how. `types` are names with spaces between them for\n`:active-view-transition-type()` to tell one kind of change from another (`\"back\"`), or empty.\n\nThe page is what it has become from the next update on: input goes to it as it is, and nothing waits for the transition's\nend. One started while another runs goes on from what's drawn then. Returns `false`, with nothing started, before the\nfirst update: there's nothing to go from.\n\n# Safety\n\n`doc` is null or a live document; `types` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).",
+     "docs": "Shows what the host changes in the page next as a view transition: call it, change the page (put another screen in it,\nsort a list, set a class), and update as ever. The page as it's drawn now fades into the page as the update has it, and\nelements with a `view-transition-name` travel to where the one with their name is then. The page's rules for\n`::view-transition-group()` and the rest say how. `types` are names with spaces between them for\n`:active-view-transition-type()` to tell one kind of change from another (`\"back\"`), or empty.\n\nThe page is what it has become from the next update on: input goes to it as it is, and nothing waits for the transition's\nend. One started while another runs goes on from what's drawn then. Returns `false`, with nothing started, before the\nfirst update: there's nothing to go from.\n\n# Safety\n\n`doc` is null or a live document; `types` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "types", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["types"]}
+      {"name": "types", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -11651,13 +11937,13 @@
     {
      "kind": "function",
      "name": "ruin_view3d_set_camera",
-     "docs": "Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it\nis. CSS sizes, clips and transforms the box as any other. Removed nodes return `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it is. CSS\nsizes, clips and transforms the box as any other. Fails with `RUIN_ERROR_RANGE` for a removed node.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "camera", "type": "RuinCamera"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -11735,7 +12021,7 @@
     {
      "kind": "function",
      "name": "ruin_view3d_polyline",
-     "docs": "Adds lines through `count` points, closed back to the first (and filled) when `closed` is true.\n\n# Safety\n`doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.",
+     "docs": "Adds lines through `count` points, or with `RUIN_POLYLINE_CLOSED` for\n`ends`, closed back to the first and filled.\n\n# Safety\n`doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {
@@ -11747,7 +12033,7 @@
        "null": "empty"
       },
       {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
-      {"name": "closed", "type": "bool"}
+      {"name": "ends", "type": "RuinPolyline"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -11819,12 +12105,11 @@
     {
      "kind": "function",
      "name": "ruin_view3d_text",
-     "docs": "Adds the `len` bytes of UTF-8 `text` (`RUIN_NUL` up to its NUL) at `at`, set in the\nview element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,\nthe first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in\nit, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the\nground). A click anywhere in its box picks it. Text that isn't UTF-8 returns `RUIN_ERROR_UTF8`, and a unit out\nof range `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.",
+     "docs": "Adds `text` at `at`, set in the\nview element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,\nthe first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in\nit, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the\nground). A click anywhere in its box picks it. Text that isn't UTF-8 returns `RUIN_ERROR_UTF8`, and a unit out\nof range `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `text` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "at", "type": "RuinVec3"},
-      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["text"]},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "size", "type": "RuinLength3d"},
       {"name": "across", "type": "RuinVec3"},
       {"name": "up", "type": "RuinVec3"}
@@ -11919,13 +12204,13 @@
     {
      "kind": "function",
      "name": "ruin_view3d_set_samples",
-     "docs": "Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to\nwhat the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost memory\nand time. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Draws 3D view `node` with `samples` samples a pixel: 1, 2, 4 or 8, others taken as the nearest below and held to\nwhat the renderer has; 0 for the document's (`ruin_document_set_samples3d`). More smooth its edges, and cost\nmemory and time. Fails with `RUIN_ERROR_STATE` for a node that isn't a 3D view.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "samples", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -11935,7 +12220,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "samples", "type": "u32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12015,7 +12300,7 @@
   },
   {
    "name": "scenes3d",
-   "docs": "Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again\neach frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape\n(`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written\nas CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, \"stroke-width\", RUIN_NUL,\n\"2px\", RUIN_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view\nat each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.\n\nThe view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:\na press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has\nvalues of its own while a pointer is on it or presses it (`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`).\n\nNodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of\nthe scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.\n\nMeshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.",
+   "docs": "Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again\neach frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape\n(`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written\nas CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, RUIN_STR(\"stroke-width\"),\nRUIN_STR(\"2px\"))`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view\nat each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.\n\nThe view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:\na press, a drag, a release, a click (a press let go without a drag), a context menu and the wheel. A node has\nvalues of its own while a pointer is on it or presses it (`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`).\n\nNodes are numbers, never 0, that never name another node after theirs is removed; 0 as a parent is the top of\nthe scene. A node that isn't in the view's scene returns `RUIN_ERROR_RANGE`.\n\nMeshes and models (`ruin_scene_add_mesh`, `ruin_scene_add_model`) are nodes as shapes are.",
    "default_feature": "views3d",
    "items": [
     {
@@ -12155,7 +12440,7 @@
     {
      "kind": "struct",
      "name": "RuinShape3d",
-     "docs": "A scene node's shape (`RUIN_SHAPE3D_*`): each kind reads the fields its constant names and ignores the\nrest. Round shapes lie as `orient` says (`RUIN_ORIENT3D_*`, with `normal`); arcs and sectors start at\n`from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points; `text` `text_len` bytes of UTF-8\n(`RUIN_NUL` up to its NUL). Zeroed, it's a group.",
+     "docs": "A scene node's shape (`RUIN_SHAPE3D_*`): each kind reads the fields its constant names and ignores the\nrest. Round shapes lie as `orient` says (`RUIN_ORIENT3D_*`, with `normal`); arcs and sectors start at\n`from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points. Zeroed, it's a group.",
      "size": {"64": 136, "32": 120},
      "align": {"64": 8, "32": 4},
      "fields": [
@@ -12182,15 +12467,7 @@
        "offset": {"64": 104, "32": 104}
       },
       {"name": "count", "type": "usize", "is": "count", "of": ["points"], "offset": {"64": 112, "32": 108}},
-      {
-       "name": "text",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "text_len",
-       "null": "empty",
-       "offset": {"64": 120, "32": 112}
-      },
-      {"name": "text_len", "type": "usize", "is": "count", "of": ["text"], "offset": {"64": 128, "32": 116}}
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 120, "32": 112}}
      ]
     },
     {
@@ -12208,26 +12485,12 @@
     {
      "kind": "function",
      "name": "ruin_scene_load",
-     "docs": "Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its\ncamera where the file's `<camera>` is, if it has one:\n\n```xml\n<scene>\n  <camera eye=\"0 0 6\" />\n  <text name=\"score\" at=\"0 1 0\" size=\"0.6\" fill=\"white\">3 : 1</text>\n  <arc name=\"clock\" center=\"0 0 0\" radius=\"1\" from=\"90\" sweep=\"270\" normal=\"0 0 1\" stroke=\"gold\" />\n</scene>\n```\n\nIts nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under\n`name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for\n`RUIN_NUL`.",
+     "docs": "Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its\ncamera where the file's `<camera>` is, if it has one:\n\n```xml\n<scene>\n  <camera eye=\"0 0 6\" />\n  <text name=\"score\" at=\"0 1 0\" size=\"0.6\" fill=\"white\">3 : 1</text>\n  <arc name=\"clock\" center=\"0 0 0\" radius=\"1\" from=\"90\" sweep=\"270\" normal=\"0 0 1\" stroke=\"gold\" />\n</scene>\n```\n\nIts nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under\n`name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `name` and `markup` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {
-       "name": "markup",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "markup_len",
-       "null": "empty"
-      },
-      {"name": "markup_len", "type": "usize", "is": "count", "of": ["markup"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "markup", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -12266,7 +12529,7 @@
        "null": "refused"
       }
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12294,118 +12557,74 @@
     {
      "kind": "function",
      "name": "ruin_scene_set_transform",
-     "docs": "Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite,\nor a zero quaternion other than all zeros, returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Places node `node` of 3D view `view`'s scene in its parent's space. A transform with a value that isn't finite, or\na zero quaternion other than all zeros, fails with `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
       {"name": "node", "type": "u64"},
       {"name": "transform", "type": "RuinTransform3d"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_scene_set_property",
-     "docs": "Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,\n`stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,\n`opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which\nof the node's values: its own (`RUIN_SCENE_OWN`), its overrides, over all its other values, as a\nselection's are (`RUIN_SCENE_OVERRIDES`), or those it has while a pointer is on it or on a node in it\n(`RUIN_SCENE_HOVER`) or presses it (`RUIN_SCENE_ACTIVE`). An unknown property or layer, or a value the\nproperty doesn't take, returns `RUIN_ERROR_RANGE`, with the reason in the last error.\n\n# Safety\n`doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for\n`RUIN_NUL`).",
+     "docs": "Sets property `name` of node `node` of 3D view `view`'s scene to `value`, both as CSS writes them: `fill`,\n`stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`,\n`opacity`, `visibility` and `pointer-events` (`unset` clears one, and `all: unset` all). `layer` says which of the\nnode's values: its own (`RUIN_SCENE_OWN`), its overrides, over all its other values, as a selection's are\n(`RUIN_SCENE_OVERRIDES`), or those it has while a pointer is on it or on a node in it (`RUIN_SCENE_HOVER`) or\npresses it (`RUIN_SCENE_ACTIVE`). An unknown property or layer, or a value the property doesn't take, fails with\n`RUIN_ERROR_RANGE`, and the reason in the last error.\n\n# Safety\n`doc` is null or live; `name` and `value` are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
       {"name": "node", "type": "u64"},
       {"name": "layer", "type": "u32", "values": "RuinSceneLayer"},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {
-       "name": "value",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "value_len",
-       "null": "empty"
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_scene_set_material",
-     "docs": "Sets property `name` of material `material` of 3D view `view`'s scene to `value`, as\n`ruin_scene_set_property` takes them, making the material if it's new: every node using it changes with it.\n\n# Safety\n`doc` is null or live; the strings hold their lengths' bytes (or are NUL-terminated for `RUIN_NUL`).",
+     "docs": "Sets property `name` of material `material` of 3D view `view`'s scene to `value`, as\n`ruin_scene_set_property` takes them, making the material if it's new: every node using it changes with it.\n\n# Safety\n`doc` is null or live; the strings are readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
-      {
-       "name": "material",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "material_len",
-       "null": "empty"
-      },
-      {"name": "material_len", "type": "usize", "is": "count", "of": ["material"]},
-      {
-       "name": "name",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "name_len",
-       "null": "empty"
-      },
-      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
-      {
-       "name": "value",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "value_len",
-       "null": "empty"
-      },
-      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+      {"name": "material", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_scene_use_material",
-     "docs": "Makes node `node` of 3D view `view`'s scene use material `material` (an empty string for none).\n\n# Safety\n`doc` is null or live; `material` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`, or null).",
+     "docs": "Makes node `node` of 3D view `view`'s scene use material `material` (an empty string for none).\n\n# Safety\n`doc` is null or live; `material` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
       {"name": "node", "type": "u64"},
-      {
-       "name": "material",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "len",
-       "null": "empty"
-      },
-      {"name": "len", "type": "usize", "is": "count", "of": ["material"]}
+      {"name": "material", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
      "kind": "function",
      "name": "ruin_scene_set_name",
-     "docs": "Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).\n\n# Safety\n`doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`, or null).",
+     "docs": "Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).\n\n# Safety\n`doc` is null or live; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
       {"name": "node", "type": "u64"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_scene_find",
-     "docs": "Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0\nwhen none is.\n\n# Safety\n`doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`); `out_node` is null or\nwritable.",
+     "docs": "Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0\nwhen none is.\n\n# Safety\n`doc` is null or live; `name` is readable; `out_node` is null or\nwritable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "out_node", "type": {"pointer": "u64"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
@@ -12413,16 +12632,15 @@
     {
      "kind": "function",
      "name": "ruin_scene_set_class",
-     "docs": "Gives node `node` of 3D view `view`'s scene class `name`, or takes it away.\n\n# Safety\n`doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`).",
+     "docs": "Gives node `node` of 3D view `view`'s scene class `name`, or takes it away.\n\n# Safety\n`doc` is null or live; `name` is readable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"},
       {"name": "node", "type": "u64"},
-      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
-      {"name": "len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12433,7 +12651,7 @@
       {"name": "view", "type": "RuinNode"},
       {"name": "toward", "type": "RuinVec3"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12715,7 +12933,7 @@
       {"name": "node", "type": "u64"},
       {"name": "mesh", "type": {"pointer": "RuinMesh3d", "const": true}, "is": "handle", "null": "refused"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12727,7 +12945,7 @@
       {"name": "node", "type": "u64"},
       {"name": "model", "type": {"pointer": "RuinModel3d", "const": true}, "is": "handle", "null": "refused"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     }
    ]
   },
@@ -13493,13 +13711,13 @@
     },
     {
      "kind": "function",
-     "name": "ruin_core_set_blocks",
+     "name": "ruin_core_set_reads_blocks",
      "docs": "Says whether the backend's GPU reads block-compressed textures (BC1 to BC7), which it doesn't to begin with: pictures\nmade of blocks then come as they are (`RuinTextureWrite::format`) rather than decoded, at a quarter of the memory or\nless.\n\n# Safety\n\n`core` is null or a live core.",
      "params": [
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "read", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13745,7 +13963,7 @@
       {"name": "x", "type": "f32"},
       {"name": "y", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13762,7 +13980,7 @@
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "seconds", "type": "f64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13772,7 +13990,7 @@
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "bytes", "type": "u64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13782,7 +14000,7 @@
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "bytes", "type": "u64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13792,7 +14010,7 @@
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "texels", "type": "u64"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13909,14 +14127,36 @@
      "returns": {"type": "RuinStatus", "is": "status"}
     },
     {
+     "kind": "enum",
+     "name": "RuinFrameKind",
+     "type": "u32",
+     "docs": "How much of a document `ruin_document_record_frame` records.",
+     "in_c": true,
+     "constants": ["RUIN_FRAME_KIND_CHANGES", "RUIN_FRAME_KIND_FULL"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FRAME_KIND_CHANGES",
+     "type": "RuinFrameKind",
+     "value": 0,
+     "docs": "What changed since the recorder's last frame, or all of it when that can't be told."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_FRAME_KIND_FULL",
+     "type": "RuinFrameKind",
+     "value": 1,
+     "docs": "All of it, as after dropped packets or for a new renderer."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_record_frame",
-     "docs": "Record the last completed document update into frame, reusing its storage. It owns everything needed by\nthe render core and remains valid after later updates or after freeing doc/recorder. No update is run here.\nfull requests an independent snapshot, suitable after dropped packets or for a new renderer. The first\ncapture, a different document, skipped document updates, or a changed scale also records a full snapshot.\nCapturing the same update again records a clock-only packet. Each capture advances the stream sequence.\nMultiple recorders may independently capture a document. A frame is reusable with any recorder.\n# Safety\nAll handles are null or live and exclusively borrowed for this call; no consumer may still read frame.",
+     "docs": "Record the last completed document update into frame, reusing its storage. It owns everything needed by\nthe render core and remains valid after later updates or after freeing doc/recorder. No update is run here.\n`RUIN_FRAME_KIND_FULL` asks for an independent snapshot, suitable after dropped packets or for a new renderer. The first\ncapture, a different document, skipped document updates, or a changed scale also records a full snapshot.\nCapturing the same update again records a clock-only packet. Each capture advances the stream sequence.\nMultiple recorders may independently capture a document. A frame is reusable with any recorder.\n# Safety\nAll handles are null or live and exclusively borrowed for this call; no consumer may still read frame.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "recorder", "type": {"pointer": "RuinFrameRecorder"}, "is": "handle", "null": "refused"},
       {"name": "frame", "type": {"pointer": "RuinFrame"}, "is": "handle", "null": "refused"},
-      {"name": "full", "type": "bool"}
+      {"name": "kind", "type": "RuinFrameKind"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },
@@ -14138,7 +14378,7 @@
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "draws", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -14391,7 +14631,7 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "in_world", "type": "bool"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",

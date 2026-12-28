@@ -1,12 +1,10 @@
 //! Frame captures: one frame of a document kept by value in a file, to see later, with `ruin capture <file>`,
 //! what it cost and why (what the CPU did, every draw in order, the findings).
 
-use std::ffi::c_char;
-
 use ruin::render::capture::FrameCapture;
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RUIN_ERROR_IO, RUIN_ERROR_STATE, RuinStatus, utf8, with_status};
+use crate::ffi::{Fail, RUIN_ERROR_IO, RUIN_ERROR_STATE, RuinStatus, RuinStr, utf8, with_status};
 
 /// Has the document's next [`ruin_document_update`](crate::document::ruin_document_update) record what it
 /// touched (the elements it restyled, laid out, repainted, by element), for the capture saved after it. Without
@@ -33,17 +31,13 @@ pub unsafe extern "C" fn ruin_document_capture_next_frame(doc: *mut RuinDocument
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `doc` is null or a live document; `path` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_save_frame_capture(
-    doc: *mut RuinDocument,
-    path: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller promises `doc` is null or live, and `len` readable bytes at `path`.
+pub unsafe extern "C" fn ruin_document_save_frame_capture(doc: *mut RuinDocument, path: RuinStr) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live, and a readable `path`.
     unsafe {
         with_status(doc, |d| {
-            let path = utf8(path, len, "path")?;
+            let path = utf8(path, "path")?;
             let capture = FrameCapture::current(&mut d.doc, d.scale)
                 .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "the document hasn't been updated yet"))?;
             capture

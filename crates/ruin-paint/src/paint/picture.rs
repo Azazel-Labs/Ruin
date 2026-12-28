@@ -51,13 +51,7 @@ impl PartialEq for Picture {
 impl Picture {
     /// The picture `list` draws, `size` big: its glyphs as the shapes of their outlines in `engine`'s fonts, so
     /// it draws the same in any page, whatever fonts that has.
-    pub fn from_list(
-        list: &DisplayList,
-        engine: &mut TextEngine,
-        size: (f32, f32),
-        uniform: bool,
-        warnings: Vec<String>,
-    ) -> Picture {
+    pub fn from_list(list: &DisplayList, engine: &mut TextEngine, size: (f32, f32), warnings: Vec<String>) -> Picture {
         let mut cmds = Vec::with_capacity(list.cmds.len());
         for cmd in &list.cmds {
             match cmd {
@@ -113,7 +107,7 @@ impl Picture {
         }
         Picture {
             size,
-            uniform,
+            uniform: false,
             sized: true,
             proportional: true,
             cmds,

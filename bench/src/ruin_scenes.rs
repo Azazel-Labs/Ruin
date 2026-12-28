@@ -140,6 +140,7 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
         Scene::Spinners => {
             let mut d = doc("spinners.html", &spinners_html());
             d.set_animation("spinner.json", SPINNER_JSON)
+                .result()
                 .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
             (d, viewport(WIDTH, SPINNERS_HEIGHT))
         }

@@ -33,12 +33,25 @@ mod style;
 #[cfg(test)]
 mod tests;
 
+use ruin_css::{Change, SetError};
 use std::sync::Arc;
 
 pub use file::SceneFile;
 pub use style::{PROPERTIES, Paint, Style, StyleError, parse_color};
 
 use super::{Added, Draw3d, Geometry, LIGHT, Length, Mesh, Model3d, Placement, Shape3d, Vec3};
+
+/// Sets one property of `style` from text, when there's a style to set it in.
+fn put(style: Option<&mut Style>, property: &str, value: &str) -> Change<StyleError> {
+    let Some(style) = style else {
+        return Change::Failed(StyleError::Gone);
+    };
+    let mut to = style.clone();
+    match to.set(property, value) {
+        Ok(()) => Change::set(style, to),
+        Err(why) => Change::Failed(why),
+    }
+}
 
 /// A node of a [`Scene`]: a handle that stays the same while the node is there, and never names another node
 /// after it's removed.
@@ -599,12 +612,12 @@ impl Scene {
         self.node(node).map(|n| &n.shape)
     }
 
-    /// Makes `node` `shape`, keeping what it holds, where it is and how it looks. Returns whether it changed.
-    pub fn set_shape(&mut self, node: SceneNode, shape: Shape) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
-        let changed = n.shape != shape;
-        n.shape = shape;
-        changed
+    /// Makes `node` `shape`, keeping what it holds, where it is and how it looks.
+    pub fn set_shape(&mut self, node: SceneNode, shape: Shape) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
+        Change::set(&mut n.shape, shape)
     }
 
     /// Where `node` is in its parent's space.
@@ -612,15 +625,15 @@ impl Scene {
         self.node(node).map(|n| n.transform)
     }
 
-    /// Places `node` in its parent's space. One that isn't [`Transform::valid`] is refused. Returns whether it
-    /// changed.
-    pub fn set_transform(&mut self, node: SceneNode, transform: Transform) -> bool {
-        let Some(n) = self.node_mut(node).filter(|_| transform.valid()) else {
-            return false;
+    /// Places `node` in its parent's space. One that isn't [`Transform::valid`] is refused.
+    pub fn set_transform(&mut self, node: SceneNode, transform: Transform) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
         };
-        let changed = n.transform != transform;
-        n.transform = transform;
-        changed
+        if !transform.valid() {
+            return Change::Failed(SetError::Invalid);
+        }
+        Change::set(&mut n.transform, transform)
     }
 
     /// Where the point `local`, in `node`'s own space, is in the scene: where to pin a label to it.
@@ -642,12 +655,11 @@ impl Scene {
     }
 
     /// Names `node` (or takes its name away). Names needn't be unique: [`Scene::find`] finds the first.
-    pub fn set_name(&mut self, node: SceneNode, name: Option<&str>) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
-        let name: Option<Arc<str>> = name.map(Into::into);
-        let changed = n.name != name;
-        n.name = name;
-        changed
+    pub fn set_name(&mut self, node: SceneNode, name: Option<&str>) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
+        Change::set(&mut n.name, name.map(Into::into))
     }
 
     /// The first node, in the order they're drawn, named `name`.
@@ -670,18 +682,20 @@ impl Scene {
         self.node(node).is_some_and(|n| n.classes.iter().any(|c| &**c == class))
     }
 
-    /// Gives `node` class `class`, or takes it away. Returns whether that changed anything.
-    pub fn set_class(&mut self, node: SceneNode, class: &str, on: bool) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
+    /// Gives `node` class `class`, or takes it away.
+    pub fn set_class(&mut self, node: SceneNode, class: &str, on: bool) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
         let at = n.classes.iter().position(|c| &**c == class);
         match (at, on) {
             (None, true) => n.classes.push(class.into()),
             (Some(i), false) => {
                 n.classes.remove(i);
             }
-            _ => return false,
+            _ => return Change::Unchanged,
         }
-        true
+        Change::Changed
     }
 
     /// `node`'s classes.
@@ -700,19 +714,21 @@ impl Scene {
     }
 
     /// Sets material `name`'s values, making it if it's new: every node using it changes with it.
-    pub fn set_material(&mut self, name: &str, style: Style) {
-        match self.materials.iter_mut().find(|(n, _)| &**n == name) {
-            Some((_, s)) => *s = style,
-            None => self.materials.push((name.into(), style)),
+    pub fn set_material(&mut self, name: &str, style: Style) -> Change {
+        if let Some((_, s)) = self.materials.iter_mut().find(|(n, _)| &**n == name) {
+            return Change::set(s, style);
         }
+        self.materials.push((name.into(), style));
+        Change::Changed
     }
 
     /// Sets one property of material `name` from text ([`Style::set`]), making the material if it's new.
-    pub fn set_material_property(&mut self, name: &str, property: &str, value: &str) -> Result<(), StyleError> {
+    pub fn set_material_property(&mut self, name: &str, property: &str, value: &str) -> Change<StyleError> {
         let mut style = self.material(name).cloned().unwrap_or_default();
-        style.set(property, value)?;
-        self.set_material(name, style);
-        Ok(())
+        match style.set(property, value) {
+            Ok(()) => Change::when(self.set_material(name, style).changed()),
+            Err(why) => Change::Failed(why),
+        }
     }
 
     /// The material `node` uses.
@@ -740,17 +756,17 @@ impl Scene {
     }
 
     /// Sets `node`'s own values.
-    pub fn set_style(&mut self, node: SceneNode, style: Style) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
-        let changed = n.own != style;
-        n.own = style;
-        changed
+    pub fn set_style(&mut self, node: SceneNode, style: Style) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
+        Change::set(&mut n.own, style)
     }
 
     /// Sets one of `node`'s own values from text, as CSS writes it ([`Style::set`]): `scene.set_property(moon,
     /// "stroke", "var(--accent)")`.
-    pub fn set_property(&mut self, node: SceneNode, property: &str, value: &str) -> Result<(), StyleError> {
-        self.style_mut(node).ok_or(StyleError::Gone)?.set(property, value)
+    pub fn set_property(&mut self, node: SceneNode, property: &str, value: &str) -> Change<StyleError> {
+        put(self.style_mut(node), property, value)
     }
 
     /// `node`'s overrides: values the app sets over everything else, as a hover or a selection.
@@ -759,17 +775,16 @@ impl Scene {
     }
 
     /// Sets `node`'s overrides ([`Scene::overrides`]); `Style::default()` takes them away.
-    pub fn set_override(&mut self, node: SceneNode, style: Style) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
-        let changed = n.overrides != style;
-        n.overrides = style;
-        changed
+    pub fn set_override(&mut self, node: SceneNode, style: Style) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
+        Change::set(&mut n.overrides, style)
     }
 
     /// Sets one of `node`'s overrides from text ([`Style::set`]).
-    pub fn set_override_property(&mut self, node: SceneNode, property: &str, value: &str) -> Result<(), StyleError> {
-        let n = self.node_mut(node).ok_or(StyleError::Gone)?;
-        n.overrides.set(property, value)
+    pub fn set_override_property(&mut self, node: SceneNode, property: &str, value: &str) -> Change<StyleError> {
+        put(self.node_mut(node).map(|n| &mut n.overrides), property, value)
     }
 
     /// `node`'s values while it's in `state`, over its own: what `:hover` or `:active` would set.
@@ -781,15 +796,15 @@ impl Scene {
     }
 
     /// Sets `node`'s values while it's in `state` ([`Scene::state_style`]).
-    pub fn set_state_style(&mut self, node: SceneNode, state: NodeState, style: Style) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
+    pub fn set_state_style(&mut self, node: SceneNode, state: NodeState, style: Style) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
         let to = match state {
             NodeState::Hover => &mut n.hover,
             NodeState::Active => &mut n.active,
         };
-        let changed = *to != style;
-        *to = style;
-        changed
+        Change::set(to, style)
     }
 
     /// Sets one of `node`'s values while it's in `state` from text ([`Style::set`]): `scene.set_state_property(moon,
@@ -800,12 +815,12 @@ impl Scene {
         state: NodeState,
         property: &str,
         value: &str,
-    ) -> Result<(), StyleError> {
-        let n = self.node_mut(node).ok_or(StyleError::Gone)?;
-        match state {
-            NodeState::Hover => n.hover.set(property, value),
-            NodeState::Active => n.active.set(property, value),
-        }
+    ) -> Change<StyleError> {
+        let style = self.node_mut(node).map(|n| match state {
+            NodeState::Hover => &mut n.hover,
+            NodeState::Active => &mut n.active,
+        });
+        put(style, property, value)
     }
 
     /// The nodes pointers are on: each, and the groups it's in, is hovered ([`NodeState::Hover`]). A page sets
@@ -814,13 +829,13 @@ impl Scene {
         &self.hovered
     }
 
-    /// Sets the nodes pointers are on ([`Scene::hovered`]). Returns whether that changed anything.
-    pub fn set_hovered(&mut self, nodes: &[SceneNode]) -> bool {
-        let changed = self.hovered != nodes;
-        if changed {
-            self.hovered = nodes.to_vec();
+    /// Sets the nodes pointers are on ([`Scene::hovered`]).
+    pub fn set_hovered(&mut self, nodes: &[SceneNode]) -> Change {
+        if self.hovered == nodes {
+            return Change::Unchanged;
         }
-        changed
+        self.hovered = nodes.to_vec();
+        Change::Changed
     }
 
     /// The nodes being pressed: each, and the groups it's in, is pressed ([`NodeState::Active`]).
@@ -828,13 +843,13 @@ impl Scene {
         &self.pressed
     }
 
-    /// Sets the nodes being pressed ([`Scene::pressed`]). Returns whether that changed anything.
-    pub fn set_pressed(&mut self, nodes: &[SceneNode]) -> bool {
-        let changed = self.pressed != nodes;
-        if changed {
-            self.pressed = nodes.to_vec();
+    /// Sets the nodes being pressed ([`Scene::pressed`]).
+    pub fn set_pressed(&mut self, nodes: &[SceneNode]) -> Change {
+        if self.pressed == nodes {
+            return Change::Unchanged;
         }
-        changed
+        self.pressed = nodes.to_vec();
+        Change::Changed
     }
 
     /// Whether `node` is in `state`: a pointer is on it or on a node in it, or presses it or a node in it.
@@ -863,12 +878,15 @@ impl Scene {
 
     /// Lights the scene's spheres, capsules and blocks from direction `toward` (see [`Draw3d::light`]). A zero
     /// direction leaves the light as it was.
-    pub fn set_light(&mut self, toward: Vec3) -> bool {
-        if !(super::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite())) || self.light() == toward {
-            return false;
+    pub fn set_light(&mut self, toward: Vec3) -> Change {
+        if !(super::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite())) {
+            return Change::Failed(SetError::Invalid);
+        }
+        if self.light() == toward {
+            return Change::Unchanged;
         }
         self.light = Some(toward);
-        true
+        Change::Changed
     }
 
     /// The custom properties its `var()`s read, each once.

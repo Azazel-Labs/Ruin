@@ -19,7 +19,7 @@
 use ruin::render::{SceneDepth, WORLD_ROWS, WORLD_VERTICES, WorldPanel, WorldPointer, WorldView};
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RuinStatus, RuinStr, guard, put, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStr, guard, put, with, with_change};
 use crate::records::RuinRun;
 use crate::render::{RuinCore, runs_of};
 
@@ -85,14 +85,9 @@ pub struct RuinWorldView {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_in_world(doc: *mut RuinDocument, in_world: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_in_world(doc: *mut RuinDocument, in_world: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_in_world(in_world);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_in_world(in_world))) }
 }
 
 /// Whether the document is drawn into a 3D scene ([`ruin_document_set_in_world`]); false for a null or unusable

@@ -11,6 +11,7 @@
 //! the pointer pressed or dragged on it, the arrow keys by its `step`, Page Up and Down by a tenth of its range,
 //! and Home and End to its ends. Each change is a [`KeyOutcome::Edited`].
 
+use crate::Change;
 use crate::dom::{ElementState, NodeId};
 use crate::hash::FastMap;
 
@@ -216,20 +217,20 @@ impl Document {
     }
 
     /// Makes a checkbox indeterminate, or not (`:indeterminate`), as a script's `indeterminate` does: a user
-    /// toggling it ends it. Returns whether it changed; false too when `node` isn't a checkbox.
-    pub fn set_indeterminate(&mut self, node: NodeId, on: bool) -> bool {
+    /// toggling it ends it. Fails when `node` isn't a checkbox.
+    pub fn set_indeterminate(&mut self, node: NodeId, on: bool) -> Change {
         let Some(i) = self
             .control_index(node)
             .filter(|&i| self.controls.list[i].kind == Kind::Check)
         else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         if self.controls.list[i].indeterminate == on {
-            return false;
+            return Change::Unchanged;
         }
         self.controls.list[i].indeterminate = on;
         self.check_validity(node);
-        true
+        Change::Changed
     }
 
     /// Whether a checkbox is indeterminate (see [`Document::set_indeterminate`]); `None` when `node` isn't one.
@@ -420,10 +421,12 @@ impl Document {
     }
 
     /// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the
-    /// others of its group. Returns whether it changed.
-    pub fn set_checked(&mut self, node: NodeId, on: bool) -> bool {
-        self.control_index(node)
-            .is_some_and(|i| self.set_control_checked(i, on))
+    /// others of its group. Fails when `node` is neither.
+    pub fn set_checked(&mut self, node: NodeId, on: bool) -> Change {
+        match self.control_index(node) {
+            Some(i) if self.controls.list[i].kind != Kind::Range => Change::when(self.set_control_checked(i, on)),
+            _ => Change::Failed(self.why_not(node)),
+        }
     }
 
     /// A control's value: a slider's number as text, or a checkbox's or radio button's `value` (`on` without one).
@@ -436,9 +439,11 @@ impl Document {
     }
 
     /// Sets a control's value from text: see [`Document::set_value`].
-    pub(crate) fn set_control_value_of(&mut self, node: NodeId, value: &str) -> bool {
-        self.control_index(node)
-            .is_some_and(|i| self.set_control_value(i, value))
+    pub(crate) fn set_control_value_of(&mut self, node: NodeId, value: &str) -> Change {
+        match self.control_index(node) {
+            Some(i) => Change::when(self.set_control_value(i, value)),
+            None => Change::Failed(self.why_not(node)),
+        }
     }
 
     /// A slider's bounds and step, and its value, as numbers: `(min, max, step, value)`, with a step of 0 for

@@ -1,5 +1,6 @@
 //! Lists too long to keep a row for every item: a screenful of rows, reused as the list scrolls.
 
+use crate::{Change, SetError};
 use std::fmt::Write as _;
 
 use crate::dom::NodeKind;
@@ -139,9 +140,12 @@ impl VirtualList {
 
     /// Changes the height of every row, as when the window turns narrow and a style sheet gives the rows two lines.
     /// The rows keep the items they show, and the item at the top of the view stays there.
-    pub fn set_row_height(&mut self, doc: &mut Document, height: f32) {
-        if height == self.row_height || !height.is_finite() || height <= 0.0 {
-            return;
+    pub fn set_row_height(&mut self, doc: &mut Document, height: f32) -> Change {
+        if !height.is_finite() || height <= 0.0 {
+            return Change::Failed(SetError::Invalid);
+        }
+        if height == self.row_height {
+            return Change::Unchanged;
         }
         let (x, y) = doc.scroll_offset(self.scroller);
         let top = self.top.unwrap_or(y / self.row_height);
@@ -156,6 +160,7 @@ impl VirtualList {
         // The list can't scroll past its old end till it's laid out again: `sync` finishes the job.
         doc.scroll_to(self.scroller, (x, top * height));
         self.top = Some(top);
+        Change::Changed
     }
 
     /// The scroll container.
@@ -170,11 +175,12 @@ impl VirtualList {
 
     /// Changes how many items the list has. Rows past the new end are hidden at the next sync; rows that still
     /// show an item keep it (see [`VirtualList::refresh`] for items whose data changed).
-    pub fn set_count(&mut self, doc: &mut Document, count: usize) {
-        self.count = count;
+    pub fn set_count(&mut self, doc: &mut Document, count: usize) -> Change {
+        let change = Change::set(&mut self.count, count);
         if count != self.sized {
             self.size_spacer(doc);
         }
+        change
     }
 
     /// Inserts `n` items before item `at` (or at the end, past it): the rows showing items from `at` on keep them,
@@ -258,7 +264,7 @@ impl VirtualList {
     }
 
     /// Scrolls so that `item` is at the top of the view, as far as the list can scroll.
-    pub fn scroll_to_item(&self, doc: &mut Document, item: usize) -> bool {
+    pub fn scroll_to_item(&self, doc: &mut Document, item: usize) -> Change {
         let x = doc.scroll_offset(self.scroller).0;
         doc.scroll_to(self.scroller, (x, item.min(self.count) as f32 * self.row_height))
     }
@@ -462,7 +468,7 @@ mod tests {
         assert_eq!(list.rows().len(), rows);
 
         // A jump binds every row.
-        assert!(list.scroll_to_item(&mut doc, 500_000));
+        assert!(list.scroll_to_item(&mut doc, 500_000).changed());
         step(&mut doc, &mut list);
         let top = doc.hit_test(40.0, 12.0).unwrap();
         assert_eq!(list.item_at(&doc, top), Some(500_000));

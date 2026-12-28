@@ -256,11 +256,21 @@ pub(super) fn measure(
     }
 }
 
+/// Which end of an animation's range an edge is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RangeEnd {
+    Start,
+    End,
+}
+
 impl Measure {
     /// The scroll offset an edge of the animation's range is at.
-    pub fn edge(&self, edge: RangeEdge, end: bool, ctx: &crate::style::values::LengthCtx) -> f32 {
+    pub fn edge(&self, edge: RangeEdge, of: RangeEnd, ctx: &crate::style::values::LengthCtx) -> f32 {
         let RangeEdge::At(name, l) = edge else {
-            return if end { self.end } else { self.start };
+            return match of {
+                RangeEnd::Start => self.start,
+                RangeEnd::End => self.end,
+            };
         };
         // A scroll timeline has no named ranges: they're all of it.
         let (from, to) = match (name, &self.view) {
@@ -285,7 +295,10 @@ pub(super) fn timing(
     let m = measure(media, layout, styles, viewport, (0.0, 0.0), driven.source.as_ref()?)?;
     let ctx = style.length_ctx(styles.root, viewport);
     let raw = &driven.raw;
-    let (r0, r1) = (m.edge(raw.range.0, false, &ctx), m.edge(raw.range.1, true, &ctx));
+    let (r0, r1) = (
+        m.edge(raw.range.0, RangeEnd::Start, &ctx),
+        m.edge(raw.range.1, RangeEnd::End, &ctx),
+    );
     let q = if r1 > r0 {
         (m.offset - r0) / (r1 - r0)
     } else if m.offset >= r0 {
@@ -331,7 +344,10 @@ pub(super) fn within(
     let m = measure(media, layout, styles, viewport, page, driven.source.as_ref()?)?;
     let ctx = styles.get(node)?.length_ctx(styles.root, viewport);
     let range = driven.raw.range;
-    let (from, to) = (m.edge(range.0, false, &ctx), m.edge(range.1, true, &ctx));
+    let (from, to) = (
+        m.edge(range.0, RangeEnd::Start, &ctx),
+        m.edge(range.1, RangeEnd::End, &ctx),
+    );
     // Both ends are in it, however layout rounded them.
     Some((from - 1e-3..=to + 1e-3).contains(&m.offset))
 }

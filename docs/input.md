@@ -222,7 +222,7 @@ not a claim that every platform's native select uses the same gestures or event 
 
 Send keys named as the web names them: `key` is what the key means on the user's layout ("a", "ф", "@",
 "Enter", "ArrowLeft", "Dead"), `code` where it is on the keyboard ("KeyA", "Digit2"). Most engines and windowing
-libraries already have both; the bundled window maps winit's. Then send what the key typed, if anything, as
+libraries already have both. With winit, `ruin::winit` [does all of this](guide.md#a-winit-window-of-your-own). Then send what the key typed, if anything, as
 `Input::Text`, unless it was a shortcut (`Modifiers::shortcut()`).
 
 - Shortcuts follow the letter's place when the layout's letter isn't Latin, so Ctrl+A is select-all on a Cyrillic
@@ -230,6 +230,10 @@ libraries already have both; the bundled window maps winit's. Then send what the
 - Ctrl or Alt (Option) with the arrows moves by word, Ctrl+Backspace deletes one; Command+Left and Right go to
   the ends. Ctrl+C, X and V, and Windows' Shift+Delete, Ctrl+Insert and Shift+Insert, copy, cut and paste.
 - A key named "Unidentified" is read by its `code`.
+- A name no key has, such as "enter" or "Return", does nothing, and is one of the page's problems (`unknown-key`), with
+  the right name.
+- From C, `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` give the `key`, and `ruin_key_code_glfw`,
+  `ruin_key_code_sdl` (from the scancode) and `ruin_key_code_win32` (from the scan code) the `code`.
 - On a focused slider, the arrows move it by its `step`, Page Up and Down by a tenth of its range, Home and End
   to its ends; on a radio button they move the check, and the focus, through its group. Space toggles a checkbox
   as it presses a button: on the way up. Each change is `Edited`.
@@ -449,8 +453,12 @@ From C, `ruin_document_set_cues`, `ruin_document_take_cue` (one `RuinCue` at a t
 ## Gamepads
 
 Send buttons as `Input::Pad { button, down }` and sticks as `Input::Axis { axis, value }` (-1 to 1, y down).
-`PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which SDL,
-browsers and most engines share.
+`PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which browsers share.
+From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)` and
+`ruin_document_pad_axis(doc, RUIN_PAD_AXIS_LEFT_Y, value)`, with a name for each.
+
+A stick pushed right or **down** is positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive, so
+send the negation of their y, or up moves the focus down.
 
 - The d-pad and left stick move the focus, repeating while held. South (A, Cross) presses and activates; East (B,
   Circle) goes back, out of a field; West deletes and North types a space in a field; the bumpers step through
@@ -675,9 +683,9 @@ assert_eq!(outliner.focused(User::FIRST), None); // taken at once
 
 ## Where to look
 
-- `crates/ruin/src/window/mod.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME, files dragged
-  over the window) and keeps
-  the system's input method at the caret.
+- `crates/ruin/src/winit.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME) for a window of your
+  own, and keeps the system's input method at the caret. `crates/ruin/src/window/mod.rs` is Ruin's own window, which
+  also takes files dragged over it.
 - `crates/ruin/src/bin/ruin/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
   text box over the field being typed into (for the input method and a phone's keyboard), the clipboard's
   events, the drag and drop events, and `navigator.getGamepads()`.

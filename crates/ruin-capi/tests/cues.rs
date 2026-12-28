@@ -1,13 +1,14 @@
 //! An arrow into a `navscope` wall from C: the blocked outcome, its event, its cue and the restart.
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{cues::*, document::*, domain::*, events::*, ffi::*, input::*};
 
 /// Presses and lets go of a key named `name` (its `key` and `code` alike).
-unsafe fn press(doc: *mut RuinDocument, name: &std::ffi::CStr) -> RuinResponse {
+unsafe fn press(doc: *mut RuinDocument, name: &str) -> RuinResponse {
     // SAFETY: passed on from the caller, with live strings.
     unsafe {
-        let r = ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, true, false, 0);
-        ruin_document_key(doc, name.as_ptr(), RUIN_NUL, name.as_ptr(), RUIN_NUL, false, false, 0);
+        let r = ruin_document_key(doc, RuinStr::of(name), RuinStr::of(name), RUIN_PRESS_DOWN, 0);
+        ruin_document_key(doc, RuinStr::of(name), RuinStr::of(name), RUIN_PRESS_UP, 0);
         r
     }
 }
@@ -16,18 +17,16 @@ unsafe fn press(doc: *mut RuinDocument, name: &std::ffi::CStr) -> RuinResponse {
 fn a_wall_blocks_cues_and_logs_once() {
     // SAFETY: the test owns the document, and every string and output pointer is live.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<body style='margin:0'><div navscope><button id=a>A</button></div><button id=b>B</button></body>"
-                .as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><div navscope><button id=a>A</button></div><button id=b>B</button></body>",
+        ));
         assert!(!doc.is_null());
         ruin_document_update(doc, 400, 300, 1.0);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
-        assert!(ruin_document_focus(doc, 1, a));
-        assert_eq!(ruin_document_set_cues(doc, true), RUIN_OK);
-        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_OK);
-        let r = press(doc, c"ArrowRight");
+        let a = ruin_document_element(doc, RuinStr::of("a"));
+        assert_eq!(ruin_document_focus(doc, 1, a), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_cues(doc, true), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
+        let r = press(doc, "ArrowRight");
         assert_eq!((r.taken, r.outcome, r.node), (true, RUIN_OUTCOME_BLOCKED, a));
         let blocked = (0..ruin_document_event_count(doc))
             .filter_map(|i| {

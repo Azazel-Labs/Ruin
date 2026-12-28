@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use ruin::view3d::Camera;
 use ruin::view3d::scene::{Scene, SceneNode, Transform};
-use ruin::{Document, NodeId};
+use ruin::{Change, Document, NodeId};
 
 use crate::view::RuinView;
 
@@ -43,7 +43,7 @@ impl RuinView {
     pub fn set_scene_property(&mut self, id: GString, node: GString, property: GString, value: GString) -> bool {
         let set = |scene: &mut Scene, at| scene.set_property(at, &property.to_string(), &value.to_string());
         match self.scene_node(&id, &node, set) {
-            Some(Err(e)) => {
+            Some(Change::Failed(e)) => {
                 godot_warn!("Ruin: {property} of {node}: {e}");
                 false
             }

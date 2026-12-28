@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::{Damage, FocusFrom, Input, Key, User, Viewport};
-use crate::reflector::InspectorPanel;
+use crate::reflector::{InspectorPanel, PageUpdate};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -21,10 +21,10 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
     let node = page.element_by_id("a").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(panel.reflector.motion.motion.capture.is_none());
     toggle(&mut overlay);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -34,7 +34,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
             .contains("Waiting for an applied update")
     );
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         !panel
             .reflector
@@ -45,7 +45,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
     );
     page.set_class(node, "on", true);
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     for expected in [
         "Before opacity",
@@ -59,13 +59,13 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
         assert!(text.contains(expected), "missing {expected}: {text}");
     }
     page.set_stylesheet("history.css", "#a{opacity:.7}");
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(!panel.reflector.motion.text.peek().contains("opacity:.7"));
     toggle(&mut overlay);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(panel.reflector.motion.motion.capture.is_none());
     toggle(&mut overlay);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -79,7 +79,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
             .is_empty()
     );
     panel.select(page.element_by_id("b"));
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(
         panel
             .reflector
@@ -91,7 +91,7 @@ fn transition_history_is_lazy_keeps_applied_sources_and_resets_with_selection() 
             .is_for(&page, page.element_by_id("b").unwrap())
     );
     panel.select(None);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert!(panel.reflector.motion.motion.capture.is_none());
 }
 
@@ -107,11 +107,11 @@ fn motion_displays_independent_border_side_clocks() {
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     toggle(&mut overlay);
     page.set_time(0.5);
     assert_eq!(page.update(viewport()), Damage::None);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(
         text.contains("border-top-color") && text.contains("border-left-color"),
@@ -124,7 +124,7 @@ fn motion_displays_independent_border_side_clocks() {
     assert_ne!(report.tracks[0].sampled, report.tracks[1].sampled);
     page.set_time(1.5);
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(
         !text.contains("border-top-color") && text.contains("border-left-color"),
@@ -144,11 +144,11 @@ fn motion_displays_independent_radius_corner_clocks() {
     page.update(viewport());
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     toggle(&mut overlay);
     page.set_time(0.5);
     assert_eq!(page.update(viewport()), Damage::None);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(
         text.contains("border-top-left-radius") && text.contains("border-bottom-left-radius"),
@@ -161,7 +161,7 @@ fn motion_displays_independent_radius_corner_clocks() {
     assert_ne!(report.tracks[0].sampled, report.tracks[1].sampled);
     page.set_time(1.5);
     page.update(viewport());
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(
         !text.contains("border-top-left-radius") && text.contains("border-bottom-left-radius"),
@@ -214,18 +214,18 @@ fn motion_is_lazy_and_refreshes_on_clock_only_frames() {
     let node = page.element_by_id("a").unwrap();
     let (mut overlay, mut panel) = InspectorPanel::create(&mut page);
     panel.select(Some(node));
-    panel.sync(&mut overlay, &page, true, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Changed, 0.0);
     assert!(panel.reflector.motion.last.is_none());
     assert!(panel.reflector.motion.text.peek().is_empty());
     toggle(&mut overlay);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(text.contains("Animation fade"), "{text}");
     assert!(text.contains("@keyframes live.html:1:"), "{text}");
     assert!(text.contains("sample Opacity(0.0)"), "{text}");
     page.set_time(1.0);
     assert_eq!(page.update(viewport()), Damage::None);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     let text = panel.reflector.motion.text.peek();
     assert!(text.contains("sample Opacity(0.5)"), "{text}");
     overlay.update(viewport());
@@ -236,14 +236,14 @@ fn motion_is_lazy_and_refreshes_on_clock_only_frames() {
     );
     toggle(&mut overlay);
     page.set_time(1.5);
-    panel.sync(&mut overlay, &page, false, 0.0);
+    panel.sync(&mut overlay, &page, PageUpdate::Unchanged, 0.0);
     assert_eq!(panel.reflector.motion.text.peek(), text);
     assert!(panel.reflector.motion.last.is_none());
     toggle(&mut overlay);
     let mut replacement = Document::from_html("new.html", "<div>New</div>");
     replacement.update(viewport());
     panel.observe(&mut replacement);
-    panel.sync(&mut overlay, &replacement, true, 0.0);
+    panel.sync(&mut overlay, &replacement, PageUpdate::Changed, 0.0);
     assert_eq!(
         panel.reflector.motion.text.peek(),
         "Select an element to inspect its motion."

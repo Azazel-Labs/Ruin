@@ -42,7 +42,7 @@ const WAITING: usize = 32;
 ///
 /// // Each frame:
 /// let damage = hud.update(viewport);
-/// device.follow("hud", &mut hud, PageFrame::new(damage != Damage::None, 1.0));
+/// device.follow("hud", &mut hud, PageFrame::new(1.0).with_changed(damage != Damage::None));
 /// hud.give_back_damage(damage);
 /// device.poll();
 /// # for event in viewer.poll() {
@@ -101,8 +101,14 @@ pub struct PageFrame {
 }
 
 impl PageFrame {
-    pub fn new(changed: bool, scale: f32) -> PageFrame {
-        PageFrame { changed, scale }
+    /// A frame at `scale` device pixels per CSS pixel, that an update changed.
+    pub fn new(scale: f32) -> PageFrame {
+        PageFrame { changed: true, scale }
+    }
+
+    /// Whether the update changed anything: `damage != Damage::None`.
+    pub fn with_changed(self, changed: bool) -> PageFrame {
+        PageFrame { changed, ..self }
     }
 }
 
@@ -159,14 +165,14 @@ impl Device {
     /// Sends at most `bytes` in each [`Device::poll`] ([`BUDGET`] until told), in pieces of at most a quarter of that:
     /// a big answer, such as a frame's capture, goes out over many frames, and the game keeps running. For a serial
     /// port, what it sends in a frame.
-    pub fn set_budget(&mut self, bytes: usize) {
-        self.budget = bytes.max(1);
+    pub fn set_budget(&mut self, bytes: usize) -> crate::Change {
         self.piece = (bytes / 4).clamp(64, MOST_PIECE);
+        crate::Change::set(&mut self.budget, bytes.max(1))
     }
 
     /// Lets a viewer look at the pages, but not change them ([`super::Viewer::change`]), from the next one that comes.
-    pub fn set_read_only(&mut self, on: bool) {
-        self.read_only = on;
+    pub fn set_read_only(&mut self, on: bool) -> crate::Change {
+        crate::Change::set(&mut self.read_only, on)
     }
 
     /// Whether a viewer is here.

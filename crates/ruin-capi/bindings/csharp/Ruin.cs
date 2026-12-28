@@ -61,11 +61,11 @@ namespace Ruin
     }
 
     /// <summary>UTF-8 for Ruin's strings, which are a pointer and a length in bytes.</summary>
-    public static class Utf8
+    public static unsafe class Utf8
     {
         /// <summary>
-        /// The string's UTF-8 bytes and a NUL byte after them, so a pointer to them is never null: pass
-        /// <c>bytes.Length - 1</c> as the length.
+        /// The string's UTF-8 bytes and a NUL byte after them, so a pointer to them is never null: pin them and give
+        /// <see cref="View"/> to Ruin.
         /// </summary>
         public static byte[] Bytes(string text)
         {
@@ -73,6 +73,14 @@ namespace Ruin
             Encoding.UTF8.GetBytes(text, 0, text.Length, bytes, 0);
             return bytes;
         }
+
+        /// <summary>
+        /// What <see cref="Bytes"/> gave, as Ruin takes text: <paramref name="pinned"/> points at
+        /// <paramref name="bytes"/>, and stays pinned while the view is used. Null is no text at all, which isn't the same as
+        /// empty text.
+        /// </summary>
+        public static RuinStr View(byte* pinned, byte[] bytes) =>
+            bytes == null ? default : new RuinStr { ptr = pinned, len = (nuint)(bytes.Length - 1) };
     }
 
     /// <summary>A call into Ruin that failed, with its status and Ruin's message.</summary>
@@ -93,6 +101,18 @@ namespace Ruin
             {
                 throw new RuinException(status, $"{call}: {status}: {RuinNative.ruin_last_error()}");
             }
+        }
+
+        /// <summary>
+        /// Throws when a setter failed. Returns whether it changed what it sets: false when it was so already.
+        /// </summary>
+        public static bool Check(RuinChange change, string call)
+        {
+            if (change == RuinChange.ChangeFailed)
+            {
+                throw Last(call);
+            }
+            return change == RuinChange.Changed;
         }
     }
 
@@ -151,7 +171,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(html);
             fixed (byte* p = bytes)
             {
-                return new Document(RuinNative.ruin_document_from_html(p, (nuint)(bytes.Length - 1)), "ruin_document_from_html");
+                return new Document(RuinNative.ruin_document_from_html(Utf8.View(p, bytes)), "ruin_document_from_html");
             }
         }
 
@@ -168,7 +188,7 @@ namespace Ruin
             fixed (byte* c = cooked)
             {
                 return new Document(
-                    RuinNative.ruin_document_from_cooked(p, (nuint)(bytes.Length - 1), c, (nuint)(cooked?.Length ?? 0)),
+                    RuinNative.ruin_document_from_cooked(Utf8.View(p, bytes), c, (nuint)(cooked?.Length ?? 0)),
                     "ruin_document_from_cooked");
             }
         }
@@ -197,7 +217,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(path);
             fixed (byte* p = bytes)
             {
-                return new Document(RuinNative.ruin_document_open(p, (nuint)(bytes.Length - 1)), "ruin_document_open");
+                return new Document(RuinNative.ruin_document_open(Utf8.View(p, bytes)), "ruin_document_open");
             }
         }
 
@@ -276,7 +296,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(id);
             fixed (byte* p = bytes)
             {
-                return Keep(RuinNative.ruin_document_element(Raw, p, (nuint)(bytes.Length - 1)));
+                return Keep(RuinNative.ruin_document_element(Raw, Utf8.View(p, bytes)));
             }
         }
 
@@ -327,7 +347,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(text);
             fixed (byte* p = bytes)
             {
-                var status = RuinNative.ruin_document_set_text(Raw, node, p, (nuint)(bytes.Length - 1));
+                var status = RuinNative.ruin_document_set_text(Raw, node, Utf8.View(p, bytes));
                 RuinException.Check(Keep(status), "ruin_document_set_text");
             }
         }
@@ -338,7 +358,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(name);
             fixed (byte* p = bytes)
             {
-                var status = RuinNative.ruin_document_set_class(Raw, node, p, (nuint)(bytes.Length - 1), on);
+                var status = RuinNative.ruin_document_set_class(Raw, node, Utf8.View(p, bytes), on);
                 RuinException.Check(Keep(status), "ruin_document_set_class");
             }
         }
@@ -350,8 +370,7 @@ namespace Ruin
             var values = value == null ? null : Utf8.Bytes(value);
             fixed (byte* n = names, v = values)
             {
-                var length = values == null ? 0 : (nuint)(values.Length - 1);
-                var status = RuinNative.ruin_document_set_attr(Raw, node, n, (nuint)(names.Length - 1), v, length);
+                var status = RuinNative.ruin_document_set_attr(Raw, node, Utf8.View(n, names), Utf8.View(v, values));
                 RuinException.Check(Keep(status), "ruin_document_set_attr");
             }
         }
@@ -366,8 +385,7 @@ namespace Ruin
             var values = value == null ? null : Utf8.Bytes(value);
             fixed (byte* n = names, v = values)
             {
-                var length = values == null ? 0 : (nuint)(values.Length - 1);
-                var status = RuinNative.ruin_document_set_style(Raw, node, n, (nuint)(names.Length - 1), v, length);
+                var status = RuinNative.ruin_document_set_style(Raw, node, Utf8.View(n, names), Utf8.View(v, values));
                 RuinException.Check(Keep(status), "ruin_document_set_style");
             }
         }
@@ -381,7 +399,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(src);
             fixed (byte* p = bytes)
             {
-                var name = new RuinStr { ptr = p, len = (nuint)(bytes.Length - 1) };
+                var name = Utf8.View(p, bytes);
                 var status = RuinNative.ruin_document_set_image_texture_as(
                     Raw, name, width, height, key, levels, flags, null, 0);
                 RuinException.Check(Keep(status), "ruin_document_set_image_texture_as");
@@ -394,7 +412,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(src);
             fixed (byte* p = bytes)
             {
-                var status = RuinNative.ruin_document_remove_image(Raw, p, (nuint)(bytes.Length - 1));
+                var status = RuinNative.ruin_document_remove_image(Raw, Utf8.View(p, bytes));
                 RuinException.Check(Keep(status), "ruin_document_remove_image");
             }
         }
@@ -443,7 +461,7 @@ namespace Ruin
         /// <paramref name="code"/> the physical key (<c>"KeyA"</c>) or empty, <paramref name="mods"/>
         /// <c>RUIN_MOD_*</c> or'd.
         /// </summary>
-        public RuinResponse Key(string key, string code, bool down, bool repeat = false, uint mods = 0)
+        public RuinResponse Key(string key, string code, RuinPress press, uint mods = 0)
         {
             var k = Utf8.Bytes(key);
             var c = Utf8.Bytes(code);
@@ -451,7 +469,7 @@ namespace Ruin
             fixed (byte* cp = c)
             {
                 return Keep(RuinNative.ruin_document_key(
-                    Raw, kp, (nuint)(k.Length - 1), cp, (nuint)(c.Length - 1), down, repeat, mods));
+                    Raw, Utf8.View(kp, k), Utf8.View(cp, c), press, mods));
             }
         }
 
@@ -461,11 +479,12 @@ namespace Ruin
             var bytes = Utf8.Bytes(text);
             fixed (byte* p = bytes)
             {
-                return Keep(RuinNative.ruin_document_text(Raw, p, (nuint)(bytes.Length - 1)));
+                return Keep(RuinNative.ruin_document_text(Raw, Utf8.View(p, bytes)));
             }
         }
 
-        public RuinResponse PadButton(uint index, bool down) => Keep(RuinNative.ruin_document_pad_button(Raw, index, down));
+        public RuinResponse PadButton(uint index, RuinPress press) =>
+            Keep(RuinNative.ruin_document_pad_button(Raw, index, press));
 
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
 
@@ -499,7 +518,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(name);
             fixed (byte* p = bytes)
             {
-                return RuinNative.ruin_pad_identify(vendor, product, p, (nuint)(bytes.Length - 1));
+                return RuinNative.ruin_pad_identify(vendor, product, Utf8.View(p, bytes));
             }
         }
 

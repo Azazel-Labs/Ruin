@@ -1,4 +1,5 @@
 use super::*;
+use crate::Modifiers;
 use crate::document::Viewport;
 use crate::document::focus::{FocusFrom, Key, User};
 
@@ -90,7 +91,7 @@ fn text_areas_start_from_their_text() {
     assert_eq!(rect.h, 40.0, "two lines");
 
     // A script's value keeps its line breaks; a copy starts from the starting text.
-    assert!(step(&mut doc, |d| d.set_value(t, "a\r\nb\rc\td\u{7}")));
+    assert!(step(&mut doc, |d| d.set_value(t, "a\r\nb\rc\td\u{7}")).changed());
     assert_eq!(doc.value(t), Some("a\nb\nc\td"));
     let copy = step(&mut doc, |d| d.insert_clone(d.tree().root(), None, t).unwrap());
     assert_eq!(doc.value(copy), Some("one & two\n<b>three</b>"));
@@ -113,21 +114,27 @@ fn enter_types_a_line_break_and_the_arrows_move_through_lines() {
     step(&mut doc, |d| d.set_value(t, "abc\ndefgh\n"));
     step(&mut doc, |d| d.focus(U, Some(t), FocusFrom::Keyboard));
     assert_eq!(caret(&doc), 10, "at the end, on the empty last line");
-    assert_eq!(step(&mut doc, |d| d.key_down(U, Key::Up, false)), KeyOutcome::Caret(t));
+    assert_eq!(
+        step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE)),
+        KeyOutcome::Caret(t)
+    );
     assert_eq!(caret(&doc), 4, "the start of the line above");
-    step(&mut doc, |d| d.key_down(U, Key::End, false));
+    step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::NONE));
     assert_eq!(caret(&doc), 9, "the line's end, before its break");
-    step(&mut doc, |d| d.key_down(U, Key::Up, false));
+    step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE));
     assert_eq!(caret(&doc), 3, "as near as the shorter line has");
-    step(&mut doc, |d| d.key_down(U, Key::Home, false));
+    step(&mut doc, |d| d.key_down(U, Key::Home, Modifiers::NONE));
     assert_eq!(caret(&doc), 0);
     // From the first line up: nowhere further, so the focus moves on.
-    assert_ne!(step(&mut doc, |d| d.key_down(U, Key::Up, false)), KeyOutcome::Caret(t));
+    assert_ne!(
+        step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE)),
+        KeyOutcome::Caret(t)
+    );
 
     step(&mut doc, |d| d.focus(U, Some(t), FocusFrom::Keyboard));
     step(&mut doc, |d| d.select(U, 1, 1));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Enter, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE)),
         KeyOutcome::Edited(t)
     );
     assert_eq!(doc.value(t), Some("a\nbc\ndefgh\n"));
@@ -136,13 +143,13 @@ fn enter_types_a_line_break_and_the_arrows_move_through_lines() {
     assert_eq!(doc.value(t), Some("a\nx\nybc\ndefgh\n"), "a paste keeps its lines");
     // Down on the first line goes to the second, as near its x.
     step(&mut doc, |d| d.select(U, 1, 1));
-    step(&mut doc, |d| d.key_down(U, Key::Down, false));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::NONE));
     assert_eq!(caret(&doc), 3);
     // Shift extends over lines; the selection is drawn as boxes on each.
     step(&mut doc, |d| d.select(U, 1, 1));
-    step(&mut doc, |d| d.key_down(U, Key::Down, true));
-    step(&mut doc, |d| d.key_down(U, Key::Down, true));
-    step(&mut doc, |d| d.key_down(U, Key::End, true));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::SHIFT));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::SHIFT));
+    step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::SHIFT));
     let s = doc.selection(U).unwrap();
     assert_eq!((s.anchor, s.caret), (1, 7));
     let on: Vec<NodeId> = doc
@@ -169,7 +176,7 @@ fn the_caret_is_kept_in_view_and_clicks_land_on_lines() {
     assert_eq!(doc.scroll_offset(t), (0.0, 140.0));
     let c = part(&doc, t, "ruin-caret");
     assert_eq!(doc.drawn_rect(c).map(|r| (r.y, r.h)), Some((40.0, 20.0)));
-    step(&mut doc, |d| d.key_down(U, Key::SelectAll, false));
+    step(&mut doc, |d| d.key_down(U, Key::SelectAll, Modifiers::NONE));
     step(&mut doc, |d| d.select(U, 0, 0));
     assert_eq!(doc.scroll_offset(t), (0.0, 0.0), "back to the top for a caret there");
     // A scroll by the wheel stays: only a caret that moves brings it back.

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::document::image::Image;
 use crate::document::{CodeSite, Document, EventCursor, EventKind, NodeId, Rect, User};
 use crate::reflector::{Reflector, sections, tidy_path};
-use crate::remote::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent, Watch};
+use crate::remote::{Abilities, Change, DeviceInfo, PageInfo, PickBy, Refusal, Viewer, ViewerEvent, Watch};
 
 mod told;
 use told::Needs;
@@ -267,8 +267,8 @@ impl RemoteInspector {
     }
 
     /// Outlines the picked element on the device's own screen too.
-    pub fn outline_on_device(&mut self, on: bool) {
-        self.outlined = on;
+    pub fn set_outlined_on_device(&mut self, on: bool) -> crate::Change {
+        crate::Change::set(&mut self.outlined, on)
     }
 
     /// The page looked into, when the device is there and can do `what`.
@@ -360,7 +360,10 @@ impl RemoteInspector {
         if let Some((x, y)) = at
             && !self.reflector.hover_elsewhere(x, y)
         {
-            self.pointing = Some(self.viewer.pick(page, x, y, self.reflector.picks_painted()));
+            self.pointing = Some(
+                self.viewer
+                    .pick(page, x, y, PickBy::when(self.reflector.picks_painted())),
+            );
         }
     }
 
@@ -394,7 +397,10 @@ impl RemoteInspector {
                         continue;
                     }
                     if let Some(page) = self.can(Abilities::WATCH) {
-                        self.picking = Some(self.viewer.pick(page, x, y, self.reflector.picks_painted()));
+                        self.picking = Some(
+                            self.viewer
+                                .pick(page, x, y, PickBy::when(self.reflector.picks_painted())),
+                        );
                     }
                 }
                 _ => {}

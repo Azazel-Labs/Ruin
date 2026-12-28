@@ -13,7 +13,8 @@ unsafe_code = "forbid"
 
 [dependencies]
 market = { path = ".." }
-# A fork of the crate `psp` that has Rust's standard library, and safe code for the buttons. Cargo.lock holds the commit.
+# DEBT(until the crate `psp` has Rust's standard library, and safe code for the buttons): this is a fork of it that has
+# them. Cargo.lock holds the commit.
 psp = { git = "https://github.com/AndrewAltimit/rust-psp", tag = "v1.1.2", features = ["std", "embedded-graphics"] }
 embedded-graphics-core = "0.4"
 

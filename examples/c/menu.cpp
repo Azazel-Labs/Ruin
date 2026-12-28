@@ -41,8 +41,8 @@ const char STYLE[] =
     "        animation: glow 2s linear infinite alternate; }"
     "@keyframes glow { from { opacity: 0.2; } to { opacity: 1; } }";
 
-// Buttons of the standard gamepad: the bottom face button, and the d-pad.
-const uint32_t CONFIRM = 0, UP = 12, DOWN = 13;
+// The buttons this menu is played with.
+const uint32_t CONFIRM = RUIN_PAD_BUTTON_SOUTH, UP = RUIN_PAD_BUTTON_UP, DOWN = RUIN_PAD_BUTTON_DOWN;
 
 struct Menu {
     RuinDocument *doc = nullptr;
@@ -53,7 +53,7 @@ struct Menu {
     size_t bytes = 0; // copied into the backend's buffers for the last frame
 
     RuinNode node(const char *id) {
-        RuinNode n = ruin_document_element(doc, id, RUIN_NUL);
+        RuinNode n = ruin_document_element(doc, id);
         check(n != RUIN_NO_NODE, id);
         return n;
     }
@@ -62,19 +62,19 @@ struct Menu {
 
     // A press and release of a gamepad's button, as the player who has it.
     RuinResponse press(uint32_t user, uint32_t button) {
-        check_status(ruin_document_set_input_user(doc, user), "say who plays");
-        RuinResponse down = ruin_document_pad_button(doc, button, true);
-        RuinResponse up = ruin_document_pad_button(doc, button, false);
+        check(ruin_document_set_input_user(doc, user), "say who plays");
+        RuinResponse down = ruin_document_pad_button(doc, button, RUIN_PRESS_DOWN);
+        RuinResponse up = ruin_document_pad_button(doc, button, RUIN_PRESS_UP);
         return up.outcome == RUIN_OUTCOME_IGNORED ? down : up;
     }
 
     void say(const char *id, const char *text) {
-        check_status(ruin_document_set_text(doc, node(id), text, RUIN_NUL), "change a text");
+        check(ruin_document_set_text(doc, node(id), text), "change a text");
     }
 
     // One frame: the page is brought up to date, the host's renderer draws it, and Ruin's own says the same.
     RuinDamage frame(const char *what) {
-        check_status(ruin_document_set_time(doc, time), "set the clock");
+        check(ruin_document_set_time(doc, time), "set the clock");
         RuinDamage damage = ruin_document_update(doc, width, height, scale);
         check(damage != RUIN_DAMAGE_ERROR, what);
         check_status(ruin_core_update(core, doc), "update the core");
@@ -121,16 +121,16 @@ int main() {
     }
 #endif
     Menu menu;
-    menu.doc = ruin_document_from_html(PAGE, RUIN_NUL);
+    menu.doc = ruin_document_from_html(PAGE);
     check(menu.doc != nullptr, "open the page");
     RuinStr name;
     while (uint32_t kind = ruin_document_wanted_file(menu.doc, &name)) {
         check(kind == RUIN_FILE_STYLESHEET && strcmp(name.ptr, "menu.css") == 0, "the page wants only its style sheet");
-        check_status(ruin_document_load_file(menu.doc, kind, name.ptr, name.len, (const uint8_t *)STYLE, sizeof STYLE - 1),
+        check_status(ruin_document_load_file(menu.doc, kind, name, (const uint8_t *)STYLE, sizeof STYLE - 1),
                      "hand over the style sheet");
     }
     check(ruin_document_diagnostics(menu.doc).len == 0, "the page has no problems");
-    check_status(ruin_document_set_player_input(menu.doc, RUIN_PLAYER_INPUT_OWNER), "keep the players apart");
+    check(ruin_document_set_player_input(menu.doc, RUIN_PLAYER_INPUT_OWNER), "keep the players apart");
     menu.core = ruin_core_new(8192);
     check(menu.core != nullptr, "make the core");
     check(menu.frame("the first frame") == RUIN_DAMAGE_FULL, "the first frame is a whole one");
@@ -147,21 +147,21 @@ int main() {
     menu.frame("player 1 picks Options");
 
     // Player 2 types: what the console's keyboard gives, the game passes on.
-    check_status(ruin_document_set_input_user(menu.doc, 2), "player 2 plays");
-    check(ruin_document_text(menu.doc, "Mira", RUIN_NUL).outcome == RUIN_OUTCOME_EDITED, "player 2 types");
+    check(ruin_document_set_input_user(menu.doc, 2), "player 2 plays");
+    check(ruin_document_text(menu.doc, "Mira").outcome == RUIN_OUTCOME_EDITED, "player 2 types");
     check(menu.text("name") == "Mira", "the name is typed");
     menu.frame("player 2 types a name");
 
     // Their gamepad goes, with a button held: the game lets go of it for them, and nothing is pressed.
     ruin_document_focus(menu.doc, 2, menu.node("ready"));
-    ruin_document_pad_button(menu.doc, CONFIRM, true);
+    ruin_document_pad_button(menu.doc, CONFIRM, RUIN_PRESS_DOWN);
     check(ruin_document_blur(menu.doc).outcome != RUIN_OUTCOME_ACTIVATED, "a lost gamepad presses nothing");
-    check_status(ruin_document_set_pad(menu.doc, 2, RUIN_PAD_NONE), "player 2's gamepad goes");
+    check(ruin_document_set_pad(menu.doc, 2, RUIN_PAD_NONE), "player 2's gamepad goes");
     check(ruin_document_playing_with(menu.doc, 2) == RUIN_PAD_NONE, "player 2 has no gamepad");
     menu.press(1, UP);
     check(menu.focused(1, "play"), "player 1 plays on");
     menu.frame("player 2's gamepad goes");
-    check_status(ruin_document_set_pad(menu.doc, 2, RUIN_PAD_GENERIC), "it comes back");
+    check(ruin_document_set_pad(menu.doc, 2, RUIN_PAD_GENERIC), "it comes back");
     if (!menu.focused(2, "ready")) {
         check(ruin_document_focus(menu.doc, 2, menu.node("ready")), "player 2 is back at Ready");
     }

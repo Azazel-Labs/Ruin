@@ -30,7 +30,7 @@ static int draw(RuinDocument *doc) {
             }
         }
     }
-    if (meshes[0].node) (void)ruin_document_custom_number(doc, meshes[0].node, "--lit", RUIN_NUL, &meshes[0].lit);
+    if (meshes[0].node) (void)ruin_document_custom_number(doc, meshes[0].node, RUIN_STR("--lit"), &meshes[0].lit);
     return changed;
 }
 
@@ -46,10 +46,10 @@ int main(void) {
     RuinTrackPoint at = {0.5f, 0.5f};
     RuinRect seen = {500, 100, 80, 120};
     RuinResponse r;
-    RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(html));
     int i;
     assert(doc);
-    for (i = 0; i < 3; ++i) assert(ruin_document_claim_look(doc, meshes[i].look, RUIN_NUL, true) == RUIN_OK);
+    for (i = 0; i < 3; ++i) assert(ruin_document_claim_look(doc, ruin_str(meshes[i].look)) == RUIN_OK);
     assert(draw(doc) == 3);
     assert(meshes[0].value == 0.0f && meshes[1].value == -1.0f && meshes[2].value == 0.75f);
     assert(draw(doc) == 0); /* Nothing changed, so there's nothing to do. */

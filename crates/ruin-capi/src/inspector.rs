@@ -54,24 +54,24 @@ pub unsafe extern "C" fn ruin_document_enable_inspector(doc: *mut RuinDocument, 
     }
 }
 
-/// Opens the inspector over the document (`open`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,
+/// Opens the inspector over the document (`show`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,
 /// or a device without a keyboard. [`RUIN_ERROR_STATE`](crate::ffi::RUIN_ERROR_STATE) when opening one that
 /// [`ruin_document_enable_inspector`] hasn't enabled; closing succeeds either way.
 ///
 /// # Safety
 /// `doc` is null or a live document, used exclusively for this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_open_inspector(doc: *mut RuinDocument, open: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_show_inspector(doc: *mut RuinDocument, show: bool) -> RuinStatus {
     // SAFETY: the caller promises a null or live, exclusive document.
     unsafe {
         with_status(doc, |d| {
             #[cfg(feature = "inspector")]
             if let Some(inspector) = d.inspector.as_mut() {
-                inspector.set_open(&mut d.doc, open);
+                inspector.set_open(&mut d.doc, show);
                 return Ok(());
             }
             let _ = d;
-            if open {
+            if show {
                 return Err(crate::ffi::Fail::new(
                     crate::ffi::RUIN_ERROR_STATE,
                     "the inspector isn't enabled for this document",

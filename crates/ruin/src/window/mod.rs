@@ -52,7 +52,7 @@ use std::time::{Duration, Instant, SystemTime};
 pub use crate::document::Clipboard;
 use crate::document::{
     Button, ColorScheme, Damage, Document, EdgeInsets, Gesture, Input as PageInput, InputMode, KeyEvent,
-    KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform, Pointer, ScaledList,
+    KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, NodeId, Platform, Pointer, ScaledList,
     ScreenDensity, User, Viewport,
 };
 use crate::fx::effect::Effects;
@@ -90,8 +90,8 @@ use input::{FileDrag, Input};
 use pipeline::{HostEvent, Piped};
 use setup::configure;
 
-/// Whether this is a phone, which has no other keyboard than its input method's.
-const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+use crate::winit::PHONE;
+
 /// How often the page's files are checked for changes.
 const POLL: Duration = Duration::from_millis(100);
 /// CSS pixels per mouse-wheel line, and per arrow key.
@@ -967,7 +967,7 @@ impl Page {
                     (c.w * s).ceil().max(1.0) as u32,
                     (c.h * s).ceil().max(1.0) as u32,
                 );
-                let purpose = input::ime_purpose(t.hints);
+                let purpose = crate::winit::ime_purpose(t.hints);
                 AskedIme {
                     purpose,
                     // Passwords are typed on the keyboard the input method shows, too, but not composed with a real one.

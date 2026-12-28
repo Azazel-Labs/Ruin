@@ -198,7 +198,7 @@ const LIVE: &str = r#"<html><head><style>
 </body></html>"#;
 
 /// Applies a change, updates, and checks the live frame against one built from scratch.
-fn step(doc: &mut Document, change: impl FnOnce(&mut Document)) -> Damage {
+fn step<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> Damage {
     let before = doc.current().map(|f| f.display_list.clone());
     change(doc);
     let damage = doc.update(viewport());

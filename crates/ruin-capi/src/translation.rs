@@ -3,10 +3,11 @@
 //! Do not reenter the model or document from the callback. Write only through the supplied output handle;
 //! temporary host strings are copied by ruin_translation_write before that call returns.
 
-use crate::ffi::{Fail, Handle, RUIN_ERROR_PANIC, RuinStatus, RuinStr, utf8, with_status};
+use crate::ffi::{Fail, Handle, RUIN_ERROR_PANIC, RuinChange, RuinStatus, RuinStr, utf8, with_change, with_status};
 use crate::model::{RuinModel, RuinModelValue};
+use ruin::Change;
 use ruin::bind::Value;
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -64,10 +65,10 @@ pub unsafe extern "C" fn ruin_model_set_translator(
     model: *mut RuinModel,
     translate: RuinTranslate,
     data: *mut c_void,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides a live exclusive model and a callback valid until replacement/free.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let error = m.translation_error.clone();
             m.model.translate(move |r| {
                 let translate = translate?;
@@ -110,7 +111,7 @@ pub unsafe extern "C" fn ruin_model_set_translator(
                 }
                 found.then_some(output.text)
             });
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }
@@ -119,21 +120,17 @@ pub unsafe extern "C" fn ruin_model_set_translator(
 /// plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
 /// even if the callback ignores the status or returns false. Partial document edits can remain after an error.
 /// # Safety
-/// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable for
-/// `len` bytes (or RUIN_NUL); only this function may use the output handle during the callback.
+/// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable;
+/// only this function may use the output handle during the callback.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_translation_write(
-    output: *mut RuinTranslationOutput,
-    text: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_translation_write(output: *mut RuinTranslationOutput, text: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides the active output handle and readable input bytes.
     unsafe {
         with_status(output, |o| {
             if let Some(e) = &o.error {
                 return Err(Fail::new(e.status, e.message.clone()));
             }
-            match utf8(text, len, "translation") {
+            match utf8(text, "translation") {
                 Ok(text) => {
                     o.text.push_str(text);
                     Ok(())

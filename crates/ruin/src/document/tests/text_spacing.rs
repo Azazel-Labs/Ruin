@@ -29,7 +29,7 @@ fn spacing_changes_draw_as_a_fresh_frame_does() {
     doc.update(viewport());
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     let ids = ["a", "b", "c", "d", "e", "f"].map(|id| doc.element_by_id(id).unwrap());
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     for n in ids {
         class(&mut doc, n, "on", true);
         class(&mut doc, n, "narrow", true);

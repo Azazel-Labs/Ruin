@@ -84,6 +84,7 @@ fn glyph_path(outline: &[Vec<OutlineSegment>], size: f32, skew: f32) -> Path {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::computed::FontStyle;
     use crate::text::{Outline, TextEngine};
 
     struct Square;
@@ -96,7 +97,7 @@ mod tests {
 
     #[test]
     fn centered_stroke_keeps_its_hole_and_wide_mitered_corners() {
-        let font = TextEngine::new().choose(&[], 400, false).font;
+        let font = TextEngine::new().choose(&[], 400, FontStyle::Normal).font;
         for width in [2.0, 12.0, 80.0] {
             let size = 64.0;
             let mask = glyph_stroke_mask(&mut Square, font, 0, size, 0.0, width, 0);
@@ -135,7 +136,7 @@ mod tests {
 
     #[test]
     fn a_stroke_outlines_overlapping_contours_once() {
-        let font = TextEngine::new().choose(&[], 400, false).font;
+        let font = TextEngine::new().choose(&[], 400, FontStyle::Normal).font;
         let (size, width) = (64.0, 4.0);
         let mask = glyph_stroke_mask(&mut Cross, font, 0, size, 0.0, width, 0);
         let field = glyph_stroke_field(&mut Cross, font, 0, 0.0, width / size);

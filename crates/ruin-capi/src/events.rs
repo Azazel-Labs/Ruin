@@ -9,12 +9,10 @@
 #![cfg_attr(abi, values(RuinTransitionEventKind = RUIN_TRANSITION_*, RuinAnimationEventKind = RUIN_ANIMATION_*))]
 #![cfg_attr(abi, values(RuinPseudo = RUIN_PSEUDO_*))]
 
-use std::ffi::c_char;
-
 use ruin::{AnimationEventKind, EventKind, SceneEvent};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, keep, put, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, put, with, with_change, with_status};
 
 /// A button or link was activated, by a click, a key or a gamepad.
 pub const RUIN_EVENT_ACTIVATED: u32 = 0;
@@ -158,8 +156,7 @@ pub struct RuinEvent {
     /// For [`RUIN_EVENT_TEXT`], and for [`RUIN_EVENT_CUSTOM`]'s detail, UTF-8 bytes owned by the document, not
     /// NUL-terminated.
     /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
-    pub text: *const c_char,
-    pub text_len: usize,
+    pub text: RuinStr,
     /// Document clock at text input, in seconds, for type-ahead timeouts.
     pub time: f64,
     /// For [`RUIN_EVENT_WHEEL`], how far the wheel would have scrolled, down and right positive, in target
@@ -173,8 +170,7 @@ pub struct RuinEvent {
     pub scene_event: u32,
     /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
     /// NUL-terminated.
-    pub name: *const c_char,
-    pub name_len: usize,
+    pub name: RuinStr,
 }
 
 /// A navigation key's `RUIN_NAV_*` number.
@@ -239,8 +235,7 @@ pub struct RuinTransitionEvent {
     /// Active seconds, excluding delay.
     pub elapsed: f32,
     /// UTF-8 property name followed by NUL; valid until the next call on this document.
-    pub property: *const c_char,
-    pub property_len: usize,
+    pub property: RuinStr,
     /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
@@ -284,8 +279,7 @@ pub unsafe extern "C" fn ruin_document_transition_event(
                     _ => RUIN_TRANSITION_OTHER,
                 },
                 elapsed: e.elapsed,
-                property: property.ptr,
-                property_len: property.len,
+                property,
                 pseudo: pseudo_kind(e.pseudo),
             };
             Ok(true)
@@ -348,10 +342,8 @@ pub struct RuinAnimationEvent {
     pub kind: u32,
     /// Seconds of it played then, not counting its delay (CSS's `elapsedTime`).
     pub elapsed: f32,
-    /// Its `@keyframes` rule's name, `name_len` bytes followed by a NUL byte: valid until the next call on the
-    /// document.
-    pub name: *const c_char,
-    pub name_len: usize,
+    /// Its `@keyframes` rule's name, followed by a NUL byte: valid until the next call on the document.
+    pub name: RuinStr,
     /// The generated target: [`RUIN_PSEUDO_NONE`], [`RUIN_PSEUDO_BEFORE`], [`RUIN_PSEUDO_AFTER`],
     /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`] or [`RUIN_PSEUDO_AFTER_MARKER`].
     #[cfg_attr(abi, values(RuinPseudo))]
@@ -367,14 +359,9 @@ const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAn
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_event_log(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_event_log(on))) }
 }
 
 /// How many events input logged since the last update.
@@ -485,16 +472,13 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     RUIN_EVENT_SCENE
                 }
                 EventKind::Text { text, time } => {
-                    ev.text = text.as_ptr().cast();
-                    ev.text_len = text.len();
+                    ev.text = RuinStr::of(text);
                     ev.time = *time;
                     RUIN_EVENT_TEXT
                 }
                 EventKind::Custom { name, detail } => {
-                    ev.name = name.as_ptr().cast();
-                    ev.name_len = name.len();
-                    ev.text = detail.as_ptr().cast();
-                    ev.text_len = detail.len();
+                    ev.name = RuinStr::of(name);
+                    ev.text = RuinStr::of(detail);
                     RUIN_EVENT_CUSTOM
                 }
                 _ => RUIN_EVENT_OTHER,
@@ -583,8 +567,7 @@ pub unsafe extern "C" fn ruin_document_animation_event(
                     _ => RUIN_ANIMATION_OTHER,
                 },
                 elapsed: e.elapsed,
-                name: name.ptr,
-                name_len: name.len,
+                name,
                 pseudo: pseudo_kind(e.pseudo),
             };
             Ok(true)

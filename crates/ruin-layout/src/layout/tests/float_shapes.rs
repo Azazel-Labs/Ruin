@@ -91,3 +91,30 @@ fn a_paragraph_s_floats_add_to_its_stretches() {
     // each has to be followed less closely.
     assert!(some < 20_000 && many < 60_000, "{some} {many}");
 }
+
+#[test]
+fn paragraphs_ask_only_the_floats_they_are_beside() {
+    let points: String = (0..1000)
+        .map(|k| format!(", {}% {}%", k % 2 * 100, k as f32 / 10.0))
+        .collect();
+    let reaches = |floats: &str, shape: &str, paragraphs: usize| {
+        let css = format!("i {{ float: left; width: 9px; height: 99000px; shape-outside: {shape} }}");
+        let [_, _, reaches] = work(&format!("{floats}{}", "<p>x</p>".repeat(paragraphs)), &css);
+        reaches / paragraphs
+    };
+    let polygon = format!("polygon(0 0{points})");
+    for shape in [&polygon, "circle()", "linear-gradient(#000, #000)"] {
+        // Of 88 side by side in each of 12 rows, one is asked how far it reaches, up to three times.
+        let many = reaches(&"<i></i>".repeat(1000), shape, 300);
+        assert!(many <= 3 * 12, "{many}");
+        // Each reaches further down than the one after it.
+        let stairs: String = (0..80)
+            .map(|k| format!("<i style='height: {}px'></i>", 99_000 - 900 * k))
+            .collect();
+        let many = reaches(&stairs, shape, 300);
+        assert!(many <= 1024 + 80, "{many}");
+        // One is followed line by line.
+        let one = reaches("<i></i>", shape, 300);
+        assert!(one <= 1024, "{one}");
+    }
+}

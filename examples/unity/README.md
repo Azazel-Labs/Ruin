@@ -138,8 +138,9 @@ Add the script to a GameObject and press Play. That's all of it.
 - **A build parses the pages,** those in `StreamingAssets` too, so the game doesn't: it puts `page.html.cooked` beside each in the
   build, never in your project, and says in the console what's wrong with a page, with its file and line. There's nothing to
   turn on.
-- **Stripping** keeps what your pages' classes have, and their items', as the build writes a `link.xml` for them.
-  Tried in a Windows game with Mono and the highest stripping. IL2CPP, which phones and consoles use, hasn't been tried yet.
+- **Stripping** keeps what your pages' classes have, their items', and that of every class that derives from those, as the
+  build writes a `link.xml` for them. Tried in Windows games with the highest stripping, with Mono and with IL2CPP, which
+  phones and consoles use; not on a phone or a console yet.
 
 Reading a list of a thousand rows every frame takes time and makes garbage, so page through one that long.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.

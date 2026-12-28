@@ -652,7 +652,7 @@ namespace Ruin.Unity
             {
                 return false;
             }
-            uint outcome = RuinNative.ruin_document_access_action(doc.Raw, User, node, action, null, 0);
+            uint outcome = RuinNative.ruin_document_access_action(doc.Raw, User, node, action, default);
             GC.KeepAlive(doc);
             return outcome != RuinNative.RUIN_OUTCOME_IGNORED;
         }

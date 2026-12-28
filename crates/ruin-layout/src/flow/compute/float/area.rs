@@ -9,12 +9,19 @@ use crate::flow::util::sys::Vec;
 /// A point, or a pair of radii: across, then down
 type Pair = [f32; 2];
 
-/// The most points outlines are kept with: more than that are kept as rows, so that no float's shape takes more than a
-/// few kilobytes, whatever its path.
-const MOST_POINTS: usize = 1024;
+/// The most points outlines are kept with: more than that are kept as rows, a pixel tall where there aren't too many of
+/// them, so that asking how far a shape reaches never takes long, whatever its path.
+const MOST_POINTS: usize = 32;
 
-/// The most rows such an outline is kept in.
+/// How many points one counts as where its shape has a margin, which is round about it.
+const ROUND_POINT: usize = 8;
+
+/// The most rows a shape is kept in.
 const MOST_ROWS: f32 = 1024.0;
+
+/// About the most rows, all together, that are looked at to add a margin to a shape kept in them: with a margin that
+/// reaches across so many, those it's kept in with its margin are taller.
+const MOST_GROWN: f32 = 128.0 * MOST_ROWS;
 
 /// About the most rows that all of such an outline's lines cross: those of one that goes up and down more often than
 /// this many times its height are taller.
@@ -29,6 +36,8 @@ pub struct FloatArea {
     height: f32,
     /// What the shape is
     shape: AreaShape,
+    /// Where it starts and ends, down from the top of the margin box: it ends before it starts where there's nothing of it
+    extent: Pair,
 }
 
 #[cfg(test)]
@@ -153,7 +162,8 @@ fn outline_reach(outline: &[Pair], margin: f32, top: f32, bottom: f32) -> Option
 /// outlines in it: those that are beside a margin box `height` tall, or whose `margin` is
 fn outline_rows(outlines: &[Vec<Pair>], margin: f32, height: f32) -> AreaShape {
     let down = || outlines.iter().flatten().map(|p| p[1]);
-    let top = down().fold(f32::INFINITY, f32::min).max(-margin);
+    // From a whole pixel, as most lines are.
+    let top = down().fold(f32::INFINITY, f32::min).max(-margin).floor();
     let bottom = down().fold(f32::NEG_INFINITY, f32::max).min(height + margin);
     let long = bottom - top;
     let count = if long > 0.0 && long.is_finite() {
@@ -171,7 +181,7 @@ fn outline_rows(outlines: &[Vec<Pair>], margin: f32, height: f32) -> AreaShape {
     } else {
         count
     };
-    let tall = if count > 0.0 { long / count } else { 1.0 };
+    let tall = if count > 0.0 { (long / count).max(1.0) } else { 1.0 };
     let mut rows: Vec<Option<Pair>> = core::iter::repeat_n(None, count as usize).collect();
     for outline in outlines {
         for (i, &p) in outline.iter().enumerate() {
@@ -195,16 +205,134 @@ fn outline_rows(outlines: &[Vec<Pair>], margin: f32, height: f32) -> AreaShape {
     }
 }
 
+/// How far across `rows` (see [`AreaShape::Rows`]) and their margin reach between `top` and `bottom`
+fn rows_reach(
+    rows: &[Option<Pair>],
+    first: f32,
+    tall: f32,
+    inset: f32,
+    margin: f32,
+    top: f32,
+    bottom: f32,
+) -> Option<Pair> {
+    // Rounded down, and up, as numbers from 0 are when they're made whole: `floor` and `ceil` are calls on some computers.
+    let from = ((top - first - margin) / tall).max(0.0) as usize;
+    let to = ((bottom - first + margin) / tall).max(0.0);
+    let to = (to as usize)
+        .saturating_add(usize::from(to.fract() > 0.0))
+        .min(rows.len());
+    (rows.get(from..to)?.iter().zip(from..))
+        .filter_map(|(row, k)| {
+            let [left, right] = (*row)?;
+            let y = first + k as f32 * tall;
+            if y < bottom && top < y + tall {
+                return Some([left - margin, right + margin]);
+            }
+            // How far these heights are from the row
+            let away = (y - bottom).max(top - (y + tall)).max(0.0) + inset;
+            if away >= margin {
+                return None;
+            }
+            let across = (margin * margin - away * away).max(0.0).sqrt();
+            Some([left - across, right + across])
+        })
+        .reduce(join)
+}
+
+/// `shape` with its margin in its rows, if it's in rows with one, down a margin box `height` tall: so many rows may be
+/// within a margin of a line that they're looked at once, not for each line
+fn grown(shape: AreaShape, height: f32) -> AreaShape {
+    let AreaShape::Rows {
+        top,
+        tall,
+        ref rows,
+        inset,
+        margin,
+    } = shape
+    else {
+        return shape;
+    };
+    if margin <= 0.0 {
+        return shape;
+    }
+    let from = (top - margin).max(0.0).floor();
+    // However tall a style has it.
+    let long = (top + rows.len() as f32 * tall + margin).min(height).min(1e30) - from;
+    let within = (2.0 * margin / tall + 1.0).min(rows.len() as f32);
+    let count = if long > 0.0 && rows.iter().any(Option::is_some) {
+        (MOST_GROWN / within).min(MOST_ROWS).min(long).ceil()
+    } else {
+        0.0
+    };
+    let row = if count > 0.0 { (long / count).max(1.0) } else { 1.0 };
+    let reach = |k: usize| {
+        let y = from + k as f32 * row;
+        rows_reach(rows, top, tall, inset, margin, y, y + row)
+    };
+    AreaShape::Rows {
+        top: from,
+        tall: row,
+        rows: (0..count as usize).map(reach).collect(),
+        inset: 0.0,
+        margin: 0.0,
+    }
+}
+
 impl FloatArea {
     /// `shape` in a margin box `width` by `height`, which cuts it
     pub fn new(width: f32, height: f32, shape: AreaShape) -> FloatArea {
+        let many = |outlines: &[Vec<Pair>], margin: f32| {
+            let points = outlines.iter().map(Vec::len).sum::<usize>();
+            points
+                > if margin > 0.0 {
+                    MOST_POINTS / ROUND_POINT
+                } else {
+                    MOST_POINTS
+                }
+        };
         let shape = match shape {
-            AreaShape::Outlines { outlines, margin } if outlines.iter().map(Vec::len).sum::<usize>() > MOST_POINTS => {
+            AreaShape::Outlines { outlines, margin } if many(&outlines, margin) => {
                 outline_rows(&outlines, margin, height)
             }
             shape => shape,
         };
-        FloatArea { width, height, shape }
+        let shape = grown(shape, height);
+        let [top, bottom] = match &shape {
+            AreaShape::Rounded {
+                edges: [_, top, _, bottom],
+                ..
+            } => [*top, *bottom],
+            AreaShape::Outlines { outlines, margin } => {
+                let down = || outlines.iter().flatten().map(|p| p[1]);
+                let (top, bottom) = (
+                    down().fold(f32::INFINITY, f32::min),
+                    down().fold(f32::NEG_INFINITY, f32::max),
+                );
+                [top - margin, bottom + margin]
+            }
+            AreaShape::Rows { top, tall, rows, .. } => {
+                let at = |k: usize| top + k as f32 * tall;
+                let (first, last) = (
+                    rows.iter().position(Option::is_some),
+                    rows.iter().rposition(Option::is_some),
+                );
+                match (first, last) {
+                    (Some(first), Some(last)) => [at(first), at(last + 1)],
+                    _ => [f32::INFINITY, f32::NEG_INFINITY],
+                }
+            }
+        };
+        FloatArea {
+            width,
+            height,
+            shape,
+            extent: [top.max(0.0), bottom.min(height)],
+        }
+    }
+
+    /// Where the shape starts and ends, down from the top of the margin box
+    pub(super) fn extent(&self) -> (f32, f32) {
+        (self.extent[0], self.extent[1])
     }
 
     /// How far across the shape reaches between `top` and `bottom` down the margin box, from its left edge: `None`
@@ -240,26 +368,7 @@ impl FloatArea {
                 rows,
                 inset,
                 margin,
-            } => {
-                let from = ((top - first - margin) / tall).floor().max(0.0) as usize;
-                let to = (((bottom - first + margin) / tall).ceil().max(0.0) as usize).min(rows.len());
-                (rows.get(from..to)?.iter().zip(from..))
-                    .filter_map(|(row, k)| {
-                        let [left, right] = (*row)?;
-                        let y = first + k as f32 * tall;
-                        if y < bottom && top < y + tall {
-                            return Some([left - margin, right + margin]);
-                        }
-                        // How far these heights are from the row
-                        let away = (y - bottom).max(top - (y + tall)).max(0.0) + inset;
-                        if away >= *margin {
-                            return None;
-                        }
-                        let across = (margin * margin - away * away).max(0.0).sqrt();
-                        Some([left - across, right + across])
-                    })
-                    .reduce(join)?
-            }
+            } => rows_reach(rows, *first, *tall, *inset, *margin, top, bottom)?,
         };
         let (left, right) = (left.max(0.0), right.min(self.width));
         (left < right).then_some((left, right))
@@ -358,12 +467,12 @@ mod tests {
                 margin: 5.0,
             }
         };
-        let (many, few) = (
-            FloatArea::new(100.0, 100.0, circle(20_000)),
-            FloatArea::new(100.0, 100.0, circle(500)),
-        );
-        assert!(matches!(&many.shape, AreaShape::Rows { rows, .. } if rows.len() == 80));
-        assert!(matches!(&few.shape, AreaShape::Outlines { .. }));
+        let many = FloatArea::new(100.0, 100.0, circle(20_000));
+        assert!(matches!(&many.shape, AreaShape::Rows { rows, .. } if rows.len() == 90));
+        let AreaShape::Outlines { outlines, margin } = circle(500) else {
+            unreachable!()
+        };
+        let exact = |top: f32, bottom: f32| outline_reach(&outlines[0], margin, top, bottom).map(|r| (r[0], r[1]));
         // No narrower than it is, and no wider than it is up to a row away.
         let holds = |a: Option<(f32, f32)>, b: Option<(f32, f32)>| {
             b.is_none_or(|b| a.is_some_and(|a| a.0 <= b.0 + 0.01 && a.1 >= b.1 - 0.01))
@@ -371,8 +480,8 @@ mod tests {
         for y in 0..100 {
             let y = y as f32;
             let kept = many.reach(y, y + 1.0);
-            assert!(holds(kept, few.reach(y, y + 1.0)), "{y}: {kept:?}");
-            assert!(holds(few.reach(y - 1.0, y + 2.0), kept), "{y}: {kept:?}");
+            assert!(holds(kept, exact(y, y + 1.0)), "{y}: {kept:?}");
+            assert!(holds(exact(y - 1.0, y + 2.0), kept), "{y}: {kept:?}");
         }
         // As tall as a style likes, it's no more rows.
         for scale in [1e9, f32::INFINITY, 0.0] {
@@ -487,9 +596,116 @@ mod tests {
             "{}",
             tall.len()
         );
-        for (floats, height) in [(1, 1e6), (1, 1e12), (30, 5000.0), (3000, 5000.0)] {
-            let n = bands(floats, height).len();
-            assert!((floats..=1024 + floats).contains(&n), "{floats} of {height}: {n}");
+        for (height, most) in [(1e6, 1024), (1e12, 1024)] {
+            let n = bands(1, height).len();
+            assert!((most / 4..=most).contains(&n), "{height}: {n}");
         }
+        // The last of floats alike is furthest in all the way down.
+        assert!(bands(30, 5000.0).len() <= 40);
+        assert_eq!(bands(3000, 5000.0).len(), 1);
+    }
+
+    #[test]
+    fn floats_left_out_narrow_no_line() {
+        use crate::flow::{Clear, FloatContext, FloatDirection, FloatInsets, KeptBands, Size, float::PlacedFloatedBox};
+        let mut seed = 1u32;
+        let mut random = move |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % n
+        };
+        let none = FloatInsets::new(0.0, 0.0);
+        let (mut left_out, mut all) = (0, 0);
+        for _ in 0..200 {
+            let mut context = FloatContext::default();
+            context.set_width(500.0);
+            let (mut kept, mut out, mut anew) = (KeptBands::default(), Vec::new(), Vec::new());
+            for id in 0..1 + random(30) {
+                let size = Size {
+                    width: 5.0 + random(20) as f32,
+                    height: [20.0, 90.0, 90.0, 300.0][random(4) as usize],
+                };
+                let shape = match random(5) {
+                    0 => None,
+                    1 => Some(AreaShape::rounded(
+                        [0.0, 0.0, size.width, size.height],
+                        [[size.width.min(size.height) / 2.0; 2]; 4],
+                        0.0,
+                    )),
+                    // Two stretches of rows with nothing between them.
+                    2 => Some(AreaShape::Rows {
+                        top: 0.0,
+                        tall: 1.0,
+                        rows: (0..size.height as usize)
+                            .map(|k| (k % 40 < 20).then_some([0.0, 4.0]))
+                            .collect(),
+                        inset: 0.5,
+                        margin: random(3) as f32,
+                    }),
+                    _ => Some(AreaShape::Outlines {
+                        outlines: vec![
+                            (0..3 + random(40))
+                                .map(|_| [random(20) as f32, random(size.height as u32) as f32])
+                                .collect(),
+                        ],
+                        margin: random(3) as f32,
+                    }),
+                };
+                let area = shape.map(|s| std::sync::Arc::new(FloatArea::new(size.width, size.height, s)));
+                let direction = [FloatDirection::Left, FloatDirection::Right][random(3) as usize / 2];
+                context.place_floated_box(id.into(), size, random(60) as f32, none, direction, Clear::None, area);
+                context.bands(15.0, none, 20.0, Some(&mut kept), &mut out);
+            }
+            context.bands(15.0, none, 20.0, None, &mut anew);
+            assert_eq!(out, anew);
+            // Those of every float, each on its own.
+            let mut every = Vec::new();
+            for (floats, direction) in [
+                (context.left_floats(), FloatDirection::Left),
+                (context.right_floats(), FloatDirection::Right),
+            ] {
+                for f in floats {
+                    let shaped = context.left_floats().iter().chain(context.right_floats());
+                    let shaped = shaped.filter(|p| p.area.is_some() && p.y + p.height > 15.0).count();
+                    let step = f.stretch_height(15.0, 20.0, (1024.0 / shaped.max(1) as f32).max(1.0));
+                    let whole = [(f.y - 15.0).max(0.0), f.y + f.height - 15.0];
+                    FloatContext::area_bands(f, direction, 15.0, 0.0, step, whole, &mut every);
+                }
+            }
+            left_out += every.len() - out.len();
+            all += every.len();
+            let room = |bands: &[crate::flow::FloatBand], top: f32| {
+                bands
+                    .iter()
+                    .filter(|b| b.top < top + 20.0 && b.bottom > top)
+                    .fold([0.0f32; 2], |[l, r], b| [l.max(b.left), r.max(b.right)])
+            };
+            // How far the floats reach beside a line.
+            let reach = |floats: &[PlacedFloatedBox], from: f32| {
+                let beside = floats.iter().filter_map(|f| {
+                    let (top, bottom) = (from + 15.0 - f.y, from + 35.0 - f.y);
+                    let whole = (top < f.height && bottom > 0.0).then_some((0.0, f.width));
+                    let (left, right) = f.area.as_ref().map_or(whole, |a| a.reach(top, bottom))?;
+                    Some([f.x_inset + right, f.x_inset + f.width - left])
+                });
+                beside.fold([0.0f32; 2], |[l, r], b| [l.max(b[0]), r.max(b[1])])
+            };
+            for k in 0..80 {
+                // A line of the height it's for, that many lines down.
+                let top = k as f32 * 20.0;
+                assert_eq!(room(&out, top), room(&every, top), "{top}");
+                // One lower for a word that didn't fit is beside no less of the floats, and no more than it was.
+                let top = k as f32 * 7.0;
+                let exact = [
+                    reach(context.left_floats(), top)[0],
+                    reach(context.right_floats(), top)[1],
+                ];
+                let (out, every) = (room(&out, top), room(&every, top));
+                for side in 0..2 {
+                    assert!(exact[side] <= out[side] + 0.01, "{top}: {exact:?} {out:?}");
+                    assert!(out[side] <= every[side], "{top}: {out:?} {every:?}");
+                }
+            }
+        }
+        assert!(left_out * 4 > all, "{left_out} of {all}");
     }
 }

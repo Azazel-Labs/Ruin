@@ -4,7 +4,7 @@
 
 use ruin::{Button, Damage, Document, Input, NodeId, Pointer, User, Viewport};
 
-use crate::samples::{self, App};
+use crate::samples::{self, App, PageFrom};
 
 pub(crate) const VIEW: Viewport = Viewport {
     width: 1280.0,
@@ -44,13 +44,13 @@ impl Page {
         page
     }
 
-    pub(crate) fn step(&mut self, input: impl FnOnce(&mut Document)) {
+    pub(crate) fn step<T>(&mut self, input: impl FnOnce(&mut Document) -> T) {
         let damage = self.step_damage(input);
         self.doc.give_back_damage(damage);
     }
 
     /// A step, and what it changed in the frame, for a renderer to draw (then give back to the document).
-    pub(crate) fn step_damage(&mut self, input: impl FnOnce(&mut Document)) -> Damage {
+    pub(crate) fn step_damage<T>(&mut self, input: impl FnOnce(&mut Document) -> T) -> Damage {
         input(&mut self.doc);
         self.time += 1.0 / 60.0;
         self.doc.set_time(self.time);
@@ -422,12 +422,15 @@ fn every_sample_with_an_app_says_so() {
 fn the_repository_examples_find_their_apps() {
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     assert_eq!(
-        samples::app_name(&examples.join("radar.html"), false).as_deref(),
+        samples::app_name(&examples.join("radar.html"), PageFrom::File).as_deref(),
         Some("radar.html")
     );
     assert_eq!(
-        samples::app_name(std::path::Path::new("editor.rs"), true).as_deref(),
+        samples::app_name(std::path::Path::new("editor.rs"), PageFrom::Rust).as_deref(),
         Some("editor.rs")
     );
-    assert_eq!(samples::app_name(std::path::Path::new("Cargo.toml"), false), None);
+    assert_eq!(
+        samples::app_name(std::path::Path::new("Cargo.toml"), PageFrom::File),
+        None
+    );
 }

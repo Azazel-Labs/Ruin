@@ -154,7 +154,7 @@ fn host_radius_retracking_and_geometry_patches_match_a_fresh_core() {
                 Damage::Splice(edit) => {
                     core.splice(&list, edit, doc.engine_mut());
                 }
-                Damage::None => core.set_time(time),
+                Damage::None => _ = core.set_time(time),
             }
             replay.apply(&mut core, style);
             let mut fresh = RenderCore::new(4096);

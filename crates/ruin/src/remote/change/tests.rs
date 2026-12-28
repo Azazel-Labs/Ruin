@@ -42,7 +42,7 @@ impl Both {
         for _ in 0..n {
             if !self.idle || self.device.wants_frame() {
                 let damage = self.page.update(VIEW);
-                let frame = PageFrame::new(damage != Damage::None, 1.0);
+                let frame = PageFrame::new(1.0).with_changed(damage != Damage::None);
                 self.device.follow("hud", &mut self.page, frame);
                 self.page.give_back_damage(damage);
             }

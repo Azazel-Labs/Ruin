@@ -57,6 +57,7 @@ A few things CI or a review will ask for:
 - Ruin tells people about anything it doesn't support, with a fix where there's one. Nothing is ignored silently.
 - The CPU and GPU renderers draw the same picture, so a change to one's math is a change to both.
 - No new `unsafe` code outside the C API, and no Rust file over 1500 lines.
+- Code that's temporary, or a shortcut you know of, says so: `// DEBT(until winit 0.31 is out): what the shortcut is`.
 - A change that people using Ruin would notice adds a short note in [`changes/`](changes/README.md), which becomes its line in the
   [changelog](CHANGELOG.md). If it breaks code that uses Ruin, the note says what to do instead.
 

@@ -6,7 +6,6 @@
 
 #![cfg_attr(abi, values(RuinAvailable = RUIN_LAYOUT_*))]
 
-use std::ffi::c_char;
 use std::ffi::c_void;
 
 use crate::document::RuinDocument;
@@ -364,17 +363,13 @@ pub unsafe extern "C" fn ruin_document_define_layout(
 /// `display: layout(radial); --radial-radius: 120px`. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_define_radial_layout(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_define_radial_layout(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides an exclusive document and readable name.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "layout name")?;
+            let name = utf8(name, "layout name")?;
             if !identifier(name) || name.eq_ignore_ascii_case("none") {
                 return Err(Fail::range("invalid layout name"));
             }
@@ -388,9 +383,9 @@ pub unsafe extern "C" fn ruin_document_define_radial_layout(
 /// as `flow-root` does. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_remove_layout(doc: *mut RuinDocument, name: *const c_char, len: usize) -> bool {
+pub unsafe extern "C" fn ruin_document_remove_layout(doc: *mut RuinDocument, name: RuinStr) -> bool {
     // SAFETY: the caller provides an exclusive document and readable name.
-    unsafe { with(doc, false, |d| Ok(d.doc.remove_layout(utf8(name, len, "layout name")?))) }
+    unsafe { with(doc, false, |d| Ok(d.doc.remove_layout(utf8(name, "layout name")?))) }
 }

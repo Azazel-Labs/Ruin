@@ -1,6 +1,7 @@
 //! Opening a document: from markup, with its style sheets, images, animations, fonts and effects.
 
 use super::*;
+use crate::Change;
 use crate::cook::{self, Cooked};
 use crate::style::computed::ShapeOutside;
 use crate::style::props::ShapeDecl;
@@ -42,7 +43,7 @@ impl Document {
         let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
         let markup = cooked.and_then(|c| c.markup(page, html, &mut atoms));
-        let mut imports = imports::Imports::reading(cooked, markup.is_some());
+        let mut imports = imports::Imports::reading(cooked).with_cooked_markup(markup.is_some());
         let markup = markup.unwrap_or_else(|| crate::dom::parse(page, html, &mut atoms));
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
@@ -127,6 +128,9 @@ impl Document {
             imports,
             linked: Vec::new(),
             current: None,
+            pictures: 0,
+            #[cfg(feature = "bind")]
+            bound: false,
             restyle: Vec::new(),
             restyle_at: FastMap::default(),
             texts_changed: Vec::new(),
@@ -252,8 +256,11 @@ impl Document {
     /// keeps its files somewhere other than a directory.
     pub fn load_animations_with(&mut self, mut read: impl FnMut(&str) -> Result<String, String>) {
         for (src, span) in self.animation_sites() {
-            match read(&src).and_then(|json| self.set_animation(&src, &json)) {
-                Ok(warnings) => self.unsupported(&src, span, &warnings),
+            match read(&src).and_then(|json| self.set_animation(&src, &json).result()) {
+                Ok(_) => {
+                    let warnings = self.animation_warnings(&src).to_vec();
+                    self.unsupported(&src, span, &warnings);
+                }
                 Err(e) => self.missing_animation(&src, span, &e),
             }
         }
@@ -275,7 +282,7 @@ impl Document {
     }
 
     /// Each animation not loaded yet, with where it's first named.
-    fn animation_sites(&self) -> Vec<(String, Span)> {
+    pub(super) fn animation_sites(&self) -> Vec<(String, Span)> {
         let mut srcs: Vec<(String, Span)> = Vec::new();
         for n in self.lotties() {
             if let Some(src) = self.attr(n, "src")
@@ -301,7 +308,8 @@ impl Document {
     /// [`Document::set_animation`] does, and makes what the file uses that isn't drawn diagnostics: for a host
     /// handing over files it read itself.
     pub fn load_animation(&mut self, src: &str, json: &str) -> Result<(), String> {
-        let warnings = self.set_animation(src, json)?;
+        self.set_animation(src, json).result()?;
+        let warnings = self.animation_warnings(src).to_vec();
         let span = self
             .lotties()
             .find(|&n| self.attr(n, "src") == Some(src))
@@ -322,14 +330,16 @@ impl Document {
         }));
     }
 
-    /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Returns
-    /// what the file uses that isn't drawn.
-    pub fn set_animation(&mut self, src: &str, json: &str) -> Result<Vec<String>, String> {
-        let mut anim = Animation::parse(json)?;
+    /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Fails
+    /// with what's wrong when it isn't one. [`Document::animation_warnings`] has what it uses that isn't drawn.
+    pub fn set_animation(&mut self, src: &str, json: &str) -> Change<String> {
+        let mut anim = match Animation::parse(json) {
+            Ok(anim) => anim,
+            Err(why) => return Change::Failed(why),
+        };
         if anim.uses_fonts() {
             anim.set_fonts(&mut self.engine);
         }
-        let warnings = anim.warnings.clone();
         // The image files it names that are loaded already; the others are loaded as images are.
         let files: Vec<String> = anim.image_files().into_iter().map(str::to_string).collect();
         for file in files {
@@ -341,7 +351,13 @@ impl Document {
         let nodes: Vec<NodeId> = self.lotties().filter(|&n| self.attr(n, "src") == Some(src)).collect();
         self.svgs_changed.extend(nodes);
         self.find_playing();
-        Ok(warnings)
+        Change::Changed
+    }
+
+    /// What the animation loaded for `src` uses that isn't drawn, in words; empty when that's nothing, or there's no
+    /// such animation.
+    pub fn animation_warnings(&self, src: &str) -> &[String] {
+        self.media.animations.get(src).map_or(&[], |a| &a.warnings)
     }
 
     /// Loads the images that `img` elements' `src` and `background-image`'s and `border-image`'s `url()` name and
@@ -427,7 +443,7 @@ impl Document {
     }
 
     /// Each image not loaded yet, with where it's first named.
-    fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
+    pub(super) fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
         let mut srcs: Vec<(String, SourceId, Span)> = Vec::new();
         self.image_uses(&mut |src, source, span, _| {
             if !self.media.sources.contains_key(src)
@@ -565,7 +581,7 @@ impl Document {
     /// Sets (or replaces) the image that `img` elements with `src`, and backgrounds, border images and list markers with
     /// `url(src)`, show: one decoded already, or made from pixels ([`ruin::image::Image::from_rgba8`]), or shared
     /// with other documents. Addresses that add a `#xywh=` fragment to `src` show regions of it.
-    pub fn set_image(&mut self, src: &str, image: Arc<image::Image>) {
+    pub fn set_image(&mut self, src: &str, image: Arc<image::Image>) -> Change {
         self.set_animation_images(src, &image);
         let picture = self.media.pictures.remove(src);
         self.films.add(&image, self.media.time);
@@ -573,10 +589,12 @@ impl Document {
         if before.as_ref().is_some_and(|b| b.is_animated()) {
             self.films.keep(self.media.sources.values());
         }
-        if picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
+        let changed = picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src]));
+        if changed {
             self.find_shown();
             self.repaint_backgrounds(src);
         }
+        Change::when(changed)
     }
 
     /// Forgets the image `img` elements with `src`, and backgrounds with `url(src)`, show: they're empty until
@@ -848,15 +866,16 @@ impl Document {
     /// Linked occurrences retain their individual media conditions and document order.
     /// Addresses in it are from the page, or from where the sheet it replaces was linked or imported.
     /// It may `@import` others: load them as a page's own ([`Document::load_links_with`]).
-    pub fn set_stylesheet(&mut self, name: &str, css: &str) {
-        self.set_stylesheet_with_origin(name, css, Origin::Author);
+    pub fn set_stylesheet(&mut self, name: &str, css: &str) -> Change {
+        self.set_stylesheet_with_origin(name, css, Origin::Author)
     }
 
     /// Adds or replaces a named sheet with an explicit cascade origin. Normal author rules beat
     /// user rules, which beat user-agent rules; important declarations reverse that order.
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
-    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
+    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) -> Change {
         self.put_stylesheet(name, css, None, origin);
+        Change::Changed
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.
@@ -921,23 +940,25 @@ impl Document {
     /// Whether font families are also looked for among the fonts installed on the machine, as a browser looks for
     /// them, with the platform's fallback fonts for characters the chosen font lacks. Off by default, so every
     /// machine draws a page the same way; see [`TextEngine::set_system_fonts`].
-    pub fn set_system_fonts(&mut self, on: bool) {
-        if self.engine.system_fonts() != on {
+    pub fn set_system_fonts(&mut self, on: bool) -> Change {
+        let change = self.engine.set_system_fonts(on);
+        if change.changed() {
             self.current = None;
-            self.engine.set_system_fonts(on);
             self.set_animation_fonts();
         }
+        change
     }
 
     /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux (about 15): a
     /// box with `overflow: scroll`, or `auto` once it overflows, lays its content out that much narrower or
     /// shorter, and its scrollbar is drawn in that room. The default, 0, is overlay scrollbars, drawn over the
     /// content as on macOS and phones.
-    pub fn set_scrollbar_width(&mut self, width: f32) {
-        if self.layouter.scrollbar_width() != width.max(0.0) {
+    pub fn set_scrollbar_width(&mut self, width: f32) -> Change {
+        let change = self.layouter.set_scrollbar_width(width);
+        if change.changed() {
             self.current = None;
-            self.layouter.set_scrollbar_width(width);
         }
+        change
     }
 
     pub fn scrollbar_width(&self) -> f32 {
@@ -959,6 +980,13 @@ impl Document {
         }
     }
 
+    /// Which document this is, of all the program made, and which of the pictures its updates came to it shows: what a
+    /// renderer compares to know that it has the last one.
+    #[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+    pub(crate) fn picture(&self) -> (u64, u64) {
+        (self.handle_scope, self.pictures)
+    }
+
     /// Takes back whatever `damage` handed out ([`Document::give_back`], [`Document::give_back_splice`]).
     pub fn give_back_damage(&mut self, damage: Damage) {
         match damage {
@@ -977,8 +1005,8 @@ impl Document {
     /// first layout): rayon's global pool by default (feature `threads`), or your engine's own job system, or
     /// [`Pool::serial`] to keep everything on the thread that updates the document. Small changes run on that
     /// thread whatever this is.
-    pub fn set_jobs(&mut self, jobs: Pool) {
-        self.layouter.set_jobs(jobs);
+    pub fn set_jobs(&mut self, jobs: Pool) -> Change {
+        self.layouter.set_jobs(jobs)
     }
 
     /// The fonts and shaper, for a GPU renderer to rasterize glyphs with.

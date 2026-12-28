@@ -2,11 +2,10 @@
 //! document into each frame, and the renderer draws it over the page, under the inspector. Also what the overlays
 //! share: their documents recorded into a frame, and the window's input routed to them.
 
-use winit::event::MouseScrollDelta;
-
 use super::*;
+use crate::Change;
 use crate::document::{FrameDelta, RenderNote};
-use crate::render::{FrameCosts, PerfOverlay};
+use crate::render::{CostSource, FrameCosts, PerfOverlay};
 
 /// An overlay's part of a frame: what changed in its document, whether it's shown, and whether it's a new
 /// document, to draw afresh.
@@ -28,10 +27,10 @@ impl PagePerf {
     /// The overlay the options ask for: shown or not, with their hotkey.
     pub(crate) fn new(options: &Options) -> PagePerf {
         let mut overlay = PerfOverlay::new();
-        if let Err(e) = overlay.set_hotkey(options.perf_overlay_key.as_deref()) {
+        if let Change::Failed(e) = overlay.set_hotkey(options.perf_overlay_key.as_deref()) {
             eprintln!("perf overlay: {e}");
         }
-        overlay.show(options.perf_overlay);
+        overlay.set_shown(options.perf_overlay);
         PagePerf {
             overlay,
             recorded: None,
@@ -68,7 +67,7 @@ impl Page {
         } else {
             None
         };
-        perf.overlay.sync(&self.doc, costs.as_ref(), false);
+        perf.overlay.sync(&self.doc, costs.as_ref(), CostSource::List);
         let now = (perf.overlay.generation(), self.scale);
         let fresh = perf.recorded.is_none_or(|(g, _)| g != now.0);
         let full = perf.recorded != Some(now);
@@ -133,7 +132,7 @@ impl Page {
     ) -> Option<bool> {
         let now = self.now();
         let mods = self.modifiers;
-        let mods = Modifiers::new(mods.shift_key(), mods.control_key(), mods.alt_key(), mods.super_key());
+        let mods = crate::winit::modifiers(mods);
         Some(match input {
             Input::Cursor(at) => {
                 *cursor = *at;
@@ -178,10 +177,7 @@ impl Page {
                 )
             }
             Input::Wheel(delta) => {
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (-x * LINE, -y * LINE),
-                    MouseScrollDelta::PixelDelta(p) => (-p.x as f32 / scale, -p.y as f32 / scale),
-                };
+                let (dx, dy) = crate::winit::wheel(*delta, scale);
                 route(self, PageInput::Wheel { dx, dy })
             }
             Input::Key {

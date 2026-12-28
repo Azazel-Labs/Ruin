@@ -32,9 +32,9 @@ assert(page:text "title" == "Ada's shop")
 assert(page:text "gold" == "You have 25 g")
 
 -- The first Buy button, from the keyboard.
-page:key("Tab", true)
-page:key("Enter", true)
-page:key("Enter", false)
+page:key("Tab", "down")
+page:key("Enter", "down")
+page:key("Enter", "up")
 page:update(400, 300)
 assert(#game.shop == 1 and page:text "gold" == "You have 13 g")
 

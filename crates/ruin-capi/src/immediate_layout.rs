@@ -1,9 +1,11 @@
 //! Containers, stable IDs and styling for the C immediate-mode builder.
+
 use crate::document::RuinNode;
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, finite, string};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, finite, second, string};
 use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
-use crate::immediate_widgets::value;
+use crate::immediate_widgets::{RuinSelected, chosen, value};
 use crate::input_hints::{RuinInputHints, hints_of};
+use ruin::im::TreeNode;
 use std::ffi::c_void;
 
 /// Configures the next widget.
@@ -550,6 +552,13 @@ pub unsafe extern "C" fn ruin_ui_combo_with(
     }
 }
 
+/// Whether a row of a tree can open.
+pub type RuinTreeNode = u32;
+/// It has rows of its own, and an arrow that opens and closes it.
+pub const RUIN_TREE_NODE_BRANCH: RuinTreeNode = 0;
+/// It has none, and no arrow.
+pub const RUIN_TREE_NODE_LEAF: RuinTreeNode = 1;
+
 /// A selectable tree row; children are built only while expanded.
 ///
 /// # Safety
@@ -559,8 +568,8 @@ pub unsafe extern "C" fn ruin_ui_combo_with(
 pub unsafe extern "C" fn ruin_ui_tree_item(
     ui: *mut RuinUi,
     label: RuinStr,
-    selected: bool,
-    leaf: bool,
+    selected: RuinSelected,
+    node: RuinTreeNode,
     build: RuinBuild,
     data: *mut c_void,
 ) -> RuinUiResponse {
@@ -568,8 +577,9 @@ pub unsafe extern "C" fn ruin_ui_tree_item(
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
             require_build(build)?;
+            let node = TreeNode::when(second(node, "RuinTreeNode")?);
             Ok(ui
-                .tree_item(string(label)?, selected, leaf, |child| {
+                .tree_item(string(label)?, chosen(selected)?, node, |child| {
                     invoke(child, build, data, _error)
                 })
                 .into())

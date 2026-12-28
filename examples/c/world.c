@@ -209,7 +209,7 @@ static void write_picture(RuinDocument *doc, const char *dir, const char *name) 
 
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : NULL;
-    RuinDocument *doc = ruin_document_from_html(PAGE, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(PAGE));
     RuinCamera camera = {{19, 17, 25}, {0, -1.5f, 0}, {0, 1, 0}, 42, 0.5f};
     RuinVoxelHit3d before, hit;
     RuinVec3 eye, way;
@@ -218,16 +218,16 @@ int main(int argc, char **argv) {
     int i;
     World w;
     assert(doc && ruin_abi_version() == RUIN_ABI_VERSION);
-    w.stage = ruin_document_element(doc, "stage", RUIN_NUL);
-    assert(ruin_view3d_set_camera(doc, w.stage, camera) == RUIN_OK);
-    assert(ruin_view3d_set_samples(doc, w.stage, 4) == RUIN_OK);
+    w.stage = ruin_document_element(doc, RUIN_STR("stage"));
+    assert(ruin_view3d_set_camera(doc, w.stage, camera));
+    assert(ruin_view3d_set_samples(doc, w.stage, 4));
     w.ground = make_ground();
     w.house = make_house(doc, w.stage);
     w.tree = make_tree(doc, w.stage);
     w.pond = make_pond();
     assert(w.house && w.tree && w.pond);
     assert(ruin_model3d_info(w.house, &info) == RUIN_OK && info.max.y > 2.6f);
-    assert(ruin_view3d_pin(doc, ruin_document_element(doc, "mill", RUIN_NUL), w.stage,
+    assert(ruin_view3d_pin(doc, ruin_document_element(doc, RUIN_STR("mill")), w.stage,
                            vec(-3, ground_at(w.ground, -3, -3) + 3.2f, -3), 0.5f, 1) == RUIN_OK);
 
     assert(draw(doc, &w));

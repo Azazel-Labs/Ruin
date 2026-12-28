@@ -1,6 +1,7 @@
 use super::super::tests::tuned::{ruled, style};
 use super::super::tests::{run, unwrapped};
 use super::*;
+use crate::style::computed::FontStyle;
 
 const FONT: &[u8] = include_bytes!("../../../../ruin/fonts/vertical/Vertical.ttf");
 
@@ -8,7 +9,7 @@ const FONT: &[u8] = include_bytes!("../../../../ruin/fonts/vertical/Vertical.ttf
 fn set(e: &mut TextEngine, text: &str, standing: Standing) -> (Vec<TextRun>, Paragraph) {
     e.add_face("vertical", FONT.to_vec(), FaceInfo::default()).unwrap();
     let mut runs = run(e, text, 100.0);
-    runs[0].font = e.choose(&[Arc::from("vertical")], 400, false).font;
+    runs[0].font = e.choose(&[Arc::from("vertical")], 400, FontStyle::Normal).font;
     runs[0].spacing.standing = standing;
     let p = e.layout(text, &runs, &unwrapped());
     (runs, p)
@@ -113,7 +114,7 @@ fn a_sized_font_has_sized_heights() {
     let text = "「あょA。";
     let set = |e: &mut TextEngine, family: &str| {
         let mut runs = run(e, text, 100.0);
-        runs[0].font = e.choose(&[Arc::from(family)], 400, false).font;
+        runs[0].font = e.choose(&[Arc::from(family)], 400, FontStyle::Normal).font;
         runs[0].spacing.standing = Standing::Upright;
         let p = e.layout(text, &runs, &unwrapped());
         let origins: Vec<f32> = p.glyphs.iter().map(|g| e.standing_metrics(g.font, g.glyph).1).collect();

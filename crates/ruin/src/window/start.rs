@@ -107,7 +107,7 @@ pub(crate) fn prepare(
         return;
     }
     match change {
-        ListChange::Time(t) => renderer.set_time(t),
+        ListChange::Time(t) => _ = renderer.set_time(t),
         ListChange::Full(list) => renderer.prepare(device, queue, list, glyphs),
         ListChange::Patch(list, ranges) => {
             renderer.patch(device, queue, list, ranges, glyphs);

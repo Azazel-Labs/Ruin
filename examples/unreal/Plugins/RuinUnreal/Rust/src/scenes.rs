@@ -46,7 +46,7 @@ fn change<R>(doc: &mut Document, view: NodeId, node: &str, f: impl FnOnce(&mut S
 /// Sets a property of a node, as in its markup: `fill`, `stroke`, `opacity`.
 pub fn set_property(doc: &mut Document, view: NodeId, node: &str, name: &str, value: &str) -> Result<(), String> {
     match change(doc, view, node, |scene, at| scene.set_property(at, name, value)) {
-        Some(set) => set.map_err(|e| e.to_string()),
+        Some(set) => set.result().map(|_| ()).map_err(|e| e.to_string()),
         None => Err("no such node".to_owned()),
     }
 }

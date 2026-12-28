@@ -22,7 +22,7 @@ Its declarations are C's, with C's names, so the header's comments read the same
 | `uint32_t`, `size_t`, `float` and the rest | `uint`, `nuint`, `float` and the rest |
 | `bool` parameter or result | `bool`, marshalled as one byte |
 | `bool` struct field | `byte` (0 or 1), so every struct is blittable |
-| `const char *` | `byte*`: UTF-8, with a length beside it, or `RUIN_NUL` for a NUL-terminated string |
+| `RuinStr`, `RuinText` | `RuinStr`: a `byte*` to UTF-8 and its length. `Utf8.Bytes` and `Utf8.View` make one of a `string` |
 | `RuinDocument *` and the other handles | a pointer to an empty struct of that name |
 | a `#[repr(C)]` struct | a `[StructLayout(LayoutKind.Sequential)]` struct, arrays as `fixed` buffers |
 | a typedef with named values (`RuinStatus`, `RuinDamage`, `RuinBuffer`, ...) | an enum: `RuinStatus.ErrorRange` |

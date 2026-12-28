@@ -14,7 +14,7 @@
 //!   HLSL math that an engine binds its own way ([`shaders`]).
 //!
 //! ```c
-//! RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+//! RuinDocument *doc = ruin_document_from_html(ruin_str(html));
 //! RuinCore *core = ruin_core_new(8192);
 //! for (;;) {
 //!     ruin_document_pointer_move(doc, mouse_x, mouse_y);
@@ -30,8 +30,8 @@
 //! CPU, checked against Ruin's own CPU renderer.
 //!
 //! No call unwinds into C: a panic comes back as [`RUIN_ERROR_PANIC`](ffi::RUIN_ERROR_PANIC), and leaves the
-//! handle it happened in unusable. Strings are UTF-8, passed as a pointer and a length in bytes
-//! ([`RUIN_NUL`](ffi::RUIN_NUL) for one that ends at a NUL byte). Each handle is freed by its own function, and
+//! handle it happened in unusable. Strings are UTF-8, each a pointer and a length in bytes
+//! ([`RuinStr`](ffi::RuinStr)). Each handle is freed by its own function, and
 //! used by one thread at a time.
 
 #![allow(unsafe_code)]
@@ -47,6 +47,7 @@ pub mod files;
 
 pub mod cook;
 
+pub mod problems;
 pub mod textures;
 
 pub mod input;
@@ -195,4 +196,4 @@ mod parity;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 /// contract changes incompatibly. Compare it with [`ruin_abi_version`](ffi::ruin_abi_version).
-pub const RUIN_ABI_VERSION: u32 = 25;
+pub const RUIN_ABI_VERSION: u32 = 26;

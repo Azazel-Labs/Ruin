@@ -20,10 +20,10 @@ type Known = FastMap<Arc<str>, (String, String)>;
 /// An imported sheet that isn't loaded yet.
 #[derive(Debug)]
 pub(super) struct Waiting {
-    importer: u32,
+    pub importer: u32,
     /// Which of its importer's it is.
     nth: u32,
-    import: Import,
+    pub import: Import,
 }
 
 impl Waiting {
@@ -46,13 +46,17 @@ pub(super) struct Imports {
 }
 
 impl Imports {
-    /// For a page that `cooked` may have, and whether its markup was there.
-    pub fn reading(cooked: Option<&Arc<Cooked>>, was_cooked: bool) -> Imports {
+    /// For a page that `cooked` may have.
+    pub fn reading(cooked: Option<&Arc<Cooked>>) -> Imports {
         Imports {
-            was_cooked,
             cooked: cooked.cloned(),
             ..Imports::default()
         }
+    }
+
+    /// Whether the page's own markup was cooked.
+    pub fn with_cooked_markup(self, was_cooked: bool) -> Imports {
+        Imports { was_cooked, ..self }
     }
 
     /// Where to read a sheet from rather than parse it.
@@ -84,7 +88,7 @@ impl Document {
         }
     }
 
-    fn sheet_at(&self, id: u32) -> Option<usize> {
+    pub(super) fn sheet_at(&self, id: u32) -> Option<usize> {
         self.sheet_info.iter().position(|s| s.id == id)
     }
 

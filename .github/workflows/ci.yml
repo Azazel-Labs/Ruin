@@ -62,6 +62,11 @@ jobs:
           fi
       - name: Keep Rust files under 1500 lines
         run: python3 scripts/long-files.py
+      - name: Check the API's rules (lint/README.md)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet ast-grep-cli==0.51.4
+          "$RUNNER_TEMP/lint/bin/python" -B scripts/lint.py
       - name: Check portable benchmark source exports
         run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
       - name: Check that the ratings form, script and table agree
@@ -98,7 +103,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled window window-software gamepads system-clipboard math screen im bind derive components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math screen im bind derive components browser web \
             widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -444,7 +449,8 @@ jobs:
           ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
-              # Its window is the sample's own until winit's next version (examples/harmony), which the nightly builds.
+              # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
+              # which the nightly builds.
               *ohos*)
                 echo "-- $target without a window"
                 cargo check "${crates[@]}" --no-default-features --features "$ui,ruin/bind,ruin/wgpu" --target "$target" --locked
@@ -681,8 +687,8 @@ jobs:
           name: voyages-vita
           path: examples/vita/out/voyages.vpk
 
-  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml). The
-  # compiler for the console's chip can crash on code that's fine, so a failed build is only a warning here.
+  # The PSP example: its page checked and played, and the program built. An emulator plays that each night (nightly.yml).
+  # DEBT(until the PSP's compiler no longer crashes on code that's fine): a failed build for the console is only a warning.
   psp:
     runs-on: ubuntu-latest
     timeout-minutes: 30

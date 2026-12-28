@@ -304,6 +304,11 @@ const NOT_TYPOS: &[&str] = &["dir", "filter", "mpath", "noscript", "tt", "wbr"];
 /// Elements without content or an end tag.
 const VOID: &[&str] = &["br", "col", "hr", "img", "input", "link", "meta"];
 
+/// Whether elements `tag` never have content (`br`, `img`, `input` and the like), so markup gives them no end tag.
+pub fn is_void(tag: &str) -> bool {
+    VOID.contains(&tag)
+}
+
 /// Elements whose end tag HTML lets a page leave out: the next of their kind, or their parent's end, closes them.
 /// Ruin reads them as HTML does and warns.
 const OPTIONAL_END: &[&str] = &[
@@ -842,7 +847,7 @@ impl<'a> Parser<'a> {
             self.link(node, span);
         }
 
-        if VOID.contains(&&*name) || self_closing {
+        if is_void(&name) || self_closing {
             return;
         }
         if name == "style" || name == "script" || name == "textarea" {
@@ -1043,7 +1048,7 @@ impl<'a> Parser<'a> {
             );
         }
         let span = Span::new(start, self.pos);
-        if VOID.contains(&&*name) {
+        if is_void(&name) {
             self.warn("void-end-tag", span, format!("`<{name}>` has no end tag"))
                 .help = Some(format!("remove `</{name}>`"));
             return;

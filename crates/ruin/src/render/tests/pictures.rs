@@ -344,13 +344,13 @@ fn images_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: Vec<Step> = vec![
         ("first", Box::new(|_| {})),
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(h)))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(h)))),
         ("src", Box::new(move |d| _ = d.set_attr(a, "src", Some("c.png")))),
         (
             "loaded",
-            Box::new(|d| d.set_image("c.png", solid(120, 90, [200, 200, 30]))),
+            Box::new(|d| _ = d.set_image("c.png", solid(120, 90, [200, 200, 30]))),
         ),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         ("back", Box::new(move |d| _ = d.set_attr(a, "src", Some("a.png")))),
         ("gone", Box::new(|d| d.remove_image("b.png"))),
     ];

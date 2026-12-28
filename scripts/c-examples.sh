@@ -23,7 +23,7 @@ for cc in gcc clang; do
       flag=-std=c2x
     fi
     # main.c comes before world.c, which reads the frames folder that it's given too.
-    for example in first main immediate effects localization binding classes jobs frames layouts looks world; do
+    for example in first strings main immediate effects localization binding classes jobs frames layouts looks world; do
       echo "-- $example.c, $cc $flag"
       "$cc" "$flag" -O2 "${strict[@]}" "examples/c/$example.c" -Icrates/ruin-capi/include \
         "$lib" -lpthread -ldl -lm -o "$out/ruin-$example-$cc"
@@ -36,11 +36,17 @@ for cc in gcc clang; do
   done
 done
 
-# And each as C++, but main.c, which is C alone. menu.cpp is C++ alone, and runs too.
-for example in first immediate effects localization binding classes jobs frames layouts looks world; do
+# And each as C++, but main.c, which is C alone. strings.cpp, menu.cpp and by_name.cpp are C++ alone, and run too.
+for example in first strings immediate effects localization binding classes jobs frames layouts looks world; do
   g++ -x c++ -std=c++11 "${strict[@]}" -fsyntax-only "examples/c/$example.c" -Icrates/ruin-capi/include
 done
 for cxx in g++ clang++; do
+  for standard in c++11 c++17; do
+    echo "-- strings.cpp, $cxx -std=$standard"
+    "$cxx" "-std=$standard" -O2 "${strict[@]}" examples/c/strings.cpp -Icrates/ruin-capi/include \
+      "$lib" -lpthread -ldl -lm -o "$out/ruin-strings-$cxx"
+    "$out/ruin-strings-$cxx"
+  done
   echo "-- menu.cpp, $cxx"
   "$cxx" -std=c++11 -O2 "${strict[@]}" examples/c/menu.cpp -Icrates/ruin-capi/include \
     "$lib" -lpthread -ldl -lm -o "$out/ruin-menu-$cxx"

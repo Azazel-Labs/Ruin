@@ -23,6 +23,7 @@ mod typeahead;
 pub(crate) use list::ListDrag;
 
 use crate::dom::{ElementState, NodeId, NodeKind, Span};
+use crate::{Change, SetError};
 
 use crate::document::focus::{Key, KeyOutcome, User};
 use crate::document::{Document, Platform};
@@ -610,7 +611,9 @@ impl Document {
             } else {
                 below.min(sy + view.1 - drawn.h).max(sy)
             };
-            moved |= self.set_translate(picker, Some(((x - origin.0).round(), (y - origin.1).round())));
+            moved |= self
+                .set_translate(picker, Some(((x - origin.0).round(), (y - origin.1).round())))
+                .changed();
         }
         moved
     }
@@ -644,13 +647,16 @@ impl Document {
     }
 
     /// Chooses the first option of select `node` whose value is `value`. Returns whether the choice changed.
-    pub(crate) fn set_select_value(&mut self, node: NodeId, value: &str) -> Option<bool> {
+    pub(crate) fn set_select_value(&mut self, node: NodeId, value: &str) -> Option<Change> {
         let i = self.select_index(node)?;
         let option = self
             .options_of(node)
             .into_iter()
             .find(|&o| self.option_value(o) == value);
-        Some(option.is_some_and(|o| self.choose(i, o)))
+        Some(match option {
+            Some(o) => Change::when(self.choose(i, o)),
+            None => Change::Failed(SetError::Invalid),
+        })
     }
 
     /// The option select `node` has chosen (the first, when it's `multiple`); `None` when it has none or isn't a
@@ -670,17 +676,19 @@ impl Document {
     }
 
     /// Chooses `option` of the select it's in, as a script would; in a `multiple` select, adds it to those
-    /// chosen. Returns whether the choice changed; false too when it isn't an option of a select.
-    pub fn select_option(&mut self, option: NodeId) -> bool {
+    /// chosen. Fails when it isn't an option of a select.
+    pub fn select_option(&mut self, option: NodeId) -> Change {
         self.set_option_selected(option, true)
     }
 
     /// Chooses `option` of the select it's in (`on`) or lets it go, as a script setting its `selected` would:
     /// each option of a `multiple` select on its own. In another, choosing one lets the last go, and letting the
-    /// chosen one go does nothing. Returns whether the choice changed; false too when it isn't an option of a
-    /// select.
-    pub fn set_option_selected(&mut self, option: NodeId, on: bool) -> bool {
-        self.select_of_option(option).is_some_and(|i| self.pick(i, option, on))
+    /// chosen one go does nothing. Fails when it isn't an option of a select.
+    pub fn set_option_selected(&mut self, option: NodeId, on: bool) -> Change {
+        match self.select_of_option(option) {
+            Some(i) => Change::when(self.pick(i, option, on)),
+            None => Change::Failed(self.why_not(option)),
+        }
     }
 
     /// Whether `option` is chosen; `None` when it isn't an option of a select.

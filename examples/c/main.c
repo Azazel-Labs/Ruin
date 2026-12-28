@@ -143,7 +143,7 @@ static void frame(RuinDocument *doc, RuinCore *core, const char *what) {
     float boxes[2][4];
     const char *ids[2] = {"flat", "round"};
     for (int k = 0; k < 2; k++) {
-        RuinNode n = ruin_document_element(doc, ids[k], RUIN_NUL);
+        RuinNode n = ruin_document_element(doc, ruin_str(ids[k]));
         RuinRect r;
         check_status(ruin_document_element_rect(doc, n, &r), "find a canvas");
         boxes[k][0] = r.x;
@@ -191,7 +191,7 @@ static void frame(RuinDocument *doc, RuinCore *core, const char *what) {
 
 /* The middle of element `id`, in target pixels. */
 static RuinNode middle(RuinDocument *doc, const char *id, float *x, float *y) {
-    RuinNode node = ruin_document_element(doc, id, RUIN_NUL);
+    RuinNode node = ruin_document_element(doc, ruin_str(id));
     check(node != RUIN_NO_NODE, id);
     RuinRect r;
     check_status(ruin_document_element_rect(doc, node, &r), "find an element");
@@ -214,9 +214,9 @@ int main(int argc, char **argv) {
      * buffers and bind groups as ruin.h's records section lists them; and the effect shader likewise. */
 
     /* The three calls: make a document and a core, then update both every frame. */
-    RuinDocument *doc = ruin_document_from_html(PAGE, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(PAGE));
     check(doc != NULL, "make the document");
-    check_status(ruin_document_load_animation(doc, "tones.json", 10, TONES, sizeof TONES - 1), "load the animation");
+    check_status(ruin_document_load_animation(doc, RUIN_STR("tones.json"), ruin_str(TONES)), "load the animation");
     RuinCore *core = ruin_core_new(8192);
     check(core != NULL, "make the core");
     RuinStr problems = ruin_document_diagnostics(doc);
@@ -238,8 +238,8 @@ int main(int argc, char **argv) {
     ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
     RuinResponse up = ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
     check(up.outcome == RUIN_OUTCOME_ACTIVATED && up.node == go, "a click activates the button");
-    RuinNode status = ruin_document_element(doc, "status", RUIN_NUL);
-    check_status(ruin_document_set_text(doc, status, "Pressed once", RUIN_NUL), "set the status");
+    RuinNode status = ruin_document_element(doc, RUIN_STR("status"));
+    check(ruin_document_set_text(doc, status, RUIN_STR("Pressed once")), "set the status");
     ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "click it");
 
@@ -248,7 +248,7 @@ int main(int argc, char **argv) {
     ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
     ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
     ruin_document_pointer_leave(doc);
-    RuinResponse typed = ruin_document_text(doc, "Hello from C", RUIN_NUL);
+    RuinResponse typed = ruin_document_text(doc, RUIN_STR("Hello from C"));
     check(typed.outcome == RUIN_OUTCOME_EDITED && typed.node == name, "text edits the field");
     RuinStr value = ruin_document_value(doc, name);
     check(value.len == 12 && memcmp(value.ptr, "Hello from C", 12) == 0, "the field has the text");
@@ -263,9 +263,9 @@ int main(int argc, char **argv) {
     frame(doc, core, "scroll the list");
 
     /* Building without markup: a row made from a template, and the event log read once a frame. */
-    check_status(ruin_document_set_event_log(doc, true), "turn on the event log");
-    RuinNode list = ruin_document_element(doc, "list", RUIN_NUL);
-    RuinTemplate row = ruin_document_template(doc, "<p class=\"row\">Made in C</p>", RUIN_NUL);
+    check(ruin_document_set_event_log(doc, true), "turn on the event log");
+    RuinNode list = ruin_document_element(doc, RUIN_STR("list"));
+    RuinTemplate row = ruin_document_template(doc, RUIN_STR("<p class=\"row\">Made in C</p>"));
     check(row != RUIN_NO_TEMPLATE, "make a template");
     RuinNode made = ruin_document_insert_template(doc, row, list, ruin_document_first_child(doc, list));
     check(made != RUIN_NO_NODE && ruin_document_parent(doc, made) == list, "copy it into the list");

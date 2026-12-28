@@ -175,7 +175,7 @@ StaticText ""Idle""
         Check(name.value == "Bo", $"the field has {name.value}");
         Check(sent.Sent == null, "the reader stays");
         // Tab moves the reader.
-        doc.Key("Tab", "Tab", true);
+        doc.Key("Tab", "Tab", RuinPress.Down);
         frame();
         Check(sent.Sent == Find(nodes, "Volume"), $"the reader goes to {sent.Sent?.label}");
 
@@ -186,7 +186,7 @@ StaticText ""Idle""
         Check((size.state & AccessibilityState.Expanded) != 0, "open");
         Same(Written(size.children), "Button \"Small\"\nButton \"Large\" [Selected]\n");
         ruin_document_focus(doc.Raw, 1, doc.Element("size"));
-        doc.Key("ArrowUp", "ArrowUp", true);
+        doc.Key("ArrowUp", "ArrowUp", RuinPress.Down);
         frame();
         Check(sent.Sent == Find(size.children, "Small"), $"the arrow keys take the reader to {sent.Sent?.label}");
         Find(size.children, "Small").Invoke();

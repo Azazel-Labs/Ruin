@@ -4,6 +4,8 @@
 //! branch that goes by it. On this chip a copy sets the flags, so the branch goes by the copied value instead. `movem` is
 //! the one kind of copy that doesn't set them: so each copy made while the flags are still wanted becomes one of those.
 //! It also uses two instructions that only later chips have, and some on addresses that no chip does.
+
+// DEBT(until LLVM writes assembly that a 68000 runs): this puts right the assembly it wrote.
 use std::collections::HashMap;
 
 /// A line of the text: what it does, and to what.

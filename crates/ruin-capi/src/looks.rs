@@ -6,8 +6,6 @@
 #![cfg_attr(abi, flags(RuinControlStates = RUIN_CONTROL_*))]
 #![cfg_attr(abi, values(RuinLookChange = RUIN_LOOK_*, RuinTrackKind = RUIN_TRACK_*))]
 
-use std::ffi::c_char;
-
 use crate::document::{FAILED, RuinDocument, RuinNode, RuinRect, RuinResponse, handle_of};
 use crate::effect_shapes::pack;
 use crate::ffi::{Fail, RuinStatus, RuinStr, keep, put, status, utf8, with, with_status};
@@ -114,32 +112,40 @@ fn control(c: &HostControl, scale: f32, out: &mut String) -> RuinControl {
     }
 }
 
-/// Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out
+/// Says the host draws the look `name`: elements styled `appearance: host(name)` are laid out
 /// and Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any
-/// other, with a warning that names the look.
+/// other, with a warning that names the look. [`ruin_document_release_look`] gives it back.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_claim_look(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-    on: bool,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_claim_look(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "look")?;
+            let name = utf8(name, "look")?;
             if name.is_empty() {
                 return Err(Fail::range("a look needs a name"));
             }
-            if on {
-                d.doc.claim_look(name);
-            } else {
-                d.doc.release_look(name);
-            }
+            d.doc.claim_look(name);
+            Ok(())
+        })
+    }
+}
+
+/// Gives back the look `name`, which the host claimed with [`ruin_document_claim_look`] and draws no more: from the next
+/// update Ruin draws the elements that ask for it. One that wasn't claimed changes nothing.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `name` is readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_release_look(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live, and `name` readable.
+    unsafe {
+        with_status(doc, |d| {
+            d.doc.release_look(utf8(name, "look")?);
             Ok(())
         })
     }
@@ -292,20 +298,19 @@ pub unsafe extern "C" fn ruin_document_place_control(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+/// `doc` is null or a live document; `name` is readable; `out` is null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_custom_number(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
     out: *mut f32,
 ) -> bool {
     // SAFETY: the caller promises `doc` is null or live, `name` readable, and `out` null or writable.
     unsafe {
         with(doc, false, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, len, "property name")?;
+            let name = utf8(name, "property name")?;
             Ok(d.doc.custom_number(n, name).map(|v| put(out, v)).is_some())
         })
     }
@@ -316,20 +321,19 @@ pub unsafe extern "C" fn ruin_document_custom_number(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+/// `doc` is null or a live document; `name` is readable; `out` is null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_custom_color(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
     out: *mut u32,
 ) -> bool {
     // SAFETY: the caller promises `doc` is null or live, `name` readable, and `out` null or writable.
     unsafe {
         with(doc, false, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, len, "property name")?;
+            let name = utf8(name, "property name")?;
             Ok(d.doc.custom_color(n, name).map(|c| put(out, pack(c))).is_some())
         })
     }

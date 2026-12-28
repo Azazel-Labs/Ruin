@@ -347,7 +347,11 @@ fn function(n: u32) -> Option<Press> {
 /// Modifiers as a sequence numbers them, a bit each and one more.
 fn modifiers(n: u32) -> Modifiers {
     let bits = n.saturating_sub(1);
-    Modifiers::new(bits & 1 != 0, bits & 4 != 0, bits & 2 != 0, bits & 8 != 0)
+    Modifiers::NONE
+        .with_shift(bits & 1 != 0)
+        .with_ctrl(bits & 4 != 0)
+        .with_alt(bits & 2 != 0)
+        .with_meta(bits & 8 != 0)
 }
 
 fn csi(bytes: &[u8]) -> Next {
@@ -561,7 +565,10 @@ fn kitty(n: u32) -> Option<Press> {
 
 fn mouse(params: &[u32], down: bool) -> Option<Heard> {
     let &[what, x, y] = params else { return None };
-    let mods = Modifiers::new(what & 4 != 0, what & 16 != 0, what & 8 != 0, false);
+    let mods = Modifiers::NONE
+        .with_shift(what & 4 != 0)
+        .with_ctrl(what & 16 != 0)
+        .with_alt(what & 8 != 0);
     let button = match (what & 128 != 0, what & 3) {
         (false, 0) => Some(Button::Primary),
         (false, 1) => Some(Button::Middle),

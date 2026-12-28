@@ -33,7 +33,7 @@ use ruin::document::RenderNote;
 use ruin::gpu::Renderer;
 use ruin::paint::Blend;
 use ruin::render::PassItem;
-use ruin::{FrameDelta, Mirror};
+use ruin::{Change, FrameDelta, Mirror};
 
 use crate::page::{Drawn, Place, RuinPage};
 use crate::panel::RuinPanel;
@@ -398,7 +398,7 @@ impl Page {
             if self.bound.get(&b.key) == Some(texture) {
                 continue;
             }
-            if let Err(e) = renderer.set_texture(queue, b.key, Some(texture.clone())) {
+            if let Change::Failed(e) = renderer.set_texture(queue, b.key, Some(texture.clone())) {
                 error!("An image can't be on a Ruin page: {e}");
             }
             self.bound.insert(b.key, texture.clone());

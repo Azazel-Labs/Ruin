@@ -110,7 +110,7 @@ impl Pictures {
             let key = KEYS.fetch_add(1, Ordering::Relaxed);
             g.told = Some((shape, key));
             match ruin::image::Image::external(shape.0.x, shape.0.y, key) {
-                Ok(image) => doc.set_image(&g.src, Arc::new(image.with_texels(shape.1))),
+                Ok(image) => _ = doc.set_image(&g.src, Arc::new(image.with_texels(shape.1))),
                 Err(e) => error!("The image for {} can't be on a page: {e}", g.src),
             }
         }

@@ -1354,7 +1354,7 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
     if mode == MODE_STROKE {
         return stroke::coverage(prog, &f, count, entry);
     }
-    let left = word / TILE_LEFT % 2 == 1;
+    let ray = Ray::when(word / TILE_LEFT % 2 == 1);
     let mut w = (word / TILE_BACKDROP) as i32 - BACKDROP_BIAS;
     // The nearest edges that bound the fill if the winding number is 0 or 1 (the pixel on their left), or 0 or -1.
     let (mut pos, mut neg) = (Nearest::NONE, Nearest::NONE);
@@ -1368,8 +1368,8 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
             true => (prog[at + 1], prog[at + 2]),
             false => (a, prog[at + 1]),
         };
-        let (dir, right) = edge_crossing(p, a, c, b, quad);
-        w += winding(dir, right, left);
+        let (dir, right) = edge_crossing(p, a, quad.then_some(c), b);
+        w += winding((dir, right), ray);
         if e & ENTRY_WINDING != 0 {
             continue;
         }

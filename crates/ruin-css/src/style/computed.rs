@@ -405,6 +405,8 @@ pub enum FontStyle {
     Oblique(f32),
 }
 
+crate::when!(FontStyle: Italic else Normal);
+
 impl FontStyle {
     /// How far `oblique` leans when it isn't told, and `italic` in a font that only leans.
     pub const OBLIQUE: f32 = 14.0;

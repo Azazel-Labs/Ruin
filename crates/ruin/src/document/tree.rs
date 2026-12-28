@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::dom::Namespace;
+use crate::{Change, SetError};
 
 impl Document {
     /// Appends a copy of `template` and its subtree to `parent`. The next update takes it in.
@@ -51,53 +52,71 @@ impl Document {
             .find(|&n| self.tree.element(n).is_some_and(|e| e.id == Some(id)))
     }
 
-    /// Adds or removes one class token. Returns whether the element's classes changed.
-    /// Empty names or names containing ASCII whitespace are rejected without changing the element.
+    /// Adds or removes one class token. Fails for an empty name or one containing ASCII whitespace, and when `node`
+    /// isn't an element.
     /// For repeated mutations, register a [`crate::document::ClassId`] with [`Document::class`] once.
-    pub fn set_class(&mut self, node: NodeId, class: &str, on: bool) -> bool {
-        let Ok(class) = self.class(class) else { return false };
-        self.set_class_id(node, class, on).unwrap_or(false)
+    pub fn set_class(&mut self, node: NodeId, class: &str, on: bool) -> Change {
+        let Ok(class) = self.class(class) else {
+            return Change::Failed(SetError::Invalid);
+        };
+        match self.set_class_id(node, class, on).result() {
+            Ok(changed) => Change::when(changed),
+            Err(_) => Change::Failed(self.why_not(node)),
+        }
+    }
+
+    /// Why something can't be set on `node`: it's gone, or it takes no such thing.
+    pub(crate) fn why_not(&self, node: NodeId) -> SetError {
+        match self.tree.get(node) {
+            Some(_) => SetError::NotTaken,
+            None => SetError::Gone,
+        }
     }
 
     /// Turns an element's own interaction state on or off (`:hover`, `:active`, `:focus` and the rest), apart
     /// from any user's. Hosts mostly move users' states instead, which keep these in step with them and set
     /// them on ancestors too, as CSS does: see [`Document::set_hovered`], [`Document::set_pressed`] and
     /// [`Document::focus`].
-    pub fn set_state(&mut self, node: NodeId, state: ElementState, on: bool) -> bool {
-        let Some(n) = self.tree.get_mut(node) else { return false };
-        if !matches!(n.kind, NodeKind::Element(_)) || n.state.contains(state) == on {
-            return false;
+    pub fn set_state(&mut self, node: NodeId, state: ElementState, on: bool) -> Change {
+        let Some(n) = self.tree.get_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
+        if !matches!(n.kind, NodeKind::Element(_)) {
+            return Change::Failed(SetError::NotTaken);
+        }
+        if n.state.contains(state) == on {
+            return Change::Unchanged;
         }
         n.state.set(state, on);
         self.restyle_from(node, &[Feature::State]);
-        true
+        Change::Changed
     }
 
     /// Turns custom state `state` of element `node` on or off: what a custom control is (`open`, `busy`,
     /// `dragging`), which its CSS reads with `:state(open)`, as an HTML custom element's states are. Unlike a
-    /// class, it isn't in the markup or the `class` attribute, so the page can't set it by mistake. Returns
-    /// whether that changed it: not for a node that isn't an element, a state already so, or a `state` that
-    /// isn't a CSS name (empty, or with a space).
+    /// class, it isn't in the markup or the `class` attribute, so the page can't set it by mistake. Fails
+    /// for a node that isn't an element, and for a `state` that isn't a CSS name (empty, or with a space).
     ///
     /// ```
-    /// use ruin::{Document, Viewport};
+    /// use ruin::{Change, Document};
     ///
     /// let css = "<style>my-dial:state(open) { color: red }</style><body><my-dial id=d>x</my-dial></body>";
     /// let mut doc = Document::from_html("dial.html", css);
     /// let dial = doc.element_by_id("d").unwrap();
-    /// assert!(doc.set_custom_state(dial, "open", true));
+    /// assert_eq!(doc.set_custom_state(dial, "open", true), Change::Changed);
+    /// assert_eq!(doc.set_custom_state(dial, "open", true), Change::Unchanged);
     /// assert!(doc.has_custom_state(dial, "open"));
     /// ```
-    pub fn set_custom_state(&mut self, node: NodeId, state: &str, on: bool) -> bool {
+    pub fn set_custom_state(&mut self, node: NodeId, state: &str, on: bool) -> Change {
         if state.is_empty() || state.contains(|c: char| c.is_whitespace() || c == ')' || c == '(') {
-            return false;
+            return Change::Failed(SetError::Invalid);
         }
         let state = self.atoms.intern(state);
-        if !self.tree.set_custom_state(node, state, on) {
-            return false;
+        let change = self.tree.set_custom_state(node, state, on);
+        if change.changed() {
+            self.restyle_from(node, &[Feature::State]);
         }
-        self.restyle_from(node, &[Feature::State]);
-        true
+        change
     }
 
     /// Whether element `node` has custom state `state` on ([`Document::set_custom_state`]).
@@ -109,13 +128,12 @@ impl Document {
 
     /// Records that the code at `site` built node `node`, for the inspector to show as where it was built:
     /// `doc.set_site(node, CodeSite::caller())` in a `#[track_caller]` function names its caller. Copies keep
-    /// their original's site. It changes nothing drawn, and returns false when `node` isn't in the page.
-    pub fn set_site(&mut self, node: NodeId, site: CodeSite) -> bool {
+    /// their original's site. It changes nothing drawn, and fails when `node` isn't in the page.
+    pub fn set_site(&mut self, node: NodeId, site: CodeSite) -> Change {
         if self.tree.get(node).is_none() {
-            return false;
+            return Change::Failed(SetError::Gone);
         }
-        self.tree.set_site(node, site);
-        true
+        self.tree.set_site(node, site)
     }
 
     /// Forgets where code built node `node`.
@@ -129,8 +147,9 @@ impl Document {
     }
 
     /// Sets an attribute, or removes it with `None`. `class` and `id` set the element's classes and id too.
-    /// Names are kept lowercase, as markup keeps them (SVG's `viewBox` is `viewbox`).
-    pub fn set_attr(&mut self, node: NodeId, name: &str, value: Option<&str>) -> bool {
+    /// Names are kept lowercase, as markup keeps them (SVG's `viewBox` is `viewbox`). Fails when `node`
+    /// isn't an element.
+    pub fn set_attr(&mut self, node: NodeId, name: &str, value: Option<&str>) -> Change {
         let lower;
         let name = if name.bytes().any(|b| b.is_ascii_uppercase()) {
             lower = name.to_ascii_lowercase();
@@ -139,9 +158,11 @@ impl Document {
             name
         };
         let name_atom = self.atoms.intern(name);
-        let Some(e) = self.tree.element(node) else { return false };
+        let Some(e) = self.tree.element(node) else {
+            return Change::Failed(self.why_not(node));
+        };
         if e.attr(name_atom).map(|a| a.value.as_str()) == value {
-            return false;
+            return Change::Unchanged;
         }
         #[cfg(feature = "cast")]
         if name == "type" {
@@ -263,15 +284,18 @@ impl Document {
         ) {
             self.constraint_attr_changed(node, name);
         }
-        true
+        Change::Changed
     }
 
     /// Makes `node` the document's target element (`:target`), as a URL's fragment names one, or leaves it with
-    /// none. A host following a link to `#id` finds it with [`Document::element_by_id`]. Returns whether it
-    /// changed; false too when `node` isn't an element of the page.
-    pub fn set_target(&mut self, node: Option<NodeId>) -> bool {
-        if node.is_some_and(|n| self.tree.element(n).is_none()) || node == self.target() {
-            return false;
+    /// none. A host following a link to `#id` finds it with [`Document::element_by_id`]. Fails
+    /// when `node` isn't an element of the page.
+    pub fn set_target(&mut self, node: Option<NodeId>) -> Change {
+        if let Some(n) = node.filter(|&n| self.tree.element(n).is_none()) {
+            return Change::Failed(self.why_not(n));
+        }
+        if node == self.target() {
+            return Change::Unchanged;
         }
         if let Some(old) = self.target() {
             self.set_state(old, ElementState::TARGET, false);
@@ -280,7 +304,7 @@ impl Document {
         if let Some(n) = node {
             self.set_state(n, ElementState::TARGET, true);
         }
-        true
+        Change::Changed
     }
 
     /// The document's target element, if it has one (see [`Document::set_target`]); none once it's removed.
@@ -289,26 +313,33 @@ impl Document {
             .filter(|&n| self.tree.get(n).is_some_and(|n| n.state.contains(ElementState::TARGET)))
     }
 
-    /// Replaces a text node's text, or an element's first text child's, as the C API's `ruin_document_set_text`
-    /// does. Returns whether it changed: false too for an element with no text in it.
-    pub fn set_text(&mut self, node: NodeId, text: &str) -> bool {
-        let is_text = |tree: &Tree, n: NodeId| tree.get(n).is_some_and(|x| matches!(x.kind, NodeKind::Text(_)));
-        let node = if is_text(&self.tree, node) {
-            node
-        } else {
-            match self.tree.children(node).find(|&c| is_text(&self.tree, c)) {
-                Some(c) => c,
-                None => return false,
+    /// Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text
+    /// as its content. A `textarea`'s is its starting value, which shows until a user edits it
+    /// ([`Document::set_value`] sets what it holds now). The C API's `ruin_document_set_text` does the same. Fails
+    /// for a node that takes no text ([`Document::takes_text`]).
+    pub fn set_text(&mut self, node: NodeId, text: &str) -> Change {
+        let node = self.area_content(node).unwrap_or(node);
+        let node = match self.text_in(node) {
+            Some(n) => n,
+            None if !self.takes_text(node) => return Change::Failed(self.why_not(node)),
+            None if text.is_empty() => return Change::Unchanged,
+            None => {
+                return match self.create_text(node, None, text) {
+                    Ok(_) => Change::Changed,
+                    Err(_) => Change::Failed(self.why_not(node)),
+                };
             }
         };
-        let Some(n) = self.tree.get_mut(node) else { return false };
+        let Some(n) = self.tree.get_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
         let emptied = match &mut n.kind {
             NodeKind::Text(t) if t != text => {
                 let was = t.is_empty();
                 t.set(text);
                 was != text.is_empty()
             }
-            _ => return false,
+            _ => return Change::Unchanged,
         };
         self.access_edits += 1;
         // `:empty` reads whether there's text.
@@ -327,7 +358,34 @@ impl Document {
         }
         self.select_content_changed(node);
         self.area_content_changed(node);
-        true
+        Change::Changed
+    }
+
+    /// Whether [`Document::set_text`] has somewhere to put text: `node` is a text node, an element with text right in
+    /// it, or an element with nothing in it at all. An element that holds only other elements takes none (which of
+    /// them is meant?), nor does one that never shows text of its own, such as `img`, `input`, `select` or an svg's
+    /// `rect`.
+    pub fn takes_text(&self, node: NodeId) -> bool {
+        let node = self.area_content(node).unwrap_or(node);
+        self.text_in(node).is_some()
+            || self.tree.element(node).is_some_and(|e| {
+                let tag = self.atoms.name(e.tag);
+                self.tree.children(node).next().is_none()
+                    && match e.namespace {
+                        Namespace::Svg => matches!(tag, "text" | "tspan" | "textPath" | "textpath"),
+                        _ => {
+                            !crate::dom::markup::is_void(tag) && !matches!(tag, "select" | "svg" | "canvas" | "lottie")
+                        }
+                    }
+            })
+    }
+
+    /// `node` when it's a text node, or the first text right in it.
+    fn text_in(&self, node: NodeId) -> Option<NodeId> {
+        let is_text = |&n: &NodeId| matches!(self.tree.get(n).map(|n| &n.kind), Some(NodeKind::Text(_)));
+        Some(node)
+            .filter(is_text)
+            .or_else(|| self.tree.get(node).and_then(|_| self.tree.children(node).find(is_text)))
     }
 }
 

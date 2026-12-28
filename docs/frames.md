@@ -10,7 +10,7 @@ advance or be freed while the render owner works.
 RuinFrameRecorder *recorder = ruin_frame_recorder_new();
 RuinFrame *frame = ruin_frame_new();
 /* After a successful ruin_document_update, checking each status: */
-RuinStatus recorded = ruin_document_record_frame(doc, recorder, frame, false);
+RuinStatus recorded = ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES);
 /* Enqueue frame only after recorded == RUIN_OK; no further access until it returns. */
 
 /* Render owner: core belongs to this thread. */

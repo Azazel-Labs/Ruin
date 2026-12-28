@@ -93,7 +93,7 @@ fn names_given_after_the_page_is_bound_show_when_they_come() {
     let mut doc = open("<p id=m>{{message}}</p><ul><li data-for='x in xs'>{{x}}</li></ul>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     bind(&model, &mut binds, &mut doc);
     assert_fresh(&mut doc, "<p id=m></p><ul></ul>");
     let problems = model.take_problems();

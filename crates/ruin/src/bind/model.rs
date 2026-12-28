@@ -5,6 +5,7 @@ mod data;
 mod expr;
 mod names;
 mod translation;
+use crate::Change;
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::Data;
 pub use translation::{Translation, TranslationArg};
@@ -275,7 +276,7 @@ pub struct Model {
 
 struct Shared {
     names: RefCell<Sources>,
-    /// Whether markup may read names the model doesn't have yet: see [`Model::accept_late_names`].
+    /// Whether markup may read names the model doesn't have yet: see [`Model::set_accepts_late_names`].
     late: Cell<bool>,
     functions: RefCell<HashMap<String, Named<Value>>>,
     handlers: RefCell<HashMap<String, Named<()>>>,
@@ -514,9 +515,8 @@ impl Model {
     /// after the page: it shows nothing for them until they're named, then what they hold, and a name still
     /// missing when a binding runs is a problem ([`Model::take_problems`]). Off, as at first, they're
     /// [`Bound::errors`], and that markup isn't bound.
-    pub fn accept_late_names(&self, on: bool) -> &Model {
-        self.shared.late.set(on);
-        self
+    pub fn set_accepts_late_names(&self, accepts: bool) -> Change {
+        Change::when(self.shared.late.replace(accepts) != accepts)
     }
 
     /// Whether markup bound by this model reads `name`: a host with values that take work to get, or a script's to
@@ -665,6 +665,7 @@ impl Model {
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
     pub fn bind(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
+        doc.note_bound();
         let mut found = Found::default();
         let mut path = Vec::new();
         self.walk(doc, root, &mut path, None, &mut found);
@@ -1405,7 +1406,7 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             if v != Value::Bool(false) {
                 _ = write!(buf, "{v}");
             }
-            if let Err(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
+            if let Change::Failed(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
                 && env.shared.knows(value)
             {
                 env.shared.problem(node, format!("`data-style-{property}`: {why}"));

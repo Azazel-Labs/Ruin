@@ -18,8 +18,8 @@ pub(crate) struct Saves {
 
 impl Saves {
     /// Gives what's saved from now on to the host ([`Saves::take`]) rather than writing it to a file.
-    pub(crate) fn set_to_host(&mut self, on: bool) {
-        self.to_host = on;
+    pub(crate) fn set_to_host(&mut self, on: bool) -> crate::Change {
+        crate::Change::set(&mut self.to_host, on)
     }
 
     /// The oldest save the host hasn't had.

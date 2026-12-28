@@ -204,9 +204,16 @@ fn hosts_register_properties() {
         "#a{width:var(--w);transition:--w 1s linear}#a.on{--w:300px}",
         "<div id='a'></div>",
     );
-    assert!(doc.register_property("--w", "<length>", false, Some("1em")).is_err());
-    assert!(doc.register_property("--w", "<image>", false, Some("none")).is_err());
-    doc.register_property("--w", "<length>", false, Some("100px")).unwrap();
+    assert!(
+        doc.register_property("--w", "<length>", Inherits::No, Some("1em"))
+            .is_err()
+    );
+    assert!(
+        doc.register_property("--w", "<image>", Inherits::No, Some("none"))
+            .is_err()
+    );
+    doc.register_property("--w", "<length>", Inherits::No, Some("100px"))
+        .unwrap();
     step(&mut doc, |_| {});
     near(width(&doc, "a"), 100.0, "initial value");
     set(&mut doc, "a", "on", true);

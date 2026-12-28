@@ -32,10 +32,10 @@ fn boxes_recolored_patch_as_a_fresh_core_draws() {
     let h = doc.element_by_id("h").unwrap();
     let a = doc.element_by_id("a").unwrap();
     let steps: [&dyn Fn(&mut Document); 4] = [
-        &|d| assert!(d.set_class(h, "dark", true)),
-        &|d| d.set_hovered(User::FIRST, Some(a)),
-        &|d| d.set_hovered(User::FIRST, None),
-        &|d| assert!(d.set_class(h, "dark", false)),
+        &|d| assert!(d.set_class(h, "dark", true).changed()),
+        &|d| _ = d.set_hovered(User::FIRST, Some(a)),
+        &|d| _ = d.set_hovered(User::FIRST, None),
+        &|d| assert!(d.set_class(h, "dark", false).changed()),
     ];
     let mut patched = 0;
     for (k, step) in steps.iter().enumerate() {
@@ -91,11 +91,11 @@ fn gradients_recolored_write_their_ramps_in_place() {
     // A step, its change, and what share of the stops' bytes it may upload at most.
     type Step<'a> = (&'a str, &'a dyn Fn(&mut Document), u64);
     let steps: [Step<'_>; 4] = [
-        ("dark", &|d| assert!(d.set_class(h, "dark", true)), 1),
-        ("light", &|d| assert!(d.set_class(h, "dark", false)), 1),
+        ("dark", &|d| assert!(d.set_class(h, "dark", true).changed()), 1),
+        ("light", &|d| assert!(d.set_class(h, "dark", false).changed()), 1),
         // A stop that moves bakes a new strip, the same size, in the same place.
-        ("moved", &|d| assert!(d.set_class(h, "moved", true)), 2),
-        ("back", &|d| assert!(d.set_class(h, "moved", false)), 2),
+        ("moved", &|d| assert!(d.set_class(h, "moved", true).changed()), 2),
+        ("back", &|d| assert!(d.set_class(h, "moved", false).changed()), 2),
     ];
     for (name, step, divide) in steps {
         step(&mut doc);

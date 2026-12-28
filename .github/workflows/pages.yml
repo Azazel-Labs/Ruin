@@ -6,10 +6,11 @@ name: Pages
 # canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
 # markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
-# the illustrated notes of the bigger releases at notes/,
+# the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
-# press/ (the logo and credit lines, with a zip of it all), and llms.txt, the index a coding agent reads, with `ruin spec`
-# as spec.json.
+# press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at debt/, and
+# llms.txt, the index a coding agent reads, with `ruin spec`
+# as spec.json. The menu that every page has, and the two lists, are scripts/menu.py's.
 
 on:
   push:
@@ -32,9 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # With the whole history, which has the age of each shortcut the code admits to (scripts/debt.py).
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -63,6 +66,9 @@ jobs:
       # Smaller than GitHub Pages makes them, and with a size the page can count down from.
       - name: Pack both for the download
         run: node scripts/web-pack.mjs site
+      # Now, so that the checks use the page with it.
+      - name: Put the site's menu on the playground
+        run: python3 scripts/menu.py site index.html
       # A site that shows nothing isn't published (CI checks more samples).
       - name: Check that the playground draws
         run: |
@@ -73,7 +79,10 @@ jobs:
         run: node scripts/web-input.mjs --site site
       # The film about how Ruin works, in one file with its player and sounds (examples/film/player).
       - name: Pack the film
-        run: node examples/film/player/pack.mjs site/film/index.html
+        run: |
+          node examples/film/player/pack.mjs site/film/index.html
+          cp examples/film/player/poster.jpg site/film/poster.jpg
+          python3 scripts/menu.py site film/index.html
       - name: Check that the film plays
         run: |
           node examples/film/player/check.mjs site/film/index.html --cpu
@@ -133,6 +142,8 @@ jobs:
           EOF
       - name: Add the performance history page
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      - name: Add the list of known shortcuts
+        run: python3 scripts/debt.py --site site
       - name: Add the press kit
         run: python3 scripts/press.py site/press
       # What a coding agent using Ruin reads: the index, and the supported subset it links to.
@@ -141,6 +152,10 @@ jobs:
           cargo run --locked -p ruin --features cli,inspector -- spec > site/spec.json
           cp llms.txt site/llms.txt
           python3 scripts/llms.py --site site
+      # The lists of the release notes and of the films, and the menu on the rest of the pages. It fails when one of the
+      # menu's links leads nowhere, so a page gets its link there once it's on the site.
+      - name: List the notes and films, and put the menu on every page
+        run: python3 scripts/menu.py site
       - name: Validate the published compatibility report
         run: |
           node --test conform/compatibility/view.test.cjs

@@ -6,7 +6,7 @@ use super::*;
 
 /// [`step`], and the places the live paint index has for every drawn box and text are a fresh build's. Returns
 /// what kind of damage it was.
-fn spliced(doc: &mut Document, change: impl FnOnce(&mut Document)) -> &'static str {
+fn spliced<T>(doc: &mut Document, change: impl FnOnce(&mut Document) -> T) -> &'static str {
     let damage = step(doc, change);
     let kind = match &damage {
         Damage::None => "none",

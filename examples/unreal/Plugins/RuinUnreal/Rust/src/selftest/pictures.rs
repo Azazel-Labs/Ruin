@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use ruin::image::{Format, Image, Texels};
+use ruin::image::{Alpha, Format, Image, Texels};
 
 use super::*;
 
@@ -55,7 +55,7 @@ fn blocks(format: Format) -> Option<Image> {
             block[0] = block[0] & 0x80 | 0x40;
         }
     }
-    Image::from_blocks(SIDE, SIDE, format, vec![bytes], false).ok()
+    Image::from_blocks(SIDE, SIDE, format, vec![bytes], Alpha::Straight).ok()
 }
 
 /// RGBA texels, opaque and the same in fours, so that a half and a quarter of the size are exact.
@@ -103,7 +103,7 @@ pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
         };
         let mut doc = page(&Arc::new(image));
         let mut surface = Surface::new();
-        surface.core.set_blocks(base.reads_blocks());
+        surface.core.set_reads_blocks(base.reads_blocks());
         let blended = matches!(name, "bc1" | "bc2" | "bc3" | "bc4" | "bc5");
         let name = format!("pictures {name}");
         let mut outcome = frame(base, slot, &name, &mut doc, &mut surface, VIEW, 1.0);

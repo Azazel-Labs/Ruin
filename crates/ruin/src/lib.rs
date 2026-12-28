@@ -82,6 +82,8 @@ pub use document::*;
 #[doc(inline)]
 pub use ruin_css::dom;
 #[doc(inline)]
+pub use ruin_css::{Change, SetError};
+#[doc(inline)]
 pub use ruin_layout::jobs;
 #[doc(inline)]
 pub use ruin_layout::layout;
@@ -135,6 +137,9 @@ macro_rules! page {
 
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;
+
+#[cfg(feature = "winit")]
+pub mod winit;
 
 #[cfg(all(feature = "terminal", any(unix, windows)))]
 pub mod terminal;

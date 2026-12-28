@@ -1,12 +1,12 @@
 //! 3D views for a backend that draws them on its GPU: what the core lists is whole, and it's asked for.
 #![cfg(all(feature = "gpu", feature = "views3d"))]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*};
 use std::collections::HashMap;
-use std::ffi::CStr;
 use std::ptr::null_mut;
 
-const HTML: &CStr = c"<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
+const HTML: &str = "<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
 
 const fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
     RuinVec3 { x, y, z }
@@ -49,7 +49,7 @@ unsafe fn look(doc: *mut RuinDocument, a: RuinNode, eye: RuinVec3) {
         near: 0.1,
     };
     // SAFETY: the caller's document is live.
-    unsafe { assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK) }
+    unsafe { assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED) }
 }
 
 #[test]
@@ -57,8 +57,8 @@ fn a_backend_that_asks_draws_views_from_buffers() {
     // SAFETY: the document, the core and the model are live until they're freed, once each; the arrays the core gives
     // are read before it's changed.
     unsafe {
-        let doc = ruin_document_from_html(HTML.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(HTML));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
         look(doc, a, v(6.0, 7.0, 9.0));
         let style = RuinStyle3d {
             fill_on: true,
@@ -104,7 +104,7 @@ fn a_backend_that_asks_draws_views_from_buffers() {
         let size = (pixels.width, pixels.height);
         assert!(pixels.len > 0 && pixels.len == (size.0 * size.1 * 4) as usize);
 
-        assert_eq!(ruin_core_set_draws_3d(core, true), RUIN_OK);
+        assert_eq!(ruin_core_set_draws_3d(core, true), RUIN_CHANGED);
         let [pass] = *list(core, ruin_core_passes3d) else {
             panic!("one view")
         };
@@ -164,11 +164,12 @@ fn a_backend_that_asks_draws_views_from_buffers() {
         assert!(list(core, ruin_core_buffer_writes3d).is_empty());
         assert_eq!(list(core, ruin_core_texture_writes).len(), 1);
 
-        assert_eq!(ruin_core_set_draws_3d(core, false), RUIN_OK);
+        assert_eq!(ruin_core_set_draws_3d(core, false), RUIN_CHANGED);
         assert!(list(core, ruin_core_passes3d).is_empty());
         assert!(list(core, ruin_core_texture_writes)[0].len > 0);
 
-        assert_eq!(ruin_core_set_draws_3d(null_mut(), true), RUIN_ERROR_NULL);
+        assert_eq!(ruin_core_set_draws_3d(null_mut(), true), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         ruin_model3d_free(house);
         ruin_core_free(core);
         ruin_document_free(doc);

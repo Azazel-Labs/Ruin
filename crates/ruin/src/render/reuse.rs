@@ -16,6 +16,7 @@
 //! by what's drawn under it in its pass and by its passes ([`RenderCore::backdrops_kept`]).
 
 use super::*;
+use crate::Change;
 
 mod damage;
 
@@ -332,8 +333,8 @@ impl RenderCore {
     /// pass is kept ([`RenderCore::backdrops_kept`]) only over a target cleared to the same color as at the last
     /// look, or under an opaque canvas color, since one drawn over what the target held (an engine's frame) reads
     /// what the core doesn't know.
-    pub fn set_root_clear(&mut self, color: Option<[f64; 4]>) {
-        self.reuse.clear = color;
+    pub fn set_root_clear(&mut self, color: Option<[f64; 4]>) -> Change {
+        Change::set(&mut self.reuse.clear, color)
     }
 
     /// By backdrop ([`PassItem::Backdrop`]), whether its passes would draw what they drew at the last call to

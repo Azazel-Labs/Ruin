@@ -71,8 +71,8 @@ from the same release: `require "ruin"` stops if the library's version is anothe
 | `page:update(width, height, scale)` | Calls the handlers, shows the state, and lays the page out. Returns whether it looks different |
 | `page:draw()` | An image: `width`, `height`, `pixels` (RGBA, for `ffi.copy`), `size` in bytes, and `image:bytes()` as a string |
 | `page:mouse_moved(x, y)`, `mouse_pressed(x, y, button)`, `mouse_released(x, y, button)`, `mouse_left()`, `wheel(dx, dy)` | The mouse, in the target's pixels |
-| `page:key(key, down, options)`, `page:type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"` |
-| `page:pad_button(index, down)`, `page:pad_axis(index, value)` | A gamepad |
+| `page:key(key, press, options)`, `page:type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"`. `press` is `"down"`, `"up"` or `"held"` |
+| `page:pad_button(index, press)`, `page:pad_axis(index, value)` | A gamepad |
 | `page:click(id)`, `page:text(id)`, `page:rect(id)` | An element, by its `id`: handy in tests |
 | `page:shapes()`, `page:outline(i)` | Each letter, box, border and path it drew, and [the curves around one](guide.md#a-pages-shapes) |
 | `page:diagnostics()` | What's wrong with the page's HTML and CSS |
@@ -105,8 +105,8 @@ constants, and `page.doc` the page's `RuinDocument`:
 
 ```lua
 local C, K = ruin.C, ruin.K
-C.ruin_document_set_class(page.doc, page:element "menu", "open", #"open", true)
-C.ruin_document_set_style(page.doc, page:element "health", "width", #"width", "40%", #"40%")
+C.ruin_document_set_class(page.doc, page:element "menu", ruin.str "open", true)
+C.ruin_document_set_style(page.doc, page:element "health", ruin.str "width", ruin.str "40%")
 ```
 
 LuaJIT has limits of its own there:

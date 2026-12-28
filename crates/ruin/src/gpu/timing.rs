@@ -2,6 +2,7 @@
 //! device can write them between passes, of its copies and canvases), resolved into a buffer that's mapped when
 //! its frame is done, and read a frame or a few later, without waiting for the GPU.
 
+use crate::{Change, SetError};
 use std::cell::RefCell;
 use std::fmt;
 use std::sync::Arc;
@@ -375,14 +376,16 @@ impl Renderer {
     ///
     /// Built with feature `tracy`, a frame's spans are GPU zones in Tracy too, named as they are here, so turn this
     /// on to see them. Turning it on then waits for the GPU a few times, to line its clock up with the CPU's.
-    pub fn set_gpu_timing(&mut self, queue: &wgpu::Queue, on: bool) -> bool {
-        let on = on && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
-        match (on, &self.timer) {
-            (true, None) => self.timer = Some(GpuTimer::new(&self.device, queue)),
-            (false, _) => self.timer = None,
-            (true, Some(_)) => {}
+    pub fn set_gpu_timing(&mut self, queue: &wgpu::Queue, on: bool) -> Change {
+        if on && !self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            self.timer = None;
+            return Change::Failed(SetError::NotTaken);
         }
-        on
+        let change = Change::when(self.timer.is_some() != on);
+        if change.changed() {
+            self.timer = on.then(|| GpuTimer::new(&self.device, queue));
+        }
+        change
     }
 
     /// What the GPU took to draw the newest frame read back so far, in milliseconds, with

@@ -53,6 +53,8 @@ pub use model::{
     TranslationArg, Use, Used, Value,
 };
 
+pub use unbound::unbound;
+
 #[doc(hidden)]
 pub use model::{Origin, Origins, Part};
 
@@ -700,6 +702,7 @@ fn text_node(doc: &mut Document, node: NodeId) -> Option<NodeId> {
 mod model;
 #[cfg(feature = "derive")]
 mod page_of;
+mod unbound;
 
 #[cfg(test)]
 mod tests;

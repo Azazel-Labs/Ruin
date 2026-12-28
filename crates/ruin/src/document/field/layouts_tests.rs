@@ -3,6 +3,7 @@
 use super::keyboard_tests::{key, keyboard_attr, label, rows};
 use super::tests::{id, step};
 use super::*;
+use crate::Modifiers;
 use crate::document::focus::{FocusFrom, Key};
 
 const P1: User = User::FIRST;
@@ -24,7 +25,7 @@ fn open(layout: KeyboardLayout, field: &str) -> Document {
     doc.set_keyboard_layout(P1, layout);
     let f = id(&doc, field);
     step(&mut doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert!(doc.keyboard_open(P1));
     doc
 }
@@ -113,18 +114,18 @@ fn shift_capitalizes_every_alphabet() {
     let shift = key(&doc, P1, "shift");
     let y = key(&doc, P1, "й");
     step(&mut doc, |d| d.focus(P1, Some(shift), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert_eq!(label(&doc, y), "Й");
     step(&mut doc, |d| d.focus(P1, Some(y), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     let find = id(&doc, "find");
     assert_eq!(doc.value(find), Some("Йй"), "Shift held for one letter");
 
     let mut doc = open(KeyboardLayout::Qwertz, "find");
     let shift = key(&doc, P1, "shift");
     step(&mut doc, |d| d.focus(P1, Some(shift), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     assert_eq!(label(&doc, key(&doc, P1, "ü")), "Ü");
     assert_eq!(label(&doc, key(&doc, P1, "ß")), "ß");
 }
@@ -141,7 +142,7 @@ fn the_alphabetical_grid_reads_in_order() {
     assert_eq!(r[7], ["shift", "symbols", ",", ".", "enter"]);
     let a = key(&doc, P1, "a");
     assert_eq!(doc.focused(P1), Some(a));
-    step(&mut doc, |d| d.key_down(P1, Key::Up, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Up, Modifiers::NONE));
     assert_eq!(
         doc.focused(P1),
         Some(key(&doc, P1, "space")),
@@ -164,9 +165,9 @@ fn the_dpad_grid_types_common_letters_in_few_steps() {
     assert_eq!(r[5], ["shift", "symbols", ",", ".", "enter"]);
     let press = |doc: &mut Document, moves: &[Key]| {
         for &m in moves {
-            step(doc, |d| d.key_down(P1, m, false));
+            step(doc, |d| d.key_down(P1, m, Modifiers::NONE));
         }
-        step(doc, |d| d.key_down(P1, Key::Enter, false));
+        step(doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE));
     };
     // t, h, e, then a space and "in".
     press(&mut doc, &[Key::Left]);
@@ -209,7 +210,7 @@ fn a_keyboard_stays_in_the_view_that_clips_its_field() {
         doc.set_keyboard_mode(user, KeyboardMode::OnScreen);
         let f = id(&doc, field);
         step(&mut doc, |d| d.focus(user, Some(f), FocusFrom::Keyboard));
-        step(&mut doc, |d| d.key_down(user, Key::Enter, false));
+        step(&mut doc, |d| d.key_down(user, Key::Enter, Modifiers::NONE));
         let root = doc.fields.keyboards[user.index()].as_ref().unwrap().root;
         let k = doc.drawn_rect(root).unwrap();
         let input = doc.drawn_rect(f).unwrap();

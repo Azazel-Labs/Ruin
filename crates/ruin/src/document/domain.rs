@@ -209,19 +209,19 @@ mod tests {
         outliner.join_focus_domain(&editor);
         details.join_focus_domain(&editor);
         let (t, a) = (id(&outliner, "t"), id(&details, "a"));
-        assert!(outliner.focus(U, Some(t), FocusFrom::Pointer));
+        assert!(outliner.focus(U, Some(t), FocusFrom::Pointer).changed());
         assert_eq!(outliner.editing(U), Some(t));
         assert!(editor.is_focused(U));
         // Focusing in the other panel takes it: at once for what the first reports, and its element lets go at
         // its next update.
-        assert!(details.focus(U, Some(a), FocusFrom::Keyboard));
+        assert!(details.focus(U, Some(a), FocusFrom::Keyboard).changed());
         assert_eq!(outliner.focused(U), None);
         assert_eq!(details.focused(U), Some(a));
         outliner.update(viewport());
         assert!(!has_focus(&outliner, t));
         assert_eq!(outliner.editing(U), None);
         // Focusing the same element again takes it back.
-        assert!(outliner.focus(U, Some(t), FocusFrom::Pointer));
+        assert!(outliner.focus(U, Some(t), FocusFrom::Pointer).changed());
         assert_eq!(details.focused(U), None);
         details.update(viewport());
         assert!(!has_focus(&details, a) && has_focus(&outliner, t));

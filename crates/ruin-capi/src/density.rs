@@ -6,7 +6,7 @@
 use ruin::{DensitySource, InputDistances, ScreenDensity};
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RuinStatus, with, with_status};
+use crate::ffi::{Fail, RuinChange, with, with_change};
 
 /// Nothing told the document how dense its screen is (see [`ruin_document_set_screen_density`]).
 pub const RUIN_DENSITY_UNKNOWN: u32 = 0;
@@ -30,10 +30,10 @@ pub unsafe extern "C" fn ruin_document_set_screen_density(
     doc: *mut RuinDocument,
     css_px_per_inch: f32,
     source: u32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let screen = match source {
                 RUIN_DENSITY_UNKNOWN => ScreenDensity::UNKNOWN,
                 RUIN_DENSITY_GUESSED => ScreenDensity::guessed(css_px_per_inch),
@@ -42,8 +42,7 @@ pub unsafe extern "C" fn ruin_document_set_screen_density(
                 })?,
                 s => return Err(Fail::range(format!("{s} isn't a density source"))),
             };
-            d.doc.set_screen_density(screen);
-            Ok(())
+            Ok(d.doc.set_screen_density(screen))
         })
     }
 }
@@ -85,7 +84,7 @@ pub unsafe extern "C" fn ruin_document_set_input_distances(
     drag: f32,
     touch_slop: f32,
     multi_click: f32,
-) -> RuinStatus {
+) -> RuinChange {
     let or = |v: f32, default: f32| if v > 0.0 && v.is_finite() { v } else { default };
     let base = InputDistances::default();
     let distances = InputDistances {
@@ -94,12 +93,7 @@ pub unsafe extern "C" fn ruin_document_set_input_distances(
         multi_click: or(multi_click, base.multi_click),
     };
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_input_distances(distances);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_input_distances(distances))) }
 }
 
 /// Turns touch adjustment on (the default) or off. While it's on, a touch that goes down on nothing that takes taps
@@ -112,14 +106,9 @@ pub unsafe extern "C" fn ruin_document_set_input_distances(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_touch_adjustment(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_touch_adjustment(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_touch_adjustment(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_touch_adjustment(on))) }
 }
 
 /// Whether touch adjustment is on (see [`ruin_document_set_touch_adjustment`]); false for a null or unusable
@@ -141,14 +130,9 @@ pub unsafe extern "C" fn ruin_document_touch_adjustment(doc: *mut RuinDocument) 
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_edit_menu(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_edit_menu(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_edit_menu(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_edit_menu(on))) }
 }
 
 /// Whether a right click in a text field opens a menu (see [`ruin_document_set_edit_menu`]); false for a null or

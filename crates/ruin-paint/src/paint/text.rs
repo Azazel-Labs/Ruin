@@ -1,6 +1,7 @@
 //! Drawing text: glyph runs, decorations, shadows, highlights, and text moved or recolored in place.
 
 use super::*;
+use crate::style::computed::FontStyle;
 
 /// The shear of synthetic italics.
 pub(crate) const ITALIC_SKEW: f32 = 0.2;
@@ -1105,7 +1106,7 @@ impl<'a> Builder<'a> {
         let heights = lines.each_ref().map(|line| {
             let Some(d) = line.as_deref() else { return 0.0 };
             let metric = d.font.as_ref().map_or(thickness * size, |f| {
-                let font = self.engine.choose(&f.family, f.weight, f.italic).font;
+                let font = self.engine.choose(&f.family, f.weight, FontStyle::when(f.italic)).font;
                 self.engine.underline(font).1 * f.size
             });
             d.thickness.unwrap_or(metric).round().max(1.0)

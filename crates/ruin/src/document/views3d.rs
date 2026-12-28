@@ -1,6 +1,8 @@
 //! 3D views from code: an element's content box with a camera of its own, where a game or tool draws lines,
 //! rings, discs, sectors, grids and arrows each frame (see [`ruin::paint::view3d`]).
 
+use crate::Change;
+use crate::style::computed::FontStyle;
 use std::sync::Arc;
 
 use crate::layout::{LayoutResult, Rect};
@@ -61,31 +63,31 @@ const PICK_SLOP: f32 = 3.0;
 impl Document {
     /// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view
     /// it is. CSS sizes, clips, transforms and fades the box as any other; what's drawn in it comes from
-    /// [`Document::draw3d`]. Nothing is restyled or laid out: the next update repaints the box alone. Returns
-    /// whether anything changed (false for a node that isn't an element). In a view that keeps something in view
+    /// [`Document::draw3d`]. Nothing is restyled or laid out: the next update repaints the box alone. Fails
+    /// for a node that isn't an element. In a view that keeps something in view
     /// ([`Document::fit_camera`]), `camera` is the way to look at it: the distance is worked out.
-    pub fn set_camera(&mut self, node: NodeId, camera: Camera) -> bool {
+    pub fn set_camera(&mut self, node: NodeId, camera: Camera) -> Change {
         if self.tree.element(node).is_none() {
-            return false;
+            return Change::Failed(self.why_not(node));
         }
         if let Some(f) = self.fits.get_mut(&node) {
             if f.aim == camera {
-                return false;
+                return Change::Unchanged;
             }
             f.aim = camera;
             f.placed = None;
             self.fit_view(node);
-            return true;
+            return Change::Changed;
         }
         match self.media.views.get_mut(&node) {
-            Some(v) if v.camera == camera => return false,
+            Some(v) if v.camera == camera => return Change::Unchanged,
             Some(v) => Arc::make_mut(v).camera = camera,
             None => {
                 self.media.views.insert(node, Arc::new(View3d::new(camera)));
             }
         }
         self.repainted.push(node);
-        true
+        Change::Changed
     }
 
     /// Keeps what `fit` names in 3D view `node`: all it draws ([`Fit::scene`]), a node of its scene
@@ -225,29 +227,30 @@ impl Document {
     }
 
     /// Draws 3D view `node` with `samples` a pixel, or with the document's for `None` (see
-    /// [`View3d::set_samples`]). Returns whether it changed; false for a node that isn't a 3D view.
-    pub fn set_view_samples3d(&mut self, node: NodeId, samples: Option<u8>) -> bool {
+    /// [`View3d::set_samples`]). Fails for a node that isn't a 3D view.
+    pub fn set_view_samples3d(&mut self, node: NodeId, samples: Option<u8>) -> Change {
         let Some(view) = self.media.views.get_mut(&node) else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         if view.samples() == samples.map(crate::paint::view3d::held_samples) {
-            return false;
+            return Change::Unchanged;
         }
         Arc::make_mut(view).set_samples(samples);
         self.repainted.push(node);
-        true
+        Change::Changed
     }
 
     /// Draws the document's 3D views with `samples` a pixel (1, 2, 4 or 8; others as the nearest below), unless a
     /// view says otherwise ([`Document::set_view_samples3d`]). It starts at [`crate::paint::view3d::SAMPLES`].
-    pub fn set_samples3d(&mut self, samples: u8) {
+    pub fn set_samples3d(&mut self, samples: u8) -> Change {
         let samples = crate::paint::view3d::held_samples(samples);
         if self.media.samples3d == samples {
-            return;
+            return Change::Unchanged;
         }
         self.media.samples3d = samples;
         let nodes: Vec<NodeId> = self.media.views.keys().copied().collect();
         self.repainted.extend(nodes);
+        Change::Changed
     }
 
     /// Records what 3D view `node` draws: what `f` adds replaces what it drew before. A frame that draws the same
@@ -276,7 +279,7 @@ impl Document {
         };
         let mut next = View3d::new(view.camera);
         next.add_with(Some(self.letters3d(node)), f);
-        self.set_shapes3d(node, next.into_shapes())
+        self.set_shapes3d(node, next.into_shapes()).changed()
     }
 
     /// What [`Document::set_shapes3d`] gives a view: the shapes it draws, or, for a view with a scene, the
@@ -305,25 +308,21 @@ impl Document {
     /// element `node` (sans-serif before it's styled), for shapes recorded with [`View3d::add_with`].
     pub fn letters3d(&mut self, node: NodeId) -> Letters<'_> {
         let (families, weight, italic) = match self.current().and_then(|f| f.styles.get(node)) {
-            Some(s) => (
-                s.font_family.clone(),
-                s.font_weight,
-                s.font_style != crate::style::computed::FontStyle::Normal,
-            ),
+            Some(s) => (s.font_family.clone(), s.font_weight, s.font_style != FontStyle::Normal),
             None => (Arc::from([Arc::from("sans-serif")]), 400, false),
         };
-        let choice = self.engine.choose(&families, weight, italic);
+        let choice = self.engine.choose(&families, weight, FontStyle::when(italic));
         Letters::new(&mut self.engine, choice)
     }
 
     /// Sets what 3D view `node` draws to `shapes`, recorded elsewhere ([`View3d::record`] and [`View3d::add`]),
     /// as [`Document::draw3d`] does. In a view with a scene ([`Document::scene3d_mut`]) they're drawn over the
-    /// scene. Returns whether it changed; false when `node` isn't a 3D view.
-    pub fn set_shapes3d(&mut self, node: NodeId, shapes: Vec<Shape3d>) -> bool {
+    /// scene. Fails when `node` isn't a 3D view.
+    pub fn set_shapes3d(&mut self, node: NodeId, shapes: Vec<Shape3d>) -> Change {
         if !self.media.views.contains_key(&node) {
-            return false;
+            return Change::Failed(self.why_not(node));
         }
-        self.set_shapes_or_overlay(node, shapes)
+        Change::when(self.set_shapes_or_overlay(node, shapes))
     }
 
     /// Stops element `node` being a 3D view: its content box draws nothing again. Returns whether it was one.
@@ -514,7 +513,7 @@ impl Document {
         }
         let mut moved = self.make_room(ranked);
         for (label, offset) in moves {
-            moved |= self.set_offset(label, Some(offset));
+            moved |= self.set_offset(label, Some(offset)).changed();
         }
         moved
     }
@@ -537,7 +536,7 @@ impl Document {
             if !crowded {
                 shown.push((view, at));
             }
-            changed |= self.set_custom_state(label, CROWDED, crowded);
+            changed |= self.set_custom_state(label, CROWDED, crowded).changed();
         }
         changed
     }

@@ -318,7 +318,7 @@ fn closing_skips_panels_that_are_not_closable() {
     assert!(actions.contains(&(TabAction::Close(CloseScope::All), "Close all", false)));
     assert!(actions.contains(&(TabAction::Float, "Float", true)));
     assert!(!actions.iter().any(|a| a.0 == TabAction::AutoHide));
-    l.hide_tab_action(TabAction::Float, true);
+    l.set_tab_action_hidden(TabAction::Float, true);
     assert!(!l.tab_actions("b").iter().any(|a| a.0 == TabAction::Float));
 }
 

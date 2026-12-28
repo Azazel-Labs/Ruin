@@ -2,6 +2,7 @@
 //! renderer's own, again only where the core says it may have changed ([`RenderCore::root_damage`]), and the
 //! texture is copied into the target, or drawn into one that takes no copies.
 
+use crate::Change;
 use crate::gpu::{Renderer, texture_desc};
 
 /// The kept frame, and what fills the backdrop under what's drawn again in it.
@@ -245,14 +246,15 @@ impl Renderer {
     /// format (or that with or without sRGB encoding, where it can be copied into, `COPY_DST`; one that can't is drawn
     /// into); a frame is drawn whole otherwise, as it is when this is off, the default. Leave it off when drawing over a
     /// frame of the host's.
-    pub fn set_retained(&mut self, on: bool) {
-        if on != self.retain {
-            self.retain = on;
+    pub fn set_retained(&mut self, on: bool) -> Change {
+        let change = Change::set(&mut self.retain, on);
+        if change.changed() {
             if let Some(r) = self.retained.take() {
                 self.retired.texture(r.texture);
             }
             self.core.set_root_damage(on);
         }
+        change
     }
 
     /// The kept frame to draw into for `target`, if one is used: made or made again for its size.

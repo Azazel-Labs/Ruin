@@ -6,7 +6,7 @@ use godot::prelude::*;
 use ruin::dom::NodeKind;
 use ruin::paint::vector::FillRule;
 use ruin::shapes::ShapeKind;
-use ruin::{Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
+use ruin::{Change, Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
 
 use crate::page::Happened;
 use crate::view::RuinView;
@@ -115,12 +115,11 @@ impl RuinView {
             doc.set_style(node, &property.to_string(), Some(&value.to_string()))
         });
         match set {
-            Some(Ok(_)) => true,
-            Some(Err(e)) => {
+            Some(Change::Failed(e)) => {
                 godot_warn!("Ruin: {e}");
                 false
             }
-            None => false,
+            set => set.is_some(),
         }
     }
 

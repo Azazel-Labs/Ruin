@@ -2,6 +2,7 @@
 //! kept and stopped as styles change, restarted on request, and ended with the clock. The renderers play them
 //! (see `ruin::style::animation`), so nothing runs again on the CPU while they do.
 
+use crate::Change;
 use std::sync::Arc;
 
 use crate::dom::{NodeId, Tree};
@@ -176,9 +177,9 @@ impl Animating {
     }
 
     /// Takes in how far the host scrolled its view of the page, which triggers on the page itself follow.
-    pub fn set_page(&mut self, page: (f32, f32)) {
+    pub fn set_page(&mut self, page: (f32, f32)) -> Change {
         self.triggers_stale |= self.page != page && !self.triggering.is_empty();
-        self.page = page;
+        Change::set(&mut self.page, page)
     }
 
     /// Moves the scroll-driven animations of the scroll containers in `scrolled` (every one, its timeline found
@@ -317,12 +318,15 @@ impl Animating {
         self.overlaps.iter().any(|o| o.pending(time))
     }
 
-    /// The application's animation-event subscription, independent of development observers.
-    pub fn report(&mut self, on: bool, media: &Media, tree: &Tree) {
-        self.reporter.report(on, &self.timelines, media.time, tree);
-        if !on {
-            self.events.clear();
-        }
+    /// Starts the application's animation events, independent of development observers.
+    pub fn start_reports(&mut self, media: &Media, tree: &Tree) {
+        self.reporter.start(&self.timelines, media.time, tree);
+    }
+
+    /// Stops the application's animation events, dropping those it has.
+    pub fn stop_reports(&mut self) {
+        self.reporter.stop();
+        self.events.clear();
     }
 
     /// Brings the animation tracks in `media` up to date with the styles of `nodes` (restyled, or every element

@@ -89,7 +89,7 @@ static RuinStatus refuse(void *data, size_t count, RuinJobTask task, void *conte
     return RUIN_ERROR_STATE;
 }
 static void collect(RuinDocument *doc, RuinNode *nodes, size_t count) {
-    RuinNode grid = ruin_document_element(doc, "grid", RUIN_NUL);
+    RuinNode grid = ruin_document_element(doc, RUIN_STR("grid"));
     RuinNode node = ruin_document_first_child(doc, grid);
     size_t i;
     for (i = 0; i < count; ++i) {
@@ -114,21 +114,21 @@ int main(void) {
     used = (size_t)snprintf(html, capacity, "%s", head);
     for (i = 0; i < count; ++i) used += (size_t)snprintf(html + used, capacity - used, "<span>%zu.00</span>", i);
     assert(used + 8 < capacity); memcpy(html + used, "</main>", sizeof("</main>"));
-    doc = ruin_document_from_html(html, RUIN_NUL);
-    expected = ruin_document_from_html(html, RUIN_NUL);
+    doc = ruin_document_from_html(ruin_str(html));
+    expected = ruin_document_from_html(ruin_str(html));
     assert(doc && expected);
     jobs = ruin_jobs_new(4, dispatch, release_host, &host); serial = ruin_jobs_serial();
     assert(jobs && serial && ruin_jobs_threads(jobs) == 4);
-    assert(ruin_document_set_jobs(doc, jobs) == RUIN_OK);
-    assert(ruin_document_set_jobs(expected, serial) == RUIN_OK);
+    assert(ruin_document_set_jobs(doc, jobs));
+    assert(ruin_document_set_jobs(expected, serial));
     ruin_jobs_free(jobs); ruin_jobs_free(serial); /* Documents retain their pools. */
     collect(doc, nodes, count); collect(expected, reference, count);
     for (round = 0; round < 5; ++round) {
         RuinImage a, b;
         if (round) for (i = 0; i < count; ++i) {
             char value[32]; snprintf(value, sizeof(value), "%zu.%d", i, round);
-            assert(ruin_document_set_text(doc, nodes[i], value, RUIN_NUL) == RUIN_OK);
-            assert(ruin_document_set_text(expected, reference[i], value, RUIN_NUL) == RUIN_OK);
+            assert(ruin_document_set_text(doc, nodes[i], ruin_str(value)));
+            assert(ruin_document_set_text(expected, reference[i], ruin_str(value)));
         }
         assert(ruin_document_update(doc, 800, 600, 1) != RUIN_DAMAGE_ERROR);
         assert(ruin_document_update(expected, 800, 600, 1) != RUIN_DAMAGE_ERROR);
@@ -139,18 +139,18 @@ int main(void) {
         ruin_image_free(&a); ruin_image_free(&b);
     }
     assert(host.batches > 0 && host.tasks >= 4 && !host.released);
-    reload = ruin_document_from_html(html, RUIN_NUL); assert(reload);
+    reload = ruin_document_from_html(ruin_str(html)); assert(reload);
     assert(ruin_document_keep_state_from(reload, doc) == RUIN_OK);
     ruin_document_free(doc); assert(!host.released);
     assert(ruin_document_jobs_threads(reload) == 4);
-    assert(ruin_document_set_jobs(reload, NULL) == RUIN_OK); assert(host.released);
+    assert(ruin_document_set_jobs(reload, NULL)); assert(host.released);
     /* A panic in Ruin fails the call it happened in and that document, not the program: this is how a new platform shows
        that unwinding works there. The message it prints is meant to be. */
     fputs("One panic follows, on purpose:\n", stderr);
     jobs = ruin_jobs_new(4, refuse, NULL, NULL);
-    assert(jobs && ruin_document_set_jobs(expected, jobs) == RUIN_OK);
+    assert(jobs && ruin_document_set_jobs(expected, jobs));
     ruin_jobs_free(jobs);
-    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], "7.7", RUIN_NUL) == RUIN_OK);
+    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], RUIN_STR("7.7")));
     assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
     assert(strstr(ruin_last_error().ptr, "Ruin panicked") != NULL);
     assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);

@@ -96,8 +96,8 @@ fn patched_big_blurs_are_what_a_fresh_frame_draws() {
     let [a, b, f, g] = ["a", "b", "f", "g"].map(|id| doc.element_by_id(id).unwrap());
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: [Step; 6] = [
-        ("under", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
-        ("inside", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
+        ("under", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
+        ("inside", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
         ("small", Box::new(move |d| _ = d.set_class(f, "small", true))),
         ("glass-small", Box::new(move |d| _ = d.set_class(g, "small", true))),
         ("big", Box::new(move |d| _ = d.set_class(f, "small", false))),

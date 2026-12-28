@@ -7,11 +7,12 @@
 use crate::dom::{NodeId, NodeKind, Span};
 use crate::layout::Rect;
 use crate::style::computed::Overflow;
+use crate::{Change, Toward};
 
 use super::layouts::{layout, upper};
 use super::{
-    Action, Capitalize, EnterKey, InputMode, KeyRow, Keyboard, KeyboardLayout, KeyboardMode, OsKey, Shift,
-    TextInputHints,
+    Action, Capitalize, EnterKey, InputMode, KeyRow, Keyboard, KeyboardFocus, KeyboardLayout, KeyboardMode, OsKey,
+    Shift, TextInputHints,
 };
 use crate::document::Document;
 use crate::document::focus::{FocusFrom, KeyOutcome, User};
@@ -126,7 +127,7 @@ impl Document {
         } else {
             below
         };
-        self.set_translate(root, Some((x.round(), y.round())))
+        self.set_translate(root, Some((x.round(), y.round()))).changed()
     }
 
     /// Whether `user`'s keys can move their focus to `node`: while their on-screen keyboard is open, only to its
@@ -155,11 +156,12 @@ impl Document {
 
     /// Chooses how `user` types into text fields: on the host's keyboard, or on Ruin's on-screen one. Leaving
     /// the on-screen keyboard closes it.
-    pub fn set_keyboard_mode(&mut self, user: User, mode: KeyboardMode) {
-        self.fields.modes[user.index()] = mode;
+    pub fn set_keyboard_mode(&mut self, user: User, mode: KeyboardMode) -> Change {
+        let change = Change::set(&mut self.fields.modes[user.index()], mode);
         if mode == KeyboardMode::Host {
             self.close_keyboard(user);
         }
+        change
     }
 
     /// How `user` types into text fields.
@@ -170,13 +172,14 @@ impl Document {
     /// Chooses how `user`'s on-screen keyboard lays out its letters: a region's layout, or a grid for a d-pad
     /// (see [`KeyboardLayout`]). An open keyboard changes at once, remaking only the rows that differ; the
     /// keyboard's `data-layout` names it, for the page's CSS. Pads of digits are the same in every layout.
-    pub fn set_keyboard_layout(&mut self, user: User, layout: KeyboardLayout) {
-        self.fields.layouts[user.index()] = layout;
+    pub fn set_keyboard_layout(&mut self, user: User, layout: KeyboardLayout) -> Change {
+        let change = Change::set(&mut self.fields.layouts[user.index()], layout);
         if self.keyboard_open(user)
             && let Some(hints) = self.input_hints(user)
         {
             self.fit_keyboard(user, hints);
         }
+        change
     }
 
     /// How `user`'s on-screen keyboard lays out its letters.
@@ -190,10 +193,10 @@ impl Document {
     }
 
     /// Opens `user`'s on-screen keyboard by the field they're editing, with the keys the field wants (see
-    /// [`Document::input_hints`]), making it the first time, and moves their focus to its first letter or digit
-    /// (with `focus_key`). Returns that key, or `None` when they aren't editing a field or it wants no keyboard
+    /// [`Document::input_hints`]), making it the first time, and leaves their focus in the field or moves it to its
+    /// first letter or digit, as `focus` says. Returns that key, or `None` when they aren't editing a field or it wants no keyboard
     /// ([`InputMode::None`]).
-    pub fn open_keyboard(&mut self, user: User, focus_key: bool) -> Option<NodeId> {
+    pub fn open_keyboard(&mut self, user: User, focus: KeyboardFocus) -> Option<NodeId> {
         let hints = self.input_hints(user)?;
         if hints.mode == InputMode::None {
             return None;
@@ -204,7 +207,7 @@ impl Document {
         self.fit_keyboard(user, hints);
         self.show_keyboard(user, true);
         let first = self.first_key(user)?;
-        if focus_key {
+        if focus == KeyboardFocus::Key {
             self.move_focus(user, Some(first), FocusFrom::Keyboard);
         }
         Some(first)
@@ -546,12 +549,12 @@ impl Document {
     pub(super) fn move_on(&mut self, user: User, back: bool) -> KeyOutcome {
         let on_key = self.focused(user).is_some_and(|n| self.os_key(user, n).is_some());
         self.close_keyboard(user);
-        let Some(to) = self.focus_next(user, back) else {
+        let Some(to) = self.focus_next(user, if back { Toward::Previous } else { Toward::Next }) else {
             return KeyOutcome::Pressed;
         };
         if self.keyboard_mode(user) == KeyboardMode::OnScreen
             && self.editing(user) == Some(to)
-            && let Some(key) = self.open_keyboard(user, on_key)
+            && let Some(key) = self.open_keyboard(user, KeyboardFocus::when(on_key))
             && on_key
         {
             return KeyOutcome::Focused(key);

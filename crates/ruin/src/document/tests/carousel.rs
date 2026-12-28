@@ -159,10 +159,13 @@ fn tab_a_pad_and_enter_use_them() {
     let ([_, right], marks) = (buttons(&doc), markers(&doc));
     // Tab goes to the markers first, wherever they are, then the buttons but the disabled one, as in Chrome.
     for want in marks.iter().chain([&right]) {
-        step(&mut doc, |d| assert_eq!(d.focus_next(U, false), Some(*want)));
+        step(&mut doc, |d| assert_eq!(d.focus_next(U, Toward::Next), Some(*want)));
     }
     step(&mut doc, |d| {
-        assert!(matches!(d.key_down(U, Key::Enter, false), KeyOutcome::Scrolled(_)))
+        assert!(matches!(
+            d.key_down(U, Key::Enter, Modifiers::NONE),
+            KeyOutcome::Scrolled(_)
+        ))
     });
     assert_eq!(x(&doc), 200.0);
     // A pad moves down from the button to a marker, over to the next, and presses it.
@@ -191,13 +194,15 @@ fn tabs_take_one_tab_stop_and_the_arrow_keys() {
     let mut doc = page("#c { scroll-marker-group: after tabs }");
     let marks = markers(&doc);
     step(&mut doc, |d| _ = d.focus(U, Some(marks[0]), FocusFrom::Keyboard));
-    step(&mut doc, |d| _ = d.key_down(U, Key::Right, false));
+    step(&mut doc, |d| _ = d.key_down(U, Key::Right, Modifiers::NONE));
     assert_eq!(doc.focused(U), Some(marks[1]));
     assert_eq!((x(&doc), current(&doc)), (200.0, vec![1]));
-    step(&mut doc, |d| _ = d.key_down(U, Key::End, false));
+    step(&mut doc, |d| _ = d.key_down(U, Key::End, Modifiers::NONE));
     assert_eq!((x(&doc), current(&doc)), (800.0, vec![4]));
     // Nothing else in the group takes Tab.
-    step(&mut doc, |d| assert!(!marks.contains(&d.focus_next(U, false).unwrap())));
+    step(&mut doc, |d| {
+        assert!(!marks.contains(&d.focus_next(U, Toward::Next).unwrap()))
+    });
 }
 
 #[test]
@@ -266,7 +271,7 @@ fn links_of_a_target_group_scroll_and_show_which_is_current() {
     let on = |doc: &Document| links.map(|l| has(doc, l, ElementState::TARGET_CURRENT));
     assert_eq!(on(&doc), [false, false, true]);
     step(&mut doc, |d| _ = d.focus(U, Some(links[1]), FocusFrom::Keyboard));
-    step(&mut doc, |d| _ = d.key_down(U, Key::Enter, false));
+    step(&mut doc, |d| _ = d.key_down(U, Key::Enter, Modifiers::NONE));
     assert_eq!(doc.scroll_offset(list).1, 100.0);
     assert_eq!(on(&doc), [false, true, false]);
     // Once scrolled, it's no longer put back.
@@ -330,8 +335,12 @@ fn pressing_any_part_restyles_it_as_what_it_is() {
     let parts: Vec<NodeId> = doc.tree().scroll_parts().collect();
     assert!(parts.len() > 3);
     for part in parts {
-        step(&mut doc, |d| assert!(d.set_state(part, ElementState::ACTIVE, true)));
-        step(&mut doc, |d| assert!(d.set_state(part, ElementState::ACTIVE, false)));
+        step(&mut doc, |d| {
+            assert!(d.set_state(part, ElementState::ACTIVE, true).changed())
+        });
+        step(&mut doc, |d| {
+            assert!(d.set_state(part, ElementState::ACTIVE, false).changed())
+        });
     }
 }
 

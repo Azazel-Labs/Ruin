@@ -231,7 +231,7 @@ fn main() {
     println!("wrote world.png");
 
     if args.iter().any(|a| a == "--time") {
-        if !renderer.set_gpu_timing(&queue, true) {
+        if renderer.set_gpu_timing(&queue, true).failed() {
             println!("this GPU doesn't tell the time");
             return;
         }

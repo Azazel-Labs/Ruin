@@ -1,0 +1,54 @@
+id: c-shortcut-comment
+valid:
+  - |
+    // DEBT(until winit 0.31 is out): asks twice
+    int a;
+  - |
+    // DEBT(until wgpu 31 (or 32) is out): draws it twice
+    int a;
+  - |
+    // DEBT(until wgpu 31 (or 32)
+    // is out): draws it twice
+    int a;
+  - |
+    // DEBT(until wgpu 31 (or
+    // 32) is out): draws it twice
+    int a;
+  - |
+    /* DEBT(until it's
+     * out): draws it twice */
+    int a;
+  - |
+    // Pays off the DEBT it had
+    int a;
+  - |
+    int DEBT = 3;
+invalid:
+  - |
+    // DEBT: asks twice
+    int a;
+  - |
+    // DEBT asks twice
+    int a;
+  - |
+    // Asks twice. DEBT(later): once is enough
+    int a;
+  - |
+    // DEBT(until ): asks twice
+    int a;
+  - |
+    // DEBT(until winit 0.31 is out):
+    int a;
+  - |
+    // DEBT(until winit 0.31 is out) asks twice
+    int a;
+  - |
+    // DEBT(until winit 0.31
+    // is out)
+    int a;
+  - |
+    // DEBT(until winit 0.31
+    int a;
+  - |
+    /* DEBT: asks twice */
+    int a;

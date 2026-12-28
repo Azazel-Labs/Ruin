@@ -30,7 +30,7 @@ impl Page {
     }
 
     /// Does something, then runs a frame as the playground does: the app, then the update.
-    fn step(&mut self, input: impl FnOnce(&mut Document)) {
+    fn step<T>(&mut self, input: impl FnOnce(&mut Document) -> T) {
         input(&mut self.doc);
         self.time += 1.0 / 60.0;
         self.doc.set_time(self.time);

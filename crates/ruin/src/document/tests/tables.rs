@@ -112,10 +112,10 @@ impl Change {
             },
             _ => {
                 let on = d.set_class(node, CLASSES[a], true);
-                if !on {
+                if !on.changed() {
                     d.set_class(node, CLASSES[a], false);
                 }
-                format!("{}{}", if on { "+" } else { "-" }, CLASSES[a])
+                format!("{}{}", if on.changed() { "+" } else { "-" }, CLASSES[a])
             }
         };
         format!("{name} {}: {what}", node.index())

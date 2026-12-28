@@ -279,6 +279,12 @@ namespace Ruin
             RuinException.Check(status, call);
         }
 
+        void Check(RuinChange change, string call)
+        {
+            GC.KeepAlive(this);
+            RuinException.Check(change, call);
+        }
+
         protected override bool ReleaseHandle()
         {
             RuinNative.ruin_voxels_free((RuinVoxels*)handle);
@@ -370,6 +376,12 @@ namespace Ruin
             GC.KeepAlive(doc);
             RuinException.Check(status, call);
         }
+
+        void Check(RuinChange change, string call)
+        {
+            GC.KeepAlive(doc);
+            RuinException.Check(change, call);
+        }
     }
 
     /// <summary>What a view draws, or a model holds, as it's recorded: each shape in the style last set.</summary>
@@ -434,6 +446,12 @@ namespace Ruin
         {
             GC.KeepAlive(doc);
             RuinException.Check(status, call);
+        }
+
+        void Check(RuinChange change, string call)
+        {
+            GC.KeepAlive(doc);
+            RuinException.Check(change, call);
         }
     }
 

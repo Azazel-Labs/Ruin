@@ -11,6 +11,7 @@
 
 use crate::dom::{NodeId, NodeKind, Span, USERS};
 use crate::layout::Rect;
+use crate::{Change, Modifiers};
 
 use super::select::PageSelection;
 use super::{Document, Event, EventKind, FocusFrom, Key, KeyOutcome, Platform, Selection, User};
@@ -153,11 +154,11 @@ impl Document {
     /// a handle at each end and a menu to cut, copy, paste and select everything. A host that selects text its own
     /// way, or wants long presses for something else everywhere, turns it off (`user-select: none` does for a part
     /// of the page).
-    pub fn set_touch_selection(&mut self, on: bool) {
-        self.touch_tools.off = !on;
+    pub fn set_touch_selection(&mut self, on: bool) -> Change {
         if !on {
             self.touch_tools.shown = Default::default();
         }
+        Change::set(&mut self.touch_tools.off, !on)
     }
 
     /// Whether a finger selects text: see [`Document::set_touch_selection`].
@@ -171,13 +172,14 @@ impl Document {
     /// view (the menu for selected text, a select's list, `components::place_popup`'s popups) goes where
     /// it's seen. A fixed box the host places itself with [`Document::set_translate`] is on the page, and scrolls
     /// with it. Whole device pixels keep a fixed box's text sharp.
-    pub fn set_page_scroll(&mut self, x: f32, y: f32) {
-        if self.page_scroll != (x, y) {
-            self.page_scroll = (x, y);
+    pub fn set_page_scroll(&mut self, x: f32, y: f32) -> Change {
+        let change = Change::set(&mut self.page_scroll, (x, y));
+        if change.changed() {
             self.animating.set_page((x, y));
             self.follow_page();
             self.use_page_bar();
         }
+        change
     }
 
     /// How far the host has scrolled its view of the page: see [`Document::set_page_scroll`].
@@ -505,7 +507,7 @@ impl Document {
             }
             (Edit::Paste, _) => {
                 self.touch_tools.shown[u] = None;
-                self.key_down(user, Key::Paste, false)
+                self.key_down(user, Key::Paste, Modifiers::NONE)
             }
         })
     }
@@ -572,7 +574,7 @@ impl Document {
     fn hide_touch_tools(&mut self, t: Tools) -> bool {
         let mut shown = false;
         for n in [t.handles[0], t.handles[1], t.menu] {
-            shown |= self.set_class(n, "on", false);
+            shown |= self.set_class(n, "on", false).changed();
         }
         shown
     }
@@ -625,10 +627,12 @@ impl Document {
                         (r.x - 2.0..=r.right() + 2.0).contains(&m.x) && (r.y..=r.bottom()).contains(&mid)
                     });
                 if seen {
-                    moved |= self.set_translate(handle, Some((m.x.round(), m.y.round())));
-                    moved |= self.set_attr(handle, "style", Some(&format!("--ruin-line: {}px", m.h.round())));
+                    moved |= self.set_translate(handle, Some((m.x.round(), m.y.round()))).changed();
+                    moved |= self
+                        .set_attr(handle, "style", Some(&format!("--ruin-line: {}px", m.h.round())))
+                        .changed();
                 }
-                moved |= self.set_class(handle, "on", seen);
+                moved |= self.set_class(handle, "on", seen).changed();
             }
             let place = (s.menu && !self.touch_moving(user))
                 .then(|| match s.context {
@@ -641,9 +645,9 @@ impl Document {
                 self.touch_tools.shown[u] = None;
             }
             if let Some(at) = place {
-                moved |= self.set_translate(t.menu, Some(at));
+                moved |= self.set_translate(t.menu, Some(at)).changed();
             }
-            moved |= self.set_class(t.menu, "on", place.is_some());
+            moved |= self.set_class(t.menu, "on", place.is_some()).changed();
         }
         moved
     }

@@ -179,8 +179,8 @@ pub trait GridContainerStyle: CoreStyle {
     where
         Self: 'a;
 
-    // FIXME: re-add default implemenations for grid_{template,auto}_{rows,columns} once the
-    // associated_type_defaults feature (https://github.com/rust-lang/rust/issues/29661) is stabilised.
+    // DEBT(until Rust has associated_type_defaults, https://github.com/rust-lang/rust/issues/29661): each style writes out
+    // grid_{template,auto}_{rows,columns}, which had defaults here.
 
     /// Defines the track sizing functions (heights) of the grid rows
     fn grid_template_rows(&self) -> Option<Self::TemplateTrackList<'_>>;

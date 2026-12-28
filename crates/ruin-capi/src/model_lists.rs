@@ -5,9 +5,12 @@
 //!
 //! As with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.
 
+use ruin::Change;
 use std::collections::hash_map::Entry;
 
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with, with_change, with_status,
+};
 use crate::model::{RuinModel, RuinModelValue, field_name, model_name};
 use ruin::bind::{Data, Record, Value};
 
@@ -27,10 +30,10 @@ pub unsafe extern "C" fn ruin_model_set_list(
     field_count: usize,
     values: *const RuinModelValue,
     row_count: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and arrays readable for their counts.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let fields = names(fields, field_count)?;
             let count = row_count
@@ -63,16 +66,16 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
     row: usize,
     field: RuinStr,
     value: RuinModelValue,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
-        with_status(model, |m| {
-            let field = utf8(field.ptr, field.len, "field name")?;
+        with_change(model, |m| {
+            let field = utf8(field, "field name")?;
             let value = Data::from(value.read()?);
             let list = list(m, name)?;
             let same = list.with(|d| cell(d, row, field).map(|old| *old == value))?;
             if same {
-                return Ok(());
+                return Ok(Change::Unchanged);
             }
             list.update(|d| {
                 let Data::List(rows) = d else { return };
@@ -82,7 +85,7 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
                     rows[row].set(field, value);
                 }
             });
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }
@@ -105,7 +108,7 @@ pub unsafe extern "C" fn ruin_model_get_list_value(
             if out.is_null() {
                 return Err(Fail::null("model value output"));
             }
-            let field = utf8(field.ptr, field.len, "field name")?;
+            let field = utf8(field, "field name")?;
             let value = list(m, name)?.with(|d| cell(d, row, field).map(Record::value))?;
             let text = match &value {
                 Value::Str(s) => keep(&mut m.out, s),
@@ -146,10 +149,10 @@ pub unsafe extern "C" fn ruin_model_set_record(
     fields: *const RuinStr,
     values: *const RuinModelValue,
     field_count: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and arrays readable for their count.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let fields = names(fields, field_count)?;
             let values = slice(values, field_count, "record values")?;
@@ -163,7 +166,7 @@ pub unsafe extern "C" fn ruin_model_set_record(
 }
 
 /// Names `data`, or gives it to the name that has data of its kind.
-fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
+fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<Change, Fail> {
     if m.values.contains_key(name) {
         return Err(Fail::new(
             RUIN_ERROR_STATE,
@@ -178,7 +181,9 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
                 let message = format!("`{name}` is a list or a record, and keeps its kind");
                 return Err(Fail::new(RUIN_ERROR_STATE, message));
             }
+            let changed = e.get().with(|old| *old != data);
             e.get().set(data);
+            Ok(Change::when(changed))
         }
         Entry::Vacant(e) => {
             if m.bound {
@@ -187,9 +192,9 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
             let var = m.binds.var(data);
             m.model.data(name, &var);
             e.insert(var);
+            Ok(Change::Changed)
         }
     }
-    Ok(())
 }
 
 /// The list named `name`.
@@ -199,7 +204,7 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
 /// `name` is readable for its length.
 unsafe fn list(m: &RuinModel, name: RuinStr) -> Result<ruin::bind::Var<Data>, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    let name = unsafe { utf8(name, "model name") }?;
     m.data
         .get(name)
         .filter(|v| v.with(|d| matches!(d, Data::List(_))))

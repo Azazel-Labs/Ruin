@@ -1,8 +1,7 @@
 //! View transitions: one page becoming another.
 
 use crate::document::RuinDocument;
-use crate::ffi::{utf8, with};
-use std::ffi::c_char;
+use crate::ffi::{RuinStr, utf8, with};
 
 /// Shows what the host changes in the page next as a view transition: call it, change the page (put another screen in it,
 /// sort a list, set a class), and update as ever. The page as it's drawn now fades into the page as the update has it, and
@@ -16,17 +15,13 @@ use std::ffi::c_char;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `types` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
+/// `doc` is null or a live document; `types` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_start_view_transition(
-    doc: *mut RuinDocument,
-    types: *const c_char,
-    len: usize,
-) -> bool {
+pub unsafe extern "C" fn ruin_document_start_view_transition(doc: *mut RuinDocument, types: RuinStr) -> bool {
     // SAFETY: the caller promises a live/null document and readable string.
     unsafe {
         with(doc, false, |d| {
-            let types: Vec<&str> = utf8(types, len, "types")?.split_ascii_whitespace().collect();
+            let types: Vec<&str> = utf8(types, "types")?.split_ascii_whitespace().collect();
             Ok(d.doc.start_view_transition(&types))
         })
     }

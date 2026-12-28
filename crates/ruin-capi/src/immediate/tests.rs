@@ -10,10 +10,9 @@ unsafe extern "C" fn panic_in_widget(ui: *mut RuinUi, _: *mut c_void) {
 #[test]
 fn widget_panics_do_not_cross_c_and_poison_both_handles() {
     use crate::document::{RUIN_DAMAGE_ERROR, ruin_document_free, ruin_document_from_html, ruin_document_update};
-    use crate::ffi::RUIN_NUL;
     // SAFETY: all handles and strings remain live until the explicit frees; callbacks obey their scope.
     unsafe {
-        let doc = ruin_document_from_html(c"<body></body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body></body>"));
         let im = ruin_im_new(doc, 0);
         assert_eq!(
             ruin_im_frame(im, doc, Some(panic_in_widget), std::ptr::null_mut()),

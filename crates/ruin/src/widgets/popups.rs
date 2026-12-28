@@ -3,7 +3,7 @@
 
 use crate::bind::Var;
 use crate::components::menu::{self, Focus, Navigation};
-use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, Rect, User};
+use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect, User};
 
 use crate::widgets::{Shared, Ui};
 
@@ -79,7 +79,7 @@ impl Popups {
                     let command = match &e.kind {
                         EventKind::Key { key, shift } => {
                             self.navigation.reset_search(e.user);
-                            menu::key(doc, node, *key, *shift)
+                            menu::key(doc, node, *key, Modifiers::NONE.with_shift(*shift))
                         }
                         EventKind::Text { text, time } => self.navigation.text(doc, e.user, node, text, *time),
                         _ => None,

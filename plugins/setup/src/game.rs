@@ -255,8 +255,9 @@ fn godot(bundle: &Bundle, options: &Options, game: &Path) -> Result<(), String> 
     let configuration = gdextension(&configuration, &names_in(&addon.join("bin"))?);
     files::write(&addon.join("ruin.gdextension"), configuration.as_bytes())?;
 
-    // Godot lists the extensions it finds as it first scans a project, and up to 4.8 it crashes when it then quits at once,
-    // as `--import` does (https://github.com/godotengine/godot/issues/111048). One that's listed already is fine.
+    // DEBT(until the oldest Godot this takes has a fix for https://github.com/godotengine/godot/issues/111048): this lists the
+    // extension itself. Godot lists those it finds as it first scans a project, and up to 4.8 it crashes when it then quits
+    // at once, as `--import` does. One that's listed already is fine.
     let list = game.join(".godot/extension_list.cfg");
     let listed = fs::read_to_string(&list).unwrap_or_default();
     let extension = "res://addons/ruin/ruin.gdextension";

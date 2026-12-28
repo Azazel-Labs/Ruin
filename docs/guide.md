@@ -1063,6 +1063,15 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
+- **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
+  empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
+  (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
+  `{{name}}` in an attribute, where only `data-attr-…` fills a value in (`braces-in-attribute`), and JavaScript, a
+  `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
+  each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
+  a page asks for values, as in `{{gold}}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
+  finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,
+  line and column, and what to do about it.
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
   (`unseen-mark`): its mark is too close to the color the page put behind it, or has no room. It judges each as if it were
   checked, and leaves out those that show it another way. An app asks with `Document::mark_lints`.
@@ -1176,7 +1185,7 @@ in the display list:
 ```rust
 let card = doc.element_by_id("card").unwrap();
 doc.set_class(card, "selected", true);
-doc.set_style(card, "opacity", Some("0.5"))?; // one CSS property of its own; the rest of its `style` stays
+doc.set_style(card, "opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
@@ -1408,11 +1417,11 @@ run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
     let gpu = frame.gpu().expect("drawn on the GPU");
     let texture = gpu.device.create_texture(&view_descriptor); // RGBA8 unorm, TEXTURE_BINDING
     doc.set_image("game://view", Arc::new(Image::external(width, height, KEY)?)); // <img src="game://view">
-    frame.set_texture(KEY, Some(texture.clone()))?;
+    frame.set_texture(KEY, Some(texture.clone())).result()?;
     Box::new(move |doc, frame| {
         for input in frame.input() {
             match input {
-                AppInput::Button { down: true, taken: false, .. } => _ = frame.set_cursor_grab(CursorGrab::Locked),
+                AppInput::Button { down: true, taken: false, .. } => _ = frame.grab_cursor(CursorGrab::Locked),
                 AppInput::MouseMotion { dx, dy } => camera.turn(*dx, *dy),
                 AppInput::CloseRequested => doc.set_class(ask, "open", true), // frame.close() when they say so
                 _ => {}
@@ -1429,7 +1438,7 @@ pointer over its elements, except the page's `html` and `body` and the app's own
 showing an `Image::external` texture (`Document::is_app_view`). An element with `pointer-events: none`, a HUD's
 container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
 belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
-edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
+edge. `frame.grab_cursor` locks or confines the cursor where the system can (Windows and X11 confine it
 when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations`, `set_maximized`,
 `set_minimized` and `close` command the window, and `frame.window()` is winit's window for the rest
 (`ruin::window::winit` is the version Ruin uses).
@@ -1488,6 +1497,32 @@ It works on Windows, macOS and Linux with glibc: not yet on Android and iOS, whi
 libudev's headers (`libudev-dev` on Debian and Ubuntu, `systemd-devel` on Fedora). Feature `gamepads` is the reading alone:
 `window` has it, and `window-software` takes it if you add it. In an engine, Ruin never reads gamepads: the engine does, and
 gives them to the page.
+
+### A winit window of your own
+
+With the feature `winit`, `ruin::winit` gives a page what your window hears, and your window the cursor and the input
+method the page wants:
+
+```rust
+use ruin::winit::WindowInput;
+
+let mut input = WindowInput::new(window.scale_factor()); // once for each page
+
+// In your ApplicationHandler's `window_event`:
+let heard = input.input(&mut doc, &event);
+if !heard.taken {
+    // The page had no use for it: it's the game's.
+}
+
+// Each frame, after the page's update:
+input.show(&doc, &window);
+```
+
+It follows the window's scale factor. For a page that isn't at the window's top left corner, or that you scroll, set
+`input.origin` to where its corner is, in the window's pixels. `heard.unscrolled` is how much of a wheel's turn nothing on
+the page took. Give the page a clipboard with `Document::set_clipboard`, or copying and pasting are yours to do
+(`heard.outcome` says when). Winit tells of dragged files without their place, so those aren't passed on.
+`ruin::winit::winit` is the winit in use.
 
 ### A window something else made
 
@@ -2211,7 +2246,7 @@ use ruin::view3d::{Px, World};
 
 let scene = doc.scene3d_mut(stage).unwrap();
 let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
-scene.set_property(planet, "fill", "var(--planet)")?;
+scene.set_property(planet, "fill", "var(--planet)").result()?;
 let moon = scene.add(Shape::group());
 let ball = scene.add_to(moon, Shape::sphere([0.0; 3], World(0.5))).unwrap();
 scene.set_name(ball, Some("Lumen"));
@@ -2398,7 +2433,7 @@ A tab's right click, or Context Menu or Shift+F10 on a focused tab, opens its me
 menus: Close, Close all but this, Close all to the left, Close all to the right, Close all, Float (Dock when
 floating) and Auto-hide (Pin when hidden). Items the panel's options rule out aren't there; items with nothing to
 do are disabled. The closes act on the tab's stack and skip panels that can't close, which keep their tabs.
-`hide_tab_action` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
+`set_tab_action_hidden` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
 its own: `DockApp::tab_menu` in immediate mode (`ui.dock_with`), `DockHooks::tab_menu` in retained widgets
 (`ui.dock_with`), and C's `RuinDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
 for (to confirm unsaved work, say). From code, `close`, `close_others`, `close_left`, `close_right` and
@@ -2763,14 +2798,43 @@ On the GPU, with your own wgpu device and a non-sRGB target. The device is wgpu 
 30's with `wgpu-30` in its place (with both on, by any crate in the build, it's 31's); `ruin::gpu::wgpu` is the one in use:
 
 ```rust
-let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
-renderer.prepare(&device, &queue, &frame.display_list.scaled(2.0), doc.engine_mut()); // when the page changed
-list.patch_scaled(&frame.display_list, &ranges, 2.0); // after Damage::Paint: only those commands, scaled
-renderer.patch(&device, &queue, &list, &ranges, engine); // then only their instances
-list.splice_scaled(&frame.display_list, &edit, 2.0); // after Damage::Splice (a list scrolled into another chunk)
-renderer.splice(&device, &queue, &list, &edit, engine); // only the rows that came are drawn and uploaded
-renderer.set_view((width, height), (0.0, scroll_y)); // a resize or scroll: one small write; the same view, none
-renderer.render(&mut encoder, &target_view); // every frame you present; it records the uploads first
+use ruin::gpu::{Renderer, wgpu};
+use ruin::{Document, Viewport};
+
+let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm); // once: it compiles the shaders
+
+// Each frame, for a page 1280 by 720 CSS pixels at 2 device pixels each:
+let viewport = Viewport { width: 1280.0, height: 720.0, auto_height: false };
+doc.set_time(seconds); // animations and transitions go by it
+if renderer.update(&device, &queue, &mut doc, viewport, 2.0) {
+    let mut encoder = device.create_command_encoder(&Default::default());
+    renderer.render(&mut encoder, &target_view); // the target is 2560 by 1440
+    queue.submit([encoder.finish()]);
+}
+```
+
+`Renderer::update` updates the page (don't call `Document::update` too) and uploads only what changed. It returns whether
+the page looks different, so a frame where nothing moved needs no drawing, unless the target is new or something else drew
+over it. For a target that isn't the page's size, or a page scrolled as a whole, say what it shows with
+`renderer.set_view((width, height), (0.0, scroll_y))`: one small write.
+
+To take the steps apart, as when several renderers show one page, keep a `ScaledList`. It follows the page's `Damage` and
+says what each renderer is to do:
+
+```rust
+use ruin::ListChange;
+
+let mut list = ruin::ScaledList::new(); // kept from frame to frame
+
+let damage = doc.update(viewport);
+let (frame, engine) = doc.current_with_engine().unwrap(); // there's a frame after an update
+match list.update(&frame.display_list, &damage, 2.0) {
+    ListChange::Time(seconds) => renderer.set_time(seconds), // nothing changed but the clock
+    ListChange::Patch(list, ranges) => { renderer.patch(&device, &queue, list, ranges, engine); }
+    ListChange::Splice(list, edit) => { renderer.splice(&device, &queue, list, edit, engine); }
+    ListChange::Full(list) => renderer.prepare(&device, &queue, list, engine),
+}
+doc.give_back_damage(damage); // its memory is used again
 ```
 
 Colors blend in sRGB, as in a browser. To blend in linear light instead, as most engines blend a scene, make the
@@ -2930,6 +2994,7 @@ feature `precompiled` alone.
 | `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
+| `ruin::winit` | `winit` | A page in a [winit window of your own](#a-winit-window-of-your-own): its input, cursor and input method |
 | `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
 | `ruin::surface` | `surface` | A page drawn on the CPU into a [window something else made](#a-window-something-else-made), by its raw handle |
 | `ruin::terminal` | `terminal` | A page [in a terminal](#in-a-terminal): characters, or pixels where it shows images |
@@ -2958,7 +3023,7 @@ what's left, use [`cargo xtask wrappers`](wrappers.md).
 ```c
 #include "ruin.h"
 
-RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+RuinDocument *doc = ruin_document_from_html(ruin_str(html));
 RuinCore *core = ruin_core_new(8192); // your GPU's largest texture
 
 for (;;) {
@@ -2969,15 +3034,28 @@ for (;;) {
 }
 ```
 
+Text goes in and comes out as a `RuinStr`, a pointer to UTF-8 and its length in bytes, so part of a longer string will do
+and it needs no NUL byte at its end. In C, `RUIN_STR("score")` makes one of a literal and `ruin_str(text)` one of a C
+string. In C++, a function that takes text also takes a literal, a `std::string` or a `std::string_view` as it is:
+
+```cpp
+std::string html = read_page();
+RuinDocument *doc = ruin_document_from_html(html);
+RuinNode title = ruin_document_element(doc, "title");
+```
+
+Ruin copies what it keeps. The function that returns text says how long it's valid. Go by its `len`: an empty one may have a
+null `ptr`.
+
 A page made of a string opens no files. Ask it for the style sheets, animations, images and fonts it names, and hand over
 each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
 
 ```c
 RuinStr name;
 for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
-    Bytes b = my_archive_read(name.ptr);
-    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
-    else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+    Bytes b = my_archive_read(name.ptr, name.len);
+    if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+    else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
 }
 ```
 
@@ -3039,9 +3117,8 @@ template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own,
 the Tab order. The host reads the gamepad itself, so while such a control has the focus and aims by a stick, it
 keeps that stick's axes (and the buttons it uses) to itself rather than passing them on.
 
-No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
-passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against
-`RUIN_ABI_VERSION` at startup.
+No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Check
+`ruin_abi_version()` against `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
 committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)) and Lua

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::paint::{
-    FilterSegment, FilterShadow, FilterStep, IDENTITY_MATRIX, MAX_BLUR_REACH, blur_reach, filter_envelope,
+    FilterPart, FilterSegment, FilterShadow, FilterStep, IDENTITY_MATRIX, MAX_BLUR_REACH, blur_reach, filter_envelope,
     filter_geometry_track, filter_segments, mul_matrix, shadow_matrix,
 };
 use crate::style::transition::filter::{FilterValue, sample};
@@ -415,7 +415,7 @@ impl RenderCore {
                     if instances.is_empty() && (!shadow || binding.shadow.is_none()) {
                         continue;
                     }
-                    let Some(value) = filter_geometry_track(track, segment, shadow) else {
+                    let Some(value) = filter_geometry_track(track, segment, FilterPart::when(shadow)) else {
                         continue;
                     };
                     let index = self.track_records.len() as u32;

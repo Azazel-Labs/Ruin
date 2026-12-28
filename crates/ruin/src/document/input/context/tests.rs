@@ -53,7 +53,7 @@ fn keyboard_requests_follow_focus_transforms_scroll_and_users() {
     doc.update(viewport());
     let live = doc.current().unwrap().display_list.clone();
     assert_eq!(live, doc.frame(viewport()).display_list);
-    let shift = Modifiers::new(true, false, false, false);
+    let shift = Modifiers::SHIFT;
     doc.input(U, Input::Key(KeyEvent::down("F10", "F10").with_mods(shift)));
     let r = doc.drawn_rect(f).unwrap();
     assert_eq!(requests(&doc), vec![(f, U, r.x, r.bottom(), true)]);
@@ -87,9 +87,9 @@ fn reserved_shortcuts_missing_focus_and_lost_domains_do_not_invoke() {
     doc.focus(U, Some(b), FocusFrom::Keyboard);
     for (name, mods) in [
         ("F10", Modifiers::NONE),
-        ("F10", Modifiers::new(true, true, false, false)),
-        ("F10", Modifiers::new(true, false, true, false)),
-        ("ContextMenu", Modifiers::new(false, false, false, true)),
+        ("F10", Modifiers::SHIFT | Modifiers::CTRL),
+        ("F10", Modifiers::SHIFT | Modifiers::ALT),
+        ("ContextMenu", Modifiers::META),
         ("ContextMenu", Modifiers::NONE.with_alt_graph(true)),
     ] {
         assert!(

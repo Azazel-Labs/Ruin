@@ -43,7 +43,7 @@ There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description
    `ruin_core_texture_drops` names once the GPU is done with them, then make one for each of `ruin_core_texture_writes`, of
    its size and format, and fill it with its pixels. Keep them by their ids. A write with a `key` is one of the engine's own
    textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC5 and BC7, say so with
-   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
+   `ruin_core_set_reads_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
 2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
    `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on
@@ -219,11 +219,10 @@ the body's children. `ruin_document_set_theme` installs the shared component the
 ```c
 static void controls(RuinUi *ui, void *data) {
     bool *enabled = (bool *)data;
-    RuinStr label = { "Enabled", RUIN_NUL };
-    ruin_ui_checkbox(ui, label, enabled);
+    ruin_ui_checkbox(ui, RUIN_STR("Enabled"), enabled);
 }
 
-/* Once: im = ruin_im_new(doc, ruin_document_element(doc, "tools", RUIN_NUL)); */
+/* Once: im = ruin_im_new(doc, ruin_document_element(doc, RUIN_STR("tools"))); */
 /* Each frame: send input first, build, then update the document and render core. */
 ruin_im_frame(im, doc, controls, &enabled);
 ruin_document_update(doc, width, height, scale);
@@ -296,7 +295,7 @@ other nanoseconds. They all run on the thread that calls `ruin_document_update`;
 host times itself. It's always built in and off until turned on.
 
 To see why, capture a frame: `ruin_document_capture_next_frame` has the next update record what it touched, and
-`ruin_document_save_frame_capture(doc, path, len)` after it writes the frame to a `.ruincap` file, by value (its
+`ruin_document_save_frame_capture(doc, path)` after it writes the frame to a `.ruincap` file, by value (its
 list, the elements it draws for, what the update did and why, every draw in order). `ruin capture frame.ruincap`
 prints what it cost and the findings, and replays it draw by draw; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
@@ -484,8 +483,12 @@ The engine plugins do all of it, given a name and a texture:
   would show the last frame's pixels.
 - **A canvas may go into a layer,** which is RGBA8 when your root may not be. `RuinHostPlace::target` says which target
   it's drawn in, 0 for your own, so pick the pipeline by it.
-- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them, and
-  `ruin_document_wheel_lines` takes a wheel's notches.
+- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them,
+  `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
+  aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
+- **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
+- **An event's node is the deepest one there,** such as the icon in a button. `ruin_document_closest_id` gives the nearest
+  id, so `buy` for all of `<button id=buy><img ...> Buy</button>`.
 - **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
   gives unknown.
 

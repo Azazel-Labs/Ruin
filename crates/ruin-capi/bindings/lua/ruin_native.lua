@@ -10,6 +10,7 @@ local ffi = require "ffi"
 
 ffi.cdef [[
 typedef uint32_t RuinStatus;
+typedef uint32_t RuinChange;
 typedef struct RuinStr RuinStr;
 typedef uint32_t RuinBuffer;
 typedef struct RuinInstance RuinInstance;
@@ -33,7 +34,9 @@ typedef struct RuinResponse RuinResponse;
 typedef struct RuinRect RuinRect;
 typedef struct RuinImage RuinImage;
 typedef struct RuinBytes RuinBytes;
+typedef struct RuinProblem RuinProblem;
 typedef struct RuinPointerEvent RuinPointerEvent;
+typedef uint32_t RuinPress;
 typedef struct RuinDragItem RuinDragItem;
 typedef struct RuinUpdateTimings RuinUpdateTimings;
 typedef uint32_t RuinColorScheme;
@@ -46,6 +49,7 @@ typedef uint32_t RuinUpdateRate;
 typedef struct RuinMediaScreen RuinMediaScreen;
 typedef struct RuinEdgeInsets RuinEdgeInsets;
 typedef struct RuinEnvVariables RuinEnvVariables;
+typedef uint32_t RuinScreenShape;
 typedef struct RuinJobs RuinJobs;
 typedef struct RuinAttr RuinAttr;
 typedef uint64_t RuinTemplate;
@@ -63,7 +67,9 @@ typedef struct RuinInputHints RuinInputHints;
 typedef struct RuinTouchPad RuinTouchPad;
 typedef struct RuinTouchEvent RuinTouchEvent;
 typedef struct RuinTouchPlace RuinTouchPlace;
+typedef uint32_t RuinFontStyle;
 typedef struct RuinTextInput RuinTextInput;
+typedef uint32_t RuinSubmit;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
 typedef struct RuinUi RuinUi;
@@ -72,12 +78,15 @@ typedef struct RuinPropsView RuinPropsView;
 typedef struct RuinProp RuinProp;
 typedef struct RuinSpinSpec RuinSpinSpec;
 typedef struct RuinDragSpec RuinDragSpec;
+typedef uint32_t RuinSelected;
+typedef uint32_t RuinTreeNode;
 typedef struct RuinColumn RuinColumn;
 typedef struct RuinSort RuinSort;
 typedef struct RuinLogLine RuinLogLine;
 typedef struct RuinDockPanelOptions RuinDockPanelOptions;
 typedef struct RuinDockOptions RuinDockOptions;
 typedef struct RuinSite RuinSite;
+typedef uint32_t RuinInherits;
 typedef struct RuinModelValue RuinModelValue;
 typedef struct RuinModel RuinModel;
 typedef struct RuinCall RuinCall;
@@ -91,6 +100,7 @@ typedef struct RuinFx RuinFx;
 typedef struct RuinFxPoint RuinFxPoint;
 typedef struct RuinFxPaint RuinFxPaint;
 typedef struct RuinFxStroke RuinFxStroke;
+typedef uint32_t RuinPolyline;
 typedef struct RuinEffectValue RuinEffectValue;
 typedef struct RuinEffectParam RuinEffectParam;
 typedef struct RuinEffectFrame RuinEffectFrame;
@@ -132,6 +142,7 @@ typedef struct RuinAtlasStats RuinAtlasStats;
 typedef struct RuinFrame RuinFrame;
 typedef struct RuinFrameRecorder RuinFrameRecorder;
 typedef struct RuinFrameInfo RuinFrameInfo;
+typedef uint32_t RuinFrameKind;
 typedef struct RuinPass3d RuinPass3d;
 typedef struct RuinCall3d RuinCall3d;
 typedef struct RuinBufferWrite3d RuinBufferWrite3d;
@@ -272,25 +283,25 @@ struct RuinImage {
     uint8_t *pixels;
     size_t len;
 };
-RuinDocument *ruin_document_from_html(const char *html, size_t len);
-RuinDocument *ruin_document_open(const char *path, size_t len);
+RuinDocument *ruin_document_from_html(RuinStr html);
+RuinDocument *ruin_document_open(RuinStr path);
 RuinStatus ruin_document_keep_state_from(RuinDocument *doc, RuinDocument *old);
 void ruin_document_free(RuinDocument *doc);
-RuinStatus ruin_document_set_stylesheet(RuinDocument *doc, const char *name, size_t name_len, const char *css, size_t css_len);
-RuinStatus ruin_document_set_stylesheet_origin(RuinDocument *doc, const char *name, size_t name_len, const char *css, size_t css_len, uint32_t origin);
-RuinStatus ruin_document_load_image(RuinDocument *doc, const char *src, size_t src_len, const uint8_t *bytes, size_t len);
-RuinStatus ruin_document_set_image_rgba(RuinDocument *doc, const char *src, size_t src_len, uint32_t width, uint32_t height, const uint8_t *pixels);
-RuinStatus ruin_document_remove_image(RuinDocument *doc, const char *src, size_t src_len);
-RuinStatus ruin_document_set_time(RuinDocument *doc, double seconds);
+RuinChange ruin_document_set_stylesheet(RuinDocument *doc, RuinStr name, RuinStr css);
+RuinChange ruin_document_set_stylesheet_origin(RuinDocument *doc, RuinStr name, RuinStr css, uint32_t origin);
+RuinStatus ruin_document_load_image(RuinDocument *doc, RuinStr src, const uint8_t *bytes, size_t len);
+RuinChange ruin_document_set_image_rgba(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, const uint8_t *pixels);
+RuinStatus ruin_document_remove_image(RuinDocument *doc, RuinStr src);
+RuinChange ruin_document_set_time(RuinDocument *doc, double seconds);
 bool ruin_document_is_animating(RuinDocument *doc);
 double ruin_document_next_frame_at(RuinDocument *doc);
 RuinDamage ruin_document_update(RuinDocument *doc, uint32_t width, uint32_t height, float scale);
 RuinStatus ruin_document_page_size(RuinDocument *doc, float *width, float *height);
-RuinNode ruin_document_element(RuinDocument *doc, const char *id, size_t len);
-RuinStatus ruin_document_set_text(RuinDocument *doc, RuinNode node, const char *text, size_t len);
-RuinStatus ruin_document_set_class(RuinDocument *doc, RuinNode node, const char *name, size_t len, bool on);
-RuinStatus ruin_document_set_attr(RuinDocument *doc, RuinNode node, const char *name, size_t name_len, const char *value, size_t value_len);
-RuinStatus ruin_document_set_style(RuinDocument *doc, RuinNode node, const char *property, size_t property_len, const char *value, size_t value_len);
+RuinNode ruin_document_element(RuinDocument *doc, RuinStr id);
+RuinChange ruin_document_set_text(RuinDocument *doc, RuinNode node, RuinStr text);
+RuinChange ruin_document_set_class(RuinDocument *doc, RuinNode node, RuinStr name, bool on);
+RuinChange ruin_document_set_attr(RuinDocument *doc, RuinNode node, RuinStr name, RuinStr value);
+RuinChange ruin_document_set_style(RuinDocument *doc, RuinNode node, RuinStr property, RuinStr value);
 RuinStr ruin_document_value(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_document_element_rect(RuinDocument *doc, RuinNode node, RuinRect *out);
 RuinStr ruin_document_copied(RuinDocument *doc);
@@ -300,20 +311,34 @@ RuinStatus ruin_document_render_cpu_over(RuinDocument *doc, uint32_t background,
 void ruin_image_free(RuinImage *image);
 
 uint32_t ruin_document_wanted_file(RuinDocument *doc, RuinStr *out);
-RuinStatus ruin_document_load_file(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const uint8_t *bytes, size_t len);
-RuinStatus ruin_document_file_failed(RuinDocument *doc, uint32_t kind, const char *name, size_t name_len, const char *why, size_t why_len);
+RuinStatus ruin_document_load_file(RuinDocument *doc, uint32_t kind, RuinStr name, const uint8_t *bytes, size_t len);
+RuinStatus ruin_document_file_failed(RuinDocument *doc, uint32_t kind, RuinStr name, RuinStr why);
 
 struct RuinBytes {
     const uint8_t *data;
     size_t len;
 };
 RuinStatus ruin_document_cook(RuinDocument *doc, RuinBytes *out);
-RuinDocument *ruin_document_from_cooked(const char *html, size_t len, const uint8_t *cooked, size_t cooked_len);
+RuinDocument *ruin_document_from_cooked(RuinStr html, const uint8_t *cooked, size_t cooked_len);
 bool ruin_document_was_cooked(RuinDocument *doc);
 RuinStr ruin_cook_build(void);
 
-RuinStatus ruin_document_set_image_texture(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, const uint8_t *reference, size_t reference_len);
-RuinStatus ruin_document_set_image_texture_as(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, uint32_t levels, uint32_t flags, const uint8_t *reference, size_t reference_len);
+struct RuinProblem {
+    uint32_t severity;
+    uint32_t line;
+    uint32_t column;
+    uint32_t end_line;
+    uint32_t end_column;
+    RuinStr code;
+    RuinStr message;
+    RuinStr help;
+    RuinStr file;
+};
+uint32_t ruin_document_check(RuinDocument *doc);
+RuinStatus ruin_document_problem(RuinDocument *doc, uint32_t index, RuinProblem *out);
+
+RuinChange ruin_document_set_image_texture(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, const uint8_t *reference, size_t reference_len);
+RuinChange ruin_document_set_image_texture_as(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, uint32_t levels, uint32_t flags, const uint8_t *reference, size_t reference_len);
 
 struct RuinPointerEvent {
     uint32_t phase;
@@ -325,7 +350,7 @@ struct RuinPointerEvent {
     float pressure;
     double time;
 };
-RuinStatus ruin_document_set_input_user(RuinDocument *doc, uint32_t user);
+RuinChange ruin_document_set_input_user(RuinDocument *doc, uint32_t user);
 RuinResponse ruin_document_pointer_move(RuinDocument *doc, float x, float y);
 RuinResponse ruin_document_pointer_down(RuinDocument *doc, float x, float y, uint32_t button);
 RuinResponse ruin_document_pointer_up(RuinDocument *doc, float x, float y, uint32_t button);
@@ -333,40 +358,36 @@ RuinResponse ruin_document_pointer_leave(RuinDocument *doc);
 RuinResponse ruin_document_pointer_event(RuinDocument *doc, const RuinPointerEvent *event);
 RuinResponse ruin_document_wheel(RuinDocument *doc, float dx, float dy);
 RuinResponse ruin_document_wheel_lines(RuinDocument *doc, float dx, float dy);
-RuinResponse ruin_document_key(RuinDocument *doc, const char *key, size_t key_len, const char *code, size_t code_len, bool down, bool repeat, uint32_t mods);
-RuinResponse ruin_document_text(RuinDocument *doc, const char *text, size_t len);
+RuinResponse ruin_document_key(RuinDocument *doc, RuinStr key, RuinStr code, RuinPress press, uint32_t mods);
+RuinResponse ruin_document_text(RuinDocument *doc, RuinStr text);
 RuinResponse ruin_document_blur(RuinDocument *doc);
-RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, bool down);
+RuinResponse ruin_document_pad_button(RuinDocument *doc, uint32_t index, RuinPress press);
 RuinResponse ruin_document_pad_axis(RuinDocument *doc, uint32_t index, float value);
 
 bool ruin_inspector_available(void);
 RuinStatus ruin_document_enable_inspector(RuinDocument *doc, bool enabled);
-RuinStatus ruin_document_open_inspector(RuinDocument *doc, bool open);
+RuinStatus ruin_document_show_inspector(RuinDocument *doc, bool show);
 RuinDocument *ruin_document_inspector(RuinDocument *doc);
 RuinNode ruin_document_inspected_node(RuinDocument *doc);
 RuinStr ruin_document_inspector_take_source(RuinDocument *doc, uint32_t *line, uint32_t *column);
 
 struct RuinDragItem {
     uint32_t kind;
-    const char *mime;
-    size_t mime_len;
-    const char *name;
-    size_t name_len;
-    const char *path;
-    size_t path_len;
-    const char *value;
-    size_t value_len;
+    RuinStr mime;
+    RuinStr name;
+    RuinStr path;
+    RuinStr value;
 };
 RuinResponse ruin_document_drag(RuinDocument *doc, uint32_t phase, float x, float y, const RuinDragItem *items, size_t count);
 size_t ruin_document_dropped_count(RuinDocument *doc);
 bool ruin_document_dropped_item(RuinDocument *doc, size_t index, RuinDragItem *item);
 
-RuinStatus ruin_document_set_screen_density(RuinDocument *doc, float css_px_per_inch, uint32_t source);
+RuinChange ruin_document_set_screen_density(RuinDocument *doc, float css_px_per_inch, uint32_t source);
 float ruin_document_screen_density(RuinDocument *doc, uint32_t *source);
-RuinStatus ruin_document_set_input_distances(RuinDocument *doc, float drag, float touch_slop, float multi_click);
-RuinStatus ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_input_distances(RuinDocument *doc, float drag, float touch_slop, float multi_click);
+RuinChange ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
 bool ruin_document_touch_adjustment(RuinDocument *doc);
-RuinStatus ruin_document_set_edit_menu(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_edit_menu(RuinDocument *doc, bool on);
 bool ruin_document_edit_menu(RuinDocument *doc);
 bool ruin_document_close_edit_menu(RuinDocument *doc);
 float ruin_document_inches(RuinDocument *doc, float inches);
@@ -380,19 +401,19 @@ struct RuinUpdateTimings {
     uint64_t other;
     uint64_t total;
 };
-RuinStatus ruin_document_set_update_timing(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_update_timing(RuinDocument *doc, bool on);
 bool ruin_document_update_timing(RuinDocument *doc);
 RuinStatus ruin_document_update_timings(RuinDocument *doc, RuinUpdateTimings *out);
 
 RuinStatus ruin_document_capture_next_frame(RuinDocument *doc);
-RuinStatus ruin_document_save_frame_capture(RuinDocument *doc, const char *path, size_t len);
+RuinStatus ruin_document_save_frame_capture(RuinDocument *doc, RuinStr path);
 
 RuinStatus ruin_document_show_perf_overlay(RuinDocument *doc, bool shown);
 bool ruin_document_perf_overlay_shown(RuinDocument *doc);
-RuinStatus ruin_document_set_perf_overlay_key(RuinDocument *doc, const char *key, size_t len);
-RuinStatus ruin_document_set_perf_overlay_budget(RuinDocument *doc, double seconds);
+RuinChange ruin_document_set_perf_overlay_key(RuinDocument *doc, RuinStr key);
+RuinChange ruin_document_set_perf_overlay_budget(RuinDocument *doc, double seconds);
 RuinDocument *ruin_document_perf_overlay(RuinDocument *doc);
-RuinStatus ruin_document_save_perf_overlay(RuinDocument *doc, const char *path, size_t len);
+RuinStatus ruin_document_save_perf_overlay(RuinDocument *doc, RuinStr path);
 
 struct RuinMediaPreferences {
     RuinColorScheme color_scheme;
@@ -400,9 +421,9 @@ struct RuinMediaPreferences {
     RuinContrast contrast;
     bool forced_colors;
 };
-RuinStatus ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
+RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
 RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
-RuinStatus ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
+RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
 
 struct RuinMediaInput {
     RuinPointerAccuracy pointer;
@@ -411,9 +432,9 @@ struct RuinMediaInput {
     bool any_fine;
     bool any_hover;
 };
-RuinStatus ruin_document_set_media_input(RuinDocument *doc, RuinMediaInput input);
+RuinChange ruin_document_set_media_input(RuinDocument *doc, RuinMediaInput input);
 RuinMediaInput ruin_document_media_input(RuinDocument *doc);
-RuinStatus ruin_document_set_media_resolution(RuinDocument *doc, float dppx);
+RuinChange ruin_document_set_media_resolution(RuinDocument *doc, float dppx);
 float ruin_document_media_resolution(RuinDocument *doc);
 
 struct RuinMediaScreen {
@@ -435,20 +456,20 @@ struct RuinEnvVariables {
     RuinRect keyboard;
     float text_scale;
 };
-RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
+RuinChange ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen screen);
 RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
-RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
-RuinStatus ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
+RuinChange ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, RuinScreenShape shape);
+RuinChange ruin_document_set_env_variables(RuinDocument *doc, RuinEnvVariables variables);
 RuinEnvVariables ruin_document_env_variables(RuinDocument *doc);
 
-RuinStatus ruin_document_load_animation(RuinDocument *doc, const char *src, size_t src_len, const char *json, size_t json_len);
+RuinStatus ruin_document_load_animation(RuinDocument *doc, RuinStr src, RuinStr json);
 RuinStatus ruin_document_lottie_play(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_document_lottie_pause(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_document_lottie_seek(RuinDocument *doc, RuinNode node, float frame);
-RuinStatus ruin_document_lottie_set_speed(RuinDocument *doc, RuinNode node, double speed);
+RuinChange ruin_document_lottie_set_speed(RuinDocument *doc, RuinNode node, double speed);
 RuinStatus ruin_document_lottie_play_segment(RuinDocument *doc, RuinNode node, float from, float to);
 RuinStatus ruin_document_lottie_play_all(RuinDocument *doc, RuinNode node);
-RuinStatus ruin_document_lottie_play_marker(RuinDocument *doc, RuinNode node, const char *name, size_t len);
+RuinStatus ruin_document_lottie_play_marker(RuinDocument *doc, RuinNode node, RuinStr name);
 float ruin_document_lottie_frame(RuinDocument *doc, RuinNode node);
 
 typedef RuinStatus (*RuinJobTask)(void *task_data, size_t index);
@@ -458,51 +479,50 @@ RuinJobs *ruin_jobs_new(size_t threads, RuinJobsRun run, RuinJobsRelease release
 RuinJobs *ruin_jobs_serial(void);
 void ruin_jobs_free(RuinJobs *jobs);
 size_t ruin_jobs_threads(const RuinJobs *jobs);
-RuinStatus ruin_document_set_jobs(RuinDocument *doc, const RuinJobs *jobs);
+RuinChange ruin_document_set_jobs(RuinDocument *doc, const RuinJobs *jobs);
 size_t ruin_document_jobs_threads(RuinDocument *doc);
 
 struct RuinAttr {
-    const char *name;
-    size_t name_len;
-    const char *value;
-    size_t value_len;
+    RuinStr name;
+    RuinStr value;
 };
 RuinNode ruin_document_body(RuinDocument *doc);
-RuinNode ruin_document_create_element(RuinDocument *doc, RuinNode parent, RuinNode before, const char *tag, size_t len, const RuinAttr *attrs, size_t count);
-RuinNode ruin_document_create_text(RuinDocument *doc, RuinNode parent, RuinNode before, const char *text, size_t len);
-RuinStatus ruin_document_insert_html(RuinDocument *doc, RuinNode parent, RuinNode before, const char *html, size_t len, RuinNode *out, size_t cap, size_t *count);
+RuinNode ruin_document_create_element(RuinDocument *doc, RuinNode parent, RuinNode before, RuinStr tag, const RuinAttr *attrs, size_t count);
+RuinNode ruin_document_create_text(RuinDocument *doc, RuinNode parent, RuinNode before, RuinStr text);
+RuinStatus ruin_document_insert_html(RuinDocument *doc, RuinNode parent, RuinNode before, RuinStr html, RuinNode *out, size_t cap, size_t *count);
 RuinStatus ruin_document_move(RuinDocument *doc, RuinNode node, RuinNode parent, RuinNode before);
 RuinStatus ruin_document_remove(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_insert_clone(RuinDocument *doc, RuinNode node, RuinNode parent, RuinNode before);
-RuinTemplate ruin_document_template(RuinDocument *doc, const char *html, size_t len);
+RuinTemplate ruin_document_template(RuinDocument *doc, RuinStr html);
 RuinNode ruin_document_insert_template(RuinDocument *doc, RuinTemplate source, RuinNode parent, RuinNode before);
 RuinStatus ruin_document_drop_template(RuinDocument *doc, RuinTemplate source);
 RuinNode ruin_document_parent(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_first_child(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_next_sibling(RuinDocument *doc, RuinNode node);
+RuinStr ruin_document_closest_id(RuinDocument *doc, RuinNode node);
 RuinStr ruin_document_tag(RuinDocument *doc, RuinNode node);
 
 struct RuinClass {
     uint64_t document;
     uint64_t value;
 };
-RuinClass ruin_document_class(RuinDocument *doc, const char *name, size_t len);
-RuinStatus ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
+RuinClass ruin_document_class(RuinDocument *doc, RuinStr name);
+RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
 RuinStatus ruin_document_has_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool *out_present);
 RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 
 int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
-bool ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
+RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
 int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
-bool ruin_document_select_option(RuinDocument *doc, RuinNode option);
+RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
 int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
-bool ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
+RuinChange ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
 int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
 int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
-bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
+RuinChange ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 RuinNode ruin_document_target(RuinDocument *doc);
-bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
+RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
 struct RuinAccessNode {
     RuinNode node;
@@ -568,7 +588,7 @@ const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, s
 const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
 const RuinAccessControl *ruin_document_access_controls(RuinDocument *doc, uint32_t user, size_t *count);
 const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
-uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
+uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, RuinStr value);
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
 
 RuinFocusDomain *ruin_focus_domain_new(void);
@@ -576,7 +596,7 @@ void ruin_focus_domain_free(RuinFocusDomain *domain);
 bool ruin_focus_domain_is_focused(const RuinFocusDomain *domain, uint32_t user);
 RuinStatus ruin_document_join_focus_domain(RuinDocument *doc, const RuinFocusDomain *domain);
 RuinNode ruin_document_focused(RuinDocument *doc, uint32_t user);
-bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
+RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 
 struct RuinEvent {
     RuinNode node;
@@ -588,35 +608,31 @@ struct RuinEvent {
     uint32_t key;
     uint32_t shift;
     uint32_t keyboard;
-    const char *text;
-    size_t text_len;
+    RuinStr text;
     double time;
     float dx;
     float dy;
     uint64_t scene_node;
     uint32_t scene_event;
-    const char *name;
-    size_t name_len;
+    RuinStr name;
 };
 struct RuinTransitionEvent {
     RuinNode node;
     uint32_t kind;
     float elapsed;
-    const char *property;
-    size_t property_len;
+    RuinStr property;
     uint32_t pseudo;
 };
 struct RuinAnimationEvent {
     RuinNode node;
     uint32_t kind;
     float elapsed;
-    const char *name;
-    size_t name_len;
+    RuinStr name;
     uint32_t pseudo;
 };
 size_t ruin_document_transition_event_count(RuinDocument *doc);
 bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransitionEvent *out);
-RuinStatus ruin_document_set_event_log(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 size_t ruin_document_event_count(RuinDocument *doc);
 bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
 RuinStatus ruin_document_fraction_in(RuinDocument *doc, RuinNode node, float x, float y, float *across, float *down);
@@ -630,7 +646,7 @@ struct RuinCue {
     uint32_t toward;
     uint32_t reserved;
 };
-RuinStatus ruin_document_set_cues(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_cues(RuinDocument *doc, bool on);
 bool ruin_document_take_cue(RuinDocument *doc, RuinCue *out);
 bool ruin_document_restart_animations(RuinDocument *doc, RuinNode node);
 
@@ -644,19 +660,19 @@ struct RuinInputHints {
 };
 bool ruin_document_input_hints(RuinDocument *doc, uint32_t user, RuinInputHints *out);
 bool ruin_document_input_hints_of(RuinDocument *doc, RuinNode node, RuinInputHints *out);
-RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
-RuinStatus ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
+RuinChange ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
+RuinChange ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
 uint32_t ruin_document_keyboard_mode(RuinDocument *doc, uint32_t user);
 
-uint32_t ruin_pad_identify(uint32_t vendor, uint32_t product, const char *name, size_t len);
-RuinStatus ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
+uint32_t ruin_pad_identify(uint32_t vendor, uint32_t product, RuinStr name);
+RuinChange ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
 uint32_t ruin_document_playing_with(RuinDocument *doc, uint32_t user);
-RuinStatus ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
+RuinChange ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
 
-RuinStatus ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
+RuinChange ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
 uint32_t ruin_document_player_input(RuinDocument *doc);
 uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
-RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
+RuinChange ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
 uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
 
 struct RuinTouchPad {
@@ -693,9 +709,9 @@ bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float 
 bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
 bool ruin_document_take_touch_tick(RuinDocument *doc);
 bool ruin_document_touch_away(RuinDocument *doc);
-RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
+RuinChange ruin_document_set_touch_editing(RuinDocument *doc, bool on);
 bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
-RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
+RuinChange ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
 
 struct RuinTextInput {
     RuinNode field;
@@ -703,22 +719,25 @@ struct RuinTextInput {
     RuinRect caret;
     RuinInputHints hints;
 };
-RuinStatus ruin_document_load_font(RuinDocument *doc, const char *src, size_t src_len, const uint8_t *bytes, size_t len);
-RuinStatus ruin_document_add_font(RuinDocument *doc, const char *family, size_t family_len, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, bool italic);
-RuinStatus ruin_document_set_system_fonts(RuinDocument *doc, bool on);
-RuinResponse ruin_document_compose(RuinDocument *doc, const char *text, size_t len, size_t cursor_start, size_t cursor_end);
+RuinStatus ruin_document_load_font(RuinDocument *doc, RuinStr src, const uint8_t *bytes, size_t len);
+RuinStatus ruin_document_add_font(RuinDocument *doc, RuinStr family, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, RuinFontStyle style);
+RuinChange ruin_document_set_system_fonts(RuinDocument *doc, bool on);
+RuinResponse ruin_document_compose(RuinDocument *doc, RuinStr text, size_t cursor_start, size_t cursor_end);
 bool ruin_document_text_input(RuinDocument *doc, RuinTextInput *out);
-RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, size_t len, bool submit);
+RuinResponse ruin_document_commit_text(RuinDocument *doc, RuinStr value, RuinSubmit submit);
 RuinStr ruin_document_cursor(RuinDocument *doc);
 
 RuinStr ruin_key_name_glfw(int32_t key);
 RuinStr ruin_key_name_sdl(uint32_t key);
 RuinStr ruin_key_name_win32(uint32_t vk);
+RuinStr ruin_key_code_glfw(int32_t key);
+RuinStr ruin_key_code_sdl(uint32_t scancode);
+RuinStr ruin_key_code_win32(uint32_t scan_code);
 float ruin_screen_density_for_window(void *window, uint32_t *source);
 
-RuinString *ruin_string_new(const char *text, size_t len);
+RuinString *ruin_string_new(RuinStr text);
 void ruin_string_free(RuinString *text);
-RuinStatus ruin_string_set(RuinString *text, const char *value, size_t len);
+RuinChange ruin_string_set(RuinString *text, RuinStr value);
 RuinStr ruin_string_get(RuinString *text);
 
 typedef void (*RuinBuild)(RuinUi *ui, void *data);
@@ -796,8 +815,8 @@ RuinUiResponse ruin_ui_plot_lines(RuinUi *ui, RuinStr label, const float *points
 RuinUiResponse ruin_ui_combo(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
 RuinUiResponse ruin_ui_list_box(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
 RuinUiResponse ruin_ui_tabs(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
-RuinUiResponse ruin_ui_option(RuinUi *ui, RuinStr label, bool selected);
-RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, bool on);
+RuinUiResponse ruin_ui_option(RuinUi *ui, RuinStr label, RuinSelected selected);
+RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, RuinSelected selected);
 RuinUiResponse ruin_ui_menu_item(RuinUi *ui, RuinStr label, RuinStr shortcut);
 RuinUiResponse ruin_ui_menu_check(RuinUi *ui, RuinStr label, RuinStr shortcut, bool *current);
 
@@ -829,7 +848,7 @@ RuinStatus ruin_ui_menu(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
 RuinStatus ruin_ui_split_h(RuinUi *ui, RuinStr id, float *fraction, RuinBuild build, void *data);
 RuinStatus ruin_ui_split_v(RuinUi *ui, RuinStr id, float *fraction, RuinBuild build, void *data);
 RuinStatus ruin_ui_combo_with(RuinUi *ui, RuinStr label, RuinStr preview, RuinBuild build, void *data);
-RuinUiResponse ruin_ui_tree_item(RuinUi *ui, RuinStr label, bool selected, bool leaf, RuinBuild build, void *data);
+RuinUiResponse ruin_ui_tree_item(RuinUi *ui, RuinStr label, RuinSelected selected, RuinTreeNode node, RuinBuild build, void *data);
 RuinStatus ruin_ui_context_menu(RuinUi *ui, RuinNode on, RuinBuild build, void *data);
 
 struct RuinColumn {
@@ -877,28 +896,28 @@ struct RuinSite {
     uint32_t column;
     const char *function;
 };
-RuinStatus ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
+RuinChange ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
 RuinStr ruin_document_site(RuinDocument *doc, RuinNode node, uint32_t *line, uint32_t *column);
 
 RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 
-bool ruin_document_set_value(RuinDocument *doc, RuinNode node, const char *text, size_t len);
-RuinStr ruin_document_attr(RuinDocument *doc, RuinNode node, const char *name, size_t len);
+RuinChange ruin_document_set_value(RuinDocument *doc, RuinNode node, RuinStr text);
+RuinStr ruin_document_attr(RuinDocument *doc, RuinNode node, RuinStr name);
 RuinStr ruin_document_text_content(RuinDocument *doc, RuinNode node);
-bool ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
+RuinChange ruin_document_scroll_to(RuinDocument *doc, RuinNode node, float x, float y);
 RuinStatus ruin_document_scroll_offset(RuinDocument *doc, RuinNode node, float *x, float *y);
 bool ruin_document_window_drag_at(RuinDocument *doc, float x, float y);
 RuinNode ruin_document_hit_test(RuinDocument *doc, float x, float y);
 
-RuinStatus ruin_document_set_theme(RuinDocument *doc, const char *name, size_t len);
+RuinChange ruin_document_set_theme(RuinDocument *doc, RuinStr name);
 
-bool ruin_document_emit(RuinDocument *doc, RuinNode node, const char *name, size_t name_len, const char *detail, size_t detail_len);
-bool ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len, bool on);
-bool ruin_document_has_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len);
-RuinStr ruin_document_custom_property(RuinDocument *doc, RuinNode node, const char *name, size_t len);
-RuinStatus ruin_document_register_property(RuinDocument *doc, const char *name, const char *syntax, bool inherits, const char *initial);
-RuinStatus ruin_document_define_element(RuinDocument *doc, const char *name, const char *markup, const char *css, uint32_t flags);
-bool ruin_document_is_defined(RuinDocument *doc, const char *name, size_t len);
+bool ruin_document_emit(RuinDocument *doc, RuinNode node, RuinStr name, RuinStr detail);
+RuinChange ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, RuinStr state, bool on);
+bool ruin_document_has_custom_state(RuinDocument *doc, RuinNode node, RuinStr state);
+RuinStr ruin_document_custom_property(RuinDocument *doc, RuinNode node, RuinStr name);
+RuinStatus ruin_document_register_property(RuinDocument *doc, RuinStr name, RuinStr syntax, RuinInherits inherits, RuinStr initial);
+RuinStatus ruin_document_define_element(RuinDocument *doc, RuinStr name, RuinStr markup, RuinStr css, uint32_t flags);
+bool ruin_document_is_defined(RuinDocument *doc, RuinStr name);
 
 struct RuinModelValue {
     uint32_t kind;
@@ -908,7 +927,7 @@ struct RuinModelValue {
 };
 RuinModel *ruin_model_new(RuinDocument *doc);
 void ruin_model_free(RuinModel *model);
-RuinStatus ruin_model_set(RuinModel *model, RuinStr name, RuinModelValue value);
+RuinChange ruin_model_set(RuinModel *model, RuinStr name, RuinModelValue value);
 RuinStatus ruin_model_get(RuinModel *model, RuinStr name, RuinModelValue *out);
 RuinStatus ruin_model_bind(RuinModel *model, RuinDocument *doc, RuinNode root);
 RuinStatus ruin_model_flush(RuinModel *model, RuinDocument *doc);
@@ -930,19 +949,19 @@ struct RuinOrigin {
 };
 RuinStatus ruin_model_function(RuinModel *model, RuinStr name, size_t arg_count, RuinFunction function, void *data);
 RuinStatus ruin_model_function_changed(RuinModel *model, RuinStr name);
-RuinStatus ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
-RuinStatus ruin_answer_text(RuinAnswer *answer, const char *text, size_t len);
-RuinStatus ruin_answer_fail(RuinAnswer *answer, const char *message, size_t len);
+RuinChange ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
+RuinStatus ruin_answer_text(RuinAnswer *answer, RuinStr text);
+RuinStatus ruin_answer_fail(RuinAnswer *answer, RuinStr message);
 RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);
 bool ruin_model_next_call(RuinModel *model, RuinCall *call);
 bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
 RuinStr ruin_model_take_problems(RuinModel *model);
 
-RuinStatus ruin_model_set_list(RuinModel *model, RuinStr name, const RuinStr *fields, size_t field_count, const RuinModelValue *values, size_t row_count);
-RuinStatus ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
+RuinChange ruin_model_set_list(RuinModel *model, RuinStr name, const RuinStr *fields, size_t field_count, const RuinModelValue *values, size_t row_count);
+RuinChange ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
 RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue *out);
 size_t ruin_model_list_len(RuinModel *model, RuinStr name);
-RuinStatus ruin_model_set_record(RuinModel *model, RuinStr name, const RuinStr *fields, const RuinModelValue *values, size_t field_count);
+RuinChange ruin_model_set_record(RuinModel *model, RuinStr name, const RuinStr *fields, const RuinModelValue *values, size_t field_count);
 
 struct RuinUse {
     uint32_t kind;
@@ -966,8 +985,8 @@ struct RuinTranslation {
     size_t arg_count;
 };
 typedef bool (*RuinTranslate)(const RuinTranslation *request, RuinTranslationOutput *output, void *data);
-RuinStatus ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
-RuinStatus ruin_translation_write(RuinTranslationOutput *output, const char *text, size_t len);
+RuinChange ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
+RuinStatus ruin_translation_write(RuinTranslationOutput *output, RuinStr text);
 
 struct RuinFxPoint {
     float x;
@@ -991,7 +1010,7 @@ struct RuinFxStroke {
     float dash_phase;
 };
 RuinStatus ruin_fx_line(RuinFx *fx, RuinFxPoint a, RuinFxPoint b, RuinFxStroke stroke);
-RuinStatus ruin_fx_polyline(RuinFx *fx, const RuinFxPoint *points, const float *widths, size_t count, bool closed, RuinFxStroke stroke);
+RuinStatus ruin_fx_polyline(RuinFx *fx, const RuinFxPoint *points, const float *widths, size_t count, RuinPolyline ends, RuinFxStroke stroke);
 RuinStatus ruin_fx_disc(RuinFx *fx, RuinFxPoint center, float radius, RuinFxPaint paint);
 RuinStatus ruin_fx_ring(RuinFx *fx, RuinFxPoint center, float radius, RuinFxStroke stroke);
 RuinStatus ruin_fx_arc(RuinFx *fx, RuinFxPoint center, float radius, float start, float sweep, RuinFxStroke stroke);
@@ -1019,11 +1038,11 @@ struct RuinEffectFrame {
 typedef float (*RuinEffectReach)(const RuinEffectValue *inputs, size_t count, void *data);
 typedef RuinStatus (*RuinEffectPaint)(RuinFx *fx, const RuinEffectFrame *frame, void *data);
 typedef void (*RuinEffectRelease)(void *data);
-RuinStatus ruin_document_set_effect_input(RuinDocument *doc, RuinNode node, RuinStr effect, RuinStr param, uint32_t kind, RuinEffectValue value);
+RuinChange ruin_document_set_effect_input(RuinDocument *doc, RuinNode node, RuinStr effect, RuinStr param, uint32_t kind, RuinEffectValue value);
 RuinStatus ruin_document_clear_effect_input(RuinDocument *doc, RuinNode node, RuinStr effect, RuinStr param);
 RuinStatus ruin_document_register_effect(RuinDocument *doc, RuinStr name, const RuinEffectParam *params, size_t count, RuinEffectReach reach, RuinEffectPaint paint, RuinEffectRelease release, void *data);
-RuinStatus ruin_document_register_lightning(RuinDocument *doc, const char *name, size_t len);
-bool ruin_document_unregister_effect(RuinDocument *doc, const char *name, size_t len);
+RuinStatus ruin_document_register_lightning(RuinDocument *doc, RuinStr name);
+bool ruin_document_unregister_effect(RuinDocument *doc, RuinStr name);
 
 struct RuinExtent {
     float width;
@@ -1045,8 +1064,8 @@ RuinStatus ruin_layout_items_item_input(RuinLayoutItems *items, size_t index, si
 RuinStatus ruin_layout_items_measure(RuinLayoutItems *items, size_t index, float width, RuinExtent *out);
 RuinStatus ruin_layout_items_place(RuinLayoutItems *items, size_t index, float x, float y, float width);
 RuinStatus ruin_document_define_layout(RuinDocument *doc, RuinStr name, const RuinEffectParam *params, size_t count, const RuinEffectParam *item_params, size_t item_count, RuinLayoutCallback layout, RuinLayoutRelease release, void *data);
-RuinStatus ruin_document_define_radial_layout(RuinDocument *doc, const char *name, size_t len);
-bool ruin_document_remove_layout(RuinDocument *doc, const char *name, size_t len);
+RuinStatus ruin_document_define_radial_layout(RuinDocument *doc, RuinStr name);
+bool ruin_document_remove_layout(RuinDocument *doc, RuinStr name);
 
 struct RuinControl {
     RuinNode node;
@@ -1070,17 +1089,18 @@ struct RuinTrackPoint {
     float across;
     float down;
 };
-RuinStatus ruin_document_claim_look(RuinDocument *doc, const char *name, size_t len, bool on);
+RuinStatus ruin_document_claim_look(RuinDocument *doc, RuinStr name);
+RuinStatus ruin_document_release_look(RuinDocument *doc, RuinStr name);
 bool ruin_document_take_look_change(RuinDocument *doc, RuinControl *out);
 bool ruin_document_host_control(RuinDocument *doc, RuinNode node, RuinControl *out);
 RuinResponse ruin_document_point_on(RuinDocument *doc, RuinNode node, float across, float down, uint32_t phase, uint32_t button);
 RuinStatus ruin_document_place_control(RuinDocument *doc, RuinNode node, const RuinRect *rect);
-bool ruin_document_custom_number(RuinDocument *doc, RuinNode node, const char *name, size_t len, float *out);
-bool ruin_document_custom_color(RuinDocument *doc, RuinNode node, const char *name, size_t len, uint32_t *out);
+bool ruin_document_custom_number(RuinDocument *doc, RuinNode node, RuinStr name, float *out);
+bool ruin_document_custom_color(RuinDocument *doc, RuinNode node, RuinStr name, uint32_t *out);
 RuinStatus ruin_control_track_at(const RuinControlTrack *track, const double *origin, const double *dir, RuinTrackPoint *at);
 RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoint at, double *out);
 
-bool ruin_document_start_view_transition(RuinDocument *doc, const char *types, size_t len);
+bool ruin_document_start_view_transition(RuinDocument *doc, RuinStr types);
 bool ruin_document_skip_view_transition(RuinDocument *doc);
 bool ruin_document_in_view_transition(RuinDocument *doc);
 
@@ -1131,21 +1151,21 @@ struct RuinRound3d {
     uint32_t orient;
     RuinVec3 normal;
 };
-RuinStatus ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
+RuinChange ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
 RuinStatus ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
 RuinStatus ruin_view3d_fit_points(RuinDocument *doc, RuinNode node, const RuinVec3 *points, size_t count, RuinFit3d fit);
 RuinStatus ruin_view3d_camera(RuinDocument *doc, RuinNode node, RuinCamera *out_camera);
 RuinStatus ruin_view3d_begin(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_style(RuinDocument *doc, RuinStyle3d style);
 RuinStatus ruin_view3d_segment(RuinDocument *doc, RuinVec3 a, RuinVec3 b);
-RuinStatus ruin_view3d_polyline(RuinDocument *doc, const RuinVec3 *points, size_t count, bool closed);
+RuinStatus ruin_view3d_polyline(RuinDocument *doc, const RuinVec3 *points, size_t count, RuinPolyline ends);
 RuinStatus ruin_view3d_round(RuinDocument *doc, RuinRound3d round);
 RuinStatus ruin_view3d_grid(RuinDocument *doc, RuinVec3 origin, RuinVec3 u, RuinVec3 v, uint16_t columns, uint16_t rows);
 RuinStatus ruin_view3d_light(RuinDocument *doc, RuinVec3 toward);
 RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d radius);
 RuinStatus ruin_view3d_hidden_lines(RuinDocument *doc, float share);
 RuinStatus ruin_view3d_least_width(RuinDocument *doc, float px);
-RuinStatus ruin_view3d_text(RuinDocument *doc, RuinVec3 at, const char *text, size_t len, RuinLength3d size, RuinVec3 across, RuinVec3 up);
+RuinStatus ruin_view3d_text(RuinDocument *doc, RuinVec3 at, RuinStr text, RuinLength3d size, RuinVec3 across, RuinVec3 up);
 RuinStatus ruin_view3d_capsule(RuinDocument *doc, RuinVec3 a, RuinVec3 b, RuinLength3d radius);
 RuinStatus ruin_view3d_block(RuinDocument *doc, RuinVec3 center, RuinVec3 size, RuinVec3 across, RuinVec3 up, float taper);
 RuinStatus ruin_view3d_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, RuinLength3d head);
@@ -1153,8 +1173,8 @@ RuinStatus ruin_view3d_end(RuinDocument *doc, bool *out_changed);
 RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
 RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
-RuinStatus ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
-RuinStatus ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
+RuinChange ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
+RuinChange ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
 RuinStatus ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, RuinVec3 point, float anchor_x, float anchor_y);
 RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
 RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
@@ -1177,27 +1197,26 @@ struct RuinShape3d {
     uint16_t cells_v;
     const RuinVec3 *points;
     size_t count;
-    const char *text;
-    size_t text_len;
+    RuinStr text;
 };
 struct RuinTransform3d {
     RuinVec3 translate;
     float rotate[4];
     RuinVec3 scale;
 };
-RuinStatus ruin_scene_load(RuinDocument *doc, RuinNode view, const char *name, size_t name_len, const char *markup, size_t markup_len);
+RuinStatus ruin_scene_load(RuinDocument *doc, RuinNode view, RuinStr name, RuinStr markup);
 RuinStatus ruin_scene_add(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinShape3d *shape, uint64_t *out_node);
-RuinStatus ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
+RuinChange ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
 RuinStatus ruin_scene_remove(RuinDocument *doc, RuinNode view, uint64_t node);
 RuinStatus ruin_scene_move(RuinDocument *doc, RuinNode view, uint64_t node, uint64_t parent);
-RuinStatus ruin_scene_set_transform(RuinDocument *doc, RuinNode view, uint64_t node, RuinTransform3d transform);
-RuinStatus ruin_scene_set_property(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t layer, const char *name, size_t name_len, const char *value, size_t value_len);
-RuinStatus ruin_scene_set_material(RuinDocument *doc, RuinNode view, const char *material, size_t material_len, const char *name, size_t name_len, const char *value, size_t value_len);
-RuinStatus ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, const char *material, size_t len);
-RuinStatus ruin_scene_set_name(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len);
-RuinStatus ruin_scene_find(RuinDocument *doc, RuinNode view, const char *name, size_t len, uint64_t *out_node);
-RuinStatus ruin_scene_set_class(RuinDocument *doc, RuinNode view, uint64_t node, const char *name, size_t len, bool on);
-RuinStatus ruin_scene_set_light(RuinDocument *doc, RuinNode view, RuinVec3 toward);
+RuinChange ruin_scene_set_transform(RuinDocument *doc, RuinNode view, uint64_t node, RuinTransform3d transform);
+RuinChange ruin_scene_set_property(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t layer, RuinStr name, RuinStr value);
+RuinChange ruin_scene_set_material(RuinDocument *doc, RuinNode view, RuinStr material, RuinStr name, RuinStr value);
+RuinStatus ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr material);
+RuinChange ruin_scene_set_name(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr name);
+RuinStatus ruin_scene_find(RuinDocument *doc, RuinNode view, RuinStr name, uint64_t *out_node);
+RuinChange ruin_scene_set_class(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr name, bool on);
+RuinChange ruin_scene_set_light(RuinDocument *doc, RuinNode view, RuinVec3 toward);
 RuinStatus ruin_scene_pick(RuinDocument *doc, RuinNode view, float x, float y, uint64_t *out_node);
 RuinStatus ruin_scene_states(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t *out_states);
 RuinStatus ruin_scene_pin(RuinDocument *doc, RuinNode label, RuinNode view, uint64_t node, RuinVec3 point, float anchor_x, float anchor_y);
@@ -1227,8 +1246,8 @@ RuinStatus ruin_model3d_info(const RuinModel3d *model, RuinModelInfo3d *out);
 RuinStatus ruin_view3d_model(RuinDocument *doc, const RuinModel3d *model, RuinTransform3d transform, float opacity);
 RuinStatus ruin_scene_add_mesh(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinMesh3d *mesh, uint64_t *out_node);
 RuinStatus ruin_scene_add_model(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinModel3d *model, uint64_t *out_node);
-RuinStatus ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
-RuinStatus ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
+RuinChange ruin_scene_set_mesh(RuinDocument *doc, RuinNode view, uint64_t node, const RuinMesh3d *mesh);
+RuinChange ruin_scene_set_model(RuinDocument *doc, RuinNode view, uint64_t node, const RuinModel3d *model);
 
 struct RuinVoxelGrid3d {
     uint32_t cells[3];
@@ -1369,7 +1388,7 @@ uint32_t ruin_core_image_atlas_size(RuinCore *core);
 const RuinAtlasWrite *ruin_core_image_writes(RuinCore *core, size_t *count);
 const RuinTextureWrite *ruin_core_texture_writes(RuinCore *core, size_t *count);
 const uint32_t *ruin_core_texture_drops(RuinCore *core, size_t *count);
-RuinStatus ruin_core_set_blocks(RuinCore *core, bool read);
+RuinChange ruin_core_set_reads_blocks(RuinCore *core, bool read);
 RuinStatus ruin_core_clear_writes(RuinCore *core);
 bool ruin_core_is_prepared(RuinCore *core);
 const RuinSize *ruin_core_targets(RuinCore *core, size_t *count);
@@ -1388,12 +1407,12 @@ RuinStatus ruin_core_host_place(RuinCore *core, uint32_t pass, uint32_t host, Ru
 RuinStatus ruin_core_effect_place(RuinCore *core, uint32_t pass, uint32_t effect, RuinEffectPlace *out);
 RuinStatus ruin_core_backdrop_copy(RuinCore *core, uint32_t pass, uint32_t backdrop, RuinBackdropCopy *out);
 RuinColor ruin_core_canvas(RuinCore *core);
-RuinStatus ruin_core_set_view(RuinCore *core, uint32_t width, uint32_t height, float x, float y);
+RuinChange ruin_core_set_view(RuinCore *core, uint32_t width, uint32_t height, float x, float y);
 RuinView ruin_core_view(RuinCore *core);
-RuinStatus ruin_core_set_time(RuinCore *core, double seconds);
-RuinStatus ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
-RuinStatus ruin_core_set_image_budget(RuinCore *core, uint64_t bytes);
-RuinStatus ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
+RuinChange ruin_core_set_time(RuinCore *core, double seconds);
+RuinChange ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
+RuinChange ruin_core_set_image_budget(RuinCore *core, uint64_t bytes);
+RuinChange ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
 RuinAtlasStats ruin_core_atlas_stats(RuinCore *core);
 RuinAtlasStats ruin_core_image_atlas_stats(RuinCore *core);
 RuinImageStats ruin_core_image_stats(RuinCore *core);
@@ -1415,7 +1434,7 @@ void ruin_frame_free(RuinFrame *frame);
 RuinFrameRecorder *ruin_frame_recorder_new(void);
 void ruin_frame_recorder_free(RuinFrameRecorder *recorder);
 RuinStatus ruin_frame_info(const RuinFrame *frame, RuinFrameInfo *out);
-RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *recorder, RuinFrame *frame, bool full);
+RuinStatus ruin_document_record_frame(RuinDocument *doc, RuinFrameRecorder *recorder, RuinFrame *frame, RuinFrameKind kind);
 RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 
 struct RuinPass3d {
@@ -1447,7 +1466,7 @@ struct RuinBufferWrite3d {
     uint32_t buffer;
     uint32_t index;
 };
-RuinStatus ruin_core_set_draws_3d(RuinCore *core, bool draws);
+RuinChange ruin_core_set_draws_3d(RuinCore *core, bool draws);
 const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
 const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
 const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
@@ -1481,7 +1500,7 @@ struct RuinWorldPanel {
     float width;
     float curve;
 };
-RuinStatus ruin_document_set_in_world(RuinDocument *doc, bool in_world);
+RuinChange ruin_document_set_in_world(RuinDocument *doc, bool in_world);
 bool ruin_document_in_world(RuinDocument *doc);
 bool ruin_document_curve(RuinDocument *doc, float *degrees);
 RuinWorldView ruin_world_view(float width, float height);
@@ -1557,8 +1576,8 @@ struct RuinNavigation {
 RuinBrowser *ruin_browser_new(void);
 void ruin_browser_free(RuinBrowser *browser);
 RuinDocument *ruin_browser_document(RuinBrowser *browser);
-RuinStatus ruin_browser_navigate(RuinBrowser *browser, const char *address, size_t len);
-RuinStatus ruin_browser_show_html(RuinBrowser *browser, const char *address, size_t address_len, const char *html, size_t html_len);
+RuinStatus ruin_browser_navigate(RuinBrowser *browser, RuinStr address);
+RuinStatus ruin_browser_show_html(RuinBrowser *browser, RuinStr address, RuinStr html);
 RuinStatus ruin_browser_reload(RuinBrowser *browser);
 RuinStatus ruin_browser_back(RuinBrowser *browser);
 RuinStatus ruin_browser_forward(RuinBrowser *browser);
@@ -1567,11 +1586,11 @@ bool ruin_browser_can_go_forward(RuinBrowser *browser);
 bool ruin_browser_poll(RuinBrowser *browser, RuinNavigation *out);
 bool ruin_browser_next_request(RuinBrowser *browser, RuinRequest *out);
 bool ruin_browser_wants(RuinBrowser *browser, uint64_t id);
-RuinStatus ruin_browser_respond(RuinBrowser *browser, uint64_t id, const uint8_t *bytes, size_t len, const char *url, size_t url_len);
-RuinStatus ruin_browser_fail(RuinBrowser *browser, uint64_t id, const char *reason, size_t len);
+RuinStatus ruin_browser_respond(RuinBrowser *browser, uint64_t id, const uint8_t *bytes, size_t len, RuinStr url);
+RuinStatus ruin_browser_fail(RuinBrowser *browser, uint64_t id, RuinStr reason);
 RuinResponder *ruin_browser_responder(RuinBrowser *browser);
-RuinStatus ruin_responder_respond(const RuinResponder *r, uint64_t id, const uint8_t *bytes, size_t len, const char *url, size_t url_len);
-RuinStatus ruin_responder_fail(const RuinResponder *r, uint64_t id, const char *reason, size_t len);
+RuinStatus ruin_responder_respond(const RuinResponder *r, uint64_t id, const uint8_t *bytes, size_t len, RuinStr url);
+RuinStatus ruin_responder_fail(const RuinResponder *r, uint64_t id, RuinStr reason);
 void ruin_responder_free(RuinResponder *r);
 RuinStr ruin_browser_url(RuinBrowser *browser);
 RuinStr ruin_browser_title(RuinBrowser *browser);
@@ -1579,11 +1598,11 @@ bool ruin_browser_is_loading(RuinBrowser *browser);
 RuinStr ruin_browser_loading_url(RuinBrowser *browser);
 size_t ruin_browser_scripts_skipped(RuinBrowser *browser);
 RuinStr ruin_browser_diagnostics(RuinBrowser *browser);
-RuinStatus ruin_browser_add_font(RuinBrowser *browser, const char *family, size_t family_len, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, bool italic);
+RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, RuinFontStyle style);
 ]]
 
 return {
-    RUIN_ABI_VERSION = 25,
+    RUIN_ABI_VERSION = 26,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
     RUIN_ERROR_UTF8 = 2,
@@ -1592,6 +1611,9 @@ return {
     RUIN_ERROR_PANIC = 5,
     RUIN_ERROR_STATE = 6,
     RUIN_ERROR_FORMAT = 7,
+    RUIN_CHANGE_FAILED = 0,
+    RUIN_CHANGED = 1,
+    RUIN_UNCHANGED = 2,
     RUIN_NUL = ffi.cast("size_t", -1),
     RUIN_BUFFER_INSTANCES = 0,
     RUIN_BUFFER_COLORS = 1,
@@ -1761,6 +1783,8 @@ return {
     RUIN_FILE_ANIMATION = 2,
     RUIN_FILE_IMAGE = 3,
     RUIN_FILE_FONT = 4,
+    RUIN_SEVERITY_WARNING = 1,
+    RUIN_SEVERITY_ERROR = 2,
     RUIN_TEXTURE_STRAIGHT = 1,
     RUIN_TEXTURE_LINEAR = 2,
     RUIN_TEXTURE_OPAQUE = 4,
@@ -1784,7 +1808,31 @@ return {
     RUIN_MOD_ALT = 4,
     RUIN_MOD_META = 8,
     RUIN_MOD_ALT_GRAPH = 16,
+    RUIN_PAD_BUTTON_SOUTH = 0,
+    RUIN_PAD_BUTTON_EAST = 1,
+    RUIN_PAD_BUTTON_WEST = 2,
+    RUIN_PAD_BUTTON_NORTH = 3,
+    RUIN_PAD_BUTTON_LEFT_BUMPER = 4,
+    RUIN_PAD_BUTTON_RIGHT_BUMPER = 5,
+    RUIN_PAD_BUTTON_LEFT_TRIGGER = 6,
+    RUIN_PAD_BUTTON_RIGHT_TRIGGER = 7,
+    RUIN_PAD_BUTTON_SELECT = 8,
+    RUIN_PAD_BUTTON_START = 9,
+    RUIN_PAD_BUTTON_LEFT_STICK = 10,
+    RUIN_PAD_BUTTON_RIGHT_STICK = 11,
+    RUIN_PAD_BUTTON_UP = 12,
+    RUIN_PAD_BUTTON_DOWN = 13,
+    RUIN_PAD_BUTTON_LEFT = 14,
+    RUIN_PAD_BUTTON_RIGHT = 15,
+    RUIN_PAD_BUTTON_HOME = 16,
+    RUIN_PAD_AXIS_LEFT_X = 0,
+    RUIN_PAD_AXIS_LEFT_Y = 1,
+    RUIN_PAD_AXIS_RIGHT_X = 2,
+    RUIN_PAD_AXIS_RIGHT_Y = 3,
     RUIN_WHEEL_LINE = 40.0,
+    RUIN_PRESS_UP = 0,
+    RUIN_PRESS_DOWN = 1,
+    RUIN_PRESS_HELD = 2,
     RUIN_DRAG_ENTER = 0,
     RUIN_DRAG_OVER = 1,
     RUIN_DRAG_LEAVE = 2,
@@ -1814,6 +1862,8 @@ return {
     RUIN_UPDATE_FAST = 0,
     RUIN_UPDATE_SLOW = 1,
     RUIN_UPDATE_NONE = 2,
+    RUIN_SCREEN_SHAPE_RECT = 0,
+    RUIN_SCREEN_SHAPE_ROUND = 1,
     RUIN_NO_TEMPLATE = 0,
     RUIN_ROLE_DOCUMENT = 0,
     RUIN_ROLE_GENERIC = 1,
@@ -2054,6 +2104,14 @@ return {
     RUIN_TOUCH_SWIPE = 6,
     RUIN_TOUCH_GESTURE = 7,
     RUIN_TOUCH_OTHER = 255,
+    RUIN_FONT_STYLE_NORMAL = 0,
+    RUIN_FONT_STYLE_ITALIC = 1,
+    RUIN_SUBMIT_NO = 0,
+    RUIN_SUBMIT_YES = 1,
+    RUIN_SELECTED_NO = 0,
+    RUIN_SELECTED_YES = 1,
+    RUIN_TREE_NODE_BRANCH = 0,
+    RUIN_TREE_NODE_LEAF = 1,
     RUIN_NO_SELECTION = ffi.cast("size_t", -1),
     RUIN_LOG_DEBUG = 0,
     RUIN_LOG_INFO = 1,
@@ -2072,6 +2130,8 @@ return {
     RUIN_DOCK_ACTION_CLOSE_ALL = 16,
     RUIN_DOCK_ACTION_FLOAT = 32,
     RUIN_DOCK_ACTION_AUTO_HIDE = 64,
+    RUIN_INHERITS_NO = 0,
+    RUIN_INHERITS_YES = 1,
     RUIN_DEFINE_FOCUSABLE = 1,
     RUIN_DEFINE_CAPTURE = 2,
     RUIN_VALUE_BOOL = 0,
@@ -2093,6 +2153,8 @@ return {
     RUIN_FX_CAP_ROUND = 0,
     RUIN_FX_CAP_BUTT = 1,
     RUIN_FX_CAP_SQUARE = 2,
+    RUIN_POLYLINE_OPEN = 0,
+    RUIN_POLYLINE_CLOSED = 1,
     RUIN_EFFECT_NUMBER = 0,
     RUIN_EFFECT_LENGTH = 1,
     RUIN_EFFECT_COLOR = 2,
@@ -2148,6 +2210,8 @@ return {
     RUIN_SHAPE3D_CAPSULE = 11,
     RUIN_SHAPE3D_BLOCK = 12,
     RUIN_SHAPE3D_TEXT = 13,
+    RUIN_FRAME_KIND_CHANGES = 0,
+    RUIN_FRAME_KIND_FULL = 1,
     RUIN_UNIFORMS3D_FLOATS = 40,
     RUIN_PIPELINE3D_BLOCK = 0,
     RUIN_PIPELINE3D_ROUND = 1,
@@ -2198,6 +2262,7 @@ return {
         RuinRect = { 16, 16 },
         RuinImage = { 24, 16 },
         RuinBytes = { 16, 8 },
+        RuinProblem = { 88, 52 },
         RuinPointerEvent = { 48, 48 },
         RuinDragItem = { 72, 36 },
         RuinUpdateTimings = { 48, 48 },

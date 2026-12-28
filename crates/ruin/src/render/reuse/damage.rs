@@ -9,6 +9,7 @@
 //! backdrop that's drawn again, an instance seen in perspective, and a shadow whose size a transition sets.
 
 use super::*;
+use crate::Change;
 
 /// The most rectangles damage is merged into.
 const RECTS: usize = 6;
@@ -54,14 +55,16 @@ pub(crate) struct RootDamage {
 impl RenderCore {
     /// Works out [`RenderCore::root_damage`] from now on, or stops. A backend that keeps the frame it drew turns it on
     /// before its first look ([`RenderCore::passes_changed`]); the first look's damage is the whole target.
-    pub fn set_root_damage(&mut self, on: bool) {
+    pub fn set_root_damage(&mut self, on: bool) -> Change {
         let d = &mut self.reuse.damage;
-        if d.on != on {
-            *d = RootDamage {
-                on,
-                ..RootDamage::default()
-            };
+        if d.on == on {
+            return Change::Unchanged;
         }
+        *d = RootDamage {
+            on,
+            ..RootDamage::default()
+        };
+        Change::Changed
     }
 
     /// What of the root target may draw other than it drew at the last look before this one, as worked out by

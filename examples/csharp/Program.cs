@@ -50,9 +50,9 @@ static class Program
         Says("gold", "You have 25 g");
 
         // The first Buy button, from the keyboard.
-        page.Key("Tab", "Tab", true);
-        page.Key("Enter", "Enter", true);
-        page.Key("Enter", "Enter", false);
+        page.Key("Tab", "Tab", RuinPress.Down);
+        page.Key("Enter", "Enter", RuinPress.Down);
+        page.Key("Enter", "Enter", RuinPress.Up);
         Frame();
         Says("gold", "You have 13 g");
         if (shop.Shop.Count != 1 || shop.Gold != 13)
@@ -69,9 +69,9 @@ static class Program
         // The Map's button, the Kite's, then the field: what's typed is the view model's.
         for (int i = 0; i < 3; i++)
         {
-            page.Key("Tab", "Tab", true);
+            page.Key("Tab", "Tab", RuinPress.Down);
         }
-        page.Key("End", "End", true);
+        page.Key("End", "End", RuinPress.Down);
         page.Text("m");
         Frame();
         Says("title", "Adam's shop");

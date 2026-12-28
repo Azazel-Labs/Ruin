@@ -33,6 +33,7 @@ mod screen;
 mod tests;
 mod tty;
 
+use crate::Change;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -163,8 +164,8 @@ impl Frame {
     }
 
     /// Names the terminal's tab or window.
-    pub fn set_title(&mut self, title: &str) {
-        self.title = Some(title.to_owned());
+    pub fn set_title(&mut self, title: &str) -> Change {
+        Change::set(&mut self.title, Some(title.to_owned()))
     }
 
     /// Whether the terminal shows pictures, so the page can be drawn in pixels.
@@ -181,8 +182,8 @@ impl Frame {
     }
 
     /// Draws the page with something else, from this frame on.
-    pub fn set_drawing(&mut self, drawing: Drawing) {
-        self.drawing = drawing;
+    pub fn set_drawing(&mut self, drawing: Drawing) -> Change {
+        Change::set(&mut self.drawing, drawing)
     }
 
     /// Closes the page after this frame, and gives the terminal back.

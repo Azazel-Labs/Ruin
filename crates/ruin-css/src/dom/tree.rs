@@ -4,6 +4,7 @@
 //! host, a script or a live-reload diff can hold ids without dangling. The tree carries a dirty mask per node, which
 //! the pipeline stages read and clear.
 
+use crate::{Change, SetError};
 use std::num::NonZeroU32;
 
 use crate::dom::atom::{Atom, Atoms};
@@ -809,11 +810,17 @@ impl Tree {
         self.states.get(&id).map_or(&[], |s| &s[..])
     }
 
-    /// Turns custom state `state` of element `id` on or off. Returns whether that changed it: not for a node
-    /// that isn't an element in the tree, or a state already so. Restyling what reads it is the caller's.
-    pub fn set_custom_state(&mut self, id: NodeId, state: Atom, on: bool) -> bool {
-        if self.element(id).is_none() || self.custom_states(id).contains(&state) == on {
-            return false;
+    /// Turns custom state `state` of element `id` on or off. Fails for a node that isn't an
+    /// element in the tree. Restyling what reads it is the caller's.
+    pub fn set_custom_state(&mut self, id: NodeId, state: Atom, on: bool) -> Change {
+        if self.element(id).is_none() {
+            return Change::Failed(match self.get(id) {
+                Some(_) => SetError::NotTaken,
+                None => SetError::Gone,
+            });
+        }
+        if self.custom_states(id).contains(&state) == on {
+            return Change::Unchanged;
         }
         if on {
             self.states.entry(id).or_insert(Packed::Empty).push(state);
@@ -823,7 +830,7 @@ impl Tree {
                 self.states.remove(&id);
             }
         }
-        true
+        Change::Changed
     }
 
     /// Whether the app defined elements named `tag` (`Document::define_element`): `:defined` matches them.
@@ -867,11 +874,14 @@ impl Tree {
     }
 
     /// Records that the code at `site` built node `id`, for the inspector to show. It changes nothing drawn.
-    pub fn set_site(&mut self, id: NodeId, site: CodeSite) {
-        if self.get(id).is_some() {
-            let s = self.sites.intern(site);
-            self.sites.set(id.index(), Some(s));
+    pub fn set_site(&mut self, id: NodeId, site: CodeSite) -> Change {
+        if self.get(id).is_none() {
+            return Change::Failed(SetError::Gone);
         }
+        let site = Some(self.sites.intern(site));
+        let change = Change::when(self.sites.of(id.index()) != site);
+        self.sites.set(id.index(), site);
+        change
     }
 
     /// Forgets where code built node `id`.

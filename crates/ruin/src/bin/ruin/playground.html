@@ -202,8 +202,6 @@ textarea {
   <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
   <label title="Show the same markup as this browser draws it, beside Ruin's drawing"><input id="compare" type="checkbox"> Compare with browser</label>
   <label id="osk-label" hidden title="Type into fields on Ruin's own keyboard, drawn in the page, instead of this browser's"><input id="osk" type="checkbox"> Ruin keyboard</label>
-  <a id="conform-link" href="conform/" hidden title="Complete CSS inventory, missing features, Ruin additions and layout comparisons">CSS compatibility</a>
-  <a id="press-link" href="press/" hidden title="Ruin's logo and lines to paste, for games that want to mention it in their credits">Press kit</a>
   <span id="status"></span>
   </div>
 </header>
@@ -260,8 +258,6 @@ if (BACKEND === "wasm") {
   $("cpu-label").hidden = true;
   // The web build has only the built-in font.
   $("system-label").hidden = true;
-  $("conform-link").hidden = false;
-  $("press-link").hidden = false;
   $("osk-label").hidden = false;
   osk.checked = !!store.get("osk");
 }

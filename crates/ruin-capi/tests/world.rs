@@ -3,7 +3,8 @@
 #![allow(unsafe_code)]
 
 use ruin_capi::document::{ruin_document_free, ruin_document_from_html, ruin_document_update};
-use ruin_capi::ffi::{RUIN_NUL, RUIN_OK};
+use ruin_capi::ffi::RUIN_CHANGED;
+use ruin_capi::ffi::{RUIN_OK, RuinStr};
 use ruin_capi::records::{RUIN_ITEM_BACKDROP, RUIN_SHADING_PAGE, RUIN_SHADING_PLAIN, RUIN_SHADING_PLAIN_GRADIENTS};
 use ruin_capi::render::{
     ruin_core_free, ruin_core_instance_count, ruin_core_new, ruin_core_pass_count, ruin_core_pass_items,
@@ -11,7 +12,7 @@ use ruin_capi::render::{
 };
 use ruin_capi::world::*;
 
-const PAGE: &std::ffi::CStr = c"<style>:root{-ruin-bend:y 30deg}body{margin:0}
+const PAGE: &str = "<style>:root{-ruin-bend:y 30deg}body{margin:0}
 #a{width:80px;height:40px;background:linear-gradient(red,blue)}#b{width:50px;height:30px;backdrop-filter:blur(4px)}
 </style><div id=a>Hi</div><div id=b></div>";
 
@@ -19,9 +20,9 @@ const PAGE: &std::ffi::CStr = c"<style>:root{-ruin-bend:y 30deg}body{margin:0}
 fn a_page_goes_into_a_world() {
     // SAFETY: the handles are live until freed, and every output is writable.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert!(!ruin_document_in_world(doc));
-        assert_eq!(ruin_document_set_in_world(doc, true), RUIN_OK);
+        assert_eq!(ruin_document_set_in_world(doc, true), RUIN_CHANGED);
         assert!(ruin_document_in_world(doc));
         ruin_document_update(doc, 200, 100, 1.0);
         let mut curve = 0.0;

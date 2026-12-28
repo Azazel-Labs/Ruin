@@ -1,6 +1,7 @@
 //! Which gamepad a player has, and whether they play with it or with the keyboard and mouse.
 
 use super::PadKind;
+use crate::Change;
 use crate::document::{Document, Input, PointerKind, User};
 
 /// How far a mouse goes before it's in use, in pixels: a pad's rumble can shake the desk it's on.
@@ -38,11 +39,13 @@ impl PlayingWith {
     }
 
     /// They have another pad than before, or none.
-    pub fn set_pad(&mut self, pad: Option<PadKind>) {
+    pub fn set_pad(&mut self, pad: Option<PadKind>) -> Change {
+        let before = *self;
         self.pad = pad;
         if pad.is_none() {
             self.last = None;
         }
+        Change::when(*self != before)
     }
 
     /// They used the pad they have.
@@ -115,10 +118,10 @@ impl Document {
     /// `None`, unplugged. The pictures of its buttons on the page (`<img src="pad:south">`) are that kind's while they
     /// play with it: see [`Document::playing_with`]. [`PadKind::identify`] tells the kind from what the system says of
     /// it.
-    pub fn set_pad(&mut self, user: User, pad: Option<PadKind>) {
+    pub fn set_pad(&mut self, user: User, pad: Option<PadKind>) -> Change {
         let mut playing = self.playing(user);
         playing.set_pad(pad);
-        self.set_playing(user, playing);
+        self.set_playing(user, playing)
     }
 
     /// The gamepad `user` plays with, or `None` when it's the keyboard and mouse: whichever they used last, by the
@@ -135,7 +138,7 @@ impl Document {
     }
 
     /// Says what `user` plays with, for a host that knows of more input than it sends this page: see [`PlayingWith`].
-    pub fn set_playing(&mut self, user: User, playing: PlayingWith) {
+    pub fn set_playing(&mut self, user: User, playing: PlayingWith) -> Change {
         let mut playing = playing;
         let before = self.input.playing[user.index()];
         // A phone's own keyboard has keys as well.
@@ -151,6 +154,7 @@ impl Document {
         if playing.touch != before.touch {
             self.show_touch_away();
         }
+        Change::when(playing != before)
     }
 
     /// Takes in what `input` says `user` plays with.

@@ -518,7 +518,7 @@ impl Build {
             blends: Vec::new(),
             filters: Vec::new(),
             projections: Vec::new(),
-            projection_plan: crate::paint::projection_layers(&list.cmds, list.in_world),
+            projection_plan: crate::paint::projection_layers(&list.cmds, DrawnIn::when(list.in_world)),
             projection_next: 0,
             animated_filters: Vec::new(),
             filter_logs: Vec::new(),

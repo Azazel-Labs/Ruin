@@ -11,8 +11,9 @@
 //! The perf overlay ([`PerfOverlay`]) shows in the same canvas, under the inspector's panel: the page's last
 //! frames, the costliest elements and why the page was last built again, as a game shows it in its own window.
 
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
-use ruin::render::{FrameCosts, PerfOverlay, RenderCore};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame, PageUpdate};
+use ruin::render::{CostSource, FrameCosts, PerfOverlay, RenderCore};
+use ruin::{Change, Modifiers};
 use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList, User, Viewport};
 
 use crate::Pane;
@@ -76,16 +77,18 @@ impl Inspector {
     }
 
     /// Where the pane is scrolled to.
-    pub fn set_scroll(&mut self, x: f32, y: f32) {
-        self.scroll = (x, y);
+    pub fn set_scroll(&mut self, x: f32, y: f32) -> Change {
         self.input.set_page_offset(x, y);
+        Change::set(&mut self.scroll, (x, y))
     }
 
     /// Opens it over `page` (`true`) or closes it, as the toolbar's button does.
-    pub fn set_open(&mut self, page: &mut Document, open: bool) {
-        if open != self.open.is_some() {
+    pub fn set_open(&mut self, page: &mut Document, open: bool) -> Change {
+        let change = Change::when(open != self.open.is_some());
+        if change.changed() {
             self.toggle(page);
         }
+        change
     }
 
     fn toggle(&mut self, page: &mut Document) {
@@ -139,9 +142,7 @@ impl Inspector {
         }
         let input = match input {
             // Alt+Shift+W is the web's own key for it: the routing knows Ctrl+Shift+W.
-            Input::Key(e) if web_shortcut(&e) => {
-                Input::Key(e.with_mods(ruin::Modifiers::new(true, true, false, false)))
-            }
+            Input::Key(e) if web_shortcut(&e) => Input::Key(e.with_mods(Modifiers::SHIFT | Modifiers::CTRL)),
             other => other,
         };
         let overlay = self.open.as_mut().map(|o| InspectorOverlay {
@@ -159,18 +160,20 @@ impl Inspector {
     }
 
     /// Shows the perf overlay (`true`) or hides it, as the toolbar's button does.
-    pub fn set_perf(&mut self, on: bool) {
-        if on != self.perf.is_shown() {
+    pub fn set_perf(&mut self, on: bool) -> Change {
+        let change = Change::when(on != self.perf.is_shown());
+        if change.changed() {
             self.perf.set_saves_to_host(true);
-            self.perf.show(on);
+            self.perf.set_shown(on);
         }
+        change
     }
 
     /// A page was loaded afresh: a shown perf overlay starts over on it.
     fn restart_perf(&mut self) {
         if self.perf.is_shown() {
-            self.perf.show(false);
-            self.perf.show(true);
+            self.perf.set_shown(false);
+            self.perf.set_shown(true);
         }
     }
 
@@ -194,7 +197,8 @@ impl Inspector {
                 .map(|f| f.display_list.scaled(pane.scale))
                 .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
         });
-        self.perf.sync(page, costs.flatten().as_ref(), drawn.is_some());
+        self.perf
+            .sync(page, costs.flatten().as_ref(), CostSource::when(drawn.is_some()));
         let generation = self.perf.generation();
         let fresh = self.perf_drawn != Some(generation);
         self.perf_drawn = Some(generation);
@@ -246,22 +250,21 @@ impl Inspector {
         open.panel.replace_page(old, page);
     }
 
-    /// Brings the open inspector up to date with `page`, after the page's update (`changed`: it changed
-    /// anything), laid out over the pane, and returns what changed in its display list; `None` when it's closed
-    /// (or the panel's Close button just closed it). `drawn` is the GPU renderer's core and the list it drew the
-    /// page's frame from, for the Cost section; without one (on the CPU) the costs are counted as the GPU would
-    /// draw the frame afresh.
+    /// Brings the open inspector up to date with `page`, after the page's `update`, laid out over the pane, and
+    /// returns what changed in its display list; `None` when it's closed (or the panel's Close button just closed it).
+    /// `drawn` is the GPU renderer's core and the list it drew the page's frame from, for the Cost section; without
+    /// one (on the CPU) the costs are counted as the GPU would draw the frame afresh.
     pub fn update(
         &mut self,
         page: &mut Document,
-        changed: bool,
+        update: PageUpdate,
         pane: Pane,
         drawn: Option<(&RenderCore, &DisplayList)>,
     ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
         let frame = PageFrame {
-            changed,
+            changed: update == PageUpdate::Changed,
             scale: pane.scale,
             scroll: self.scroll.1,
             drawn,

@@ -1,10 +1,10 @@
 //! Immediate-mode widgets: the same components and behavior as `ruin::im`.
 //! All string arguments are borrowed UTF-8 views; `RUIN_NUL` reads a NUL-terminated string.
 
-use crate::ffi::{Fail, RuinStr, finite, handle, slice, string};
+use crate::ffi::{Fail, RuinStr, finite, handle, second, slice, string};
 use crate::immediate::{RuinUi, RuinUiResponse, with_ui};
 use crate::strings::RuinString;
-use ruin::im::DragSpec;
+use ruin::im::{DragSpec, Selected};
 
 /// Numeric field sensitivity, bounds (infinity means unbounded), and decimal places (0 to 9).
 #[repr(C)]
@@ -547,32 +547,43 @@ pub unsafe extern "C" fn ruin_ui_tabs(
     }
 }
 
+/// Whether an option, a tool or a row is the one chosen.
+pub type RuinSelected = u32;
+/// It isn't.
+pub const RUIN_SELECTED_NO: RuinSelected = 0;
+/// It is, and looks it.
+pub const RUIN_SELECTED_YES: RuinSelected = 1;
+
+pub(crate) fn chosen(selected: RuinSelected) -> Result<Selected, Fail> {
+    Ok(Selected::when(second(selected, "RuinSelected")?))
+}
+
 /// An option inside a custom combo.
 ///
 /// # Safety
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_option(ui: *mut RuinUi, label: RuinStr, selected: bool) -> RuinUiResponse {
+pub unsafe extern "C" fn ruin_ui_option(ui: *mut RuinUi, label: RuinStr, selected: RuinSelected) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
-            Ok(ui.option(string(label)?, selected).into())
+            Ok(ui.option(string(label)?, chosen(selected)?).into())
         })
     }
 }
 
-/// A toolbar button.
+/// A toolbar button, `selected` while what it turns on is on.
 ///
 /// # Safety
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_tool(ui: *mut RuinUi, label: RuinStr, on: bool) -> RuinUiResponse {
+pub unsafe extern "C" fn ruin_ui_tool(ui: *mut RuinUi, label: RuinStr, selected: RuinSelected) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
-            Ok(ui.tool(string(label)?, on).into())
+            Ok(ui.tool(string(label)?, chosen(selected)?).into())
         })
     }
 }

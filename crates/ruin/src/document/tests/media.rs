@@ -395,9 +395,10 @@ fn lottie_plays_by_the_clock() {
     assert_eq!(doc.update(viewport()), Damage::Full);
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     assert!(!doc.is_animating());
-    let warnings = doc.set_animation("slide.json", SLIDE).unwrap();
+    doc.set_animation("slide.json", SLIDE).unwrap();
+    let warnings = doc.animation_warnings("slide.json");
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert!(doc.set_animation("bad.json", "{}").is_err());
+    assert!(doc.set_animation("bad.json", "{}").failed());
     step(&mut doc, |_| {});
     assert!(doc.is_animating());
     let frame = doc.current().unwrap().clone();
@@ -1003,7 +1004,8 @@ fn lottie_images_load_beside_their_animation() {
         <lottie src="anims/a.json" width="40" height="40"></lottie></body></html>"#;
     let mut doc = Document::from_html("pics.html", html);
     doc.update(viewport());
-    assert!(doc.set_animation("anims/a.json", anim).unwrap().is_empty());
+    doc.set_animation("anims/a.json", anim).unwrap();
+    assert!(doc.animation_warnings("anims/a.json").is_empty());
     assert_eq!(doc.wanted_images(), ["anims/images/pic.png"]);
     step(&mut doc, |_| {});
     let image = doc.render_on_white(&doc.current().unwrap().clone(), 1.0);
@@ -1041,7 +1043,9 @@ fn lottie_elements_play_on_their_own() {
     at(&doc, a, 3.0);
     at(&doc, b, 6.0);
     // Played again, it goes on from where it was, here at half speed.
-    step(&mut doc, |d| assert!(d.play_lottie(a) && d.set_lottie_speed(a, 0.5)));
+    step(&mut doc, |d| {
+        assert!(d.play_lottie(a) && d.set_lottie_speed(a, 0.5).changed())
+    });
     step(&mut doc, |d| d.set_time(1.0));
     at(&doc, a, 5.0);
     step(&mut doc, |d| assert!(d.seek_lottie(a, 8.0)));
@@ -1054,7 +1058,7 @@ fn lottie_elements_play_on_their_own() {
     step(&mut doc, |d| d.set_time(3.0));
     at(&doc, a, 10.0 - 1e-3);
     // Backwards, it holds the stretch's start.
-    step(&mut doc, |d| assert!(d.set_lottie_speed(a, -1.0)));
+    step(&mut doc, |d| assert!(d.set_lottie_speed(a, -1.0).changed()));
     step(&mut doc, |d| d.set_time(3.2));
     at(&doc, a, 8.0);
     step(&mut doc, |d| d.set_time(4.0));
@@ -1066,7 +1070,7 @@ fn lottie_elements_play_on_their_own() {
     at(&doc, a, 10.0 - 1e-3);
     assert!(doc.is_animating());
     step(&mut doc, |d| {
-        assert!(d.set_lottie_speed(a, 1.0) && d.play_lottie_segment(a, None))
+        assert!(d.set_lottie_speed(a, 1.0).changed() && d.play_lottie_segment(a, None))
     });
     at(&doc, a, 0.0);
     step(&mut doc, |d| d.set_time(4.5));
@@ -1094,7 +1098,8 @@ fn lottie_text_sets_in_the_page_fonts() {
         )
     };
     let mut doc = Document::from_html("text.html", html);
-    let warnings = doc.set_animation("t.json", &file("Inter")).unwrap();
+    doc.set_animation("t.json", &file("Inter")).unwrap();
+    let warnings = doc.animation_warnings("t.json");
     assert!(warnings.is_empty(), "{warnings:?}");
     step(&mut doc, |_| {});
     let glyphs = |doc: &Document| {
@@ -1103,7 +1108,8 @@ fn lottie_text_sets_in_the_page_fonts() {
     };
     assert_eq!(glyphs(&doc), 2);
     // A family the page doesn't have is set in its default font, and says so.
-    let warnings = doc.set_animation("t.json", &file("Nowhere Sans")).unwrap();
+    doc.set_animation("t.json", &file("Nowhere Sans")).unwrap();
+    let warnings = doc.animation_warnings("t.json");
     assert_eq!(
         warnings,
         ["text in font family `Nowhere Sans`, which isn't loaded, is set in the default font"]

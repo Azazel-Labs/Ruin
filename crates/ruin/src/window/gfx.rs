@@ -1,5 +1,6 @@
 //! Window ownership and backend selection shared by both threading models.
 
+use crate::Change;
 use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::window::{Options, app::Textures, density, fps::Fps, input::Input, system};
 use std::path::Path;
@@ -311,7 +312,7 @@ impl Gfx {
                 for (key, texture) in textures.set.drain(..) {
                     if texture.as_ref().is_some_and(|t| !g.takes(t)) {
                         eprintln!("the app's texture {key} is of a GPU that was lost: see AppFrame::gpu");
-                    } else if let Err(e) = g.renderer.set_texture(&g.queue, key, texture) {
+                    } else if let Change::Failed(e) = g.renderer.set_texture(&g.queue, key, texture) {
                         eprintln!("the app's texture {key}: {e}");
                     }
                 }

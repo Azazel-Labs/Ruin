@@ -2,7 +2,7 @@
 //! channels as numbers and the hex code to type.
 
 use crate::components::{
-    DragSpec, hsv_kept, parse_hex, rgb_of, write_alpha_fill, write_chip, write_hex, write_square_style,
+    DragSpec, Hex, hsv_kept, parse_hex, rgb_of, write_alpha_fill, write_chip, write_hex, write_square_style,
     write_square_thumb, write_strip_thumb,
 };
 
@@ -39,7 +39,7 @@ impl Ui<'_> {
     fn color_edit(&mut self, label: &str, value: &mut [f32; 4], alpha: bool) -> Response {
         let mut hex = std::mem::take(&mut self.cx.scratch);
         hex.clear();
-        write_hex(*value, alpha, &mut hex);
+        write_hex(*value, Hex::when(alpha), &mut hex);
         let (mut changed, mut held) = (false, false);
         let start = *value;
         let (s, _) = self.parts(|ui| {
@@ -132,7 +132,7 @@ impl Ui<'_> {
         if *value != start {
             // The button shows what it changed to this frame.
             hex.clear();
-            write_hex(*value, alpha, &mut hex);
+            write_hex(*value, Hex::when(alpha), &mut hex);
             if let Some(t) = value_text {
                 self.doc.set_text(t, &hex);
             }
@@ -184,7 +184,7 @@ impl Ui<'_> {
         } else if !focused {
             // Not being typed in: it shows the color, however it changed.
             text.clear();
-            write_hex(value, alpha, &mut text);
+            write_hex(value, Hex::when(alpha), &mut text);
         }
         if self.doc.value(field) != Some(text.as_str()) {
             self.doc.set_value(field, &text);

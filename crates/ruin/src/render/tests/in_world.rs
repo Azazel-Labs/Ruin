@@ -78,8 +78,12 @@ fn what_stands_off_the_page_head_on_says_how_far() {
     // Nor are any of a page's projections drawn into a layer: what needs one has a sheet that stands in the scene.
     let list = open(true).current().unwrap().display_list.clone();
     let layers = |in_world| crate::paint::projection_layers(&list.cmds, in_world);
-    assert!(layers(true).iter().all(|&l| !l), "{:?}", layers(true));
-    assert!(layers(false).iter().any(|&l| l), "{:?}", layers(false));
+    assert!(
+        layers(DrawnIn::World).iter().all(|&l| !l),
+        "{:?}",
+        layers(DrawnIn::World)
+    );
+    assert!(layers(DrawnIn::Page).iter().any(|&l| l), "{:?}", layers(DrawnIn::Page));
 }
 
 #[test]
@@ -165,8 +169,8 @@ fn patches_draw_what_a_fresh_core_does() {
         ("a group lifted", Box::new(move |d| _ = d.set_class(group, "up", true))),
         ("in a mask", Box::new(move |d| _ = d.set_class(masked, "on", true))),
         ("a clip path", Box::new(move |d| _ = d.set_class(cut, "on", true))),
-        ("back on a page", Box::new(|d| d.set_in_world(false))),
-        ("in the world again", Box::new(|d| d.set_in_world(true))),
+        ("back on a page", Box::new(|d| _ = d.set_in_world(false))),
+        ("in the world again", Box::new(|d| _ = d.set_in_world(true))),
     ];
     for (name, change) in steps {
         change(&mut doc);

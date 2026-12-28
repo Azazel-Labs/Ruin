@@ -38,26 +38,26 @@ fn custom_states_restyle_as_a_fresh_frame_does() {
     assert_eq!(width(&d, after), 25.0);
     assert!(!d.has_custom_state(a, "open"));
 
-    step(&mut d, |d| assert!(d.set_custom_state(a, "open", true)));
+    step(&mut d, |d| assert!(d.set_custom_state(a, "open", true).changed()));
     assert_eq!(width(&d, a), 40.0);
     assert_eq!(width(&d, b), 10.0);
     assert_eq!(width(&d, after), 50.0);
     assert!(d.has_custom_state(a, "open"));
     // Setting it again changes nothing.
-    assert!(!d.set_custom_state(a, "open", true));
+    assert!(!d.set_custom_state(a, "open", true).changed());
 
     step(&mut d, |d| {
-        assert!(d.set_custom_state(b, "open", true));
-        assert!(d.set_custom_state(a, "open", false));
+        assert!(d.set_custom_state(b, "open", true).changed());
+        assert!(d.set_custom_state(a, "open", false).changed());
     });
     assert_eq!((width(&d, a), width(&d, b), width(&d, after)), (10.0, 40.0, 25.0));
 
     // A state of another name matches nothing here, and bad names are refused.
-    step(&mut d, |d| assert!(d.set_custom_state(a, "busy", true)));
+    step(&mut d, |d| assert!(d.set_custom_state(a, "busy", true).changed()));
     assert_eq!(width(&d, a), 10.0);
-    assert!(!d.set_custom_state(a, "", true));
-    assert!(!d.set_custom_state(a, "two words", true));
-    assert!(!d.set_custom_state(a, "x)", true));
+    assert!(!d.set_custom_state(a, "", true).changed());
+    assert!(!d.set_custom_state(a, "two words", true).changed());
+    assert!(!d.set_custom_state(a, "x)", true).changed());
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn a_removed_element_takes_its_states_with_it() {
     let mut d = Document::from_html("dials.html", DIALS);
     d.update(viewport());
     let b = d.element_by_id("b").unwrap();
-    step(&mut d, |d| assert!(d.set_custom_state(b, "open", true)));
+    step(&mut d, |d| assert!(d.set_custom_state(b, "open", true).changed()));
     step(&mut d, |d| d.remove(b).unwrap());
     assert!(d.tree.custom_states(b).is_empty());
 }

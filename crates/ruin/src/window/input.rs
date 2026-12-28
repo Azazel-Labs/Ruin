@@ -6,12 +6,13 @@ use std::time::Instant;
 
 use crate::document::{Button, ColorScheme, EdgeInsets, ScreenDensity, User};
 use winit::dpi::PhysicalSize;
-use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
-use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
-use winit::window::{ImePurpose, Theme, Window};
+use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseScrollDelta, TouchPhase, WindowEvent};
+use winit::keyboard::{ModifiersState, SmolStr};
+use winit::window::{Theme, Window};
 
 use crate::window::pads::PadEvent;
 use crate::window::{density, system};
+use crate::winit::{code_name, key_name, modifiers_after, mouse_button};
 
 /// Files the system drags over the window, or dropped on it, not yet told to the page in full.
 #[derive(Debug, Default)]
@@ -140,14 +141,7 @@ impl Input {
             WindowEvent::CursorMoved { position, .. } => Input::Cursor(Some((position.x as f32, position.y as f32))),
             WindowEvent::CursorLeft { .. } => Input::Cursor(None),
             WindowEvent::MouseInput { state, button, .. } => Input::Button {
-                button: match button {
-                    MouseButton::Left => Button::Primary,
-                    MouseButton::Right => Button::Secondary,
-                    MouseButton::Middle => Button::Middle,
-                    MouseButton::Back => Button::Back,
-                    MouseButton::Forward => Button::Forward,
-                    MouseButton::Other(_) => return None,
-                },
+                button: mouse_button(*button)?,
                 down: *state == Press::Pressed,
             },
             WindowEvent::Touch(t) => Input::Touch {
@@ -187,16 +181,7 @@ impl Input {
     /// tells only through the keys themselves.
     pub(crate) fn modifiers(&self, held: ModifiersState) -> Option<ModifiersState> {
         let now = match self {
-            Input::Key { key, down, .. } => {
-                let which = match key.as_str() {
-                    "Shift" => ModifiersState::SHIFT,
-                    "Control" => ModifiersState::CONTROL,
-                    "Alt" => ModifiersState::ALT,
-                    "Meta" => ModifiersState::SUPER,
-                    _ => return None,
-                };
-                if *down { held | which } else { held & !which }
-            }
+            Input::Key { key, down, .. } => modifiers_after(held, key, *down)?,
             // Their keys are let go of elsewhere.
             Input::Blur => ModifiersState::empty(),
             _ => return None,
@@ -210,45 +195,5 @@ impl Input {
             DeviceEvent::MouseMotion { delta } => Some(Input::Motion(delta.0, delta.1)),
             _ => None,
         }
-    }
-}
-
-/// A key's meaning as a browser's `KeyboardEvent.key` names it.
-fn key_name(key: &Key) -> String {
-    match key {
-        Key::Named(NamedKey::Space) => " ".to_owned(),
-        Key::Named(NamedKey::Super | NamedKey::Meta) => "Meta".to_owned(),
-        // The system's names are the web's.
-        Key::Named(named) => format!("{named:?}"),
-        // iOS types its keyboard's Return as the character it adds.
-        Key::Character(c) if c == "\n" => "Enter".to_owned(),
-        Key::Character(c) => c.to_string(),
-        Key::Dead(_) => "Dead".to_owned(),
-        Key::Unidentified(_) => "Unidentified".to_owned(),
-    }
-}
-
-/// Where a key is, as a browser's `KeyboardEvent.code` names it.
-pub(crate) fn code_name(key: PhysicalKey) -> String {
-    match key {
-        PhysicalKey::Code(KeyCode::SuperLeft) => "MetaLeft".to_owned(),
-        PhysicalKey::Code(KeyCode::SuperRight) => "MetaRight".to_owned(),
-        PhysicalKey::Code(code) => format!("{code:?}"),
-        PhysicalKey::Unidentified(_) => String::new(),
-    }
-}
-
-/// What winit is told a field being typed into is for: a password, a field whose words aren't corrected (a
-/// code, an address, a number: winit's nearest is a terminal's), or ordinary text. winit takes no more of
-/// [`ruin::document::TextInputHints`] than this: the mode's keys, the Enter key's label and capitalizing are
-/// the system keyboard's own on a desktop, and `inputmode=none` leaves the input method on there, as a
-/// physical keyboard still types and composes.
-pub(super) fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
-    if hints.secret {
-        ImePurpose::Password
-    } else if !hints.autocorrect {
-        ImePurpose::Terminal
-    } else {
-        ImePurpose::Normal
     }
 }

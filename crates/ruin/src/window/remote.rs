@@ -31,7 +31,7 @@ impl Page {
         self.listen();
         let name = self.name();
         let Some(device) = &mut self.app.remote else { return };
-        device.follow(&name, &mut self.doc, PageFrame::new(changed, self.scale));
+        device.follow(&name, &mut self.doc, PageFrame::new(self.scale).with_changed(changed));
         device.poll();
     }
 

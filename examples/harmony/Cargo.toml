@@ -17,7 +17,8 @@ ruin = { path = "../../crates/ruin", default-features = false, features = ["bind
 
 [target.'cfg(target_env = "ohos")'.dependencies]
 ruin = { path = "../../crates/ruin", default-features = false, features = ["bind", "threads", "wgpu"] }
-# The window: winit's next version takes a backend from outside, and ohos-rs makes one for HarmonyOS. These go together.
+# The window: winit's next version takes a backend from outside, and ohos-rs makes one for HarmonyOS.
+# DEBT(until winit 0.31 and its HarmonyOS backend are out): these are exact beta versions, which go together.
 winit = { version = "=0.31.0-beta.5", default-features = false }
 winit-ohos = "=0.31.0-beta.5"
 openharmony-ability = "=1.0.0-beta.6"

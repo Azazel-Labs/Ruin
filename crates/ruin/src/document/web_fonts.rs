@@ -67,22 +67,27 @@ impl Document {
     /// next font of its `font-family` meanwhile.
     pub fn wanted_fonts(&self) -> Vec<String> {
         let mut wanted: Vec<String> = Vec::new();
-        for rule in self.sheets.iter().flat_map(|s| &s.font_faces) {
-            let next = rule.sources.iter().find_map(|s| match s {
-                FontSource::Url(src) => match self.web_fonts.files.get(&**src) {
-                    Some(Ok(_)) => Some(None),
-                    Some(Err(_)) => None,
-                    None => Some(Some(src)),
-                },
-                FontSource::Local(_) => None,
-            });
-            if let Some(Some(src)) = next
-                && !wanted.iter().any(|w| **w == **src)
-            {
+        for (_, src) in self.font_sites() {
+            if !wanted.iter().any(|w| w == src) {
                 wanted.push(src.to_string());
             }
         }
         wanted
+    }
+
+    /// The `@font-face` rules without a face yet, each with the first file of its `src` that wasn't tried.
+    pub(super) fn font_sites(&self) -> impl Iterator<Item = (&FontFaceRule, &str)> {
+        self.sheets.iter().flat_map(|s| &s.font_faces).filter_map(|rule| {
+            let next = rule.sources.iter().find_map(|s| match s {
+                FontSource::Url(src) => match self.web_fonts.files.get(&**src) {
+                    Some(Ok(_)) => Some(None),
+                    Some(Err(_)) => None,
+                    None => Some(Some(&**src)),
+                },
+                FontSource::Local(_) => None,
+            });
+            Some((rule, next??))
+        })
     }
 
     /// Loads (or replaces) the font file `@font-face` rules name as `src`, from its bytes: TrueType, OpenType or

@@ -1,7 +1,7 @@
 name: Find
 
-# Not in use yet: the hopper's search for the commit that broke a check, which is tried out on dev/rehearsal. GitHub only
-# starts a workflow by hand that main has.
+# DEBT(until the hopper is in use): this does nothing yet. It holds the place of the hopper's search for the commit that broke
+# a check, which is tried out on dev/rehearsal: GitHub only starts a workflow by hand that main has.
 on:
   workflow_dispatch:
     inputs:

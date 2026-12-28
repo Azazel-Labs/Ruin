@@ -176,7 +176,7 @@ impl<'a> Reader<'a> {
     fn scene(&mut self, tag: &Tag<'a>) {
         self.unknown(tag, &["light"], false);
         if let Some(toward) = self.vec3(tag, "light")
-            && !self.file.scene.set_light(toward)
+            && self.file.scene.set_light(toward).failed()
         {
             self.bad(tag, "light", "a direction");
         }

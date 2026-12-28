@@ -1,7 +1,7 @@
 //! The math notebook: what its formulas come to, read from the LaTeX as the cells read it, and the page driven as a
 //! user would drive it.
 
-use ruin::{Button, FocusFrom, Input, Key, NodeId, Pointer, User};
+use ruin::{Button, FocusFrom, Input, Key, Modifiers, NodeId, Pointer, User};
 
 use crate::samples::notebook_demo::math::{Formula, Kind, understand, written};
 use crate::samples::notebook_demo::typeset;
@@ -250,7 +250,7 @@ fn retype(page: &mut Page, i: usize, latex: &str) {
     let field = nth(page, "source", i);
     page.step(|doc| {
         doc.focus(User::FIRST, Some(field), FocusFrom::Script);
-        doc.key_down(User::FIRST, Key::SelectAll, false);
+        doc.key_down(User::FIRST, Key::SelectAll, Modifiers::NONE);
         doc.input(User::FIRST, Input::Text(latex));
     });
     assert_eq!(page.doc.value(field), Some(latex));

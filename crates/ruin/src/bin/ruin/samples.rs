@@ -526,11 +526,26 @@ pub fn has_app(name: &str) -> bool {
     )
 }
 
-/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample `built` from Rust,
+/// Where a sample's page comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageFrom {
+    File,
+    /// Built by the sample's Rust.
+    Rust,
+}
+
+impl PageFrom {
+    /// [`PageFrom::Rust`] when `rust` is true, and [`PageFrom::File`] otherwise.
+    pub fn when(rust: bool) -> PageFrom {
+        if rust { PageFrom::Rust } else { PageFrom::File }
+    }
+}
+
+/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample built from Rust,
 /// or the file name of one of the repository's own `examples/*.html` (the radar, the hero carousel), which a small
 /// app drives as it does in the playground.
-pub fn app_name(page: &std::path::Path, built: bool) -> Option<String> {
-    if built {
+pub fn app_name(page: &std::path::Path, from: PageFrom) -> Option<String> {
+    if from == PageFrom::Rust {
         return Some(page.to_string_lossy().into_owned());
     }
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

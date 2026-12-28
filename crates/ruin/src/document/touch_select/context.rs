@@ -3,6 +3,7 @@
 //! the mouse or the keys, and gone at the next thing the user does.
 
 use super::{Edit, Selected, Shown, Tool, USER_COUNT};
+use crate::Change;
 use crate::dom::NodeId;
 use crate::layout::Rect;
 use crate::style::token::{Tok, tokenize, unescape};
@@ -14,13 +15,14 @@ impl Document {
     /// page with the native style (`ruin:native`) alone. A page turns it off itself with
     /// `ruin-edit-menu.context { display: none }`, and an app that opens its own menu for a click has
     /// [`Document::close_edit_menu`].
-    pub fn set_edit_menu(&mut self, on: bool) {
-        self.touch_tools.menu_off = !on;
+    pub fn set_edit_menu(&mut self, on: bool) -> Change {
+        let change = Change::set(&mut self.touch_tools.menu_off, !on);
         if !on {
             for user in (1..=USER_COUNT as u8).filter_map(User::new) {
                 self.close_edit_menu(user);
             }
         }
+        change
     }
 
     /// Whether a right click in a text field opens a menu: see [`Document::set_edit_menu`].

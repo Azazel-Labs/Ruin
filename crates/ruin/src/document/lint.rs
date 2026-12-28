@@ -1,5 +1,8 @@
-//! Lints: names on the page that lead nowhere, each likely a typo, as warnings where they're written. `ruin check`
-//! prints them; they aren't among [`Document::diagnostics`], as an app may still add what they name.
+//! Lints: names on the page that lead nowhere, and what it asks for and doesn't get, each likely a mistake, as warnings
+//! where they're written. `ruin check` prints them; they aren't among [`Document::diagnostics`], as an app may still add
+//! what they name.
+
+mod unheard;
 
 use std::sync::Arc;
 
@@ -96,7 +99,7 @@ fn line_names(tracks: &[Track], out: &mut Vec<Arc<str>>) {
 }
 
 impl Document {
-    /// Warnings for names on the page that lead nowhere, each likely a typo:
+    /// Warnings for names on the page that lead nowhere, and for what it asks for and doesn't get, each likely a mistake:
     ///
     /// - `unknown-animation`: an `animation` with no `@keyframes` of its name.
     /// - `undefined-function`: a call in `@keyframes` with no `@function` of its name.
@@ -105,9 +108,15 @@ impl Document {
     /// - `unknown-label-target`: a `label` whose `for` is no element's `id`.
     /// - `font-not-found`: a `font-family` with none of its fonts here and no `sans-serif` one, so its text is
     ///   drawn in Inter, the built-in font. Each list is reported once.
+    /// - `no-glyph`: characters no font here has, so they're drawn as empty boxes. Each is reported once.
+    /// - `file-not-loaded`: a style sheet, image, animation or font the page names that it was never given, nor told is missing.
+    /// - `rule-without-element`: a rule for `body` or `html` on a page without one, which Ruin doesn't add. The first
+    ///   is reported.
+    /// - `unknown-class`: an element's class no rule has, a letter or two from a rule's class no element has.
+    /// - `script-not-run`: a `<script>` of JavaScript, or an attribute such as `onclick`. Ruin runs none.
     ///
     /// A page is judged as it stands: call it once its styles and fonts are loaded and what the app adds is in. The
-    /// first four wait for a style sheet that isn't loaded.
+    /// first four and `unknown-class` wait for a style sheet that isn't loaded.
     pub fn lints(&mut self) -> Vec<Diagnostic> {
         let mut names = Names::default();
         for sheet in self.sheets.iter().filter(|s| s.origin != Origin::UserAgent) {
@@ -200,6 +209,11 @@ impl Document {
                 )),
             );
         }
+        self.glyph_lints(&mut out);
+        self.unloaded_lints(&mut out);
+        self.unmatched_lints(&mut out);
+        self.script_lints(&mut out);
+        self.brace_lints(&mut out);
         out
     }
 }
@@ -291,7 +305,7 @@ mod tests {
             assert_eq!(codes(&format!("p {{ font-family: {found} }}")), [""; 0], "{found}");
         }
         let face = "@font-face { font-family: Mine; src: url(m.woff2) } p { font: 12px Mine }";
-        assert_eq!(codes(face), [""; 0]);
+        assert_eq!(codes(face), ["file-not-loaded"], "its file, not its name");
         // The defaults' own `monospace`, for `code`, isn't the page's.
         assert_eq!(lints("<code>x</code>"), []);
         let mut doc = Document::from_html("t.html", "<style>p { font-family: Mine }</style><p>x</p>");
@@ -304,11 +318,18 @@ mod tests {
     /// The example pages name nothing that isn't there: this found a twig that had stopped growing.
     #[test]
     fn the_examples_have_none() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dir = here.join("../../examples");
+        // As `ruin` draws them: in Noto where Inter lacks a script.
+        let fonts = ["fonts/NotoSansArabic.ttf", "fonts/NotoSansHebrew.ttf"]
+            .map(|f| crate::text::FallbackFont::new(std::fs::read(here.join(f)).unwrap()));
         for entry in std::fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|e| e == "html") {
                 let mut doc = Document::open(&path).unwrap();
+                for font in &fonts {
+                    doc.add_fallback_font(font);
+                }
                 let found = doc.lints();
                 assert!(
                     found.is_empty(),

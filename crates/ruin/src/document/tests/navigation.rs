@@ -32,7 +32,7 @@ fn blocked(node: NodeId, toward: Key, wall: bool) -> KeyOutcome {
 
 fn key(doc: &mut Document, user: User, key: Key) -> KeyOutcome {
     let mut out = KeyOutcome::Ignored;
-    step(doc, |d| out = d.key_down(user, key, false));
+    step(doc, |d| out = d.key_down(user, key, Modifiers::NONE));
     out
 }
 
@@ -155,7 +155,7 @@ fn ordinary_targets_keep_per_user_focus_until_blur_and_survive_reload() {
         d.set_attr(parent, "class", None);
     });
     let ordinary = id(&reload, "ordinary");
-    assert!(!reload.focus(U, Some(ordinary), FocusFrom::Script));
+    assert!(!reload.focus(U, Some(ordinary), FocusFrom::Script).changed());
     // Tab leaves an ordinary target without adding it to the Tab sequence.
     assert_eq!(key(&mut doc, U, Key::Tab), KeyOutcome::Focused(id(&doc, "a")));
     assert_eq!(key(&mut doc, U, Key::Tab), KeyOutcome::Focused(id(&doc, "near")));

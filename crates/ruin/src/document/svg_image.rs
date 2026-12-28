@@ -156,7 +156,8 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         .map(|d| format!("{} ({})", d.message, d.code))
         .collect();
     warnings.dedup();
-    let mut picture = Picture::from_list(&frame.display_list, doc.engine_mut(), (w, h), uniform, warnings);
+    let mut picture = Picture::from_list(&frame.display_list, doc.engine_mut(), (w, h), warnings);
+    picture.uniform = uniform;
     picture.sized = sized;
     picture.proportional = view.is_some() || sized;
     Ok(picture)

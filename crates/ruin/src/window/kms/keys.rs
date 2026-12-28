@@ -6,7 +6,8 @@ use winit::platform::scancode::PhysicalKeyExtScancode;
 use xkbcommon::xkb::{self, Keysym, compose};
 
 use super::KeyboardNames;
-use crate::window::input::{Input, code_name};
+use crate::window::input::Input;
+use crate::winit::code_name;
 
 pub(super) struct Keyboard {
     keymap: xkb::Keymap,

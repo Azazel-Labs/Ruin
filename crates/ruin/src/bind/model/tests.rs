@@ -253,7 +253,7 @@ fn a_style_that_isnt_one_is_reported() {
     let mut binds = Bindings::new();
     let size = binds.var("4px".to_owned());
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     model.value("size", &size);
     let root = doc.tree().root();
     let errors = model.bind(&mut binds, &mut doc, root).errors;

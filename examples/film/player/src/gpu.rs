@@ -138,7 +138,7 @@ impl Gpu {
         let resized = size != (self.config.width, self.config.height);
         self.stale |= moves || resized || !matches!(damage, Damage::None);
         match self.list.update(list, &damage, scale) {
-            ListChange::Time(t) => self.renderer.set_time(t),
+            ListChange::Time(t) => _ = self.renderer.set_time(t),
             ListChange::Patch(list, ranges) => {
                 self.renderer.patch(device, queue, list, ranges, doc.engine_mut());
             }

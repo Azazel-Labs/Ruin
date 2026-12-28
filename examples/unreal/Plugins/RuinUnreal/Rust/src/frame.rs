@@ -82,7 +82,7 @@ impl Surface {
                 self.list.forget();
             }
             match self.list.update(&frame.display_list, &damage, scale) {
-                ListChange::Time(t) => self.core.set_time(t),
+                ListChange::Time(t) => _ = self.core.set_time(t),
                 ListChange::Patch(list, ranges) => {
                     self.core.patch(list, ranges, engine);
                 }

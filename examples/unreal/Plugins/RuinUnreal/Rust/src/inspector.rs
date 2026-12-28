@@ -59,7 +59,7 @@ impl Inspector {
         scale: f32,
         changed: bool,
     ) {
-        let mut frame = PageFrame::new(changed, scale);
+        let mut frame = PageFrame::new(scale).with_changed(changed);
         frame.drawn = drawn;
         self.over.follow(page, frame);
         if let Some(site) = self.over.panel_mut().and_then(|p| p.take_open_request())

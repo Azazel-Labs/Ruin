@@ -3,6 +3,8 @@
 //! through Direct3D. Browsers compile on other threads for as long as nobody asks, and say when they're done
 //! (`KHR_parallel_shader_compile`), so [`compiled_ahead`] answers wgpu's questions itself until then.
 
+// DEBT(until wgpu waits for KHR_parallel_shader_compile itself): this stands in for the browser's methods while wgpu runs.
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;

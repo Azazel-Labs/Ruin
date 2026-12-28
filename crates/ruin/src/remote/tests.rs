@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::{Document, Viewport};
+use crate::render::CostSource;
 use crate::render::capture::FrameCapture;
 
 use std::io;
@@ -39,7 +40,7 @@ impl Both {
     fn frame(&mut self) -> Vec<ViewerEvent> {
         for (name, page) in &mut self.pages {
             page.update(VIEW);
-            self.device.follow(name, page, PageFrame::new(true, 1.0));
+            self.device.follow(name, page, PageFrame::new(1.0));
         }
         self.device.poll();
         self.viewer.poll()
@@ -440,7 +441,7 @@ fn messages_that_make_no_sense_are_refused_not_choked_on() {
     let bar = page.element_by_id("bar").unwrap();
     let list = page.current().unwrap().display_list.clone();
     let costs = crate::render::FrameCosts::of_list(&list, page.engine_mut());
-    let report = crate::render::FrameReport::of(&page, &costs, false, 10);
+    let report = crate::render::FrameReport::of(&page, &costs, CostSource::List, 10);
     let (lines, problems) = (crate::outline::outline(&page), vec!["error a: b".to_owned()]);
     let details = crate::outline::details(&page, bar);
     let told = [

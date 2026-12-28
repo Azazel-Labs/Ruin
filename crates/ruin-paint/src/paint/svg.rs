@@ -26,7 +26,8 @@ use crate::text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextRun};
 
 use crate::paint::clip::{fill_rule, shape_part};
 use crate::paint::vector::{
-    self, Dash, FillRule, Fnv, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Seg, Stroke, Transform,
+    self, Dash, FillRule, Fnv, IDENTITY, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Polyline, Seg, Stroke,
+    Transform,
 };
 use crate::paint::{
     Brush, Builder, ClipPart, ClipPath, Cmd, ExactShape, GlyphPos, ITALIC_SKEW, PathGradient, RRect, Spread, Stop,
@@ -320,7 +321,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
                     let _ = vector::parse_numbers(points, &mut n);
                 }
                 let pts: Vec<Point> = n.as_chunks::<2>().0.to_vec();
-                b.polyline(&pts, tag == "polygon");
+                b.polyline(&pts, Polyline::when(tag == "polygon"));
             }
         }
         Arc::new(b.finish())

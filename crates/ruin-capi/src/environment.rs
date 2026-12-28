@@ -4,7 +4,7 @@
 //! Both carry over through `ruin_document_keep_state_from`.
 
 use crate::document::{RuinDocument, RuinRect};
-use crate::ffi::{Fail, RuinStatus, with, with_status};
+use crate::ffi::{Fail, RuinChange, second, with, with_change};
 use ruin::{DisplayMode, EdgeInsets, EnvRect, EnvVariables, MediaScreen, UpdateRate};
 
 /// How the app is displayed, for `display-mode` queries.
@@ -70,16 +70,16 @@ pub struct RuinEnvVariables {
     pub text_scale: f32,
 }
 
-/// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive
-/// (or both zero), returns `RUIN_ERROR_RANGE` and changes nothing.
+/// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive (or
+/// both zero), fails with `RUIN_ERROR_RANGE` and changes nothing.
 ///
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_media_screen(doc: *mut RuinDocument, screen: RuinMediaScreen) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_media_screen(doc: *mut RuinDocument, screen: RuinMediaScreen) -> RuinChange {
     // SAFETY: the caller promises doc is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let display_mode = match screen.display_mode {
                 RUIN_DISPLAY_MODE_STANDALONE => DisplayMode::Standalone,
                 RUIN_DISPLAY_MODE_BROWSER => DisplayMode::Browser,
@@ -94,12 +94,11 @@ pub unsafe extern "C" fn ruin_document_set_media_screen(doc: *mut RuinDocument, 
                 (w, h) if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 => Some((w, h)),
                 _ => return Err(Fail::range("a screen size must be finite and positive, or both zero")),
             };
-            d.doc.set_media_screen(MediaScreen {
+            Ok(d.doc.set_media_screen(MediaScreen {
                 display_mode,
                 size,
                 ..d.doc.media_screen()
-            });
-            Ok(())
+            }))
         })
     }
 }
@@ -132,8 +131,15 @@ pub unsafe extern "C" fn ruin_document_media_screen(doc: *mut RuinDocument) -> R
     }
 }
 
-/// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's
-/// round, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.
+/// A screen's shape, for `shape` queries.
+pub type RuinScreenShape = u32;
+/// With corners (the default).
+pub const RUIN_SCREEN_SHAPE_RECT: RuinScreenShape = 0;
+/// Round, as many watches' are.
+pub const RUIN_SCREEN_SHAPE_ROUND: RuinScreenShape = 1;
+
+/// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and its
+/// shape (one of the `RUIN_SCREEN_SHAPE_*`), for `shape`. An unknown rate or shape fails and changes nothing.
 ///
 /// # Safety
 /// `doc` is null or a live document.
@@ -141,29 +147,28 @@ pub unsafe extern "C" fn ruin_document_media_screen(doc: *mut RuinDocument) -> R
 pub unsafe extern "C" fn ruin_document_set_screen_kind(
     doc: *mut RuinDocument,
     update: RuinUpdateRate,
-    round: bool,
-) -> RuinStatus {
+    shape: RuinScreenShape,
+) -> RuinChange {
     // SAFETY: the caller promises doc is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let update = match update {
                 RUIN_UPDATE_FAST => UpdateRate::Fast,
                 RUIN_UPDATE_SLOW => UpdateRate::Slow,
                 RUIN_UPDATE_NONE => UpdateRate::None,
                 _ => return Err(Fail::range("unknown update rate")),
             };
-            d.doc.set_media_screen(MediaScreen {
+            Ok(d.doc.set_media_screen(MediaScreen {
                 update,
-                round,
+                round: second(shape, "RuinScreenShape")?,
                 ..d.doc.media_screen()
-            });
-            Ok(())
+            }))
         })
     }
 }
 
-/// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
-/// isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.
+/// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that isn't
+/// finite fails with `RUIN_ERROR_RANGE` and changes nothing.
 ///
 /// # Safety
 /// `doc` is null or a live document.
@@ -171,10 +176,10 @@ pub unsafe extern "C" fn ruin_document_set_screen_kind(
 pub unsafe extern "C" fn ruin_document_set_env_variables(
     doc: *mut RuinDocument,
     variables: RuinEnvVariables,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises doc is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let insets = |e: RuinEdgeInsets| EdgeInsets {
                 top: e.top,
                 right: e.right,
@@ -211,8 +216,7 @@ pub unsafe extern "C" fn ruin_document_set_env_variables(
             if !v.text_scale.is_finite() || v.text_scale < 0.0 {
                 return Err(Fail::range("the text scale must be finite and not negative"));
             }
-            d.doc.set_env_variables(v);
-            Ok(())
+            Ok(d.doc.set_env_variables(v))
         })
     }
 }

@@ -2,7 +2,7 @@
 //! cells, only those in view built.
 
 use crate::components::{Column, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths};
-use crate::document::{FocusFrom, Key};
+use crate::document::{FocusFrom, Key, Modifiers};
 
 use crate::im::{Kind, Response, Ui, shown_part};
 
@@ -46,12 +46,12 @@ impl Ui<'_> {
         let mods = self.modifiers();
         let mut changed = false;
         if let Some(i) = clicked {
-            changed |= select_click(selected, &mut anchor, i, mods.ctrl || mods.meta, mods.shift);
+            changed |= select_click(selected, &mut anchor, i, mods);
         }
         if let Some((key, shift, at)) = key
             && let Some(to) = list_key(key, at, items.len())
         {
-            changed |= select_click(selected, &mut anchor, to, false, shift);
+            changed |= select_click(selected, &mut anchor, to, Modifiers::NONE.with_shift(shift));
             self.focus_row(s, to);
         }
         self.stored(s).pick = anchor.map_or(0, |a| a as u64 + 1);

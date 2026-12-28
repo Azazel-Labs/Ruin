@@ -887,13 +887,12 @@ fn key(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &KeyboardInput) ->
 
 fn modifiers(held: &[Key]) -> Modifiers {
     let on = |key: Key| held.contains(&key);
-    Modifiers::new(
-        on(Key::Shift),
-        on(Key::Control),
-        on(Key::Alt),
-        on(Key::Super) || on(Key::Meta),
-    )
-    .with_alt_graph(on(Key::AltGraph))
+    Modifiers::NONE
+        .with_shift(on(Key::Shift))
+        .with_ctrl(on(Key::Control))
+        .with_alt(on(Key::Alt))
+        .with_meta(on(Key::Super) || on(Key::Meta))
+        .with_alt_graph(on(Key::AltGraph))
 }
 
 fn ime(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &Ime) -> bool {

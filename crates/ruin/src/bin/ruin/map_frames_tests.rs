@@ -1,8 +1,8 @@
 //! The world map's frames as a renderer gets them: opening a zone eases the map and every marker toward it each
 //! frame, and the renderer patches those frames rather than building them again.
 
-use ruin::render::{RenderCore, RenderFallback, RenderPath};
-use ruin::{Damage, ListChange, ScaledList};
+use ruin::render::{CostSource, RenderCore, RenderFallback, RenderPath};
+use ruin::{Damage, ListChange, ScaledList, Toward};
 use std::time::{Duration, Instant};
 
 use crate::samples3d_tests::Page;
@@ -29,7 +29,7 @@ impl Drawn {
         let frame = page.doc.current().unwrap().display_list.clone();
         let start = Instant::now();
         match self.list.update(&frame, &damage, 1.0) {
-            ListChange::Time(t) => self.core.set_time(t),
+            ListChange::Time(t) => _ = self.core.set_time(t),
             ListChange::Patch(list, ranges) => {
                 self.core.patch(list, ranges, page.doc.engine_mut());
             }
@@ -212,7 +212,10 @@ fn a_recording_of_a_zone_opening_steps_back_to_the_frame_built_again() {
         page.doc.note_render(drawn.core.last_update().note());
         let list = drawn.list.get().unwrap().0;
         let costs = drawn.core.costs(list);
-        assert!(recorder.record(&page.doc, &costs, true, 40), "each frame recorded once");
+        assert!(
+            recorder.record(&page.doc, &costs, CostSource::Renderer, 40),
+            "each frame recorded once"
+        );
     };
     let at = page.middle("pin-4");
     for down in [true, false] {
@@ -225,9 +228,11 @@ fn a_recording_of_a_zone_opening_steps_back_to_the_frame_built_again() {
     }
     let frames = recorder.frames();
     assert_eq!(frames.len(), 22);
-    let hitch = recorder.step_rebuilt(None, false).expect("the zoom was built again");
+    let hitch = recorder
+        .step_rebuilt(None, Toward::Previous)
+        .expect("the zoom was built again");
     let first = recorder
-        .step_rebuilt(Some(0), true)
+        .step_rebuilt(Some(0), Toward::Next)
         .or(frames[0].rebuilt.is_some().then_some(0));
     let why = frames[hitch].rebuilt.as_ref().unwrap();
     assert!(why.render.is_some(), "{why:?}");

@@ -197,7 +197,8 @@ mod on {
 
         fn follow(&mut self, page: &mut Document, place: Place) -> Option<()> {
             let changed = std::mem::take(&mut self.changed);
-            self.over.follow(page, PageFrame::new(changed, place.scale));
+            self.over
+                .follow(page, PageFrame::new(place.scale).with_changed(changed));
             if let Some(site) = self.over.panel_mut().and_then(|p| p.take_open_request())
                 && let Err(e) = open_in_editor(&site)
             {

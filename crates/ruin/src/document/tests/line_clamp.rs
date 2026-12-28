@@ -74,7 +74,7 @@ fn a_clamped_block_keeps_its_first_lines_and_ends_in_an_ellipsis() {
     assert_eq!(height(&doc, c), 50.0);
     assert_eq!(glyphs_in(&doc, c).len(), 3 + 3 + 1);
 
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     class(&mut doc, a, "all", true);
     assert!(height(&doc, a) > 50.0);
     assert!(lines(&glyphs_in(&doc, a)) > 2);

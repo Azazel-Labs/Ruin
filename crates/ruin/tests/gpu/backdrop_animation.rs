@@ -183,7 +183,7 @@ body {margin:0;background:white}
         let frame = doc.current().unwrap().clone();
         assert_eq!(frame.display_list, doc.frame(viewport).display_list);
         match damage {
-            Damage::None => gpu.renderer.set_time(time),
+            Damage::None => _ = gpu.renderer.set_time(time),
             Damage::Paint(ranges) => {
                 gpu.renderer
                     .patch(&gpu.device, &gpu.queue, &frame.display_list, &ranges, doc.engine_mut());

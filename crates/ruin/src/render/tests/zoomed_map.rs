@@ -181,7 +181,7 @@ fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
         let damage = doc.update(VIEW);
         let frame = doc.current().unwrap().display_list.clone();
         match scaled.update(&frame, &damage, 1.0) {
-            crate::ListChange::Time(t) => core.set_time(t),
+            crate::ListChange::Time(t) => _ = core.set_time(t),
             crate::ListChange::Patch(l, ranges) => {
                 core.patch(l, ranges, doc.engine_mut());
                 list.clone_from(l);

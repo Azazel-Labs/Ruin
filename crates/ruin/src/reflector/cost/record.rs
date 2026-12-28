@@ -3,6 +3,7 @@
 //! and forth through them shows each in the section, as it was. Save keeps the recording in a `.ruincap` file
 //! that the inspector opens again ([`crate::reflector::Reflector::show_recording`]).
 
+use crate::{Change, Toward};
 use std::collections::VecDeque;
 
 use crate::document::{Document, NodeId, RenderNote};
@@ -171,7 +172,8 @@ impl RecordView {
         self.opened
     }
 
-    pub(crate) fn set_recording(&mut self, on: bool) {
+    pub(crate) fn set_recording(&mut self, on: bool) -> Change {
+        let was = self.recorder.is_recording();
         if on {
             self.recorder.start();
             self.opened = false;
@@ -180,11 +182,13 @@ impl RecordView {
             self.recorder.stop();
         }
         self.read();
+        Change::when(on != was)
     }
 
-    pub(crate) fn set_capacity(&mut self, frames: usize) {
-        self.recorder.set_capacity(frames);
+    pub(crate) fn set_capacity(&mut self, frames: usize) -> Change {
+        let change = self.recorder.set_capacity(frames);
         self.read();
+        change
     }
 
     /// Holds `recording`'s frames, from a file, and shows its first rebuilt frame (or its first).
@@ -222,7 +226,10 @@ impl RecordView {
                     self.pinned.set(f);
                 }
                 Ask::Rebuilt(forward) => {
-                    if let Some(f) = to(self.recorder.step_rebuilt(at, forward)) {
+                    if let Some(f) = to(self
+                        .recorder
+                        .step_rebuilt(at, if forward { Toward::Next } else { Toward::Previous }))
+                    {
                         self.pinned.set(Some(f));
                     }
                 }

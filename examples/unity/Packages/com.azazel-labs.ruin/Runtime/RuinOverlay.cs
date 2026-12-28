@@ -310,18 +310,18 @@ namespace Ruin.Unity
             GC.KeepAlive(doc);
         }
 
-        bool SendKey(Document doc, string key, string code, bool down, bool repeat, uint mods)
+        bool SendKey(Document doc, string key, string code, RuinPress press, uint mods)
         {
             if (systemKeyboard != null)
             {
                 // Its text comes whole (SyncKeyboard), and some systems send its keys too.
                 return false;
             }
-            if (OpensAnother(key, down, mods))
+            if (OpensAnother(key, press != RuinPress.Up, mods))
             {
                 return false;
             }
-            var response = doc.Key(key, code, down, repeat, mods);
+            var response = doc.Key(key, code, press, mods);
             KeyboardTaken = response.taken != 0;
             Clipboard(doc, response);
             return KeyboardTaken;

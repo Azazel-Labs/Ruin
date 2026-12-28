@@ -122,14 +122,14 @@ fn hovered_and_pressed_values_sit_between_the_overrides_and_the_nodes_own_and_gr
     assert!(
         scene
             .set_state_property(ring, NodeState::Hover, "colour", "red")
-            .is_err()
+            .failed()
     );
     let at = |scene: &Scene| shapes(scene, &no_vars)[0].stroke.unwrap();
     let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
     assert_eq!((at(&scene).color, at(&scene).width), (red, Px(1.0)));
     // Hovering the ring hovers its group: the group's hover value is inherited, under the ring's own.
-    assert!(scene.set_hovered(&[ring]));
-    assert!(!scene.set_hovered(&[ring]), "no change");
+    assert!(scene.set_hovered(&[ring]).changed());
+    assert!(!scene.set_hovered(&[ring]).changed(), "no change");
     assert!(scene.is(group, NodeState::Hover) && !scene.is(other, NodeState::Hover));
     assert_eq!(
         (at(&scene).color, at(&scene).width),
@@ -241,7 +241,11 @@ fn transforms_place_a_node_inside_its_groups() {
     };
     assert!(near(*center, p), "{center:?}");
     assert!(matches!(radius, World(r) if (r - 1.5).abs() < 1e-5));
-    assert!(!scene.set_transform(ball, Transform::translate([f32::NAN, 0.0, 0.0])));
+    assert!(
+        !scene
+            .set_transform(ball, Transform::translate([f32::NAN, 0.0, 0.0]))
+            .changed()
+    );
     // A group that only moves moves what it holds.
     let shift = scene.add(Shape::group());
     scene.set_transform(shift, Transform::translate([0.0, 4.0, 0.0]));
@@ -275,7 +279,7 @@ fn handles_name_one_node_and_picks_find_it() {
     assert!(scene.remove(a));
     let b = scene.add(Shape::group());
     assert!(!scene.contains(a) && scene.contains(b) && a != b);
-    assert!(!scene.set_name(a, Some("gone")));
+    assert!(!scene.set_name(a, Some("gone")).changed());
 }
 
 #[test]
@@ -287,7 +291,7 @@ fn nodes_are_found_by_name_and_class_and_moved_between_groups() {
     scene.set_name(earth, Some("earth"));
     scene.set_class(earth, "body", true);
     scene.set_class(moon, "body", true);
-    assert!(!scene.set_class(moon, "body", true));
+    assert!(!scene.set_class(moon, "body", true).changed());
     assert_eq!(scene.find("earth"), Some(earth));
     assert_eq!(scene.with_class("body"), [earth, moon]);
     assert_eq!(scene.walk().collect::<Vec<_>>(), [sun, earth, moon]);

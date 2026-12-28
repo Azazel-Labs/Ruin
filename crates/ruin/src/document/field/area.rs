@@ -72,6 +72,14 @@ impl Document {
         self.field_index(node).is_some_and(|i| self.fields.list[i].multiline)
     }
 
+    /// The box that keeps text area `node`'s content, its starting value; `None` for a node that isn't one.
+    pub(crate) fn area_content(&self, node: NodeId) -> Option<NodeId> {
+        self.is_area(node).then_some(())?;
+        self.tree
+            .children(node)
+            .find(|&c| self.tag_name(c) == Some("ruin-default"))
+    }
+
     /// Types a line break over `user`'s selection in text area `field` (Enter).
     pub(super) fn type_line_break(&mut self, user: User, field: NodeId) -> KeyOutcome {
         let Some(e) = self.selection(user) else {
@@ -129,11 +137,7 @@ impl Document {
                 continue;
             }
             let (node, inner, dirty) = (f.node, f.inner, f.dirty);
-            let Some(default) = self
-                .tree
-                .children(node)
-                .find(|&c| self.tag_name(c) == Some("ruin-default"))
-            else {
+            let Some(default) = self.area_content(node) else {
                 continue;
             };
             let stray: Vec<NodeId> = self
@@ -257,18 +261,18 @@ impl Document {
             let (sx, sy) = self.scroll_offset(node);
             let (top, bottom) = (offset + top, offset + top + h);
             if top < sy {
-                moved |= self.scroll_to(node, (sx, top));
+                moved |= self.scroll_to(node, (sx, top)).changed();
             } else if bottom > sy + shown_height {
-                moved |= self.scroll_to(node, (sx, bottom - shown_height));
+                moved |= self.scroll_to(node, (sx, bottom - shown_height)).changed();
             }
         }
         if let Some(m) = mark {
             if let Some((pieces, y)) = &underline {
                 let (x, style) = lines::over(pieces);
-                moved |= self.set_translate(m, Some((x, *y)));
-                moved |= self.set_attr(m, "style", Some(&style));
+                moved |= self.set_translate(m, Some((x, *y))).changed();
+                moved |= self.set_attr(m, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m, "on", underline.is_some());
+            moved |= self.set_class(m, "on", underline.is_some()).changed();
         }
         let mut caret_moved = false;
         for u in 0..USER_COUNT {
@@ -276,8 +280,10 @@ impl Document {
             self.fields.list[i].carets[u] = x.round();
             self.fields.list[i].rows[u] = (top, h);
             let Some(m) = marks[u] else { continue };
-            caret_moved |= self.set_translate(m.caret, Some((x.round(), top)));
-            moved |= self.set_attr(m.caret, "style", Some(&format!("height: {h}px")));
+            caret_moved |= self.set_translate(m.caret, Some((x.round(), top))).changed();
+            moved |= self
+                .set_attr(m.caret, "style", Some(&format!("height: {h}px")))
+                .changed();
             moved |= self.place_selection(m, &places[u]);
         }
         (moved || caret_moved, caret_moved)
@@ -291,10 +297,12 @@ impl Document {
         for (n, b) in [m.selection, more[0], more[1]].into_iter().zip(place) {
             if let Some(s) = b {
                 let (x, style) = lines::over(&s.pieces);
-                moved |= self.set_translate(n, Some((x, s.top)));
-                moved |= self.set_attr(n, "style", Some(&format!("height: {}px; {style}", s.height)));
+                moved |= self.set_translate(n, Some((x, s.top))).changed();
+                moved |= self
+                    .set_attr(n, "style", Some(&format!("height: {}px; {style}", s.height)))
+                    .changed();
             }
-            moved |= self.set_class(n, "on", b.is_some());
+            moved |= self.set_class(n, "on", b.is_some()).changed();
         }
         moved
     }

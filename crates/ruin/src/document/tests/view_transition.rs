@@ -334,7 +334,7 @@ fn a_page_that_changes_its_looks_meanwhile_is_patched() {
     for (name, change) in [
         (
             "hover",
-            Box::new(move |d: &mut Document| d.set_hovered(User::FIRST, Some(b))) as Box<dyn Fn(&mut Document)>,
+            Box::new(move |d: &mut Document| _ = d.set_hovered(User::FIRST, Some(b))) as Box<dyn Fn(&mut Document)>,
         ),
         ("text color", Box::new(move |d| _ = d.set_class(b, "lit", true))),
         ("what travels", Box::new(move |d| _ = d.set_class(a, "lit", true))),

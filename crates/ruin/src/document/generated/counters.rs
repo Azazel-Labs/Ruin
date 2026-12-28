@@ -18,6 +18,16 @@ struct Initial {
     last: i64,
     finished: bool,
 }
+/// What a box adds to the `list-item` counter when it says nothing of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Counted {
+    Nothing,
+    /// One, as a list item.
+    ListItem,
+}
+
+ruin_css::when!(Counted: ListItem else Nothing);
+
 #[derive(Default)]
 pub(super) struct Counters {
     names: FastMap<Arc<str>, Vec<Instance>>,
@@ -111,7 +121,7 @@ impl Counters {
             self.create(name, depth, Some(0), barrier, false);
         }
     }
-    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, list_item: bool) {
+    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, of: Counted) {
         let empty = Operations::default();
         let ops = ops.unwrap_or(&empty);
         for op in ops.reset.iter() {
@@ -124,7 +134,7 @@ impl Counters {
             );
         }
         let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
-        let implicit = if list_item && !ops.increment.iter().any(|op| &*op.name == "list-item") {
+        let implicit = if of == Counted::ListItem && !ops.increment.iter().any(|op| &*op.name == "list-item") {
             let name: Arc<str> = "list-item".into();
             self.ensure(&name, depth, barrier);
             let reversed = self.names.get(&name).unwrap().last().unwrap().reversed;
@@ -166,12 +176,13 @@ impl Counters {
             initial.finished = set.is_some();
         }
     }
-    pub fn read(&mut self, reference: &Reference, depth: usize, emit: bool) -> String {
-        // Reading an unknown counter instantiates zero; containment does not hide outer reads.
+    /// What reading `reference` does to the counters, its text left out: reading an unknown counter instantiates
+    /// zero; containment does not hide outer reads.
+    pub fn touch(&mut self, reference: &Reference, depth: usize) {
         self.ensure(&reference.name, depth, None);
-        if !emit {
-            return String::new();
-        }
+    }
+    pub fn read(&mut self, reference: &Reference, depth: usize) -> String {
+        self.touch(reference, depth);
         let values = self.names.get(&reference.name).unwrap();
         if let Some(separator) = &reference.separator {
             values
