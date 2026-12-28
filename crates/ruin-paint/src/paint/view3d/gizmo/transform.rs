@@ -58,7 +58,7 @@ pub enum Step {
 /// When drags are held to their steps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum StepsWhen {
-    /// While the key for it is held ([`GizmoInput::steps`]).
+    /// While the key for it is held ([`GizmoInput::step_key`]).
     #[default]
     Held,
     /// Unless it is.
