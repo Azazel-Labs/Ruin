@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use super::view3d::*;
 use super::{RenderCore, TextureWrite};
+use crate::paint::view3d::flat::DEPTH_BIAS;
 use crate::paint::view3d::model::ModelPieces;
 use crate::paint::view3d::render3d::{Render3d, UNIFORM_FLOATS};
 
@@ -128,6 +129,10 @@ struct Pending {
     writes: Vec<(Held, u64, Range<usize>)>,
     drops: Vec<u32>,
 }
+
+/// Where in a call's uniforms the near plane's depth is, and how faded a model is (`eye.w` and `at.w` in the shader).
+const NEAR: usize = 3;
+const OPACITY: usize = 23;
 
 /// More room for bytes than this isn't kept from one frame to the next.
 const SCRATCH: usize = 1 << 20;
@@ -382,6 +387,18 @@ impl Passes3d {
         self.uniforms.push(job.uniforms);
         self.uniforms.extend(job.models.iter().map(|m| m.uniforms));
         let of = |k: usize| own + 1 + k as u32;
+        // What a faded model is drawn with to leave its depth alone: clear, and with the near plane, which every depth is a
+        // share of, a hair nearer the eye, so that all of it is a hair farther than it is and doesn't hide itself.
+        let faded = job.models.iter().enumerate().filter(|(_, m)| m.faded);
+        let hiding: HashMap<usize, u32> = faded
+            .map(|(k, m)| {
+                let mut u = m.uniforms;
+                u[NEAR] *= 1.0 - DEPTH_BIAS;
+                u[OPACITY] = 0.0;
+                self.uniforms.push(u);
+                (k, self.uniforms.len() as u32 - 1)
+            })
+            .collect();
         let (calls, out) = (&mut self.calls, &mut self.pending);
 
         // Solids: the view's own, then the models', the faded ones over all the others.
@@ -426,27 +443,46 @@ impl Passes3d {
             let draws = scene.mesh_draws.iter();
             calls.extend(draws.map(|r| triangles(Pipeline3d::Mesh, own, (v.id, 0), i, r)));
         }
-        for faded in [false, true] {
-            let [block, round, mesh] = if faded {
+        let mut solids = |m: &ModelJob, uniforms: u32| {
+            let Some(([Some(v), _, index], p)) = self.models.get(&m.model.key) else {
+                return;
+            };
+            let [block, round, mesh] = if m.faded {
                 [Pipeline3d::FadedBlock, Pipeline3d::FadedRound, Pipeline3d::FadedMesh]
             } else {
                 [Pipeline3d::Block, Pipeline3d::Round, Pipeline3d::Mesh]
             };
-            for (k, m) in job.models.iter().enumerate().filter(|(_, m)| m.faded == faded) {
-                let Some(([Some(v), _, index], p)) = self.models.get(&m.model.key) else {
-                    continue;
-                };
-                if !p.blocks.is_empty() {
-                    let count = (p.blocks.end - p.blocks.start) / BLOCK_STRIDE;
-                    calls.push(blocks(out, block, of(k), (v.id, p.blocks.start), count as u32));
-                }
-                if !p.rounds.is_empty() {
-                    let count = (p.rounds.end - p.rounds.start) / ROUND_STRIDE;
-                    calls.push(rounds(out, round, of(k), m.lod, (v.id, p.rounds.start), count as u32));
-                }
-                if let (Some(i), false) = (index, p.mesh_index.is_empty()) {
-                    calls.push(triangles(mesh, of(k), (v.id, p.mesh.start), *i, &p.mesh_index));
-                }
+            if !p.blocks.is_empty() {
+                let count = (p.blocks.end - p.blocks.start) / BLOCK_STRIDE;
+                calls.push(blocks(out, block, uniforms, (v.id, p.blocks.start), count as u32));
+            }
+            if !p.rounds.is_empty() {
+                let count = (p.rounds.end - p.rounds.start) / ROUND_STRIDE;
+                calls.push(rounds(
+                    out,
+                    round,
+                    uniforms,
+                    m.lod,
+                    (v.id, p.rounds.start),
+                    count as u32,
+                ));
+            }
+            if let (Some(i), false) = (index, p.mesh_index.is_empty()) {
+                calls.push(triangles(mesh, uniforms, (v.id, p.mesh.start), *i, &p.mesh_index));
+            }
+        };
+        let (faded, whole): (Vec<_>, Vec<_>) = job.models.iter().enumerate().partition(|(_, m)| m.faded);
+        for (k, m) in whole {
+            solids(m, of(k));
+        }
+        // A faded one is its near side alone, whatever order its shapes come in: its depth first, then its colors where
+        // nothing of it is nearer. Kept in step with the CPU's (`draw_on` in paint/view3d/raster.rs).
+        for one in faded.chunk_by(|(_, a), (_, b)| a.nth == b.nth) {
+            for (k, m) in one {
+                solids(m, hiding[k]);
+            }
+            for &(k, m) in one {
+                solids(m, of(k));
             }
         }
 

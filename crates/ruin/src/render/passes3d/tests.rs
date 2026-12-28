@@ -208,6 +208,38 @@ fn buffers_kept_draw_what_fresh_ones_do() {
     assert_eq!(replay.buffers.len(), units * 2);
 }
 
+/// A faded model is drawn clear first, a hair farther than it is, so that its own shapes hide each other.
+#[test]
+fn a_faded_model_leaves_its_depth_before_its_colors() {
+    let mut doc = Document::from_html("passes3d-faded", PAGE);
+    doc.update(VIEW);
+    let a = doc.element_by_id("a").unwrap();
+    let house = Model3d::record(house);
+    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 18.0));
+    doc.draw3d(a, |d| {
+        d.model(&house).fade(0.5);
+        d.model(&house).at([3.0, 0.0, 0.0]);
+    });
+    let drawn = fresh(&mut doc).remove(0);
+    let solids: Vec<_> = (drawn.iter())
+        .filter(|d| !matches!(d.pipeline, Pipeline3d::Flat | Pipeline3d::Hidden))
+        .map(|d| (d.pipeline, d.uniforms[OPACITY]))
+        .collect();
+    assert_eq!(
+        solids,
+        [
+            (Pipeline3d::Block, 1.0),
+            (Pipeline3d::Round, 1.0),
+            (Pipeline3d::FadedBlock, 0.0),
+            (Pipeline3d::FadedRound, 0.0),
+            (Pipeline3d::FadedBlock, 0.5),
+            (Pipeline3d::FadedRound, 0.5),
+        ]
+    );
+    let near = |k: usize| drawn[k].uniforms[NEAR];
+    assert!(near(2) < near(4) && near(2) > near(4) * 0.999);
+}
+
 /// A camera that moves writes uniforms alone, not a byte of geometry.
 #[test]
 fn a_camera_that_moves_writes_no_buffer() {

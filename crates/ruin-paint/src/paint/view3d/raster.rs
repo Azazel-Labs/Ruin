@@ -14,7 +14,7 @@ mod flats;
 use std::collections::HashMap;
 
 use super::Vec3;
-use super::flat::Chunk;
+use super::flat::{Chunk, DEPTH_BIAS};
 use super::model::{MeshPiece, Placement, Sighted, is_matte, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, SHINE, lit, shone};
@@ -37,8 +37,18 @@ struct Tri {
     c: [[f32; 4]; 3],
     /// Its rows of samples, first and past the last.
     rows: [usize; 2],
-    /// Of a faded model: over what's behind it rather than in place of it.
-    faded: bool,
+    over: Over,
+}
+
+/// What a triangle does where it's nearer than what's there.
+#[derive(Clone, Copy, PartialEq)]
+enum Over {
+    /// It's drawn in place of it.
+    Replaces,
+    /// A faded model's: it's drawn over it.
+    Blends,
+    /// It leaves its depth alone, for a faded model's triangles after it.
+    Hides,
 }
 
 /// What's drawn into a view's image.
@@ -103,14 +113,16 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         }
     }
     let models = sighted(&r.pieces, &frame);
-    // The faded ones over all the others.
-    for faded in [false, true] {
-        for m in models.iter().filter(|m| (m.place.opacity < 1.0) == faded) {
-            t.frame = frame.placed(m.place);
-            m.model.rounds.iter().for_each(|i| t.round(i));
-            m.model.blocks.iter().for_each(|i| t.block(i));
-            t.triangles(&m.model.mesh);
-        }
+    let (faded, whole): (Vec<_>, Vec<_>) = models.iter().partition(|m| m.place.opacity < 1.0);
+    whole.into_iter().for_each(|m| t.model(m, &frame));
+    // The faded ones over all the others, each as its near side alone, whatever order its shapes come in: its depth
+    // first, then its colors where nothing of it is nearer. Kept in step with `Passes3d::draw`.
+    for one in faded.chunk_by(|a, b| a.nth == b.nth) {
+        let from = t.tris.len();
+        one.iter().for_each(|m| t.model(m, &frame));
+        let colors = t.tris.split_off(from);
+        t.tris.extend(colors.iter().map(Tri::hiding));
+        t.tris.extend(colors);
     }
     t.frame = frame;
     t.flats = t.flat_triangles(r, &models, jobs, least);
@@ -132,7 +144,26 @@ fn v3(i: &[f32], at: usize) -> Vec3 {
     [i[at], i[at + 1], i[at + 2]]
 }
 
+impl Tri {
+    /// This one's depth alone, a hair farther than it is, so that it doesn't hide itself.
+    fn hiding(&self) -> Tri {
+        Tri {
+            p: self.p.map(|[x, y, z]| [x, y, z * (1.0 - DEPTH_BIAS)]),
+            over: Over::Hides,
+            ..*self
+        }
+    }
+}
+
 impl Target {
+    /// Adds the solids of model `m`, seen through `frame`.
+    fn model(&mut self, m: &Sighted, frame: &Frame3d) {
+        self.frame = frame.placed(m.place);
+        m.model.blocks.iter().for_each(|i| self.block(i));
+        m.model.rounds.iter().for_each(|i| self.round(i));
+        self.triangles(&m.model.mesh);
+    }
+
     /// Scene point `p` in sample coordinates and 1 / its depth, or `None` behind the near plane.
     fn project(&self, p: Vec3) -> Option<[f32; 3]> {
         let q = self.frame.view(p);
@@ -163,8 +194,12 @@ impl Target {
             let w = p[k][2];
             [r * a * w, g * a * w, b * a * w, a * w]
         });
-        let faded = self.frame.place.opacity < 1.0;
-        self.tris.push(Tri { p, c, rows, faded });
+        let over = if self.frame.place.opacity < 1.0 {
+            Over::Blends
+        } else {
+            Over::Replaces
+        };
+        self.tris.push(Tri { p, c, rows, over });
     }
 
     /// An opaque sphere or capsule ([`super::piece::ROUND_FLOATS`]), tessellated as finely as its size needs,
@@ -652,11 +687,14 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
                         continue;
                     }
                     depth[at] = z;
+                    if t.over == Over::Hides {
+                        continue;
+                    }
                     let src = *shade.get_or_insert_with(|| {
                         let k = 1.0 / z;
                         std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k)
                     });
-                    color[at] = if t.faded {
+                    color[at] = if t.over == Over::Blends {
                         std::array::from_fn(|i| src[i] + color[at][i] * (1.0 - src[3]))
                     } else {
                         src

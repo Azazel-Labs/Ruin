@@ -25,7 +25,8 @@
 //!    capsules: the capsule at [`Frame3dJob::lod`], an instance a slot, from the round slots' buffer; meshes
 //!    (`vs_mesh`): [`Scene3d::mesh_draws`] of the mesh arena.
 //! 2. The same of each of [`Frame3dJob::models`], with its own uniforms: first those that aren't faded, then those
-//!    that are, blended over (premultiplied) and writing depth too.
+//!    that are, blended over (premultiplied) and writing depth too. A faded one is drawn twice, so that only its near
+//!    side shows: clear and a hair farther than it is, for its depth, then in its colors.
 //! 3. Lines hidden by solids, faded (`vs_hidden`): [`Scene3d::hidden_draws`] of the flat arena, depth compared
 //!    `Less`, not written, blended over; and the models' that have any.
 //! 4. Flat shapes (`vs_flat`): [`Scene3d::flat_draws`], in recorded order, compared `Greater`, not written,
@@ -631,10 +632,9 @@ pub fn triangles(r: &Render3d, job: &Frame3dJob) -> u64 {
     let of = |m: &MeshPiece| m.index.len() as u64 / 3;
     let models = job.models.iter().map(|m| {
         let p = &m.model;
-        p.rounds.len() as u64 * per_round(m.lod)
-            + p.blocks.len() as u64 * 12
-            + of(&p.mesh)
-            + p.flat.index.len() as u64 / 3
+        let solids = p.rounds.len() as u64 * per_round(m.lod) + p.blocks.len() as u64 * 12 + of(&p.mesh);
+        // A faded one's are drawn for their depth, then in their colors.
+        solids * if m.faded { 2 } else { 1 } + p.flat.index.len() as u64 / 3
     });
     r.pieces
         .list

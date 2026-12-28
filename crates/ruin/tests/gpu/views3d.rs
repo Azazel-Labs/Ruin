@@ -259,6 +259,36 @@ fn faded_blocks_hide_their_far_sides() {
     }
 }
 
+/// A faded model is its near side alone: a ball before its own wall shows what's behind the model, not the wall, and so does
+/// the wall before the ball.
+#[test]
+fn a_faded_models_shapes_hide_each_other() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-near-side.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    for (yaw, name) in [(0.0, "ball"), (180.0, "wall")] {
+        // Lit from the far side, so that a shape is one color where it's seen and only edges may differ.
+        let away = if yaw == 0.0 { -0.9 } else { 0.9 };
+        let shapes = Model3d::record(|d| {
+            d.light([0.0, -0.42, away]).no_stroke();
+            d.fill(Color::WHITE).block([0.0, 2.0, -2.0], [7.0, 4.0, 0.6]);
+            d.fill(teal()).sphere([0.0, 2.6, 1.0], World(2.0));
+        });
+        for v in [a, b, c] {
+            doc.set_camera(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 25.0, 11.0).fov_deg(42.0));
+            doc.draw3d(v, |d| {
+                d.model(&shapes).fade(0.6);
+            });
+        }
+        let frame = doc.frame(VIEW);
+        let cpu = doc.render(&frame, 1.0);
+        let list = frame.display_list.scaled(1.0);
+        let drawn = (gpu.renderer).render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        check_within(&format!("near-side3d-{name}"), &cpu, &drawn, 1.0, 0.01, Some(0.5));
+    }
+}
+
 /// Ground of voxels, more than a chunk across, with a cave under it and walls round it.
 fn ground() -> Voxels {
     let mut v = Voxels::new([48, 20, 40], 0.25).at([-6.0, -3.0, -5.0]).walls(true);

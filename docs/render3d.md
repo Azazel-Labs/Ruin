@@ -58,8 +58,10 @@ and a backend over the C API does with `ruin_core_set_draws_3d` and `ruin_core_p
 views on the backend's GPU"), with the shader as WGSL or HLSL. [`examples/backend3d`](../examples/backend3d/README.md) is
 such a backend. A backend that doesn't ask for it is given each view's picture, drawn on the CPU.
 
-A faded model's solids aren't sorted: its blocks leave out the faces turned from the eye, as its spheres and capsules
-do, so what shows is the near side alone.
+A faded model's solids aren't sorted: they're drawn twice, first clear and a hair farther than they are, for their depth
+alone, then blended where nothing of the model is nearer. So what shows is the near side alone, whichever of its shapes
+that is, and everything behind the model through it. Faded models don't hide what was drawn before them, other faded ones
+among it.
 
 **A view doesn't test against a game's own depth.** A host that draws its own 3D could give a view its depth buffer and
 the camera it was drawn with, so that a marker in the view hides behind a wall. Nothing does this yet; [pages in a 3D

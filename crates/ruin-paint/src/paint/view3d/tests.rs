@@ -895,6 +895,49 @@ fn a_faded_model_shows_what_is_behind_it_and_a_gone_one_draws_nothing() {
     assert!(shot(&mirrored).blank());
 }
 
+/// Whichever of its shapes is nearer, and whichever kind it is.
+#[test]
+fn a_faded_model_is_its_near_side_alone() {
+    // Lit from behind, so each shape is one color.
+    let model = |ball: f32| {
+        Model3d::record(move |d| {
+            d.light([0.0, 0.0, -1.0]).no_stroke();
+            d.fill(Color::WHITE).block([0.0; 3], [8.0, 8.0, 1.0]);
+            d.fill(RED).sphere([0.0, 0.0, ball], World(1.5));
+        })
+    };
+    let (front_ball, back_ball) = (model(3.0), model(-3.0));
+    let middle = |f: &dyn Fn(&mut Draw3d<'_>)| shot(&record(front(), |d| f(d))).at(100.0, 100.0);
+    let ball = middle(&|d| {
+        d.model(&front_ball).fade(0.5);
+    });
+    assert!(
+        (ball[3] - 0.5).abs() < 0.02,
+        "the wall shows through the ball: {ball:?}"
+    );
+    assert!(
+        ball[0] > 0.1 && ball[1] < 0.02,
+        "the wall shows through the ball: {ball:?}"
+    );
+    let wall = middle(&|d| {
+        d.model(&back_ball).fade(0.5);
+    });
+    assert!(
+        (wall[3] - 0.5).abs() < 0.02,
+        "the ball shows through the wall: {wall:?}"
+    );
+    assert!(
+        (wall[0] - wall[1]).abs() < 0.02,
+        "the ball shows through the wall: {wall:?}"
+    );
+    // One recorded before it, and behind it, does.
+    let both = middle(&|d| {
+        d.model(&back_ball).at([0.0, 0.0, -6.0]).fade(0.5);
+        d.model(&front_ball).fade(0.5);
+    });
+    assert!((both[3] - 0.75).abs() < 0.02, "{both:?}");
+}
+
 #[test]
 fn a_line_in_units_is_never_thinner_than_its_least_width() {
     let line = |far: f32| {
