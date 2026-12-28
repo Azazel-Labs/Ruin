@@ -7,6 +7,8 @@
 /examples/android/target
 /examples/car/target
 /examples/tv/target
+/examples/ereader/remarkable/out
+/examples/ereader/target
 /examples/film/player/target
 /examples/handheld/target
 /examples/installer/target

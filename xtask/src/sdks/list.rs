@@ -316,6 +316,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["linux-buttons"]],
         &["linux-vm"],
     ),
+    platform(
+        "ereader",
+        "A reMarkable or a Kobo",
+        &[&["armv7-unknown-linux-gnueabihf", "docker"]],
+        NONE,
+    ),
     platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
     platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
     platform(
@@ -349,6 +355,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
     target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
+    target("armv7-unknown-linux-gnueabihf", "Rust for e-readers"),
     Tool {
         name: "rust-src",
         title: "The source of Rust's library, to build it for small chips",
@@ -1338,6 +1345,12 @@ pub(crate) const TOOLS: &[Tool] = &[
              for them",
         )],
         elsewhere: "The phone runs on Linux",
+        ..TOOL
+    },
+    Tool {
+        name: "docker",
+        title: "Docker, to build for an e-reader's older system, and to emulate a reMarkable on Linux",
+        by_hand: &[("", "Install it: https://docs.docker.com/get-started/get-docker")],
         ..TOOL
     },
     Tool {

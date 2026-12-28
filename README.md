@@ -101,6 +101,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them, and [phones with buttons](examples/cloud-phone/README.md) that get their apps from Cloud Phone's servers |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | 📺 **TVs** | [Android TV and Google TV](examples/tv/README.md), from the couch, with a remote |
+| 📖 **E-readers** | [reMarkable and Kobo](examples/ereader/README.md), by touch, in the 16 grays of their ink |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
@@ -110,9 +111,9 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
-The phone apps, TVs, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only
-run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
-real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
+The phone apps, TVs, e-readers, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things
+have only run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody
+has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
@@ -387,6 +388,10 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
   between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
   hasn't run on a real panel yet ([example](examples/epaper/README.md), [how](docs/guide.md#electronic-paper)).
+- **E-readers:** a reading app for the reMarkable and Kobo's newer ones, whose pages turn in one refresh with no flash, and
+  whose buttons answer in black and white first. It runs on an emulated reMarkable 2 with its maker's own system, and
+  hasn't run on a real one yet. For the Kobo it has only been compiled, as that has no emulator
+  ([example](examples/ereader/README.md)).
 - **Electronic paper that moves:** a shopping list for the M5Stack PaperS3 that scrolls under a finger and glides on. The
   program works the bare panel itself, and each dot of ink turns round wherever it is, with no refresh to wait for. It
   runs on a simulated panel, and hasn't run on a real one yet ([example](examples/papers3/README.md)).
@@ -469,8 +474,8 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 
 ## On devices, large and small
 
-The small ones, the phones, the watches, a car, a TV, a headset and glasses, each recorded in its emulator or simulator,
-or for Meta's glasses and Cloud Phone in Chrome at their size:
+The small ones, the phones, the watches, a car, a TV, an e-reader, a headset and glasses, each recorded in its emulator or
+simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 
 <table>
 <tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -509,10 +514,12 @@ or for Meta's glasses and Cloud Phone in Chrome at their size:
 </tr>
 </table>
 <table>
-<tr><td width="57%"><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<tr><td width="41%"><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
 <b>Linux phones</b></td>
-<td width="43%"><a href="examples/cloud-phone/README.md"><img src="examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
+<td width="30%"><a href="examples/cloud-phone/README.md"><img src="examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
 <b>Cloud Phone</b></td>
+<td width="30%"><a href="examples/ereader/README.md"><img src="examples/ereader/reading.webp" width="100%" alt="A reading app on an emulated reMarkable: a finger opens a book from the shelf, turns its pages, makes the letters larger from a menu and goes back to the shelf, with one flash along the way that clears the ghosts"></a><br>
+<b>reMarkable</b></td>
 </tr>
 </table>
 <table>
@@ -683,6 +690,13 @@ places? Click it and say how it went:
 <td rowspan="1"><b>📺 TVs</b></td>
 <td nowrap>Android TV or Google TV<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20TV%20or%20Google%20TV&amp;place=Android%20TV%20or%20Google%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-dark.svg"><img alt="Rating for Android TV or Google TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>📖 E-readers</b></td>
+<td nowrap>reMarkable or Kobo<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20reMarkable%20or%20Kobo&amp;place=reMarkable%20or%20Kobo"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader-dark.svg"><img alt="Rating for reMarkable or Kobo" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader.svg"></picture></a></td>
 <td></td>
 <td></td>
 </tr>

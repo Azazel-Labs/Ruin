@@ -1966,6 +1966,12 @@ a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.
 A panel with no controller of its own can move, if your program drives each dot of it. [The PaperS3
 sample](../examples/papers3/README.md) scrolls a list that way, on a simulated panel so far.
 
+An e-reader is a Linux computer with a quick panel and a touch screen over it. [The reading
+app](../examples/ereader/README.md) runs on the reMarkable and Kobo's newer ones: a book is a row of columns
+(`columns: 1` in a box of a set height), so turning a page is a scroll across by one. It sends only the dots that changed,
+answers a press in black and white before the grays come, and flashes only when enough has changed to leave ghosts. It has
+run on an emulated reMarkable, and not on a real e-reader yet.
+
 ### Keyboards a field asks for
 
 A text field says which keyboard it wants with the attributes browsers read, and `doc.input_hints(user)` (the
