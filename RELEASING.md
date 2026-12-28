@@ -1,14 +1,14 @@
 # Releasing Ruin
 
 Nobody makes a release by hand. A change is checked in to the `hopper` with a note that says what it means for someone
-using Ruin. From there it goes to `main` and then through `stabilize`, each more careful than the last, and is published
-at once, on GitHub and crates.io, when it's through.
+using Ruin. From there it goes to `main`. When the maintainer [says go](#the-go), main goes through `stabilize`, which is
+more careful still, and is published at once, on GitHub and crates.io, when it's through.
 
 ```mermaid
 flowchart LR
     dev["<b>dev/…</b><br/>your work"] -->|"check in"| hopper["<b>hopper</b><br/>the quick checks<br/>about 10 minutes"]
     hopper -->|"it passed"| main["<b>main</b>"]
-    main -->|"a note waits, and<br/>nothing is under way"| stabilize["<b>stabilize</b><br/>the whole suite, on every platform<br/>and in the engines, then the careful<br/>checks, and the careful review"]
+    main -->|"the maintainer<br/>says go"| stabilize["<b>stabilize</b><br/>the whole suite, on every platform<br/>and in the engines, then the careful<br/>checks, and the careful review"]
     stabilize -->|"the same commit"| out(["GitHub and crates.io"])
 ```
 
@@ -159,10 +159,32 @@ changing anything:
 python scripts/gauntlet.py
 ```
 
-When nothing is under way and a note waits, it puts a "Release X.Y.Z" commit on main's newest, with the version, the lock
-files and the changelog, and pushes that to `stabilize`. What gets to main after that goes together in the next release.
+When a commit on main has the maintainer's go and nothing is under way, it puts a "Release X.Y.Z" commit on that one, with
+the version, the lock files and the changelog, and pushes that to `stabilize`. What came to main after the commit goes
+together in the next release.
 The release's own commit isn't on main. Once it's out, a merge in the hopper brings its version and changelog there.
-Only this workflow moves main and `stabilize`.
+Only this workflow moves main and `stabilize`. When a batch changes a workflow and the hopper has another change of one
+since, main waits for the next batch, as GitHub doesn't let a workflow's token push a workflow that no branch has.
+
+### The go
+
+main collects until the maintainer wants a release. To see what one would have, its version and since when it waits:
+
+```sh
+python scripts/gauntlet.py waiting
+```
+
+And to start it, with the commit that printed and what the maintainer said:
+
+```sh
+python scripts/gauntlet.py go COMMIT "their words"
+```
+
+- A go is for that commit and for one release. What came to main since isn't in it.
+- It needs no second one for its fixes, when a check or the review stops it. Starting again from all of main does.
+- [An urgent fix](#an-urgent-fix) needs one as well.
+- Only who may push to this repository can give it. An agent gives it on the maintainer's word alone, and in their words,
+  which stay with the commit as its `Go` status.
 
 ### When a check fails
 
@@ -180,7 +202,7 @@ at.
 
 - When they don't go onto it by themselves, add them by hand on a branch of the commit that was stopped, and say `fixed
   --as BRANCH`.
-- `fixed --newest` starts again from all that's on main instead.
+- `fixed --newest` drops it, to start again from all that's on main, with [a new go](#the-go).
 - A fix that no test can catch says why: `--untested "why"`.
 - When the check itself was at fault, run its failed jobs again, and the release goes on from there.
 
@@ -201,10 +223,7 @@ on your own word, which counts over any review:
 python scripts/gauntlet.py verdict pass "Looked at it myself"
 ```
 
-**To pause releases,** check in `scripts/PAUSED`, a file that says why. The one under way still goes out, and work goes
-on landing, but no other starts until the file is gone.
-
-**To hold every release,** the one under way too, disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
+**To hold the release under way,** disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
 
 **A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
 one that hung), the Gauntlet runs those again: once, or up to seven times while no runner is free. The Nightly retry
@@ -221,8 +240,8 @@ python scripts/changes.py --cut --patch         # X.Y.1: the version, the lock f
 git commit -am "Release X.Y.1" && git push
 ```
 
-It needs CI and the careful checks, about an hour in all, and neither the whole suite nor the careful review. It goes
-out past whatever is on its way from main, whose next release has its changelog section too. It must change nothing
+It needs CI and the careful checks, about an hour in all, and neither the whole suite nor the careful review. When they
+have passed it waits for [the maintainer's go](#the-go), with the branch's last commit as the one it names. It goes out past whatever is on its way from main, whose next release has its changelog section too. It must change nothing
 that people's code uses: CI fails a patch that does.
 
 ## What a release is

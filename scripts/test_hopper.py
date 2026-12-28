@@ -118,6 +118,23 @@ class Main(Repos):
         self.assertEqual(self.tips(), (a, b))
         self.assertIn(("workflow", "run", "pages.yml"), self.started)
 
+    def test_main_waits_when_a_workflow_changed_again(self):
+        """GitHub would refuse to let main move there."""
+        one = self.check_in(".github/workflows/a.yml", "1\n")
+        self.checked()
+        two = self.check_in(".github/workflows/a.yml", "2\n")
+        self.assertIn("main moves with the next that passes", self.step()[-1])
+        self.assertEqual((self.tips(), self.alarms), ((self.first, two), []))
+        self.checked()
+        three = self.check_in("a.txt")
+        self.step()
+        self.assertEqual(self.tips(), (two, three), "the hopper's newest has the same")
+        self.checked()
+        self.check_in(".github/workflows/a.yml", "4\n")
+        self.step()
+        self.assertEqual(self.tips()[0], three, "main has the same")
+        self.assertTrue(self.repo.follows(one, three))
+
     def test_the_bad_one_is_undone_and_the_rest_goes_on(self):
         for i in range(9):
             self.check_in(f"{i}.txt")

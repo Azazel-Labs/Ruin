@@ -160,6 +160,8 @@ Work is checked in to the `hopper`, main moves up to what passes there, and comm
   notes: edit neither.
 - A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
   note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
+- **A release starts only on the maintainer's go,** which is for one commit and one release. Never run `python
+  scripts/gauntlet.py go` without their word for that very release, and quote it.
 - **When a release fails a check or its review, check in a fix,** with a test that would have caught it. It goes on with
   those fixes alone once they're on main and someone names them: `python scripts/gauntlet.py fixed COMMIT...`.
 - Run CI or the Nightly on your branch only for what they alone would see, such as a change for macOS or a device: each run

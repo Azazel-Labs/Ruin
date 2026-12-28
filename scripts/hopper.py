@@ -72,6 +72,9 @@ def step(repo, say):
         if not run or run["status"] != "completed":
             continue
         if run["conclusion"] == "success":
+            # GitHub lets this workflow's token push a commit only with workflows that some branch has already.
+            if all(repo.git("diff", "--name-only", old, sha, "--", ".github/workflows") for old in (main, tip)):
+                return say(f"{sha[:8]} passed, and changes a workflow that has changed again since: main moves with the next that passes")
             say(f"main moves up to {sha[:8]}, which passed")
             if repo.push({"main": sha}) and not repo.prefix:
                 subprocess.run(["gh", "workflow", "run", "pages.yml", "--ref", "main"], check=True)
