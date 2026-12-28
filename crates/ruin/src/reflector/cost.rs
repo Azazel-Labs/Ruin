@@ -163,10 +163,10 @@ impl CostView {
     pub(crate) fn take(&mut self, page: &Document, report: FrameReport) {
         match (self.record.wants(page), self.due) {
             (true, true) => {
-                self.record.push(Some(page), report.clone());
+                self.record.push(report.clone());
                 self.show(page, report);
             }
-            (true, false) => self.record.push(Some(page), report),
+            (true, false) => self.record.push(report),
             (false, true) => self.show(page, report),
             (false, false) => {}
         }

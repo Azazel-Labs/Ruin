@@ -2885,18 +2885,11 @@ worked out from what a capture holds, so older files have them too. A step insid
 nothing until the step that puts the group on the page, which it names. Draws the renderer leaves out because something
 opaque covers them count for nothing in a step's bounds and cost, though the replay paints them.
 
-A `FrameRecorder` opens its frames as captures (`FrameRecorder::capture`). While recording it keeps a plain copy of each
-display list with the element each command draws for, and everything else a capture holds is made when a frame is opened.
-A frame whose paint path is `None` shares the list of the one before, at its own time. Elements are named when first
-drawn, as they may be gone later. The copies take at most 32 MB (`FrameRecorder::set_drawing_limit`), counting outlines
-the lists share once and pictures only when nothing else has them. Past that the frames with the quickest updates lose
-theirs first, and those built again last; a frame that would be the first to go isn't copied at all.
-
 What a capture doesn't hold yet, for a tool that shows a frame being made:
 
 - The element tree with its boxes: only elements that commands draw for are kept. Adding it needs a new
   `CAPTURE_VERSION`.
-- Frames within a `Recording`, the file, which keeps each frame's report but nothing to draw it from.
+- Frames within a `Recording`, which keeps each frame's report but nothing to draw it from.
 - What made each box lay out again, and why a batch of draws ended where it did.
 - What effects and host canvases cost: they're steps with no draws, so their cost isn't known, not zero.
 - Quick stepping: every replay draws the page from its first command.
