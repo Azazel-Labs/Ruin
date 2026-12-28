@@ -379,7 +379,12 @@ impl Animating {
             !over
         });
         self.sync_overlaps(media, cx, &restarted, repaint);
-        for node in nodes.chain(replayed) {
+        let nodes = nodes.chain(replayed);
+        // A theme that restyles a page where nothing is animated or triggered: there's nothing to ask its elements.
+        let still = nodes.size_hint().1.is_none_or(|n| n > 256)
+            && media.tracks.iter().all(|t| t.animation.is_none())
+            && self.still(cx.styles);
+        for node in nodes.take(if still { 0 } else { usize::MAX }) {
             self.note_triggers(cx, node);
             self.sync_node(media, cx, node, repaint);
         }

@@ -582,19 +582,12 @@ impl<'a> Cascader<'a> {
         styles: &mut Styles,
         diags: &mut Vec<Diagnostic>,
     ) -> Styled {
-        let (tree, sheets) = (self.tree, self.sheets);
+        let tree = self.tree;
         let element = if own { tree.element(node) } else { None };
         let hinted = element.is_some_and(|e| self.hinted(node, e));
         let s = &mut self.scratch;
         // What else the style comes from: inline declarations, and an svg element's presentation attributes.
         let svg = element.is_some_and(|e| !s.svg_tags.is_empty() && s.svg_tags.contains(&e.tag));
-        let in_svg = !s.svg_tags.is_empty() && tree.element(node).is_some_and(|e| s.svg_tags.contains(&e.tag));
-        let in_svg_parent = in_svg
-            && tree
-                .node(node)
-                .parent()
-                .and_then(|p| tree.element(p))
-                .is_some_and(|e| s.svg_tags.contains(&e.tag));
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
@@ -612,17 +605,6 @@ impl<'a> Cascader<'a> {
         );
         // An element with samples of custom properties (or a generated box of its with them) is styled anew: its
         // style is of the time.
-        let generated_of = |owner: NodeId, kind: u32| -> Option<NodeId> {
-            let g = tree.generated(owner);
-            match kind {
-                k if k == PseudoElement::Before as u32 => g[0],
-                k if k == PseudoElement::After as u32 => g[1],
-                k if k == PseudoElement::Marker as u32 => g[2],
-                k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
-                k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
-                k => part_box(tree, owner, k),
-            }
-        };
         let sampled = !styles.custom_samples.is_empty()
             && (styles.custom_samples.contains_key(&node)
                 || tree.generated(node).iter().flatten().any(|&g| {
@@ -632,7 +614,7 @@ impl<'a> Cascader<'a> {
                 || PARTS
                     .clone()
                     .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
-        let mut slot = if s.no_share || sampled {
+        let slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -718,6 +700,45 @@ impl<'a> Cascader<'a> {
             s.matched.clear();
             s.matched.extend_from_slice(&s.matched_sets[set as usize]);
         }
+        self.made(node, parent, own, svg, slot, cq, styles, diags)
+    }
+
+    /// [`Cascader::styled`], of an element whose style isn't one to share: its matched rules are in `matched`, and it
+    /// goes in shared slot `slot`, if any. Apart, as it takes a lot of stack, which most elements needn't touch.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    fn made(
+        &mut self,
+        node: NodeId,
+        parent: StyleId,
+        own: bool,
+        svg: bool,
+        mut slot: Option<usize>,
+        cq: (f32, f32),
+        styles: &mut Styles,
+        diags: &mut Vec<Diagnostic>,
+    ) -> Styled {
+        let (tree, sheets) = (self.tree, self.sheets);
+        let element = if own { tree.element(node) } else { None };
+        let s = &self.scratch;
+        let in_svg = !s.svg_tags.is_empty() && tree.element(node).is_some_and(|e| s.svg_tags.contains(&e.tag));
+        let in_svg_parent = in_svg
+            && tree
+                .node(node)
+                .parent()
+                .and_then(|p| tree.element(p))
+                .is_some_and(|e| s.svg_tags.contains(&e.tag));
+        let generated_of = |owner: NodeId, kind: u32| -> Option<NodeId> {
+            let g = tree.generated(owner);
+            match kind {
+                k if k == PseudoElement::Before as u32 => g[0],
+                k if k == PseudoElement::After as u32 => g[1],
+                k if k == PseudoElement::Marker as u32 => g[2],
+                k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
+                k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
+                k => part_box(tree, owner, k),
+            }
+        };
         let was = styles.id(node).filter(|_| styles.leaving);
         // The parent's style is read while the rest of the store is written.
         let Styles {

@@ -55,8 +55,14 @@ pub(crate) struct Carousels {
 impl Carousels {
     /// Takes in the styles of `nodes`, which changed: which of them group links, and which are initial targets.
     pub(crate) fn styled(&mut self, tree: &Tree, styles: &Styles, nodes: impl Iterator<Item = NodeId>) {
-        for n in nodes {
+        let mut nodes = nodes.peekable();
+        if nodes.peek().is_some() {
             (self.settled, self.answered) = (None, None);
+        }
+        if styles.none_of_many(&nodes, |s| s.scroll_snap.is_some()) {
+            return;
+        }
+        for n in nodes {
             let Some(s) = styles.get(n) else { continue };
             let snap = s.snap();
             if !(snap.target_group || snap.initial_target) || tree.element(n).is_none() {

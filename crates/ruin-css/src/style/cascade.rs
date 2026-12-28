@@ -694,6 +694,13 @@ impl Styles {
         self.slab.iter().any(is)
     }
 
+    /// Whether `is` holds for none of the styles, asked only when `nodes` are many: a theme restyles a whole page, whose
+    /// elements share few styles, which are quicker to look through than the elements. False when that isn't sure.
+    #[doc(hidden)]
+    pub fn none_of_many(&self, nodes: &impl Iterator, is: impl FnMut(&ComputedStyle) -> bool) -> bool {
+        nodes.size_hint().1.is_none_or(|n| n > 256) && !self.any(is)
+    }
+
     /// Whether an element may ask the app for a look (`appearance: host(<name>)`): false when none does.
     pub fn any_look(&self) -> bool {
         self.slab.iter().any(|s| s.host_look.is_some())
