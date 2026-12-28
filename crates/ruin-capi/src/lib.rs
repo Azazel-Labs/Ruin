@@ -191,6 +191,9 @@ pub mod compare;
 #[cfg(feature = "gpu")]
 pub mod shaders;
 
+#[cfg(all(test, feature = "im"))]
+mod parity;
+
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 /// contract changes incompatibly. Compare it with [`ruin_abi_version`](ffi::ruin_abi_version).
 pub const RUIN_ABI_VERSION: u32 = 25;

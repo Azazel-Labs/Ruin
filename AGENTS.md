@@ -104,6 +104,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   listed in `cook/types.rs`: Ruin doesn't compile until a new variant or field is there too. When
   `ruins_own_sheets_are_cooked` fails, run `cargo xtask own-sheets` and commit `cook/own.bin`; after a merge conflict in
   it, take either side and do the same.
+- **Every way of writing Ruin has every control.** Immediate mode, `ruin::widgets`, `ui!` and C are built side by side, and
+  taken through the same clicks and keys, by the tests in `crates/ruin-capi/src/parity`. A new control or function goes
+  in its list, with a reason for each way that lacks it. They fail until it does, and when the page, what a screen
+  reader hears or a value differs. `RUIN_PARITY_WRITE=1 cargo test -p ruin-capi parity` writes design.md's table from it.
 - **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
   `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
   patched instances. A new mutation, cache or in-place update gets the same kind of test.
