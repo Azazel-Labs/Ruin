@@ -1011,9 +1011,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
-  `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C
-  (a window follows the system's light or dark for a page with [the native style](#the-native-style));
-  changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
+  `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
+  C. Ruin's own window sets the last two for every page as the user has them in the system: less motion on Windows, macOS
+  and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
+  style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
   range screen that scrolls: `color`, `color-index`, `color-gamut`, `dynamic-range`, `overflow-block`,
@@ -1388,7 +1389,7 @@ The page is the same everywhere; the sheet under it is the system's: iOS on iPho
 Windows 11 on Windows, macOS 26 on a Mac, and on Linux KDE's Breeze in Plasma and GNOME's look everywhere else. The web
 can't tell which it's on, so it has a plain look unless the host says (`Document::set_platform`). A page made without a
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
-another host says so with `Document::set_media_preferences`. On a desktop it also follows
+another host says so with `Document::set_media_preferences`. On a desktop this page, like any other, also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
 open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,

@@ -1248,8 +1248,10 @@ The application supplies platform settings or its own overrides on the document-
 does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
-`window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
-except that the window tells a page with the native style (below) the system's light or dark setting. On
+`window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
+page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
+right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
+dark look nobody tried would come up in half of one. On
 phones the window also sets the safe area insets and text scale below. It asks Android through JNI
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
