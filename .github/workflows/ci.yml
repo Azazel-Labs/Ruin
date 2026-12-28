@@ -14,6 +14,12 @@ name: CI
 # shares the next. So the quick ones ought to take ten minutes, and half of GitHub's 20 machines, as a release under way
 # needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
 
+# A PC of ours takes most of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
+# deleted after it, and that has this repository's code and a build of main already: `clean: false` keeps those, and
+# there's no cache to fetch. A pull request never goes there, nor does a job with a secret, one that writes anything, or
+# what a release is checked or built by. A job that is run again goes to GitHub, and all of them do once the repository's
+# variable RUIN_BUILDER is deleted.
+
 on:
   push:
     branches: [hopper, 'dev/rehearsal/hopper', 'stable/**']
@@ -55,8 +61,12 @@ jobs:
     if: ${{ !inputs.jobs || contains(inputs.jobs, ' look ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       spared: ${{ steps.look.outputs.spared }}
+      pc: ${{ steps.pc.outputs.pc }}
     steps:
       - uses: actions/checkout@v7
         if: endsWith(github.ref, '/hopper')
@@ -68,6 +78,25 @@ jobs:
       - id: look
         if: endsWith(github.ref, '/hopper')
         run: python3 -B scripts/look.py "refs/remotes/origin/${GITHUB_REF_NAME%hopper}main" >> "$GITHUB_OUTPUT" || true
+      # The name to ask for our PC by, or nothing, and then GitHub's machines are used. Each push to the hopper gives the PC
+      # an empty job too (pc.yml). It's off, or has no machine free, when it hasn't done the last of those by now.
+      - id: pc
+        if: >-
+          vars.RUIN_BUILDER && github.ref == 'refs/heads/hopper' && contains('push workflow_dispatch', github.event_name) &&
+          github.run_attempt == 1 && !inputs.commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ vars.RUIN_BUILDER }}
+        run: |
+          for _ in 1 2 3 4 5 6 7 8; do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc.yml/runs?branch=hopper&per_page=1" --jq '
+              .workflow_runs[0] | if .status != "completed" then "waits"
+              elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "done" else "none" end') || last=none
+            echo "The PC's last empty job: $last"
+            if [ "$last" != waits ]; then break; fi
+            sleep 5
+          done
+          if [ "$last" = done ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
 
   # What's written, rather than what's built, so whatever changed.
   words:
@@ -139,15 +168,19 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' quality ')) || contains(inputs.jobs, ' quality '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       # All features include Linux with no window system, which builds with these libraries' headers.
@@ -211,15 +244,19 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' features ')) || contains(inputs.jobs, ' features '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       # The window reads gamepads with libudev, and Linux with no window system builds with the others.
@@ -282,15 +319,18 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' breaking ')) || contains(inputs.jobs, ' breaking '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
           # The releases' tags: which notes are new, and the last release's ruin.h.
           fetch-depth: 0
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check that the C API's version goes up when it breaks
         run: python3 -B scripts/abi.py
       - name: Check that each mark raised since the last release has its reason and the maintainer's OK
@@ -310,15 +350,19 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' conformance ')) || contains(inputs.jobs, ' conformance '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
@@ -373,17 +417,21 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' smoke ')) || contains(inputs.jobs, ' smoke '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install lavapipe
@@ -536,7 +584,7 @@ jobs:
           - name: Nintendo 3DS and PS Vita
             targets: armv6k-nintendo-3ds armv7-sony-vita-newlibeabihf
             homebrew: true
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
       TARGETS: ${{ matrix.targets }}
@@ -546,8 +594,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -557,6 +608,7 @@ jobs:
           if [ -n "$HOMEBREW" ]; then rustup component add rust-src; exit; fi
           for target in $TARGETS; do rustup target add "$target"; done
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           key: ${{ matrix.targets }}
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
@@ -564,6 +616,9 @@ jobs:
         if: matrix.homebrew
         env:
           RUSTC_BOOTSTRAP: 1
+          # Some crates' build scripts read that, so one folder for this and the other platforms has each compile the
+          # other's crates again.
+          CARGO_TARGET_DIR: target/consoles
         run: |
           for target in $TARGETS; do
             cargo check -Z build-std=std,panic_abort -p ruin -p ruin-capi --no-default-features --features ruin-capi/api \
@@ -1025,15 +1080,19 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' c-api ')) || contains(inputs.jobs, ' c-api '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check that the header and the bindings are current

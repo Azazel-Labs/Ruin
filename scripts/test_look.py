@@ -36,6 +36,22 @@ class Look(unittest.TestCase):
             self.assertRegex(jobs[name], r"(?m)^    needs: .*\blook\b", name)
             self.assertIn(f"!contains(needs.look.outputs.spared, ' {name} ')", jobs[name])
 
+    def test_what_goes_to_our_pc(self):
+        """Only quick jobs, by what `look` says, with no secret and no permission of their own (AGENTS.md)."""
+        for file in os.listdir(os.path.join(look.ROOT, ".github", "workflows")):
+            if file == "pc.yml":  # Its one job does nothing.
+                continue
+            top, _, jobs = read(".github", "workflows", file).partition("\njobs:\n")
+            jobs = re.split(r"(?m)^  ([\w-]+):\n", jobs)[1:]
+            for name, text in zip(jobs[::2], jobs[1::2]):
+                runs_on = " ".join(re.findall(r"(?m)^    runs-on: (.*)$", text))
+                if not re.search(r"RUIN_BUILDER|ruin-builder|self-hosted|outputs\.pc", runs_on):
+                    continue
+                self.assertEqual((file, runs_on), ("ci.yml", "${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}"), name)
+                self.assertIn(name, look.QUICK)
+                self.assertNotRegex(text, r"secrets\.|github\.token|GITHUB_TOKEN|(?m:^    permissions:)", name)
+                self.assertRegex(top, r"\npermissions:\n  contents: read\n\n")
+
     def test_what_a_quick_job_reads_is_said(self):
         """A test of a quick job that begins to read a document needs a line in READ_BY."""
         for path, documents in [("crates/ruin/tests/gpu/smoke.rs", {"README.md"}), ("crates/ruin/examples/bind/shop.rs", {"docs/binding.md"})]:

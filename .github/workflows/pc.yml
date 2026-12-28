@@ -1,0 +1,22 @@
+name: PC
+
+# Shows whether our own PC takes jobs, by giving it one that does nothing with each push to the hopper. ci.yml looks how the
+# last one went (`look`), and nothing waits for it longer than that. While the PC is off, only the newest is left waiting.
+
+on:
+  push:
+    branches: [hopper]
+
+permissions: {}
+
+concurrency:
+  group: pc
+  cancel-in-progress: true
+
+jobs:
+  there:
+    if: ${{ vars.RUIN_BUILDER }}
+    runs-on: ${{ vars.RUIN_BUILDER }}
+    timeout-minutes: 5
+    steps:
+      - run: 'true'

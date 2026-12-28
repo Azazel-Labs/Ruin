@@ -135,6 +135,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   their times don't settle a question about the GPU: the profiling PC's do, once it's on, for any branch pushed
   here (bench/history/README.md, "A machine of your own"). Never register a self-hosted runner with this repository,
   which is public.
+- **One PC of ours runs the hopper's quick Linux checks,** each in a virtual machine that is deleted after it (the runner
+  group `ruin-builder`). `ci.yml` says which and when, and without the repository variable `RUIN_BUILDER` they all run at
+  GitHub. Never send it a pull request's job, one with a secret or write access, or one that builds or publishes what
+  others download.
 - Ruin's stages are marked with `profiling::scope!("ruin ...")` (docs/profiling.md). A new stage, or a slow path one can
   fall into, gets one, but not what runs for every box or glyph. `ruin-css` has none, as
   `ruin-macros` runs it too: mark where it's called.
