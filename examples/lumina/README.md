@@ -29,6 +29,18 @@ A page over the game finds what it shows, and what it calls, in the class that o
 #include "RuinPage.h"
 
 REFLECT()
+struct SShopItem
+{
+    GENERATED_BODY()
+
+    PROPERTY()
+    FString Name;
+
+    PROPERTY()
+    int32 Price = 0;
+};
+
+REFLECT()
 class CShop : public CWorldSubsystem
 {
     GENERATED_BODY()
@@ -64,6 +76,9 @@ what differs. It closes with the object. Saving the page's file shows at once.
 
 - **Any `PROPERTY()` is a value,** and so is a `FUNCTION()` that takes nothing and returns something. Case and underscores
   don't count, and neither does the `b` of `bOpen`. `PROPERTY(Bind = "title")` gives one another name.
+- **`{{hero.name}}`** is a field of a struct or an object, and an enum is its name: `data-class-hurt="state == 'Hurt'"`.
+- **`data-if="canBuy(item.price)"`** shows an element if your `FUNCTION() bool CanBuy(int32 Price) const` says so. It can read
+  the object's members: it's asked again each frame.
 - **`TVector` and `THashMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`, in the order of their keys.
 - **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TStrongObjectPtr`.
   To change a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.

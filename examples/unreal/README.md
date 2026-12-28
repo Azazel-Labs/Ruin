@@ -59,6 +59,18 @@ A page over the game finds what it shows, and what it calls, in the object that 
 ```cpp
 #include "RuinViewBase.h"  // and "RuinUnreal" in your module's dependencies
 
+USTRUCT()
+struct FShopItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FString Name;
+
+	UPROPERTY()
+	int32 Price = 0;
+};
+
 UCLASS()
 class AShop : public AActor
 {
@@ -86,21 +98,24 @@ public:
 ```
 
 Nothing is registered, and nothing has to say that it changed: the page reads the object each frame and works out again only
-what differs. It closes with the object or its level, or when you call `Close()` on what `ShowPage` returns. Saving the page's
+what differs. The page's path is from your project's folder. It closes with the object or its level, or when you call `Close()` on what `ShowPage` returns. Saving the page's
 file shows at once.
 
 - **Any `UPROPERTY()` is a value,** and so is a `UFUNCTION()` that takes nothing and returns something. Case and underscores
   don't count, and neither does the `b` of `bOpen`.
 - **Blueprints work the same way.** `Show Page` is a node, and a Blueprint's variables, functions and events are found by their
   names, without their spaces: `{{maxHealth}}` is `Max Health`.
+- **`{{hero.name}}`** is a field of a struct or an object, and an enum is its name: `data-class-hurt="state == 'Hurt'"`.
+- **`data-if="canBuy(item.price)"`** shows an element if your `UFUNCTION() bool CanBuy(int32 Price) const` says so. It can
+  read the object's members: it's asked again each frame.
 - **`TArray`, `TSet` and `TMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`.
 - **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TObjectPtr`. To change
   a struct in a list, take its row: `data-for="item, row in items"` and `buy(row)`.
 - **`data-value="volume"` goes both ways:** what's typed is set on `Volume`, through its `Setter` if it has one.
 - **A wrong name is a warning in the log,** with its line and what to write:
   ``shop.html:3:4: `golds`: AShop has no Golds. Did you mean Gold?``
-- **The last argument makes it a menu,** which shows the cursor and takes the mouse, the keyboard and the gamepad until it
-  closes. Without it the game keeps them.
+- **`ERuinPage::Menu`** shows the cursor and takes the mouse, the keyboard and the gamepad until it closes. `ERuinPage::Hud`, the
+  default, leaves them to the game.
 
 A page [in the world](#pages-in-the-world) binds the same way, `Panel->GetView()->Bind(this)`, and so does a view of your own. Bind another object
 later, the next shop's say, and the page opens again with that one's values.
