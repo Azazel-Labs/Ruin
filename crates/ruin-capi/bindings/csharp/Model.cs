@@ -27,7 +27,7 @@ namespace Ruin
         }
 
         public static implicit operator ModelValue(string text) =>
-            new ModelValue(RuinNative.RUIN_VALUE_STRING, 0, text ?? string.Empty);
+            new ModelValue(RuinNative.RUIN_VALUE_TEXT, 0, text ?? string.Empty);
 
         public static implicit operator ModelValue(double number) =>
             new ModelValue(RuinNative.RUIN_VALUE_NUMBER, number, null);
@@ -35,15 +35,15 @@ namespace Ruin
         public static implicit operator ModelValue(bool on) => new ModelValue(RuinNative.RUIN_VALUE_BOOL, on ? 1 : 0, null);
 
         /// <summary>
-        /// <c>RUIN_VALUE_BOOL</c>, <c>RUIN_VALUE_NUMBER</c> or <c>RUIN_VALUE_STRING</c>. In what a handler or a function is given,
+        /// <c>RUIN_VALUE_BOOL</c>, <c>RUIN_VALUE_NUMBER</c> or <c>RUIN_VALUE_TEXT</c>. In what a handler or a function is given,
         /// <c>RUIN_VALUE_RECORD</c> is a whole record: see <see cref="IsRecord"/>.
         /// </summary>
         public uint Kind => kind;
 
         /// <summary>It as a number: true is 1, and neither text nor a record is one.</summary>
-        public double Number => kind == RuinNative.RUIN_VALUE_STRING || IsRecord ? double.NaN : number;
+        public double Number => kind == RuinNative.RUIN_VALUE_TEXT || IsRecord ? double.NaN : number;
 
-        public bool Boolean => IsRecord || (kind == RuinNative.RUIN_VALUE_STRING ? !string.IsNullOrEmpty(text) : number != 0);
+        public bool Boolean => IsRecord || (kind == RuinNative.RUIN_VALUE_TEXT ? !string.IsNullOrEmpty(text) : number != 0);
 
         /// <summary>
         /// Whether a handler was given a whole record, <c>buy(item)</c>: row <see cref="Row"/> of the list called
@@ -57,7 +57,7 @@ namespace Ruin
 
         public override string ToString() => kind switch
         {
-            RuinNative.RUIN_VALUE_STRING => text ?? string.Empty,
+            RuinNative.RUIN_VALUE_TEXT => text ?? string.Empty,
             RuinNative.RUIN_VALUE_BOOL => number != 0 ? "true" : "false",
             RuinNative.RUIN_VALUE_RECORD => string.Empty,
             _ => number.ToString(CultureInfo.InvariantCulture),
@@ -69,11 +69,11 @@ namespace Ruin
 
         public override int GetHashCode() => HashCode.Combine(kind, number, text);
 
-        internal string TextOrNull => kind == RuinNative.RUIN_VALUE_STRING ? text ?? string.Empty : null;
+        internal string TextOrNull => kind == RuinNative.RUIN_VALUE_TEXT ? text ?? string.Empty : null;
 
         internal static ModelValue From(RuinModelValue v) => v.kind switch
         {
-            RuinNative.RUIN_VALUE_STRING => v.text.ToString(),
+            RuinNative.RUIN_VALUE_TEXT => v.text.ToString(),
             RuinNative.RUIN_VALUE_BOOL => v.boolean != 0,
             RuinNative.RUIN_VALUE_RECORD => new ModelValue(v.kind, v.number, v.text.ToString()),
             _ => v.number,

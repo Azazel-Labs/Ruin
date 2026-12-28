@@ -151,7 +151,7 @@ struct Value {
         switch (from.kind) {
         case RUIN_VALUE_BOOL: set_bool(from.boolean); break;
         case RUIN_VALUE_NUMBER: set_number(from.number); break;
-        case RUIN_VALUE_STRING: set_text(from.text.ptr, from.text.len); break;
+        case RUIN_VALUE_TEXT: set_text(from.text.ptr, from.text.len); break;
         default: clear(); break;
         }
     }

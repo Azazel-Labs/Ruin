@@ -2393,8 +2393,8 @@ namespace Ruin
     // model -------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-    /// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+    /// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+    /// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinModelValue
@@ -10562,7 +10562,7 @@ namespace Ruin
 
         public const uint RUIN_VALUE_NUMBER = 1;
 
-        public const uint RUIN_VALUE_STRING = 2;
+        public const uint RUIN_VALUE_TEXT = 2;
 
         /// <summary>
         /// A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,

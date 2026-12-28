@@ -26,11 +26,11 @@ unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data:
         assert_eq!((said(call.name).as_str(), call.arg_count), ("money", 1));
         let arg = *call.args;
         shop.calls.push(match arg.kind {
-            RUIN_VALUE_STRING => said(arg.text),
+            RUIN_VALUE_TEXT => said(arg.text),
             _ => arg.number.to_string(),
         });
         match arg.number {
-            _ if arg.kind == RUIN_VALUE_STRING => {
+            _ if arg.kind == RUIN_VALUE_TEXT => {
                 assert_eq!(ruin_answer_fail(answer, RuinStr::of("not a number")), RUIN_OK)
             }
             n if n < 0.0 => {

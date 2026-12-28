@@ -21,7 +21,7 @@ pub(super) fn number(n: f64) -> RuinModelValue {
 }
 pub(super) fn text(s: &str) -> RuinModelValue {
     RuinModelValue {
-        kind: RUIN_VALUE_STRING,
+        kind: RUIN_VALUE_TEXT,
         text: view(s),
         ..number(0.0)
     }
@@ -208,7 +208,7 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
         assert_eq!(content(&d, "ok"), "after");
         let mut value = number(0.0);
         assert_eq!(ruin_model_get(m, view("value"), &mut value), RUIN_OK);
-        assert_eq!(value.kind, RUIN_VALUE_STRING);
+        assert_eq!(value.kind, RUIN_VALUE_TEXT);
         assert_eq!(utf8(value.text, "value").unwrap(), "after");
         assert_eq!(ruin_model_get(m, view("absent"), &mut value), RUIN_ERROR_RANGE);
         assert_eq!(ruin_model_get(m, view("value"), std::ptr::null_mut()), RUIN_ERROR_NULL);

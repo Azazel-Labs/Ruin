@@ -5807,8 +5807,8 @@ RuinStatus ruin_browser_add_font(
 // the document. Free the model when finished. Its last document edits remain. Callbacks are synchronous;
 // do not reenter the model/document, throw exceptions or longjmp through Ruin. Models cannot cross threads.
 
-// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
-// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
+// A boolean, a number or text, as `kind` says. Only the field it names is read. Text given is copied;
+// text returned lasts until the next call on the model. All numbers use f64, as markup expressions do.
 typedef struct RuinModelValue {
     uint32_t kind;
     bool boolean;
@@ -5820,7 +5820,7 @@ typedef struct RuinModelValue {
 
 #define RUIN_VALUE_NUMBER 1u
 
-#define RUIN_VALUE_STRING 2u
+#define RUIN_VALUE_TEXT 2u
 
 // A record, as an argument of a function or a handler alone: `text` is the name of its list and `number` its row there,
 // or the record's own name and 0.
@@ -8829,7 +8829,7 @@ static inline RuinModelValue ruin_value_number(double number) {
 
 static inline RuinModelValue ruin_value_text(RuinText text) {
     RuinModelValue v = ruin_value_bool(false);
-    v.kind = RUIN_VALUE_STRING;
+    v.kind = RUIN_VALUE_TEXT;
     v.text = text;
     return v;
 }
