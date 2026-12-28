@@ -180,6 +180,7 @@ impl Document {
             gliders: Default::default(),
             view_transition: None,
             leaving: Vec::new(),
+            wake: f64::INFINITY,
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),

@@ -86,7 +86,7 @@ use popups::Popups;
 ///   `menu_item("Open", "Ctrl+O") => open()`, `menu_check("Grid", "", grid)`, and the containers `app()`,
 ///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `props_with(view)`, `prop("Name")`,
 ///   `prop_or("Name", value, default)`, `prop_when("Name", on)`, `prop_wide()`, `prop_group("Name", open)` and
-///   `status_bar()`; `props_bar(view)` searches a grid.
+///   `status_bar()`; `props_bar(view)` searches a grid, and `toasts(list)` shows a [`Toasts`].
 /// - Plain elements: `div.card(id = "hp", title = name.get(), class:low = health.get() < 20) { .. }`. Classes
 ///   after dots and attributes given as string literals are written into the element's markup; other attributes
 ///   follow their expressions, and `class:name = on` keeps a class while `on` is true. `=> handler` after one
@@ -359,13 +359,17 @@ mod tests_places;
 #[cfg(test)]
 mod tests_props;
 #[cfg(test)]
+mod tests_toasts;
+#[cfg(test)]
 mod tests_tools;
+mod toasts;
 mod tools;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
 pub use crate::components::{
-    Column, DragSpec, Edge, Level, Sort, SpinSpec, TreeMove, TreeRow, icons, resize_rect, tree_key,
+    Column, DragSpec, Edge, Level, Sort, SpinSpec, Toast, ToastId, Toasts, TreeMove, TreeRow, icons, resize_rect,
+    tree_key,
 };
 pub use dock::DockHooks;
 pub use events::{Length, On, deg, em, percent, px, rem, vh, vw};

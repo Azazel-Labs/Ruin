@@ -9,6 +9,9 @@ impl Document {
     /// repaints the ones whose frame moved.
     pub fn set_time(&mut self, seconds: f64) {
         let before = std::mem::replace(&mut self.media.time, seconds);
+        if seconds >= self.wake {
+            self.wake = f64::INFINITY;
+        }
         // Copies of an animation playing alike (a list of spinners) find whether its frame moved once.
         let mut last: Option<(*const Animation, bool, Playback, bool)> = None;
         let moved = self.media.playing.iter().filter_map(|(&n, p)| {
@@ -142,17 +145,17 @@ impl Document {
     }
 
     /// Whether an animation is still playing at the current time: one that loops, or hasn't reached its end, or a
-    /// transition that hasn't; or an animated picture is in view; or input moves on by itself (a held direction
+    /// transition that hasn't; or an animated picture is in view; or a toast has a time to go at; or input moves on by itself (a held direction
     /// repeating, a fling, a gamepad's stick scrolling). A host keeps advancing the clock and drawing frames while it is,
     /// or sleeps until [`Document::next_frame_at`].
     pub fn is_animating(&self) -> bool {
-        self.films.next().is_finite() || self.moves()
+        self.films.next().is_finite() || self.wake.is_finite() || self.moves()
     }
 
     /// When the page next changes by itself, on the clock's own time ([`Document::set_time`]): the current time while
     /// something moves with every frame, the time of its next frame when only animated pictures (GIF, WebP or PNG files)
-    /// play, and `None` when nothing does. A host that sleeps until then, unless there's input, draws no more often than
-    /// the page changes. It holds from an update to the next change of the page.
+    /// play or a toast waits for its time to be up, and `None` when nothing does. A host that sleeps until then, unless
+    /// there's input, draws no more often than the page changes. It holds from an update to the next change of the page.
     ///
     /// ```
     /// # use ruin::document::{Document, Viewport};
@@ -164,7 +167,14 @@ impl Document {
         if self.moves() {
             return Some(self.media.time);
         }
-        Some(self.films.next()).filter(|t| t.is_finite())
+        Some(self.films.next().min(self.wake)).filter(|t| t.is_finite())
+    }
+
+    /// Has the host draw a frame at `time`, though nothing on the page moves before it: a toast's time is up then, say.
+    /// The soonest one asked for counts, until the clock comes to it.
+    #[cfg(any(feature = "im", feature = "widgets"))]
+    pub(crate) fn wake_at(&mut self, time: f64) {
+        self.wake = self.wake.min(time);
     }
 
     /// Whether anything changes with every frame, as an animation does and a picture doesn't: a renderer that draws those by the

@@ -88,11 +88,16 @@ mod tests_menus;
 #[cfg(test)]
 mod tests_props;
 #[cfg(test)]
+mod tests_toasts;
+#[cfg(test)]
 mod tests_tools;
+mod toasts;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
-pub use crate::components::{Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, set_flavor};
+pub use crate::components::{
+    Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, Toast, ToastId, Toasts, set_flavor,
+};
 use classes::ClassSets;
 pub use dock::DockApp;
 pub use inspect::{Inspect, InspectList, InspectOptions};
@@ -347,6 +352,8 @@ pub struct Context {
     pending_select: Option<u64>,
     /// The text typed into each picker's search box, by its id.
     filters: FastMap<u64, String>,
+    /// How long the toasts have left, by the id of what shows them.
+    toasts: FastMap<u64, crate::components::ToastClock>,
     /// The next widget's icon, from [`Ui::icon`].
     pending_icon: String,
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
@@ -462,6 +469,7 @@ impl Context {
             tree_depth: 0,
             pending_select: None,
             filters: FastMap::default(),
+            toasts: FastMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
             placed: Vec::new(),

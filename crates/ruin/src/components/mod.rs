@@ -42,6 +42,7 @@ mod resize;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
+mod toasts;
 
 pub use behavior::{
     DRAG_THRESHOLD, DragSpec, FLYOUT_HOVER_FRAMES, FLYOUT_LEAVE_FRAMES, FLYOUT_SLIDE_FRAMES, Level, MIN_PANE,
@@ -64,6 +65,9 @@ pub(crate) use props::disable_controls;
 pub use props::{PropsView, filter_props, props_split, stripe_props, write_props_style};
 pub use resize::{Edge, resize_rect};
 pub use spin::{SpinControl, SpinSpec};
+pub use toasts::{TOAST_SECONDS, Toast, ToastId, Toasts};
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use toasts::{ToastClock, write_toast};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Kit::new`] adds it to the page as
 /// the style sheet named [`THEME_NAME`]; replace it with [`Document::set_stylesheet`] under that name.

@@ -2385,7 +2385,7 @@ axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shar
 and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), tree views that follow the arrow keys, logs that build only the lines in view,
 [property grids](properties.md) (`props`: one divider for every row, groups, lists, defaults, a search, and
 `#[derive(Inspect)]` to build one from a struct), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list

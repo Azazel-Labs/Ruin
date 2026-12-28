@@ -89,6 +89,13 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "toasts",
+        args: &["toasts"],
+        more: false,
+        body: false,
+        handler: false,
+    },
+    Spec {
         name: "separator",
         args: &[],
         more: false,

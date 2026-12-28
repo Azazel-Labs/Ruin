@@ -2759,9 +2759,9 @@ what's still to come to all of them, not a release schedule.
 | Status bar | `status_bar` | `status_bar` | `status_bar` | `status_bar` |  |  |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | arrows, Home and End, Enter, Escape a level at a time, Tab out, and typing a label's start; [menu behavior](menus.md) |  |
 | Context menu | `context_menu` | `context_menu` | — | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
+| Toasts | `toasts` | `toasts` | `toasts` | — | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
 | [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
 | Modal | — | — | — | — |  | next |
-| Toasts | — | — | — | — |  | next |
 | Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
 | Curve, gradient editor | — | — | — | — |  | later |
@@ -2781,6 +2781,7 @@ What one of them lacks, and why:
 - **tabs' menus and closing**: `ui!`, to come: `ui!` has no word for it.
 - **icon**: `ui!`, to come: `ui!` has no word for it.
 - **context menu**: `ui!`, to come: `ui!` has no word for it.
+- **toasts**: C, on its way, with the next change to C's functions.
 - **row with rows of its own**: `ui!`, to come: `ui!` has no word for it.
 - **row with a tip, or turned off**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
 - **row for several objects**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.

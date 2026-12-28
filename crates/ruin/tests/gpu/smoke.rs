@@ -143,6 +143,8 @@ fn immediate_mode() {
     let mut im = ruin::im::Context::new(&mut doc);
     let (mut clicks, mut vsync, mut volume, mut name) = (0, true, 0.25f32, String::from("smoke"));
     let mut at = [1.0f32, 2.0, 3.0];
+    let mut toasts = ruin::im::Toasts::new();
+    toasts.show(ruin::im::Toast::new("No signal").level(ruin::im::Level::Error));
     let mut build = |doc: &mut Document, im: &mut ruin::im::Context| {
         im.frame(doc, |ui| {
             let mut button = None;
@@ -167,6 +169,7 @@ fn immediate_mode() {
                     });
                 });
             });
+            ui.toasts(&mut toasts);
             button.expect("the window was built")
         })
     };
@@ -179,6 +182,8 @@ fn immediate_mode() {
     doc.update(viewport);
     let r = doc.drawn_rect(button).expect("the button is drawn");
     click(&mut doc, (r.x + r.w / 2.0, r.y + r.h / 2.0));
+    // The toast has come in.
+    doc.set_time(1.0);
     build(&mut doc, &mut im);
     doc.update(viewport);
     let problems = im.problems();
@@ -195,6 +200,12 @@ fn immediate_mode() {
         .map(|&n| doc.drawn_rect(n).expect("the divider is drawn").x)
         .collect();
     assert!(parts.len() == 3 && parts.iter().all(|&x| x == parts[0]), "{parts:?}");
+    let toast = doc.drawn_rect(named("ru-toast")[0]).expect("the toast is drawn");
+    assert_eq!(
+        (toast.x + toast.w, toast.y + toast.h),
+        (468.0, 348.0),
+        "the toast's corner"
+    );
     let (rows, striped) = (named("ru-prop"), named("alt"));
     assert_eq!(striped, [rows[1], rows[3]], "the stripes of {rows:?}");
 
