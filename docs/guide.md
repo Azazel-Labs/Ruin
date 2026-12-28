@@ -1498,6 +1498,32 @@ libudev's headers (`libudev-dev` on Debian and Ubuntu, `systemd-devel` on Fedora
 `window` has it, and `window-software` takes it if you add it. In an engine, Ruin never reads gamepads: the engine does, and
 gives them to the page.
 
+### A winit window of your own
+
+With the feature `winit`, `ruin::winit` gives a page what your window hears, and your window the cursor and the input
+method the page wants:
+
+```rust
+use ruin::winit::WindowInput;
+
+let mut input = WindowInput::new(window.scale_factor()); // once for each page
+
+// In your ApplicationHandler's `window_event`:
+let heard = input.input(&mut doc, &event);
+if !heard.taken {
+    // The page had no use for it: it's the game's.
+}
+
+// Each frame, after the page's update:
+input.show(&doc, &window);
+```
+
+It follows the window's scale factor. For a page that isn't at the window's top left corner, or that you scroll, set
+`input.origin` to where its corner is, in the window's pixels. `heard.unscrolled` is how much of a wheel's turn nothing on
+the page took. Give the page a clipboard with `Document::set_clipboard`, or copying and pasting are yours to do
+(`heard.outcome` says when). Winit tells of dragged files without their place, so those aren't passed on.
+`ruin::winit::winit` is the winit in use.
+
 ### A window something else made
 
 An audio plugin's window belongs to the music app, and a toolkit such as SDL, GLFW or baseview makes its own. With the
@@ -2942,6 +2968,7 @@ feature `precompiled` alone.
 | `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
+| `ruin::winit` | `winit` | A page in a [winit window of your own](#a-winit-window-of-your-own): its input, cursor and input method |
 | `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
 | `ruin::surface` | `surface` | A page drawn on the CPU into a [window something else made](#a-window-something-else-made), by its raw handle |
 | `ruin::terminal` | `terminal` | A page [in a terminal](#in-a-terminal): characters, or pixels where it shows images |

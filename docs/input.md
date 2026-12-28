@@ -222,7 +222,7 @@ not a claim that every platform's native select uses the same gestures or event 
 
 Send keys named as the web names them: `key` is what the key means on the user's layout ("a", "ф", "@",
 "Enter", "ArrowLeft", "Dead"), `code` where it is on the keyboard ("KeyA", "Digit2"). Most engines and windowing
-libraries already have both; the bundled window maps winit's. Then send what the key typed, if anything, as
+libraries already have both. With winit, `ruin::winit` [does all of this](guide.md#a-winit-window-of-your-own). Then send what the key typed, if anything, as
 `Input::Text`, unless it was a shortcut (`Modifiers::shortcut()`).
 
 - Shortcuts follow the letter's place when the layout's letter isn't Latin, so Ctrl+A is select-all on a Cyrillic
@@ -675,9 +675,9 @@ assert_eq!(outliner.focused(User::FIRST), None); // taken at once
 
 ## Where to look
 
-- `crates/ruin/src/window/mod.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME, files dragged
-  over the window) and keeps
-  the system's input method at the caret.
+- `crates/ruin/src/winit.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME) for a window of your
+  own, and keeps the system's input method at the caret. `crates/ruin/src/window/mod.rs` is Ruin's own window, which
+  also takes files dragged over it.
 - `crates/ruin/src/bin/ruin/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
   text box over the field being typed into (for the input method and a phone's keyboard), the clipboard's
   events, the drag and drop events, and `navigator.getGamepads()`.

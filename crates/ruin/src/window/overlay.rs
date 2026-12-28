@@ -2,8 +2,6 @@
 //! document into each frame, and the renderer draws it over the page, under the inspector. Also what the overlays
 //! share: their documents recorded into a frame, and the window's input routed to them.
 
-use winit::event::MouseScrollDelta;
-
 use super::*;
 use crate::document::{FrameDelta, RenderNote};
 use crate::render::{FrameCosts, PerfOverlay};
@@ -133,7 +131,7 @@ impl Page {
     ) -> Option<bool> {
         let now = self.now();
         let mods = self.modifiers;
-        let mods = Modifiers::new(mods.shift_key(), mods.control_key(), mods.alt_key(), mods.super_key());
+        let mods = crate::winit::modifiers(mods);
         Some(match input {
             Input::Cursor(at) => {
                 *cursor = *at;
@@ -178,10 +176,7 @@ impl Page {
                 )
             }
             Input::Wheel(delta) => {
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (-x * LINE, -y * LINE),
-                    MouseScrollDelta::PixelDelta(p) => (-p.x as f32 / scale, -p.y as f32 / scale),
-                };
+                let (dx, dy) = crate::winit::wheel(*delta, scale);
                 route(self, PageInput::Wheel { dx, dy })
             }
             Input::Key {

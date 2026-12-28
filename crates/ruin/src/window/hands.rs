@@ -4,9 +4,7 @@
 use winit::event::TouchPhase;
 
 use super::{LINE, PAGE, Page, app};
-use crate::document::{
-    Button, Input as PageInput, KeyEvent, KeyOutcome, Modifiers, Pointer, PointerKind, Response, User,
-};
+use crate::document::{Button, Input as PageInput, KeyEvent, KeyOutcome, Pointer, PointerKind, Response, User};
 
 impl Page {
     /// A point on the window, in window pixels, on the page in CSS pixels, scrolled.
@@ -99,8 +97,7 @@ impl Page {
 
     /// [`Page::key`] on the page, saying whether the page took it.
     fn key_on_page(&mut self, key: &str, code: &str, text: Option<&str>, down: bool, repeat: bool) -> bool {
-        let m = self.modifiers;
-        let mods = Modifiers::new(m.shift_key(), m.control_key(), m.alt_key(), m.super_key());
+        let mods = crate::winit::modifiers(self.modifiers);
         let event = if down {
             KeyEvent::down(key, code)
         } else {
@@ -111,9 +108,7 @@ impl Page {
             .input(User::FIRST, PageInput::Key(event.with_mods(mods).repeated(repeat)));
         // Text comes after its key, unless the key was a shortcut or is part of an input method's composition
         // (which commits its own).
-        let typed = text.filter(|t| {
-            down && !mods.shortcut() && !self.composing && key != "Process" && !t.chars().any(char::is_control)
-        });
+        let typed = crate::winit::typed(text, key, down, mods, self.composing);
         let mut taken = r.taken || r.outcome != KeyOutcome::Ignored;
         if let Some(text) = typed {
             let typed = self.doc.input(User::FIRST, PageInput::Text(text));

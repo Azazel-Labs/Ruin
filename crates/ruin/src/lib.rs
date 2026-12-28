@@ -136,6 +136,9 @@ macro_rules! page {
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;
 
+#[cfg(feature = "winit")]
+pub mod winit;
+
 #[cfg(all(feature = "terminal", any(unix, windows)))]
 pub mod terminal;
 
