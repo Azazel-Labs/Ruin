@@ -223,6 +223,19 @@ mod tests {
         </style><div id="moves"></div><label id="check"><input type="checkbox" id="box">Click</label>
         <div id="shown">Shown</div>"#;
 
+    /// How far the button is moved, in x and y (RUIN_MOVE=-7,14).
+    fn moved() -> (i32, i32) {
+        let v = std::env::var("RUIN_MOVE").unwrap_or_default();
+        v.split_once(',').map_or((0, 0), |(x, y)| (x.parse().unwrap(), y.parse().unwrap()))
+    }
+
+    fn page() -> String {
+        let (x, y) = moved();
+        let to = format!("left: {}px; top: {}px; width: 90px", 10 + x, 60 + y);
+        assert!(PAGE.contains("left: 10px; top: 60px; width: 90px"));
+        PAGE.replace("left: 10px; top: 60px; width: 90px", &to)
+    }
+
     /// A page in a window whose GPU takes over at the frame `switch`, drawn off screen.
     struct Shown {
         doc: Document,
@@ -267,7 +280,7 @@ mod tests {
             });
             let config = config(format, wgpu::TextureUsages::COPY_DST);
             Some(Shown {
-                doc: Document::from_html("start.html", PAGE),
+                doc: Document::from_html("start.html", &page()),
                 scaled: ScaledList::new(),
                 start: on_cpu.then(|| Start::new(&config, true, None, false).expect("it takes pixels")),
                 renderer,
@@ -326,7 +339,7 @@ mod tests {
             let (Some(mut shown), Some(mut gpu)) = (Shown::new(true), Shown::new(false)) else {
                 return;
             };
-            let pointer = Pointer::mouse(40.0, 72.0);
+            let pointer = Pointer::mouse(40.0, 72.0 + moved().1 as f32);
             let button = Button::Primary;
             for frame in 0..16 {
                 for page in [&mut shown, &mut gpu] {
@@ -384,7 +397,7 @@ mod tests {
     #[test]
     fn what_draws_there() {
         let mut page = Shown::new(false).unwrap();
-        let pointer = Pointer::mouse(40.0, 72.0);
+        let pointer = Pointer::mouse(40.0, 72.0 + moved().1 as f32);
         let button = Button::Primary;
         for frame in 0..=10 {
             match frame {
@@ -428,7 +441,7 @@ mod tests {
         let (Some(mut shown), Some(mut gpu)) = (Shown::new(true), Shown::new(false)) else {
             return false;
         };
-        let pointer = Pointer::mouse(40.0, 72.0);
+        let pointer = Pointer::mouse(40.0, 72.0 + moved().1 as f32);
         let button = Button::Primary;
         for frame in 0..18 {
             for page in [&mut shown, &mut gpu] {
