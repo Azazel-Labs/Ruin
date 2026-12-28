@@ -230,3 +230,33 @@ fn big_text_draws_from_fields_and_small_text_from_masks() {
     let dark = img.pixels.chunks(4).filter(|p| p[0] < 10).count();
     assert!(dark > 500, "{dark} dark pixels");
 }
+
+#[test]
+fn a_clips_mask_has_an_end_however_far_apart_its_parts_are() {
+    use crate::paint::vector::{FillRule, PathBuilder};
+    use crate::paint::{ClipPart, ClipPath};
+    // More parts than are covered from their edges.
+    let square = |x: f32, y: f32| {
+        let mut b = PathBuilder::new();
+        b.polyline(&[[x, y], [x + 40.0, y], [x + 40.0, y + 40.0], [x, y + 40.0]], true);
+        ClipPart::new(Arc::new(b.finish()), FillRule::NonZero)
+    };
+    let mask = |at: &[[f32; 2]]| {
+        let clip = ClipPath {
+            parts: at.iter().map(|p| square(p[0], p[1])).collect(),
+            transform: vector::IDENTITY,
+        };
+        cpu::clip_mask(&clip, [0, 0])
+    };
+    let covers = |m: &cpu::GlyphMask, x: i32, y: i32| m.cov[(y - m.y) as usize * m.w + (x - m.x) as usize];
+    let m = mask(&[[-1e6, -1e6], [10.0, 20.0], [1e6, 1e6]]);
+    assert!(m.w * m.h <= 1 << 24, "{} by {}", m.w, m.h);
+    assert_eq!((covers(&m, 30, 40), covers(&m, 60, 40)), (1.0, 0.0));
+    // One that's long one way alone keeps all of the other.
+    let m = mask(&[[10.0, 20.0], [1e6, 1500.0]]);
+    assert_eq!((covers(&m, 30, 40), covers(&m, 60, 40)), (1.0, 0.0));
+    assert!(m.y <= 20 && m.y + m.h as i32 >= 1540);
+    // One far from its origin is where it is.
+    let m = mask(&[[5000.0, 0.0], [5100.0, 0.0]]);
+    assert_eq!((covers(&m, 5120, 20), covers(&m, 5060, 20)), (1.0, 0.0));
+}
