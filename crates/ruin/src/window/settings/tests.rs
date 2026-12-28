@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use super::{Settings, Watch};
+use super::Settings;
+#[cfg(any(windows, target_os = "macos"))]
+use super::Watch;
 use crate::document::{ColorScheme, Contrast, Document, MediaPreferences, Platform, SystemAccent};
 use crate::style::values::Color;
 use crate::window::{Input, Options, Page};
