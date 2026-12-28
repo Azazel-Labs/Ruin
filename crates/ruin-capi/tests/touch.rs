@@ -3,7 +3,7 @@
 use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, input::*, pads::*, touch::*};
 
-const PAGE: &std::ffi::CStr = c"<body style='margin:0'>
+const PAGE: &str = "<body style='margin:0'>
     <div id=stick touch-control=left-stick touch-dead-zone=0 style='position:absolute;left:0;top:100px;width:100px;height:100px'></div>
     <div id=jump touch-control=south style='position:absolute;left:150px;top:100px;width:50px;height:50px'></div>
     <div id=look touch-control='look gestures' style='position:absolute;left:200px;top:0;width:200px;height:300px'></div>
@@ -28,10 +28,10 @@ unsafe fn finger(doc: *mut RuinDocument, id: u64, phase: u32, x: f32, y: f32) {
 fn touch_controls_are_a_gamepad_and_events() {
     // SAFETY: the test owns the document, and every string and output pointer is live.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         // Two target pixels to a CSS one.
         ruin_document_update(doc, 800, 600, 2.0);
-        let node = |id: &std::ffi::CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
+        let node = |id: &str| ruin_document_element(doc, RuinStr::of(id));
         finger(doc, 1, RUIN_PHASE_DOWN, 100.0, 300.0);
         finger(doc, 1, RUIN_PHASE_MOVE, 100.0, 250.0);
         assert!(!ruin_document_take_touch_tick(doc));
@@ -46,7 +46,7 @@ fn touch_controls_are_a_gamepad_and_events() {
         while ruin_document_take_touch_event(doc, &mut e) {
             events.push((e.node, e.kind, e.button));
         }
-        let (stick, jump) = (node(c"stick"), node(c"jump"));
+        let (stick, jump) = (node("stick"), node("jump"));
         assert!(events.contains(&(stick, RUIN_TOUCH_DOWN, 0)));
         assert!(events.contains(&(jump, RUIN_TOUCH_DOWN, 0)) && events.contains(&(jump, RUIN_TOUCH_PAD_DOWN, 0)));
 
@@ -74,9 +74,9 @@ fn touch_controls_are_a_gamepad_and_events() {
 fn a_players_places_are_read_and_put_back() {
     // SAFETY: as above.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         ruin_document_update(doc, 800, 600, 2.0);
-        let jump = ruin_document_element(doc, c"jump".as_ptr(), RUIN_NUL);
+        let jump = ruin_document_element(doc, RuinStr::of("jump"));
         let mut place = RuinTouchPlace::default();
         assert!(!ruin_document_touch_place(doc, 0, &mut place));
         assert_eq!(ruin_document_set_touch_editing(doc, true), RUIN_CHANGED);

@@ -62,7 +62,7 @@ namespace
         std::unique_ptr<ruin::ByName>   Binding;
 
         FPage(const TStrongObjectPtr<CBindingCheck>& InGame, const char* Html)
-            : Game(InGame), Document(ruin_document_from_html(Html, RUIN_NUL))
+            : Game(InGame), Document(ruin_document_from_html(Html))
         {
             Binding = std::make_unique<ruin::ByName>(Reflection, Document, ruin::Object{ static_cast<const CStruct*>(Game->GetClass()), Game.Get(), true },
                                                      [this](const std::string& Line) { Said += Line + "\n"; });
@@ -84,23 +84,23 @@ namespace
 
         std::string Text(const char* Id)
         {
-            const RuinStr All = ruin_document_text_content(Document, ruin_document_element(Document, Id, RUIN_NUL));
+            const RuinStr All = ruin_document_text_content(Document, ruin_document_element(Document, Id));
             return std::string(All.ptr, All.len);
         }
 
         void Press(const char* Id)
         {
-            ruin_document_focus(Document, 1, ruin_document_element(Document, Id, RUIN_NUL));
-            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, 0);
-            ruin_document_key(Document, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_UP, 0);
+            ruin_document_focus(Document, 1, ruin_document_element(Document, Id));
+            ruin_document_key(Document, "Enter", "", RUIN_PRESS_DOWN, 0);
+            ruin_document_key(Document, "Enter", "", RUIN_PRESS_UP, 0);
             Frame();
         }
 
         void Type(const char* Id, const char* Letters)
         {
-            ruin_document_focus(Document, 1, ruin_document_element(Document, Id, RUIN_NUL));
-            ruin_document_key(Document, "a", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
-            ruin_document_text(Document, Letters, RUIN_NUL);
+            ruin_document_focus(Document, 1, ruin_document_element(Document, Id));
+            ruin_document_key(Document, "a", "", RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
+            ruin_document_text(Document, Letters);
             Frame();
         }
     };

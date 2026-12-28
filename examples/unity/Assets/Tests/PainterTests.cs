@@ -134,7 +134,7 @@ public sealed unsafe class PainterTests
         fixed (byte* b = bytes, n = name)
         {
             RuinException.Check(
-                RuinNative.ruin_document_load_image(doc.Raw, n, (nuint)(name.Length - 1), b, (nuint)bytes.Length),
+                RuinNative.ruin_document_load_image(doc.Raw, Utf8.View(n, name), b, (nuint)bytes.Length),
                 "ruin_document_load_image");
         }
     }
@@ -235,7 +235,7 @@ public sealed unsafe class PainterTests
                 fixed (byte* p = same, n = name)
                 {
                     RuinException.Check(RuinNative.ruin_document_set_image_texture_as(cpu.Raw,
-                        new RuinStr { ptr = n, len = 3 }, side, side, 1, (uint)mips, 0, p, (nuint)same.Length),
+                        Utf8.View(n, name), side, side, 1, (uint)mips, 0, p, (nuint)same.Length),
                         "ruin_document_set_image_texture_as");
                 }
                 cpu.SetTime(Clock);
@@ -410,7 +410,8 @@ public sealed unsafe class PainterTests
     static void TurnOn(Document doc, string id)
     {
         byte* on = stackalloc byte[] { (byte)'o', (byte)'n' };
-        RuinException.Check(RuinNative.ruin_document_set_class(doc.Raw, doc.Element(id), on, 2, true),
+        var name = new RuinStr { ptr = on, len = 2 };
+        RuinException.Check(RuinNative.ruin_document_set_class(doc.Raw, doc.Element(id), name, true),
             "ruin_document_set_class");
     }
 

@@ -219,11 +219,10 @@ the body's children. `ruin_document_set_theme` installs the shared component the
 ```c
 static void controls(RuinUi *ui, void *data) {
     bool *enabled = (bool *)data;
-    RuinStr label = { "Enabled", RUIN_NUL };
-    ruin_ui_checkbox(ui, label, enabled);
+    ruin_ui_checkbox(ui, RUIN_STR("Enabled"), enabled);
 }
 
-/* Once: im = ruin_im_new(doc, ruin_document_element(doc, "tools", RUIN_NUL)); */
+/* Once: im = ruin_im_new(doc, ruin_document_element(doc, RUIN_STR("tools"))); */
 /* Each frame: send input first, build, then update the document and render core. */
 ruin_im_frame(im, doc, controls, &enabled);
 ruin_document_update(doc, width, height, scale);
@@ -296,7 +295,7 @@ other nanoseconds. They all run on the thread that calls `ruin_document_update`;
 host times itself. It's always built in and off until turned on.
 
 To see why, capture a frame: `ruin_document_capture_next_frame` has the next update record what it touched, and
-`ruin_document_save_frame_capture(doc, path, len)` after it writes the frame to a `.ruincap` file, by value (its
+`ruin_document_save_frame_capture(doc, path)` after it writes the frame to a `.ruincap` file, by value (its
 list, the elements it draws for, what the update did and why, every draw in order). `ruin capture frame.ruincap`
 prints what it cost and the findings, and replays it draw by draw; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 

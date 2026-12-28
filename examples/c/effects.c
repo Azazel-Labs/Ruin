@@ -44,13 +44,13 @@ static uint64_t image_hash(RuinDocument *doc) {
 int main(void) {
     const char *html = "<body style='margin:0;background:#101020'><div id='dot' "
         "style='width:100px;height:80px;effect:pulse;--pulse-radius:9px;--pulse-color:gold'></div></body>";
-    RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(html));
     RuinCore *core = ruin_core_new(1024);
     RuinEffectParam params[] = {
         { {"radius", RUIN_NUL}, RUIN_EFFECT_LENGTH, {5.0f, 0} },
         { {"color", RUIN_NUL}, RUIN_EFFECT_COLOR, {0, UINT32_C(0xffffffff)} }
     };
-    RuinStr name = {"pulse", RUIN_NUL};
+    RuinStr name = RUIN_STR("pulse");
     unsigned released = 0;
     EffectData *data = (EffectData *)malloc(sizeof(*data));
     uint64_t first, animated;
@@ -66,8 +66,8 @@ int main(void) {
     animated = image_hash(doc);
     assert(first != animated);
     {
-        RuinNode dot = ruin_document_element(doc, "dot", RUIN_NUL);
-        RuinStr radius = {"radius", RUIN_NUL};
+        RuinNode dot = ruin_document_element(doc, RUIN_STR("dot"));
+        RuinStr radius = RUIN_STR("radius");
         RuinEffectValue value = {17.0f, 0};
         assert(ruin_document_set_effect_input(doc, dot, name, radius, RUIN_EFFECT_LENGTH, value));
         assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
@@ -76,7 +76,7 @@ int main(void) {
         assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
         assert(image_hash(doc) == animated);
     }
-    assert(ruin_document_unregister_effect(doc, "pulse", RUIN_NUL));
+    assert(ruin_document_unregister_effect(doc, RUIN_STR("pulse")));
     assert(ruin_document_update(doc, 200, 160, 2.0f) != RUIN_DAMAGE_ERROR);
     assert(image_hash(doc) != animated);
     ruin_document_free(doc);

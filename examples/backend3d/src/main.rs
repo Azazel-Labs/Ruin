@@ -6,15 +6,14 @@
 
 mod gpu;
 
-use std::ffi::CStr;
 use std::ptr::{null, null_mut};
 
 use gpu::{Backend, Cost, list};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*, voxels3d::*};
 
 const SIZE: (u32, u32) = (800, 500);
-const PAGE: &CStr =
-    c"<body style='margin:0;background:#9cc4e4'><div id=stage style='width:800px;height:500px'></div></body>";
+const PAGE: &str =
+    "<body style='margin:0;background:#9cc4e4'><div id=stage style='width:800px;height:500px'></div></body>";
 const CELLS: [u32; 3] = [64, 20, 64];
 const SQUARE: RuinVec3 = v(0.0, 0.0, 0.0);
 
@@ -64,8 +63,8 @@ impl Village {
     unsafe fn new() -> Village {
         // SAFETY: the arrays are as long as is said, and the document is live.
         unsafe {
-            let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
-            let stage = ruin_document_element(doc, c"stage".as_ptr(), RUIN_NUL);
+            let doc = ruin_document_from_html(RuinStr::of(PAGE));
+            let stage = ruin_document_element(doc, RuinStr::of("stage"));
             look(doc, stage, 0.0);
 
             ok(ruin_model3d_begin(doc, stage));
@@ -167,12 +166,10 @@ impl Village {
             style(doc, 0x90d8_a050, 3.0);
             ok(ruin_view3d_mesh(doc, self.pond));
             ok(ruin_view3d_segment(doc, v(-14.0, 1.5, 12.0), v(14.0, 1.5, -12.0)));
-            let label = c"The village";
             ok(ruin_view3d_text(
                 doc,
                 v(0.0, 7.0, 0.0),
-                label.as_ptr(),
-                RUIN_NUL,
+                RuinStr::of("The village"),
                 RuinLength3d {
                     value: 20.0,
                     unit: RUIN_LENGTH3D_PX,

@@ -761,7 +761,7 @@ private:
     static void answer(const RuinCall *call, RuinAnswer *answer, void *data) {
         const Called &c = *static_cast<const Called *>(data);
         if (!c.method) {
-            ruin_answer_text(answer, "", 0); // Said once, as the page was bound.
+            ruin_answer_text(answer, ""); // Said once, as the page was bound.
             return;
         }
         ByName &of = *c.of;
@@ -783,7 +783,7 @@ private:
         if (of.engine.call(*c.method, of.game.at, arguments, value, wrong)) {
             ruin_answer_set(answer, value.view());
         } else {
-            ruin_answer_fail(answer, wrong.c_str(), wrong.size());
+            ruin_answer_fail(answer, wrong);
         }
     }
 

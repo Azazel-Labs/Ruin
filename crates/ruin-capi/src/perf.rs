@@ -7,7 +7,6 @@
 //! one check an update and an input.
 
 use ruin::Change;
-use std::ffi::c_char;
 use std::time::Duration;
 
 use ruin::render::{CostSource, FrameCosts, PerfOverlay};
@@ -15,7 +14,7 @@ use ruin::{Document, Input, User};
 
 use crate::document::RuinDocument;
 use crate::ffi::{
-    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_RANGE, RuinChange, RuinStatus, utf8, with, with_change,
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_IO, RUIN_ERROR_RANGE, RuinChange, RuinStatus, RuinStr, utf8, with, with_change,
     with_status,
 };
 
@@ -163,18 +162,13 @@ pub unsafe extern "C" fn ruin_document_perf_overlay_shown(doc: *mut RuinDocument
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `key` is null or points to `len` readable bytes (to a NUL byte, for
-/// `RUIN_NUL`).
+/// `doc` is null or a live document; `key` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_perf_overlay_key(
-    doc: *mut RuinDocument,
-    key: *const c_char,
-    len: usize,
-) -> RuinChange {
-    // SAFETY: the caller promises `doc` is null or live, and `len` readable bytes at `key`.
+pub unsafe extern "C" fn ruin_document_set_perf_overlay_key(doc: *mut RuinDocument, key: RuinStr) -> RuinChange {
+    // SAFETY: the caller promises `doc` is null or live, and a readable `key`.
     unsafe {
         with_change(doc, |d| {
-            let key = utf8(key, len, "key")?;
+            let key = utf8(key, "key")?;
             let set = perf(d).overlay.set_hotkey((!key.is_empty()).then_some(key)).result();
             let changed = set.map_err(|e| Fail::new(RUIN_ERROR_FORMAT, e.to_string()))?;
             Ok(Change::when(changed))
@@ -231,17 +225,13 @@ pub unsafe extern "C" fn ruin_document_perf_overlay(doc: *mut RuinDocument) -> *
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `doc` is null or a live document; `path` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_save_perf_overlay(
-    doc: *mut RuinDocument,
-    path: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller promises `doc` is null or live, and `len` readable bytes at `path`.
+pub unsafe extern "C" fn ruin_document_save_perf_overlay(doc: *mut RuinDocument, path: RuinStr) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live, and a readable `path`.
     unsafe {
         with_status(doc, |d| {
-            let path = utf8(path, len, "path")?;
+            let path = utf8(path, "path")?;
             let recording = d.perf.as_ref().map(|p| p.overlay.recording()).unwrap_or_default();
             // An empty recording still opens: it has no frames to step through.
             recording

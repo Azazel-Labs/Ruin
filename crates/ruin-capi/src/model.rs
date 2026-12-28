@@ -43,9 +43,7 @@ impl RuinModelValue {
             RUIN_VALUE_BOOL => Ok(Value::Bool(self.boolean)),
             RUIN_VALUE_NUMBER => Ok(Value::Num(self.number)),
             // SAFETY: the input contract supplies readable bytes for the string value.
-            RUIN_VALUE_STRING => Ok(Value::from(unsafe {
-                utf8(self.text.ptr, self.text.len, "model value")
-            }?)),
+            RUIN_VALUE_STRING => Ok(Value::from(unsafe { utf8(self.text, "model value") }?)),
             _ => Err(Fail::range("unknown model value kind")),
         }
     }
@@ -188,7 +186,7 @@ pub unsafe extern "C" fn ruin_model_get(model: *mut RuinModel, name: RuinStr, ou
             if out.is_null() {
                 return Err(Fail::null("model value output"));
             }
-            let name = utf8(name.ptr, name.len, "model name")?;
+            let name = utf8(name, "model name")?;
             let value = m
                 .values
                 .get(name)
@@ -294,7 +292,7 @@ pub unsafe extern "C" fn ruin_model_problems(model: *mut RuinModel) -> RuinStr {
 /// `name` is readable for its length, unchanged while the name is used.
 pub(crate) unsafe fn field_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "field name") }?;
+    let name = unsafe { utf8(name, "field name") }?;
     if name.split('.').all(Model::is_name) {
         Ok(name)
     } else {
@@ -311,7 +309,7 @@ pub(crate) unsafe fn field_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
 /// `name` is readable for its length, unchanged while the name is used.
 pub(crate) unsafe fn model_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    let name = unsafe { utf8(name, "model name") }?;
     if Model::is_name(name) {
         Ok(name)
     } else {

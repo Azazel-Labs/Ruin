@@ -12,7 +12,7 @@ static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     char text[32];
     (void)data; /* the last argument of ruin_model_function */
     snprintf(text, sizeof text, "%d g", (int)call->args[0].number);
-    ruin_answer_text(answer, text, RUIN_NUL);
+    ruin_answer_text(answer, ruin_str(text));
 }
 
 /* data-on-activated="buy(i)" calls this. */
@@ -27,14 +27,14 @@ static void buy(Game *game, size_t i) {
 static void give(RuinModel *model, const Game *game) {
     RuinStr fields[2];
     RuinModelValue values[2 * 2];
-    ruin_model_set(model, ruin_str("gold"), ruin_value_number(game->gold));
-    fields[0] = ruin_str("name");
-    fields[1] = ruin_str("price");
+    ruin_model_set(model, RUIN_STR("gold"), ruin_value_number(game->gold));
+    fields[0] = RUIN_STR("name");
+    fields[1] = RUIN_STR("price");
     for (size_t i = 0; i < game->shop_count; i++) {
-        values[2 * i] = ruin_value_text(game->shop[i].name);
+        values[2 * i] = ruin_value_text(ruin_str(game->shop[i].name));
         values[2 * i + 1] = ruin_value_number(game->shop[i].price);
     }
-    ruin_model_set_list(model, ruin_str("shop"), fields, 2, values, game->shop_count);
+    ruin_model_set_list(model, RUIN_STR("shop"), fields, 2, values, game->shop_count);
 }
 
 /* Each frame, after its input. */
@@ -50,7 +50,7 @@ static void frame(RuinModel *model, RuinDocument *doc, Game *game) {
 }
 
 static bool shows(RuinDocument *doc, const char *id, const char *text) {
-    RuinStr s = ruin_document_text_content(doc, ruin_document_element(doc, id, RUIN_NUL));
+    RuinStr s = ruin_document_text_content(doc, ruin_document_element(doc, ruin_str(id)));
     if (ruin_str_is(s, text)) return true;
     fprintf(stderr, "#%s shows \"%.*s\", not \"%s\"\n", id, (int)s.len, s.ptr, text);
     return false;
@@ -58,7 +58,7 @@ static bool shows(RuinDocument *doc, const char *id, const char *text) {
 
 int main(int argc, char **argv) {
     Game game = { 25, { { "Lamp", 12 }, { "Map", 40 } }, 2 };
-    RuinDocument *doc = ruin_document_open(argc > 1 ? argv[1] : "examples/binding/shop.html", RUIN_NUL);
+    RuinDocument *doc = ruin_document_open(ruin_str(argc > 1 ? argv[1] : "examples/binding/shop.html"));
     if (!doc) {
         fprintf(stderr, "%s\n", ruin_last_error().ptr);
         return 1;
@@ -66,10 +66,10 @@ int main(int argc, char **argv) {
 
     /* Once: every name the page uses, then the page bound to them. */
     RuinModel *model = ruin_model_new(doc);
-    ruin_model_set(model, ruin_str("name"), ruin_value_text("Ada"));
+    ruin_model_set(model, RUIN_STR("name"), ruin_value_text(RUIN_STR("Ada")));
     give(model, &game);
-    ruin_model_function(model, ruin_str("money"), 1, money, NULL);
-    ruin_model_handler(model, ruin_str("buy"), 1);
+    ruin_model_function(model, RUIN_STR("money"), 1, money, NULL);
+    ruin_model_handler(model, RUIN_STR("buy"), 1);
     if (ruin_model_bind(model, doc, 0) != RUIN_OK) {
         fprintf(stderr, "%s\n", ruin_model_problems(model).ptr);
         return 1;
@@ -79,9 +79,9 @@ int main(int argc, char **argv) {
     bool ok = shows(doc, "title", "Ada's shop") && shows(doc, "gold", "You have 25 g");
 
     /* The first Buy button, from the keyboard. */
-    ruin_document_key(doc, "Tab", RUIN_NUL, "Tab", RUIN_NUL, RUIN_PRESS_DOWN, 0);
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, RUIN_PRESS_DOWN, 0);
-    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, RUIN_PRESS_UP, 0);
+    ruin_document_key(doc, RUIN_STR("Tab"), RUIN_STR("Tab"), RUIN_PRESS_DOWN, 0);
+    ruin_document_key(doc, RUIN_STR("Enter"), RUIN_STR("Enter"), RUIN_PRESS_DOWN, 0);
+    ruin_document_key(doc, RUIN_STR("Enter"), RUIN_STR("Enter"), RUIN_PRESS_UP, 0);
     frame(model, doc, &game);
     ok = ok && game.shop_count == 1 && shows(doc, "gold", "You have 13 g");
 

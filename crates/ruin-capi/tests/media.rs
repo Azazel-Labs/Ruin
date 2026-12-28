@@ -7,11 +7,11 @@ use ruin_capi::{document::*, ffi::*, media::*};
 fn c_media_capabilities_scale_override_validation_and_reload() {
     // SAFETY: documents, literals and output storage remain live for each call; null is tested explicitly.
     unsafe {
-        let html=c"<style>#c {width:10px;height:10px} @media (pointer:coarse) and (any-pointer:fine) {#c {width:30px}} @media (resolution >= 2x) {#c {height:40px}}</style><div id='c'></div>";
-        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let html = "<style>#c {width:10px;height:10px} @media (pointer:coarse) and (any-pointer:fine) {#c {width:30px}} @media (resolution >= 2x) {#c {height:40px}}</style><div id='c'></div>";
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let next = ruin_document_from_html(RuinStr::of(html));
         assert!(!d.is_null() && !next.is_null());
-        let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
+        let c = ruin_document_element(d, RuinStr::of("c"));
         let mut rect = RuinRect::default();
         assert_eq!(ruin_document_media_input(d), RuinMediaInput::default());
         assert_eq!(ruin_document_media_resolution(d), 1.0);

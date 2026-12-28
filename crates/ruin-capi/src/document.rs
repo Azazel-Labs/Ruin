@@ -5,7 +5,6 @@
 
 #![cfg_attr(abi, values(RuinOutcome = RUIN_OUTCOME_*, RuinOrigin = RUIN_ORIGIN_*))]
 
-use std::ffi::c_char;
 use std::sync::atomic::Ordering;
 
 use ruin::atomic::AtomicU64;
@@ -356,20 +355,19 @@ pub(crate) const FAILED: RuinResponse = RuinResponse {
     unscrolled_y: 0.0,
 };
 
-/// Makes a document from a page's HTML (`len` bytes, or [`RUIN_NUL`](crate::ffi::RUIN_NUL) for a NUL-terminated
-/// string), with its `<style>` elements. It opens no files: hand over those that the page names
+/// Makes a document from a page's HTML, with its `<style>` elements. It opens no files: hand over those that the page names
 /// ([`ruin_document_wanted_file`](crate::files::ruin_document_wanted_file)), or draw it without them. Problems in it are
 /// diagnostics ([`ruin_document_diagnostics`]), not failures. Returns null on a failure (the HTML isn't UTF-8).
 ///
 /// # Safety
 ///
-/// `html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `html` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(owned))]
-pub unsafe extern "C" fn ruin_document_from_html(html: *const c_char, len: usize) -> *mut RuinDocument {
+pub unsafe extern "C" fn ruin_document_from_html(html: RuinStr) -> *mut RuinDocument {
     guard(std::ptr::null_mut(), || {
-        // SAFETY: the caller promises `len` readable bytes at `html`.
-        let html = unsafe { utf8(html, len, "html") }?;
+        // SAFETY: the caller promises a readable `html`.
+        let html = unsafe { utf8(html, "html") }?;
         Ok(opened(Document::from_html("page.html", html)))
     })
 }
@@ -379,13 +377,13 @@ pub unsafe extern "C" fn ruin_document_from_html(html: *const c_char, len: usize
 ///
 /// # Safety
 ///
-/// `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `path` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(owned))]
-pub unsafe extern "C" fn ruin_document_open(path: *const c_char, len: usize) -> *mut RuinDocument {
+pub unsafe extern "C" fn ruin_document_open(path: RuinStr) -> *mut RuinDocument {
     guard(std::ptr::null_mut(), || {
-        // SAFETY: the caller promises `len` readable bytes at `path`.
-        let path = unsafe { utf8(path, len, "path") }?;
+        // SAFETY: the caller promises a readable `path`.
+        let path = unsafe { utf8(path, "path") }?;
         let doc = Document::open(path).map_err(|e| Fail::new(RUIN_ERROR_IO, format!("can't read {path}: {e}")))?;
         Ok(opened(doc))
     })
@@ -443,17 +441,15 @@ pub unsafe extern "C" fn ruin_document_free(doc: *mut RuinDocument) {
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `name` and `css` are readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_set_stylesheet(
     doc: *mut RuinDocument,
-    name: *const c_char,
-    name_len: usize,
-    css: *const c_char,
-    css_len: usize,
+    name: RuinStr,
+    css: RuinStr,
 ) -> RuinChange {
     // SAFETY: the caller promises the same document and string validity as the origin setter.
-    unsafe { ruin_document_set_stylesheet_origin(doc, name, name_len, css, css_len, RUIN_ORIGIN_AUTHOR) }
+    unsafe { ruin_document_set_stylesheet_origin(doc, name, css, RUIN_ORIGIN_AUTHOR) }
 }
 
 /// Browser defaults; important declarations here outrank all other stylesheet origins.
@@ -469,15 +465,13 @@ pub const RUIN_ORIGIN_AUTHOR: u32 = 2;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `name` and `css` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(origin = RuinOrigin))]
 pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
     doc: *mut RuinDocument,
-    name: *const c_char,
-    name_len: usize,
-    css: *const c_char,
-    css_len: usize,
+    name: RuinStr,
+    css: RuinStr,
     origin: u32,
 ) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
@@ -489,8 +483,8 @@ pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
                 RUIN_ORIGIN_AUTHOR => ruin::style::Origin::Author,
                 _ => return Err(Fail::range("unknown stylesheet origin")),
             };
-            let name = utf8(name, name_len, "name")?;
-            let css = utf8(css, css_len, "css")?;
+            let name = utf8(name, "name")?;
+            let css = utf8(css, "css")?;
             Ok(d.doc.set_stylesheet_with_origin(name, css, origin))
         })
     }
@@ -503,19 +497,18 @@ pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_load_image(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
+    src: RuinStr,
     bytes: *const u8,
     len: usize,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `src` and `bytes` readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
+            let src = utf8(src, "src")?;
             let bytes = byte_slice(bytes, len, "bytes")?;
             d.doc
                 .load_image(src, bytes)
@@ -530,14 +523,13 @@ pub unsafe extern "C" fn ruin_document_load_image(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says, and `pixels` to
+/// `doc` is null or a live document; `src` is readable, and `pixels` to
 /// `width * height * 4`.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, count(pixels = width * height * 4))]
 pub unsafe extern "C" fn ruin_document_set_image_rgba(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
+    src: RuinStr,
     width: u32,
     height: u32,
     pixels: *const u8,
@@ -545,7 +537,7 @@ pub unsafe extern "C" fn ruin_document_set_image_rgba(
     // SAFETY: the caller promises `doc` is null or live, `src` readable and `pixels` as many bytes as its size.
     unsafe {
         with_change(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
+            let src = utf8(src, "src")?;
             let len = (width as usize)
                 .checked_mul(height as usize)
                 .and_then(|n| n.checked_mul(4))
@@ -562,17 +554,13 @@ pub unsafe extern "C" fn ruin_document_set_image_rgba(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says.
+/// `doc` is null or a live document; `src` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_remove_image(
-    doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_remove_image(doc: *mut RuinDocument, src: RuinStr) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `src` readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
+            let src = utf8(src, "src")?;
             d.doc.remove_image(src);
             Ok(())
         })
@@ -694,13 +682,13 @@ fn not_updated() -> Fail {
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `id` points to `len` readable bytes.
+/// `doc` is null or a live document; `id` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: *const c_char, len: usize) -> RuinNode {
+pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: RuinStr) -> RuinNode {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, RUIN_NO_NODE, |d| {
-            let id = utf8(id, len, "id")?;
+            let id = utf8(id, "id")?;
             Ok(d.doc.element_by_id(id).map_or(RUIN_NO_NODE, handle_of))
         })
     }
@@ -714,18 +702,13 @@ pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: *cons
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `text` points to `len` readable bytes.
+/// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_text(
-    doc: *mut RuinDocument,
-    node: RuinNode,
-    text: *const c_char,
-    len: usize,
-) -> RuinChange {
+pub unsafe extern "C" fn ruin_document_set_text(doc: *mut RuinDocument, node: RuinNode, text: RuinStr) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with_change(doc, |d| {
-            let t = utf8(text, len, "text")?;
+            let t = utf8(text, "text")?;
             let n = d.node(node)?;
             if !d.doc.takes_text(n) {
                 let tag = d
@@ -752,19 +735,18 @@ pub unsafe extern "C" fn ruin_document_set_text(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` points to `len` readable bytes.
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_set_class(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
     on: bool,
 ) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with_change(doc, |d| {
-            let name = utf8(name, len, "class")?;
+            let name = utf8(name, "class")?;
             let n = d.node(node)?;
             let class = d.doc.class(name).map_err(crate::classes::failure)?;
             Ok(Change::when(
@@ -777,30 +759,27 @@ pub unsafe extern "C" fn ruin_document_set_class(
     }
 }
 
-/// Sets attribute `name` of an element to `value`, or removes it when `value` is null.
+/// Sets attribute `name` of an element to `value`, or removes it when `value` has a null `ptr`.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `value` (when not null) point to as many readable bytes as their
-/// lengths say.
+/// `doc` is null or a live document; `name` and `value` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, optional(value))]
 pub unsafe extern "C" fn ruin_document_set_attr(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    name_len: usize,
-    value: *const c_char,
-    value_len: usize,
+    name: RuinStr,
+    value: RuinStr,
 ) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_change(doc, |d| {
-            let name = utf8(name, name_len, "name")?;
-            let value = if value.is_null() {
+            let name = utf8(name, "name")?;
+            let value = if value.ptr.is_null() {
                 None
             } else {
-                Some(utf8(value, value_len, "value")?)
+                Some(utf8(value, "value")?)
             };
             let n = d.node(node)?;
             Ok(d.doc.set_attr(n, name, value))
@@ -816,26 +795,23 @@ pub unsafe extern "C" fn ruin_document_set_attr(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their
-/// lengths say.
+/// `doc` is null or a live document; `property` and `value` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, optional(value))]
 pub unsafe extern "C" fn ruin_document_set_style(
     doc: *mut RuinDocument,
     node: RuinNode,
-    property: *const c_char,
-    property_len: usize,
-    value: *const c_char,
-    value_len: usize,
+    property: RuinStr,
+    value: RuinStr,
 ) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_change(doc, |d| {
-            let property = utf8(property, property_len, "property")?;
-            let value = if value.is_null() {
+            let property = utf8(property, "property")?;
+            let value = if value.ptr.is_null() {
                 None
             } else {
-                Some(utf8(value, value_len, "value")?)
+                Some(utf8(value, "value")?)
             };
             let n = d.node(node)?;
             Ok(Change::when(d.doc.set_style(n, property, value).result().map_err(

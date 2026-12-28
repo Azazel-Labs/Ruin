@@ -61,17 +61,17 @@ namespace Lumina
 
         void SetText(RuinDocument* Page, RuinNode Node, const char* Text)
         {
-            RuinLumina::Check(ruin_document_set_text(Page, Node, Text, RUIN_NUL), "set a text");
+            RuinLumina::Check(ruin_document_set_text(Page, Node, Text), "set a text");
         }
 
         void SetStyle(RuinDocument* Page, RuinNode Node, const char* Style)
         {
-            RuinLumina::Check(ruin_document_set_attr(Page, Node, "style", RUIN_NUL, Style, RUIN_NUL), "set a style");
+            RuinLumina::Check(ruin_document_set_attr(Page, Node, "style", Style), "set a style");
         }
 
         RuinNode Element(RuinDocument* Page, const std::string& Id)
         {
-            const RuinNode Node = ruin_document_element(Page, Id.c_str(), Id.size());
+            const RuinNode Node = ruin_document_element(Page, Id);
             RuinLumina::Check(Node != RUIN_NO_NODE, Id.c_str());
             return Node;
         }
@@ -277,7 +277,7 @@ namespace Lumina
         // The page and the shaders are read from the sources, so that an edit shows on the next start.
         const std::string Project(Global::GEngine->GetProjectPath().GetData(), size_t(Global::GEngine->GetProjectPath().Len()));
         const std::string Html = Project + "/Source/almanac.html";
-        Page = ruin_document_open(Html.c_str(), Html.size());
+        Page = ruin_document_open(Html);
         Check(Page != nullptr, "open almanac.html");
         Check(ruin_document_set_in_world(Page, true), "say that the page is in a world");
         const RuinStr Problems = ruin_document_diagnostics(Page);
@@ -411,8 +411,8 @@ namespace Lumina
 
             // A quarter of a turn around, it's between the sun and the page's reader.
             const bool bCrosses = std::abs(Part - 0.25) < kCrossing;
-            Check(ruin_document_set_class(Page, P.Button, "now", RUIN_NUL, bCrosses), "mark a planet");
-            Check(ruin_document_set_class(Page, P.Button, "kept", RUIN_NUL, I == Kept), "keep a planet");
+            Check(ruin_document_set_class(Page, P.Button, "now", bCrosses), "mark a planet");
+            Check(ruin_document_set_class(Page, P.Button, "kept", I == Kept), "keep a planet");
             P.StemSurface->SetVectorValue("Glow", I == Kept ? FVector4(P.Color * 2.5f, 0.0f) : FVector4(0.0f));
             const double Wait = (Part < 0.25 ? 0.25 - Part : 1.25 - Part) * P.Year;
             if (bCrosses && Crossing < 0)

@@ -3,7 +3,7 @@
 use super::tests::{content, number, text, view};
 use super::*;
 use crate::ffi::RUIN_CHANGED;
-use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8};
+use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8, RuinStr};
 use crate::model_calls::*;
 use crate::model_lists::ruin_model_set_list;
 use ruin::document::{Document, FocusFrom, Input, Key, User, Viewport};
@@ -16,7 +16,7 @@ struct Shop {
 
 fn said(s: RuinStr) -> String {
     // SAFETY: a view a call here was just given.
-    unsafe { utf8(s.ptr, s.len, "text") }.unwrap().to_owned()
+    unsafe { utf8(s, "text") }.unwrap().to_owned()
 }
 
 unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data: *mut c_void) {
@@ -31,16 +31,25 @@ unsafe extern "C" fn money(call: *const RuinCall, answer: *mut RuinAnswer, data:
         });
         match arg.number {
             _ if arg.kind == RUIN_VALUE_STRING => {
-                assert_eq!(ruin_answer_fail(answer, c"not a number".as_ptr(), 12), RUIN_OK)
+                assert_eq!(ruin_answer_fail(answer, RuinStr::of("not a number")), RUIN_OK)
             }
             n if n < 0.0 => {
                 assert_eq!(ruin_answer_set(answer, number(1.0)), RUIN_CHANGED);
-                assert_eq!(ruin_answer_text(answer, [255u8].as_ptr().cast(), 1), RUIN_ERROR_UTF8);
+                assert_eq!(
+                    ruin_answer_text(
+                        answer,
+                        RuinStr {
+                            ptr: [255u8].as_ptr().cast(),
+                            len: 1
+                        }
+                    ),
+                    RUIN_ERROR_UTF8
+                );
             }
             0.0 => {}
             n => {
                 let s = format!("{n}{}", shop.sign);
-                assert_eq!(ruin_answer_text(answer, s.as_ptr().cast(), s.len()), RUIN_OK);
+                assert_eq!(ruin_answer_text(answer, RuinStr::of(&s)), RUIN_OK);
             }
         }
     }

@@ -7,7 +7,6 @@ use crate::ffi::{
 };
 use ruin::Change;
 use ruin::{ClassError, ClassId};
-use std::ffi::c_char;
 
 /// A copyable class token belonging to one document. All zeroes means no class. Do not edit its fields.
 /// It remains valid until that document is freed; it does not keep the document alive. It cannot be used
@@ -51,13 +50,13 @@ impl RuinDocument {
 /// Registration does not change the page or cause redraws. No separate free is needed for class values.
 ///
 /// # Safety
-/// `doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
+/// `doc` is null or live; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: *const c_char, len: usize) -> RuinClass {
+pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: RuinStr) -> RuinClass {
     // SAFETY: the caller promises a live/null document and readable string.
     unsafe {
         with(doc, RuinClass::EMPTY, |d| {
-            let name = utf8(name, len, "class")?;
+            let name = utf8(name, "class")?;
             let class = d.doc.class(name).map_err(failure)?;
             let index = d.classes.iter().position(|&c| c == class).unwrap_or_else(|| {
                 d.classes.push(class);

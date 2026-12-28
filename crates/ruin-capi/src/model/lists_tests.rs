@@ -2,7 +2,7 @@
 
 use super::tests::{content, number, text, view};
 use super::*;
-use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
+use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RuinStr, ruin_last_status};
 use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE};
 use crate::model_lists::*;
 use ruin::{Document, Viewport};
@@ -80,7 +80,7 @@ fn a_list_of_records_fills_data_for_and_follows_changes() {
             ruin_model_get_list_value(m, view("tasks"), 2, view("title"), &mut out),
             RUIN_OK
         );
-        assert_eq!(utf8(out.text.ptr, out.text.len, "title").unwrap(), "Rest");
+        assert_eq!(utf8(out.text, "title").unwrap(), "Rest");
         assert_eq!(ruin_model_list_len(m, view("tasks")), 3);
 
         assert_eq!(set(&[]), RUIN_CHANGED);

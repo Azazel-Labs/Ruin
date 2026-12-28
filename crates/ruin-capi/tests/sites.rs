@@ -4,13 +4,10 @@
 
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, immediate::*, immediate_site::*, immediate_widgets::*, site::*};
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 
-fn s(s: &CStr) -> RuinStr {
-    RuinStr {
-        ptr: s.as_ptr(),
-        len: RUIN_NUL,
-    }
+fn s(s: &str) -> RuinStr {
+    RuinStr::of(s)
 }
 
 fn text(s: RuinStr) -> String {
@@ -38,8 +35,8 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
             function: c"draw_menu".as_ptr(),
         };
         assert_eq!(ruin_ui_site(ui, site), RUIN_OK);
-        built.placed = ruin_ui_button(ui, s(c"Placed")).node;
-        built.unplaced = ruin_ui_button(ui, s(c"Unplaced")).node;
+        built.placed = ruin_ui_button(ui, s("Placed")).node;
+        built.unplaced = ruin_ui_button(ui, s("Unplaced")).node;
     }
 }
 
@@ -47,8 +44,8 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
 fn widgets_and_nodes_built_from_c_say_where() {
     // SAFETY: all handles live until the frees below; strings and outputs are valid.
     unsafe {
-        let doc = ruin_document_from_html(c"<body><div id=\"im\"></div></body>".as_ptr(), RUIN_NUL);
-        let root = ruin_document_element(doc, c"im".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body><div id=\"im\"></div></body>"));
+        let root = ruin_document_element(doc, RuinStr::of("im"));
         let im = ruin_im_new(doc, root);
         let mut built = Built::default();
         assert_eq!(

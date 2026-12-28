@@ -7,20 +7,18 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
     // SAFETY: the test owns the document; all input strings and output pointers are live,
     // and borrowed event text is read only before the update that releases it.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<body style='margin:0'><button id=b navkeys=app style='width:100px;height:80px'>B</button></body>"
-                .as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><button id=b navkeys=app style='width:100px;height:80px'>B</button></body>",
+        ));
         assert!(!doc.is_null());
         ruin_document_update(doc, 400, 300, 2.0);
-        let b = ruin_document_element(doc, c"b".as_ptr(), RUIN_NUL);
+        let b = ruin_document_element(doc, RuinStr::of("b"));
         assert_eq!(ruin_document_focus(doc, 2, b), RUIN_CHANGED);
         ruin_document_set_input_user(doc, 2);
         ruin_document_set_event_log(doc, true);
         ruin_document_set_time(doc, 0.25);
         let utf8 = "Éclair";
-        ruin_document_text(doc, utf8.as_ptr().cast(), utf8.len());
+        ruin_document_text(doc, RuinStr::of(utf8));
         let mut text = RuinEvent::default();
         assert!(ruin_document_event(doc, 0, &mut text));
         assert_eq!(
@@ -29,10 +27,8 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         );
         ruin_document_key(
             doc,
-            c"ArrowDown".as_ptr(),
-            RUIN_NUL,
-            c"ArrowDown".as_ptr(),
-            RUIN_NUL,
+            RuinStr::of("ArrowDown"),
+            RuinStr::of("ArrowDown"),
             RUIN_PRESS_DOWN,
             RUIN_MOD_SHIFT,
         );
@@ -53,17 +49,15 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         assert_eq!(context.keyboard, 0);
         // Appending more events does not invalidate the borrowed Arc payload.
         assert_eq!(
-            std::slice::from_raw_parts(text.text.cast::<u8>(), text.text_len),
+            std::slice::from_raw_parts(text.text.ptr.cast::<u8>(), text.text.len),
             utf8.as_bytes()
         );
         ruin_document_update(doc, 400, 300, 2.0);
         assert_eq!(ruin_document_event_count(doc), 0);
         ruin_document_key(
             doc,
-            c"F10".as_ptr(),
-            RUIN_NUL,
-            c"F10".as_ptr(),
-            RUIN_NUL,
+            RuinStr::of("F10"),
+            RuinStr::of("F10"),
             RUIN_PRESS_DOWN,
             RUIN_MOD_SHIFT,
         );
@@ -91,15 +85,13 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
 fn a_touch_beside_a_small_button_is_adjusted_onto_it() {
     // SAFETY: the test owns the document, and every pointer passed is to a live local.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<body style='margin:0'><button id=b style='position:absolute;left:100px;top:100px;width:8px;\
-              height:8px;padding:0;border:0'></button></body>"
-                .as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><button id=b style='position:absolute;left:100px;top:100px;width:8px;\
+              height:8px;padding:0;border:0'></button></body>",
+        ));
         assert!(!doc.is_null());
         ruin_document_update(doc, 400, 300, 2.0);
-        let b = ruin_document_element(doc, c"b".as_ptr(), RUIN_NUL);
+        let b = ruin_document_element(doc, RuinStr::of("b"));
         ruin_document_set_event_log(doc, true);
         assert!(ruin_document_touch_adjustment(doc));
         // 4 CSS pixels below it: 8 target pixels at a scale of 2.
@@ -147,11 +139,11 @@ fn c_closes_or_turns_off_a_fields_right_click_menu() {
     let page = page.to_str().unwrap().to_owned();
     // SAFETY: the document lives until it's freed; the literals are valid.
     unsafe {
-        let doc = ruin_document_open(page.as_ptr().cast(), page.len());
+        let doc = ruin_document_open(RuinStr::of(&page));
         assert!(!doc.is_null());
         std::fs::remove_file(&page).unwrap();
         ruin_document_update(doc, 400, 300, 1.0);
-        let i = ruin_document_element(doc, c"i".as_ptr(), RUIN_NUL);
+        let i = ruin_document_element(doc, RuinStr::of("i"));
         let mut r = RuinRect::default();
         assert_eq!(ruin_document_element_rect(doc, i, &mut r), RUIN_OK);
         let press = RuinPointerEvent {

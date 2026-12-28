@@ -70,7 +70,7 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
         with_change(model, |m| {
-            let field = utf8(field.ptr, field.len, "field name")?;
+            let field = utf8(field, "field name")?;
             let value = Data::from(value.read()?);
             let list = list(m, name)?;
             let same = list.with(|d| cell(d, row, field).map(|old| *old == value))?;
@@ -108,7 +108,7 @@ pub unsafe extern "C" fn ruin_model_get_list_value(
             if out.is_null() {
                 return Err(Fail::null("model value output"));
             }
-            let field = utf8(field.ptr, field.len, "field name")?;
+            let field = utf8(field, "field name")?;
             let value = list(m, name)?.with(|d| cell(d, row, field).map(Record::value))?;
             let text = match &value {
                 Value::Str(s) => keep(&mut m.out, s),
@@ -204,7 +204,7 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<Change, Fail> {
 /// `name` is readable for its length.
 unsafe fn list(m: &RuinModel, name: RuinStr) -> Result<ruin::bind::Var<Data>, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    let name = unsafe { utf8(name, "model name") }?;
     m.data
         .get(name)
         .filter(|v| v.with(|d| matches!(d, Data::List(_))))

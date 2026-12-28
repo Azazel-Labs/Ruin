@@ -3,7 +3,7 @@
 
 use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, domain::*, ffi::*, immediate::*, immediate_spin::*, input::*, tree::*};
-use std::{ffi::c_void, ptr};
+use std::ffi::c_void;
 
 struct State {
     value: f64,
@@ -22,15 +22,7 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
             max: 10.0,
             decimals: 1,
         };
-        let response = ruin_ui_spin(
-            ui,
-            RuinStr {
-                ptr: c"Number".as_ptr(),
-                len: RUIN_NUL,
-            },
-            &mut state.value,
-            spec,
-        );
+        let response = ruin_ui_spin(ui, RuinStr::of("Number"), &mut state.value, spec);
         state.node = response.node;
         state.changed = response.changed;
     }
@@ -40,7 +32,7 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
 fn c_spin_box_clicks_types_reuses_and_rejects_invalid_settings() {
     // SAFETY: pointers are live for each call; callback userdata and output storage remain exclusively owned.
     unsafe {
-        let doc = ruin_document_from_html(c"<body></body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body></body>"));
         let im = ruin_im_new(doc, RUIN_NO_NODE);
         let mut state = State {
             value: 2.0,
@@ -70,30 +62,18 @@ fn c_spin_box_clicks_types_reuses_and_rejects_invalid_settings() {
         // Select all through the same native key path a C host uses.
         ruin_document_key(
             doc,
-            c"a".as_ptr(),
-            RUIN_NUL,
-            c"KeyA".as_ptr(),
-            RUIN_NUL,
+            RuinStr::of("a"),
+            RuinStr::of("KeyA"),
             RUIN_PRESS_DOWN,
             RUIN_MOD_CTRL,
         );
-        ruin_document_key(
-            doc,
-            c"a".as_ptr(),
-            RUIN_NUL,
-            c"KeyA".as_ptr(),
-            RUIN_NUL,
-            RUIN_PRESS_UP,
-            0,
-        );
-        ruin_document_text(doc, c"4.74".as_ptr(), RUIN_NUL);
+        ruin_document_key(doc, RuinStr::of("a"), RuinStr::of("KeyA"), RUIN_PRESS_UP, 0);
+        ruin_document_text(doc, RuinStr::of("4.74"));
         for down in [true, false] {
             ruin_document_key(
                 doc,
-                c"Enter".as_ptr(),
-                RUIN_NUL,
-                ptr::null(),
-                0,
+                RuinStr::of("Enter"),
+                RuinStr::EMPTY,
                 if down { RUIN_PRESS_DOWN } else { RUIN_PRESS_UP },
                 0,
             );

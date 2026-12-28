@@ -41,10 +41,14 @@ end
 
 local Str = ffi.typeof "RuinStr"
 
--- A view of a Lua string. It keeps nothing alive: the string has to be held by whoever calls.
-local function view(s)
+--- A Lua string as the C API takes text, for its own functions: `ruin.C.ruin_document_element(page.doc, ruin.str "menu")`.
+--- It's a view of the string, which has to be held for as long as the view is used. A literal always is.
+---@param s string
+---@return ffi.cdata* a `RuinStr`
+function ruin.str(s)
     return Str(s, #s)
 end
+local view = ruin.str
 
 local function read(v)
     if v.kind == K.RUIN_VALUE_NUMBER then
@@ -113,12 +117,12 @@ local answer_callback = ffi.cast("RuinFunction", function(call, answer, data)
     end)
     if not ok then
         result = tostring(result)
-        C.ruin_answer_fail(answer, result, #result)
+        C.ruin_answer_fail(answer, view(result))
     elseif write(answer_value, result) then
         C.ruin_answer_set(answer, answer_value)
     else
         result = "it returned a " .. type(result)
-        C.ruin_answer_fail(answer, result, #result)
+        C.ruin_answer_fail(answer, view(result))
     end
 end)
 
@@ -157,7 +161,7 @@ end
 ---@param html string
 ---@return ruin.Page
 function ruin.page(html)
-    local made = page(C.ruin_document_from_html(html, #html))
+    local made = page(C.ruin_document_from_html(view(html)))
     return made
 end
 
@@ -165,7 +169,7 @@ end
 ---@param path string
 ---@return ruin.Page
 function ruin.open(path)
-    local made = page(C.ruin_document_open(path, #path))
+    local made = page(C.ruin_document_open(view(path)))
     return made
 end
 
@@ -444,7 +448,7 @@ end
 ---------------------------------------------------------------------------------------------------------- elements
 
 local function element(self, id)
-    local node = C.ruin_document_element(self.doc, id, #id)
+    local node = C.ruin_document_element(self.doc, view(id))
     if node == K.RUIN_NO_NODE then
         error(("ruin: the page has no element with the id %q"):format(id), 3)
     end
@@ -589,14 +593,14 @@ end
 function Page:key(key, press, options)
     options = options or {}
     local code = options.code or key
-    return C.ruin_document_key(self.doc, key, #key, code, #code, pressed(press), options.mods or 0).taken
+    return C.ruin_document_key(self.doc, view(key), view(code), pressed(press), options.mods or 0).taken
 end
 
 --- Text typed into the field that has the focus.
 ---@param typed string
 ---@return boolean taken
 function Page:type(typed)
-    return C.ruin_document_text(self.doc, typed, #typed).taken
+    return C.ruin_document_text(self.doc, view(typed)).taken
 end
 
 --- A gamepad's button went down or up, by its number on the standard layout: 0 is the bottom face button.

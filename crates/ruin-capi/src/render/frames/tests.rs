@@ -6,7 +6,7 @@ use std::ptr;
 const PAGE: &str = "<body style='margin:0;background:#123'><div id='box' style='width:100px;height:40px;background:#f00'>Hello frame</div><main id='rows'></main></body>";
 fn page() -> *mut RuinDocument {
     // SAFETY: the input is readable for its supplied length.
-    unsafe { ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len()) }
+    unsafe { ruin_document_from_html(RuinStr::of(PAGE)) }
 }
 fn pixels(core: &mut RuinCore) -> Vec<u8> {
     let state = core.frame.as_mut().unwrap();
@@ -63,10 +63,8 @@ fn ordered_frames_match_live_pixels_and_core_passes_through_mutations() {
         let frame = ruin_frame_new();
         let core = ruin_core_new(1024);
         let direct = ruin_core_new(1024);
-        let node = ruin_document_element(doc, c"box".as_ptr(), RUIN_NUL);
-        let rows = (*doc)
-            .node(ruin_document_element(doc, c"rows".as_ptr(), RUIN_NUL))
-            .unwrap();
+        let node = ruin_document_element(doc, RuinStr::of("box"));
+        let rows = (*doc).node(ruin_document_element(doc, RuinStr::of("rows"))).unwrap();
         let template = (*doc)
             .doc
             .template("<div style='height:12px;background:#0f0'>row</div>")
@@ -88,7 +86,7 @@ fn ordered_frames_match_live_pixels_and_core_passes_through_mutations() {
                     );
                 }
                 3 => {
-                    ruin_document_set_text(doc, node, c"New glyphs: Ωλ".as_ptr(), RUIN_NUL);
+                    ruin_document_set_text(doc, node, RuinStr::of("New glyphs: Ωλ"));
                 }
                 4 => {
                     added = Some((*doc).doc.insert_template(rows, None, &template).unwrap());
@@ -254,7 +252,7 @@ fn packets_own_fonts_and_pixels_after_the_document_dies_and_cross_threads() {
         (*doc).doc.insert_template(body, None, &image).unwrap();
         let rgba = [255, 128, 0, 255].repeat(16);
         assert_eq!(
-            ruin_document_set_image_rgba(doc, c"owned".as_ptr(), RUIN_NUL, 4, 4, rgba.as_ptr()),
+            ruin_document_set_image_rgba(doc, RuinStr::of("owned"), 4, 4, rgba.as_ptr()),
             RUIN_CHANGED
         );
         ruin_document_update(doc, 320, 160, 1.0);
@@ -293,8 +291,8 @@ fn reload_resets_font_identity_and_preserves_explicit_view() {
         assert_eq!(ruin_core_apply_frame(core, frame), RUIN_OK);
         ruin_document_keep_state_from(next, doc);
         ruin_document_free(doc);
-        let node = ruin_document_element(next, c"box".as_ptr(), RUIN_NUL);
-        ruin_document_set_text(next, node, c"Replacement page".as_ptr(), RUIN_NUL);
+        let node = ruin_document_element(next, RuinStr::of("box"));
+        ruin_document_set_text(next, node, RuinStr::of("Replacement page"));
         ruin_document_update(next, 200, 100, 1.25);
         ruin_document_record_frame(next, recorder, frame, RUIN_FRAME_KIND_CHANGES);
         assert_eq!((*frame).info.damage, RUIN_DAMAGE_FULL);
@@ -318,7 +316,7 @@ fn scrolling_splices_apply_incrementally_and_match_a_fresh_frame() {
     );
     // SAFETY: input strings live through parsing, handles are exclusively owned until cleanup.
     unsafe {
-        let doc = ruin_document_from_html(html.as_ptr().cast(), html.len());
+        let doc = ruin_document_from_html(RuinStr::of(&html));
         let recorder = ruin_frame_recorder_new();
         let frame = ruin_frame_new();
         let core = ruin_core_new(1024);
@@ -378,11 +376,11 @@ fn producer_and_renderer_recycle_packets_while_advancing_independently() {
         let doc = page();
         let recorder = ruin_frame_recorder_new();
         let mut free = vec![Box::from_raw(ruin_frame_new()), Box::from_raw(ruin_frame_new())];
-        let node = ruin_document_element(doc, c"box".as_ptr(), RUIN_NUL);
+        let node = ruin_document_element(doc, RuinStr::of("box"));
         for i in 0..12 {
             let mut frame = free.pop().unwrap_or_else(|| spare.recv().unwrap());
             let text = format!("Frame {i}");
-            ruin_document_set_text(doc, node, text.as_ptr().cast(), text.len());
+            ruin_document_set_text(doc, node, RuinStr::of(&text));
             ruin_document_update(doc, 320, 160, 1.0);
             assert_eq!(
                 ruin_document_record_frame(doc, recorder, &mut *frame, RUIN_FRAME_KIND_CHANGES),

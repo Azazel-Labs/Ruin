@@ -87,7 +87,7 @@ overlay mark the frames it built again. A renderer on another thread can tell th
 
 ```c
 ruin_document_show_perf_overlay(doc, true);
-ruin_document_set_perf_overlay_key(doc, "F3", RUIN_NUL); /* optional */
+ruin_document_set_perf_overlay_key(doc, RUIN_STR("F3")); /* optional */
 for (;;) {
     /* input as usual: the overlay takes what's its */
     ruin_document_update(doc, width, height, scale);
@@ -99,8 +99,8 @@ for (;;) {
 }
 ```
 
-`ruin_document_set_perf_overlay_budget` sets the frame budget. `ruin_document_save_perf_overlay(doc, path,
-RUIN_NUL)` saves the recorded frames where the game chooses. The overlay is in every build of the C library, and
+`ruin_document_set_perf_overlay_budget` sets the frame budget. `ruin_document_save_perf_overlay(doc,
+path)` saves the recorded frames where the game chooses. The overlay is in every build of the C library, and
 `ruin_core_update` tells it which frames the core built again.
 
 ## On the web

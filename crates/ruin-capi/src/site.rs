@@ -9,7 +9,7 @@ use std::ffi::c_char;
 use ruin::CodeSite;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_NUL, RuinChange, RuinStr, keep, put, utf8, with, with_change};
+use crate::ffi::{Fail, RuinChange, RuinStr, c_str, keep, put, with, with_change};
 
 /// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
 /// one-based, and `column` is one-based or 0 when unknown. Ruin copies the strings.
@@ -30,12 +30,7 @@ pub struct RuinSite {
 /// The strings are null or NUL-terminated and readable for the call.
 pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
     // SAFETY: the caller promises NUL-terminated, readable strings or null.
-    let (file, function) = unsafe {
-        (
-            utf8(site.file, RUIN_NUL, "site file")?,
-            utf8(site.function, RUIN_NUL, "site function")?,
-        )
-    };
+    let (file, function) = unsafe { (c_str(site.file, "site file")?, c_str(site.function, "site function")?) };
     if file.is_empty() {
         return Err(Fail::null("site file"));
     }

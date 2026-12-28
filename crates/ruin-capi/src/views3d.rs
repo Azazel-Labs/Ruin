@@ -10,14 +10,13 @@
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::{RuinPolyline, color, polyline};
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, put, slice, utf8, with_change, with_status};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, put, slice, utf8, with_change, with_status};
 use ruin::NodeId;
 use ruin::fx::Polyline;
 use ruin::view3d::scene::SceneNode;
 use ruin::view3d::{
     Camera, Color, Draw3d, Fit, HIDDEN, LIGHT, Length, LineCap, LineJoin, Model3d, Stroke, Vec3, View3d,
 };
-use std::ffi::c_char;
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
 pub const RUIN_LENGTH3D_PX: u32 = 0;
@@ -649,7 +648,7 @@ pub unsafe extern "C" fn ruin_view3d_least_width(doc: *mut RuinDocument, px: f32
     }
 }
 
-/// Adds the `len` bytes of UTF-8 `text` ([`RUIN_NUL`](crate::ffi::RUIN_NUL) up to its NUL) at `at`, set in the
+/// Adds `text` at `at`, set in the
 /// view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
 /// the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
 /// it, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the
@@ -657,22 +656,21 @@ pub unsafe extern "C" fn ruin_view3d_least_width(doc: *mut RuinDocument, px: f32
 /// of range `RUIN_ERROR_RANGE`.
 ///
 /// # Safety
-/// `doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.
+/// `doc` is null or live; `text` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_view3d_text(
     doc: *mut RuinDocument,
     at: RuinVec3,
-    text: *const c_char,
-    len: usize,
+    text: RuinStr,
     size: RuinLength3d,
     across: RuinVec3,
     up: RuinVec3,
 ) -> RuinStatus {
-    // SAFETY: the caller promises a live/null document and `len` readable bytes of text.
+    // SAFETY: the caller promises a live/null document and readable text.
     unsafe {
         with_status(doc, |d| {
             let size = length(size)?;
-            let text = utf8(text, len, "text")?;
+            let text = utf8(text, "text")?;
             add(d, |draw| {
                 draw.text(vec3(at), text, size).along(vec3(across), vec3(up));
             })

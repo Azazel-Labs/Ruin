@@ -6,7 +6,6 @@
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, second, utf8, with, with_change, with_status};
 use ruin::Inherits;
-use std::ffi::c_char;
 
 /// Raises an event of the host's own on `node` for the current input user (as
 /// `ruin_document_set_input_user` set it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of
@@ -17,22 +16,20 @@ use std::ffi::c_char;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `detail` are each readable for their lengths (or `RUIN_NUL`).
+/// `doc` is null or a live document; `name` and `detail` are readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_emit(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    name_len: usize,
-    detail: *const c_char,
-    detail_len: usize,
+    name: RuinStr,
+    detail: RuinStr,
 ) -> bool {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with(doc, false, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, name_len, "event name")?;
-            let detail = utf8(detail, detail_len, "event detail")?;
+            let name = utf8(name, "event name")?;
+            let detail = utf8(detail, "event detail")?;
             if d.doc.tree().element(n).is_none() {
                 return Err(Fail::range("node is not an element"));
             }
@@ -53,20 +50,19 @@ pub unsafe extern "C" fn ruin_document_emit(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or a live document; `state` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_set_custom_state(
     doc: *mut RuinDocument,
     node: RuinNode,
-    state: *const c_char,
-    len: usize,
+    state: RuinStr,
     on: bool,
 ) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and `state` readable.
     unsafe {
         with_change(doc, |d| {
             let n = d.node(node)?;
-            let state = utf8(state, len, "state")?;
+            let state = utf8(state, "state")?;
             if d.doc.tree().element(n).is_none() {
                 return Err(Fail::range("node is not an element"));
             }
@@ -84,19 +80,18 @@ pub unsafe extern "C" fn ruin_document_set_custom_state(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or a live document; `state` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_has_custom_state(
     doc: *mut RuinDocument,
     node: RuinNode,
-    state: *const c_char,
-    len: usize,
+    state: RuinStr,
 ) -> bool {
     // SAFETY: the caller promises `doc` is null or live, and `state` readable.
     unsafe {
         with(doc, false, |d| {
             let n = d.node(node)?;
-            let state = utf8(state, len, "state")?;
+            let state = utf8(state, "state")?;
             Ok(d.doc.has_custom_state(n, state))
         })
     }
@@ -113,20 +108,19 @@ fn valid_state(state: &str) -> bool {
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(optional))]
 pub unsafe extern "C" fn ruin_document_custom_property(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
 ) -> RuinStr {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
         with(doc, RuinStr::EMPTY, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, len, "property name")?;
+            let name = utf8(name, "property name")?;
             let frame = d.doc.current().ok_or_else(|| {
                 Fail::new(
                     crate::ffi::RUIN_ERROR_STATE,
@@ -150,39 +144,38 @@ pub const RUIN_INHERITS_NO: RuinInherits = 0;
 pub const RUIN_INHERITS_YES: RuinInherits = 1;
 
 /// Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
-/// descriptor writes it (`"<length>"`, `"<color>"`, `"*"`), whether it inherits, and its initial value (null for
-/// none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
+/// descriptor writes it (`"<length>"`, `"<color>"`, `"*"`), whether it inherits, and its initial value (a null
+/// `ptr` for none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
 /// styles the page anew. Fails with [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE), and the reason in
 /// `ruin_last_error`, when the name, the syntax or the initial value is wrong.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or
-/// NUL-terminated.
+/// `doc` is null or a live document; `name`, `syntax` and `initial` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, optional(initial))]
 pub unsafe extern "C" fn ruin_document_register_property(
     doc: *mut RuinDocument,
-    name: *const c_char,
-    syntax: *const c_char,
+    name: RuinStr,
+    syntax: RuinStr,
     inherits: RuinInherits,
-    initial: *const c_char,
+    initial: RuinStr,
 ) -> RuinStatus {
-    // SAFETY: the caller promises `doc` is null or live, and the strings NUL-terminated or (`initial`) null.
+    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
-            if name.is_null() {
+            if name.ptr.is_null() {
                 return Err(Fail::null("name"));
             }
-            if syntax.is_null() {
+            if syntax.ptr.is_null() {
                 return Err(Fail::null("syntax"));
             }
-            let name = utf8(name, crate::ffi::RUIN_NUL, "name")?;
-            let syntax = utf8(syntax, crate::ffi::RUIN_NUL, "syntax")?;
-            let initial = if initial.is_null() {
+            let name = utf8(name, "name")?;
+            let syntax = utf8(syntax, "syntax")?;
+            let initial = if initial.ptr.is_null() {
                 None
             } else {
-                Some(utf8(initial, crate::ffi::RUIN_NUL, "initial value")?)
+                Some(utf8(initial, "initial value")?)
             };
             let inherits = Inherits::when(second(inherits, "RuinInherits")?);
             d.doc
@@ -210,8 +203,8 @@ impl ruin::document::Behavior for Capture {
 }
 
 /// Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does
-/// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or null;
-/// a `<slot>` in it is where the element's own children go), the definition's style sheet `css` (or null) gives
+/// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or a null `ptr`;
+/// a `<slot>` in it is where the element's own children go), the definition's style sheet `css` (or a null `ptr`) gives
 /// it its default look, under the page's own rules, and `:defined` matches it. `flags` are
 /// [`RUIN_DEFINE_FOCUSABLE`] and [`RUIN_DEFINE_CAPTURE`]. Fails with
 /// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) when the name isn't a custom element name or is defined
@@ -219,33 +212,32 @@ impl ruin::document::Behavior for Capture {
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or
-/// NUL-terminated.
+/// `doc` is null or a live document; `name`, `markup` and `css` are readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(flags = RuinDefineFlags), optional(markup, css))]
 pub unsafe extern "C" fn ruin_document_define_element(
     doc: *mut RuinDocument,
-    name: *const c_char,
-    markup: *const c_char,
-    css: *const c_char,
+    name: RuinStr,
+    markup: RuinStr,
+    css: RuinStr,
     flags: u32,
 ) -> RuinStatus {
-    // SAFETY: the caller promises `doc` is null or live, and the strings NUL-terminated or (but `name`) null.
+    // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
-            if name.is_null() {
+            if name.ptr.is_null() {
                 return Err(Fail::null("name"));
             }
             if flags & !(RUIN_DEFINE_FOCUSABLE | RUIN_DEFINE_CAPTURE) != 0 {
                 return Err(Fail::range(format!("unknown define flags {flags:#x}")));
             }
-            let name = utf8(name, crate::ffi::RUIN_NUL, "name")?;
+            let name = utf8(name, "name")?;
             let mut def = ruin::document::ElementDef::new();
-            if !markup.is_null() {
-                def = def.template(utf8(markup, crate::ffi::RUIN_NUL, "markup")?);
+            if !markup.ptr.is_null() {
+                def = def.template(utf8(markup, "markup")?);
             }
-            if !css.is_null() {
-                def = def.css(utf8(css, crate::ffi::RUIN_NUL, "css")?);
+            if !css.ptr.is_null() {
+                def = def.css(utf8(css, "css")?);
             }
             if flags & RUIN_DEFINE_FOCUSABLE != 0 {
                 def = def.focusable();
@@ -262,13 +254,13 @@ pub unsafe extern "C" fn ruin_document_define_element(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_is_defined(doc: *mut RuinDocument, name: *const c_char, len: usize) -> bool {
+pub unsafe extern "C" fn ruin_document_is_defined(doc: *mut RuinDocument, name: RuinStr) -> bool {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
         with(doc, false, |d| {
-            let name = utf8(name, len, "name")?;
+            let name = utf8(name, "name")?;
             Ok(d.doc.is_defined(name))
         })
     }

@@ -81,8 +81,8 @@ fn pool_handles_validate_share_replace_and_survive_reload() {
         let pool = custom(&stats);
         assert!(!pool.is_null());
         assert_eq!(ruin_jobs_threads(pool), 4);
-        let doc = ruin_document_from_html(c"<div>old</div>".as_ptr(), RUIN_NUL);
-        let next = ruin_document_from_html(c"<div>new</div>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<div>old</div>"));
+        let next = ruin_document_from_html(RuinStr::of("<div>new</div>"));
         assert_eq!(ruin_document_set_jobs(doc, pool), RUIN_CHANGED);
         assert_eq!(ruin_document_set_jobs(std::ptr::null_mut(), pool), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);

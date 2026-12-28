@@ -59,7 +59,7 @@ fn array<T: Copy>(ptr: *const T, count: usize) -> Vec<T> {
 /// A document made from `html`, updated once at 400 by 240 pixels, scale 1.
 fn page(html: &str) -> *mut RuinDocument {
     // SAFETY: the HTML is `len` readable bytes.
-    let doc = unsafe { ruin_document_from_html(html.as_ptr().cast(), html.len()) };
+    let doc = unsafe { ruin_document_from_html(RuinStr::of(html)) };
     assert!(!doc.is_null(), "{}", text(ruin_last_error()));
     // SAFETY: `doc` is live.
     assert_eq!(unsafe { ruin_document_update(doc, 400, 240, 1.0) }, RUIN_DAMAGE_FULL);
@@ -156,7 +156,7 @@ fn middle(doc: *mut RuinDocument, id: &str) -> (RuinNode, f32, f32) {
     };
     // SAFETY: `doc` is live, `id` is `len` readable bytes and `r` writable.
     unsafe {
-        let node = ruin_document_element(doc, id.as_ptr().cast(), id.len());
+        let node = ruin_document_element(doc, RuinStr::of(id));
         assert_ne!(node, RUIN_NO_NODE, "no #{id}");
         assert_eq!(ruin_document_element_rect(doc, node, &mut r), RUIN_OK);
         (node, r.x + r.width / 2.0, r.y + r.height / 2.0)
@@ -269,29 +269,34 @@ fn null_handles_fail_without_crashing() {
 
 #[test]
 fn bad_strings_are_errors() {
-    let bad = b"<p>\xff\xfe</p>";
+    let bytes = b"<p>\xff\xfe</p>";
+    let bad = RuinStr {
+        ptr: bytes.as_ptr().cast(),
+        len: bytes.len(),
+    };
+    let nowhere = RuinStr {
+        ptr: std::ptr::null(),
+        len: 5,
+    };
     // SAFETY: each string is as many readable bytes as its length says, or NUL-terminated for `RUIN_NUL`.
     unsafe {
-        assert!(ruin_document_from_html(bad.as_ptr().cast(), bad.len()).is_null());
+        assert!(ruin_document_from_html(bad).is_null());
         assert_eq!(ruin_last_status(), RUIN_ERROR_UTF8);
         assert!(!text(ruin_last_error()).is_empty());
-        assert!(ruin_document_from_html(std::ptr::null(), 5).is_null());
+        assert!(ruin_document_from_html(nowhere).is_null());
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         let missing = "no/such/page.html";
-        assert!(ruin_document_open(missing.as_ptr().cast(), missing.len()).is_null());
+        assert!(ruin_document_open(RuinStr::of(missing)).is_null());
         assert_eq!(ruin_last_status(), RUIN_ERROR_IO);
 
-        let doc = ruin_document_from_html(c"<p id=\"p\">Hi</p>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<p id=\"p\">Hi</p>"));
         assert!(!doc.is_null());
-        let p = ruin_document_element(doc, c"p".as_ptr(), RUIN_NUL);
+        let p = ruin_document_element(doc, RuinStr::of("p"));
         assert_ne!(p, RUIN_NO_NODE);
-        assert_eq!(
-            ruin_document_set_text(doc, p, bad.as_ptr().cast(), bad.len()),
-            RUIN_CHANGE_FAILED
-        );
+        assert_eq!(ruin_document_set_text(doc, p, bad), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_UTF8);
         assert_eq!(
-            ruin_document_set_text(doc, 999_999, c"x".as_ptr(), RUIN_NUL),
+            ruin_document_set_text(doc, 999_999, RuinStr::of("x")),
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
@@ -303,7 +308,7 @@ fn bad_strings_are_errors() {
 fn a_core_needs_an_updated_document() {
     // SAFETY: the handles are live until freed.
     unsafe {
-        let doc = ruin_document_from_html(c"<p>Hi</p>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<p>Hi</p>"));
         let core = ruin_core_new(4096);
         assert_eq!(ruin_core_update(core, doc), RUIN_ERROR_STATE);
         assert!(!ruin_core_is_prepared(core));
@@ -733,20 +738,12 @@ fn input_comes_back_as_outcomes() {
             },
         );
         ruin_document_update(doc, 400, 240, 1.0);
-        let typed = ruin_document_text(doc, c"hi".as_ptr(), RUIN_NUL);
+        let typed = ruin_document_text(doc, RuinStr::of("hi"));
         assert_eq!((typed.outcome, typed.node), (RUIN_OUTCOME_EDITED, name));
         assert_eq!(text(ruin_document_value(doc, name)), "hi");
-        let enter = ruin_document_key(
-            doc,
-            c"Enter".as_ptr(),
-            RUIN_NUL,
-            c"Enter".as_ptr(),
-            RUIN_NUL,
-            RUIN_PRESS_DOWN,
-            0,
-        );
+        let enter = ruin_document_key(doc, RuinStr::of("Enter"), RuinStr::of("Enter"), RUIN_PRESS_DOWN, 0);
         assert_eq!(enter.outcome, RUIN_OUTCOME_SUBMITTED);
-        ruin_document_key(doc, c"Enter".as_ptr(), RUIN_NUL, std::ptr::null(), 0, RUIN_PRESS_UP, 0);
+        ruin_document_key(doc, RuinStr::of("Enter"), RuinStr::EMPTY, RUIN_PRESS_UP, 0);
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
 
         let wheel = ruin_document_wheel(doc, 0.0, 50.0);
@@ -767,14 +764,14 @@ fn a_reloaded_page_keeps_what_was_typed() {
         let (name, x, y) = middle(old, "name");
         ruin_document_pointer_down(old, x, y, RUIN_BUTTON_PRIMARY);
         ruin_document_pointer_up(old, x, y, RUIN_BUTTON_PRIMARY);
-        ruin_document_text(old, c"kept".as_ptr(), RUIN_NUL);
-        let doc = ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len());
+        ruin_document_text(old, RuinStr::of("kept"));
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert_eq!(ruin_document_keep_state_from(doc, doc), RUIN_ERROR_STATE);
         assert_eq!(ruin_document_keep_state_from(doc, old), RUIN_OK);
         ruin_document_free(old);
         ruin_document_update(doc, 400, 240, 1.0);
         assert_eq!(text(ruin_document_value(doc, name)), "kept");
-        let typed = ruin_document_text(doc, c"!".as_ptr(), RUIN_NUL);
+        let typed = ruin_document_text(doc, RuinStr::of("!"));
         assert_eq!(
             (typed.outcome, typed.node),
             (RUIN_OUTCOME_EDITED, name),
@@ -790,48 +787,38 @@ fn edits_from_the_host_redraw() {
     let doc = page(PAGE);
     // SAFETY: `doc` is live until freed, and each string is NUL-terminated or as long as its length says.
     unsafe {
-        let go = ruin_document_element(doc, c"go".as_ptr(), RUIN_NUL);
+        let go = ruin_document_element(doc, RuinStr::of("go"));
+        assert_eq!(ruin_document_set_text(doc, go, RuinStr::of("Stop")), RUIN_CHANGED);
+        assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
+        assert_eq!(ruin_document_set_class(doc, go, RuinStr::of("big"), true), RUIN_CHANGED);
         assert_eq!(
-            ruin_document_set_text(doc, go, c"Stop".as_ptr(), RUIN_NUL),
+            ruin_document_set_attr(doc, go, RuinStr::of("title"), RuinStr::of("t")),
+            RUIN_CHANGED
+        );
+        assert_eq!(
+            ruin_document_set_attr(doc, go, RuinStr::of("title"), RuinStr::EMPTY),
+            RUIN_CHANGED
+        );
+        assert_eq!(
+            ruin_document_set_style(doc, go, RuinStr::of("width"), RuinStr::of("77px")),
             RUIN_CHANGED
         );
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
+        assert_eq!(text(ruin_document_attr(doc, go, RuinStr::of("style"))), "width: 77px");
         assert_eq!(
-            ruin_document_set_class(doc, go, c"big".as_ptr(), RUIN_NUL, true),
-            RUIN_CHANGED
-        );
-        assert_eq!(
-            ruin_document_set_attr(doc, go, c"title".as_ptr(), RUIN_NUL, c"t".as_ptr(), RUIN_NUL),
-            RUIN_CHANGED
-        );
-        assert_eq!(
-            ruin_document_set_attr(doc, go, c"title".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
-            RUIN_CHANGED
-        );
-        assert_eq!(
-            ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
-            RUIN_CHANGED
-        );
-        assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
-        assert_eq!(
-            text(ruin_document_attr(doc, go, c"style".as_ptr(), RUIN_NUL)),
-            "width: 77px"
-        );
-        assert_eq!(
-            ruin_document_set_style(doc, go, c"widht".as_ptr(), RUIN_NUL, c"77px".as_ptr(), RUIN_NUL),
+            ruin_document_set_style(doc, go, RuinStr::of("widht"), RuinStr::of("77px")),
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
         assert!(text(ruin_last_error()).contains("did you mean `width`"));
         assert_eq!(
-            ruin_document_set_style(doc, go, c"width".as_ptr(), RUIN_NUL, std::ptr::null(), 0),
+            ruin_document_set_style(doc, go, RuinStr::of("width"), RuinStr::EMPTY),
             RUIN_CHANGED
         );
-        assert_eq!(text(ruin_document_attr(doc, go, c"style".as_ptr(), RUIN_NUL)), "");
+        assert_eq!(text(ruin_document_attr(doc, go, RuinStr::of("style"))), "");
         let css = "#go { background: #123456; }";
         let name = "host.css";
-        let status =
-            ruin_document_set_stylesheet(doc, name.as_ptr().cast(), name.len(), css.as_ptr().cast(), css.len());
+        let status = ruin_document_set_stylesheet(doc, RuinStr::of(name), RuinStr::of(css));
         assert_eq!(status, RUIN_CHANGED);
         assert_ne!(ruin_document_update(doc, 400, 240, 1.0), RUIN_DAMAGE_NONE);
         assert_eq!(ruin_document_set_time(doc, 1.5), RUIN_CHANGED);
@@ -929,22 +916,22 @@ fn images_load_draw_and_reach_the_image_atlas() {
     // SAFETY: every handle is live until freed, and every pointer readable for its length.
     unsafe {
         assert_eq!(
-            ruin_document_load_image(doc, c"bad".as_ptr(), RUIN_NUL, b"nope".as_ptr(), 4),
+            ruin_document_load_image(doc, RuinStr::of("bad"), b"nope".as_ptr(), 4),
             RUIN_ERROR_FORMAT
         );
         assert_eq!(
-            ruin_document_set_image_rgba(doc, c"mine".as_ptr(), RUIN_NUL, 2, 1, std::ptr::null()),
+            ruin_document_set_image_rgba(doc, RuinStr::of("mine"), 2, 1, std::ptr::null()),
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         assert_eq!(
-            ruin_document_load_image(doc, c"file.png".as_ptr(), RUIN_NUL, qoi.as_ptr(), qoi.len()),
+            ruin_document_load_image(doc, RuinStr::of("file.png"), qoi.as_ptr(), qoi.len()),
             RUIN_OK,
             "{}",
             text(ruin_last_error())
         );
         assert_eq!(
-            ruin_document_set_image_rgba(doc, c"mine".as_ptr(), RUIN_NUL, 2, 1, mine.as_ptr()),
+            ruin_document_set_image_rgba(doc, RuinStr::of("mine"), 2, 1, mine.as_ptr()),
             RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
@@ -979,7 +966,7 @@ fn images_load_draw_and_reach_the_image_atlas() {
         assert_eq!(&px[at(x + 2.0)..][..4], &[0, 0, 255, 255]);
         ruin_image_free(&mut image);
         // Taken back, it's empty.
-        assert_eq!(ruin_document_remove_image(doc, c"mine".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_document_remove_image(doc, RuinStr::of("mine")), RUIN_OK);
         ruin_document_free(doc);
         ruin_core_free(core);
     }
@@ -989,19 +976,15 @@ fn images_load_draw_and_reach_the_image_atlas() {
 fn file_item(path: &str) -> RuinDragItem {
     RuinDragItem {
         kind: RUIN_DRAG_FILE,
-        mime: std::ptr::null(),
-        mime_len: 0,
-        name: std::ptr::null(),
-        name_len: 0,
-        path: path.as_ptr().cast(),
-        path_len: path.len(),
-        value: std::ptr::null(),
-        value_len: 0,
+        mime: RuinStr::EMPTY,
+        name: RuinStr::EMPTY,
+        path: RuinStr::of(path),
+        value: RuinStr::EMPTY,
     }
 }
 
 /// The bytes of a string in a dropped item, which ends with a NUL byte.
-fn item_text(ptr: *const std::ffi::c_char, len: usize) -> String {
+fn item_text(RuinStr { ptr, len }: RuinStr) -> String {
     // SAFETY: Ruin wrote `len` readable bytes and a NUL at `ptr`, valid until the next call on the document.
     let bytes = unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), len + 1) };
     assert_eq!(bytes[len], 0, "ends with a NUL byte");
@@ -1034,9 +1017,9 @@ fn files_dragged_from_the_system_drop_on_a_target_that_takes_them() {
         let mut out = file_item("");
         assert!(ruin_document_dropped_item(doc, 0, &mut out));
         assert_eq!(out.kind, RUIN_DRAG_FILE);
-        assert_eq!(item_text(out.name, out.name_len), "hero.png");
-        assert_eq!(item_text(out.mime, out.mime_len), "image/png");
-        assert_eq!(item_text(out.path, out.path_len), "C:/art/hero.png");
+        assert_eq!(item_text(out.name), "hero.png");
+        assert_eq!(item_text(out.mime), "image/png");
+        assert_eq!(item_text(out.path), "C:/art/hero.png");
         assert!(!ruin_document_dropped_item(doc, 1, &mut out));
         // Bad input fails without crashing.
         let r = ruin_document_drag(doc, 9, x, y, std::ptr::null(), 0);

@@ -22,7 +22,7 @@ unsafe extern "C" fn of(call: *const RuinCall, answer: *mut RuinAnswer, _: *mut 
         let arg = *(*call).args;
         assert_eq!(arg.kind, RUIN_VALUE_RECORD);
         let which = format!("{} {}", said(arg.text), arg.number);
-        ruin_answer_text(answer, which.as_ptr().cast(), which.len());
+        ruin_answer_text(answer, RuinStr::of(&which));
     }
 }
 

@@ -5,10 +5,12 @@ use ruin_capi::{controls::*, document::*, ffi::*};
 fn c_checked_control_restyles_its_following_label() {
     // SAFETY: the document, literals and output rectangle remain live for every call.
     unsafe {
-        let d=ruin_document_from_html(c"<style>label {display:block;width:20px;height:10px} input:checked + label {width:80px} input:checked ~ label {height:30px}</style><input id='toggle' type='checkbox'><label id='label'>Toggle</label>".as_ptr(),RUIN_NUL);
+        let d = ruin_document_from_html(RuinStr::of(
+            "<style>label {display:block;width:20px;height:10px} input:checked + label {width:80px} input:checked ~ label {height:30px}</style><input id='toggle' type='checkbox'><label id='label'>Toggle</label>",
+        ));
         assert!(!d.is_null());
-        let a = ruin_document_element(d, c"toggle".as_ptr(), RUIN_NUL);
-        let b = ruin_document_element(d, c"label".as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(d, RuinStr::of("toggle"));
+        let b = ruin_document_element(d, RuinStr::of("label"));
         let mut rect = RuinRect::default();
         for (checked, width, height) in [(false, 20.0, 10.0), (true, 80.0, 30.0), (false, 20.0, 10.0)] {
             ruin_document_set_checked(d, a, checked);

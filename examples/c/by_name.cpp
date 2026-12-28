@@ -299,7 +299,7 @@ struct Game {
     RuinDocument *page;
     ruin::ByName *binding;
 
-    explicit Game(const char *html) : page(ruin_document_from_html(html, RUIN_NUL)) {
+    explicit Game(const char *html) : page(ruin_document_from_html(html)) {
         shop.page = &binding;
         binding = new ruin::ByName(
             engine, page, {&SHOP, &shop}, [this](const std::string &line) { problems.push_back(line); });
@@ -317,7 +317,7 @@ struct Game {
         binding->flush();
         ruin_document_update(page, 600, 600, 1);
     }
-    RuinNode find(const char *id) { return ruin_document_element(page, id, RUIN_NUL); }
+    RuinNode find(const char *id) { return ruin_document_element(page, id); }
     std::string text(const char *id) {
         const RuinStr text = ruin_document_text_content(page, find(id));
         std::string out;
@@ -329,14 +329,14 @@ struct Game {
     }
     void press(const char *id) {
         ruin_document_focus(page, 1, find(id));
-        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, 0);
-        ruin_document_key(page, "Enter", RUIN_NUL, "", 0, RUIN_PRESS_UP, 0);
+        ruin_document_key(page, "Enter", "", RUIN_PRESS_DOWN, 0);
+        ruin_document_key(page, "Enter", "", RUIN_PRESS_UP, 0);
         frame();
     }
     void type(const char *id, const char *text) {
         ruin_document_focus(page, 1, find(id));
-        ruin_document_key(page, "a", RUIN_NUL, "", 0, RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
-        ruin_document_text(page, text, RUIN_NUL);
+        ruin_document_key(page, "a", "", RUIN_PRESS_DOWN, RUIN_MOD_CTRL);
+        ruin_document_text(page, text);
         frame();
     }
     std::string said() {

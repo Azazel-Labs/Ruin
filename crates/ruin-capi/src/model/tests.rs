@@ -1,5 +1,5 @@
 use super::*;
-use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
+use crate::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RuinStr, ruin_last_status};
 use crate::ffi::{RUIN_ERROR_NULL, RUIN_ERROR_RANGE, RUIN_ERROR_UTF8};
 use crate::translation::*;
 use ruin::{Document, Viewport};
@@ -50,17 +50,23 @@ unsafe extern "C" fn translate(
         state.calls += 1;
         if state.bad.get() {
             assert_eq!(
-                ruin_translation_write(output, [255u8].as_ptr().cast(), 1),
+                ruin_translation_write(
+                    output,
+                    RuinStr {
+                        ptr: [255u8].as_ptr().cast(),
+                        len: 1
+                    }
+                ),
                 RUIN_ERROR_UTF8
             );
             return false;
         }
         let r = &*request;
-        let key = utf8(r.key.ptr, r.key.len, "key").unwrap();
+        let key = utf8(r.key, "key").unwrap();
         let args = std::slice::from_raw_parts(r.args, r.arg_count);
         let message = match key {
             "items" => {
-                assert_eq!(utf8(args[0].name.ptr, args[0].name.len, "name").unwrap(), "count");
+                assert_eq!(utf8(args[0].name, "name").unwrap(), "count");
                 assert_eq!(args[0].value.kind, RUIN_VALUE_NUMBER);
                 let count = args[0].value.number;
                 let word = if state.french {
@@ -73,10 +79,7 @@ unsafe extern "C" fn translate(
                 format!("{count} {word}")
             }
             "input" => {
-                assert_eq!(
-                    utf8(r.attribute.ptr, r.attribute.len, "attribute").unwrap(),
-                    "placeholder"
-                );
+                assert_eq!(utf8(r.attribute, "attribute").unwrap(), "placeholder");
                 if state.french {
                     "Choisir".into()
                 } else {
@@ -86,20 +89,14 @@ unsafe extern "C" fn translate(
             "literal" => "{0} {{x}} <b>text</b> \u{2068}אבג\u{2069}".into(),
             "empty" => return true,
             _ => {
-                assert_eq!(ruin_translation_write(output, c"discard".as_ptr(), 7), RUIN_OK);
+                assert_eq!(ruin_translation_write(output, RuinStr::of("discard")), RUIN_OK);
                 return false;
             }
         };
         // Host temporary storage is copied, and splitting writes does not alter the result.
         let split = message.char_indices().nth(1).map_or(message.len(), |(i, _)| i);
-        assert_eq!(
-            ruin_translation_write(output, message[..split].as_ptr().cast(), split),
-            RUIN_OK
-        );
-        assert_eq!(
-            ruin_translation_write(output, message[split..].as_ptr().cast(), message.len() - split),
-            RUIN_OK
-        );
+        assert_eq!(ruin_translation_write(output, RuinStr::of(&message[..split])), RUIN_OK);
+        assert_eq!(ruin_translation_write(output, RuinStr::of(&message[split..])), RUIN_OK);
         true
     }
 }
@@ -199,7 +196,7 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
         assert_eq!(ruin_model_bind(m, &mut d, 0), RUIN_ERROR_FORMAT);
         let problems = ruin_model_problems(m);
         assert!(
-            utf8(problems.ptr, problems.len, "problems")
+            utf8(problems, "problems")
                 .unwrap()
                 .contains("named translation arguments")
         );
@@ -212,7 +209,7 @@ fn c_model_reports_bad_values_and_binding_errors_without_hiding_valid_bindings()
         let mut value = number(0.0);
         assert_eq!(ruin_model_get(m, view("value"), &mut value), RUIN_OK);
         assert_eq!(value.kind, RUIN_VALUE_STRING);
-        assert_eq!(utf8(value.text.ptr, value.text.len, "value").unwrap(), "after");
+        assert_eq!(utf8(value.text, "value").unwrap(), "after");
         assert_eq!(ruin_model_get(m, view("absent"), &mut value), RUIN_ERROR_RANGE);
         assert_eq!(ruin_model_get(m, view("value"), std::ptr::null_mut()), RUIN_ERROR_NULL);
         assert_eq!(ruin_model_locale_changed(std::ptr::null_mut()), RUIN_ERROR_NULL);

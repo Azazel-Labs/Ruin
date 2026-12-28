@@ -5,13 +5,12 @@
 //! The play functions fail with `RUIN_ERROR_STATE` for a node that plays no loaded animation.
 
 use ruin::Change;
-use std::ffi::c_char;
 
 use ruin::NodeId;
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{
-    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, utf8, with, with_change, with_status,
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, utf8, with, with_change, with_status,
 };
 
 /// Loads (or replaces) the Lottie animation that `lottie` elements whose `src` is `src` play, from its JSON. What
@@ -20,20 +19,18 @@ use crate::ffi::{
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` and `json` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `src` and `json` are readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_load_animation(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
-    json: *const c_char,
-    json_len: usize,
+    src: RuinStr,
+    json: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
-            let json = utf8(json, json_len, "json")?;
+            let src = utf8(src, "src")?;
+            let json = utf8(json, "json")?;
             d.doc
                 .load_animation(src, json)
                 .map_err(|e| Fail::new(RUIN_ERROR_FORMAT, format!("{src}: {e}")))
@@ -156,18 +153,17 @@ pub unsafe extern "C" fn ruin_document_lottie_play_all(doc: *mut RuinDocument, n
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `name` points to `len` readable bytes.
+/// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_lottie_play_marker(
     doc: *mut RuinDocument,
     node: RuinNode,
-    name: *const c_char,
-    len: usize,
+    name: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `name` readable.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "name")?;
+            let name = utf8(name, "name")?;
             let n = d.node(node)?;
             match d.doc.play_lottie_marker(n, name) {
                 true => Ok(()),

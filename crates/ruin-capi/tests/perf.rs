@@ -4,10 +4,10 @@ use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, input::*, markup::*, perf::*, render::*, tree::*};
 
 /// The center of the overlay's element `id`, in target pixels.
-unsafe fn center(overlay: *mut RuinDocument, id: &std::ffi::CStr) -> (f32, f32) {
+unsafe fn center(overlay: *mut RuinDocument, id: &str) -> (f32, f32) {
     // SAFETY: only reads a live borrowed overlay.
     unsafe {
-        let node = ruin_document_element(overlay, id.as_ptr(), RUIN_NUL);
+        let node = ruin_document_element(overlay, RuinStr::of(id));
         let mut rect = RuinRect::default();
         assert_eq!(ruin_document_element_rect(overlay, node, &mut rect), RUIN_OK);
         (rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)
@@ -28,10 +28,9 @@ unsafe fn text(doc: *mut RuinDocument) -> String {
 fn a_shown_perf_overlay_records_frames_draws_on_a_core_and_saves_them() {
     // SAFETY: the test owns doc and core; overlay borrows end before the owner's next change.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<body style='margin:0'><button id='b' style='width:100px;height:40px'>Go</button></body>".as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><button id='b' style='width:100px;height:40px'>Go</button></body>",
+        ));
         ruin_document_update(doc, 800, 600, 2.0);
         assert!(!ruin_document_perf_overlay_shown(doc));
         assert!(
@@ -58,7 +57,7 @@ fn a_shown_perf_overlay_records_frames_draws_on_a_core_and_saves_them() {
         let overlay = ruin_document_perf_overlay(doc);
         assert!(text(overlay).contains("fps"), "{}", text(overlay));
         // Its Freeze button takes the click; the page doesn't hear it.
-        let (x, y) = center(overlay, c"freeze");
+        let (x, y) = center(overlay, "freeze");
         assert!(ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY).taken);
         assert!(ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY).taken);
         ruin_document_update(doc, 800, 600, 2.0);
@@ -74,10 +73,7 @@ fn a_shown_perf_overlay_records_frames_draws_on_a_core_and_saves_them() {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("frames.ruincap");
         let p = path.to_str().unwrap();
-        assert_eq!(
-            ruin_document_save_perf_overlay(doc, p.as_ptr().cast(), p.len()),
-            RUIN_OK
-        );
+        assert_eq!(ruin_document_save_perf_overlay(doc, RuinStr::of(p)), RUIN_OK);
         let recording = ruin::render::Recording::load(&std::fs::read(&path).unwrap()).unwrap();
         assert!(recording.frames.len() >= 20, "{} frames", recording.frames.len());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -93,27 +89,22 @@ fn a_shown_perf_overlay_records_frames_draws_on_a_core_and_saves_them() {
 fn its_key_shows_and_hides_it_and_a_bad_key_or_budget_is_an_error() {
     // SAFETY: the test owns doc.
     unsafe {
-        let doc = ruin_document_from_html(c"<body>Hi</body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body>Hi</body>"));
         ruin_document_update(doc, 400, 300, 1.0);
         assert_eq!(
-            ruin_document_set_perf_overlay_key(doc, c"Ctrl+Hyper+P".as_ptr(), RUIN_NUL),
+            ruin_document_set_perf_overlay_key(doc, RuinStr::of("Ctrl+Hyper+P")),
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_FORMAT);
         assert_eq!(ruin_document_set_perf_overlay_budget(doc, 0.0), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_set_perf_overlay_budget(doc, 1.0 / 120.0), RUIN_CHANGED);
-        assert_eq!(
-            ruin_document_set_perf_overlay_key(doc, c"F3".as_ptr(), RUIN_NUL),
-            RUIN_CHANGED
-        );
+        assert_eq!(ruin_document_set_perf_overlay_key(doc, RuinStr::of("F3")), RUIN_CHANGED);
         let key = |down| {
             ruin_document_key(
                 doc,
-                c"F3".as_ptr(),
-                RUIN_NUL,
-                c"F3".as_ptr(),
-                RUIN_NUL,
+                RuinStr::of("F3"),
+                RuinStr::of("F3"),
                 if down { RUIN_PRESS_DOWN } else { RUIN_PRESS_UP },
                 0,
             )
@@ -125,10 +116,7 @@ fn its_key_shows_and_hides_it_and_a_bad_key_or_budget_is_an_error() {
         assert!(key(true).taken && key(false).taken);
         assert!(!ruin_document_perf_overlay_shown(doc));
         // Taken away, the key reaches the page again.
-        assert_eq!(
-            ruin_document_set_perf_overlay_key(doc, std::ptr::null(), 0),
-            RUIN_CHANGED
-        );
+        assert_eq!(ruin_document_set_perf_overlay_key(doc, RuinStr::EMPTY), RUIN_CHANGED);
         key(true);
         assert!(!ruin_document_perf_overlay_shown(doc));
         ruin_document_free(doc);

@@ -28,7 +28,7 @@ fn text(s: RuinStr) -> String {
 /// A document made from `html`, updated once at 400 by 240 pixels, scale 1.
 fn page(html: &str) -> *mut RuinDocument {
     // SAFETY: the HTML is `len` readable bytes.
-    let doc = unsafe { ruin_document_from_html(html.as_ptr().cast(), html.len()) };
+    let doc = unsafe { ruin_document_from_html(RuinStr::of(html)) };
     assert!(!doc.is_null(), "{}", text(ruin_last_error()));
     // SAFETY: `doc` is live.
     assert_eq!(unsafe { ruin_document_update(doc, 400, 240, 1.0) }, RUIN_DAMAGE_FULL);
@@ -189,7 +189,7 @@ body { margin: 0; }
         };
         // SAFETY: `doc` is live and `r` writable.
         unsafe {
-            let node = ruin_document_element(doc, c"mark".as_ptr(), RUIN_NUL);
+            let node = ruin_document_element(doc, RuinStr::of("mark"));
             assert_eq!(ruin_document_element_rect(doc, node, &mut r), RUIN_OK);
         }
         r.y

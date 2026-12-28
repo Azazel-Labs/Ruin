@@ -5,7 +5,6 @@
 
 #![cfg_attr(abi, values(RuinEffectKind = RUIN_EFFECT_*))]
 
-use std::ffi::c_char;
 use std::ffi::c_void;
 
 use crate::document::{RuinDocument, RuinNode, RuinRect};
@@ -322,17 +321,13 @@ pub unsafe extern "C" fn ruin_document_register_effect(
 /// with the effect shader and ruin_core_effect_place. Registration survives live-reload state transfer.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_register_lightning(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_register_lightning(doc: *mut RuinDocument, name: RuinStr) -> RuinStatus {
     // SAFETY: the caller provides an exclusive document and readable name.
     unsafe {
         with_status(doc, |d| {
-            let name = utf8(name, len, "effect name")?;
+            let name = utf8(name, "effect name")?;
             if !identifier(name) || name.eq_ignore_ascii_case("none") {
                 return Err(Fail::range("invalid effect name"));
             }
@@ -345,17 +340,9 @@ pub unsafe extern "C" fn ruin_document_register_lightning(
 /// Removes the named effect, returning whether it was registered. Update the page afterwards.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_unregister_effect(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> bool {
+pub unsafe extern "C" fn ruin_document_unregister_effect(doc: *mut RuinDocument, name: RuinStr) -> bool {
     // SAFETY: the caller provides an exclusive document and readable name.
-    unsafe {
-        with(doc, false, |d| {
-            Ok(d.doc.unregister_effect(utf8(name, len, "effect name")?))
-        })
-    }
+    unsafe { with(doc, false, |d| Ok(d.doc.unregister_effect(utf8(name, "effect name")?))) }
 }

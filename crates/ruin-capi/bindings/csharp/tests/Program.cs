@@ -515,19 +515,19 @@ input { width: 200px; }
             var parameters = stackalloc RuinEffectParam[2];
             parameters[0] = new RuinEffectParam
             {
-                name = new RuinStr { ptr = r, len = (nuint)(radius.Length - 1) },
+                name = Utf8.View(r, radius),
                 kind = RUIN_EFFECT_LENGTH,
                 default_value = new RuinEffectValue { number = 5 },
             };
             parameters[1] = new RuinEffectParam
             {
-                name = new RuinStr { ptr = c, len = (nuint)(color.Length - 1) },
+                name = Utf8.View(c, color),
                 kind = RUIN_EFFECT_COLOR,
                 default_value = new RuinEffectValue { color = 0xffffffff },
             };
             var status = ruin_document_register_effect(
                 doc.Raw,
-                new RuinStr { ptr = n, len = (nuint)(name.Length - 1) },
+                Utf8.View(n, name),
                 parameters,
                 2,
                 (IntPtr)(delegate* unmanaged[Cdecl]<RuinEffectValue*, nuint, void*, float>)&Reach,

@@ -4,10 +4,9 @@
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*};
 use std::collections::HashMap;
-use std::ffi::CStr;
 use std::ptr::null_mut;
 
-const HTML: &CStr = c"<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
+const HTML: &str = "<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
 
 const fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
     RuinVec3 { x, y, z }
@@ -58,8 +57,8 @@ fn a_backend_that_asks_draws_views_from_buffers() {
     // SAFETY: the document, the core and the model are live until they're freed, once each; the arrays the core gives
     // are read before it's changed.
     unsafe {
-        let doc = ruin_document_from_html(HTML.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(HTML));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
         look(doc, a, v(6.0, 7.0, 9.0));
         let style = RuinStyle3d {
             fill_on: true,

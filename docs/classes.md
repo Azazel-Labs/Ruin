@@ -33,7 +33,7 @@ Do not edit its fields. A value from another document is rejected even if both d
 use the same class name.
 
 ```c
-RuinClass selected = ruin_document_class(doc, "selected", RUIN_NUL);
+RuinClass selected = ruin_document_class(doc, RUIN_STR("selected"));
 if (selected.value == 0) { /* read ruin_last_error() */ }
 if (!ruin_document_set_class_id(doc, card, selected, true)) { /* read ruin_last_error() */ }
 bool present = false;

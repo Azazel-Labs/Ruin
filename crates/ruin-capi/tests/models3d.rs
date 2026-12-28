@@ -7,11 +7,10 @@ use ruin::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Stroke, Voxel, Voxels};
 use ruin::{Document, NodeId, Viewport};
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, ffi::*, models3d::*, scenes3d::*, views3d::*, voxels3d::*};
-use std::ffi::CStr;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const HTML: &CStr = c"<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
+const HTML: &str = "<body style='margin:0'><div id='a' style='width:160px;height:120px'></div></body>";
 const EYE: [f32; 3] = [6.0, 7.0, 9.0];
 const GREEN: u32 = 0xff45_9f6f;
 const AT: RuinTransform3d = RuinTransform3d {
@@ -52,8 +51,8 @@ fn color(c: u32) -> Color {
 fn open() -> (*mut RuinDocument, RuinNode) {
     // SAFETY: the document is live until the test frees it.
     unsafe {
-        let doc = ruin_document_from_html(HTML.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(HTML));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
         let camera = RuinCamera {
             eye: v(EYE[0], EYE[1], EYE[2]),
             target: v(0.0, 0.0, 0.0),
@@ -86,7 +85,7 @@ fn pixels(doc: *mut RuinDocument) -> Vec<u32> {
 
 /// The pixels the same page draws when Rust sets its view up.
 fn by_rust(f: impl FnOnce(&mut Document, NodeId)) -> Vec<u32> {
-    let mut doc = Document::from_html("a", HTML.to_str().unwrap());
+    let mut doc = Document::from_html("a", HTML);
     let a = doc.element_by_id("a").unwrap();
     doc.set_camera(a, Camera::look_at(EYE, [0.0; 3]).fov_deg(50.0).near(0.1));
     f(&mut doc, a);
@@ -482,9 +481,9 @@ fn a_scene_holds_meshes_models_and_voxels() {
         let (mut terrain, mut sheet) = (0, 0);
         assert_eq!(ruin_scene_add_model(doc, a, 0, model, &mut terrain), RUIN_OK);
         assert_eq!(ruin_scene_add_mesh(doc, a, terrain, mesh, &mut sheet), RUIN_OK);
-        let (name, value) = (c"fill".as_ptr(), c"white".as_ptr());
+        let (name, value) = (RuinStr::of("fill"), RuinStr::of("white"));
         assert_eq!(
-            ruin_scene_set_property(doc, a, sheet, RUIN_SCENE_OWN, name, RUIN_NUL, value, RUIN_NUL),
+            ruin_scene_set_property(doc, a, sheet, RUIN_SCENE_OWN, name, value),
             RUIN_CHANGED
         );
         assert_eq!(ruin_scene_set_transform(doc, a, terrain, AT), RUIN_CHANGED);

@@ -1,8 +1,6 @@
 //! Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
 //! (for a system keyboard or a console's text prompt), and the mouse pointer to show.
 
-use std::ffi::c_char;
-
 use ruin::{FaceInfo, Input, Response, Submit};
 
 use crate::document::{FAILED, RuinDocument, RuinRect, RuinResponse, handle_of};
@@ -18,19 +16,18 @@ use crate::input_hints::RuinInputHints;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_load_font(
     doc: *mut RuinDocument,
-    src: *const c_char,
-    src_len: usize,
+    src: RuinStr,
     bytes: *const u8,
     len: usize,
 ) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `src` and `bytes` readable.
     unsafe {
         with_status(doc, |d| {
-            let src = utf8(src, src_len, "src")?;
+            let src = utf8(src, "src")?;
             if bytes.is_null() {
                 return Err(Fail::null("bytes"));
             }
@@ -56,12 +53,11 @@ pub const RUIN_FONT_STYLE_ITALIC: RuinFontStyle = 1;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `family` points to `family_len` readable bytes; `data` to `data_len`.
+/// `doc` is null or a live document; `family` is readable; `data` points to `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_add_font(
     doc: *mut RuinDocument,
-    family: *const c_char,
-    family_len: usize,
+    family: RuinStr,
     data: *const u8,
     data_len: usize,
     weight: u16,
@@ -71,7 +67,7 @@ pub unsafe extern "C" fn ruin_document_add_font(
     // SAFETY: the caller promises `doc` is null or live, and the string and data readable.
     unsafe {
         with_status(doc, |d| {
-            let family = utf8(family, family_len, "family")?;
+            let family = utf8(family, "family")?;
             if data.is_null() {
                 return Err(Fail::null("data"));
             }
@@ -110,19 +106,18 @@ pub unsafe extern "C" fn ruin_document_set_system_fonts(doc: *mut RuinDocument, 
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `text` points to `len` readable bytes.
+/// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_compose(
     doc: *mut RuinDocument,
-    text: *const c_char,
-    len: usize,
+    text: RuinStr,
     cursor_start: usize,
     cursor_end: usize,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let text = utf8(text, len, "text")?;
+            let text = utf8(text, "text")?;
             let cursor = (cursor_start != RUIN_NUL).then_some((cursor_start, cursor_end));
             Ok(d.send(Input::Compose { text, cursor }))
         })
@@ -208,18 +203,17 @@ pub const RUIN_SUBMIT_YES: RuinSubmit = 1;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `value` points to `len` readable bytes.
+/// `doc` is null or a live document; `value` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_document_commit_text(
     doc: *mut RuinDocument,
-    value: *const c_char,
-    len: usize,
+    value: RuinStr,
     submit: RuinSubmit,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let value = utf8(value, len, "value")?;
+            let value = utf8(value, "value")?;
             let submit = Submit::when(second(submit, "RuinSubmit")?);
             #[cfg(feature = "inspector")]
             if d.user == ruin::User::FIRST

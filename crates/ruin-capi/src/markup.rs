@@ -4,25 +4,19 @@
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, finite, keep, put, utf8, with, with_change, with_status};
 use ruin::dom::NodeKind;
-use std::ffi::c_char;
 
 /// Sets a field or control's value (including textarea, slider and select), returning whether it changed.
 /// Unlike changing a value attribute, this changes the live edited value. A non-value node is an error.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `text` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `text` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_value(
-    doc: *mut RuinDocument,
-    node: RuinNode,
-    text: *const c_char,
-    len: usize,
-) -> RuinChange {
+pub unsafe extern "C" fn ruin_document_set_value(doc: *mut RuinDocument, node: RuinNode, text: RuinStr) -> RuinChange {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
         with_change(doc, |d| {
             let n = d.node(node)?;
-            let text = utf8(text, len, "value")?;
+            let text = utf8(text, "value")?;
             if d.doc.value(n).is_none() {
                 return Err(Fail::range("node has no editable value"));
             }
@@ -35,20 +29,15 @@ pub unsafe extern "C" fn ruin_document_set_value(
 /// pointer and length zero. The result lasts until the next call on the document.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(optional))]
-pub unsafe extern "C" fn ruin_document_attr(
-    doc: *mut RuinDocument,
-    node: RuinNode,
-    name: *const c_char,
-    len: usize,
-) -> RuinStr {
+pub unsafe extern "C" fn ruin_document_attr(doc: *mut RuinDocument, node: RuinNode, name: RuinStr) -> RuinStr {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
         with(doc, RuinStr::EMPTY, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, len, "attribute name")?;
+            let name = utf8(name, "attribute name")?;
             let element = d
                 .doc
                 .tree()

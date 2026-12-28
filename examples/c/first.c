@@ -95,18 +95,18 @@ int ruin_first(const char **why) {
         goto done;
     }
 
-    doc = ruin_document_from_html(page, sizeof page - 1);
+    doc = ruin_document_from_html(ruin_str(page));
     CHECK("opening the page", doc != NULL);
     while ((kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE) {
         size_t i, n = sizeof files / sizeof files[0];
         for (i = 0; i < n && !(files[i].kind == kind && strcmp(files[i].name, name.ptr) == 0); i++) {
         }
         if (i < n) {
-            CHECK("loading a file", ruin_document_load_file(doc, kind, name.ptr, name.len, (const uint8_t *)files[i].bytes,
+            CHECK("loading a file", ruin_document_load_file(doc, kind, name, (const uint8_t *)files[i].bytes,
                                                             files[i].len) == RUIN_OK);
         } else {
             CHECK("doing without a file",
-                  ruin_document_file_failed(doc, kind, name.ptr, name.len, "the program hasn't got it", RUIN_NUL) ==
+                  ruin_document_file_failed(doc, kind, name, RUIN_STR("the program hasn't got it")) ==
                       RUIN_OK);
         }
     }

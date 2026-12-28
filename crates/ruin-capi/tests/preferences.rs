@@ -7,12 +7,12 @@ use ruin_capi::{document::*, ffi::*, preferences::*};
 #[test]
 fn a_page_can_tell_a_round_screen_and_one_thats_seldom_drawn() {
     use ruin_capi::environment::*;
-    let html = b"<style>p { width: 10px } @media (shape: round) { p { width: 20px } }
+    let html = "<style>p { width: 10px } @media (shape: round) { p { width: 20px } }
         @media (update: slow) { p { width: 30px } }</style><p id=p>Hi</p>";
     // SAFETY: the document is live until it's freed, and the strings are as long as they say.
     unsafe {
-        let d = ruin_document_from_html(html.as_ptr().cast(), html.len());
-        let p = ruin_document_element(d, c"p".as_ptr(), RUIN_NUL);
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let p = ruin_document_element(d, RuinStr::of("p"));
         let width = |update, round| {
             assert_ne!(
                 ruin_document_set_screen_kind(
@@ -49,12 +49,12 @@ fn a_page_can_tell_a_round_screen_and_one_thats_seldom_drawn() {
 fn c_preferences_restyle_validate_and_survive_reload() {
     // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
     unsafe {
-        let html = c"<style>#c {width:10px;height:10px} @media (prefers-color-scheme:dark) {#c {width:30px}} @media (prefers-reduced-motion:reduce) {#c {height:40px}} @media (prefers-contrast:more) and (forced-colors) {#c {margin-left:5px}}</style><div id='c'></div>";
-        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let html = "<style>#c {width:10px;height:10px} @media (prefers-color-scheme:dark) {#c {width:30px}} @media (prefers-reduced-motion:reduce) {#c {height:40px}} @media (prefers-contrast:more) and (forced-colors) {#c {margin-left:5px}}</style><div id='c'></div>";
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let next = ruin_document_from_html(RuinStr::of(html));
         assert!(!d.is_null() && !next.is_null());
         assert_eq!(ruin_document_media_preferences(d), RuinMediaPreferences::default());
-        let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
+        let c = ruin_document_element(d, RuinStr::of("c"));
         let mut rect = RuinRect::default();
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
@@ -95,7 +95,7 @@ fn c_preferences_restyle_validate_and_survive_reload() {
         assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
         assert_eq!(ruin_document_media_preferences(next), preferences);
         ruin_document_update(next, 800, 600, 1.0);
-        let nc = ruin_document_element(next, c"c".as_ptr(), RUIN_NUL);
+        let nc = ruin_document_element(next, RuinStr::of("c"));
         assert_eq!(ruin_document_element_rect(next, nc, &mut rect), RUIN_OK);
         assert_eq!((rect.width, rect.height), (30.0, 40.0));
         assert_eq!(
@@ -124,9 +124,9 @@ fn c_preferences_restyle_validate_and_survive_reload() {
 fn c_system_accent_restyles_validates_and_survives_reload() {
     // SAFETY: documents remain live until freed; all C literals are valid.
     unsafe {
-        let html = c"<style>#c {width:10px;height:10px;background:AccentColor}</style><div id='c'></div>";
-        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let html = "<style>#c {width:10px;height:10px;background:AccentColor}</style><div id='c'></div>";
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let next = ruin_document_from_html(RuinStr::of(html));
         ruin_document_update(d, 100, 100, 1.0);
         assert_eq!(ruin_document_set_system_accent(d, 0x11_2233, 0x44_5566), RUIN_CHANGED);
         assert!(ruin_document_update(d, 100, 100, 1.0) != RUIN_DAMAGE_NONE);
@@ -148,9 +148,9 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
     use ruin_capi::environment::*;
     // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
     unsafe {
-        let html = c"<style>#c {width:env(safe-area-inset-left, 7px);height:env(titlebar-area-height, 9px)} @media (display-mode: fullscreen) and (min-device-width: 1000px) {#c {margin-left:3px}}</style><div id='c'></div>";
-        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let html = "<style>#c {width:env(safe-area-inset-left, 7px);height:env(titlebar-area-height, 9px)} @media (display-mode: fullscreen) and (min-device-width: 1000px) {#c {margin-left:3px}}</style><div id='c'></div>";
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let next = ruin_document_from_html(RuinStr::of(html));
         assert!(!d.is_null() && !next.is_null());
         assert_eq!(ruin_document_media_screen(d), RuinMediaScreen::default());
         let unset = RuinEnvVariables {
@@ -164,7 +164,7 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
             RUIN_UNCHANGED
         );
         assert_eq!(ruin_document_env_variables(d), unset);
-        let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
+        let c = ruin_document_element(d, RuinStr::of("c"));
         let mut rect = RuinRect::default();
         ruin_document_update(d, 800, 600, 1.0);
         assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);

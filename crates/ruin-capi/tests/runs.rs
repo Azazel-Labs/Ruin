@@ -21,7 +21,7 @@ unsafe fn runs(core: *mut RuinCore, first: u32, end: u32) -> Option<Vec<RuinRun>
 
 #[test]
 fn runs_cover_every_item_and_name_each_shader() {
-    let html = c"<style>body{margin:0;background:#123} div,svg{position:absolute;width:60px;height:40px} div{background:#def} \
+    let html = "<style>body{margin:0;background:#123} div,svg{position:absolute;width:60px;height:40px} div{background:#def} \
         #big{width:390px;height:180px} #blur{top:200px;filter:blur(3px)} #edge{top:200px;left:100px;border:2px solid red;box-shadow:0 0 4px red} \
         #cut{top:300px;width:80px;height:60px;transform:rotate(5deg) scale(1.1);clip-path:path('M0 0L80 0Q60 30 40 60Z')} \
         #cut div{height:30px} #cut div+div{top:30px;filter:blur(12px)} \
@@ -30,7 +30,7 @@ fn runs_cover_every_item_and_name_each_shader() {
         <svg><path d='M2 2C40 2 40 38 2 38Z' fill='red'/></svg></body>";
     // SAFETY: the handles are live until freed.
     unsafe {
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(html));
         assert_ne!(ruin_document_update(doc, 400, 400, 1.0), RUIN_DAMAGE_ERROR);
         let core = ruin_core_new(4096);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);

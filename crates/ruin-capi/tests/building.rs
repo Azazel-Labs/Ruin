@@ -27,7 +27,7 @@ fn text(s: RuinStr) -> String {
 /// A document made from `html`, updated once at 400 by 240 pixels at `scale`.
 fn page(html: &str, scale: f32) -> *mut RuinDocument {
     // SAFETY: the HTML is `len` readable bytes.
-    let doc = unsafe { ruin_document_from_html(html.as_ptr().cast(), html.len()) };
+    let doc = unsafe { ruin_document_from_html(RuinStr::of(html)) };
     assert!(!doc.is_null(), "{}", text(ruin_last_error()));
     // SAFETY: `doc` is live.
     let damage = unsafe { ruin_document_update(doc, 400, 240, scale) };
@@ -35,12 +35,10 @@ fn page(html: &str, scale: f32) -> *mut RuinDocument {
     doc
 }
 
-fn attr(name: &std::ffi::CStr, value: &std::ffi::CStr) -> RuinAttr {
+fn attr(name: &str, value: &str) -> RuinAttr {
     RuinAttr {
-        name: name.as_ptr(),
-        name_len: RUIN_NUL,
-        value: value.as_ptr(),
-        value_len: RUIN_NUL,
+        name: RuinStr::of(name),
+        value: RuinStr::of(value),
     }
 }
 
@@ -71,15 +69,15 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
         assert_eq!(text(ruin_document_tag(doc, body)), "body");
 
         let attrs = [
-            attr(c"id", c"box"),
-            attr(c"style", c"width: 50px; height: 20px; background: red"),
+            attr("id", "box"),
+            attr("style", "width: 50px; height: 20px; background: red"),
         ];
-        let boxed = ruin_document_create_element(doc, body, RUIN_NO_NODE, c"DIV".as_ptr(), RUIN_NUL, attrs.as_ptr(), 2);
+        let boxed = ruin_document_create_element(doc, body, RUIN_NO_NODE, RuinStr::of("DIV"), attrs.as_ptr(), 2);
         assert_ne!(boxed, RUIN_NO_NODE, "{}", text(ruin_last_error()));
-        assert_eq!(ruin_document_element(doc, c"box".as_ptr(), RUIN_NUL), boxed);
-        let hi = ruin_document_create_text(doc, boxed, RUIN_NO_NODE, c"hi".as_ptr(), RUIN_NUL);
+        assert_eq!(ruin_document_element(doc, RuinStr::of("box")), boxed);
+        let hi = ruin_document_create_text(doc, boxed, RUIN_NO_NODE, RuinStr::of("hi"));
         assert_ne!(hi, RUIN_NO_NODE);
-        let header = ruin_document_create_element(doc, body, boxed, c"h1".as_ptr(), RUIN_NUL, std::ptr::null(), 0);
+        let header = ruin_document_create_element(doc, body, boxed, RuinStr::of("h1"), std::ptr::null(), 0);
         assert_eq!(children(doc, body), ["h1", "div"]);
         assert_eq!(children(doc, boxed), ["#text"]);
 
@@ -90,8 +88,7 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
             doc,
             body,
             RUIN_NO_NODE,
-            html.as_ptr().cast(),
-            html.len(),
+            RuinStr::of(html),
             made.as_mut_ptr(),
             made.len(),
             &mut count,
@@ -115,9 +112,9 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
         assert_ne!(copy, RUIN_NO_NODE);
         assert_eq!(children(doc, copy), ["#text"]);
 
-        let template = ruin_document_template(doc, c"<li class=\"row\">row</li>".as_ptr(), RUIN_NUL);
+        let template = ruin_document_template(doc, RuinStr::of("<li class=\"row\">row</li>"));
         assert_ne!(template, RUIN_NO_TEMPLATE, "{}", text(ruin_last_error()));
-        let list = ruin_document_create_element(doc, body, RUIN_NO_NODE, c"ul".as_ptr(), RUIN_NUL, std::ptr::null(), 0);
+        let list = ruin_document_create_element(doc, body, RUIN_NO_NODE, RuinStr::of("ul"), std::ptr::null(), 0);
         for _ in 0..3 {
             assert_ne!(
                 ruin_document_insert_template(doc, template, list, RUIN_NO_NODE),
@@ -133,7 +130,7 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(children(doc, list).len(), 3, "copies stay");
         assert_eq!(
-            ruin_document_template(doc, c"<b></b><i></i>".as_ptr(), RUIN_NUL),
+            ruin_document_template(doc, RuinStr::of("<b></b><i></i>")),
             RUIN_NO_TEMPLATE
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_STATE);
@@ -147,19 +144,15 @@ fn a_page_is_built_moved_and_taken_apart_without_markup() {
         assert_eq!(ruin_document_remove(doc, boxed), RUIN_OK);
         assert_eq!(ruin_document_tag(doc, boxed).len, 0);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(
-            ruin_document_set_text(doc, hi, c"x".as_ptr(), RUIN_NUL),
-            RUIN_CHANGE_FAILED
-        );
+        assert_eq!(ruin_document_set_text(doc, hi, RuinStr::of("x")), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_remove(doc, boxed), RUIN_ERROR_RANGE);
-        let again =
-            ruin_document_create_element(doc, body, RUIN_NO_NODE, c"div".as_ptr(), RUIN_NUL, std::ptr::null(), 0);
+        let again = ruin_document_create_element(doc, body, RUIN_NO_NODE, RuinStr::of("div"), std::ptr::null(), 0);
         assert_ne!(again, boxed);
         assert_eq!(ruin_document_parent(doc, boxed), RUIN_NO_NODE);
         assert_eq!(ruin_document_parent(doc, again), body);
         assert_eq!(
-            ruin_document_create_text(doc, hi, RUIN_NO_NODE, c"x".as_ptr(), RUIN_NUL),
+            ruin_document_create_text(doc, hi, RUIN_NO_NODE, RuinStr::of("x")),
             RUIN_NO_NODE
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
@@ -178,7 +171,7 @@ fn the_event_log_reads_what_input_did() {
     let doc = page(html, 2.0);
     // SAFETY: `doc` is live until freed; strings are NUL-terminated; `out` records are writable.
     unsafe {
-        let go = ruin_document_element(doc, c"go".as_ptr(), RUIN_NUL);
+        let go = ruin_document_element(doc, RuinStr::of("go"));
         ruin_document_pointer_down(doc, 100.0, 50.0, RUIN_BUTTON_PRIMARY);
         assert_eq!(ruin_document_event_count(doc), 0, "off until turned on");
         assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
@@ -224,16 +217,16 @@ fn the_event_log_reads_what_input_did() {
         );
         ruin_document_set_time(doc, 1.5);
         ruin_document_update(doc, 400, 240, 2.0);
-        let spin = ruin_document_element(doc, c"spin".as_ptr(), RUIN_NUL);
+        let spin = ruin_document_element(doc, RuinStr::of("spin"));
         let mut kinds = Vec::new();
         for i in 0..ruin_document_animation_event_count(doc) {
             let mut e = std::mem::zeroed::<RuinAnimationEvent>();
             assert!(ruin_document_animation_event(doc, i, &mut e));
             assert_eq!(e.node, spin);
             assert_eq!(e.pseudo, RUIN_PSEUDO_NONE);
-            let name = std::slice::from_raw_parts(e.name.cast::<u8>(), e.name_len);
+            let name = std::slice::from_raw_parts(e.name.ptr.cast::<u8>(), e.name.len);
             assert_eq!(name, b"spin");
-            assert_eq!(*e.name.add(e.name_len), 0, "NUL-terminated");
+            assert_eq!(*e.name.ptr.add(e.name.len), 0, "NUL-terminated");
             kinds.push(e.kind);
         }
         assert!(kinds.contains(&RUIN_ANIMATION_ITERATION), "{kinds:?}");
@@ -256,8 +249,7 @@ fn fonts_typing_and_the_cursor() {
         assert_eq!(
             ruin_document_add_font(
                 doc,
-                c"Mine".as_ptr(),
-                RUIN_NUL,
+                RuinStr::of("Mine"),
                 font.as_ptr(),
                 font.len(),
                 100,
@@ -270,8 +262,7 @@ fn fonts_typing_and_the_cursor() {
         assert_eq!(
             ruin_document_add_font(
                 doc,
-                c"Junk".as_ptr(),
-                RUIN_NUL,
+                RuinStr::of("Junk"),
                 junk.as_ptr(),
                 junk.len(),
                 400,
@@ -294,7 +285,7 @@ fn fonts_typing_and_the_cursor() {
         ruin_document_pointer_up(doc, 60.0, 40.0, RUIN_BUTTON_PRIMARY);
         ruin_document_update(doc, 400, 240, 2.0);
 
-        let name = ruin_document_element(doc, c"name".as_ptr(), RUIN_NUL);
+        let name = ruin_document_element(doc, RuinStr::of("name"));
         let mut input = RuinTextInput::default();
         assert!(ruin_document_text_input(doc, &mut input));
         assert_eq!(input.field, name);
@@ -350,14 +341,14 @@ fn fonts_typing_and_the_cursor() {
             multiline: false,
             secret: true,
         };
-        let secret = ruin_document_element(doc, c"secret".as_ptr(), RUIN_NUL);
+        let secret = ruin_document_element(doc, RuinStr::of("secret"));
         assert_eq!(ruin_document_set_input_hints(doc, secret, &pin), RUIN_CHANGED);
         assert!(ruin_document_input_hints_of(doc, secret, &mut hints));
         assert_eq!(hints, pin);
         let bad = RuinInputHints { mode: 99, ..pin };
         assert_eq!(ruin_document_set_input_hints(doc, secret, &bad), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        let link = ruin_document_element(doc, c"link".as_ptr(), RUIN_NUL);
+        let link = ruin_document_element(doc, RuinStr::of("link"));
         assert!(
             !ruin_document_input_hints_of(doc, link, &mut hints),
             "a link isn't a text field"
@@ -376,21 +367,21 @@ fn fonts_typing_and_the_cursor() {
         assert_eq!((input.rect.x, input.rect.y), (20.0, 20.0), "target pixels");
         assert!(input.caret.height > 0.0);
 
-        let composing = ruin_document_compose(doc, c"ni".as_ptr(), RUIN_NUL, RUIN_NUL, 0);
+        let composing = ruin_document_compose(doc, RuinStr::of("ni"), RUIN_NUL, 0);
         assert!(composing.taken);
         assert_eq!(
             text(ruin_document_value(doc, name)),
             "",
             "a composition isn't typed yet"
         );
-        ruin_document_compose(doc, c"".as_ptr(), 0, RUIN_NUL, 0);
-        ruin_document_text(doc, c"\u{4f60}".as_ptr(), RUIN_NUL);
+        ruin_document_compose(doc, RuinStr::of(""), RUIN_NUL, 0);
+        ruin_document_text(doc, RuinStr::of("\u{4f60}"));
         assert_eq!(text(ruin_document_value(doc, name)), "\u{4f60}");
 
-        let committed = ruin_document_commit_text(doc, c"from the prompt".as_ptr(), RUIN_NUL, RUIN_SUBMIT_NO);
+        let committed = ruin_document_commit_text(doc, RuinStr::of("from the prompt"), RUIN_SUBMIT_NO);
         assert_eq!((committed.outcome, committed.node), (RUIN_OUTCOME_EDITED, name));
         assert_eq!(text(ruin_document_value(doc, name)), "from the prompt");
-        let submitted = ruin_document_commit_text(doc, c"done".as_ptr(), RUIN_NUL, RUIN_SUBMIT_YES);
+        let submitted = ruin_document_commit_text(doc, RuinStr::of("done"), RUIN_SUBMIT_YES);
         assert_eq!(submitted.outcome, RUIN_OUTCOME_SUBMITTED);
 
         ruin_document_pointer_down(doc, 60.0, 120.0, RUIN_BUTTON_PRIMARY);
@@ -410,11 +401,11 @@ fn generated_animation_events_name_the_owner_and_pseudo_element() {
     </style><div id="p"></div>"#;
     // SAFETY: the input and output buffers live through each call; the document is freed once below.
     unsafe {
-        let doc = ruin_document_from_html(html.as_ptr().cast(), html.len());
+        let doc = ruin_document_from_html(RuinStr::of(html));
         assert!(!doc.is_null());
         assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
         ruin_document_update(doc, 100, 80, 1.0);
-        let owner = ruin_document_element(doc, c"p".as_ptr(), RUIN_NUL);
+        let owner = ruin_document_element(doc, RuinStr::of("p"));
         assert_eq!(ruin_document_animation_event_count(doc), 2);
         let mut pseudos = Vec::new();
         for i in 0..2 {
@@ -439,10 +430,10 @@ fn a_form_says_whether_its_filled_in() {
     );
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
-        let [f, mail, go, p] = [c"f", c"mail", c"go", c"p"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        let [f, mail, go, p] = ["f", "mail", "go", "p"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
         assert_eq!([f, mail, go, p].map(|n| ruin_document_is_valid(doc, n)), [0, 0, 1, -1]);
         assert_eq!(
-            ruin_document_set_value(doc, mail, c"ada@example.com".as_ptr(), RUIN_NUL),
+            ruin_document_set_value(doc, mail, RuinStr::of("ada@example.com")),
             RUIN_CHANGED
         );
         assert_eq!([f, mail].map(|n| ruin_document_is_valid(doc, n)), [1, 1]);
@@ -460,7 +451,7 @@ fn checkboxes_radio_buttons_and_sliders() {
     );
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
-        let [c, r, s, t] = [c"c", c"r", c"s", c"t"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        let [c, r, s, t] = ["c", "r", "s", "t"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
         assert_eq!(ruin_document_checked(doc, c), 0);
         assert_eq!(ruin_document_checked(doc, r), 1);
         assert_eq!(ruin_document_checked(doc, s), -1, "a slider isn't checked or not");
@@ -506,7 +497,7 @@ fn selects_choose_options() {
     );
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
-        let [s, a, b, p] = [c"s", c"a", c"b", c"p"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        let [s, a, b, p] = ["s", "a", "b", "p"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
         assert_eq!(ruin_document_selected_option(doc, s), a);
         assert_eq!(ruin_document_selected_option(doc, p), RUIN_NO_NODE);
         assert_eq!(text(ruin_document_value(doc, s)), "a");
@@ -540,7 +531,7 @@ fn multiple_selects_choose_any_number() {
     );
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
-        let [s, a, b, p] = [c"s", c"a", c"b", c"p"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        let [s, a, b, p] = ["s", "a", "b", "p"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
         assert_eq!(ruin_document_option_selected(doc, a), 1);
         assert_eq!(ruin_document_option_selected(doc, b), 0);
         assert_eq!(ruin_document_option_selected(doc, p), -1);
@@ -559,26 +550,19 @@ fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
     let doc = page("<div id='c' style='width:90px !important;height:20px'></div>", 1.0);
     // SAFETY: the document stays live; the strings are NUL-terminated and output is writable.
     unsafe {
-        let node = ruin_document_element(doc, c"c".as_ptr(), RUIN_NUL);
+        let node = ruin_document_element(doc, RuinStr::of("c"));
         let mut rect = RuinRect::default();
-        let name = c"preferences";
-        let css = c"#c {width:40px !important}";
+        let name = "preferences";
+        let css = "#c {width:40px !important}";
         assert_eq!(
-            ruin_document_set_stylesheet_origin(doc, name.as_ptr(), RUIN_NUL, css.as_ptr(), RUIN_NUL, RUIN_ORIGIN_USER),
+            ruin_document_set_stylesheet_origin(doc, RuinStr::of(name), RuinStr::of(css), RUIN_ORIGIN_USER),
             RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
         assert_eq!(ruin_document_element_rect(doc, node, &mut rect), RUIN_OK);
         assert_eq!(rect.width, 40.0);
         assert_eq!(
-            ruin_document_set_stylesheet_origin(
-                doc,
-                name.as_ptr(),
-                RUIN_NUL,
-                c"#c {width:60px !important}".as_ptr(),
-                RUIN_NUL,
-                99
-            ),
+            ruin_document_set_stylesheet_origin(doc, RuinStr::of(name), RuinStr::of("#c {width:60px !important}"), 99),
             RUIN_CHANGE_FAILED
         );
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
@@ -586,7 +570,7 @@ fn stylesheet_origins_honor_user_overrides_and_validate_before_mutating() {
         assert_eq!(ruin_document_element_rect(doc, node, &mut rect), RUIN_OK);
         assert_eq!(rect.width, 40.0, "invalid origin did not replace the sheet");
         assert_eq!(
-            ruin_document_set_stylesheet(doc, name.as_ptr(), RUIN_NUL, css.as_ptr(), RUIN_NUL),
+            ruin_document_set_stylesheet(doc, RuinStr::of(name), RuinStr::of(css)),
             RUIN_CHANGED
         );
         ruin_document_update(doc, 400, 240, 1.0);
@@ -607,17 +591,17 @@ fn an_empty_element_takes_text_and_one_of_elements_says_no() {
     );
     // SAFETY: `doc` is live until freed once at the end, and strings are NUL-terminated.
     unsafe {
-        let find = |id: &std::ffi::CStr| ruin_document_element(doc, id.as_ptr(), RUIN_NUL);
-        let empty = find(c"empty");
-        let set = |node, t: &std::ffi::CStr| ruin_document_set_text(doc, node, t.as_ptr(), RUIN_NUL);
-        assert_eq!(set(empty, c"12 gold"), RUIN_CHANGED);
+        let find = |id: &str| ruin_document_element(doc, RuinStr::of(id));
+        let empty = find("empty");
+        let set = |node, t: &str| ruin_document_set_text(doc, node, RuinStr::of(t));
+        assert_eq!(set(empty, "12 gold"), RUIN_CHANGED);
         assert_eq!(text(ruin_document_text_content(doc, empty)), "12 gold");
-        assert_eq!(set(empty, c"13 gold"), RUIN_CHANGED);
+        assert_eq!(set(empty, "13 gold"), RUIN_CHANGED);
         assert_eq!(text(ruin_document_text_content(doc, empty)), "13 gold");
-        assert_eq!(set(find(c"box"), c"x"), RUIN_CHANGE_FAILED);
+        assert_eq!(set(find("box"), "x"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_last_error()).contains("holds only other elements"));
-        assert_eq!(set(find(c"pic"), c"x"), RUIN_CHANGE_FAILED);
+        assert_eq!(set(find("pic"), "x"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_last_error()).contains("never shows text"));
         ruin_document_free(doc);
@@ -630,7 +614,7 @@ fn the_nearest_id_names_what_was_pressed() {
     // SAFETY: `doc` is live until freed once at the end, and strings are NUL-terminated.
     unsafe {
         let id = |node| text(ruin_document_closest_id(doc, node));
-        let buy = ruin_document_element(doc, c"buy".as_ptr(), RUIN_NUL);
+        let buy = ruin_document_element(doc, RuinStr::of("buy"));
         let bold = ruin_document_first_child(doc, buy);
         let letters = ruin_document_first_child(doc, bold);
         assert_eq!(

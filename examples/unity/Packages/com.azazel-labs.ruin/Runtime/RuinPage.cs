@@ -82,19 +82,19 @@ namespace Ruin.Unity
         /// <summary>Gives a page a file it wants, or says there's none, which its diagnostics have.</summary>
         public static unsafe void Give(Document doc, uint kind, string name, byte[] file)
         {
-            byte[] named = System.Text.Encoding.UTF8.GetBytes(name), why = System.Text.Encoding.UTF8.GetBytes("no such file");
+            byte[] named = Utf8.Bytes(name), why = Utf8.Bytes("no such file");
             fixed (byte* n = named)
             fixed (byte* w = why)
             fixed (byte* bytes = file)
             {
                 if (file == null)
                 {
-                    RuinNative.ruin_document_file_failed(doc.Raw, kind, n, (nuint)named.Length, w, (nuint)why.Length);
+                    RuinNative.ruin_document_file_failed(doc.Raw, kind, Utf8.View(n, named), Utf8.View(w, why));
                 }
                 else
                 {
                     // One that can't be read is in the diagnostics too.
-                    RuinNative.ruin_document_load_file(doc.Raw, kind, n, (nuint)named.Length, bytes, (nuint)file.Length);
+                    RuinNative.ruin_document_load_file(doc.Raw, kind, Utf8.View(n, named), bytes, (nuint)file.Length);
                 }
             }
             GC.KeepAlive(doc);

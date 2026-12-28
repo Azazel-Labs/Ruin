@@ -53,7 +53,7 @@ struct Menu {
     size_t bytes = 0; // copied into the backend's buffers for the last frame
 
     RuinNode node(const char *id) {
-        RuinNode n = ruin_document_element(doc, id, RUIN_NUL);
+        RuinNode n = ruin_document_element(doc, id);
         check(n != RUIN_NO_NODE, id);
         return n;
     }
@@ -69,7 +69,7 @@ struct Menu {
     }
 
     void say(const char *id, const char *text) {
-        check(ruin_document_set_text(doc, node(id), text, RUIN_NUL), "change a text");
+        check(ruin_document_set_text(doc, node(id), text), "change a text");
     }
 
     // One frame: the page is brought up to date, the host's renderer draws it, and Ruin's own says the same.
@@ -121,12 +121,12 @@ int main() {
     }
 #endif
     Menu menu;
-    menu.doc = ruin_document_from_html(PAGE, RUIN_NUL);
+    menu.doc = ruin_document_from_html(PAGE);
     check(menu.doc != nullptr, "open the page");
     RuinStr name;
     while (uint32_t kind = ruin_document_wanted_file(menu.doc, &name)) {
         check(kind == RUIN_FILE_STYLESHEET && strcmp(name.ptr, "menu.css") == 0, "the page wants only its style sheet");
-        check_status(ruin_document_load_file(menu.doc, kind, name.ptr, name.len, (const uint8_t *)STYLE, sizeof STYLE - 1),
+        check_status(ruin_document_load_file(menu.doc, kind, name, (const uint8_t *)STYLE, sizeof STYLE - 1),
                      "hand over the style sheet");
     }
     check(ruin_document_diagnostics(menu.doc).len == 0, "the page has no problems");
@@ -148,7 +148,7 @@ int main() {
 
     // Player 2 types: what the console's keyboard gives, the game passes on.
     check(ruin_document_set_input_user(menu.doc, 2), "player 2 plays");
-    check(ruin_document_text(menu.doc, "Mira", RUIN_NUL).outcome == RUIN_OUTCOME_EDITED, "player 2 types");
+    check(ruin_document_text(menu.doc, "Mira").outcome == RUIN_OUTCOME_EDITED, "player 2 types");
     check(menu.text("name") == "Mira", "the name is typed");
     menu.frame("player 2 types a name");
 

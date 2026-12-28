@@ -149,7 +149,7 @@ namespace RuinLumina
         // Opens the file, or opens it again after it was saved.
         bool Load()
         {
-            RuinDocument* New = ruin_document_open(File.c_str(), File.size());
+            RuinDocument* New = ruin_document_open(File);
             if (New == nullptr)
             {
                 const RuinStr Why = ruin_last_error();
@@ -257,7 +257,7 @@ namespace RuinLumina
             Binding->flush();
             if (!ToFocus.empty())
             {
-                const RuinNode Node = ruin_document_element(Document, ToFocus.c_str(), ToFocus.size());
+                const RuinNode Node = ruin_document_element(Document, ToFocus);
                 if (Node == RUIN_NO_NODE)
                 {
                     LOG_WARN("Ruin: {} has no element with the id {} to focus.", File.c_str(), ToFocus.c_str());
@@ -323,7 +323,7 @@ namespace RuinLumina
                 if (Listening())
                 {
                     char Text[4];
-                    ruin_document_text(Document, Text, Utf8(Letter, Text));
+                    ruin_document_text(Document, {Text, Utf8(Letter, Text)});
                 }
             });
             Handles[4] = Window->OnKey.AddLambda([this](FWindow*, const FKeyInput& In)
@@ -334,7 +334,7 @@ namespace RuinLumina
                 {
                     const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
                                         (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-                    const RuinResponse Did = ruin_document_key(Document, Name.ptr, Name.len, "", 0, !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
+                    const RuinResponse Did = ruin_document_key(Document, Name, "", !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
                     bBack |= In.Key == EKey::Escape && In.bPressed && !In.bRepeat && !Did.taken;
                 }
             });

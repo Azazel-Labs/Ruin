@@ -12,7 +12,7 @@
 //! ```c
 //! RuinBrowser *browser = ruin_browser_new();
 //! RuinDocument *page = ruin_browser_document(browser); // the same pointer whatever page is shown
-//! ruin_browser_navigate(browser, "https://example.org/", RUIN_NUL);
+//! ruin_browser_navigate(browser, RUIN_STR("https://example.org/"));
 //! for (;;) {
 //!     RuinRequest request;
 //!     while (ruin_browser_next_request(browser, &request)) {
@@ -27,8 +27,6 @@
 //!     ruin_core_update(core, page);
 //! }
 //! ```
-
-use std::ffi::c_char;
 
 use ruin::FaceInfo;
 use ruin::components::browser::{Browser, Navigation, RequestId, RequestKind, Responder, Response};
@@ -191,18 +189,13 @@ fn went(result: Result<(), String>) -> Result<(), Fail> {
 ///
 /// # Safety
 ///
-/// `browser` is null or a live browser; `address` points to `len` readable bytes (to a NUL byte, for
-/// `RUIN_NUL`).
+/// `browser` is null or a live browser; `address` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_browser_navigate(
-    browser: *mut RuinBrowser,
-    address: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller promises `browser` is null or live, and `len` readable bytes at `address`.
+pub unsafe extern "C" fn ruin_browser_navigate(browser: *mut RuinBrowser, address: RuinStr) -> RuinStatus {
+    // SAFETY: the caller promises `browser` is null or live, and a readable `address`.
     unsafe {
         with_status(browser, |b| {
-            let address = utf8(address, len, "address")?;
+            let address = utf8(address, "address")?;
             b.lend(|browser| went(browser.navigate(address)))
         })
     }
@@ -213,20 +206,18 @@ pub unsafe extern "C" fn ruin_browser_navigate(
 ///
 /// # Safety
 ///
-/// `browser` is null or a live browser; `address` and `html` point to as many readable bytes as their lengths say.
+/// `browser` is null or a live browser; `address` and `html` are readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_browser_show_html(
     browser: *mut RuinBrowser,
-    address: *const c_char,
-    address_len: usize,
-    html: *const c_char,
-    html_len: usize,
+    address: RuinStr,
+    html: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `browser` is null or live, and the strings readable.
     unsafe {
         with_status(browser, |b| {
-            let address = utf8(address, address_len, "address")?;
-            let html = utf8(html, html_len, "html")?;
+            let address = utf8(address, "address")?;
+            let html = utf8(html, "html")?;
             b.lend(|browser| browser.show_html(address, html));
             Ok(())
         })
@@ -388,8 +379,8 @@ pub unsafe extern "C" fn ruin_browser_wants(browser: *mut RuinBrowser, id: u64) 
 ///
 /// # Safety
 ///
-/// `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` to `url_len` (or `RUIN_NUL`).
-unsafe fn response(bytes: *const u8, len: usize, url: *const c_char, url_len: usize) -> Result<Response, Fail> {
+/// `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` is readable.
+unsafe fn response(bytes: *const u8, len: usize, url: RuinStr) -> Result<Response, Fail> {
     let bytes = if len == 0 {
         Vec::new()
     } else if bytes.is_null() {
@@ -399,7 +390,7 @@ unsafe fn response(bytes: *const u8, len: usize, url: *const c_char, url_len: us
         unsafe { std::slice::from_raw_parts(bytes, len) }.to_vec()
     };
     // SAFETY: passed on from the caller.
-    let url = unsafe { utf8(url, url_len, "url") }?;
+    let url = unsafe { utf8(url, "url") }?;
     Ok(if url.is_empty() {
         Response::new(bytes)
     } else {
@@ -408,26 +399,25 @@ unsafe fn response(bytes: *const u8, len: usize, url: *const c_char, url_len: us
 }
 
 /// Answers request `id` with its bytes, now: `len` of them from `bytes` (copied), and `url`, where they came from
-/// when a redirect moved the request (null or empty for the address asked for: a page's relative links resolve
+/// when a redirect moved the request (empty for the address asked for: a page's relative links resolve
 /// against it). An answer the browser no longer wants is dropped.
 ///
 /// # Safety
 ///
 /// `browser` is null or a live browser; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url`
-/// to `url_len` (to a NUL byte, for `RUIN_NUL`).
+/// is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_browser_respond(
     browser: *mut RuinBrowser,
     id: u64,
     bytes: *const u8,
     len: usize,
-    url: *const c_char,
-    url_len: usize,
+    url: RuinStr,
 ) -> RuinStatus {
     // SAFETY: the caller promises `browser` is null or live, and the bytes and string readable.
     unsafe {
         with_status(browser, |b| {
-            let answer = response(bytes, len, url, url_len)?;
+            let answer = response(bytes, len, url)?;
             b.lend(|browser| browser.respond(RequestId::from_raw(id), Ok(answer)));
             Ok(())
         })
@@ -439,18 +429,13 @@ pub unsafe extern "C" fn ruin_browser_respond(
 ///
 /// # Safety
 ///
-/// `browser` is null or a live browser; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `browser` is null or a live browser; `reason` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_browser_fail(
-    browser: *mut RuinBrowser,
-    id: u64,
-    reason: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller promises `browser` is null or live, and `len` readable bytes at `reason`.
+pub unsafe extern "C" fn ruin_browser_fail(browser: *mut RuinBrowser, id: u64, reason: RuinStr) -> RuinStatus {
+    // SAFETY: the caller promises `browser` is null or live, and a readable `reason`.
     unsafe {
         with_status(browser, |b| {
-            let reason = utf8(reason, len, "reason")?.to_owned();
+            let reason = utf8(reason, "reason")?.to_owned();
             b.lend(|browser| browser.respond(RequestId::from_raw(id), Err(reason)));
             Ok(())
         })
@@ -499,20 +484,19 @@ unsafe fn responder<'a>(r: *const RuinResponder) -> Result<&'a Responder, Fail> 
 ///
 /// # Safety
 ///
-/// `r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` to
-/// `url_len` (to a NUL byte, for `RUIN_NUL`).
+/// `r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` is
+/// readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_responder_respond(
     r: *const RuinResponder,
     id: u64,
     bytes: *const u8,
     len: usize,
-    url: *const c_char,
-    url_len: usize,
+    url: RuinStr,
 ) -> RuinStatus {
     crate::ffi::status(|| {
         // SAFETY: the caller promises `r` is null or live, and the bytes and string readable.
-        let (responder, answer) = unsafe { (responder(r)?, response(bytes, len, url, url_len)?) };
+        let (responder, answer) = unsafe { (responder(r)?, response(bytes, len, url)?) };
         responder.respond(RequestId::from_raw(id), Ok(answer));
         Ok(())
     })
@@ -522,17 +506,12 @@ pub unsafe extern "C" fn ruin_responder_respond(
 ///
 /// # Safety
 ///
-/// `r` is null or a live responder; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+/// `r` is null or a live responder; `reason` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_responder_fail(
-    r: *const RuinResponder,
-    id: u64,
-    reason: *const c_char,
-    len: usize,
-) -> RuinStatus {
+pub unsafe extern "C" fn ruin_responder_fail(r: *const RuinResponder, id: u64, reason: RuinStr) -> RuinStatus {
     crate::ffi::status(|| {
-        // SAFETY: the caller promises `r` is null or live, and `len` readable bytes at `reason`.
-        let (responder, reason) = unsafe { (responder(r)?, utf8(reason, len, "reason")?) };
+        // SAFETY: the caller promises `r` is null or live, and a readable `reason`.
+        let (responder, reason) = unsafe { (responder(r)?, utf8(reason, "reason")?) };
         responder.respond(RequestId::from_raw(id), Err(reason.to_owned()));
         Ok(())
     })
@@ -654,12 +633,11 @@ pub unsafe extern "C" fn ruin_browser_diagnostics(browser: *mut RuinBrowser) -> 
 ///
 /// # Safety
 ///
-/// `browser` is null or a live browser; `family` points to `family_len` readable bytes; `data` to `data_len`.
+/// `browser` is null or a live browser; `family` is readable; `data` points to `data_len` readable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_browser_add_font(
     browser: *mut RuinBrowser,
-    family: *const c_char,
-    family_len: usize,
+    family: RuinStr,
     data: *const u8,
     data_len: usize,
     weight: u16,
@@ -669,7 +647,7 @@ pub unsafe extern "C" fn ruin_browser_add_font(
     // SAFETY: the caller promises `browser` is null or live, and the string and data readable.
     unsafe {
         with_status(browser, |b| {
-            let family = utf8(family, family_len, "family")?;
+            let family = utf8(family, "family")?;
             if data.is_null() {
                 return Err(Fail::null("data"));
             }

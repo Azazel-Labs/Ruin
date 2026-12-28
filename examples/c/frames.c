@@ -60,7 +60,7 @@ int main(void) {
         "width:100px;height:40px;background:#f0f"
     };
     const unsigned char rgba[] = {255, 128, 0, 255};
-    RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(ruin_str(html));
     RuinFrameRecorder *recorder = ruin_frame_recorder_new();
     RuinNode box;
     Frames frames;
@@ -71,12 +71,12 @@ int main(void) {
     pthread_t thread;
 #endif
     assert(doc && recorder);
-    box = ruin_document_element(doc, "box", RUIN_NUL);
-    assert(ruin_document_set_image_rgba(doc, "pixels", RUIN_NUL, 1, 1, rgba));
+    box = ruin_document_element(doc, RUIN_STR("box"));
+    assert(ruin_document_set_image_rgba(doc, RUIN_STR("pixels"), 1, 1, rgba));
     for (i = 0; i < 5; ++i) {
         RuinFrameInfo info;
         frames.packets[i] = ruin_frame_new(); assert(frames.packets[i]);
-        assert(ruin_document_set_attr(doc, box, "style", RUIN_NUL, styles[i], RUIN_NUL));
+        assert(ruin_document_set_attr(doc, box, RUIN_STR("style"), ruin_str(styles[i])));
         assert(ruin_document_update(doc, 320, 160, 1) != RUIN_DAMAGE_ERROR);
         assert(ruin_document_record_frame(doc, recorder, frames.packets[i], i == 4 ? RUIN_FRAME_KIND_FULL : RUIN_FRAME_KIND_CHANGES) == RUIN_OK);
         assert(ruin_frame_info(frames.packets[i], &info) == RUIN_OK && info.sequence == i + 1);

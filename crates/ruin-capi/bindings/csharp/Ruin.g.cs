@@ -95,10 +95,14 @@ namespace Ruin
     }
 
     /// <summary>
-    /// A UTF-8 view: `len` bytes from `ptr`. As an input, it borrows the host's bytes for the call; `RUIN_NUL`
-    /// reads up to a NUL terminator. Returned views belong to Ruin and include a NUL byte after `len` bytes.
-    /// Callback input views can be length-delimited without a terminator, as documented by that callback.
-    /// Each returning function says how long they stay valid. An empty view may have a null `ptr`.
+    /// Text, in and out: `len` bytes of UTF-8 from `ptr`. `RUIN_STR("score")` makes one of a literal and `ruin_str(text)`
+    /// one of a C string, and in C++ a function also takes a literal, a `std::string` or a `std::string_view` as it is.
+    ///
+    /// Text given to a function is the host's, read during the call: Ruin copies what it keeps. It needs no NUL byte after
+    /// it, and a `len` of `RUIN_NUL` says that it ends at its first one. Text that Ruin gives is Ruin's: each function says
+    /// how long it stays valid. It has a NUL byte after its `len` bytes, except where a callback says otherwise. An empty one
+    /// may have a null `ptr`. "Readable" text, as the functions here ask for, has `len` bytes that can be read, or a NUL byte
+    /// somewhere when `len` is `RUIN_NUL`, or no bytes at all: a null `ptr` and `len` 0.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinStr
@@ -904,9 +908,8 @@ namespace Ruin
     // drag --------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// One thing a drag carries, its strings each as a pointer and a length in bytes. Given to Ruin, a string
-    /// needn't end with a NUL byte (or its length is `RUIN_NUL` when it does), and one
-    /// that's absent is null with length 0. From Ruin, each ends with a NUL byte that isn't counted.
+    /// One thing a drag carries, with its strings. One that's absent is empty. From Ruin, each ends with a NUL byte
+    /// that isn't counted.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinDragItem
@@ -919,26 +922,22 @@ namespace Ruin
         /// <summary>
         /// Its MIME type (`image/png`): for a file given only a path, guessed from its extension when empty.
         /// </summary>
-        public byte* mime;
-        public nuint mime_len;
+        public RuinStr mime;
 
         /// <summary>
         /// A file's name.
         /// </summary>
-        public byte* name;
-        public nuint name_len;
+        public RuinStr name;
 
         /// <summary>
         /// A file's path, where the host has one: its name is the path's last part when `name` is empty.
         /// </summary>
-        public byte* path;
-        public nuint path_len;
+        public RuinStr path;
 
         /// <summary>
         /// The text, the link, or what an element dragged on the page carries (its `drag-value`).
         /// </summary>
-        public byte* value;
-        public nuint value_len;
+        public RuinStr value;
     }
 
     // timing ------------------------------------------------------------------------------------------------------
@@ -1268,16 +1267,13 @@ namespace Ruin
     // tree --------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// An attribute for `ruin_document_create_element`: its name and value, each as many bytes as its length says
-    /// (or up to its first NUL byte, for `RUIN_NUL`).
+    /// An attribute for `ruin_document_create_element`: its name and value.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinAttr
     {
-        public byte* name;
-        public nuint name_len;
-        public byte* value;
-        public nuint value_len;
+        public RuinStr name;
+        public RuinStr value;
     }
 
     // classes -----------------------------------------------------------------------------------------------------
@@ -1619,8 +1615,7 @@ namespace Ruin
         /// NUL-terminated.
         /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
         /// </summary>
-        public byte* text;
-        public nuint text_len;
+        public RuinStr text;
 
         /// <summary>
         /// Document clock at text input, in seconds, for type-ahead timeouts.
@@ -1645,8 +1640,7 @@ namespace Ruin
         /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
         /// NUL-terminated.
         /// </summary>
-        public byte* name;
-        public nuint name_len;
+        public RuinStr name;
     }
 
     /// <summary>
@@ -1670,8 +1664,7 @@ namespace Ruin
         /// <summary>
         /// UTF-8 property name followed by NUL; valid until the next call on this document.
         /// </summary>
-        public byte* property;
-        public nuint property_len;
+        public RuinStr property;
 
         /// <summary>
         /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
@@ -1702,11 +1695,9 @@ namespace Ruin
         public float elapsed;
 
         /// <summary>
-        /// Its `@keyframes` rule's name, `name_len` bytes followed by a NUL byte: valid until the next call on the
-        /// document.
+        /// Its `@keyframes` rule's name, followed by a NUL byte: valid until the next call on the document.
         /// </summary>
-        public byte* name;
-        public nuint name_len;
+        public RuinStr name;
 
         /// <summary>
         /// The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,
@@ -2906,8 +2897,7 @@ namespace Ruin
     /// <summary>
     /// A scene node's shape (`RUIN_SHAPE3D_*`): each kind reads the fields its constant names and ignores the
     /// rest. Round shapes lie as `orient` says (`RUIN_ORIENT3D_*`, with `normal`); arcs and sectors start at
-    /// `from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points; `text` `text_len` bytes of UTF-8
-    /// (`RUIN_NUL` up to its NUL). Zeroed, it's a group.
+    /// `from_deg` degrees and sweep `sweep_deg`. `points` holds `count` points. Zeroed, it's a group.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinShape3d
@@ -2928,8 +2918,7 @@ namespace Ruin
         public ushort cells_v;
         public RuinVec3* points;
         public nuint count;
-        public byte* text;
-        public nuint text_len;
+        public RuinStr text;
     }
 
     /// <summary>
@@ -5050,26 +5039,25 @@ namespace Ruin
         public const uint RUIN_OUTCOME_OTHER = 255;
 
         /// <summary>
-        /// Makes a document from a page's HTML (`len` bytes, or `RUIN_NUL` for a NUL-terminated
-        /// string), with its `&lt;style&gt;` elements. It opens no files: hand over those that the page names
+        /// Makes a document from a page's HTML, with its `&lt;style&gt;` elements. It opens no files: hand over those that the page names
         /// (`ruin_document_wanted_file`), or draw it without them. Problems in it are
         /// diagnostics (`ruin_document_diagnostics`), not failures. Returns null on a failure (the HTML isn't UTF-8).
         ///
         /// Safety:
-        /// `html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `html` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinDocument* ruin_document_from_html(byte* html, nuint len);
+        public static extern RuinDocument* ruin_document_from_html(RuinStr html);
 
         /// <summary>
         /// Makes a document from an HTML file at `path` (UTF-8), with the style sheets it links, read from beside it.
         /// Returns null on a failure: `RUIN_ERROR_IO` when the file can't be read.
         ///
         /// Safety:
-        /// `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `path` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinDocument* ruin_document_open(byte* path, nuint len);
+        public static extern RuinDocument* ruin_document_open(RuinStr path);
 
         /// <summary>
         /// For live reload: carries what users did in `old`, an earlier version of the same page, over to `doc`, a new
@@ -5099,10 +5087,10 @@ namespace Ruin
         /// Adds an author style sheet after the page's own (`name` is for diagnostics).
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `name` and `css` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_stylesheet(RuinDocument* doc, byte* name, nuint name_len, byte* css, nuint css_len);
+        public static extern RuinChange ruin_document_set_stylesheet(RuinDocument* doc, RuinStr name, RuinStr css);
 
         /// <summary>
         /// Browser defaults; important declarations here outrank all other stylesheet origins.
@@ -5125,10 +5113,10 @@ namespace Ruin
         /// nothing. The strings are copied before returning.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `name` and `css` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_stylesheet_origin(RuinDocument* doc, byte* name, nuint name_len, byte* css, nuint css_len, uint origin);
+        public static extern RuinChange ruin_document_set_stylesheet_origin(RuinDocument* doc, RuinStr name, RuinStr css, uint origin);
 
         /// <summary>
         /// Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2, whatever its name) and
@@ -5137,10 +5125,10 @@ namespace Ruin
         /// returns.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_load_image(RuinDocument* doc, byte* src, nuint src_len, byte* bytes, nuint len);
+        public static extern RuinStatus ruin_document_load_image(RuinDocument* doc, RuinStr src, byte* bytes, nuint len);
 
         /// <summary>
         /// Shows `width` by `height` straight-alpha RGBA8 pixels, rows top to bottom (`width * height * 4` bytes at
@@ -5148,20 +5136,20 @@ namespace Ruin
         /// itself.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says, and `pixels` to
+        /// `doc` is null or a live document; `src` is readable, and `pixels` to
         /// `width * height * 4`.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_image_rgba(RuinDocument* doc, byte* src, nuint src_len, uint width, uint height, byte* pixels);
+        public static extern RuinChange ruin_document_set_image_rgba(RuinDocument* doc, RuinStr src, uint width, uint height, byte* pixels);
 
         /// <summary>
         /// Forgets the image given under `src`: the `img`s showing it are empty until another is.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says.
+        /// `doc` is null or a live document; `src` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_remove_image(RuinDocument* doc, byte* src, nuint src_len);
+        public static extern RuinStatus ruin_document_remove_image(RuinDocument* doc, RuinStr src);
 
         /// <summary>
         /// Sets the document's clock, in seconds: what transitions, animations and carets run on. A host sets it every
@@ -5221,10 +5209,10 @@ namespace Ruin
         /// The element whose `id` attribute is `id`, or `RUIN_NO_NODE`.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `id` points to `len` readable bytes.
+        /// `doc` is null or a live document; `id` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_document_element(RuinDocument* doc, byte* id, nuint len);
+        public static extern ulong ruin_document_element(RuinDocument* doc, RuinStr id);
 
         /// <summary>
         /// Replaces a text node's text, or an element's first text child's; an element with nothing in it gets the text as
@@ -5234,10 +5222,10 @@ namespace Ruin
         /// (`ruin_document_set_value` sets a field's).
         ///
         /// Safety:
-        /// `doc` is null or a live document; `text` points to `len` readable bytes.
+        /// `doc` is null or a live document; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_text(RuinDocument* doc, ulong node, byte* text, nuint len);
+        public static extern RuinChange ruin_document_set_text(RuinDocument* doc, ulong node, RuinStr text);
 
         /// <summary>
         /// Adds class `name` to an element, or takes it away when `on` is false. The name must be one nonempty token without
@@ -5246,20 +5234,19 @@ namespace Ruin
         /// and use `ruin_document_set_class_id`.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` points to `len` readable bytes.
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_class(RuinDocument* doc, ulong node, byte* name, nuint len, [MarshalAs(UnmanagedType.U1)] bool on);
+        public static extern RuinChange ruin_document_set_class(RuinDocument* doc, ulong node, RuinStr name, [MarshalAs(UnmanagedType.U1)] bool on);
 
         /// <summary>
-        /// Sets attribute `name` of an element to `value`, or removes it when `value` is null.
+        /// Sets attribute `name` of an element to `value`, or removes it when `value` has a null `ptr`.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `value` (when not null) point to as many readable bytes as their
-        /// lengths say.
+        /// `doc` is null or a live document; `name` and `value` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_attr(RuinDocument* doc, ulong node, byte* name, nuint name_len, byte* value, nuint value_len);
+        public static extern RuinChange ruin_document_set_attr(RuinDocument* doc, ulong node, RuinStr name, RuinStr value);
 
         /// <summary>
         /// Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there.
@@ -5269,11 +5256,10 @@ namespace Ruin
         /// stays as it was.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `property` and `value` (when not null) point to as many readable bytes as their
-        /// lengths say.
+        /// `doc` is null or a live document; `property` and `value` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_style(RuinDocument* doc, ulong node, byte* property, nuint property_len, byte* value, nuint value_len);
+        public static extern RuinChange ruin_document_set_style(RuinDocument* doc, ulong node, RuinStr property, RuinStr value);
 
         /// <summary>
         /// A text field's value, as typed (a textarea's with its line breaks); a range input's number, as text; a checkbox's or radio button's `value` (`on`
@@ -5356,8 +5342,8 @@ namespace Ruin
         //     RuinStr name;
         //     for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
         //         Bytes b = my_archive_read(name.ptr);
-        //         if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
-        //         else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+        //         if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+        //         else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
         //     }
 
         /// <summary>
@@ -5407,10 +5393,10 @@ namespace Ruin
         /// `ruin_document_file_failed`, and with `RUIN_ERROR_RANGE` for a kind there isn't.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `bytes` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `name` is readable; `bytes` points to `len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_load_file(RuinDocument* doc, uint kind, byte* name, nuint name_len, byte* bytes, nuint len);
+        public static extern RuinStatus ruin_document_load_file(RuinDocument* doc, uint kind, RuinStr name, byte* bytes, nuint len);
 
         /// <summary>
         /// Says that the page can't have the file that it names as `name`, of `kind` (one of the `RUIN_FILE_*`), and `why`, for
@@ -5422,10 +5408,10 @@ namespace Ruin
         /// adds. Fails with `RUIN_ERROR_RANGE` for a kind there isn't.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `why` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `name` and `why` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_file_failed(RuinDocument* doc, uint kind, byte* name, nuint name_len, byte* why, nuint why_len);
+        public static extern RuinStatus ruin_document_file_failed(RuinDocument* doc, uint kind, RuinStr name, RuinStr why);
 
         // cook ----------------------------------------------------------------------------------------------------
         //
@@ -5433,7 +5419,7 @@ namespace Ruin
         // opening the page in the game doesn't parse it.
         //
         //     // When the game is built, with the library that the game will have: open the page and give it its files, as the game does.
-        //     RuinDocument *doc = ruin_document_from_html(html, html_len);
+        //     RuinDocument *doc = ruin_document_from_html(html);
         //     give_files(doc);
         //     report(ruin_document_diagnostics(doc));
         //     RuinBytes cooked;
@@ -5441,7 +5427,7 @@ namespace Ruin
         //     write_file("menu.html.cooked", cooked.data, cooked.len);
         //     
         //     // In the game: the same, with those bytes.
-        //     RuinDocument *doc = ruin_document_from_cooked(html, html_len, cooked, cooked_len);
+        //     RuinDocument *doc = ruin_document_from_cooked(html, cooked, cooked_len);
         //     give_files(doc);
 
         /// <summary>
@@ -5466,10 +5452,10 @@ namespace Ruin
         /// failure (the HTML isn't UTF-8).
         ///
         /// Safety:
-        /// `html` and `cooked` point to as many readable bytes as their lengths say (`html` to a NUL byte, for `RUIN_NUL`).
+        /// `html` is readable; `cooked` points to `cooked_len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinDocument* ruin_document_from_cooked(byte* html, nuint len, byte* cooked, nuint cooked_len);
+        public static extern RuinDocument* ruin_document_from_cooked(RuinStr html, byte* cooked, nuint cooked_len);
 
         /// <summary>
         /// Whether the page's HTML was read from what was cooked of it, rather than parsed: see `ruin_document_from_cooked`.
@@ -5898,19 +5884,19 @@ namespace Ruin
         /// way (`"enter"`, `"Return"`) does nothing, and is one of the document's problems (`unknown-key`).
         ///
         /// Safety:
-        /// `doc` is null or a live document; `key` and `code` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `key` and `code` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinResponse ruin_document_key(RuinDocument* doc, byte* key, nuint key_len, byte* code, nuint code_len, RuinPress press, uint mods);
+        public static extern RuinResponse ruin_document_key(RuinDocument* doc, RuinStr key, RuinStr code, RuinPress press, uint mods);
 
         /// <summary>
         /// Text typed into the field the user is editing: what a key typed, a paste, or what an input method committed.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `text` points to `len` readable bytes.
+        /// `doc` is null or a live document; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinResponse ruin_document_text(RuinDocument* doc, byte* text, nuint len);
+        public static extern RuinResponse ruin_document_text(RuinDocument* doc, RuinStr text);
 
         /// <summary>
         /// The host lost the user's input (its window lost the focus): what they pressed is let go unclicked.
@@ -6288,10 +6274,10 @@ namespace Ruin
         /// `RUIN_ERROR_IO` when the file can't be written.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `doc` is null or a live document; `path` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_save_frame_capture(RuinDocument* doc, byte* path, nuint len);
+        public static extern RuinStatus ruin_document_save_frame_capture(RuinDocument* doc, RuinStr path);
 
         // perf ----------------------------------------------------------------------------------------------------
         //
@@ -6330,11 +6316,10 @@ namespace Ruin
         /// doesn't read, and changes nothing.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `key` is null or points to `len` readable bytes (to a NUL byte, for
-        /// `RUIN_NUL`).
+        /// `doc` is null or a live document; `key` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_perf_overlay_key(RuinDocument* doc, byte* key, nuint len);
+        public static extern RuinChange ruin_document_set_perf_overlay_key(RuinDocument* doc, RuinStr key);
 
         /// <summary>
         /// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a sixtieth
@@ -6365,10 +6350,10 @@ namespace Ruin
         /// the folder `RUIN_CAPTURE_DIR` names, or the working folder. `RUIN_ERROR_IO` when the file can't be written.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `doc` is null or a live document; `path` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_save_perf_overlay(RuinDocument* doc, byte* path, nuint len);
+        public static extern RuinStatus ruin_document_save_perf_overlay(RuinDocument* doc, RuinStr path);
 
         // preferences ---------------------------------------------------------------------------------------------
         //
@@ -6621,10 +6606,10 @@ namespace Ruin
         /// Lottie file.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `src` and `json` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `src` and `json` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_load_animation(RuinDocument* doc, byte* src, nuint src_len, byte* json, nuint json_len);
+        public static extern RuinStatus ruin_document_load_animation(RuinDocument* doc, RuinStr src, RuinStr json);
 
         /// <summary>
         /// Plays `node`'s animation on from the frame it shows, or from the start of what it plays when it has finished.
@@ -6687,10 +6672,10 @@ namespace Ruin
         /// does. Fails with `RUIN_ERROR_STATE` too when the animation has no such marker.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` points to `len` readable bytes.
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_lottie_play_marker(RuinDocument* doc, ulong node, byte* name, nuint len);
+        public static extern RuinStatus ruin_document_lottie_play_marker(RuinDocument* doc, ulong node, RuinStr name);
 
         /// <summary>
         /// The frame `node`'s animation shows (in the file's frames), or NaN when it plays none.
@@ -6793,21 +6778,21 @@ namespace Ruin
         /// field. Names are lowercased.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable
+        /// `doc` is null or a live document; `tag` is readable; `attrs` points to `count` readable
         /// attributes (it may be null when `count` is 0), each pointing to readable strings.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_document_create_element(RuinDocument* doc, ulong parent, ulong before, byte* tag, nuint len, RuinAttr* attrs, nuint count);
+        public static extern ulong ruin_document_create_element(RuinDocument* doc, ulong parent, ulong before, RuinStr tag, RuinAttr* attrs, nuint count);
 
         /// <summary>
         /// Makes a text node of `text`, puts it into `parent` before its child `before` (`RUIN_NO_NODE`: after its last
         /// child), and returns it; `RUIN_NO_NODE` when it fails.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `text` points to `len` readable bytes.
+        /// `doc` is null or a live document; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_document_create_text(RuinDocument* doc, ulong parent, ulong before, byte* text, nuint len);
+        public static extern ulong ruin_document_create_text(RuinDocument* doc, ulong parent, ulong before, RuinStr text);
 
         /// <summary>
         /// Parses `html` and puts what it makes into `parent` before its child `before` (`RUIN_NO_NODE`: after its last
@@ -6816,11 +6801,11 @@ namespace Ruin
         /// applied (add style sheets with `ruin_document_set_stylesheet`).
         ///
         /// Safety:
-        /// `doc` is null or a live document; `html` points to `len` readable bytes; `out` is null or has room for `cap`
+        /// `doc` is null or a live document; `html` is readable; `out` is null or has room for `cap`
         /// nodes; `count` is null or writable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_insert_html(RuinDocument* doc, ulong parent, ulong before, byte* html, nuint len, ulong* @out, nuint cap, nuint* count);
+        public static extern RuinStatus ruin_document_insert_html(RuinDocument* doc, ulong parent, ulong before, RuinStr html, ulong* @out, nuint cap, nuint* count);
 
         /// <summary>
         /// Moves `node` and its subtree into `parent` before its child `before` (`RUIN_NO_NODE`: after its last
@@ -6858,10 +6843,10 @@ namespace Ruin
         /// fails (`RUIN_ERROR_STATE` unless it makes one element). Free it with `ruin_document_drop_template`.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `html` points to `len` readable bytes.
+        /// `doc` is null or a live document; `html` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern ulong ruin_document_template(RuinDocument* doc, byte* html, nuint len);
+        public static extern ulong ruin_document_template(RuinDocument* doc, RuinStr html);
 
         /// <summary>
         /// Puts a copy of template `source` into `parent` before its child `before` (`RUIN_NO_NODE`: after its last child),
@@ -6942,10 +6927,10 @@ namespace Ruin
         /// Registration does not change the page or cause redraws. No separate free is needed for class values.
         ///
         /// Safety:
-        /// `doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
+        /// `doc` is null or live; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinClass ruin_document_class(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinClass ruin_document_class(RuinDocument* doc, RuinStr name);
 
         /// <summary>
         /// Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A
@@ -7748,16 +7733,16 @@ namespace Ruin
         public static extern RuinAnnouncement* ruin_document_access_announcements(RuinDocument* doc, uint user, nuint* count);
 
         /// <summary>
-        /// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`
-        /// bytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input
+        /// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the
+        /// new `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input
         /// from a user has, which the event log has too: a button clicked this way is acted on as any other. It's
         /// `RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).
+        /// `doc` is null or a live document; `value` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern uint ruin_document_access_action(RuinDocument* doc, uint user, ulong node, uint action, byte* value, nuint len);
+        public static extern uint ruin_document_access_action(RuinDocument* doc, uint user, ulong node, uint action, RuinStr value);
 
         /// <summary>
         /// Lets go of `user`'s tree: their screen reader is off. The next `ruin_document_access_update` starts afresh, with
@@ -8566,14 +8551,13 @@ namespace Ruin
 
         /// <summary>
         /// The kind of a gamepad, one of the `RUIN_PAD_*`, by its USB vendor and product id (0 when the host can't say) and
-        /// `len` bytes of its name as UTF-8 (`RUIN_NUL` when it ends in a NUL byte), as the system or an engine gives them: a
-        /// name alone will do, such as `"Xbox Wireless Controller"` or `"DualSense"`. RUIN_PAD_GENERIC when they say nothing.
+        /// its name, as the system or an engine gives them: a name alone will do, such as `"Xbox Wireless Controller"` or `"DualSense"`. RUIN_PAD_GENERIC when they say nothing.
         ///
         /// Safety:
-        /// `name` is null or points to `len` readable bytes (to a NUL byte, for RUIN_NUL).
+        /// `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern uint ruin_pad_identify(uint vendor, uint product, byte* name, nuint len);
+        public static extern uint ruin_pad_identify(uint vendor, uint product, RuinStr name);
 
         /// <summary>
         /// Says which gamepad `user` (1 to 8) has, one of the `RUIN_PAD_*`: when one is plugged in or picked up, and
@@ -8832,10 +8816,10 @@ namespace Ruin
         /// update. Fails with `RUIN_ERROR_FORMAT` when the bytes aren't a font.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.
+        /// `doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_load_font(RuinDocument* doc, byte* src, nuint src_len, byte* bytes, nuint len);
+        public static extern RuinStatus ruin_document_load_font(RuinDocument* doc, RuinStr src, byte* bytes, nuint len);
 
         /// <summary>
         /// Upright.
@@ -8854,10 +8838,10 @@ namespace Ruin
         /// when the data isn't a font.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `family` points to `family_len` readable bytes; `data` to `data_len`.
+        /// `doc` is null or a live document; `family` is readable; `data` points to `data_len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_add_font(RuinDocument* doc, byte* family, nuint family_len, byte* data, nuint data_len, ushort weight, ushort max_weight, RuinFontStyle style);
+        public static extern RuinStatus ruin_document_add_font(RuinDocument* doc, RuinStr family, byte* data, nuint data_len, ushort weight, ushort max_weight, RuinFontStyle style);
 
         /// <summary>
         /// Whether font families are also looked for among the fonts installed on the machine, with the platform's
@@ -8875,10 +8859,10 @@ namespace Ruin
         /// caret at its end. Each replaces the last; empty `text` takes it back, and `ruin_document_text` commits it.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `text` points to `len` readable bytes.
+        /// `doc` is null or a live document; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinResponse ruin_document_compose(RuinDocument* doc, byte* text, nuint len, nuint cursor_start, nuint cursor_end);
+        public static extern RuinResponse ruin_document_compose(RuinDocument* doc, RuinStr text, nuint cursor_start, nuint cursor_end);
 
         /// <summary>
         /// Writes the field the document's user is typing into on the host's keyboard to `out`; false when they aren't
@@ -8909,10 +8893,10 @@ namespace Ruin
         /// `submit` says whether to submit it then, as Enter would.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `value` points to `len` readable bytes.
+        /// `doc` is null or a live document; `value` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinResponse ruin_document_commit_text(RuinDocument* doc, byte* value, nuint len, RuinSubmit submit);
+        public static extern RuinResponse ruin_document_commit_text(RuinDocument* doc, RuinStr value, RuinSubmit submit);
 
         /// <summary>
         /// The mouse pointer to show for the document's user, as CSS names it (`default`, `pointer`, `text`, ...): the
@@ -9007,10 +8991,10 @@ namespace Ruin
         /// Copies UTF-8 into a new growable string, or returns null on failure.
         ///
         /// Safety:
-        /// `text` points to `len` readable bytes, or is NUL-terminated when `len` is `RUIN_NUL`.
+        /// `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinString* ruin_string_new(byte* text, nuint len);
+        public static extern RuinString* ruin_string_new(RuinStr text);
 
         /// <summary>
         /// Frees a string; null does nothing.
@@ -9025,10 +9009,10 @@ namespace Ruin
         /// Copies a new UTF-8 value into the string.
         ///
         /// Safety:
-        /// `text` is null or live and exclusively used; `value` points to `len` readable bytes (or `RUIN_NUL`).
+        /// `text` is null or live and exclusively used; `value` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_string_set(RuinString* text, byte* value, nuint len);
+        public static extern RuinChange ruin_string_set(RuinString* text, RuinStr value);
 
         /// <summary>
         /// A NUL-terminated copy of the value, valid until the next get or free on this string.
@@ -10022,20 +10006,20 @@ namespace Ruin
         /// Unlike changing a value attribute, this changes the live edited value. A non-value node is an error.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `text` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_value(RuinDocument* doc, ulong node, byte* text, nuint len);
+        public static extern RuinChange ruin_document_set_value(RuinDocument* doc, ulong node, RuinStr text);
 
         /// <summary>
         /// Reads an element's attribute. A null result pointer means absent; an empty attribute has a nonnull
         /// pointer and length zero. The result lasts until the next call on the document.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStr ruin_document_attr(RuinDocument* doc, ulong node, byte* name, nuint len);
+        public static extern RuinStr ruin_document_attr(RuinDocument* doc, ulong node, RuinStr name);
 
         /// <summary>
         /// Concatenates a node's descendant text in document order (including the node itself if it is text).
@@ -10097,10 +10081,10 @@ namespace Ruin
         /// Markup using the component classes can share the immediate-mode UI's styling.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_theme(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinChange ruin_document_set_theme(RuinDocument* doc, RuinStr name);
 
         // custom --------------------------------------------------------------------------------------------------
         //
@@ -10116,11 +10100,11 @@ namespace Ruin
         /// whitespace.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `detail` are each readable for their lengths (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `name` and `detail` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_emit(RuinDocument* doc, ulong node, byte* name, nuint name_len, byte* detail, nuint detail_len);
+        public static extern bool ruin_document_emit(RuinDocument* doc, ulong node, RuinStr name, RuinStr detail);
 
         /// <summary>
         /// Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
@@ -10129,20 +10113,20 @@ namespace Ruin
         /// whitespace or parentheses.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `state` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_document_set_custom_state(RuinDocument* doc, ulong node, byte* state, nuint len, [MarshalAs(UnmanagedType.U1)] bool on);
+        public static extern RuinChange ruin_document_set_custom_state(RuinDocument* doc, ulong node, RuinStr state, [MarshalAs(UnmanagedType.U1)] bool on);
 
         /// <summary>
         /// Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `state` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_has_custom_state(RuinDocument* doc, ulong node, byte* state, nuint len);
+        public static extern bool ruin_document_has_custom_state(RuinDocument* doc, ulong node, RuinStr state);
 
         /// <summary>
         /// Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()`
@@ -10151,10 +10135,10 @@ namespace Ruin
         /// with `RUIN_ERROR_STATE` before the first update.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStr ruin_document_custom_property(RuinDocument* doc, ulong node, byte* name, nuint len);
+        public static extern RuinStr ruin_document_custom_property(RuinDocument* doc, ulong node, RuinStr name);
 
         /// <summary>
         /// Each element has the initial value unless it's given one.
@@ -10168,17 +10152,16 @@ namespace Ruin
 
         /// <summary>
         /// Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
-        /// descriptor writes it (`"&lt;length&gt;"`, `"&lt;color&gt;"`, `"*"`), whether it inherits, and its initial value (null for
-        /// none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
+        /// descriptor writes it (`"&lt;length&gt;"`, `"&lt;color&gt;"`, `"*"`), whether it inherits, and its initial value (a null
+        /// `ptr` for none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
         /// styles the page anew. Fails with `RUIN_ERROR_RANGE`, and the reason in
         /// `ruin_last_error`, when the name, the syntax or the initial value is wrong.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or
-        /// NUL-terminated.
+        /// `doc` is null or a live document; `name`, `syntax` and `initial` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_register_property(RuinDocument* doc, byte* name, byte* syntax, RuinInherits inherits, byte* initial);
+        public static extern RuinStatus ruin_document_register_property(RuinDocument* doc, RuinStr name, RuinStr syntax, RuinInherits inherits, RuinStr initial);
 
         /// <summary>
         /// For `ruin_document_define_element`: the element takes focus in the Tab order (`tabindex="0"` unless it has a
@@ -10195,29 +10178,28 @@ namespace Ruin
 
         /// <summary>
         /// Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does
-        /// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or null;
-        /// a `&lt;slot&gt;` in it is where the element's own children go), the definition's style sheet `css` (or null) gives
+        /// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or a null `ptr`;
+        /// a `&lt;slot&gt;` in it is where the element's own children go), the definition's style sheet `css` (or a null `ptr`) gives
         /// it its default look, under the page's own rules, and `:defined` matches it. `flags` are
         /// `RUIN_DEFINE_FOCUSABLE` and `RUIN_DEFINE_CAPTURE`. Fails with
         /// `RUIN_ERROR_RANGE` when the name isn't a custom element name or is defined
         /// already, or `flags` has a bit this header doesn't name.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or
-        /// NUL-terminated.
+        /// `doc` is null or a live document; `name`, `markup` and `css` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_define_element(RuinDocument* doc, byte* name, byte* markup, byte* css, uint flags);
+        public static extern RuinStatus ruin_document_define_element(RuinDocument* doc, RuinStr name, RuinStr markup, RuinStr css, uint flags);
 
         /// <summary>
         /// Whether elements named `name` have a definition (`ruin_document_define_element`).
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_is_defined(RuinDocument* doc, byte* name, nuint len);
+        public static extern bool ruin_document_is_defined(RuinDocument* doc, RuinStr name);
 
         // browser -------------------------------------------------------------------------------------------------
         //
@@ -10234,7 +10216,7 @@ namespace Ruin
         //
         //     RuinBrowser *browser = ruin_browser_new();
         //     RuinDocument *page = ruin_browser_document(browser); // the same pointer whatever page is shown
-        //     ruin_browser_navigate(browser, "https://example.org/", RUIN_NUL);
+        //     ruin_browser_navigate(browser, RUIN_STR("https://example.org/"));
         //     for (;;) {
         //         RuinRequest request;
         //         while (ruin_browser_next_request(browser, &request)) {
@@ -10337,21 +10319,20 @@ namespace Ruin
         /// `data:` address that doesn't decode): an error page shows why.
         ///
         /// Safety:
-        /// `browser` is null or a live browser; `address` points to `len` readable bytes (to a NUL byte, for
-        /// `RUIN_NUL`).
+        /// `browser` is null or a live browser; `address` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_browser_navigate(RuinBrowser* browser, byte* address, nuint len);
+        public static extern RuinStatus ruin_browser_navigate(RuinBrowser* browser, RuinStr address);
 
         /// <summary>
         /// Shows `html` as the page at `address`, after the page in the history: markup the host has already, or made
         /// itself. What it links to is asked for as a page's would be.
         ///
         /// Safety:
-        /// `browser` is null or a live browser; `address` and `html` point to as many readable bytes as their lengths say.
+        /// `browser` is null or a live browser; `address` and `html` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_browser_show_html(RuinBrowser* browser, byte* address, nuint address_len, byte* html, nuint html_len);
+        public static extern RuinStatus ruin_browser_show_html(RuinBrowser* browser, RuinStr address, RuinStr html);
 
         /// <summary>
         /// Loads the page again. Fails as `ruin_browser_navigate` does.
@@ -10439,25 +10420,25 @@ namespace Ruin
 
         /// <summary>
         /// Answers request `id` with its bytes, now: `len` of them from `bytes` (copied), and `url`, where they came from
-        /// when a redirect moved the request (null or empty for the address asked for: a page's relative links resolve
+        /// when a redirect moved the request (empty for the address asked for: a page's relative links resolve
         /// against it). An answer the browser no longer wants is dropped.
         ///
         /// Safety:
         /// `browser` is null or a live browser; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url`
-        /// to `url_len` (to a NUL byte, for `RUIN_NUL`).
+        /// is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_browser_respond(RuinBrowser* browser, ulong id, byte* bytes, nuint len, byte* url, nuint url_len);
+        public static extern RuinStatus ruin_browser_respond(RuinBrowser* browser, ulong id, byte* bytes, nuint len, RuinStr url);
 
         /// <summary>
         /// Answers request `id` with why there are no bytes for it (not found, no network): the browser shows an error
         /// page in place of a page, and goes on without a style sheet, image or script, listing it in its diagnostics.
         ///
         /// Safety:
-        /// `browser` is null or a live browser; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `browser` is null or a live browser; `reason` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_browser_fail(RuinBrowser* browser, ulong id, byte* reason, nuint len);
+        public static extern RuinStatus ruin_browser_fail(RuinBrowser* browser, ulong id, RuinStr reason);
 
         /// <summary>
         /// A responder for the browser's requests. Returns null on a failure.
@@ -10472,20 +10453,20 @@ namespace Ruin
         /// `ruin_browser_respond` from any thread: the browser takes the answer at its next poll.
         ///
         /// Safety:
-        /// `r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` to
-        /// `url_len` (to a NUL byte, for `RUIN_NUL`).
+        /// `r` is null or a live responder; `bytes` points to `len` readable bytes (or is null, with `len` 0); `url` is
+        /// readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_responder_respond(RuinResponder* r, ulong id, byte* bytes, nuint len, byte* url, nuint url_len);
+        public static extern RuinStatus ruin_responder_respond(RuinResponder* r, ulong id, byte* bytes, nuint len, RuinStr url);
 
         /// <summary>
         /// `ruin_browser_fail` from any thread: the browser takes the answer at its next poll.
         ///
         /// Safety:
-        /// `r` is null or a live responder; `reason` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// `r` is null or a live responder; `reason` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_responder_fail(RuinResponder* r, ulong id, byte* reason, nuint len);
+        public static extern RuinStatus ruin_responder_fail(RuinResponder* r, ulong id, RuinStr reason);
 
         /// <summary>
         /// Frees a responder. Null does nothing.
@@ -10563,10 +10544,10 @@ namespace Ruin
         /// job pool, system fonts) carry on to the next page by themselves.
         ///
         /// Safety:
-        /// `browser` is null or a live browser; `family` points to `family_len` readable bytes; `data` to `data_len`.
+        /// `browser` is null or a live browser; `family` is readable; `data` points to `data_len` readable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_browser_add_font(RuinBrowser* browser, byte* family, nuint family_len, byte* data, nuint data_len, ushort weight, ushort max_weight, RuinFontStyle style);
+        public static extern RuinStatus ruin_browser_add_font(RuinBrowser* browser, RuinStr family, byte* data, nuint data_len, ushort weight, ushort max_weight, RuinFontStyle style);
 
 #endif // RUIN_FEATURE_BROWSER
 
@@ -10731,21 +10712,21 @@ namespace Ruin
         public static extern RuinChange ruin_answer_set(RuinAnswer* answer, RuinModelValue value);
 
         /// <summary>
-        /// Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.
+        /// Answers a call with text, copied.
         /// Safety:
-        /// `answer` is null or the running callback's. `text` is readable for `len` bytes, or to its NUL byte.
+        /// `answer` is null or the running callback's. `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_answer_text(RuinAnswer* answer, byte* text, nuint len);
+        public static extern RuinStatus ruin_answer_text(RuinAnswer* answer, RuinStr text);
 
         /// <summary>
         /// Says that a call can't be answered, and why: the page shows nothing for it, and the message is in
         /// `ruin_model_take_problems` with the call's place in the page.
         /// Safety:
-        /// `answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.
+        /// `answer` is null or the running callback's. `message` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_answer_fail(RuinAnswer* answer, byte* message, nuint len);
+        public static extern RuinStatus ruin_answer_fail(RuinAnswer* answer, RuinStr message);
 
         /// <summary>
         /// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
@@ -10944,11 +10925,11 @@ namespace Ruin
         /// plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,
         /// even if the callback ignores the status or returns false. Partial document edits can remain after an error.
         /// Safety:
-        /// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable for
-        /// `len` bytes (or RUIN_NUL); only this function may use the output handle during the callback.
+        /// `output` is null or the active callback's output, exclusively used on that thread. `text` is readable;
+        /// only this function may use the output handle during the callback.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_translation_write(RuinTranslationOutput* output, byte* text, nuint len);
+        public static extern RuinStatus ruin_translation_write(RuinTranslationOutput* output, RuinStr text);
 
         // effect_shapes -------------------------------------------------------------------------------------------
         //
@@ -11113,20 +11094,20 @@ namespace Ruin
         /// with the effect shader and ruin_core_effect_place. Registration survives live-reload state transfer.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_register_lightning(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinStatus ruin_document_register_lightning(RuinDocument* doc, RuinStr name);
 
         /// <summary>
         /// Removes the named effect, returning whether it was registered. Update the page afterwards.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_unregister_effect(RuinDocument* doc, byte* name, nuint len);
+        public static extern bool ruin_document_unregister_effect(RuinDocument* doc, RuinStr name);
 
         // layouts -------------------------------------------------------------------------------------------------
         //
@@ -11225,21 +11206,21 @@ namespace Ruin
         /// `display: layout(radial); --radial-radius: 120px`. Update the page afterwards.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_define_radial_layout(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinStatus ruin_document_define_radial_layout(RuinDocument* doc, RuinStr name);
 
         /// <summary>
         /// Takes away the named layout, returning whether there was one. Elements that named it lay their children out
         /// as `flow-root` does. Update the page afterwards.
         ///
         /// Safety:
-        /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or live and exclusively used; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_remove_layout(RuinDocument* doc, byte* name, nuint len);
+        public static extern bool ruin_document_remove_layout(RuinDocument* doc, RuinStr name);
 
         // looks ---------------------------------------------------------------------------------------------------
         //
@@ -11304,20 +11285,20 @@ namespace Ruin
         /// other, with a warning that names the look. `ruin_document_release_look` gives it back.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_claim_look(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinStatus ruin_document_claim_look(RuinDocument* doc, RuinStr name);
 
         /// <summary>
         /// Gives back the look `name`, which the host claimed with `ruin_document_claim_look` and draws no more: from the next
         /// update Ruin draws the elements that ask for it. One that wasn't claimed changes nothing.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// `doc` is null or a live document; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_release_look(RuinDocument* doc, byte* name, nuint len);
+        public static extern RuinStatus ruin_document_release_look(RuinDocument* doc, RuinStr name);
 
         /// <summary>
         /// Takes into `out` a change to the controls the host draws: one that's new, that changed (its state, its value,
@@ -11376,22 +11357,22 @@ namespace Ruin
         /// isn't set or isn't a number.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+        /// `doc` is null or a live document; `name` is readable; `out` is null or writable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_custom_number(RuinDocument* doc, ulong node, byte* name, nuint len, float* @out);
+        public static extern bool ruin_document_custom_number(RuinDocument* doc, ulong node, RuinStr name, float* @out);
 
         /// <summary>
         /// Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte: see
         /// `ruin_document_custom_number`. False when it isn't set or isn't a color.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+        /// `doc` is null or a live document; `name` is readable; `out` is null or writable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_custom_color(RuinDocument* doc, ulong node, byte* name, nuint len, uint* @out);
+        public static extern bool ruin_document_custom_color(RuinDocument* doc, ulong node, RuinStr name, uint* @out);
 
         /// <summary>
         /// Straight, from `origin` to `first`: a fader.
@@ -11448,11 +11429,11 @@ namespace Ruin
         /// first update: there's nothing to go from.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `types` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
+        /// `doc` is null or a live document; `types` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_start_view_transition(RuinDocument* doc, byte* types, nuint len);
+        public static extern bool ruin_document_start_view_transition(RuinDocument* doc, RuinStr types);
 
         /// <summary>
         /// Ends the view transition that's starting or running: the page is drawn as it is from the next update on. Returns
@@ -11709,7 +11690,7 @@ namespace Ruin
         public static extern RuinStatus ruin_view3d_least_width(RuinDocument* doc, float px);
 
         /// <summary>
-        /// Adds the `len` bytes of UTF-8 `text` (`RUIN_NUL` up to its NUL) at `at`, set in the
+        /// Adds `text` at `at`, set in the
         /// view element's font with an em `size` long, filled and outlined in the style. Each line is centered on `at`,
         /// the first's baseline through it. It faces the camera, unless `across` and `up` span a plane: then it lies in
         /// it, its lines along `across` and its letters standing toward `up` (`{1,0,0}` and `{0,0,-1}` lay it on the
@@ -11717,10 +11698,10 @@ namespace Ruin
         /// of range `RUIN_ERROR_RANGE`.
         ///
         /// Safety:
-        /// `doc` is null or live; `text` points to `len` readable bytes, or is null when `len` is 0.
+        /// `doc` is null or live; `text` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_view3d_text(RuinDocument* doc, RuinVec3 at, byte* text, nuint len, RuinLength3d size, RuinVec3 across, RuinVec3 up);
+        public static extern RuinStatus ruin_view3d_text(RuinDocument* doc, RuinVec3 at, RuinStr text, RuinLength3d size, RuinVec3 across, RuinVec3 up);
 
         /// <summary>
         /// Adds a rod from `a` to `b` with round ends, `radius` thick, its fill shaded across it by the light. It has no
@@ -11863,8 +11844,8 @@ namespace Ruin
         // Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
         // each frame between `ruin_view3d_begin` and `ruin_view3d_end`. Each node is a group or a shape
         // (`RuinShape3d`), placed by its transform in its parent's space, with a name, classes and properties written
-        // as CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, "stroke-width", RUIN_NUL,
-        // "2px", RUIN_NUL)`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view
+        // as CSS writes them (`ruin_scene_set_property(doc, view, node, RUIN_SCENE_OWN, RUIN_STR("stroke-width"),
+        // RUIN_STR("2px"))`). A `var(--name)` reads the view element's custom property. The scene is drawn into the view
         // at each update it changed; what `ruin_view3d_begin` records in a view with a scene is drawn over it.
         //
         // The view's pointer events go to the node under the pointer, as `RUIN_EVENT_SCENE` events in the event log:
@@ -11991,11 +11972,10 @@ namespace Ruin
         /// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
         ///
         /// Safety:
-        /// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
-        /// `RUIN_NUL`.
+        /// `doc` is null or live; `name` and `markup` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_scene_load(RuinDocument* doc, ulong view, byte* name, nuint name_len, byte* markup, nuint markup_len);
+        public static extern RuinStatus ruin_scene_load(RuinDocument* doc, ulong view, RuinStr name, RuinStr markup);
 
         /// <summary>
         /// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
@@ -12058,59 +12038,58 @@ namespace Ruin
         /// `RUIN_ERROR_RANGE`, and the reason in the last error.
         ///
         /// Safety:
-        /// `doc` is null or live; `name` and `value` hold `name_len` and `value_len` bytes (or are NUL-terminated for
-        /// `RUIN_NUL`).
+        /// `doc` is null or live; `name` and `value` are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_scene_set_property(RuinDocument* doc, ulong view, ulong node, uint layer, byte* name, nuint name_len, byte* value, nuint value_len);
+        public static extern RuinChange ruin_scene_set_property(RuinDocument* doc, ulong view, ulong node, uint layer, RuinStr name, RuinStr value);
 
         /// <summary>
         /// Sets property `name` of material `material` of 3D view `view`'s scene to `value`, as
         /// `ruin_scene_set_property` takes them, making the material if it's new: every node using it changes with it.
         ///
         /// Safety:
-        /// `doc` is null or live; the strings hold their lengths' bytes (or are NUL-terminated for `RUIN_NUL`).
+        /// `doc` is null or live; the strings are readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_scene_set_material(RuinDocument* doc, ulong view, byte* material, nuint material_len, byte* name, nuint name_len, byte* value, nuint value_len);
+        public static extern RuinChange ruin_scene_set_material(RuinDocument* doc, ulong view, RuinStr material, RuinStr name, RuinStr value);
 
         /// <summary>
         /// Makes node `node` of 3D view `view`'s scene use material `material` (an empty string for none).
         ///
         /// Safety:
-        /// `doc` is null or live; `material` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`, or null).
+        /// `doc` is null or live; `material` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_scene_use_material(RuinDocument* doc, ulong view, ulong node, byte* material, nuint len);
+        public static extern RuinStatus ruin_scene_use_material(RuinDocument* doc, ulong view, ulong node, RuinStr material);
 
         /// <summary>
         /// Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).
         ///
         /// Safety:
-        /// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`, or null).
+        /// `doc` is null or live; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_scene_set_name(RuinDocument* doc, ulong view, ulong node, byte* name, nuint len);
+        public static extern RuinChange ruin_scene_set_name(RuinDocument* doc, ulong view, ulong node, RuinStr name);
 
         /// <summary>
         /// Writes the first node of 3D view `view`'s scene named `name`, in the order they're drawn, to `out_node`: 0
         /// when none is.
         ///
         /// Safety:
-        /// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`); `out_node` is null or
+        /// `doc` is null or live; `name` is readable; `out_node` is null or
         /// writable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_scene_find(RuinDocument* doc, ulong view, byte* name, nuint len, ulong* out_node);
+        public static extern RuinStatus ruin_scene_find(RuinDocument* doc, ulong view, RuinStr name, ulong* out_node);
 
         /// <summary>
         /// Gives node `node` of 3D view `view`'s scene class `name`, or takes it away.
         ///
         /// Safety:
-        /// `doc` is null or live; `name` holds `len` bytes (or is NUL-terminated for `RUIN_NUL`).
+        /// `doc` is null or live; `name` is readable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinChange ruin_scene_set_class(RuinDocument* doc, ulong view, ulong node, byte* name, nuint len, [MarshalAs(UnmanagedType.U1)] bool on);
+        public static extern RuinChange ruin_scene_set_class(RuinDocument* doc, ulong view, ulong node, RuinStr name, [MarshalAs(UnmanagedType.U1)] bool on);
 
         /// <summary>
         /// Lights 3D view `view`'s scene's spheres, capsules and blocks from direction `toward`. A zero direction leaves

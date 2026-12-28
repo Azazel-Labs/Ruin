@@ -7,7 +7,7 @@ use ruin_capi::{document::*, ffi::*, timing::*};
 fn c_update_timing_is_off_until_turned_on_and_adds_up() {
     // SAFETY: the document stays live until freed; the C literal and the output struct are valid.
     unsafe {
-        let d = ruin_document_from_html(c"<p style='color:red'>Hello</p>".as_ptr(), RUIN_NUL);
+        let d = ruin_document_from_html(RuinStr::of("<p style='color:red'>Hello</p>"));
         assert!(!d.is_null());
         assert!(!ruin_document_update_timing(d));
         ruin_document_update(d, 200, 100, 1.0);

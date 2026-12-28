@@ -369,9 +369,10 @@ namespace Ruin
                 string text = value.TextOrNull;
                 if (text != null)
                 {
-                    fixed (byte* bytes = Utf8.Bytes(text))
+                    var bytes = Utf8.Bytes(text);
+                    fixed (byte* p = bytes)
                     {
-                        RuinNative.ruin_answer_text(answer, bytes, RuinNative.RUIN_NUL);
+                        RuinNative.ruin_answer_text(answer, Utf8.View(p, bytes));
                     }
                     return;
                 }
@@ -385,9 +386,10 @@ namespace Ruin
             catch (Exception e)
             {
                 // It can't go through Ruin.
-                fixed (byte* bytes = Utf8.Bytes($"{e.GetType().Name}: {e.Message}"))
+                var bytes = Utf8.Bytes($"{e.GetType().Name}: {e.Message}");
+                fixed (byte* p = bytes)
                 {
-                    RuinNative.ruin_answer_fail(answer, bytes, RuinNative.RUIN_NUL);
+                    RuinNative.ruin_answer_fail(answer, Utf8.View(p, bytes));
                 }
             }
         }

@@ -5,14 +5,11 @@
 use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{document::*, ffi::*, immediate::*, immediate_layout::*, immediate_props::*, input::*};
 use ruin_capi::{immediate_widgets::*, strings::*, tree::*};
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 use std::ptr;
 
-fn text(s: &'static CStr) -> RuinStr {
-    RuinStr {
-        ptr: s.as_ptr(),
-        len: RUIN_NUL,
-    }
+fn text(s: &'static str) -> RuinStr {
+    RuinStr::of(s)
 }
 
 const NONE: RuinStr = RuinStr {
@@ -29,7 +26,7 @@ struct State {
     wide: u32,
 }
 
-fn prop(name: &'static CStr) -> RuinProp {
+fn prop(name: &'static str) -> RuinProp {
     RuinProp {
         name: text(name),
         tip: NONE,
@@ -45,7 +42,7 @@ unsafe extern "C" fn speed(ui: *mut RuinUi, data: *mut c_void) {
     // SAFETY: the test passes a live State for the callback and uses the scoped builder synchronously.
     unsafe {
         let s = &mut *data.cast::<State>();
-        let r = ruin_ui_drag(ui, text(c"##speed"), &mut s.speed, ruin_ui_drag_defaults());
+        let r = ruin_ui_drag(ui, text("##speed"), &mut s.speed, ruin_ui_drag_defaults());
         s.built.push(r.node);
     }
 }
@@ -54,14 +51,14 @@ unsafe extern "C" fn label(ui: *mut RuinUi, data: *mut c_void) {
     // SAFETY: as above.
     unsafe {
         let s = &mut *data.cast::<State>();
-        s.built.push(ruin_ui_text(ui, text(c"thick")).node);
+        s.built.push(ruin_ui_text(ui, text("thick")).node);
     }
 }
 
 unsafe extern "C" fn under(ui: *mut RuinUi, data: *mut c_void) {
     // SAFETY: as above.
     unsafe {
-        assert_eq!(ruin_ui_prop(ui, text(c"Density"), Some(label), data), RUIN_OK);
+        assert_eq!(ruin_ui_prop(ui, text("Density"), Some(label), data), RUIN_OK);
     }
 }
 
@@ -77,8 +74,8 @@ unsafe extern "C" fn rows(ui: *mut RuinUi, data: *mut c_void) {
         let row = RuinProp {
             has_default: true,
             modified: (*s).speed != 1.0,
-            tip: text(c"Meters a second"),
-            ..prop(c"Speed")
+            tip: text("Meters a second"),
+            ..prop("Speed")
         };
         let mut reset = false;
         assert_eq!(ruin_ui_prop_row(ui, &row, Some(speed), data, &mut reset), RUIN_OK);
@@ -87,13 +84,13 @@ unsafe extern "C" fn rows(ui: *mut RuinUi, data: *mut c_void) {
         }
         let row = RuinProp {
             when: &raw mut (*s).fog,
-            ..prop(c"Fog")
+            ..prop("Fog")
         };
         assert_eq!(ruin_ui_default_open(ui), RUIN_OK);
         let r = ruin_ui_prop_node(ui, &row, Some(label), Some(under), data, ptr::null_mut());
         assert_eq!(r, RUIN_OK);
         assert_eq!(ruin_ui_prop_wide(ui, Some(wide), data), RUIN_OK);
-        assert_eq!(ruin_ui_prop_group_closed(ui, text(c"More"), Some(wide), data), RUIN_OK);
+        assert_eq!(ruin_ui_prop_group_closed(ui, text("More"), Some(wide), data), RUIN_OK);
     }
 }
 
@@ -120,9 +117,9 @@ fn rect(doc: *mut RuinDocument, node: RuinNode) -> RuinRect {
 fn c_keeps_the_divider_and_the_search() {
     // SAFETY: pointers are live for each call; callback userdata and output storage remain exclusively owned.
     unsafe {
-        let doc = ruin_document_from_html(c"<body></body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body></body>"));
         let im = ruin_im_new(doc, RUIN_NO_NODE);
-        let filter = ruin_string_new(c"".as_ptr(), RUIN_NUL);
+        let filter = ruin_string_new(RuinStr::of(""));
         let mut s = State {
             view: RuinPropsView {
                 split: 0.0,
@@ -164,7 +161,7 @@ fn c_keeps_the_divider_and_the_search() {
         assert_eq!(step(), RUIN_OK);
         assert_eq!((*data.cast::<State>()).speed, 1.0);
         // A search leaves the rows out of the page.
-        assert_eq!(ruin_string_set(filter, c"dens".as_ptr(), RUIN_NUL), RUIN_CHANGED);
+        assert_eq!(ruin_string_set(filter, RuinStr::of("dens")), RUIN_CHANGED);
         assert_eq!(step(), RUIN_OK);
         assert_eq!(cell(0).width, 0.0);
         assert!(cell(2).width > 0.0);

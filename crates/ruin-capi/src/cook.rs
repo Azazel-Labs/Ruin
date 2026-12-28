@@ -3,7 +3,7 @@
 //!
 //! ```c
 //! // When the game is built, with the library that the game will have: open the page and give it its files, as the game does.
-//! RuinDocument *doc = ruin_document_from_html(html, html_len);
+//! RuinDocument *doc = ruin_document_from_html(html);
 //! give_files(doc);
 //! report(ruin_document_diagnostics(doc));
 //! RuinBytes cooked;
@@ -11,11 +11,10 @@
 //! write_file("menu.html.cooked", cooked.data, cooked.len);
 //!
 //! // In the game: the same, with those bytes.
-//! RuinDocument *doc = ruin_document_from_cooked(html, html_len, cooked, cooked_len);
+//! RuinDocument *doc = ruin_document_from_cooked(html, cooked, cooked_len);
 //! give_files(doc);
 //! ```
 
-use std::ffi::c_char;
 use std::sync::Arc;
 
 use ruin::Document;
@@ -67,18 +66,17 @@ pub unsafe extern "C" fn ruin_document_cook(doc: *mut RuinDocument, out: *mut Ru
 ///
 /// # Safety
 ///
-/// `html` and `cooked` point to as many readable bytes as their lengths say (`html` to a NUL byte, for `RUIN_NUL`).
+/// `html` is readable; `cooked` points to `cooked_len` readable bytes.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(owned))]
 pub unsafe extern "C" fn ruin_document_from_cooked(
-    html: *const c_char,
-    len: usize,
+    html: RuinStr,
     cooked: *const u8,
     cooked_len: usize,
 ) -> *mut RuinDocument {
     guard(std::ptr::null_mut(), || {
-        // SAFETY: the caller promises `len` readable bytes at `html`, and `cooked_len` at `cooked`.
-        let (html, cooked) = unsafe { (utf8(html, len, "html")?, byte_slice(cooked, cooked_len, "cooked")?) };
+        // SAFETY: the caller promises a readable `html`, and `cooked_len` at `cooked`.
+        let (html, cooked) = unsafe { (utf8(html, "html")?, byte_slice(cooked, cooked_len, "cooked")?) };
         let cooked = Cooked::read(cooked.to_vec()).ok().map(Arc::new);
         Ok(opened(Document::from_cooked("page.html", html, cooked.as_ref())))
     })
@@ -108,10 +106,10 @@ pub extern "C" fn ruin_cook_build() -> RuinStr {
 mod tests {
     use super::*;
     use crate::document::{ruin_document_free, ruin_document_from_html};
-    use crate::ffi::{RUIN_NUL, RUIN_OK};
+    use crate::ffi::RUIN_OK;
     use crate::files::{RUIN_FILE_NONE, ruin_document_load_file, ruin_document_wanted_file};
 
-    const HTML: &std::ffi::CStr = c"<link rel=stylesheet href=a.css><p>Hi</p>";
+    const HTML: &str = "<link rel=stylesheet href=a.css><p>Hi</p>";
     const CSS: &str = "p { width: 40px }";
 
     /// Gives the page the one file it names.
@@ -120,7 +118,7 @@ mod tests {
         unsafe {
             let mut name = RuinStr::EMPTY;
             let kind = ruin_document_wanted_file(doc, &mut name);
-            let given = ruin_document_load_file(doc, kind, name.ptr, name.len, CSS.as_ptr(), CSS.len());
+            let given = ruin_document_load_file(doc, kind, name, CSS.as_ptr(), CSS.len());
             assert_eq!(given, RUIN_OK);
             assert_eq!(ruin_document_wanted_file(doc, &mut name), RUIN_FILE_NONE);
         }
@@ -130,7 +128,7 @@ mod tests {
     fn a_page_is_cooked_and_opened_from_that() {
         // SAFETY: each document is live until it's freed here, and the bytes are read while theirs is.
         unsafe {
-            let made = ruin_document_from_html(HTML.as_ptr(), RUIN_NUL);
+            let made = ruin_document_from_html(RuinStr::of(HTML));
             give(made);
             assert!(!ruin_document_was_cooked(made));
             let mut cooked = RuinBytes {
@@ -146,14 +144,14 @@ mod tests {
                 "the page and its sheet"
             );
 
-            let read = ruin_document_from_cooked(HTML.as_ptr(), RUIN_NUL, bytes.as_ptr(), bytes.len());
+            let read = ruin_document_from_cooked(RuinStr::of(HTML), bytes.as_ptr(), bytes.len());
             give(read);
             assert!(ruin_document_was_cooked(read));
             assert_eq!((*read).doc.cook(), bytes);
             ruin_document_free(read);
 
             for not in [&bytes[..bytes.len() - 1], b"another build's", b""] {
-                let parsed = ruin_document_from_cooked(HTML.as_ptr(), RUIN_NUL, not.as_ptr(), not.len());
+                let parsed = ruin_document_from_cooked(RuinStr::of(HTML), not.as_ptr(), not.len());
                 give(parsed);
                 assert!(!ruin_document_was_cooked(parsed));
                 assert_eq!((*parsed).doc.cook(), bytes);

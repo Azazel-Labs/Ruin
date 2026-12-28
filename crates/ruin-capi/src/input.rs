@@ -8,12 +8,11 @@
 #![cfg_attr(abi, flags(RuinMods = RUIN_MOD_*))]
 
 use ruin::Change;
-use std::ffi::c_char;
 
 use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, User};
 
 use crate::document::{FAILED, RuinDocument, RuinResponse};
-use crate::ffi::{Fail, RuinChange, second, utf8, with, with_change};
+use crate::ffi::{Fail, RuinChange, RuinStr, second, utf8, with, with_change};
 
 /// A pointer's button: the main one (the left mouse button, a touch, a pen's tip).
 pub const RUIN_BUTTON_PRIMARY: u32 = 0;
@@ -333,7 +332,7 @@ pub const RUIN_PRESS_HELD: RuinPress = 2;
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `key` and `code` point to as many readable bytes as their lengths say.
+/// `doc` is null or a live document; `key` and `code` are readable.
 #[allow(
     clippy::too_many_arguments,
     reason = "a C function takes each part of a key event on its own"
@@ -342,18 +341,16 @@ pub const RUIN_PRESS_HELD: RuinPress = 2;
 #[cfg_attr(abi, values(mods = RuinMods))]
 pub unsafe extern "C" fn ruin_document_key(
     doc: *mut RuinDocument,
-    key: *const c_char,
-    key_len: usize,
-    code: *const c_char,
-    code_len: usize,
+    key: RuinStr,
+    code: RuinStr,
     press: RuinPress,
     mods: u32,
 ) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the strings readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let key = utf8(key, key_len, "key")?;
-            let code = utf8(code, code_len, "code")?;
+            let key = utf8(key, "key")?;
+            let code = utf8(code, "code")?;
             let m = Modifiers::NONE
                 .with_shift(mods & RUIN_MOD_SHIFT != 0)
                 .with_ctrl(mods & RUIN_MOD_CTRL != 0)
@@ -375,13 +372,13 @@ pub unsafe extern "C" fn ruin_document_key(
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `text` points to `len` readable bytes.
+/// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_text(doc: *mut RuinDocument, text: *const c_char, len: usize) -> RuinResponse {
+pub unsafe extern "C" fn ruin_document_text(doc: *mut RuinDocument, text: RuinStr) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
         with(doc, FAILED, |d| {
-            let t = utf8(text, len, "text")?;
+            let t = utf8(text, "text")?;
             Ok(d.send(Input::Text(t)))
         })
     }

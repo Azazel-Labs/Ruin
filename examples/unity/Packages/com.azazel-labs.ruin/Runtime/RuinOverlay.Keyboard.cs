@@ -118,7 +118,7 @@ namespace Ruin.Unity
             byte[] bytes = Utf8.Bytes(text);
             fixed (byte* p = bytes)
             {
-                KeyboardTaken = RuinNative.ruin_document_commit_text(doc.Raw, p, (nuint)(bytes.Length - 1),
+                KeyboardTaken = RuinNative.ruin_document_commit_text(doc.Raw, Utf8.View(p, bytes),
                     submit ? RuinSubmit.Yes : RuinSubmit.No).taken != 0;
             }
             GC.KeepAlive(doc);

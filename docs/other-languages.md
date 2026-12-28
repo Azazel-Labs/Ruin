@@ -160,7 +160,8 @@ The type alone doesn't say what a pointer is for, so each one also has:
 
 ## Rules that hold everywhere
 
-- **Strings are UTF-8** both ways. Where there's a length, `RUIN_NUL` means that the text ends at its first NUL byte.
+- **Strings are UTF-8**, and a `RuinStr` both ways: a pointer and a length in bytes, by value. A length of `RUIN_NUL` means
+  that the text ends at its first NUL byte.
 - **Errors:** `ruin_last_error` has a message for the last failure on this thread, and `ruin_last_status` its status. A call
   that works doesn't clear them, so look at them only after a call fails.
 - **A failure can look like an answer.** `false` or 0 may be either. Where it matters, the function's docs say which.

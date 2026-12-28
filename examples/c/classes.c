@@ -4,12 +4,12 @@
 #include <string.h>
 
 int main(void) {
-    RuinDocument *doc = ruin_document_from_html("<body><button id='save'>Save</button></body>", RUIN_NUL);
-    RuinDocument *other = ruin_document_from_html("<body></body>", RUIN_NUL);
+    RuinDocument *doc = ruin_document_from_html(RUIN_STR("<body><button id='save'>Save</button></body>"));
+    RuinDocument *other = ruin_document_from_html(RUIN_STR("<body></body>"));
     assert(doc && other);
-    RuinNode button = ruin_document_element(doc, "save", RUIN_NUL);
-    RuinClass selected = ruin_document_class(doc, "selected", RUIN_NUL);
-    RuinClass again = ruin_document_class(doc, "selected", RUIN_NUL);
+    RuinNode button = ruin_document_element(doc, RUIN_STR("save"));
+    RuinClass selected = ruin_document_class(doc, RUIN_STR("selected"));
+    RuinClass again = ruin_document_class(doc, RUIN_STR("selected"));
     assert(selected.document && selected.value);
     assert(selected.document == again.document && selected.value == again.value);
     assert(ruin_document_set_class_id(doc, button, selected, true));

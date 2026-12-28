@@ -17,10 +17,10 @@ const PAGE: &str = "<body style='margin: 0'>\
 fn players_input_modes_and_acting_as() {
     // SAFETY: the HTML is `len` readable bytes, each id is, and `doc` is live until freed once at the end.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len());
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert!(!doc.is_null());
         ruin_document_update(doc, 300, 200, 1.0);
-        let id = |s: &str| ruin_document_element(doc, s.as_ptr().cast(), s.len());
+        let id = |s: &str| ruin_document_element(doc, RuinStr::of(s));
         assert_eq!(ruin_document_player_of(doc, id("b")), 2);
         assert_eq!(ruin_document_player_of(doc, id("free")), 0);
 

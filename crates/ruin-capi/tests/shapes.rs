@@ -23,7 +23,7 @@ fn a_page_tells_its_shapes_in_target_pixels() {
     // SAFETY: the HTML and names are as long as given, `doc` is live until freed once at the end, and each array is read
     // before the call that ends it.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len());
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert!(!doc.is_null());
         let mut outline = EMPTY;
         assert_eq!(ruin_document_shape_outline(doc, 0, &mut outline), RUIN_ERROR_STATE);
@@ -35,8 +35,8 @@ fn a_page_tells_its_shapes_in_target_pixels() {
             panic!("{shapes:?}")
         };
         assert_eq!((back.kind, letter.kind), (RUIN_SHAPE_BOX, RUIN_SHAPE_LETTER));
-        assert_eq!(back.element, ruin_document_element(doc, c"box".as_ptr(), RUIN_NUL));
-        assert_eq!(letter.element, ruin_document_element(doc, c"title".as_ptr(), RUIN_NUL));
+        assert_eq!(back.element, ruin_document_element(doc, RuinStr::of("box")));
+        assert_eq!(letter.element, ruin_document_element(doc, RuinStr::of("title")));
         assert_eq!(
             (back.color, back.to_target),
             ([1.0, 0.0, 0.0, 1.0], [2.0, 0.0, 0.0, 2.0, 0.0, 0.0])

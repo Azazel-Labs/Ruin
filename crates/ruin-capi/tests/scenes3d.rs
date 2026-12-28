@@ -12,10 +12,10 @@ fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
 fn a_scene_is_built_styled_picked_and_cleared() {
     // SAFETY: the document is live until freed; shapes, strings and outputs are locals.
     unsafe {
-        let html = c"<body style='margin:0'><div id='a' style='position:relative;overflow:clip;width:200px;height:100px;--ink:#3dd6c6'><b id='t' style='position:absolute'>K</b></div></body>";
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
-        let t = ruin_document_element(doc, c"t".as_ptr(), RUIN_NUL);
+        let html = "<body style='margin:0'><div id='a' style='position:relative;overflow:clip;width:200px;height:100px;--ink:#3dd6c6'><b id='t' style='position:absolute'>K</b></div></body>";
+        let doc = ruin_document_from_html(RuinStr::of(html));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
+        let t = ruin_document_element(doc, RuinStr::of("t"));
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 10.0),
             target: v(0.0, 0.0, 0.0),
@@ -38,31 +38,19 @@ fn a_scene_is_built_styled_picked_and_cleared() {
         };
         let mut node = 0;
         assert_eq!(ruin_scene_add(doc, a, group, &dot, &mut node), RUIN_OK);
-        let set = |n: u64, name: &std::ffi::CStr, value: &std::ffi::CStr| {
-            ruin_scene_set_property(
-                doc,
-                a,
-                n,
-                RUIN_SCENE_OWN,
-                name.as_ptr(),
-                RUIN_NUL,
-                value.as_ptr(),
-                RUIN_NUL,
-            )
+        let set = |n: u64, name: &str, value: &str| {
+            ruin_scene_set_property(doc, a, n, RUIN_SCENE_OWN, RuinStr::of(name), RuinStr::of(value))
         };
-        assert_eq!(set(node, c"fill", c"var(--ink)"), RUIN_CHANGED);
-        assert_eq!(set(node, c"fill", c"var(ink)"), RUIN_CHANGE_FAILED);
+        assert_eq!(set(node, "fill", "var(--ink)"), RUIN_CHANGED);
+        assert_eq!(set(node, "fill", "var(ink)"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(set(node, c"colour", c"red"), RUIN_CHANGE_FAILED);
+        assert_eq!(set(node, "colour", "red"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(set(node + 1, c"fill", c"red"), RUIN_CHANGE_FAILED, "not a node");
+        assert_eq!(set(node + 1, "fill", "red"), RUIN_CHANGE_FAILED, "not a node");
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(
-            ruin_scene_set_name(doc, a, node, c"dot".as_ptr(), RUIN_NUL),
-            RUIN_CHANGED
-        );
+        assert_eq!(ruin_scene_set_name(doc, a, node, RuinStr::of("dot")), RUIN_CHANGED);
         let mut found = 0;
-        assert_eq!(ruin_scene_find(doc, a, c"dot".as_ptr(), RUIN_NUL, &mut found), RUIN_OK);
+        assert_eq!(ruin_scene_find(doc, a, RuinStr::of("dot"), &mut found), RUIN_OK);
         assert_eq!(found, node);
         assert_eq!(
             ruin_scene_move(doc, a, group, node),
@@ -97,7 +85,7 @@ fn a_scene_is_built_styled_picked_and_cleared() {
         assert_eq!(picked, 0);
         // Removing the group removes the dot.
         assert_eq!(ruin_scene_remove(doc, a, group), RUIN_OK);
-        assert_eq!(set(node, c"fill", c"red"), RUIN_CHANGE_FAILED);
+        assert_eq!(set(node, "fill", "red"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_scene_clear(doc, a), RUIN_OK);
         ruin_document_free(doc);
@@ -108,10 +96,10 @@ fn a_scene_is_built_styled_picked_and_cleared() {
 fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
     // SAFETY: the document is live until freed; shapes, strings and outputs are locals.
     unsafe {
-        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let html = "<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(RuinStr::of(html));
         assert_eq!(ruin_document_set_event_log(doc, true), RUIN_CHANGED);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(doc, RuinStr::of("a"));
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 10.0),
             target: v(0.0, 0.0, 0.0),
@@ -131,22 +119,13 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
         };
         let mut node = 0;
         assert_eq!(ruin_scene_add(doc, a, 0, &dot, &mut node), RUIN_OK);
-        let set = |layer: u32, value: &std::ffi::CStr| {
-            ruin_scene_set_property(
-                doc,
-                a,
-                node,
-                layer,
-                c"fill".as_ptr(),
-                RUIN_NUL,
-                value.as_ptr(),
-                RUIN_NUL,
-            )
+        let set = |layer: u32, value: &str| {
+            ruin_scene_set_property(doc, a, node, layer, RuinStr::of("fill"), RuinStr::of(value))
         };
-        assert_eq!(set(RUIN_SCENE_OWN, c"white"), RUIN_CHANGED);
-        assert_eq!(set(RUIN_SCENE_HOVER, c"gold"), RUIN_CHANGED);
-        assert_eq!(set(RUIN_SCENE_ACTIVE, c"red"), RUIN_CHANGED);
-        assert_eq!(set(7, c"red"), RUIN_CHANGE_FAILED, "no such layer");
+        assert_eq!(set(RUIN_SCENE_OWN, "white"), RUIN_CHANGED);
+        assert_eq!(set(RUIN_SCENE_HOVER, "gold"), RUIN_CHANGED);
+        assert_eq!(set(RUIN_SCENE_ACTIVE, "red"), RUIN_CHANGED);
+        assert_eq!(set(7, "red"), RUIN_CHANGE_FAILED, "no such layer");
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         ruin_document_update(doc, 400, 400, 2.0);
         let states = || {
@@ -181,21 +160,19 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
 fn a_scene_file_is_loaded_and_says_what_is_wrong() {
     // SAFETY: the document is live until freed; strings and outputs are locals.
     unsafe {
-        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
-        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
-        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
-        let load = |view, markup: &std::ffi::CStr| {
-            ruin_scene_load(doc, view, c"dot.scene".as_ptr(), RUIN_NUL, markup.as_ptr(), RUIN_NUL)
-        };
-        let good = c"<scene><camera eye='0 0 5'/><disc name='dot' center='0 0 0' radius='1' normal='0 0 1' fill='red'/></scene>";
+        let html = "<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(RuinStr::of(html));
+        let a = ruin_document_element(doc, RuinStr::of("a"));
+        let load = |view, markup: &str| ruin_scene_load(doc, view, RuinStr::of("dot.scene"), RuinStr::of(markup));
+        let good = "<scene><camera eye='0 0 5'/><disc name='dot' center='0 0 0' radius='1' normal='0 0 1' fill='red'/></scene>";
         assert_eq!(load(a, good), RUIN_OK);
         assert_eq!(ruin_document_diagnostics(doc).len, 0);
         assert_ne!(ruin_document_update(doc, 200, 100, 1.0), RUIN_DAMAGE_ERROR);
         let (mut dot, mut picked) = (0, 0);
-        assert_eq!(ruin_scene_find(doc, a, c"dot".as_ptr(), RUIN_NUL, &mut dot), RUIN_OK);
+        assert_eq!(ruin_scene_find(doc, a, RuinStr::of("dot"), &mut dot), RUIN_OK);
         assert_eq!(ruin_scene_pick(doc, a, 100.0, 50.0, &mut picked), RUIN_OK);
         assert!(dot != 0 && picked == dot);
-        assert_eq!(load(a, c"<scene><disk center='0 0 0' radius='1'/></scene>"), RUIN_OK);
+        assert_eq!(load(a, "<scene><disk center='0 0 0' radius='1'/></scene>"), RUIN_OK);
         let said = ruin_document_diagnostics(doc);
         let said = std::str::from_utf8(std::slice::from_raw_parts(said.ptr.cast::<u8>(), said.len)).unwrap();
         assert!(

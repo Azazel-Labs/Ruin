@@ -5,14 +5,14 @@
 
 use ruin_capi::document::*;
 use ruin_capi::domain::*;
-use ruin_capi::ffi::RUIN_CHANGED;
+use ruin_capi::ffi::{RUIN_CHANGED, RuinStr};
 use ruin_capi::input::{RUIN_PRESS_DOWN, RUIN_PRESS_UP};
 
 const PAGE: &str = "<body style='margin: 0'><button id=a>A</button><input id=t></body>";
 
 fn page() -> *mut RuinDocument {
     // SAFETY: the HTML is `len` readable bytes.
-    let doc = unsafe { ruin_document_from_html(PAGE.as_ptr().cast(), PAGE.len()) };
+    let doc = unsafe { ruin_document_from_html(RuinStr::of(PAGE)) };
     assert!(!doc.is_null());
     // SAFETY: `doc` is live.
     unsafe { ruin_document_update(doc, 300, 200, 1.0) };
@@ -21,7 +21,7 @@ fn page() -> *mut RuinDocument {
 
 fn id(doc: *mut RuinDocument, id: &str) -> RuinNode {
     // SAFETY: `doc` is live and `id` is `len` readable bytes.
-    unsafe { ruin_document_element(doc, id.as_ptr().cast(), id.len()) }
+    unsafe { ruin_document_element(doc, RuinStr::of(id)) }
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn css_directional_routes_work_through_host_keyboard_events() {
     // SAFETY: all strings are readable for the supplied lengths. The document remains live
     // until freed once at the end; no borrowed result is retained across a mutation.
     unsafe {
-        let doc = ruin_document_from_html(html.as_ptr().cast(), html.len());
+        let doc = ruin_document_from_html(RuinStr::of(html));
         assert!(!doc.is_null());
         ruin_document_update(doc, 300, 200, 1.0);
         let a = id(doc, "a");
@@ -80,26 +80,10 @@ fn css_directional_routes_work_through_host_keyboard_events() {
         assert_ne!(ruin_document_focus(doc, 1, target), RUIN_CHANGED);
         assert_eq!(ruin_document_focus(doc, 1, a), RUIN_CHANGED);
         for (key, expected) in [("ArrowRight", target), ("ArrowLeft", a)] {
-            ruin_document_key(
-                doc,
-                key.as_ptr().cast(),
-                key.len(),
-                key.as_ptr().cast(),
-                key.len(),
-                RUIN_PRESS_DOWN,
-                0,
-            );
+            ruin_document_key(doc, RuinStr::of(key), RuinStr::of(key), RUIN_PRESS_DOWN, 0);
             ruin_document_update(doc, 300, 200, 1.0);
             assert_eq!(ruin_document_focused(doc, 1), expected);
-            ruin_document_key(
-                doc,
-                key.as_ptr().cast(),
-                key.len(),
-                key.as_ptr().cast(),
-                key.len(),
-                RUIN_PRESS_UP,
-                0,
-            );
+            ruin_document_key(doc, RuinStr::of(key), RuinStr::of(key), RUIN_PRESS_UP, 0);
         }
         assert_eq!(ruin_document_focused(doc, 2), RUIN_NO_NODE);
         ruin_document_free(doc);

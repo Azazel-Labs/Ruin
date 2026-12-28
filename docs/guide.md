@@ -2997,7 +2997,7 @@ what's left, use [`cargo xtask wrappers`](wrappers.md).
 ```c
 #include "ruin.h"
 
-RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+RuinDocument *doc = ruin_document_from_html(ruin_str(html));
 RuinCore *core = ruin_core_new(8192); // your GPU's largest texture
 
 for (;;) {
@@ -3008,15 +3008,28 @@ for (;;) {
 }
 ```
 
+Text goes in and comes out as a `RuinStr`, a pointer to UTF-8 and its length in bytes, so part of a longer string will do
+and it needs no NUL byte at its end. In C, `RUIN_STR("score")` makes one of a literal and `ruin_str(text)` one of a C
+string. In C++, a function that takes text also takes a literal, a `std::string` or a `std::string_view` as it is:
+
+```cpp
+std::string html = read_page();
+RuinDocument *doc = ruin_document_from_html(html);
+RuinNode title = ruin_document_element(doc, "title");
+```
+
+Ruin copies what it keeps. The function that returns text says how long it's valid. Go by its `len`: an empty one may have a
+null `ptr`.
+
 A page made of a string opens no files. Ask it for the style sheets, animations, images and fonts it names, and hand over
 each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
 
 ```c
 RuinStr name;
 for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
-    Bytes b = my_archive_read(name.ptr);
-    if (b.data) ruin_document_load_file(doc, kind, name.ptr, name.len, b.data, b.len);
-    else ruin_document_file_failed(doc, kind, name.ptr, name.len, "not in the archive", RUIN_NUL);
+    Bytes b = my_archive_read(name.ptr, name.len);
+    if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+    else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
 }
 ```
 
@@ -3078,9 +3091,8 @@ template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own,
 the Tab order. The host reads the gamepad itself, so while such a control has the focus and aims by a stick, it
 keeps that stick's axes (and the buttons it uses) to itself rather than passing them on.
 
-No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
-passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against
-`RUIN_ABI_VERSION` at startup.
+No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Check
+`ruin_abi_version()` against `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
 committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)) and Lua

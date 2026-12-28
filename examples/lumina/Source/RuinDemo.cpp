@@ -111,15 +111,15 @@ namespace
     void BuildToolControls(RuinUi* UI, void* Data)
     {
         FScene& Scene = *static_cast<FScene*>(Data);
-        ruin_ui_text(UI, RuinStr{ "Host triangle drawing", RUIN_NUL });
-        ruin_ui_checkbox(UI, RuinStr{ "Antialias edges", RUIN_NUL }, &Scene.Antialias);
-        ruin_ui_slider(UI, RuinStr{ "AA width (pixels)", RUIN_NUL }, &Scene.AAWidth, 0.5f, 2.0f);
-        ruin_ui_text(UI, RuinStr{ "Markup and immediate UI share this page.", RUIN_NUL });
+        ruin_ui_text(UI, "Host triangle drawing");
+        ruin_ui_checkbox(UI, "Antialias edges", &Scene.Antialias);
+        ruin_ui_slider(UI, "AA width (pixels)", &Scene.AAWidth, 0.5f, 2.0f);
+        ruin_ui_text(UI, "Markup and immediate UI share this page.");
     }
 
     void BuildTools(RuinUi* UI, void* Data)
     {
-        ruin_ui_panel(UI, RuinStr{ "Drawing controls", RUIN_NUL }, BuildToolControls, Data);
+        ruin_ui_panel(UI, "Drawing controls", BuildToolControls, Data);
     }
 
 #if RUIN_DEVELOPMENT_INSPECTOR
@@ -283,7 +283,7 @@ namespace
             {
                 ++Presses;
                 const std::string Text = "Pressed " + std::to_string(Presses) + (Presses == 1 ? " time" : " times");
-                ruin_document_set_text(Doc, Status, Text.c_str(), Text.size());
+                ruin_document_set_text(Doc, Status, Text);
             }
         });
         (void)Window.OnScroll.AddLambda([Doc](FWindow*, const FMouseScrollInput& In)
@@ -295,7 +295,7 @@ namespace
         {
             char Text[4];
             const size_t Length = EncodeUtf8(Codepoint, Text);
-            ruin_document_text(Doc, Text, Length);
+            ruin_document_text(Doc, {Text, Length});
         });
         (void)Window.OnKey.AddLambda([Doc](FWindow*, const FKeyInput& In)
         {
@@ -307,7 +307,7 @@ namespace
             }
             const uint32 Mods = (In.bShift ? RUIN_MOD_SHIFT : 0u) | (In.bCtrl ? RUIN_MOD_CTRL : 0u) |
                                 (In.bAlt ? RUIN_MOD_ALT : 0u) | (In.bSuper ? RUIN_MOD_META : 0u);
-            ruin_document_key(Doc, Name.ptr, Name.len, "", 0, !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
+            ruin_document_key(Doc, Name, "", !In.bPressed ? RUIN_PRESS_UP : In.bRepeat ? RUIN_PRESS_HELD : RUIN_PRESS_DOWN, Mods);
         });
     }
 
@@ -381,7 +381,7 @@ namespace
             return 1;
         }
 
-        RuinDocument* Doc = ruin_document_from_html(RuinDemo::Page, RUIN_NUL);
+        RuinDocument* Doc = ruin_document_from_html(RuinDemo::Page);
         Check(Doc != nullptr, "make the document");
 #if RUIN_DEVELOPMENT_INSPECTOR
         Check(ruin_inspector_available(), "build ruin-capi with --features inspector (or set RUIN_INSPECTOR=0 for shipping)");
@@ -390,22 +390,22 @@ namespace
         FReadback InspectorReadback;
 #endif
         CheckStatus(CustomEffect::Register(Doc), "register the C++ orbit effect");
-        CheckStatus(ruin_document_register_lightning(Doc, "lightning", RUIN_NUL), "register lightning");
+        CheckStatus(ruin_document_register_lightning(Doc, "lightning"), "register lightning");
         constexpr uint64 PreviewKey = 0x100000001ull;
         FTexture Preview = MakeTexture(128, 96, EFormat::RGBA8_UNORM,
             RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::ColorAttachment, "Engine preview");
         Ruin.TextureSources[PreviewKey] = Preview.Slot;
-        Check(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey, nullptr, 0),
+        Check(ruin_document_set_image_texture(Doc, "engine://preview", 128, 96, PreviewKey, nullptr, 0),
             "register engine texture source");
         constexpr uint64 AlternateKey = 0x200000001ull;
         FTexture Alternate = MakeTexture(128, 96, EFormat::RGBA8_UNORM,
             RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::ColorAttachment, "Alternate engine preview");
         Ruin.TextureSources[AlternateKey] = Alternate.Slot;
-        Check(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey, nullptr, 0),
+        Check(ruin_document_set_image_texture(Doc, "engine://alternate", 128, 96, AlternateKey, nullptr, 0),
             "register alternate engine texture");
         const uint8 Tile[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255};
-        Check(ruin_document_set_image_rgba(Doc, "atlas://tile", RUIN_NUL, 2, 2, Tile), "register atlas image");
-        const RuinNode HostEffect = ruin_document_element(Doc, "host-effect", RUIN_NUL);
+        Check(ruin_document_set_image_rgba(Doc, "atlas://tile", 2, 2, Tile), "register atlas image");
+        const RuinNode HostEffect = ruin_document_element(Doc, "host-effect");
         RuinCore* Core = ruin_core_new(8192);
         Check(Core != nullptr, "make the core");
         const RuinStr Problems = ruin_document_diagnostics(Doc);
@@ -413,12 +413,12 @@ namespace
         {
             std::printf("diagnostics:\n%.*s\n", (int)Problems.len, Problems.ptr);
         }
-        const RuinNode Tools = ruin_document_element(Doc, "tools", RUIN_NUL);
+        const RuinNode Tools = ruin_document_element(Doc, "tools");
         RuinIm* Immediate = ruin_im_new(Doc, Tools);
         Check(Immediate != nullptr, "mount immediate UI alongside markup");
-        Check(ruin_document_set_theme(Doc, "editor", RUIN_NUL), "set component theme");
-        const RuinNode Go = ruin_document_element(Doc, "go", RUIN_NUL);
-        const RuinNode Status = ruin_document_element(Doc, "status", RUIN_NUL);
+        Check(ruin_document_set_theme(Doc, "editor"), "set component theme");
+        const RuinNode Go = ruin_document_element(Doc, "go");
+        const RuinNode Status = ruin_document_element(Doc, "status");
         int Presses = 0;
         ConnectInput(Window, Doc, Go, Status, Presses);
 
@@ -460,7 +460,7 @@ namespace
             Host.Time = (float)Time;
             Check(ruin_document_set_time(Doc, Time), "set the time");
             CheckStatus(ruin_im_frame(Immediate, Doc, BuildTools, &Scene), "build immediate UI");
-            Check(ruin_document_set_effect_input(Doc, HostEffect, {"orbit", RUIN_NUL}, {"radius", RUIN_NUL},
+            Check(ruin_document_set_effect_input(Doc, HostEffect, "orbit", "radius",
                 RUIN_EFFECT_LENGTH, {Scene.AAWidth * 5.0f, 0}), "set typed effect radius");
             // The live demo never reads its GPU target back. Self-test supplies an independent CPU reference.
             if (bSelfTest)
@@ -471,10 +471,10 @@ namespace
                 Ruin.TextureSources[PreviewKey] = Swap ? Alternate.Slot : Preview.Slot;
                 Ruin.TextureSources[AlternateKey] = Swap ? Preview.Slot : Alternate.Slot;
                 const auto Reference = SceneReference::Render(128, 96, Host.Time + (Swap ? 1.0f : 0.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
-                Check(ruin_document_set_image_texture(Doc, {"engine://preview", RUIN_NUL}, 128, 96, PreviewKey,
+                Check(ruin_document_set_image_texture(Doc, "engine://preview", 128, 96, PreviewKey,
                     Reference.data(), Reference.size()), "set engine texture CPU reference");
                 const auto Other = SceneReference::Render(128, 96, Host.Time + (Swap ? 0.0f : 1.0f), Scene.Antialias ? Scene.AAWidth : 0.0f);
-                Check(ruin_document_set_image_texture(Doc, {"engine://alternate", RUIN_NUL}, 128, 96, AlternateKey,
+                Check(ruin_document_set_image_texture(Doc, "engine://alternate", 128, 96, AlternateKey,
                     Other.data(), Other.size()), "set alternate CPU reference");
             }
 #if RUIN_DEVELOPMENT_INSPECTOR
@@ -486,8 +486,8 @@ namespace
                 // It opens picking an element: the first Escape stops that, and the second closes it.
                 for (int Press = Close ? 0 : 1; Press < 2; ++Press)
                 {
-                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, RUIN_PRESS_DOWN, Mods).taken, "inspector shortcut down");
-                    Check(ruin_document_key(Doc, Key, RUIN_NUL, "", 0, RUIN_PRESS_UP, 0).taken, "inspector shortcut up");
+                    Check(ruin_document_key(Doc, Key, "", RUIN_PRESS_DOWN, Mods).taken, "inspector shortcut down");
+                    Check(ruin_document_key(Doc, Key, "", RUIN_PRESS_UP, 0).taken, "inspector shortcut up");
                 }
                 Check((ruin_document_inspector(Doc) == nullptr) == Close, "inspector open/close state");
             }
