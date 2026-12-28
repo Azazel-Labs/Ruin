@@ -360,6 +360,18 @@ mod tests {
                 assert_eq!(shown.start.is_none(), frame >= switch);
                 let (most, pixels) = off(&a, &b);
                 let on = if frame < switch { "CPU" } else { "GPU" };
+                if most > 8 || pixels > 40 {
+                    eprintln!("other test, switch {switch}, frame {frame} on the {on}: {pixels} pixels off, by {most}");
+                    tell("shown/gpu", frame, &a, &b);
+                    for (name, page, was) in [("shown", &mut shown, &a), ("gpu", &mut gpu, &b)] {
+                        if page.start.is_some() {
+                            continue;
+                        }
+                        let (device, queue) = (&page.gpu.0, &page.gpu.1);
+                        let kept = page.renderer.capture(device, queue, SIZE);
+                        tell(&format!("{name} then/kept"), frame, was, &kept);
+                    }
+                }
                 assert!(
                     most <= 8 && pixels <= 40,
                     "switch at {switch}, frame {frame} on the {on}: {pixels} pixels off, by {most} at most"
