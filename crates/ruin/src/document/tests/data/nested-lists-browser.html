@@ -1,0 +1,12 @@
+<!doctype html><html><head><style>
+body{margin:0;font-family:Ahem;font-size:20px;line-height:30px;width:320px}
+#list{counter-reset:list-item;margin-left:60px}
+#list::before,#list::after{display:list-item;list-style:decimal outside}
+#list::before{content:'before ' counter(list-item)}
+#list::after{content:'after ' counter(list-item)}
+#list::before::marker{content:'[' counter(list-item) '] ';color:red}
+#list::after::marker{content:'<' counter(list-item) '> ';color:blue}
+#list>div{display:list-item;list-style:decimal outside}
+#b::before{content:'inner ' counter(list-item);display:list-item;counter-increment:list-item 3;list-style:upper-alpha inside}
+#b::before::marker{color:green}
+</style></head><body><section id="list"><div id="a">AA</div><div id="b">BB</div><div id="c">CC</div></section></body></html>

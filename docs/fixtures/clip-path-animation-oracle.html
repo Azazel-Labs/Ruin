@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8"><title>clip-path animation oracle</title>
+<pre id="result">Running</pre>
+<script>
+// What `clip-path` is at 25%, 50% and 75% of keyframes from one value to another in a 200 by 100 box, and whether a
+// transition between the two starts. Captured in clip-path-animation-oracle.txt.
+const cases = [
+  ['circles', 'circle(10px at 20px 30%)', 'circle(50% at 100% 50px)'],
+  ['circle-centers', 'circle(10px)', 'circle(40px at 0 0)'],
+  ['circle-keywords', 'circle(closest-side)', 'circle(closest-side at 0 0)'],
+  ['circle-keyword-length', 'circle(closest-side)', 'circle(10px)'],
+  ['circle-far', 'circle(farthest-side at 10px 10px)', 'circle(farthest-side at 50px 50px)'],
+  ['ellipses', 'ellipse(10px 20%)', 'ellipse(50% 40px at 10px 20px)'],
+  ['ellipse-keywords', 'ellipse(closest-side 20px)', 'ellipse(closest-side 40px)'],
+  ['circle-ellipse', 'circle(20px)', 'ellipse(20px 40px)'],
+  ['insets', 'inset(0)', 'inset(10px 20% 30px 5%)'],
+  ['inset-rounds', 'inset(10px round 4px)', 'inset(20px round 20px 0 50%)'],
+  ['inset-square-round', 'inset(10px)', 'inset(20px round 20px)'],
+  ['inset-elliptical', 'inset(10px round 40px / 10px)', 'inset(20px round 20px)'],
+  ['polygons', 'polygon(0 0, 100% 0, 50% 100%)', 'polygon(50% 0, 100px 100%, 0 80px)'],
+  ['polygon-counts', 'polygon(0 0, 100% 0, 50% 100%)', 'polygon(0 0, 100% 0, 100% 100%, 0 100%)'],
+  ['polygon-rules', 'polygon(evenodd, 0 0, 100% 0, 50% 100%)', 'polygon(50% 0, 100% 100%, 0 100%)'],
+  ['polygon-evenodd', 'polygon(evenodd, 0 0, 100% 0, 50% 100%)', 'polygon(evenodd, 50% 0, 100% 100%, 0 100%)'],
+  ['paths', 'path("M0 0 L100 0 L50 100 Z")', 'path("M50 0 L100 50 L0 80 Z")'],
+  ['path-relative', 'path("M0 0 L100 0 L50 100 Z")', 'path("m50 0 l50 50 l-100 30 z")'],
+  ['path-kinds', 'path("M0 0 H100 L50 100 Z")', 'path("M50 0 L100 50 L0 80 Z")'],
+  ['path-counts', 'path("M0 0 L100 0 L50 100 Z")', 'path("M50 0 L100 50 L0 80 L0 0 Z")'],
+  ['path-curves', 'path("M0 0 C0 50 50 100 100 100 Z")', 'path("M20 0 C20 50 90 0 100 60 Z")'],
+  ['path-arcs', 'path("M0 0 A50 50 0 0 1 100 0 Z")', 'path("M0 10 A60 40 30 1 0 100 20 Z")'],
+  ['path-rules', 'path(evenodd, "M0 0 L100 0 L50 100 Z")', 'path("M50 0 L100 50 L0 80 Z")'],
+  ['path-polygon', 'path("M0 0 L100 0 L50 100 Z")', 'polygon(0 0, 100px 0, 50px 100px)'],
+  ['none', 'none', 'circle(40px)'],
+  ['kinds', 'inset(10px)', 'circle(40px)'],
+  ['calc', 'inset(calc(10px + 10%))', 'inset(min(20px, 50%))'],
+];
+window.done = (async () => {
+  const lines = ['# ' + navigator.userAgent];
+  for (const [name, from, to] of cases) {
+    const el = document.createElement('div');
+    el.style.cssText = `width:200px;height:100px;font-size:16px;clip-path:${from}`;
+    document.body.append(el);
+    const a = el.animate([{ clipPath: from }, { clipPath: to }], { duration: 1000, fill: 'both' });
+    a.pause();
+    for (const t of [.25, .5, .75]) {
+      a.currentTime = t * 1000;
+      lines.push([name, t, getComputedStyle(el).clipPath].join('|'));
+    }
+    a.cancel();
+    el.style.transition = 'clip-path 1s linear';
+    getComputedStyle(el).clipPath;
+    el.style.clipPath = to;
+    getComputedStyle(el).clipPath;
+    lines.push([name, 'transition', el.getAnimations().length].join('|'));
+    el.remove();
+  }
+  // `animation-composition` over the element's own value.
+  for (const composite of ['add', 'accumulate']) {
+    for (const [name, own, to] of [
+      ['inset', 'inset(10px)', 'inset(20px round 4px)'],
+      ['circle', 'circle(10px at 20px 20px)', 'circle(20px at 5px 5px)'],
+      ['polygon', 'polygon(0 0, 100px 0, 50px 50px)', 'polygon(10px 0, 0 0, 0 20px)'],
+      ['mismatched', 'inset(10px)', 'circle(20px)'],
+    ]) {
+      const el = document.createElement('div');
+      el.style.cssText = `width:200px;height:100px;clip-path:${own}`;
+      document.body.append(el);
+      const a = el.animate([{ clipPath: to }, { clipPath: to }], { duration: 1000, fill: 'both', composite });
+      a.pause();
+      a.currentTime = 500;
+      lines.push([composite, name, getComputedStyle(el).clipPath].join('|'));
+      el.remove();
+    }
+  }
+  const text = lines.join('\n');
+  document.getElementById('result').textContent = text;
+  return text;
+})();
+</script>

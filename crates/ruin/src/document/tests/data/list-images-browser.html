@@ -1,0 +1,15 @@
+<!doctype html><html><head><style>
+body{margin:0;width:320px;font-family:Ahem;font-size:20px;line-height:30px}
+ol{margin:0;padding:0 50px}li{list-style:decimal url(marker.png)}
+#inside{list-style-position:inside}#gradient{list-style-image:linear-gradient(red,blue)}
+#rtl{direction:rtl}#tall{list-style-image:url(tall.png)}
+#missing{list-style-image:url(missing.png)}#explicit::marker{content:'X '}
+</style></head><body><ol>
+<li id="normal"><span id="normal-text">AA</span></li>
+<li id="empty"></li><li id="block"><div id="block-text">BB</div></li>
+<li id="inside"><span id="inside-text">CC CC CC CC CC CC</span></li>
+<li id="gradient"><span id="gradient-text">DD</span></li>
+<li id="rtl"><span id="rtl-text">EE</span></li>
+<li id="tall"><span id="tall-text">FF</span></li>
+<li id="missing">GG</li><li id="explicit">HH</li>
+</ol></body></html>

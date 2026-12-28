@@ -1,0 +1,26 @@
+[package]
+name = "ruin-car"
+description = "A sample app for a car's own screen: a game for when it's parked, on Android Automotive OS"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as the app builds for Android only. Its tests run on any computer.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "system-clipboard", "android-native-activity"] }
+# Its `exit` ends the process at once.
+signal-hook = { version = "0.4", default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

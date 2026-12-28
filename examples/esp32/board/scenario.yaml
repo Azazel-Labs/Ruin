@@ -1,0 +1,32 @@
+name: A tap on +, then on Away
+version: 1
+steps:
+  - wait-serial: 'frame 1:'
+  - delay: 100ms
+  - take-screenshot:
+      part-id: lcd
+      save-to: ../target/wokwi/1-start.png
+  # The touch panel counts from the display's bottom right when it's upright: 319 less the page's x, then its y.
+  - touch-press:
+      part-id: lcd
+      x: 112
+      y: 55
+  - wait-serial: 'frame 2:'
+  - delay: 50ms
+  - take-screenshot:
+      part-id: lcd
+      save-to: ../target/wokwi/2-plus.png
+  - touch-release:
+      part-id: lcd
+  - delay: 200ms
+  - touch-press:
+      part-id: lcd
+      x: 205
+      y: 159
+  - delay: 100ms
+  - touch-release:
+      part-id: lcd
+  - delay: 200ms
+  - take-screenshot:
+      part-id: lcd
+      save-to: ../target/wokwi/4-away.png

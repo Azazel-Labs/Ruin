@@ -1,0 +1,1 @@
+The C library builds without a thread pool or questions about the system's screens: `cargo build -p ruin-capi --release --no-default-features`. Ruin then starts no threads, a document given the engine's own workers (`ruin_jobs_new`) still uses them, and the header is the same.

@@ -1,0 +1,1 @@
+- Breaking: `PaintIndex::svg_shape_at` and `PaintIndex::box_shows` take the frame's `LayoutResult` after the display list, so they hit an svg's shapes and a box's `clip-path` and `mask` where they are drawn in a box that holds others too. Pass the `LayoutResult` the display list was painted from; `Document`'s own hit testing needs nothing.

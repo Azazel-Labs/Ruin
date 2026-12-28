@@ -1,0 +1,59 @@
+<style>
+  body { margin: 0; width: 200px; height: 228px; display: flex; flex-direction: column; background: #000; color: #fff;
+    font: 600 14px/18px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; height: 58px;
+    padding: 0 10px 0 9px }
+  .time { font: 700 42px/50px Inter }
+  .side { display: flex; flex-direction: column }
+  .side div { display: flex; justify-content: flex-end }
+  .date { color: #aaa }
+  .list { display: flex; flex-direction: column; flex-grow: 1; gap: 6px; padding: 2px 6px 8px 6px; overflow-y: scroll;
+    scrollbar-width: none }
+  .card { display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; box-sizing: border-box;
+    height: 78px; padding: 6px 9px 10px 9px; border: 2px solid #000; border-radius: 13px }
+  .card:focus { border-color: #fff }
+  .line { display: flex; justify-content: space-between; align-items: center }
+  .value { font: 700 27px/32px Inter }
+  .steps { background: #005500 }
+  .heart { background: #aa0055 }
+  .water { background: #0055aa }
+  .tea { background: #aa5500 }
+  .bar { display: flex; gap: 3px }
+  .bar div { flex-grow: 1; height: 8px; border-radius: 4px }
+  .steps .bar div { background: #00aa00 }
+  .steps .bar .full { background: #aaff55 }
+  .heart .bar div { background: #ff55aa }
+  .heart .bar .full { background: #fff }
+  .water .bar div { background: #00aaff }
+  .water .bar .full { background: #fff }
+  .tea .bar div { background: #ffaa55 }
+  .tea .bar .full { background: #ffff55 }
+</style>
+<body>
+  <div class="top">
+    <div class="time" id="time" data-also="0123456789:">10:09</div>
+    <div class="side"><div id="day" data-also="SunMonTueWedThuFriSat">Thu</div><div class="date" id="date" data-also="JanFebMarAprMayJunJulAugSepOctNovDec 0123456789">Dec 24</div></div>
+  </div>
+  <div class="list" id="list">
+    <div class="card steps" tabindex="0" id="steps">
+      <div class="line"><div>Steps</div><div id="goal" data-also="Goal met">of 8,000</div></div>
+      <div class="value" id="walked" data-also="0123456789,-:">0</div>
+      <div class="bar" id="steps_bar"><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div></div>
+    </div>
+    <div class="card heart" tabindex="0" id="heart">
+      <div class="line"><div>Heart rate</div><div id="zone" data-also="No reading Resting Light Moderate Hard Peak">Resting</div></div>
+      <div class="value" id="bpm">--</div>
+      <div class="bar" id="heart_bar"><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div></div>
+    </div>
+    <div class="card water" tabindex="0" id="water">
+      <div class="line"><div>Water</div><div id="glasses_label" data-also="All done">of 8 glasses</div></div>
+      <div class="value" id="drunk">0</div>
+      <div class="bar" id="water_bar"><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div></div>
+    </div>
+    <div class="card tea" tabindex="0" id="tea_card">
+      <div class="line"><div>Tea</div><div id="tea_does" data-also="Brewing Ready!">Tap to start</div></div>
+      <div class="value" id="left">4:00</div>
+      <div class="bar" id="tea_bar"><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div><div data-alt="full"></div></div>
+    </div>
+  </div>
+</body>

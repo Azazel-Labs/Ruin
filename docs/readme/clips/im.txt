@@ -1,0 +1,19 @@
+# Immediate mode, as ImGui writes it: heal, cast, buy, slide, pick, type.
+wait 0.4
+click 52 98 0.6
+wait 0.3
+click 108 98 0.4
+wait 0.3
+click 52 158 0.5
+wait 0.3
+click 136 264 0.6
+wait 0.3
+move 400 128 0.5
+drag 445 128 0.6
+wait 0.3
+click 544 160 0.5
+wait 0.3
+click 430 68 0.5
+key Ctrl+A
+type "Ada" 0.08
+wait 0.8

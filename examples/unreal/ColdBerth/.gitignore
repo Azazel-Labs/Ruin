@@ -1,0 +1,8 @@
+# Unreal's build output, and Epic's content, which Scripts/setup.py copies from your engine.
+/Binaries/
+/Content/*
+!/Content/Berth/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+*.sln
