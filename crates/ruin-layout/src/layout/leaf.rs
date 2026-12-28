@@ -698,6 +698,13 @@ impl Leaf {
             && (self.place.is_some() || known.width.is_none() && self.fit().is_none())
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
+            // Most text fits as it is, unwrapped.
+            if let Some(p) = self.fitting(engine, Some(w)).filter(|p| p.content_width <= w) {
+                return crate::flow::Size {
+                    width: known.width.unwrap_or(p.content_width),
+                    height: known.height.unwrap_or(p.height),
+                };
+            }
             let width = self.flex_width(engine, w);
             let height = if width_only {
                 0.0
