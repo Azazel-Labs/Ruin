@@ -83,7 +83,8 @@ def files(root, paths):
 
 def building(root, features):
     """The crates that building `ruin` with `features` brings in, as "name version"."""
-    tree = subprocess.run(["cargo", "tree", "-p", "ruin", "--no-default-features", *(["--features", features] if features else []),
+    # In color, the (*) of a crate that was listed above has codes around it, and the crate would count twice.
+    tree = subprocess.run(["cargo", "--color", "never", "tree", "-p", "ruin", "--no-default-features", *(["--features", features] if features else []),
                            "--edges", "normal,build", "--prefix", "none", "--format", "{p}", "--locked"],
                           cwd=root, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
     return {line.removesuffix(" (*)") for line in tree.splitlines() if line}
