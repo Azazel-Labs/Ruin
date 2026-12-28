@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Rows of a grid or a flex box lined up by their first lines</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem }
+.g { display: grid; align-items: baseline }
+.two { grid-template-columns: auto 1fr }
+.r { display: flex; align-items: baseline }
+.c { display: flex; align-items: center }
+.f { float: left }
+.n { float: left; width: 30px; height: 10px }
+.t { font-size: 30px }
+</style>
+</head>
+<body>
+<div class="g" id="a" style="grid-template-columns:auto 1fr"><div id="a1">base</div><div id="a2"><div id="a3" class="f">text</div>beside</div></div>
+<div class="g" id="b" style="grid-template-columns:auto 1fr;width:200px"><div id="b1" class="t">X</div><div id="b2">XX XX XX XX</div></div>
+<div class="g" id="c" style="grid-template-columns:auto 1fr"><div id="c1">base</div><div id="c2"><div id="c3" class="f">text</div><div id="c4" class="t">XX</div></div></div>
+<div class="g" id="d" style="grid-template-columns:100px 100px 100px;justify-content:space-between;width:500px"><div id="d1">X</div><div id="d2" style="grid-column:2/4"><div id="d3" class="f" style="width:150px">X</div><span class="t">XXXX</span></div></div>
+<div class="g" id="e" style="grid-template-columns:auto 1fr;grid-template-rows:60px 60px"><div id="e1">base</div><div id="e2" style="height:50%"><div id="e3" style="display:flex;align-items:center;height:100%">X</div></div><div id="e4" class="t">X</div><div id="e5">X</div></div>
+<div class="f" style="clear:both"><div class="g" id="f" style="grid-template-columns:50% 1fr"><div id="f1" class="t">X</div><div id="f2"><div id="f3" class="f">XX</div>XXX</div></div></div>
+<div class="g" id="h" style="clear:both;grid-template-columns:auto 1fr"><div id="h1">base</div><div id="h2"><button id="h3" style="float:left;font:20px/1 Ahem;border:0;padding:5px;margin:0">X</button>beside</div></div>
+<div class="g" id="i" style="grid-template-columns:1fr 1fr;width:300px"><div id="i1" class="t">X</div><div id="i2" style="justify-self:start"><i id="i3" class="f" style="width:50px;height:20px"></i>XX XX XX</div></div>
+<div class="g two" id="j"><div id="j1">base</div><div id="j2"><div id="j3" class="c" style="height:30px">X</div></div></div>
+<div class="g two" id="k"><div id="k1">base</div><div id="k2" class="c" style="height:30px">X</div></div>
+<div class="r" id="l"><div id="l1">base</div><div id="l2" class="c" style="height:30px">X</div></div>
+<div class="r" id="m"><div id="m1">base</div><div id="m2" class="c" style="height:30px"><div>X</div></div></div>
+<div class="g two" id="n" style="grid-template-rows:60px"><div id="n1">base</div><div id="n2" style="height:50%"><div id="n3" style="padding-top:5px">X</div></div></div>
+<div class="r" id="o"><div id="o1">base</div><div id="o2" class="c" style="height:30px"><div>X</div><i></i></div></div>
+<div class="r" id="p"><div id="p1">base</div><div id="p2" class="c" style="padding:10px;border:1px solid">X</div></div>
+<div class="r" id="q"><div id="q1">base</div><button id="q2" style="height:40px;font:20px/1 Ahem;border:0;padding:0">X</button></div>
+<div class="r" id="s"><div id="s1" style="font-size:40px">X</div><div id="s2"><i class="n"></i>XX XX</div></div>
+<div class="r" id="t"><div id="t1" style="font-size:40px">X</div><div id="t2">XX XX</div></div>
+<div class="r" id="u"><div id="u1" style="font-size:40px">X</div><div id="u2" style="width:60px"><i class="n"></i>XX XX</div></div>
+</body>
+</html>

@@ -110,6 +110,11 @@ const CASES: &[&str] = &[
     "<div style='float:left;display:grid'><div id=w><table><tr><td><table style='background:teal'><tr><td style='width:20%'>one</td><td>two three</td></tr></table></td></tr></table></div></div>\tw|style|position:absolute\t|update\tw|style|color:red\t|update",
     "<body><div id=e3 style='display:grid'><div id=e4 style='writing-mode:vertical-rl'><table id=e5 style='height:60px;'><table id=e6><td id=e7 style='height:50%;'></td></table></table></div></div> afterbeside</body>\te5|style|overflow:auto\t|update",
     "<body><div id=e0 style='float:left;'>lead <b id=e1 style='display:inline-table;'><i id=e2 style='display:table-cell;vertical-align:top'><div id=e3 style='display:grid;align-items:baseline;grid-template-columns:auto 1fr;'><i>base</i><div id=e4 style='writing-mode:vertical-rl'><table id=e5 style='height:60px;'><tr><td><table id=e6 style='height:100%;position:relative;top:10%'><tr><td id=e7 style='height:50%;'><span id=sp>text</span></td><td>two<br>x</td></tr></table></td></tr></table></div></div></i></b> after</div>beside<p>below</p>\te5|style|overflow:auto\t|update",
+    // Rows lined up by their first lines, as the lines move.
+    "<div style='display:flex;align-items:baseline'>base<button id=b style='height:60px;width:80px'>one</button></div>\tb|text|one two three four\t|update\tb|text|x\t|update\tb|style|height:90px;width:80px\t|update",
+    "<div style='display:grid;align-items:baseline;grid-template-columns:auto 1fr'>base<button id=b style='height:60px;width:80px'>one</button></div>\tb|text|one two three four\t|update\tb|text|x\t|update\tb|style|height:90px;width:80px\t|update",
+    "<div style='display:grid;align-items:baseline;grid-template-columns:auto 1fr'><b id=a>base</b><div><div id=f style='float:left'>text</div>beside</div></div>\ta|text|a much longer text than it had\t|update\t|width|120\t|update\tf|text|x\t|update\t|width|420\t|update\tf|style|float:left;height:50px\t|update",
+    "<div style='display:grid;align-items:baseline;grid-template-columns:50% 1fr;float:left'><b id=a style='font-size:30px'>X</b><div><i id=f style='float:left;width:30px;height:20px'></i>one two three</div></div>\tf|style|float:left;width:90px;height:20px\t|update\ta|text|wider than it was\t|update\t|width|90\t|update\t|width|420\t|update",
 ];
 
 #[test]
