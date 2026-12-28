@@ -17,7 +17,7 @@ const FEW: usize = 64;
 #[derive(Debug, Default)]
 pub(crate) struct CodeMade {
     /// The source of each site, by the site's index.
-    sites: Vec<Option<SourceId>>,
+    pub(crate) sites: Vec<Option<SourceId>>,
     /// The source of the elements of each tag that code made without saying where, by the tag's atom.
     tags: Vec<Option<SourceId>>,
     /// What's known of each name, by its atom, as an element's and as an attribute's.
@@ -25,6 +25,8 @@ pub(crate) struct CodeMade {
     attributes: Vec<Name>,
     /// What was wrong when it was made or set. It may have been put right since.
     wrong: Vec<(NodeId, Wrong)>,
+    /// The texts of the front end's own files ([`Document::set_source_text`]).
+    pub(crate) files: Vec<Source>,
     /// How long `wrong` gets before it's gone through.
     room: usize,
 }
@@ -198,7 +200,9 @@ impl Document {
                 }
                 *list[id.index()].get_or_insert_with(|| {
                     let site: &CodeSite = self.tree.site(node).expect("a node with a site");
-                    self.sources.push(Source::of_site(site, ""))
+                    let file = self.code_made.files.iter().find(|f| f.name == site.file);
+                    let line = file.map_or("", |f| f.line_if_any(site.line));
+                    self.sources.push(Source::of_site(site, line))
                 })
             }
             None => *slot(&mut self.code_made.tags, tag)

@@ -2277,6 +2277,44 @@ namespace Ruin
         public byte* function;
     }
 
+    // reconciler --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Builds a front end's page in one node of the document it was made for, which each call is given too. Free it before
+    /// that document.
+    /// </summary>
+    public partial struct RuinReconciler
+    {
+    }
+
+    /// <summary>
+    /// An element as a front end says it, for `ruin_reconciler_open`. Everything but the tag may be left zero. Ruin copies
+    /// what it needs during the call.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinElement
+    {
+        public RuinStr tag;
+
+        /// <summary>
+        /// What tells it from its parent's other elements of the same tag, whatever order they come in: an item's id. Empty
+        /// for none.
+        /// </summary>
+        public RuinStr key;
+
+        /// <summary>
+        /// Its attributes, `class`, `id` and `style` too. Of one given twice the first counts.
+        /// </summary>
+        public RuinAttr* attrs;
+        public nuint attr_count;
+
+        /// <summary>
+        /// Where the author wrote it, for what's wrong with it to be reported there: `RUIN_HERE`, or the front end's own file
+        /// and line. A null `file` for none.
+        /// </summary>
+        public RuinSite site;
+    }
+
     // custom ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -10007,6 +10045,145 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_document_site(RuinDocument* doc, ulong node, uint* line, uint* column);
+
+        // reconciler ----------------------------------------------------------------------------------------------
+        //
+        // Another way to write Ruin's pages: what a front end of your own needs, such as markup with Lua in it, or a DSL in
+        // your language. It says its whole page from top to bottom, again whenever something may have changed, and Ruin
+        // matches that with what it said last time and changes only what differs. A matched element is the same node as
+        // before, so it keeps its focus, scroll offset, typed text, hover and transitions.
+        //
+        //     RuinReconciler *page = ruin_reconciler_new(doc, RUIN_NO_NODE);
+        //     // Each time:
+        //     ruin_reconciler_begin(page, doc);
+        //     ruin_reconciler_open(page, doc, &(RuinElement){.tag = ruin_str("ul"), .site = RUIN_HERE});
+        //     for (int i = 0; i < count; i++) {
+        //         ruin_reconciler_open(page, doc, &(RuinElement){.tag = ruin_str("li"), .key = ruin_str(items[i].id)});
+        //         ruin_reconciler_text(page, doc, ruin_str(items[i].name));
+        //         ruin_reconciler_close(page, doc);
+        //     }
+        //     ruin_reconciler_close(page, doc);
+        //     if (ruin_reconciler_end(page, doc) == RUIN_CHANGED) { /* the next update draws something new */ }
+        //
+        // An element with a key is matched with the last build's of the same tag and key in the same parent, wherever it was
+        // among the others; one without, by its place among those of its tag without one. An attribute or a text is set when
+        // what the front end says differs from what it last said, so one the app sets on the node itself stays until then, and
+        // other nodes that the app puts among the front end's are left alone. No function here calls back.
+
+        /// <summary>
+        /// Makes a reconciler that builds in `root`, an element of the page: `RUIN_NO_NODE` for its body. What's in it
+        /// already stays, after what's built. Returns null on a failure.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinReconciler* ruin_reconciler_new(RuinDocument* doc, ulong root);
+
+        /// <summary>
+        /// Frees a reconciler; null does nothing. What it built stays in the page (`ruin_reconciler_clear` removes it).
+        ///
+        /// Safety:
+        /// `r` is null, or a live reconciler that's not used again.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_reconciler_free(RuinReconciler* r);
+
+        /// <summary>
+        /// Starts a build. One that was started and not ended is given up on first, as `ruin_reconciler_cancel` does. Fails with
+        /// `RUIN_ERROR_STATE` when what it builds in is no longer in the page.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_reconciler_begin(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// Puts `element` next in what's open, and opens it: what follows goes into it until `ruin_reconciler_close`. Returns its
+        /// node, the last build's when it's matched with one. Returns `RUIN_NO_NODE` on a failure, and then nothing was opened,
+        /// so there's nothing to close: with `RUIN_ERROR_STATE` when there's no build under way, or when what it goes into was
+        /// removed from the page since it was opened.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document. `element` is null or readable, as are the strings
+        /// and attributes it names.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern ulong ruin_reconciler_open(RuinReconciler* r, RuinDocument* doc, RuinElement* element);
+
+        /// <summary>
+        /// Puts `text` next in what's open, and returns its node. Returns `RUIN_NO_NODE` when `ruin_reconciler_open` would.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document. `text` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern ulong ruin_reconciler_text(RuinReconciler* r, RuinDocument* doc, RuinStr text);
+
+        /// <summary>
+        /// Closes the element last opened: the last build's in it that weren't in this one are removed. With none open it's a
+        /// problem in `ruin_reconciler_diagnostics`, and nothing else.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_reconciler_close(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// Ends the build: what the last one had that this one didn't is removed. Says whether the build changed the page:
+        /// `RUIN_UNCHANGED` when there's nothing new to draw. An element that's still open is closed, and is a problem in
+        /// `ruin_reconciler_diagnostics`.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_reconciler_end(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// Gives up on the build under way, as when the author's code fails halfway: what it built stays, and so does what it
+        /// hadn't come to yet, as the last build left it. The next build goes on from there. Says whether what was built changed
+        /// the page. Nothing happens when there's none under way.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_reconciler_cancel(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// Removes all that was built. The next build starts anew.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_reconciler_clear(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// What was wrong with how the last build was put together, as text with source lines: two elements in one parent with
+        /// the same key, and opens and closes that don't pair up. Empty when nothing was. What's wrong with the elements
+        /// themselves is in `ruin_document_diagnostics`. Valid until the next call
+        /// on the reconciler.
+        ///
+        /// Safety:
+        /// `r` is null or a live reconciler, and `doc` null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_reconciler_diagnostics(RuinReconciler* r, RuinDocument* doc);
+
+        /// <summary>
+        /// Gives the text of `file`, a front end's own source that elements are placed in (`RuinElement`'s `site`,
+        /// `ruin_document_set_site`), for what's reported there to show the line. Give it
+        /// again when the file changes. Ruin copies it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `file` and `text` are readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_source_text(RuinDocument* doc, RuinStr file, RuinStr text);
 
         // immediate_site ------------------------------------------------------------------------------------------
         //

@@ -17,7 +17,8 @@ cargo run -p ruin-app --features bindgen --bin ruin-app-bindgen -- \
   generate target/release/libruin_app.so --language swift --out-dir out
 ```
 
-The rest of this page is about the whole C API.
+The rest of this page is about the whole C API. To make a new way of *writing* pages over it, see
+[A way of your own to write Ruin](front-ends.md).
 
 - [Making a wrapper](#making-a-wrapper)
 - [What's in the file](#whats-in-the-file)

@@ -2652,6 +2652,11 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 `ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
 -p ruin --features wgpu --example fx_lightning` writes a few frames of lightning around a button.
 
+### A way of your own to write pages
+
+`ruin::reconcile` matches what's built now with what was built before, for a language or a builder of your own beside these.
+[A way of your own to write Ruin](front-ends.md) has a small one in Rust, and Lua with HTML and CSS in it.
+
 ### Custom layouts
 
 An app can lay an element's children out itself: it defines a layout under a name, and a page names it in CSS,

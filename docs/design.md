@@ -2963,7 +2963,9 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 ### One core, equal front ends
 
 Markup, immediate mode, retained widgets and the C API build the same document. Core nodes have tag names, and
-components are markup with child-index paths to their parts. What's planned to make the front ends typed:
+components are markup with child-index paths to their parts. Anyone can add a front end outside Ruin's crates:
+`ruin::reconcile` and C's `ruin_reconciler_*` match each build with the last, and [front-ends.md](front-ends.md) says how,
+with Lua that has HTML and CSS in it as the sample. `ruin::im` has a matching of its own. What's planned to make the front ends typed:
 
 | Work | What's left |
 |---|---|
@@ -2972,7 +2974,7 @@ components are markup with child-index paths to their parts. What's planned to m
 | Typed geometry updates | Plot points, as `set_effect_input` has effects' inputs. |
 | Typed components | Named-part specifications in place of the child-index paths of `Component::parts`. |
 | Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. |
-| Separate markup front end | A `ruin-markup` split, an optional markup feature and a guide to writing a front end. |
+| Separate markup front end | A `ruin-markup` split and an optional markup feature. |
 | Host-content primitive | A typed host-content kind with intrinsic sizing and local-coordinate input, beside canvases and engine textures. |
 
 Class handles are document-scoped and reject foreign use; register them again for a replacement page after

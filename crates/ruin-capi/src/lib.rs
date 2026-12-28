@@ -124,6 +124,8 @@ pub mod immediate_dock;
 
 pub mod site;
 
+pub mod reconciler;
+
 #[cfg(feature = "im")]
 pub mod immediate_site;
 

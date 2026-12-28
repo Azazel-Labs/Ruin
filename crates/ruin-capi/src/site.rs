@@ -23,17 +23,28 @@ pub struct RuinSite {
     pub function: *const c_char,
 }
 
+/// The site's file and function: the function is empty when there's none.
+///
+/// # Safety
+///
+/// The strings are null or NUL-terminated, and readable and unchanged while they're used.
+pub(crate) unsafe fn names<'a>(site: RuinSite) -> Result<(&'a str, &'a str), Fail> {
+    // SAFETY: the caller promises NUL-terminated, readable strings or null.
+    let (file, function) = unsafe { (c_str(site.file, "site file")?, c_str(site.function, "site function")?) };
+    if file.is_empty() {
+        return Err(Fail::null("site file"));
+    }
+    Ok((file, function))
+}
+
 /// The site's strings, copied.
 ///
 /// # Safety
 ///
 /// The strings are null or NUL-terminated and readable for the call.
 pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
-    // SAFETY: the caller promises NUL-terminated, readable strings or null.
-    let (file, function) = unsafe { (c_str(site.file, "site file")?, c_str(site.function, "site function")?) };
-    if file.is_empty() {
-        return Err(Fail::null("site file"));
-    }
+    // SAFETY: passed on from the caller.
+    let (file, function) = unsafe { names(site) }?;
     Ok(CodeSite {
         file: Cow::Owned(file.to_owned()),
         line: site.line,

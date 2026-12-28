@@ -902,6 +902,7 @@ jobs:
           sudo apt-get install -y luajit love xvfb
           luajit crates/ruin-capi/bindings/lua/tests/run.lua
           luajit examples/lua/shop.lua
+          luajit examples/luax/shop.lua
           xvfb-run -a love examples/lua/love --check
       # The library, header and wrappers of one app, for the features in its ruin.toml, and then the text of others'.
       - name: Make an app's own wrappers, and run it

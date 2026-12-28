@@ -160,7 +160,6 @@ pub(crate) fn run<T>(f: impl FnOnce() -> Result<T, Fail>) -> Result<T, RuinStatu
 }
 
 /// Propagates a nested boundary failure without losing its diagnostic.
-#[cfg(any(feature = "bind", feature = "im"))]
 pub(crate) fn last_failure(status: RuinStatus) -> Fail {
     LAST.with(|last| Fail::new(status, last.borrow().1.trim_end_matches('\0')))
 }

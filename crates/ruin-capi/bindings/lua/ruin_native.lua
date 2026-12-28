@@ -86,6 +86,8 @@ typedef struct RuinLogLine RuinLogLine;
 typedef struct RuinDockPanelOptions RuinDockPanelOptions;
 typedef struct RuinDockOptions RuinDockOptions;
 typedef struct RuinSite RuinSite;
+typedef struct RuinReconciler RuinReconciler;
+typedef struct RuinElement RuinElement;
 typedef uint32_t RuinInherits;
 typedef struct RuinModelValue RuinModelValue;
 typedef struct RuinModel RuinModel;
@@ -900,6 +902,25 @@ struct RuinSite {
 };
 RuinChange ruin_document_set_site(RuinDocument *doc, RuinNode node, RuinSite site);
 RuinStr ruin_document_site(RuinDocument *doc, RuinNode node, uint32_t *line, uint32_t *column);
+
+struct RuinElement {
+    RuinStr tag;
+    RuinStr key;
+    const RuinAttr *attrs;
+    size_t attr_count;
+    RuinSite site;
+};
+RuinReconciler *ruin_reconciler_new(RuinDocument *doc, RuinNode root);
+void ruin_reconciler_free(RuinReconciler *r);
+RuinStatus ruin_reconciler_begin(RuinReconciler *r, RuinDocument *doc);
+RuinNode ruin_reconciler_open(RuinReconciler *r, RuinDocument *doc, const RuinElement *element);
+RuinNode ruin_reconciler_text(RuinReconciler *r, RuinDocument *doc, RuinStr text);
+RuinStatus ruin_reconciler_close(RuinReconciler *r, RuinDocument *doc);
+RuinChange ruin_reconciler_end(RuinReconciler *r, RuinDocument *doc);
+RuinChange ruin_reconciler_cancel(RuinReconciler *r, RuinDocument *doc);
+RuinStatus ruin_reconciler_clear(RuinReconciler *r, RuinDocument *doc);
+RuinStr ruin_reconciler_diagnostics(RuinReconciler *r, RuinDocument *doc);
+RuinChange ruin_document_set_source_text(RuinDocument *doc, RuinStr file, RuinStr text);
 
 RuinStatus ruin_ui_site(RuinUi *ui, RuinSite site);
 
@@ -2299,6 +2320,7 @@ return {
         RuinDockPanelOptions = { 40, 20 },
         RuinDockOptions = { 80, 44 },
         RuinSite = { 24, 16 },
+        RuinElement = { 72, 40 },
         RuinModelValue = { 32, 24 },
         RuinCall = { 32, 16 },
         RuinOrigin = { 48, 24 },

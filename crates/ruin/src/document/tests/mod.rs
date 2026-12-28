@@ -128,6 +128,7 @@ mod radio_tab;
 mod radius_content;
 mod random_changes;
 mod recolor;
+mod reconcile;
 mod redraw;
 mod registered;
 mod reloading;

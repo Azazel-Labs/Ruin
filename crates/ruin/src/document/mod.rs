@@ -175,6 +175,7 @@ mod playback;
 mod players;
 mod preferences;
 mod property;
+pub mod reconcile;
 mod restyle;
 mod scaled;
 mod scene_input;

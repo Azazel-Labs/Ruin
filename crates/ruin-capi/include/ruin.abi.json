@@ -9364,6 +9364,180 @@
    ]
   },
   {
+   "name": "reconciler",
+   "docs": "Another way to write Ruin's pages: what a front end of your own needs, such as markup with Lua in it, or a DSL in\nyour language. It says its whole page from top to bottom, again whenever something may have changed, and Ruin\nmatches that with what it said last time and changes only what differs. A matched element is the same node as\nbefore, so it keeps its focus, scroll offset, typed text, hover and transitions.\n\n```c\nRuinReconciler *page = ruin_reconciler_new(doc, RUIN_NO_NODE);\n// Each time:\nruin_reconciler_begin(page, doc);\nruin_reconciler_open(page, doc, &(RuinElement){.tag = ruin_str(\"ul\"), .site = RUIN_HERE});\nfor (int i = 0; i < count; i++) {\n    ruin_reconciler_open(page, doc, &(RuinElement){.tag = ruin_str(\"li\"), .key = ruin_str(items[i].id)});\n    ruin_reconciler_text(page, doc, ruin_str(items[i].name));\n    ruin_reconciler_close(page, doc);\n}\nruin_reconciler_close(page, doc);\nif (ruin_reconciler_end(page, doc) == RUIN_CHANGED) { /* the next update draws something new */ }\n```\n\nAn element with a key is matched with the last build's of the same tag and key in the same parent, wherever it was\namong the others; one without, by its place among those of its tag without one. An attribute or a text is set when\nwhat the front end says differs from what it last said, so one the app sets on the node itself stays until then, and\nother nodes that the app puts among the front end's are left alone. No function here calls back.",
+   "items": [
+    {
+     "kind": "handle",
+     "name": "RuinReconciler",
+     "docs": "Builds a front end's page in one node of the document it was made for, which each call is given too. Free it before\nthat document.",
+     "free": "ruin_reconciler_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "struct",
+     "name": "RuinElement",
+     "docs": "An element as a front end says it, for `ruin_reconciler_open`. Everything but the tag may be left zero. Ruin copies\nwhat it needs during the call.",
+     "size": {"64": 72, "32": 40},
+     "align": {"64": 8, "32": 4},
+     "fields": [
+      {"name": "tag", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 0, "32": 0}},
+      {
+       "name": "key",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 16, "32": 8},
+       "docs": "What tells it from its parent's other elements of the same tag, whatever order they come in: an item's id. Empty\nfor none."
+      },
+      {
+       "name": "attrs",
+       "type": {"pointer": "RuinAttr", "const": true},
+       "is": "array",
+       "count": "attr_count",
+       "null": "none",
+       "offset": {"64": 32, "32": 16},
+       "docs": "Its attributes, `class`, `id` and `style` too. Of one given twice the first counts."
+      },
+      {"name": "attr_count", "type": "usize", "is": "count", "of": ["attrs"], "offset": {"64": 40, "32": 20}},
+      {
+       "name": "site",
+       "type": "RuinSite",
+       "offset": {"64": 48, "32": 24},
+       "docs": "Where the author wrote it, for what's wrong with it to be reported there: `RUIN_HERE`, or the front end's own file\nand line. A null `file` for none."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_new",
+     "docs": "Makes a reconciler that builds in `root`, an element of the page: `RUIN_NO_NODE` for its body. What's in it\nalready stays, after what's built. Returns null on a failure.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "root", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinReconciler"},
+      "is": "handle",
+      "free": "ruin_reconciler_free",
+      "free_before": "doc",
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_free",
+     "docs": "Frees a reconciler; null does nothing. What it built stays in the page (`ruin_reconciler_clear` removes it).\n\n# Safety\n\n`r` is null, or a live reconciler that's not used again.",
+     "params": [{"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_begin",
+     "docs": "Starts a build. One that was started and not ended is given up on first, as `ruin_reconciler_cancel` does. Fails with\n`RUIN_ERROR_STATE` when what it builds in is no longer in the page.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_open",
+     "docs": "Puts `element` next in what's open, and opens it: what follows goes into it until `ruin_reconciler_close`. Returns its\nnode, the last build's when it's matched with one. Returns `RUIN_NO_NODE` on a failure, and then nothing was opened,\nso there's nothing to close: with `RUIN_ERROR_STATE` when there's no build under way, or when what it goes into was\nremoved from the page since it was opened.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document. `element` is null or readable, as are the strings\nand attributes it names.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "element",
+       "type": {"pointer": "RuinElement", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {"type": "RuinNode", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_text",
+     "docs": "Puts `text` next in what's open, and returns its node. Returns `RUIN_NO_NODE` when `ruin_reconciler_open` would.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document. `text` is readable.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinNode", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_close",
+     "docs": "Closes the element last opened: the last build's in it that weren't in this one are removed. With none open it's a\nproblem in `ruin_reconciler_diagnostics`, and nothing else.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_end",
+     "docs": "Ends the build: what the last one had that this one didn't is removed. Says whether the build changed the page:\n`RUIN_UNCHANGED` when there's nothing new to draw. An element that's still open is closed, and is a problem in\n`ruin_reconciler_diagnostics`.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_cancel",
+     "docs": "Gives up on the build under way, as when the author's code fails halfway: what it built stays, and so does what it\nhadn't come to yet, as the last build left it. The next build goes on from there. Says whether what was built changed\nthe page. Nothing happens when there's none under way.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_clear",
+     "docs": "Removes all that was built. The next build starts anew.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_reconciler_diagnostics",
+     "docs": "What was wrong with how the last build was put together, as text with source lines: two elements in one parent with\nthe same key, and opens and closes that don't pair up. Empty when nothing was. What's wrong with the elements\nthemselves is in `ruin_document_diagnostics`. Valid until the next call\non the reconciler.\n\n# Safety\n\n`r` is null or a live reconciler, and `doc` null or a live document.",
+     "params": [
+      {"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "r"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_source_text",
+     "docs": "Gives the text of `file`, a front end's own source that elements are placed in (`RuinElement`'s `site`,\n`ruin_document_set_site`), for what's reported there to show the line. Give it\nagain when the file changes. Ruin copies it.\n\n# Safety\n\n`doc` is null or a live document; `file` and `text` are readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "file", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    }
+   ]
+  },
+  {
    "name": "immediate_site",
    "docs": "Where in the app's code an immediate-mode widget was built.",
    "default_feature": "im",

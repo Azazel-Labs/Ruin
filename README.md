@@ -328,6 +328,8 @@ need it, builds from source, and puts the plugin where the engine looks.
   page calls ([docs](docs/python.md)).
 - **Any other language:** the C API is described in one JSON file, made to generate a wrapper from
   ([guide](docs/other-languages.md)).
+- **A way of your own to write it:** matching each build with the last is public in Rust and C, so a game can have a
+  language of its own. The sample is HTML and CSS mixed with Lua ([guide](docs/front-ends.md)).
 - **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene, and
   `RuinPage`, the same in C# ([example](examples/godot/README.md)).
 - **Bevy 0.20:** a `RuinPage` component, drawn on Bevy's own GPU device, with clicks as Bevy events

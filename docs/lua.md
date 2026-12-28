@@ -122,6 +122,11 @@ LuaJIT has limits of its own there:
 A C module would work with PUC Lua too. But it has to be compiled for each version of Lua and each system, while the FFI
 takes the declarations as they are and calls them faster. Most games that have Lua have LuaJIT.
 
+## HTML in Lua
+
+[examples/luax](../examples/luax/README.md) goes the other way: HTML and CSS written inside Lua, as TSX has HTML in TypeScript.
+It's a sample to copy, and [front-ends.md](front-ends.md) says how to make another such language.
+
 ## How it's made
 
 `cargo run -p ruin-capi-gen` writes `ruin_native.lua` from [`ruin.abi.json`](../crates/ruin-capi/include/ruin.abi.json), in the

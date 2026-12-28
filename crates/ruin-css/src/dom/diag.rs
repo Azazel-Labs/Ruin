@@ -121,6 +121,15 @@ impl Source {
         let end = self.line_starts.get(i + 1).map_or(self.text.len(), |&e| e as usize);
         self.text[start..end].trim_end_matches(['\n', '\r'])
     }
+
+    /// [`Source::line`], or nothing past the last.
+    #[doc(hidden)]
+    pub fn line_if_any(&self, line: u32) -> &str {
+        match self.is_code() || line as usize <= self.line_starts.len() {
+            true => self.line(line),
+            false => "",
+        }
+    }
 }
 
 /// The sources of a document.
