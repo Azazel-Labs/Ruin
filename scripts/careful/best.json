@@ -16,10 +16,10 @@
    "libruin_capi.so": 16611912
   },
   "dependencies": {
-   "document only": 59,
-   "a window": 217,
-   "widgets in a window": 218,
-   "a window without a GPU": 148
+   "document only": 48,
+   "a window": 174,
+   "widgets in a window": 175,
+   "a window without a GPU": 122
   },
   "work": {
    "Idle (Ruin), allocations": 0,
