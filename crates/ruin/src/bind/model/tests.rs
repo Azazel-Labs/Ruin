@@ -414,6 +414,52 @@ fn lists_next_to_each_other_keep_their_order() {
     assert_fresh(&mut doc, "<div><p>x3</p><p>y4</p></div>");
 }
 
+/// A control that looks as though it wrote its value says that it doesn't, and one that can't be mistaken says nothing.
+#[test]
+fn a_control_that_only_shows_says_so() {
+    let told = |markup: &str| {
+        let mut doc = open(markup);
+        let mut binds = Bindings::new();
+        let settings = binds.var(Data::map([("volume", Data::Num(5.0)), ("sound", Data::Bool(true))]));
+        let shop = binds.var(Data::List(vec![
+            Data::map([("count", Data::Num(1.0))]),
+            Data::map([("count", Data::Num(2.0))]),
+        ]));
+        let volume = binds.var(5.0f32);
+        let model = Model::new(&binds);
+        model
+            .data("settings", &settings)
+            .data("shop", &shop)
+            .value("volume", &volume);
+        model.handler("set", |_: f64| ());
+        bind(&model, &mut binds, &mut doc);
+        let told = model.take_problems();
+        told.into_iter().map(|p| p.message).collect::<Vec<_>>()
+    };
+    let field = told("<input type=range data-value=settings.volume>");
+    assert_eq!(field.len(), 1, "{field:?}");
+    assert!(
+        field[0].contains("only a name by itself is, as `data-value=\"volume\"`"),
+        "{field:?}"
+    );
+    let checked = told("<input type=checkbox data-checked=settings.sound>");
+    assert!(checked[0].contains("`data-checked=\"sound\"`"), "{checked:?}");
+    let listed = told("<p data-for='item in shop'><input data-value=item.count></p>");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(listed[0].contains("in a list, a control only shows"), "{listed:?}");
+    for quiet in [
+        "<input data-value=volume>",
+        "<input data-value='settings.volume * 2'>",
+        "<input data-value=settings.volume readonly>",
+        "<progress data-value=settings.volume></progress>",
+        "<input data-value=settings.volume data-on-edited=set(1)>",
+        "<div data-on-edited=set(1)><p data-for='item, row in shop'><input data-value=item.count></p></div>",
+        "<p data-for='item, row in shop'><input type=checkbox data-checked=item.count data-on-activated=set(row)></p>",
+    ] {
+        assert_eq!(told(quiet), Vec::<String>::new(), "{quiet}");
+    }
+}
+
 #[test]
 fn controls_bind_both_ways() {
     let mut doc = open(

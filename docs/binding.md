@@ -280,7 +280,9 @@ problem, and the style stays what it was.
 
 `data-value` and `data-checked` go **both ways** when the expression is only a name. `data-value="name"` shows `name` in
 the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
-the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way.
+the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way. So does a field,
+`data-value="settings.volume"`, which is a problem that says so, unless a handler hears the control (`data-on-edited`) or it's
+`readonly`: give your class a `volume` of its own that reads and writes the settings.
 
 The program gives the name its first value, which also says whether it's a number, a text or a yes or no. A control
 doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's

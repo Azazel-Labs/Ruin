@@ -4,6 +4,7 @@ mod calls;
 mod data;
 mod expr;
 mod names;
+mod one_way;
 mod translation;
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
@@ -676,6 +677,7 @@ impl Model {
         let mut found = Found::default();
         let mut path = Vec::new();
         self.walk(doc, root, &mut path, None, &mut found);
+        self.shared.keep_problems(doc);
         let mut bound = Bound {
             bindings: Vec::new(),
             errors: found.errors,
@@ -924,6 +926,7 @@ impl Model {
                     {
                         self.used(doc, node, name, Used::Edited);
                     }
+                    self.tell_one_way(doc, node, &op, src, scope);
                     found.push(scope, node, path, op);
                 }
                 Err(m) => {
