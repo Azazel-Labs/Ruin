@@ -124,7 +124,11 @@ class Main(Repos):
             self.check_in(f"{i}.txt")
         self.checked()
         last = self.check_in("late.txt")
+        self.repo.fetch()
+        self.runs.append({"id": 1, "head_sha": self.first, "event": "push", "status": "in_progress", "conclusion": None, "run_attempt": 1})
         self.step(4)
+        self.assertIn(("run", "cancel", "1"), self.started, "what's under way has it too")
+        self.runs.pop()
         self.assertLessEqual(len(self.finds), 3)
         self.assertTrue(all(f["jobs"] == " smoke " and len(f["commits"]) <= 7 for f in self.finds))
         main, tip = self.tips()
@@ -151,6 +155,74 @@ class Main(Repos):
         self.step(3)
         self.assertEqual(self.repo.git("diff", "--name-only", self.first, "origin/hopper"), "other.txt")
         self.assertEqual(self.repo.git("rev-parse", "origin/hopper^"), good)
+
+    def test_no_more_goes_with_it_than_has_to(self):
+        lines = [f"{i}\n" for i in range(30)]
+        self.check_in("shared.txt", "".join(lines))
+        self.write("bad.txt", "1\n")
+        bad = self.check_in("shared.txt", "".join(["bad\n", *lines[1:]]))
+        apart = self.check_in("shared.txt", "".join(["bad\n", *lines[1:29], "apart\n"]))
+        near = self.check_in("shared.txt", "".join(["near\n", *lines[1:29], "apart\n"]))
+        self.checked()
+        self.step(3)
+        self.assertEqual(self.repo.git("show", "origin/hopper:shared.txt"), "".join([*lines[:29], "apart"]).strip())
+        self.assertEqual(set(hopper.undone(self.repo.root)), {bad, near})
+        self.assertNotIn(apart, self.said)
+
+    def test_one_that_much_builds_on_stays_in(self):
+        self.write("bad.txt", "1\n")
+        bad = self.check_in("shared.txt", "0\n")
+        for i in range(1, 6):
+            tip = self.check_in("shared.txt", f"{i}\n")
+        self.checked()
+        self.step(2)
+        with self.assertRaisesRegex(SystemExit, "it stays in, and main waits for a mend"):
+            self.step()
+        self.step(2)
+        self.assertEqual((self.tips(), len(self.finds)), ((self.first, tip), 2))
+        self.assertIn("mend it on top", self.said[bad][2])
+
+    def test_what_came_since_is_tried_before_anything_is_undone(self):
+        self.check_in("bad.txt")
+        self.checked()
+        self.step()
+        self.git("rm", "--quiet", "bad.txt")
+        self.commit("Mends it")
+        mended = self.lands()
+        said = self.step(2)
+        self.assertEqual(self.finds[-1]["commits"], [mended])
+        self.assertIn("mended it", said[-1])
+        self.assertEqual(self.tips(), (self.first, mended))
+
+    def test_an_old_failure_leaves_what_came_back_alone(self):
+        """The run that failed is still the newest that ended when the commit it blames is back with its fix."""
+        self.write("more.txt", "1\n")
+        self.check_in("bad.txt")
+        self.checked()
+        self.step(3)
+        self.assertEqual(len(hopper.undone(self.repo.root)), 1)
+        self.git("rm", "--quiet", "bad.txt")
+        self.commit("Its fix")
+        fixed = self.lands()
+        said = self.step(3)
+        self.assertIn("was undone since", said[-1])
+        self.assertEqual(self.tips(), (self.first, fixed))
+        self.checked()
+        self.step()
+        self.assertEqual(self.tips(), (fixed, fixed))
+
+    def test_the_next_one_is_found_behind_one_that_was_undone(self):
+        self.check_in("bad.txt")
+        self.checked()
+        self.step(3)
+        self.check_in("a.txt")
+        self.git("checkout", "--quiet", "-b", "other", "origin/hopper")
+        self.write("bad.txt", "2\n")
+        second = self.check_in("b.txt")
+        self.checked()
+        self.step(5)
+        self.assertIn(second, hopper.undone(self.repo.root))
+        self.assertIn("a.txt", self.repo.git("ls-tree", "--name-only", "origin/hopper").split())
 
     def test_one_that_was_mended_meanwhile_stays(self):
         self.check_in("bad.txt")
@@ -265,6 +337,30 @@ class Back(Repos):
         self.git("checkout", "--quiet", "-b", "other", self.first)
         self.check_in("other.txt")
         self.assertNotIn("feature.txt", self.git("ls-tree", "--name-only", "origin/hopper").split())
+
+    def test_a_branch_brings_back_its_own_alone(self):
+        """Even when it's on the hopper of before the other's was undone, and so has that too."""
+        self.write("feature.txt", "1\n")
+        theirs = self.check_in("bad.txt")
+        self.checked()
+        # Another worktree, which knows nothing of it.
+        other = os.path.join(os.path.dirname(self.work), "other")
+        self.git("worktree", "add", "--quiet", "-b", "other", other)
+        self.step(3)
+        with open(os.path.join(other, "mine.txt"), "w", encoding="utf-8") as f:
+            f.write("1\n")
+        changes.git("add", "--all", root=other)
+        changes.git("commit", "--quiet", "-m", "Mine", root=other)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            tip = hopper.check_in(other)[-1]
+        self.assertIn(f"name it with --back:\n  {theirs[:7]}", said.getvalue())
+        self.assertEqual(self.git("ls-tree", "--name-only", tip).split(), ["CHANGELOG.md", "Cargo.lock", "Cargo.toml", "mine.txt"])
+        with self.assertRaisesRegex(SystemExit, "isn't undone"):
+            hopper.check_in(other, ["HEAD"])
+        with contextlib.redirect_stdout(None):
+            tip = hopper.check_in(other, [theirs])[-1]
+        self.assertIn("feature.txt", self.git("ls-tree", "--name-only", tip).split())
+        self.assertEqual(hopper.undone(self.work), {})
 
     def test_a_fetch_that_fails_says_nothing_about_the_work(self):
         mine = self.check_in("a.txt")

@@ -8,18 +8,20 @@ It's open whatever state it's in. CI's quick checks run on its newest commit whe
 came in meanwhile, together. When they pass, main moves up to that commit. When they fail, the checks that failed run
 again on the commits in between, a few at a time, until the first that fails them is known (.github/workflows/find.yml).
 That one is undone in the hopper by a commit that names it, and the rest goes on. Its author fixes it on its branch and
-checks it in again with this script, which brings back what was undone.
+checks it in again with this script, which brings back what was undone of what was checked in from there.
 
 scripts/gauntlet.py calls `step` for all but the checking in.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, itertools, json, os, re, subprocess, sys, time
 
 import changes
 
-# The trailers of the commit that undoes some, and of the one that brings them back.
+# The trailers of the commit that undoes some, and of the one that brings them back, which names them or what undid them.
 OFF, BACK_ON = "Taken-off", "Back-on"
 # How many commits are tried at once, besides the ends.
 TRIED = 4
+# How many later commits may go with one that doesn't go by itself.
+ALONG = 3
 # After how many days a branch is asked about.
 QUIET = 14
 CONTEXT = "Hopper"
@@ -76,13 +78,12 @@ def step(repo, say):
 
 def tried(repo, tip):
     """What the searches so far found, as {(commit, job): whether it passed}, how many there were in this `tip`'s range, and
-    whether one is under way."""
-    out, count, busy = {}, 0, False
+    the one that's under way, whose jobs that are done count as well."""
+    out, count, busy = {}, 0, None
     for run in repo.api("actions/workflows/find.yml/runs?per_page=20")["workflow_runs"]:
         count += run["display_title"].endswith(tip)
         if repo.ended(run)["status"] != "completed":
-            busy = True
-            continue
+            busy = run["id"]
         for name, passed in jobs_of(repo, run["id"]).items():
             if " / " in name and passed is not None:
                 out.setdefault(tuple(name.split(" / ", 1)), passed)
@@ -97,7 +98,7 @@ def spread(items, most):
 
 
 def find(repo, say, main, tip, commits, run):
-    """Goes on with the search for the first of `commits`, the oldest first, that fails what `run` failed, and undoes it."""
+    """Goes on with the search for the one of `commits`, the oldest first, that made what `run` failed fail, and undoes it."""
     sha = run["head_sha"]
     failed = [n for n, passed in jobs_of(repo, run["id"]).items() if passed is False]
     if not failed:
@@ -111,39 +112,50 @@ def find(repo, say, main, tip, commits, run):
         came = [results.get((commit, job)) for job in failed]
         return False if False in came else None if None in came else True
 
+    def ask(*which):
+        if busy:
+            return say("The search for the commit that did it is running")
+        if count > 8:
+            return nowhere()
+        say(f"Trying {what} on {len(which)} commits")
+        if not repo.look:
+            jobs = f" {' '.join(sorted({key(j) for j in failed}))} "
+            subprocess.run(["gh", "workflow", "run", "find.yml", "--ref", f"{repo.prefix}main", "-f", f"commits={json.dumps(which)}",
+                            "-f", f"jobs={jobs}", "-f", f"tip={sha}"], check=True)
+
+    def nowhere():
+        if repo.alarm(sha, "The search for the commit that did it comes to nothing"):
+            sys.exit(f"The search for what broke {what} comes to nothing: this fails once, so that someone looks")
+
     if passes(main) is False:
         if repo.alarm(sha, f"{what} fails on main as well, so it's nobody's change"):
             sys.exit(f"{what} fails on main as well, so no change in the hopper did it: this fails once, so that someone looks")
         return
     if passes(sha):
         return again(repo, say, run, "It passes when it's tried again, so that check is flaky: find out why")
-    if busy:
-        say("The search for the commit that did it is running")
-        return
     at = commits.index(sha)
-    bad = next((i for i, c in enumerate(commits[:at + 1]) if passes(c) is False), None)
-    good = max((i for i, c in enumerate(commits[:bad or 0]) if passes(c)), default=-1)
-    if bad is not None and commits[bad] in undone(repo.root, tip):
-        say(f"{commits[bad][:8]} did it, and is undone: the checks of what's left come next")
-        return
-    if passes(main) is None or bad is None:
-        ask = [main, *spread(commits[:at], TRIED), sha, *([tip] if tip != sha else [])]
-    elif bad - good > 1:
-        ask = spread(commits[good + 1:bad], TRIED)
-    elif mended := next((c for c in commits[bad + 1:] if passes(c)), None):
-        say(f"{commits[bad][:8]} did it, and {mended[:8]} mended it")
-        return
-    else:
-        return take_off(repo, say, tip, commits, commits[bad], what, run["html_url"])
-    if count > 8:
-        if repo.alarm(sha, "The search for the commit that did it comes to nothing"):
-            sys.exit(f"The search for what broke {what} comes to nothing: this fails once, so that someone looks")
-        return
-    say(f"Trying {what} on {len(ask)} commits")
-    if not repo.look:
-        jobs = f" {' '.join(sorted({key(j) for j in failed}))} "
-        subprocess.run(["gh", "workflow", "run", "find.yml", "--ref", f"{repo.prefix}main", "-f", f"commits={json.dumps(ask)}",
-                        "-f", f"jobs={jobs}", "-f", f"tip={sha}"], check=True)
+    if passes(main) is None or passes(sha) is None:
+        return ask(main, *spread(commits[:at], TRIED), sha, *([tip] if tip != sha else []))
+    # From the last that passed on: what broke before it was mended or undone.
+    good = max((i for i, c in enumerate(commits[:at]) if passes(c)), default=-1)
+    bad = next(i for i, c in enumerate(commits) if i > good and passes(c) is False)
+    if bad - good > 1:
+        return ask(*spread(commits[good + 1:bad], TRIED))
+    did = commits[bad]
+    if by := next((c for c in commits if did in trailers(repo.root, c, OFF)), None):
+        if commits.index(by) > at:
+            # Whether or not it's back by now, what failed was without what came with it.
+            return say(f"{did[:8]} did it, and was undone since: the newer checks decide")
+        return ask(by) if passes(by) is None else nowhere()
+    if mended := next((c for c in commits[at + 1:] if passes(c)), None):
+        return say(f"{did[:8]} did it, and {mended[:8]} mended it")
+    # What came in since may have mended it.
+    files = set(repo.changed(did))
+    near = max((i for i, c in enumerate(commits) if i > at and files & set(repo.changed(c))), default=None)
+    if near is not None and all(passes(c) is None for c in commits[near:]):
+        return ask(tip)
+    if take_off(repo, say, tip, commits, did, what, run["html_url"]) and busy:
+        subprocess.run(["gh", "run", "cancel", str(busy)])
 
 
 def again(repo, say, run, why):
@@ -158,32 +170,44 @@ def again(repo, say, run, why):
 
 
 def take_off(repo, say, tip, commits, bad, what, link):
-    """Undoes the commit `bad` in the hopper."""
+    """Undoes the commit `bad` in the hopper, with as few later ones as it takes. True when that's done."""
     subject = repo.git("log", "-1", "--format=%s", bad)
     say(f"{bad[:8]} did it: {subject}")
     if repo.look:
-        return
-    later = list(reversed(commits[commits.index(bad) + 1:]))
+        return False
     files = set(repo.changed(bad))
+    # Not what this script made: a commit that brings others back, or takes them off, isn't undone for another's sake.
+    later = [c for c in reversed(commits[commits.index(bad) + 1:])
+             if files & set(repo.changed(c)) and not trailers(repo.root, c, OFF) and not trailers(repo.root, c, BACK_ON)]
     with repo.checkout(tip) as tree:
-        # By itself; or with the later ones that touch the same files; or, which always goes, with everything after it.
-        for others in ([], [c for c in later if files & set(repo.changed(c))], later):
+        for others in (o for n in range(ALONG + 1) for o in itertools.combinations(later, n)):
             undone = [*others, bad]
             if all(undo(tree, c) for c in undone):
                 break
             changes.git("reset", "--quiet", "--hard", root=tree)
+        else:
+            why = f"{bad[:8]} did it, and can't be undone without more than {ALONG} later commits"
+            repo.say_status(bad, CONTEXT, "failure", f"{what} fails on it. It stays in, as later ones build on it: mend it on top")
+            if repo.alarm(bad, why):
+                sys.exit(f"{why}, so it stays in, and main waits for a mend: this fails once, so that someone looks")
+            return False
         message = (f"Taken off the hopper: {subject}\n\n{what} failed on it: {link}\n"
-                   + ("The others touch the same files.\n" if len(undone) > 1 else "")
+                   + ("It doesn't come out without the others.\n" if len(undone) > 1 else "")
                    + "Fix it on its branch, and check it in again: python scripts/hopper.py\n\n"
                    + "\n".join(f"{OFF}: {c}" for c in undone))
         changes.git(*repo.bot, "commit", "--quiet", "--allow-empty", "-m", message, root=tree)
         new = changes.git("rev-parse", "HEAD", root=tree).strip()
         # When something came in meanwhile, the next step does it again.
         if not repo.push({"hopper": new}):
-            return
+            return False
     for c in undone:
         repo.say_status(c, CONTEXT, "failure", f"Taken off: {what} failed on {bad[:8]}")
+    # Those under way have it too, and the new one would wait for them.
+    for r in repo.api(f"actions/workflows/ci.yml/runs?branch={repo.prefix}hopper&per_page=10")["workflow_runs"]:
+        if r["status"] != "completed" and r["event"] != "pull_request":
+            subprocess.run(["gh", "run", "cancel", str(r["id"])])
     repo.start("ci.yml", "hopper", new)
+    return True
 
 
 def undo(tree, commit):
@@ -235,16 +259,21 @@ def tidy(repo, say, main):
 
 # What someone who checks work in runs, in a checkout of their own.
 
+def trailers(root, commit, name):
+    """The commits that `commit` names in its trailers of that name."""
+    return re.findall(rf"(?m)^{name}: (\w+)", changes.git("log", "-1", "--format=%b", commit, root=root))
+
+
 def undone(root, tip="origin/hopper"):
     """What the hopper has undone and nobody has brought back, as {the commit undone: the one that did it}."""
-    out, back = {}, set()
+    out = {}
     log = changes.git("log", f"--grep=^{OFF}: ", f"--grep=^{BACK_ON}: ", "--format=%H%n%b%x00", tip, "--max-count=200", root=root)
-    for entry in log.split("\0"):
+    for entry in reversed(log.split("\0")):
         sha, _, body = entry.strip().partition("\n")
-        back |= set(re.findall(rf"^{BACK_ON}: (\w+)", body, re.M))
-        for c in re.findall(rf"^{OFF}: (\w+)", body, re.M):
-            out.setdefault(c, sha)
-    return {c: by for c, by in out.items() if by not in back}
+        for c in re.findall(rf"^{BACK_ON}: (\w+)", body, re.M):
+            out = {off: by for off, by in out.items() if c not in (off, by)}
+        out |= {c: sha for c in re.findall(rf"^{OFF}: (\w+)", body, re.M)}
+    return out
 
 
 def follows(root, old, new):
@@ -259,25 +288,42 @@ def fetch(root):
     return (done.stderr.strip() or f"git fetch ended with {done.returncode}") if done.returncode else ""
 
 
-def rebase(root):
-    """Puts this branch's commits onto the hopper's newest, and brings back what was undone of them."""
+def own(root):
+    """The file that lists what was checked in from this worktree."""
+    return os.path.join(root, changes.git("rev-parse", "--git-path", "ruin-checked-in", root=root).strip())
+
+
+def back(root):
+    """What was undone of what was checked in from here, the oldest first. A branch has what others lost too, once it has
+    been rebased onto the hopper."""
+    here = [c for c in undone(root) if follows(root, c, "HEAD")]
+    known = []
+    if os.path.exists(own(root)):
+        with open(own(root), encoding="utf-8") as f:
+            known = f.read().split()
+    mine = [c for c in here if c in known]
+    if others := [c for c in here if c not in known]:
+        print("Undone, and not brought back, as they weren't checked in from here. If one is yours, name it with --back:")
+        print("\n".join(f"  {changes.git('log', '-1', '--format=%h %s', c, root=root).strip()}" for c in others))
+    return [c for c in changes.git("rev-list", "--reverse", "--topo-order", "HEAD", root=root).split() if c in mine] if mine else []
+
+
+def rebase(root, also=()):
+    """Puts this branch's commits onto the hopper's newest, and brings back what was undone of them, and the commits `also`."""
     base = changes.git("merge-base", "HEAD", "origin/hopper", root=root).strip()
-    mine = {}
-    for commit, by in undone(root).items():
-        if follows(root, commit, "HEAD"):
-            mine.setdefault(by, []).append(commit)
     onto = "origin/hopper"
-    if mine:
+    if mine := [*also, *(c for c in back(root) if c not in also)]:
         branch = changes.git("rev-parse", "--abbrev-ref", "HEAD", root=root).strip()
         head = changes.git("rev-parse", "HEAD", root=root).strip()
         changes.git("checkout", "--quiet", "--detach", onto, root=root)
-        for by, commits in mine.items():
-            if not undo(root, by):
-                changes.git("revert", "--abort", root=root)
+        for c in mine:
+            if subprocess.run(["git", "-C", root, "cherry-pick", "--no-commit", c], capture_output=True).returncode:
+                changes.git("reset", "--quiet", "--hard", root=root)
                 changes.git("checkout", "--quiet", branch if branch != "HEAD" else head, root=root)
-                sys.exit(f"What {by[:8]} undid doesn't go back by itself: revert it on your branch by hand, and check in again")
-            message = changes.git("log", "-1", "--format=%B", commits[-1], root=root).strip()
-            changes.git("commit", "--quiet", "-m", f"{message}\n\n{BACK_ON}: {by}", root=root)
+                sys.exit(f"{c[:8]}, which was undone, doesn't come back by itself. By hand: git rebase origin/hopper, then git "
+                         f"cherry-pick {c[:8]}, with \"{BACK_ON}: {c}\" as the last line of its message")
+            message = re.sub(rf"(?m)^({OFF}|{BACK_ON}): .*\n?", "", changes.git("log", "-1", "--format=%B", c, root=root)).strip()
+            changes.git("commit", "--quiet", "--allow-empty", "-m", f"{message}\n\n{BACK_ON}: {c}", root=root)
         onto = changes.git("rev-parse", "HEAD", root=root).strip()
         changes.git("checkout", "--quiet", branch if branch != "HEAD" else head, root=root)
     done = subprocess.run(["git", "-C", root, "rebase", "--quiet", "--reapply-cherry-picks", "--onto", onto, base])
@@ -286,8 +332,9 @@ def rebase(root):
         sys.exit("It doesn't go onto the hopper's newest by itself. Rebase it by hand: git rebase --reapply-cherry-picks origin/hopper")
 
 
-def check_in(root):
-    """Pushes this checkout's commits to the hopper, and returns them."""
+def check_in(root, also=()):
+    """Pushes this checkout's commits to the hopper, with the commits `also` that were undone there, and returns them."""
+    also = [changes.git("rev-parse", "--verify", f"{c}^{{commit}}", root=root).strip() for c in also]
     if changes.git("status", "--porcelain", "--untracked-files=no", root=root).strip():
         sys.exit("Commit what has changed first")
     for _ in range(5):
@@ -297,7 +344,9 @@ def check_in(root):
             time.sleep(pause)
         else:
             sys.exit(f"Nothing is checked in, as git can't fetch:\n{why}")
-        rebase(root)
+        if wrong := [c for c in also if c not in undone(root)]:
+            sys.exit(f"{wrong[0][:8]} isn't undone in the hopper")
+        rebase(root, also)
         mine = changes.git("rev-list", "--reverse", "origin/hopper..HEAD", root=root).split()
         if not mine:
             sys.exit("The hopper has all of this already")
@@ -305,8 +354,10 @@ def check_in(root):
             path, *args = script.split()
             if os.path.exists(os.path.join(root, "scripts", path)) and subprocess.run([sys.executable, "-B", f"scripts/{path}", *args], cwd=root).returncode:
                 sys.exit(f"Mend that first: scripts/{script}")
-        done = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", "HEAD:refs/heads/hopper"], stderr=subprocess.PIPE, encoding="utf-8")
+        done = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", f"{mine[-1]}:refs/heads/hopper"], stderr=subprocess.PIPE, encoding="utf-8")
         if not done.returncode:
+            with open(own(root), "a", encoding="utf-8") as f:
+                f.write("".join(f"{c}\n" for c in mine))
             print(f"Checked in, up to {mine[-1][:8]}")
             return mine
         if not re.search(r"fetch first|non-fast-forward|cannot lock ref|incorrect old value", done.stderr):
@@ -344,9 +395,10 @@ def wait(root, mine):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--no-wait", action="store_true", help="don't wait for what becomes of it")
+    ap.add_argument("--back", metavar="COMMIT", action="append", default=[], help="bring back this one too, which was undone")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    mine = check_in(changes.ROOT)
+    mine = check_in(changes.ROOT, args.back)
     if args.no_wait:
         return
     well, what = wait(changes.ROOT, mine)
