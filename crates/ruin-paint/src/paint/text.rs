@@ -127,11 +127,11 @@ pub(crate) fn lane_text(
         _ => return false,
     };
     let text = &layout.texts[t];
-    let p = &text.paragraph;
+    let (content, p) = (&*text.content, &*text.paragraph);
     let Some(first) = p.glyphs.first() else { return false };
     // An inline box's glyph isn't drawn (see `Builder::push_glyphs`): a text holding one is drawn afresh.
-    if !text.content.spans.is_empty()
-        || text.content.has_boxes()
+    if !content.spans.is_empty()
+        || content.has_boxes()
         || p.lines.len() > 1
         || first.style != style
         || !p.one_style
@@ -298,7 +298,7 @@ pub(crate) fn joins(gap: &[Cmd]) -> bool {
 
 /// Merges changed ranges of `cmds` into ranges in order, joining those that touch or that only transforms
 /// separate ([`joins`]), emptying `changed`. Many are marked in `marks` and read back in order, rather than
-/// sorted.
+/// sorted, when they aren't in order.
 pub(crate) fn merge_changes(
     changed: &mut Vec<Range<usize>>,
     marks: &mut Vec<u64>,
@@ -308,8 +308,12 @@ pub(crate) fn merge_changes(
     // The one list a patch hands out, given back by the host to fill again, sized once.
     merged.clear();
     merged.reserve(changed.len());
-    if changed.len() < SORTED_CHANGES {
-        changed.sort_unstable_by_key(|r| r.start);
+    // Those found in order (texts that change, down a page) are merged as they come.
+    let in_order = changed.is_sorted_by_key(|r| r.start);
+    if in_order || changed.len() < SORTED_CHANGES {
+        if !in_order {
+            changed.sort_unstable_by_key(|r| r.start);
+        }
         for r in changed.drain(..) {
             match merged.last_mut() {
                 Some(m) if m.end >= r.start || joins(&cmds[m.end..r.start]) => m.end = m.end.max(r.end),

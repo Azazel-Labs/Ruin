@@ -412,7 +412,17 @@ impl Line {
     /// How far aligning the line in `width` moves its glyphs: what [`TextEngine::layout_unaligned`] leaves to
     /// add to their x. A line too long for its room starts at its start edge, the left or (in right-to-left text)
     /// the right, and reaches past its end, whatever the alignment (CSS Text 3, `text-align`).
+    #[inline]
     pub fn shift(&self, width: f32, align: TextAlign) -> f32 {
+        // Most lines.
+        if matches!(align, TextAlign::Left) && !self.rtl {
+            return 0.0;
+        }
+        self.aligned_shift(width, align)
+    }
+
+    /// [`Line::shift`], of a line in any alignment.
+    fn aligned_shift(&self, width: f32, align: TextAlign) -> f32 {
         // The same sums the line breaker makes, so the glyphs land on the same pixels.
         let [left, right] = self.inset;
         let x = match align {
@@ -424,7 +434,7 @@ impl Line {
             TextAlign::Center | TextAlign::SpaceBetween | TextAlign::SpaceAround => {
                 left + 0.5 * (width - left - right - self.width)
             }
-            TextAlign::Justify(j) => return self.shift(width, j.lines.whole(j.start)),
+            TextAlign::Justify(j) => return self.aligned_shift(width, j.lines.whole(j.start)),
         };
         let x = self.start_if_too_long(x, width);
         if align == TextAlign::Left && x == left {
@@ -435,6 +445,7 @@ impl Line {
 
     /// Where a line aligned to start at `x` in `width` starts: there, unless it's too long for its room, when it
     /// starts at the room's start edge instead.
+    #[inline]
     pub(crate) fn start_if_too_long(&self, x: f32, width: f32) -> f32 {
         let [left, right] = self.inset;
         if self.rtl {

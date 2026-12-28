@@ -220,7 +220,9 @@ impl RenderCore {
             r.by[slot].push(range);
         }
         for b in &mut r.by {
-            b.sort_unstable_by_key(|c| c.start);
+            if !b.is_sorted_by_key(|c| c.start) {
+                b.sort_unstable_by_key(|c| c.start);
+            }
             b.dedup_by(|next, kept| {
                 let joins = next.start <= kept.end;
                 kept.end = kept.end.max(next.end);

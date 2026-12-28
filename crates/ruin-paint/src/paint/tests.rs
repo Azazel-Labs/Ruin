@@ -330,6 +330,13 @@ fn many_changes_merge_as_few_do() {
         .map(|i| i..i + 1)
         .collect();
     many.extend((100..100 + SORTED_CHANGES).step_by(2).map(|i| i..i + 1));
+    // Out of order, so they're marked; in order, they merge as they come.
+    let mut in_order = many.clone();
+    many.reverse();
+    assert_eq!(
+        merge_changes(&mut in_order, &mut Vec::new(), &grouped, Vec::new())[..4],
+        want[..]
+    );
     let got = merge_changes(&mut many, &mut Vec::new(), &grouped, Vec::new());
     assert_eq!(got[..4], want[..]);
 }

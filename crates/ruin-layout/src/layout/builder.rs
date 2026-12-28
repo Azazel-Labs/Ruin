@@ -1122,11 +1122,15 @@ impl Builder<'_> {
 /// Whether text reads the same under every `white-space`: printable ASCII and single spaces between words,
 /// nothing to collapse, trim or expand. Not blank.
 pub(crate) fn plain_text(b: &[u8]) -> bool {
-    !b.is_empty()
-        && b[0] != b' '
-        && b[b.len() - 1] != b' '
-        && b.iter().all(|&c| c.is_ascii_graphic() || c == b' ')
-        && !b.windows(2).any(|w| w == b"  ")
+    // In one pass, as most texts asked about are a word or a number: a space may only follow something else.
+    let mut last = b' ';
+    for &c in b {
+        if !(b' '..=b'~').contains(&c) || (c == b' ' && last == b' ') {
+            return false;
+        }
+        last = c;
+    }
+    last != b' '
 }
 
 /// Draws the one character `b`'s text is, its run `run`, as math has it: a letter in italics when `italic`, or an
