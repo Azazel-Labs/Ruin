@@ -356,16 +356,62 @@ mod tests {
     /// it moves and is clicked: every frame looks as one drawn by the GPU all along.
     #[test]
     fn the_cpu_takes_the_page_back_unseen() {
-        let loops = std::env::var("RUIN_LOOP").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        // RUIN_LOOP runs on each of RUIN_THREADS threads, which draw at once on the one device.
+        let of = |name| std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        let (loops, threads): (usize, usize) = (of("RUIN_LOOP"), of("RUIN_THREADS"));
         let begun = std::time::Instant::now();
-        let mut wrong = 0;
-        for run in 0..loops {
-            wrong += usize::from(one_run(run));
-            if run % 50 == 49 {
-                eprintln!("{run}: {wrong} wrong, {:?}", begun.elapsed());
+        let wrong = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for thread in 0..threads {
+                let wrong = &wrong;
+                s.spawn(move || {
+                    for run in 0..loops {
+                        if one_run(run) {
+                            wrong.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        if run % 50 == 49 {
+                            let wrong = wrong.load(std::sync::atomic::Ordering::Relaxed);
+                            eprintln!("thread {thread}, run {run}: {wrong} wrong, {:?}", begun.elapsed());
+                        }
+                    }
+                });
             }
-        }
+        });
+        let wrong = wrong.into_inner();
         assert_eq!(wrong, 0);
+    }
+
+    #[test]
+    fn what_draws_there() {
+        let mut page = Shown::new(false).unwrap();
+        let pointer = Pointer::mouse(40.0, 72.0);
+        let button = Button::Primary;
+        for frame in 0..=10 {
+            match frame {
+                4 => page.input(Input::PointerMove(pointer)),
+                6 => page.input(Input::PointerDown { pointer, button }),
+                9 => page.input(Input::PointerUp { pointer, button }),
+                _ => {}
+            }
+            page.frame(f64::from(frame) / 60.0, true);
+        }
+        let capture = crate::render::capture::FrameCapture::current(&mut page.doc, 1.0).unwrap();
+        for (i, d) in capture.table.draws.iter().enumerate() {
+            eprintln!("draw {i}: {} pass {} quad {:?} fragments {}", d.kind_name(), d.pass, d.quad, d.fragments);
+        }
+        for l in capture.pixel_stack(102, 80) {
+            eprintln!("{l:?}");
+        }
+        let mut fresh = page.renderer.sibling();
+        fresh.set_backdrop(Some(wgpu::Color::WHITE));
+        fresh.set_view(SIZE, (0.0, 0.0));
+        let list = page.scaled.get().unwrap().0;
+        eprintln!("{list:#?}");
+        fresh.prepare(&page.gpu.0, &page.gpu.1, list, page.doc.engine_mut());
+        eprintln!("clear {:?}", fresh.core().root_clear(SIZE));
+        for p in fresh.core().passes() {
+            eprintln!("{p:?}");
+        }
     }
 
     fn tell(what: &str, frame: i32, a: &Image, b: &Image) {
