@@ -117,10 +117,14 @@ impl Elements<'_> {
 
 impl Document {
     /// Where a node is written in the page, for a message about it: `hud.html:12:5`, its line and column. A copy of a
-    /// template is where the template is. `None` for a node code made, or one that's gone.
+    /// template is where the template is, and an element code made is where the code is, if it said
+    /// ([`Document::set_site`]). `None` when nothing says, and for a node that's gone.
     pub fn written_at(&self, node: NodeId) -> Option<String> {
         let n = self.tree.get(node)?;
         let source = self.sources().get(n.source?);
+        if !source.is_placed() {
+            return None;
+        }
         let (line, column) = source.line_col(n.span.start);
         Some(format!("{}:{line}:{column}", source.name))
     }

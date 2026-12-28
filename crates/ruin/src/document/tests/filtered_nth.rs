@@ -11,7 +11,7 @@ const HTML: &str = r#"<style>
 .row:nth-last-child(2 of .eligible + .row) span {font-size:19px}
 .row:nth-child(2 of .eligible ~ .row)::before {content:'filtered';color:#606}
 .row:nth-last-child(1 of :hover-by(2)) > span {background:#eee}
-.row:nth-child(2 of [ready]) ~ .row {border-width:1px;border-style:solid}
+.row:nth-child(2 of [data-ready]) ~ .row {border-width:1px;border-style:solid}
 .row:nth-last-child(1 of #renamed) + .row span {text-decoration:underline}
 .row:nth-last-child(1 of :nth-child(odd of .eligible)) > span {font-weight:700}
 </style><main id='p' class='on'><div id='a' class='row eligible'><span>A</span></div>text<!--gap--><div id='b' class='row'><span>B</span></div><div id='c' class='row eligible'><span>C</span></div><div id='d' class='row other'><span>D</span></div><div id='e' class='row eligible'><span>E</span></div></main><section id='q'><div class='row eligible'><span>Outside</span></div></section>"#;
@@ -53,11 +53,11 @@ fn filtered_nth_live_membership_and_splices_match_fresh_frames() {
                 d.set_hovered(User::new(2).unwrap(), Some(b));
             }
             9 => {
-                d.set_attr(a, "ready", Some(""));
-                d.set_attr(c, "ready", Some(""));
+                d.set_attr(a, "data-ready", Some(""));
+                d.set_attr(c, "data-ready", Some(""));
             }
             10 => {
-                d.set_attr(b, "ready", Some(""));
+                d.set_attr(b, "data-ready", Some(""));
             }
             11 => {
                 d.set_attr(c, "id", Some("renamed"));
@@ -85,8 +85,8 @@ fn filtered_nth_live_membership_and_splices_match_fresh_frames() {
                 d.set_class(e, "eligible", false);
             }
             18 => {
-                d.set_attr(a, "ready", None);
-                d.set_attr(b, "ready", None);
+                d.set_attr(a, "data-ready", None);
+                d.set_attr(b, "data-ready", None);
             }
             19 => {
                 d.set_hovered(User::new(2).unwrap(), None);

@@ -874,6 +874,17 @@ impl Tree {
         }
     }
 
+    /// Says which source node `id` is reported in, at its span. It changes nothing of the page.
+    #[doc(hidden)]
+    pub fn set_source(&mut self, id: NodeId, source: Option<SourceId>) {
+        if let Some(slot) = self.slots.get_mut(id.index as usize)
+            && slot.generation == id.generation
+            && let Some(node) = slot.node.as_mut()
+        {
+            node.source = source;
+        }
+    }
+
     /// Forgets where code built node `id`.
     pub fn clear_site(&mut self, id: NodeId) {
         if self.get(id).is_some() {

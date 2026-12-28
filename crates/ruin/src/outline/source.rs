@@ -21,6 +21,9 @@ pub fn source_location(page: &Document, node: NodeId) -> Option<SourceLocation> 
     let node = page.tree().get(node)?;
     let source = node.source?;
     let src = page.sources().get(source);
+    if src.is_code() {
+        return None;
+    }
     let span = node.span;
     let text = src.text.get(span.start as usize..span.end as usize)?;
     let (line, column) = src.line_col(span.start);

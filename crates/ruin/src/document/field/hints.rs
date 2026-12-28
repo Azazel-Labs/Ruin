@@ -264,7 +264,7 @@ pub(crate) fn is_hint_attr(name: &str) -> bool {
 /// The warning for hint attribute `name` with value `value`, or `None` when Ruin knows it. Only text fields read
 /// `inputmode` and `enterkeyhint`, and only they and forms read `autocapitalize` and `autocorrect`: elsewhere
 /// they're warnings too (`tag` is the element's).
-fn hint_problem(name: &str, value: &str, tag: &str, source: SourceId, span: Span) -> Option<Diagnostic> {
+pub(crate) fn hint_problem(name: &str, value: &str, tag: &str, source: SourceId, span: Span) -> Option<Diagnostic> {
     let (_, known) = HINT_ATTRS.iter().find(|(n, _)| *n == name)?;
     let v = value.trim();
     let field = matches!(tag, "input" | "textarea");
@@ -461,27 +461,8 @@ impl Document {
             .unwrap_or_else(|| TextInputHints::default_autocorrect(mode, secret))
     }
 
-    /// Takes in hint attribute `name` set on `node` from code: a value Ruin doesn't know is a warning, as in
-    /// markup, and open on-screen keyboards follow the field they're typing into.
-    pub(crate) fn hint_attr_changed(&mut self, node: NodeId, name: &str) {
-        if let Some(value) = self.attr(node, name).map(str::to_owned) {
-            let (value, tag) = (value.as_str(), self.tag_name(node).unwrap_or("").to_owned());
-            let tag = tag.as_str();
-            // Checked against an empty span first, so a value warned of once isn't given another source.
-            if let Some(d) = hint_problem(name, value, tag, self.page, Span::new(0, 0))
-                && !self
-                    .parse_diagnostics
-                    .iter()
-                    .any(|p| p.code == d.code && p.message == d.message)
-            {
-                let text = format!("<{tag} {name}=\"{value}\">");
-                let start = tag.len() + name.len() + 4;
-                let span = Span::new(start, start + value.len());
-                let source = self.sources.add(format!("`{name}` set from code"), text);
-                let d = hint_problem(name, value, tag, source, span).expect("the same problem");
-                self.parse_diagnostics.push(d);
-            }
-        }
+    /// Takes in a hint attribute set from code: open on-screen keyboards follow the field they're typing into.
+    pub(crate) fn hint_attr_changed(&mut self) {
         self.refit_keyboards();
     }
 }

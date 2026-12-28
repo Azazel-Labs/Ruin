@@ -107,20 +107,26 @@ impl Document {
             .is_some_and(|a| self.tree.custom_states(node).contains(&a))
     }
 
-    /// Records that the code at `site` built node `node`, for the inspector to show as where it was built:
-    /// `doc.set_site(node, CodeSite::caller())` in a `#[track_caller]` function names its caller. Copies keep
-    /// their original's site. It changes nothing drawn, and returns false when `node` isn't in the page.
+    /// Records that the code at `site` built node `node`, for the inspector to show as where it was built, and for
+    /// what's wrong with it to be reported at ([`Document::diagnostics`]): `doc.set_site(node, CodeSite::caller())` in a
+    /// `#[track_caller]` function names its caller. Copies keep their original's site. What markup made, a template's
+    /// copy too, is still reported at the markup. It changes nothing drawn, and returns false when `node` isn't in the
+    /// page.
     pub fn set_site(&mut self, node: NodeId, site: CodeSite) -> bool {
         if self.tree.get(node).is_none() {
             return false;
         }
         self.tree.set_site(node, site);
+        self.report_at_site(node);
         true
     }
 
     /// Forgets where code built node `node`.
     pub fn clear_site(&mut self, node: NodeId) {
-        self.tree.clear_site(node);
+        if self.tree.site(node).is_some() {
+            self.tree.clear_site(node);
+            self.report_at_site(node);
+        }
     }
 
     /// Where code built node `node` ([`Document::set_site`]), when code said.
@@ -140,9 +146,11 @@ impl Document {
         };
         let name_atom = self.atoms.intern(name);
         let Some(e) = self.tree.element(node) else { return false };
-        if e.attr(name_atom).map(|a| a.value.as_str()) == value {
+        let was = e.attr(name_atom).map(|a| a.value.as_str());
+        if was == value {
             return false;
         }
+        let new = was.is_none();
         #[cfg(feature = "cast")]
         if name == "type" {
             self.type_changes(node);
@@ -175,6 +183,9 @@ impl Document {
             _ => {}
         }
         set_attr_value(self.tree.element_mut(node).expect("an element"), name_atom, value);
+        if value.is_some() {
+            self.check_attr(node, name_atom, new);
+        }
         if name == "media" {
             self.stylesheet_media_changed(node);
         }
@@ -252,7 +263,7 @@ impl Document {
             self.field_attr_changed(node, name);
         }
         if field::is_hint_attr(name) {
-            self.hint_attr_changed(node, name);
+            self.hint_attr_changed();
         }
         if matches!(name, "selected" | "label" | "value" | "disabled" | "multiple" | "size") {
             self.select_attr_changed(node, name);

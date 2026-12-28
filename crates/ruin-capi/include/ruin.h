@@ -2659,7 +2659,8 @@ RuinNode ruin_document_body(RuinDocument *doc);
 // Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`
 // (`RUIN_NO_NODE`: after its last child), and returns it; `RUIN_NO_NODE` when it fails. Nothing is
 // parsed, and what's made is what `ruin_document_insert_html` makes of the same element: an `input` is a text
-// field. Names are lowercased.
+// field. Names are lowercased. One Ruin doesn't know is in
+// `ruin_document_diagnostics`, as markup's are.
 //
 // Safety:
 // `doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable
@@ -5295,8 +5296,10 @@ typedef struct RuinSite {
     const char *function;
 } RuinSite;
 
-// Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,
-// RUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.
+// Records that the app's code at `site` built `node`, for the inspector and for
+// `ruin_document_diagnostics`, which tells what's wrong with a node code
+// made at its site: `ruin_document_set_site(doc, node, RUIN_HERE)`. Copies keep their original's site; it changes
+// nothing drawn.
 //
 // Safety:
 // `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the

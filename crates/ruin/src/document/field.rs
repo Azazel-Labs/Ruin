@@ -30,7 +30,7 @@ use crate::document::{Damage, Document, Splice};
 use lines::Rows;
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
-pub(crate) use hints::{hint_problems, is_hint_attr};
+pub(crate) use hints::{hint_problem, hint_problems, is_hint_attr};
 pub use layouts::KeyboardLayout;
 
 const USER_COUNT: usize = USERS as usize;

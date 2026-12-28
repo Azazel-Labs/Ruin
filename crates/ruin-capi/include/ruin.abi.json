@@ -4410,7 +4410,7 @@
     {
      "kind": "function",
      "name": "ruin_document_create_element",
-     "docs": "Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`\n(`RUIN_NO_NODE`: after its last child), and returns it; `RUIN_NO_NODE` when it fails. Nothing is\nparsed, and what's made is what `ruin_document_insert_html` makes of the same element: an `input` is a text\nfield. Names are lowercased.\n\n# Safety\n\n`doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable\nattributes (it may be null when `count` is 0), each pointing to readable strings.",
+     "docs": "Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`\n(`RUIN_NO_NODE`: after its last child), and returns it; `RUIN_NO_NODE` when it fails. Nothing is\nparsed, and what's made is what `ruin_document_insert_html` makes of the same element: an `input` is a text\nfield. Names are lowercased. One Ruin doesn't know is in\n`ruin_document_diagnostics`, as markup's are.\n\n# Safety\n\n`doc` is null or a live document; `tag` points to `len` readable bytes; `attrs` points to `count` readable\nattributes (it may be null when `count` is 0), each pointing to readable strings.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
@@ -9322,7 +9322,7 @@
     {
      "kind": "function",
      "name": "ruin_document_set_site",
-     "docs": "Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,\nRUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.\n\n# Safety\n\n`doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the\ncall.",
+     "docs": "Records that the app's code at `site` built `node`, for the inspector and for\n`ruin_document_diagnostics`, which tells what's wrong with a node code\nmade at its site: `ruin_document_set_site(doc, node, RUIN_HERE)`. Copies keep their original's site; it changes\nnothing drawn.\n\n# Safety\n\n`doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the\ncall.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},

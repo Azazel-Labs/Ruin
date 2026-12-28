@@ -81,7 +81,8 @@ pub unsafe extern "C" fn ruin_document_body(doc: *mut RuinDocument) -> RuinNode 
 /// Makes an element `tag` with the `count` attributes at `attrs`, puts it into `parent` before its child `before`
 /// ([`RUIN_NO_NODE`]: after its last child), and returns it; [`RUIN_NO_NODE`] when it fails. Nothing is
 /// parsed, and what's made is what [`ruin_document_insert_html`] makes of the same element: an `input` is a text
-/// field. Names are lowercased.
+/// field. Names are lowercased. One Ruin doesn't know is in
+/// [`ruin_document_diagnostics`](crate::document::ruin_document_diagnostics), as markup's are.
 ///
 /// # Safety
 ///
