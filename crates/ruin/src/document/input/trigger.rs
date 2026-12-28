@@ -74,18 +74,24 @@ impl Document {
             self.trigger_event(to, E::KeyPress([key.into()].into()));
         }
         match outcome {
-            KeyOutcome::Edited(n) => {
-                self.trigger_event(Some(n), E::Input);
-                if self.is_text_field(n) {
-                    if let Some(place) = &mut self.input.triggers.0[user.index()] {
-                        place.edited = Some(n);
-                    }
-                } else {
-                    self.trigger_event(Some(n), E::Change);
-                }
-            }
+            KeyOutcome::Edited(n) => self.trigger_edit(user, n),
             KeyOutcome::Submitted(_) => self.trigger_change(user),
             _ => {}
+        }
+    }
+
+    /// Tells event triggers that `user` changed the control `n`: by an input, or by a direction held on it.
+    pub(super) fn trigger_edit(&mut self, user: User, n: NodeId) {
+        if !self.animating.event_triggers.listens() {
+            return;
+        }
+        self.trigger_event(Some(n), TriggerEvent::Input);
+        if self.is_text_field(n) {
+            if let Some(place) = &mut self.input.triggers.0[user.index()] {
+                place.edited = Some(n);
+            }
+        } else {
+            self.trigger_event(Some(n), TriggerEvent::Change);
         }
     }
 

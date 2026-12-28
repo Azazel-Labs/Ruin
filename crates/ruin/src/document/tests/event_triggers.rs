@@ -449,3 +449,27 @@ fn keys_and_a_gamepad_click() {
     both(enter(true), enter(false), 0.75, 0.5);
     both(enter(true), enter(false), 1.0, 0.5);
 }
+
+/// A direction held on a slider is an input each time it steps, not only the first.
+#[test]
+fn each_step_of_a_held_direction_triggers() {
+    let css = "#r { event-trigger: --t input(), --u change() } #s, #t { animation: show 1s linear }
+        #s { animation-trigger: --t replay } #t { animation-trigger: --u replay }";
+    let body = r#"<input id="r" type="range" min="0" max="10" value="2"><i id="s">1</i><i id="t">2</i>"#;
+    let mut doc = page(css, body);
+    let r = id(&doc, "r");
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(r), FocusFrom::Script));
+    let right = |down| Input::Pad {
+        button: PadButton::Right,
+        down,
+    };
+    let both = |doc: &Document| ["s", "t"].map(|of| opacity(doc, of));
+    step(&mut doc, |d| _ = d.input(User::FIRST, right(true)));
+    at(&mut doc, 0.25);
+    assert_eq!((doc.value(r), both(&doc)), (Some("3"), [Some(0.25); 2]));
+    at(&mut doc, 0.5);
+    assert_eq!((doc.value(r), both(&doc)), (Some("4"), [Some(0.0); 2]));
+    step(&mut doc, |d| _ = d.input(User::FIRST, right(false)));
+    at(&mut doc, 1.0);
+    assert_eq!((doc.value(r), both(&doc)), (Some("4"), [Some(0.5); 2]));
+}
