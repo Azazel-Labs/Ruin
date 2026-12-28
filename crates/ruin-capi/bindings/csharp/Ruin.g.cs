@@ -6969,13 +6969,15 @@ namespace Ruin
         // or select's value is `ruin_document_value`'s.
 
         /// <summary>
-        /// Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.
+        /// Whether a checkbox or radio button is checked. False for a node that's neither, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_checked(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_checked(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the others of
@@ -6988,16 +6990,17 @@ namespace Ruin
         public static extern RuinChange ruin_document_set_checked(RuinDocument* doc, ulong node, [MarshalAs(UnmanagedType.U1)] bool @checked);
 
         /// <summary>
-        /// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
-        /// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
-        /// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
-        /// so ask this before sending what the form says.
+        /// Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,
+        /// and for a node that's neither a control nor a `form`, which `ruin_last_error` says. A
+        /// control that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid
+        /// form's button like any other, so ask this before sending what the form says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_is_valid(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_valid(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
@@ -7020,14 +7023,15 @@ namespace Ruin
         public static extern RuinChange ruin_document_select_option(RuinDocument* doc, ulong option);
 
         /// <summary>
-        /// Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.
-        /// A `multiple` select's chosen options are those this says 1 for.
+        /// Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a
+        /// select, which `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_option_selected(RuinDocument* doc, ulong option);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_option_selected(RuinDocument* doc, ulong option);
 
         /// <summary>
         /// Chooses an option (`selected`) or lets it go, as a script setting its `selected` would: each option of a
@@ -7041,23 +7045,26 @@ namespace Ruin
         public static extern RuinChange ruin_document_set_option_selected(RuinDocument* doc, ulong option, [MarshalAs(UnmanagedType.U1)] bool selected);
 
         /// <summary>
-        /// Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.
+        /// Whether a select's list of options is open. False for a node that isn't a select, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_is_open(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_open(RuinDocument* doc, ulong node);
 
         /// <summary>
-        /// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
-        /// isn't a checkbox.
+        /// Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which
+        /// `ruin_last_error` says.
         ///
         /// Safety:
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int ruin_document_indeterminate(RuinDocument* doc, ulong node);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_indeterminate(RuinDocument* doc, ulong node);
 
         /// <summary>
         /// Makes a checkbox indeterminate or not (`:indeterminate`), as a script's `indeterminate` does; a user toggling it

@@ -511,15 +511,15 @@ RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClas
 RuinStatus ruin_document_has_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool *out_present);
 RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 
-int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
+bool ruin_document_checked(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
-int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_select_option(RuinDocument *doc, RuinNode option);
-int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);
+bool ruin_document_option_selected(RuinDocument *doc, RuinNode option);
 RuinChange ruin_document_set_option_selected(RuinDocument *doc, RuinNode option, bool selected);
-int32_t ruin_document_is_open(RuinDocument *doc, RuinNode node);
-int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_open(RuinDocument *doc, RuinNode node);
+bool ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
 RuinChange ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 RuinNode ruin_document_target(RuinDocument *doc);
 RuinChange ruin_document_set_target(RuinDocument *doc, RuinNode node);

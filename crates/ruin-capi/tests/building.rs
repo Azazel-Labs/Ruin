@@ -42,6 +42,13 @@ fn attr(name: &str, value: &str) -> RuinAttr {
     }
 }
 
+/// A yes or no question asked of the wrong kind of element: it answers no, and the last error says `why`.
+fn refused(answer: bool, why: &str) {
+    let said = text(ruin_last_error());
+    assert!(!answer && said.ends_with(why), "{answer}, {said:?}");
+    assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+}
+
 /// The tags of `node`'s children, `#text` for text.
 fn children(doc: *mut RuinDocument, node: RuinNode) -> Vec<String> {
     let mut out = Vec::new();
@@ -431,13 +438,18 @@ fn a_form_says_whether_its_filled_in() {
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
         let [f, mail, go, p] = ["f", "mail", "go", "p"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
-        assert_eq!([f, mail, go, p].map(|n| ruin_document_is_valid(doc, n)), [0, 0, 1, -1]);
+        assert_eq!(
+            [f, mail, go].map(|n| ruin_document_is_valid(doc, n)),
+            [false, false, true]
+        );
+        refused(ruin_document_is_valid(doc, p), "neither a form control nor a form");
         assert_eq!(
             ruin_document_set_value(doc, mail, RuinStr::of("ada@example.com")),
             RUIN_CHANGED
         );
-        assert_eq!([f, mail].map(|n| ruin_document_is_valid(doc, n)), [1, 1]);
-        assert_eq!(ruin_document_is_valid(std::ptr::null_mut(), f), -1);
+        assert_eq!([f, mail].map(|n| ruin_document_is_valid(doc, n)), [true, true]);
+        assert!(!ruin_document_is_valid(std::ptr::null_mut(), f));
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
         ruin_document_free(doc);
     }
 }
@@ -452,10 +464,10 @@ fn checkboxes_radio_buttons_and_sliders() {
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
         let [c, r, s, t] = ["c", "r", "s", "t"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
-        assert_eq!(ruin_document_checked(doc, c), 0);
-        assert_eq!(ruin_document_checked(doc, r), 1);
-        assert_eq!(ruin_document_checked(doc, s), -1, "a slider isn't checked or not");
-        assert_eq!(ruin_document_checked(doc, t), -1);
+        assert!(!ruin_document_checked(doc, c));
+        assert!(ruin_document_checked(doc, r));
+        refused(ruin_document_checked(doc, s), "neither a checkbox nor a radio button");
+        refused(ruin_document_checked(doc, t), "neither a checkbox nor a radio button");
         assert_eq!(text(ruin_document_value(doc, s)), "30");
         assert_eq!(text(ruin_document_value(doc, c)), "on");
 
@@ -463,21 +475,21 @@ fn checkboxes_radio_buttons_and_sliders() {
         ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         let clicked = ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         assert_eq!((clicked.outcome, clicked.node), (RUIN_OUTCOME_EDITED, c));
-        assert_eq!(ruin_document_checked(doc, c), 1);
+        assert!(ruin_document_checked(doc, c));
         assert_eq!(ruin_document_set_checked(doc, c, false), RUIN_CHANGED);
         assert_ne!(ruin_document_set_checked(doc, c, false), RUIN_CHANGED);
         assert_ne!(ruin_document_set_checked(doc, s, true), RUIN_CHANGED);
-        assert_eq!(ruin_document_checked(doc, c), 0);
+        assert!(!ruin_document_checked(doc, c));
 
         // Indeterminate, which a user's toggle ends; and the target.
-        assert_eq!(ruin_document_indeterminate(doc, c), 0);
-        assert_eq!(ruin_document_indeterminate(doc, r), -1);
+        assert!(!ruin_document_indeterminate(doc, c));
+        refused(ruin_document_indeterminate(doc, r), "not a checkbox");
         assert_eq!(ruin_document_set_indeterminate(doc, c, true), RUIN_CHANGED);
         assert_ne!(ruin_document_set_indeterminate(doc, r, true), RUIN_CHANGED);
-        assert_eq!(ruin_document_indeterminate(doc, c), 1);
+        assert!(ruin_document_indeterminate(doc, c));
         ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
         ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
-        assert_eq!(ruin_document_indeterminate(doc, c), 0);
+        assert!(!ruin_document_indeterminate(doc, c));
         assert_eq!(ruin_document_target(doc), RUIN_NO_NODE);
         assert_eq!(ruin_document_set_target(doc, t), RUIN_CHANGED);
         assert_ne!(ruin_document_set_target(doc, t), RUIN_CHANGED);
@@ -501,14 +513,14 @@ fn selects_choose_options() {
         assert_eq!(ruin_document_selected_option(doc, s), a);
         assert_eq!(ruin_document_selected_option(doc, p), RUIN_NO_NODE);
         assert_eq!(text(ruin_document_value(doc, s)), "a");
-        assert_eq!(ruin_document_is_open(doc, s), 0);
-        assert_eq!(ruin_document_is_open(doc, p), -1);
+        assert!(!ruin_document_is_open(doc, s));
+        refused(ruin_document_is_open(doc, p), "not a select");
 
         ruin_document_pointer_move(doc, 10.0, 8.0);
         ruin_document_pointer_down(doc, 10.0, 8.0, RUIN_BUTTON_PRIMARY);
         let clicked = ruin_document_pointer_up(doc, 10.0, 8.0, RUIN_BUTTON_PRIMARY);
         assert_eq!(clicked.outcome, RUIN_OUTCOME_PRESSED);
-        assert_eq!(ruin_document_is_open(doc, s), 1);
+        assert!(ruin_document_is_open(doc, s));
 
         assert_eq!(ruin_document_select_option(doc, b), RUIN_CHANGED);
         assert_ne!(ruin_document_select_option(doc, b), RUIN_CHANGED);
@@ -532,15 +544,15 @@ fn multiple_selects_choose_any_number() {
     // SAFETY: `doc` is live, and the strings are nul-terminated.
     unsafe {
         let [s, a, b, p] = ["s", "a", "b", "p"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
-        assert_eq!(ruin_document_option_selected(doc, a), 1);
-        assert_eq!(ruin_document_option_selected(doc, b), 0);
-        assert_eq!(ruin_document_option_selected(doc, p), -1);
+        assert!(ruin_document_option_selected(doc, a));
+        assert!(!ruin_document_option_selected(doc, b));
+        refused(ruin_document_option_selected(doc, p), "not an option of a select");
         assert_eq!(ruin_document_select_option(doc, b), RUIN_CHANGED);
-        assert_eq!(ruin_document_option_selected(doc, a), 1, "multiple keeps the others");
+        assert!(ruin_document_option_selected(doc, a), "multiple keeps the others");
         assert_eq!(ruin_document_set_option_selected(doc, a, false), RUIN_CHANGED);
         assert_ne!(ruin_document_set_option_selected(doc, a, false), RUIN_CHANGED);
         assert_eq!(ruin_document_selected_option(doc, s), b);
-        assert_eq!(ruin_document_is_open(doc, s), 0, "a list box never opens");
+        assert!(!ruin_document_is_open(doc, s), "a list box never opens");
         ruin_document_free(doc);
     }
 }

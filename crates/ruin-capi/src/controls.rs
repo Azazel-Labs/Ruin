@@ -2,21 +2,23 @@
 //! or select's value is [`ruin_document_value`](crate::document::ruin_document_value)'s.
 
 use crate::document::{RUIN_NO_NODE, RuinDocument, RuinNode, handle_of};
-use crate::ffi::{RuinChange, with, with_change};
+use crate::ffi::{Fail, RuinChange, with, with_change};
 
-/// Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.
+/// Whether a checkbox or radio button is checked. False for a node that's neither, which
+/// [`ruin_last_error`](crate::ffi::ruin_last_error) says.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(-1))]
-pub unsafe extern "C" fn ruin_document_checked(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+pub unsafe extern "C" fn ruin_document_checked(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, -1, |d| {
+        with(doc, false, |d| {
             let n = d.node(node)?;
-            Ok(d.doc.checked(n).map_or(-1, i32::from))
+            d.doc
+                .checked(n)
+                .ok_or_else(|| Fail::range(format!("node {node} is neither a checkbox nor a radio button")))
         })
     }
 }
@@ -42,22 +44,23 @@ pub unsafe extern "C" fn ruin_document_set_checked(
     }
 }
 
-/// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
-/// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
-/// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
-/// so ask this before sending what the form says.
+/// Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,
+/// and for a node that's neither a control nor a `form`, which [`ruin_last_error`](crate::ffi::ruin_last_error) says. A
+/// control that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid
+/// form's button like any other, so ask this before sending what the form says.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(-1))]
-pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, -1, |d| {
+        with(doc, false, |d| {
             let n = d.node(node)?;
-            Ok(d.doc.is_valid(n).map_or(-1, i32::from))
+            d.doc
+                .is_valid(n)
+                .ok_or_else(|| Fail::range(format!("node {node} is neither a form control nor a form")))
         })
     }
 }
@@ -96,20 +99,21 @@ pub unsafe extern "C" fn ruin_document_select_option(doc: *mut RuinDocument, opt
     }
 }
 
-/// Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.
-/// A `multiple` select's chosen options are those this says 1 for.
+/// Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a
+/// select, which [`ruin_last_error`](crate::ffi::ruin_last_error) says.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(-1))]
-pub unsafe extern "C" fn ruin_document_option_selected(doc: *mut RuinDocument, option: RuinNode) -> i32 {
+pub unsafe extern "C" fn ruin_document_option_selected(doc: *mut RuinDocument, option: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, -1, |d| {
+        with(doc, false, |d| {
             let n = d.node(option)?;
-            Ok(d.doc.option_selected(n).map_or(-1, i32::from))
+            d.doc
+                .option_selected(n)
+                .ok_or_else(|| Fail::range(format!("node {option} is not an option of a select")))
         })
     }
 }
@@ -136,37 +140,40 @@ pub unsafe extern "C" fn ruin_document_set_option_selected(
     }
 }
 
-/// Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.
+/// Whether a select's list of options is open. False for a node that isn't a select, which
+/// [`ruin_last_error`](crate::ffi::ruin_last_error) says.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(-1))]
-pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, -1, |d| {
+        with(doc, false, |d| {
             let n = d.node(node)?;
-            Ok(d.doc.is_open(n).map_or(-1, i32::from))
+            d.doc
+                .is_open(n)
+                .ok_or_else(|| Fail::range(format!("node {node} is not a select")))
         })
     }
 }
 
-/// Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that
-/// isn't a checkbox.
+/// Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which
+/// [`ruin_last_error`](crate::ffi::ruin_last_error) says.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(-1))]
-pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, -1, |d| {
+        with(doc, false, |d| {
             let n = d.node(node)?;
-            Ok(d.doc.indeterminate(n).map_or(-1, i32::from))
+            d.doc
+                .indeterminate(n)
+                .ok_or_else(|| Fail::range(format!("node {node} is not a checkbox")))
         })
     }
 }

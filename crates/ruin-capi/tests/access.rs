@@ -85,7 +85,7 @@ fn a_host_reads_the_tree_and_acts_on_it() {
         let act = |node, action, value: &str| ruin_document_access_action(doc, 1, node, action, RuinStr::of(value));
         assert_eq!(act(mute, RUIN_ACCESS_ACTION_CLICK, ""), RUIN_OUTCOME_EDITED);
         assert_eq!(ruin_document_event_count(doc), 1);
-        assert_eq!(ruin_document_checked(doc, mute), 1);
+        assert!(ruin_document_checked(doc, mute));
         assert_eq!(act(vol, RUIN_ACCESS_ACTION_SET_VALUE, "7"), RUIN_OUTCOME_EDITED);
         assert_eq!(act(vol, RUIN_ACCESS_ACTION_INCREMENT, ""), RUIN_OUTCOME_EDITED);
         assert_eq!(act(vol, RUIN_ACCESS_ACTION_FOCUS, ""), RUIN_OUTCOME_FOCUSED);

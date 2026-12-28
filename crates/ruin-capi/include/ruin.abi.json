@@ -4618,12 +4618,12 @@
     {
      "kind": "function",
      "name": "ruin_document_checked",
-     "docs": "Whether a checkbox or radio button is checked: 1 when it is, 0 when it isn't, -1 for a node that's neither.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a checkbox or radio button is checked. False for a node that's neither, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4639,12 +4639,12 @@
     {
      "kind": "function",
      "name": "ruin_document_is_valid",
-     "docs": "Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't\n(`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a\ndisabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,\nso ask this before sending what the form says.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,\nand for a node that's neither a control nor a `form`, which `ruin_last_error` says. A\ncontrol that's never validated (a disabled or read-only one, a plain button) is valid. A click activates an invalid\nform's button like any other, so ask this before sending what the form says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4669,12 +4669,12 @@
     {
      "kind": "function",
      "name": "ruin_document_option_selected",
-     "docs": "Whether an option is chosen: 1 when it is, 0 when it isn't, -1 for a node that isn't an option of a select.\nA `multiple` select's chosen options are those this says 1 for.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of a\nselect, which `ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
@@ -4690,22 +4690,22 @@
     {
      "kind": "function",
      "name": "ruin_document_is_open",
-     "docs": "Whether a select's list of options is open: 1 when it is, 0 when it isn't, -1 for a node that isn't a select.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a select's list of options is open. False for a node that isn't a select, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
      "name": "ruin_document_indeterminate",
-     "docs": "Whether a checkbox is indeterminate (`:indeterminate`): 1 when it is, 0 when it isn't, -1 for a node that\nisn't a checkbox.\n\n# Safety\n\n`doc` is null or a live document.",
+     "docs": "Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which\n`ruin_last_error` says.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "i32", "failure": -1}
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",
