@@ -68,47 +68,43 @@ pub struct PageCapture {
     pub detail: Option<CapturedDetail>,
 }
 
+/// A frame a recorder kept, to capture as [`Document::capture_page`] would have captured it then.
+pub(crate) struct RecordedFrame<'a> {
+    pub viewport: Viewport,
+    /// Its list, whose own time is that of the first frame that drew it, and the frame's.
+    pub list: &'a DisplayList,
+    pub time: f64,
+    /// What to draw the list at.
+    pub scale: f32,
+    /// Parallel to the list's commands.
+    pub owners: &'a [Option<NodeId>],
+    pub causes: &'a [(NodeId, RestyleCause)],
+    pub history: Vec<FrameRecord>,
+    /// An element as the recorder named it, if it did.
+    pub name: &'a dyn Fn(NodeId) -> Option<CapturedElement>,
+}
+
 /// Collects elements, each once.
 struct Elements<'a> {
-    doc: &'a Document,
+    /// The element as text; `None` for one there's nothing to say of.
+    name: &'a dyn Fn(NodeId) -> Option<CapturedElement>,
     index: FastMap<NodeId, u32>,
     list: Vec<CapturedElement>,
 }
 
 impl Elements<'_> {
-    fn of(&mut self, node: NodeId) -> u32 {
+    fn of(&mut self, node: NodeId) -> Option<u32> {
         if let Some(&i) = self.index.get(&node) {
-            return i;
+            return Some(i);
         }
-        let doc = self.doc;
         let i = self.list.len() as u32;
-        let mut chain: Vec<String> = doc
-            .tree
-            .ancestors(node)
-            .filter(|&a| doc.tree.element(a).is_some())
-            .map(|a| doc.selector(a))
-            .collect();
-        chain.reverse();
-        let label = doc.selector(node);
-        chain.push(label.clone());
-        let site = doc.site(node).map(|s| s.to_string()).or_else(|| doc.written_at(node));
-        self.list.push(CapturedElement {
-            node: node.to_bits(),
-            label,
-            path: chain.join(" > "),
-            site,
-            declarations: Vec::new(),
-        });
+        self.list.push((self.name)(node)?);
         self.index.insert(node, i);
-        i
+        Some(i)
     }
 
     fn all(&mut self, nodes: &[NodeId]) -> Vec<u32> {
-        let mut out: Vec<u32> = nodes
-            .iter()
-            .filter(|&&n| self.doc.tree.get(n).is_some())
-            .map(|&n| self.of(n))
-            .collect();
+        let mut out: Vec<u32> = nodes.iter().filter_map(|&n| self.of(n)).collect();
         out.sort_unstable();
         out.dedup();
         out
@@ -161,24 +157,68 @@ impl Document {
         };
         let viewport = frame.viewport;
         let list = ListCapture::record(list, &mut self.engine);
+        let history = self.frame_history().copied().collect();
+        let name = |n: NodeId| self.tree.get(n).is_some().then(|| self.name_element(n));
+        Some(self.assemble(
+            viewport,
+            scale,
+            list,
+            &owners,
+            &self.history.last_causes,
+            detail,
+            history,
+            &name,
+        ))
+    }
+
+    /// Captures a frame that a recorder kept of this page. An element's declarations are as they are now: none for one
+    /// that's gone.
+    pub(crate) fn capture_recorded(&mut self, frame: RecordedFrame<'_>) -> PageCapture {
+        let mut list = match frame.scale {
+            1.0 => frame.list.clone(),
+            scale => frame.list.scaled(scale),
+        };
+        list.time = frame.time;
+        let list = ListCapture::record(&list, &mut self.engine);
+        PageCapture {
+            time: frame.time,
+            ..self.assemble(
+                frame.viewport,
+                frame.scale,
+                list,
+                frame.owners,
+                frame.causes,
+                None,
+                frame.history,
+                frame.name,
+            )
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        &self,
+        viewport: Viewport,
+        scale: f32,
+        list: ListCapture,
+        owners: &[Option<NodeId>],
+        causes: &[(NodeId, RestyleCause)],
+        detail: Option<UpdateDetail>,
+        history: Vec<FrameRecord>,
+        name: &dyn Fn(NodeId) -> Option<CapturedElement>,
+    ) -> PageCapture {
         let mut elements = Elements {
-            doc: self,
+            name,
             index: FastMap::default(),
             list: Vec::new(),
         };
         let cmd_elements = owners
             .iter()
-            .map(|o| {
-                o.filter(|&n| self.tree.get(n).is_some())
-                    .map_or(NO_ELEMENT, |n| elements.of(n))
-            })
+            .map(|o| o.and_then(|n| elements.of(n)).unwrap_or(NO_ELEMENT))
             .collect();
-        let causes = self
-            .history
-            .last_causes
+        let causes = causes
             .iter()
-            .filter(|(n, _)| self.tree.get(*n).is_some())
-            .map(|&(n, c)| (elements.of(n), c.describe(&self.atoms)))
+            .filter_map(|&(n, c)| Some((elements.of(n)?, c.describe(&self.atoms))))
             .collect();
         let detail = detail.map(|d| CapturedDetail {
             restyled: elements.all(&d.restyled),
@@ -191,17 +231,37 @@ impl Document {
         });
         let mut elements = elements.list;
         self.declarations(&mut elements, viewport);
-        Some(PageCapture {
+        PageCapture {
             viewport,
             scale,
             time: self.media.time,
             list,
             elements,
             cmd_elements,
-            history: self.frame_history().copied().collect(),
+            history,
             causes,
             detail,
-        })
+        }
+    }
+
+    /// Element `node`, which the page has, as text: all of a [`CapturedElement`] but its declarations.
+    pub(crate) fn name_element(&self, node: NodeId) -> CapturedElement {
+        let mut chain: Vec<String> = self
+            .tree
+            .ancestors(node)
+            .filter(|&a| self.tree.element(a).is_some())
+            .map(|a| self.selector(a))
+            .collect();
+        chain.reverse();
+        let label = self.selector(node);
+        chain.push(label.clone());
+        CapturedElement {
+            node: node.to_bits(),
+            label,
+            path: chain.join(" > "),
+            site: self.site(node).map(|s| s.to_string()).or_else(|| self.written_at(node)),
+            declarations: Vec::new(),
+        }
     }
 
     #[cfg(not(feature = "inspect"))]
@@ -226,14 +286,12 @@ impl Document {
         };
         let viewport = frame.viewport;
         let mut elements = Elements {
-            doc: self,
+            name: &|n| self.tree.get(n).is_some().then(|| self.name_element(n)),
             index: FastMap::default(),
             list: Vec::new(),
         };
         for &n in nodes {
-            if self.tree.get(n).is_some() {
-                elements.of(n);
-            }
+            elements.of(n);
         }
         let mut list = elements.list;
         self.declarations(&mut list, viewport);
