@@ -18,9 +18,9 @@ pub struct Animation {
     orientation: u8,
 }
 
-/// The most pixels a file may have to be played, 4096 by 4096. A small file can say that it's any size, and each of its
+/// The most pixels a file may have to be played, 4096 by 2048. A small file can say that it's any size, and each of its
 /// frames, however little it draws, is a whole picture to copy and to send to the GPU: past this, only the first shows.
-pub(super) const MOST_PIXELS: u64 = 1 << 24;
+pub(super) const MOST_PIXELS: u64 = 1 << 23;
 
 /// How far short of a frame's time counts as there, in seconds: sums of times that aren't quite exact get there.
 const SLACK: f64 = 1e-6;

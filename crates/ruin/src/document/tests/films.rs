@@ -294,8 +294,8 @@ fn a_hostile_file_takes_no_more_than_a_frame_at_a_time() {
     assert_eq!(shown(&doc), [COLORS[2]]);
     near(doc.next_frame_at(), 1500.1);
 
-    // Past 4096 by 4096 pixels only the first frame shows, and the page is told.
-    for (size, plays) in [((4096, 4096), true), ((16_384, 1025), false)] {
+    // Past 4096 by 2048 pixels only the first frame shows, and the page is told.
+    for (size, plays) in [((4096, 2048), true), ((4096, 2049), false)] {
         let mut doc = page("<img src='a.gif' width='10' height='10'>");
         // Long enough to be let through: one that couldn't hold so many pixels is refused as it is.
         let mut film = gif_in(size, 1, Some(0), &none[..50]);
@@ -314,7 +314,7 @@ fn a_hostile_file_takes_no_more_than_a_frame_at_a_time() {
     );
 }
 
-/// A big picture catches up by fewer frames at once.
+/// A big picture plays slower, and doesn't draw many frames to catch up.
 #[test]
 fn a_big_picture_draws_fewer_frames_at_once() {
     let frames: Vec<(u8, u16)> = (0..40).map(|i| ((i % 4) as u8, 2)).collect();
@@ -322,15 +322,72 @@ fn a_big_picture_draws_fewer_frames_at_once() {
     doc.load_image("a.gif", &gif_in((2048, 2048), 1, Some(0), &frames))
         .unwrap();
     doc.update(viewport());
-    let mut to = |time: f64| {
+    let to = |doc: &mut Document, time: f64| {
         doc.set_time(time);
         doc.update(viewport());
-        shown(&doc)
+        shown(doc)
     };
-    assert_eq!(to(0.02), [COLORS[1]]);
-    // Eight frames on is what it may draw; past that, only the next.
-    assert_eq!(to(0.18), [COLORS[1]]);
-    assert_eq!(to(0.40), [COLORS[2]]);
+    assert_eq!(to(&mut doc, 0.02), [COLORS[1]]);
+    // Two frames are all it may draw at once: the next, for one that's further behind.
+    assert_eq!(to(&mut doc, 0.18), [COLORS[2]]);
+    assert_eq!(to(&mut doc, 0.40), [COLORS[3]]);
+    // Twelve in a second.
+    let mut turns = 0;
+    let mut was = shown(&doc);
+    for i in 0..60 {
+        let now = to(&mut doc, 0.40 + f64::from(i) / 60.0);
+        turns += u32::from(now != was);
+        was = now;
+    }
+    assert!((10..=13).contains(&turns), "{turns}");
+}
+
+/// Many big pictures, in files of a few kilobytes, share what a page may draw and hold.
+#[test]
+fn many_big_pictures_share_what_a_page_may_draw() {
+    let frames: Vec<(u8, u16)> = (0..100).map(|i| ((i % 4) as u8, 2)).collect();
+    let film = gif_in((2900, 2890), 1, Some(0), &frames);
+    let html: String = (0..6)
+        .map(|i| format!("<img src='{i}.gif' width=10 height=10>"))
+        .collect();
+    let mut doc = page(&html);
+    for i in 0..6 {
+        doc.load_image(&format!("{i}.gif"), &film).unwrap();
+    }
+    doc.update(viewport());
+    assert_eq!(doc.films.drawn(), 0.0);
+    let first = shown(&doc);
+    let mut most = 0.0f64;
+    for i in 1..=60 {
+        let before = doc.films.drawn();
+        doc.set_time(f64::from(i) / 30.0);
+        doc.update(viewport());
+        most = most.max(doc.films.drawn() - before);
+    }
+    // Two frames for one that starts, and what two seconds give after that: 24 pictures of 1920 by 1080 in each.
+    let one = 2900.0 * 2890.0;
+    assert!(most <= 2.0 * one, "{}", most / one);
+    let all = doc.films.drawn() / one;
+    assert!((10.0..=14.0).contains(&all), "{all}");
+    // Each that has room has had its turn. Two have none, and wait for those that go out of view.
+    let now = shown(&doc);
+    let turned = |now: &[[u8; 4]]| (0..6).filter(|&i| now[i] != first[i]).count();
+    assert!(turned(&now) >= 3 && now[4..] == first[4..], "{now:?}");
+    assert_eq!(doc.films.playing(), 4);
+}
+
+/// A page drawn at a time far into a big animation draws only so much for it.
+#[test]
+fn a_late_first_look_has_a_limit() {
+    let frames: Vec<(u8, u16)> = (0..100).map(|i| ((i % 4) as u8, 2)).collect();
+    for (time, frame) in [(0.2, 10), (1.9, 0)] {
+        let mut doc = page("<img src='a.gif' width=10 height=10>");
+        doc.load_image("a.gif", &gif_in((2900, 2890), 1, Some(0), &frames))
+            .unwrap();
+        doc.set_time(time);
+        doc.update(viewport());
+        assert_eq!(shown(&doc), [COLORS[frame % 4]], "{time}");
+    }
 }
 
 /// A file cut short plays what it has.

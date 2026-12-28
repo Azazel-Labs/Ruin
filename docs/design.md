@@ -3531,9 +3531,10 @@ differences, not a claim of complete browser compatibility. The
   nonlinear gradients and footprints crossing color stops; it is not full gradient supersampling.
 - **Image files:** an animated GIF, WebP or PNG plays. One frame of each is decoded at a time, from its file, which stays in
   memory. Its clock starts when it's first drawn, and stops while it's hidden, clipped away or outside the page's view:
-  it goes on from there, where a browser may skip ahead. One that falls more than 32 frames behind, or 32 million pixels of
-  them, goes on from where it was. A frame of 10 ms or less shows for 100 ms, as in browsers. A file of more than 4096 by
-  4096 pixels shows its first frame, as does a texture file of several (DDS, KTX2), with an `animated-image` warning. `image-animation` and `:animated-image` aren't there yet.
+  it goes on from there, where a browser may skip ahead. One that falls more than 32 frames behind goes on from where it was. A frame of 10 ms or less shows for 100 ms, as in browsers. What a page's pictures
+  draw has a limit, all together: 1920 by 1080 pixels 24 times a second. Past it each waits its turn, so they play slower, and
+  those past 33 million pixels in one frame of each stay on their first until others go out of view. A file of more than 4096 by
+  2048 pixels shows its first frame, as does a texture file of several (DDS, KTX2), with an `animated-image` warning. `image-animation` and `:animated-image` aren't there yet.
   Colors are taken as sRGB: embedded ICC profiles aren't applied, so a wide-gamut photo looks duller than in a
   color-managed browser. A JPEG's, PNG's or WebP's EXIF orientation turns it upright, as
   `image-orientation: from-image`, the default, says; `image-orientation: none` shows it as the file stores it, in

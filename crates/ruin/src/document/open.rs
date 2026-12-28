@@ -533,7 +533,7 @@ impl Document {
         let image = image::Image::decode(bytes)?;
         if image.is_animated() && image.animation().is_none() {
             let message = format!(
-                "`{src}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 4096 pixels"
+                "`{src}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 2048 pixels"
             );
             self.warn_where_named(src, false, "animated-image", message);
         }
