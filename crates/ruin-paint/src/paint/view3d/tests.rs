@@ -1103,7 +1103,7 @@ fn a_model_is_picked_whole_or_by_what_is_in_it() {
 #[test]
 fn a_transform_places_a_model_as_turning_and_stretching_it_does() {
     let axis = [0.3, 1.0, -0.2];
-    let by = scene::Transform::translate([1.0, 0.0, 0.5])
+    let by = Transform::translate([1.0, 0.0, 0.5])
         .rotate(axis, 30.0)
         .scale3([1.0, 2.0, 0.5]);
     let model = Model3d::record(|d| {
@@ -1118,9 +1118,7 @@ fn a_transform_places_a_model_as_turning_and_stretching_it_does() {
             .turn(axis, 30.0)
             .fade(0.5);
         // One that isn't finite leaves it where it was.
-        d.model(&model)
-            .at([1.0; 3])
-            .placed(scene::Transform::translate([f32::NAN; 3]));
+        d.model(&model).at([1.0; 3]).placed(Transform::translate([f32::NAN; 3]));
     });
     let places: Vec<Placement> = (view.shapes().iter())
         .filter_map(|s| match &s.geometry {

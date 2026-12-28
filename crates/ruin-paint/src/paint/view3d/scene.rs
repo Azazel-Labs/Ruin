@@ -389,6 +389,11 @@ impl Transform {
         }
     }
 
+    /// Where point `p` of what it places goes: scaled, turned, then moved.
+    pub fn put(&self, p: Vec3) -> Vec3 {
+        record::Affine::of(self).point(p)
+    }
+
     /// Whether every value is finite and the quaternion isn't zero.
     pub fn valid(&self) -> bool {
         let q = self.rotate;

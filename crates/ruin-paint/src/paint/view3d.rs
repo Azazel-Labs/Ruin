@@ -37,9 +37,11 @@ use crate::paint::{Cmd, NodeId, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
-pub use model::{Mesh, Model3d, Placement};
+use model::Placement;
+pub use model::{Mesh, Model3d};
 use render3d::Frame3d;
 pub use render3d::Render3d;
+pub use scene::Transform;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
 pub use text::Letters;
@@ -763,7 +765,7 @@ impl Added<'_> {
 
     /// Places a model by a scene node's transform, in place of where it was: scaled, turned by a quaternion, then moved,
     /// as an engine's own objects are. One that isn't finite leaves it where it was.
-    pub fn placed(mut self, by: scene::Transform) -> Self {
+    pub fn placed(mut self, by: Transform) -> Self {
         if let Some(p) = self.placement()
             && by.valid()
         {
