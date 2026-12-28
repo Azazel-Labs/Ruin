@@ -161,8 +161,12 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.text_box != b.text_box
         || !a.same_columns(b)
         || a.shape != b.shape
-        // `currentcolor` in a gradient lines go around is as opaque as it is.
-        || (a.shape.is_some() && a.color.a != b.color.a)
+        // `currentcolor` in a gradient lines go around is as opaque as it is, and a box they go around as round as its
+        // corners.
+        || (a.shape.is_some()
+            && (a.color.a != b.color.a
+                || a.border_radius != b.border_radius
+                || a.border_radius_down != b.border_radius_down))
         || a.letter_spacing != b.letter_spacing
         || a.vertical_align != b.vertical_align
         || a.image_orientation != b.image_orientation

@@ -36,6 +36,8 @@ use crate::flow::style::{AvailableSpace, Clear, Direction, FloatDirection};
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::sys::{Vec, ceil, floor};
 
+#[cfg(test)]
+pub(crate) use area::REACHES;
 pub use area::{AreaShape, FloatArea};
 
 /// A float's shape, which its tree may keep too
@@ -75,6 +77,16 @@ const BAND_GAP: f32 = 1.0 / 1024.0;
 /// The most stretches beside a block's lines that shapes are followed in, all together: those of taller ones are a line
 /// tall, and then more.
 const MOST_BANDS: f32 = 1024.0;
+
+/// The stretches beside each float of a context as a block's lines last asked for them, so that when they ask again with
+/// more floats placed, those stay as they are and only the new floats' are worked out.
+#[derive(Debug, Default)]
+pub struct KeptBands {
+    /// What they were asked for with: from where, inside which insets, and how tall lines are
+    asked: Option<(f32, FloatInsets, f32)>,
+    /// For each float of the left side, then of the right: how tall its stretches are, and those there are
+    sides: [Vec<(f32, Vec<FloatBand>)>; 2],
+}
 
 /// An empty "slot" that avoids floats that is suitable for non-floated content
 /// to be laid out into
@@ -148,6 +160,26 @@ pub struct PlacedFloatedBox {
     pub y: f32,
     /// What lines beside the box keep clear of (CSS `shape-outside`), if it isn't the whole box
     pub area: Option<SharedArea>,
+}
+
+impl PlacedFloatedBox {
+    /// How tall the stretches beside the box are for lines from `min_y` down, each `line` tall: about a pixel and a
+    /// whole number of them to a line, or a line and more where they'd be over `most`. 0 for a box without a shape,
+    /// which has one stretch.
+    fn stretch_height(&self, min_y: f32, line: f32, most: f32) -> f32 {
+        if self.area.is_none() {
+            return 0.0;
+        }
+        let mut step = if line > 0.0 { line / ceil(line) } else { 1.0 };
+        let height = self.y + self.height - min_y - (self.y - min_y).max(0.0);
+        if height / step > most {
+            step = step.max(line);
+        }
+        while height / step > most {
+            step *= 2.0;
+        }
+        step
+    }
 }
 
 /// A non-overlapping horizontal segment of the Block Formatting Context container
@@ -753,8 +785,16 @@ impl FloatContext {
 
     /// The stretches from `min_y` down where floats reach in past `insets` (the content's edges, in from the
     /// context's), each from its top and bottom less `min_y`, into `out`. Beside a shape they're a pixel tall or less,
-    /// a whole number of them to `line`, how tall the content's lines are (see [`Self::area_bands`]).
-    pub(crate) fn bands(&self, min_y: f32, insets: FloatInsets, line: f32, out: &mut Vec<FloatBand>) {
+    /// a whole number of them to `line`, how tall the content's lines are (see [`Self::area_bands`]). `kept` has those
+    /// that didn't change since it was last given here, if it was, for this context: they come out the same without it.
+    pub(crate) fn bands(
+        &self,
+        min_y: f32,
+        insets: FloatInsets,
+        line: f32,
+        mut kept: Option<&mut KeptBands>,
+        out: &mut Vec<FloatBand>,
+    ) {
         out.clear();
         if !self.has_active_floats(min_y) {
             return;
@@ -763,12 +803,36 @@ impl FloatContext {
             let beside = |p: &&PlacedFloatedBox| p.area.is_some() && p.y + p.height > min_y;
             let shapes = self.left_floats.iter().chain(&self.right_floats).filter(beside).count();
             let most = (MOST_BANDS / shapes.max(1) as f32).max(1.0);
+            if let Some(kept) = kept.as_deref_mut()
+                && kept.asked != Some((min_y, insets, line))
+            {
+                *kept = KeptBands {
+                    asked: Some((min_y, insets, line)),
+                    ..KeptBands::default()
+                };
+            }
             for (floats, direction) in [
                 (&self.left_floats, FloatDirection::Left),
                 (&self.right_floats, FloatDirection::Right),
             ] {
-                for placed in floats {
-                    Self::area_bands(placed, direction, min_y, insets[direction], (line, most), out);
+                for (i, placed) in floats.iter().enumerate() {
+                    let step = placed.stretch_height(min_y, line, most);
+                    let Some(kept) = kept.as_deref_mut() else {
+                        Self::area_bands(placed, direction, min_y, insets[direction], step, out);
+                        continue;
+                    };
+                    let side = &mut kept.sides[direction as usize];
+                    if side.len() <= i {
+                        side.push((f32::NAN, Vec::new()));
+                    }
+                    // The more shapes there are, the taller the stretches of each may have to be.
+                    let (tall, bands) = &mut side[i];
+                    if *tall != step {
+                        *tall = step;
+                        bands.clear();
+                        Self::area_bands(placed, direction, min_y, insets[direction], step, bands);
+                    }
+                    out.extend_from_slice(bands);
                 }
             }
             return;
@@ -795,19 +859,19 @@ impl FloatContext {
     }
 
     /// The stretches from `min_y` down where `placed` reaches in past `inset` on its side, into `out`: one for a whole
-    /// box, and as many as follow the outline for a shape.
+    /// box, and as many as follow the outline for a shape, each `step` tall (see [`PlacedFloatedBox::stretch_height`]).
     ///
     /// A line is as narrow as the widest part of the shape beside any of it. So that a stretch beside a line is
     /// beside all of itself, stretches start at `min_y` and a whole number of them make up `line`: then lines of
     /// that height, from `min_y` down, are exactly as wide as the shape leaves them. A line among them that's taller,
     /// or lower for a word that didn't fit, may count up to a pixel of the shape more, or up to a line of it where the
-    /// shape has more than `most` pixels.
+    /// shape is too tall for stretches of a pixel.
     fn area_bands(
         placed: &PlacedFloatedBox,
         direction: FloatDirection,
         min_y: f32,
         inset: f32,
-        (line, most): (f32, f32),
+        step: f32,
         out: &mut Vec<FloatBand>,
     ) {
         let first_band = out.len();
@@ -842,14 +906,6 @@ impl FloatContext {
             push(top.max(0.0) - BAND_GAP, bottom, placed.width);
             return;
         };
-        let mut step = if line > 0.0 { line / ceil(line) } else { 1.0 };
-        let height = bottom - top.max(0.0);
-        if height / step > most {
-            step = step.max(line);
-        }
-        while height / step > most {
-            step *= 2.0;
-        }
         let first = floor(top.max(0.0) / step) as usize;
         let past = ceil(bottom / step) as usize;
         for k in first..past {

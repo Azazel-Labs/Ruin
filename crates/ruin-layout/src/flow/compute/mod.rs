@@ -39,8 +39,11 @@ pub use oof::{OofLayoutResult, compute_oof_layout, compute_oof_layout_for_area, 
 pub use self::block::{
     BlockContext, BlockFormattingContext, FloatMark, compute_block_align_content_offset, compute_block_layout,
 };
+#[cfg(test)]
+pub(crate) use self::float::REACHES;
 pub use self::float::{
-    AreaShape, BfcSlot, ContentSlot, FloatArea, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, SharedArea,
+    AreaShape, BfcSlot, ContentSlot, FloatArea, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, KeptBands,
+    SharedArea,
 };
 
 pub use self::flexbox::{FlexLineItems, FlexLines, compute_flexbox_layout};

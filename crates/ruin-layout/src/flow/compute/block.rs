@@ -28,7 +28,7 @@ use crate::flow::{
 };
 
 use super::float::{
-    BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, SharedArea,
+    BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, KeptBands, SharedArea,
 };
 use crate::flow::{Clear, Float, FloatDirection};
 
@@ -243,11 +243,19 @@ impl BlockContext<'_> {
     /// Where floats narrow the lines of this block's content: the stretches from `y` (down from the block's
     /// border top) beside floats, each down from `y`, with how far floats reach in past the content's edges,
     /// `content` in from the block's border box edges. Into `out`, replacing what it held. `line` is how tall the
-    /// content's lines are: where a float has a shape, the stretches are parts of them.
-    pub fn float_bands(&self, y: f32, content: FloatInsets, line: f32, out: &mut Vec<FloatBand>) {
+    /// content's lines are: where a float has a shape, the stretches are parts of them. A block that asks again as it
+    /// places floats passes the same `kept` each time.
+    pub fn float_bands(
+        &self,
+        y: f32,
+        content: FloatInsets,
+        line: f32,
+        kept: Option<&mut KeptBands>,
+        out: &mut Vec<FloatBand>,
+    ) {
         self.bfc
             .float_context
-            .bands(y + self.y_offset, self.insets + content, line, out);
+            .bands(y + self.y_offset, self.insets + content, line, kept, out);
     }
 
     /// Search for a space suitable for laying out a box that establishes an independent

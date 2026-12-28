@@ -445,6 +445,7 @@ impl<M: Measure> View<'_, M> {
         );
         let first = self.node(n).len as usize - at.len();
         let mut placed = Vec::with_capacity(at.len());
+        let mut kept = crate::flow::KeptBands::default();
         for (i, &at) in at.iter().enumerate() {
             let k = self.boxes.kids_of(n)[first + i];
             let ks = self.boxes.style_at(k);
@@ -503,7 +504,7 @@ impl<M: Measure> View<'_, M> {
             let area = self.boxes.float_area(k, outer, margin, border, padding, width);
             let corner = ctx.place_floated_box(k.into(), outer, y, direction, clear, false, area);
             bands.clear();
-            self.float_bands(n, &inputs, ctx, bands);
+            self.float_bands(n, &inputs, ctx, Some(&mut kept), bands);
             let layout = Layout {
                 order: (first + i) as u32,
                 location: Point {

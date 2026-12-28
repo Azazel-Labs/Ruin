@@ -212,15 +212,13 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
     }
 }
 
-/// The most pixels across and down that an image is drawn in to find where it's opaque: a bigger box's are bigger.
-const MOST_OPAQUE: f32 = 1024.0;
-
-/// How much smaller than it is a box this long is looked at, across or down.
-fn looked_at(long: f32) -> f32 {
-    (MOST_OPAQUE / long).min(1.0)
+/// How much smaller than it is a box this long is looked at, across or down, in at most `most` pixels.
+fn looked_at(long: f32, most: f32) -> f32 {
+    (most / long).min(1.0)
 }
 
-/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`]: `None` in a box of no size there is.
+/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`], looked at in at most `most` pixels across and down:
+/// `None` in a box of no size there is.
 #[doc(hidden)]
 pub fn gradient_rows(
     g: &Gradient,
@@ -228,25 +226,26 @@ pub fn gradient_rows(
     current: Color,
     ctx: &LengthCtx,
     threshold: f32,
+    most: f32,
 ) -> Option<ImageRows> {
     if !(w.is_finite() && h.is_finite()) {
         return None;
     }
     let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
     let ready = cpu::gradient::Prepared::new(&paint);
-    let scale = [looked_at(w), looked_at(h)];
-    Some(opaque_rows([w, h], |x, y| {
+    let scale = [looked_at(w, most), looked_at(h, most)];
+    Some(opaque_rows([w, h], most, |x, y| {
         ready.at((x as f32 + 0.5) / scale[0], (y as f32 + 0.5) / scale[1], 0.0)[3] > threshold
     }))
 }
 
 /// [`gradient_rows`] of an image, stretched over the box. `None` too when its pixels are on the GPU alone.
 #[doc(hidden)]
-pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32) -> Option<ImageRows> {
+pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32, most: f32) -> Option<ImageRows> {
     if (sprite.picture.is_none() && !sprite.image.has_cpu_pixels()) || !(w.is_finite() && h.is_finite()) {
         return None;
     }
-    let size = [w * looked_at(w), h * looked_at(h)];
+    let size = [w * looked_at(w, most), h * looked_at(h, most)];
     let shape = RRect::new(Rect::new(0.0, 0.0, size[0], size[1]), [0.0; 4]);
     let tile = Tile {
         origin: [0.0; 2],
@@ -274,16 +273,16 @@ pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32) -> Option<
     };
     let drawn = cpu::render(&list, &mut NoGlyphs);
     let least = threshold * 255.0;
-    Some(opaque_rows([w, h], |x, y| {
+    Some(opaque_rows([w, h], most, |x, y| {
         f32::from(drawn.pixels[(y * drawn.width as usize + x) * 4 + 3]) > least
     }))
 }
 
 /// The first and the last pixels that are `opaque` in each row of a box's, as it's [`looked_at`].
-fn opaque_rows([w, h]: [f32; 2], opaque: impl Fn(usize, usize) -> bool) -> ImageRows {
-    let (across, down) = (looked_at(w), looked_at(h));
+fn opaque_rows([w, h]: [f32; 2], most: f32, opaque: impl Fn(usize, usize) -> bool) -> ImageRows {
+    let (across, down) = (looked_at(w, most), looked_at(h, most));
     // Rounding aside, no more than the most.
-    let count = |long: f32| long.ceil().min(MOST_OPAQUE) as usize;
+    let count = |long: f32| long.ceil().min(most) as usize;
     let columns = count(w * across);
     let ends = (0..count(h * down))
         .map(|y| {

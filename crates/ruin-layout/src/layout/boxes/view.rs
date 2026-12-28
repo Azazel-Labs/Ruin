@@ -147,6 +147,7 @@ impl Boxes {
         } else {
             avail
         };
+        self.look_at_images_again();
         self.dirty_call = 0;
         self.trim_measured();
         let mut view = View { boxes: self, measure };
@@ -363,7 +364,7 @@ where
             {
                 let mut bands = std::mem::take(&mut self.boxes.bands);
                 bands.clear();
-                self.float_bands(n, &inputs, ctx, &mut bands);
+                self.float_bands(n, &inputs, ctx, None, &mut bands);
                 let output = self.inline_layout(n, inputs, &mut bands, Some(ctx));
                 self.boxes.bands = bands;
                 return output;
@@ -533,7 +534,7 @@ where
                 if let Some(ctx) = block_ctx
                     && self.boxes.floaters > 0
                 {
-                    self.float_bands(n, &inputs, ctx, &mut bands);
+                    self.float_bands(n, &inputs, ctx, None, &mut bands);
                 }
                 let (output, from) = self.measure.leaf(inputs, kind, self.boxes.style_at(n), &bands);
                 self.boxes.bands = bands;
@@ -564,12 +565,13 @@ where
     M: Measure,
 {
     /// Where the floats in leaf `n`'s block formatting context (`ctx`, its own block's) narrow its lines, from
-    /// its content box's top left, into `out`.
+    /// its content box's top left, into `out`. `kept` has those it had before the last float was placed.
     pub(crate) fn float_bands(
         &mut self,
         n: NodeId,
         inputs: &LayoutInput,
         ctx: &BlockContext<'_>,
+        kept: Option<&mut crate::flow::KeptBands>,
         out: &mut Vec<crate::text::Band>,
     ) {
         let style = self.boxes.style_at(n);
@@ -579,7 +581,7 @@ where
         let content = crate::flow::FloatInsets::new(padding.left + border.left, padding.right + border.right);
         let mut floats = Vec::new();
         let line = self.measure.line_height(self.boxes.nodes[index(n)].kind);
-        ctx.float_bands(padding.top + border.top, content, line, &mut floats);
+        ctx.float_bands(padding.top + border.top, content, line, kept, &mut floats);
         out.extend(floats.iter().map(|f| crate::text::Band {
             top: f.top,
             bottom: f.bottom,

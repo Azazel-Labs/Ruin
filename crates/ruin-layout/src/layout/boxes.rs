@@ -20,6 +20,7 @@ mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
+use float_shapes::FloatShapes;
 pub(crate) use float_shapes::ShapeSpec;
 pub use float_shapes::{ImageRows, OpaqueRows};
 #[cfg(feature = "math")]
@@ -466,8 +467,8 @@ pub(crate) struct Boxes {
     baselines: FastMap<NodeId, ()>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
-    /// By DOM node index: the shape lines go around beside the element (see [`ShapeSpec`]).
-    float_shapes: Vec<Option<Box<ShapeSpec>>>,
+    /// The shapes lines go around beside floats (see [`ShapeSpec`]).
+    pub(crate) float_shapes: FloatShapes,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
     /// Where the lines and items of each flex box with lines in its gaps went.
@@ -567,7 +568,7 @@ impl Default for Boxes {
             shifts: FastMap::default(),
             baselines: FastMap::default(),
             frags: Vec::new(),
-            float_shapes: Vec::new(),
+            float_shapes: FloatShapes::default(),
             plans: Vec::new(),
             flex_lines: FastMap::default(),
             relayout: Vec::new(),

@@ -236,6 +236,119 @@ fn lines_go_around_an_image_as_it_comes_and_goes() {
     }
 }
 
+/// Floats alike share a shape, and one that isn't like them any more, or whose image is another one, has its own.
+#[test]
+fn floats_that_shared_a_shape_part() {
+    let html = |second: &str, image: &str| {
+        let float = |id: &str, style: &str| format!("<p><span id='{id}' class='f' style='{style}'></span>{X}</p>");
+        const X: &str = "x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x x";
+        format!(
+            "<html><head><style>
+             body {{ margin: 0; width: 300px; font: 10px/20px Ahem }} p {{ margin: 0; display: flow-root }}
+             .f {{ float: left; width: 100px; height: 100px; shape-outside: url({image}) }}
+             </style></head><body>{}{}</body></html>",
+            float("a", ""),
+            float("b", second),
+        )
+    };
+    let open = |second: &str, image: &str| {
+        let mut doc = Document::from_html("two.html", &html(second, image));
+        doc.add_font(
+            "Ahem",
+            include_bytes!("../../../../../conform/fonts/Ahem.ttf").to_vec(),
+            FaceInfo::default(),
+        );
+        doc.set_image("steps.png", steps());
+        doc.load_image("kite.svg", KITE).unwrap();
+        doc
+    };
+    let edges = |doc: &mut Document| -> Vec<f32> {
+        doc.update(WIDE);
+        let texts = &doc.current().unwrap().layout.texts;
+        (texts.iter())
+            .flat_map(|t| t.paragraph.lines.iter().map(|l| l.inset[0]))
+            .collect()
+    };
+    let mut doc = open("", "late.png");
+    let boxed = edges(&mut doc);
+    doc.set_image("late.png", steps());
+    let stepped = edges(&mut doc);
+    assert_ne!(stepped, boxed);
+    assert_eq!(stepped, edges(&mut open("", "steps.png")));
+    doc.load_image("late.png", KITE).unwrap();
+    let kite = edges(&mut doc);
+    assert_eq!(kite, edges(&mut open("", "kite.svg")));
+    let b = doc.element_by_id("b").unwrap();
+    for style in [
+        "shape-margin: 10px",
+        "shape-outside: linear-gradient(90deg, currentcolor 50%, transparent 0)",
+        "shape-outside: linear-gradient(90deg, currentcolor 50%, transparent 0); color: transparent",
+        "border-radius: 40px; shape-outside: border-box",
+        "border-radius: 20px; shape-outside: border-box",
+        "height: 60px",
+        "",
+    ] {
+        doc.set_attr(b, "style", Some(style));
+        assert_eq!(edges(&mut doc), edges(&mut open(style, "kite.svg")), "{style}");
+    }
+    assert_eq!(edges(&mut doc), kite);
+    doc.remove_image("late.png");
+    assert_eq!(edges(&mut doc), boxed);
+}
+
+/// Very many images are looked at less closely, and the lines beside those that are already there follow as one more
+/// comes or goes.
+#[test]
+fn a_page_with_one_image_more_is_laid_out_as_a_fresh_one() {
+    let page = |shaped: usize| {
+        let floats: String = (0..17)
+            .map(|k| {
+                let shape = match k < shaped {
+                    true => "linear-gradient(100deg, #000 33.3%, transparent 0)",
+                    false => "none",
+                };
+                format!(
+                    "<div style=\"display: flow-root; height: 1500px\"><i id=\"f{k}\" style=\"shape-outside: {shape}\"></i>{}</div>",
+                    "x ".repeat(400)
+                )
+            })
+            .collect();
+        let mut doc = Document::from_html(
+            "many.html",
+            &format!(
+                "<html><head><style>body {{ margin: 0; font: 10px/20px Ahem }}
+                 i {{ float: left; width: 700px; height: 1400px }}</style></head><body>{floats}</body></html>"
+            ),
+        );
+        doc.add_font(
+            "Ahem",
+            include_bytes!("../../../../../conform/fonts/Ahem.ttf").to_vec(),
+            FaceInfo::default(),
+        );
+        doc
+    };
+    let edges = |doc: &mut Document| -> Vec<f32> {
+        doc.update(WIDE);
+        let texts = &doc.current().unwrap().layout.texts;
+        (texts.iter())
+            .flat_map(|t| t.paragraph.lines.iter().map(|l| l.inset[0]))
+            .collect()
+    };
+    let [few, many] = [16, 17].map(|n| edges(&mut page(n)));
+    let first = few.len() / 17;
+    assert_ne!(few[..first], many[..first]);
+    let mut doc = page(16);
+    assert_eq!(edges(&mut doc), few);
+    let last = doc.element_by_id("f16").unwrap();
+    for _ in 0..2 {
+        let shape = "shape-outside: linear-gradient(100deg, #000 33.3%, transparent 0)";
+        doc.set_attr(last, "style", Some(shape));
+        assert_eq!(edges(&mut doc), many);
+        doc.set_attr(last, "style", Some("shape-outside: none"));
+        assert_eq!(edges(&mut doc), few);
+    }
+}
+
 /// An `img` floats with its own shape, and so does a box made by a style.
 #[test]
 fn images_and_generated_boxes_have_shapes() {

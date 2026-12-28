@@ -1,9 +1,11 @@
 //! CSS Shapes: what lines go around beside a float with a `shape-outside`, in place of its margin box.
 
+use std::hash::{BuildHasher, BuildHasherDefault};
 use std::sync::Arc;
 
 use super::{Boxes, Kind};
 use crate::flow::{AreaShape, FloatArea, NodeId, Rect as Edges, Size};
+use crate::hash::{FastHasher, FastMap};
 use crate::layout::Rect;
 use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
 use crate::style::computed::{BasicShape, ComputedStyle, Float, FloatShape, ShapeBox, ShapeOutside};
@@ -14,11 +16,22 @@ use crate::style::values::{BgImage, Color, Length, LengthCtx};
 /// How far a curve's lines may be from it, in pixels.
 const TOLERANCE: f32 = 0.05;
 
+/// The most pixels across and down that an image is looked at in to find where it's opaque. A bigger box's are bigger.
+const MOST_OPAQUE: f32 = 1024.0;
+
+/// How many floats with an image for a shape are looked at that closely. Past that many, and each four times as many,
+/// each is looked at in half as many pixels across and down, so that all of them together take no longer than these do.
+const CLOSE_IMAGES: usize = 16;
+
+/// How many shapes are kept, at least, before those no float has any more are let go of.
+const KEPT: usize = 32;
+
 /// Where images are opaque, for the floats whose `shape-outside` is one: what draws them knows it (see
 /// [`crate::layout::Layouter::set_opaque_rows`]).
 pub trait OpaqueRows: Send + Sync + std::fmt::Debug {
     /// Where `image` is more opaque than `threshold`, in a box of size `size`. `current` is what `currentcolor` is.
     /// `None` for an image that isn't there, or whose pixels aren't known: lines go around the float's margin box then.
+    /// It's looked at in at most `most` pixels across and down.
     fn rows(
         &self,
         image: &BgImage,
@@ -26,7 +39,11 @@ pub trait OpaqueRows: Send + Sync + std::fmt::Debug {
         current: Color,
         ctx: &LengthCtx,
         threshold: f32,
+        most: f32,
     ) -> Option<ImageRows>;
+
+    /// Another number each time an image that was there isn't, or is another one, or one that wasn't there is.
+    fn version(&self) -> usize;
 }
 
 /// Where an image is opaque in a box, in rows down from its top.
@@ -38,7 +55,7 @@ pub struct ImageRows {
     pub ends: Vec<Option<[f32; 2]>>,
 }
 
-/// A float's shape as its element's style has it, and as it last came out.
+/// A float's shape as its element's style has it.
 #[derive(Clone, Debug)]
 pub(crate) struct ShapeSpec {
     shape: Arc<FloatShape>,
@@ -47,7 +64,68 @@ pub(crate) struct ShapeSpec {
     /// The radii of its border box's corners.
     corners: [[Length; 2]; 4],
     opaque: Option<Arc<dyn OpaqueRows>>,
-    last: Option<(Place, Option<Arc<FloatArea>>)>,
+}
+
+/// A float that has a shape.
+#[derive(Clone, Debug)]
+struct Shaped {
+    spec: ShapeSpec,
+    /// Its shape as it last came out, and its box's place then.
+    last: Option<(NodeId, Place, Option<Arc<FloatArea>>)>,
+}
+
+/// A shape worked out, for floats alike to share.
+#[derive(Clone, Debug)]
+struct Made {
+    spec: ShapeSpec,
+    place: Place,
+    /// The [`OpaqueRows::version`] of its image, if it's one.
+    version: Option<usize>,
+    area: Option<Arc<FloatArea>>,
+}
+
+/// How many paths' lines are kept.
+const PATHS: usize = 4;
+
+/// The outlines of the `path()`s followed last: they're the same whatever the size of the box they're in.
+#[derive(Clone, Debug, Default)]
+struct Paths(Vec<(Arc<BasicShape>, Option<Arc<Outlines>>)>);
+
+/// Points of a path's lines, by its subpaths.
+type Outlines = Vec<Vec<[f32; 2]>>;
+
+impl Paths {
+    /// The outlines of `shape`, whose path is `d`; `None` when it isn't one.
+    fn outlines(&mut self, shape: &Arc<BasicShape>, d: &str) -> Option<Arc<Outlines>> {
+        if let Some((_, lines)) = self.0.iter().find(|(s, _)| Arc::ptr_eq(s, shape)) {
+            return lines.clone();
+        }
+        let lines = PathNumbers::parse(d).map(|p| Arc::new(p.outlines(TOLERANCE)));
+        if self.0.len() == PATHS {
+            self.0.remove(0);
+        }
+        self.0.push((shape.clone(), lines.clone()));
+        lines
+    }
+}
+
+/// The shapes that lines go around beside floats.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FloatShapes {
+    /// By DOM node index.
+    floats: Vec<Option<Box<Shaped>>>,
+    /// How many of them have an image for a shape.
+    images: usize,
+    /// How closely images were looked at in the last layout.
+    looked: Option<f32>,
+    /// The shapes worked out, by a hash of what they were for.
+    made: FastMap<u64, Vec<Made>>,
+    /// How many there are of them, and how many there were when those no float had were last let go of.
+    kept: (usize, usize),
+    paths: Paths,
+    /// How many shapes were worked out.
+    #[cfg(test)]
+    pub(crate) worked_out: usize,
 }
 
 /// The boxes of a float, which its shape is in: it's made again only when they change.
@@ -59,6 +137,20 @@ struct Place {
     padding: Edges<f32>,
     /// Percentages of the shape's margin are of it.
     container: f32,
+    /// The most pixels across and down that its image is looked at in, if it's one.
+    most: f32,
+}
+
+impl Place {
+    /// A hash that's the same for places alike.
+    fn hash(&self) -> u64 {
+        let edges = |e: Edges<f32>| [e.left, e.right, e.top, e.bottom];
+        let own = [self.margin_box.width, self.margin_box.height, self.container, self.most];
+        // 0 and -0 are alike.
+        let bits =
+            [own, edges(self.margin), edges(self.border), edges(self.padding)].map(|e| e.map(|v| (v + 0.0).to_bits()));
+        BuildHasherDefault::<FastHasher>::default().hash_one(bits)
+    }
 }
 
 /// `r` with `by` taken off its sides.
@@ -100,25 +192,41 @@ impl ShapeSpec {
             color: style.color,
             corners: std::array::from_fn(|k| style.corner(k)),
             opaque: opaque.clone(),
-            last: None,
         })
     }
 
-    fn area(&mut self, place: Place) -> Option<Arc<FloatArea>> {
-        if let Some((at, area)) = &self.last
-            && *at == place
-        {
-            return area.clone();
+    /// Whether the shape is an image.
+    fn image(&self) -> bool {
+        matches!(self.shape.outside, ShapeOutside::Image(_))
+    }
+
+    /// The [`OpaqueRows::version`] of the image the shape is, if it's one.
+    fn version(&self) -> Option<usize> {
+        if !self.image() {
+            return None;
         }
-        let shape = self.shape_in(&place);
-        let area = shape.map(|s| Arc::new(FloatArea::new(place.margin_box.width, place.margin_box.height, s)));
-        self.last = Some((place, area.clone()));
-        area
+        self.opaque.as_ref().map(|o| o.version())
+    }
+
+    /// Whether the shape comes out as `other` does in the same place.
+    fn alike(&self, other: &ShapeSpec) -> bool {
+        let same = match self.shape.outside {
+            ShapeOutside::Box(_) => self.corners == other.corners,
+            ShapeOutside::Image(_) => {
+                self.color == other.color
+                    && match (&self.opaque, &other.opaque) {
+                        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                        (a, b) => a.is_none() && b.is_none(),
+                    }
+            }
+            _ => true,
+        };
+        same && self.ctx == other.ctx && (Arc::ptr_eq(&self.shape, &other.shape) || self.shape == other.shape)
     }
 
     /// The shape and its margin, from the margin box's top left. `None` when it can't be told, and lines go around the
     /// whole margin box.
-    fn shape_in(&self, place: &Place) -> Option<AreaShape> {
+    fn shape_in(&self, place: &Place, paths: &mut Paths) -> Option<AreaShape> {
         let ctx = &self.ctx;
         let margin = self.shape.margin.resolve(place.container, ctx).max(0.0);
         let margin_box = Rect::new(0.0, 0.0, place.margin_box.width, place.margin_box.height);
@@ -139,12 +247,9 @@ impl ShapeSpec {
             let outlines = outlines.into_iter().filter(|o| o.len() > 2).collect();
             AreaShape::Outlines { outlines, margin }
         };
-        let path = |path: PathNumbers, r: Rect| {
-            let mut lines = path.outlines(TOLERANCE);
-            for p in lines.iter_mut().flatten() {
-                *p = [p[0] + r.x, p[1] + r.y];
-            }
-            outlines(lines)
+        let path = |lines: &Outlines, r: Rect| {
+            let moved = |o: &Vec<[f32; 2]>| o.iter().map(|p| [p[0] + r.x, p[1] + r.y]).collect();
+            outlines(lines.iter().map(moved).collect())
         };
         Some(match &self.shape.outside {
             ShapeOutside::None => return None,
@@ -198,13 +303,22 @@ impl ShapeSpec {
                             .map(|(x, y)| [r.x + x.resolve(r.w, ctx), r.y + y.resolve(r.h, ctx)])
                             .collect(),
                     ]),
-                    BasicShape::Path { d, .. } => path(PathNumbers::parse(d)?, r),
-                    BasicShape::Shape { path: commands, .. } => path(commands.resolve(r.w, r.h, ctx), r),
+                    BasicShape::Path { d, .. } => path(&*paths.outlines(shape, d)?, r),
+                    BasicShape::Shape { path: commands, .. } => {
+                        path(&commands.resolve(r.w, r.h, ctx).outlines(TOLERANCE), r)
+                    }
                 }
             }
             ShapeOutside::Image(image) => {
                 let r = content_box;
-                let rows = (self.opaque.as_ref()?).rows(image, [r.w, r.h], self.color, ctx, self.shape.threshold)?;
+                let rows = (self.opaque.as_ref()?).rows(
+                    image,
+                    [r.w, r.h],
+                    self.color,
+                    ctx,
+                    self.shape.threshold,
+                    place.most,
+                )?;
                 let within = |ends: Option<[f32; 2]>| Some(ends?.map(|x| x + r.x));
                 AreaShape::Rows {
                     top: r.y,
@@ -218,16 +332,111 @@ impl ShapeSpec {
     }
 }
 
-impl Boxes {
-    /// Sets the shape lines go around beside element `dom`, when it floats.
-    pub(crate) fn set_float_shape(&mut self, dom: usize, spec: Option<ShapeSpec>) {
-        if self.float_shapes.len() <= dom {
+impl FloatShapes {
+    /// Whether no float has had a shape.
+    pub(super) fn is_empty(&self) -> bool {
+        self.floats.is_empty()
+    }
+
+    /// Forgets every float, but not the shapes worked out, for those that come in their place.
+    pub(super) fn clear(&mut self) {
+        self.floats.clear();
+        self.images = 0;
+        self.looked = None;
+    }
+
+    fn set(&mut self, dom: usize, spec: Option<ShapeSpec>) {
+        if self.floats.len() <= dom {
             if spec.is_none() {
                 return;
             }
-            self.float_shapes.resize_with(dom + 1, || None);
+            self.floats.resize_with(dom + 1, || None);
         }
-        self.float_shapes[dom] = spec.map(Box::new);
+        self.images += usize::from(spec.as_ref().is_some_and(ShapeSpec::image));
+        let before = std::mem::replace(
+            &mut self.floats[dom],
+            spec.map(|spec| Box::new(Shaped { spec, last: None })),
+        );
+        self.images -= usize::from(before.is_some_and(|b| b.spec.image()));
+    }
+
+    /// The most pixels across and down that each image is looked at in.
+    fn most(&self) -> f32 {
+        let (mut most, mut close) = (MOST_OPAQUE, CLOSE_IMAGES);
+        while self.images > close && most > 1.0 {
+            most /= 2.0;
+            close *= 4;
+        }
+        most
+    }
+
+    fn area(&mut self, dom: usize, n: NodeId, place: Place) -> Option<Arc<FloatArea>> {
+        let float = self.floats[dom].as_mut()?;
+        if let Some((_, at, area)) = &float.last
+            && *at == place
+        {
+            return area.clone();
+        }
+        let (spec, version) = (&float.spec, float.spec.version());
+        let alike = self.made.entry(place.hash()).or_default();
+        let known = alike
+            .iter()
+            .find(|m| m.place == place && m.version == version && m.spec.alike(spec));
+        let area = match known {
+            Some(made) => made.area.clone(),
+            None => {
+                #[cfg(test)]
+                {
+                    self.worked_out += 1;
+                }
+                let shape = spec.shape_in(&place, &mut self.paths);
+                let area = shape.map(|s| Arc::new(FloatArea::new(place.margin_box.width, place.margin_box.height, s)));
+                alike.push(Made {
+                    spec: spec.clone(),
+                    place,
+                    version,
+                    area: area.clone(),
+                });
+                self.kept.0 += 1;
+                area
+            }
+        };
+        float.last = Some((n, place, area.clone()));
+        if self.kept.0 > (2 * self.kept.1).max(KEPT) {
+            self.made.retain(|_, alike| {
+                alike.retain(|m| m.area.as_ref().is_some_and(|a| Arc::strong_count(a) > 1));
+                !alike.is_empty()
+            });
+            let left = self.made.values().map(Vec::len).sum();
+            self.kept = (left, left);
+        }
+        area
+    }
+}
+
+impl Boxes {
+    /// Sets the shape lines go around beside element `dom`, when it floats.
+    pub(crate) fn set_float_shape(&mut self, dom: usize, spec: Option<ShapeSpec>) {
+        self.float_shapes.set(dom, spec);
+    }
+
+    /// Lays out again the lines beside the images that floats have for shapes, where there are so many more or fewer of
+    /// them than in the last layout that they're looked at more or less closely.
+    pub(super) fn look_at_images_again(&mut self) {
+        let most = self.float_shapes.most();
+        if self
+            .float_shapes
+            .looked
+            .replace(most)
+            .is_none_or(|before| before == most)
+        {
+            return;
+        }
+        let floats = self.float_shapes.floats.iter().flatten().filter(|f| f.spec.image());
+        let again: Vec<NodeId> = floats.filter_map(|f| Some(f.last.as_ref()?.0)).collect();
+        for n in again {
+            self.mark_dirty(n);
+        }
     }
 
     /// What lines go around beside float `n`, whose margin box is `margin_box` big, if not that box: `None` too in a
@@ -244,15 +453,18 @@ impl Boxes {
         let (Kind::Element(dom) | Kind::TextBox(dom, _)) = self.kind(n) else {
             return None;
         };
-        if self.float_shapes.get(dom.index())?.is_none() || self.frame(n).vertical() {
+        let image = self.float_shapes.floats.get(dom.index())?.as_ref()?.spec.image();
+        if self.frame(n).vertical() {
             return None;
         }
-        self.float_shapes[dom.index()].as_mut()?.area(Place {
+        let place = Place {
             margin_box,
             margin,
             border,
             padding,
             container,
-        })
+            most: if image { self.float_shapes.most() } else { 0.0 },
+        };
+        self.float_shapes.area(dom.index(), n, place)
     }
 }

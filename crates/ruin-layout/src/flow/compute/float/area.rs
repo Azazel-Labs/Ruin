@@ -16,6 +16,10 @@ const MOST_POINTS: usize = 1024;
 /// The most rows such an outline is kept in.
 const MOST_ROWS: f32 = 1024.0;
 
+/// About the most rows that all of such an outline's lines cross: those of one that goes up and down more often than
+/// this many times its height are taller.
+const MOST_CROSSED: f32 = 64.0 * MOST_ROWS;
+
 /// A float's shape, with its margin, in pixels from the top left of the float's margin box
 #[derive(Debug, Clone, PartialEq)]
 pub struct FloatArea {
@@ -25,6 +29,12 @@ pub struct FloatArea {
     height: f32,
     /// What the shape is
     shape: AreaShape,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times a shape was asked how far across it reaches, on this thread.
+    pub(crate) static REACHES: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// The kinds of shape lines can go around
@@ -151,6 +161,16 @@ fn outline_rows(outlines: &[Vec<Pair>], margin: f32, height: f32) -> AreaShape {
     } else {
         0.0
     };
+    let crossed: f32 = outlines
+        .iter()
+        .flat_map(|o| o.iter().zip(o.iter().cycle().skip(1)))
+        .map(|(p, q)| (p[1].clamp(top, bottom.max(top)) - q[1].clamp(top, bottom.max(top))).abs() / long * count)
+        .sum();
+    let count = if crossed > MOST_CROSSED {
+        (count * MOST_CROSSED / crossed).ceil()
+    } else {
+        count
+    };
     let tall = if count > 0.0 { long / count } else { 1.0 };
     let mut rows: Vec<Option<Pair>> = core::iter::repeat_n(None, count as usize).collect();
     for outline in outlines {
@@ -190,6 +210,8 @@ impl FloatArea {
     /// How far across the shape reaches between `top` and `bottom` down the margin box, from its left edge: `None`
     /// where the shape isn't
     pub fn reach(&self, top: f32, bottom: f32) -> Option<(f32, f32)> {
+        #[cfg(test)]
+        REACHES.set(REACHES.get() + 1);
         let (top, bottom) = (top.max(0.0), bottom.min(self.height));
         if top >= bottom {
             return None;
@@ -367,6 +389,65 @@ mod tests {
     }
 
     #[test]
+    fn an_outline_that_goes_up_and_down_is_kept_in_fewer_rows() {
+        let zigzag = |points: usize| {
+            let at = |k: usize| [k as f32 / points as f32 * 100.0, (k % 2) as f32 * 900.0];
+            let shape = AreaShape::Outlines {
+                outlines: vec![(0..points).map(at).collect()],
+                margin: 0.0,
+            };
+            FloatArea::new(100.0, 900.0, shape)
+        };
+        let area = zigzag(10_000);
+        assert!(matches!(&area.shape, AreaShape::Rows { rows, .. } if rows.len() == 7));
+        close(area.reach(400.0, 420.0), (0.0, 99.99));
+        // One that goes around as a drawing does is in rows of a pixel, however many points it has.
+        let around = |k: usize| match k < 5000 {
+            true => [80.0 + (k % 2) as f32, k as f32 * 0.18],
+            false => [20.0 - (k % 2) as f32, (10_000 - k) as f32 * 0.18],
+        };
+        let outlines = vec![(0..10_000).map(around).collect()];
+        let area = FloatArea::new(100.0, 900.0, AreaShape::Outlines { outlines, margin: 0.0 });
+        assert!(matches!(&area.shape, AreaShape::Rows { rows, .. } if rows.len() == 900));
+    }
+
+    #[test]
+    fn stretches_kept_as_floats_are_placed_are_those_asked_for_anew() {
+        use crate::flow::{Clear, FloatContext, FloatDirection, FloatInsets, KeptBands, Size};
+        let mut context = FloatContext::default();
+        context.set_width(400.0);
+        let (mut kept, mut out, mut anew) = (KeptBands::default(), Vec::new(), Vec::new());
+        let [mut with, mut without] = [0; 2];
+        for id in 0..200u64 {
+            let size = Size {
+                width: 10.0 + (id % 7) as f32,
+                height: 30.0 + (id % 11) as f32 * 40.0,
+            };
+            let slope = AreaShape::Outlines {
+                outlines: vec![vec![[0.0, 0.0], [size.width, 0.0], [0.0, size.height]]],
+                margin: 0.0,
+            };
+            let direction = match id % 3 {
+                0 => FloatDirection::Right,
+                _ => FloatDirection::Left,
+            };
+            // Some have no shape, and lines are another height once.
+            let area = (id % 5 > 0).then(|| std::sync::Arc::new(FloatArea::new(size.width, size.height, slope)));
+            let none = FloatInsets::new(0.0, 0.0);
+            context.place_floated_box(id, size, 0.0, none, direction, Clear::None, area);
+            let line = if id < 150 { 20.0 } else { 23.5 };
+            let before = REACHES.get();
+            context.bands(15.0, none, line, Some(&mut kept), &mut out);
+            let between = REACHES.get();
+            context.bands(15.0, none, line, None, &mut anew);
+            assert_eq!(out, anew, "{id}");
+            with += between - before;
+            without += REACHES.get() - between;
+        }
+        assert!(with * 5 < without, "{with} {without}");
+    }
+
+    #[test]
     fn a_block_s_lines_have_only_so_many_stretches_beside_shapes() {
         use crate::flow::{Clear, FloatBand, FloatContext, FloatDirection, FloatInsets, Size};
         // As many floats as `floats`, each `height` tall with a slope down it, and the stretches beside 20 pixel lines.
@@ -389,7 +470,7 @@ mod tests {
                 );
             }
             let mut out = Vec::new();
-            context.bands(0.0, FloatInsets::new(0.0, 0.0), 20.0, &mut out);
+            context.bands(0.0, FloatInsets::new(0.0, 0.0), 20.0, None, &mut out);
             out
         };
         let height = |b: &FloatBand| (b.bottom - b.top).round();

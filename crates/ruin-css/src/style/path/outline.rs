@@ -12,7 +12,7 @@ fn lerp(a: Point, b: Point, t: f32) -> Point {
 const MOST_STEPS: usize = 256;
 
 /// About the most lines a path's curves become, all together: those of a path with very many are followed less closely.
-const MOST_LINES: usize = 1 << 16;
+const MOST_LINES: usize = 1 << 14;
 
 /// The length of `a - 2b + c`.
 fn bend(a: Point, b: Point, c: Point) -> f32 {
@@ -199,7 +199,7 @@ mod tests {
             assert!(points.iter().any(|p| p[1] < 1.0) && points.iter().any(|p| p[1] > 99.0));
         }
         // Very many curves are fewer lines each.
-        let many = of(&format!("M0 0{}", "A9 9 0 0 1 900 0A9 9 0 0 1 0 0".repeat(20_000)));
+        let many = of(&format!("M0 0{}", "A9 9 0 0 1 900 0A9 9 0 0 1 0 0".repeat(10_000)));
         assert!(many.iter().map(Vec::len).sum::<usize>() <= 2 * MOST_LINES);
         // A smooth curve mirrors the last one's control point: this is a symmetric wave.
         for d in ["M0 0C10 20 20 20 30 0S50 -20 60 0", "M0 0Q15 20 30 0T60 0"] {

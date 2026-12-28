@@ -1,0 +1,93 @@
+//! Many floats that text goes around the shapes of: how much is worked out for them, counted rather than timed.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::*;
+use crate::flow::REACHES;
+use crate::layout::{ImageRows, OpaqueRows};
+use crate::style::values::{BgImage, Color, LengthCtx};
+
+/// Every image is a clear one, and how many pixels were looked at to say so.
+#[derive(Debug, Default)]
+struct Clear(AtomicUsize);
+
+impl OpaqueRows for Clear {
+    fn rows(&self, _: &BgImage, [w, h]: [f32; 2], _: Color, _: &LengthCtx, _: f32, most: f32) -> Option<ImageRows> {
+        let (across, down) = (w.min(most) as usize, h.min(most) as usize);
+        self.0.fetch_add(across * down, Ordering::Relaxed);
+        Some(ImageRows {
+            tall: h / down as f32,
+            ends: vec![None; down],
+        })
+    }
+
+    fn version(&self) -> usize {
+        0
+    }
+}
+
+/// Lays the page out: how many shapes were worked out, how many pixels of images were looked at, and how often a shape
+/// was asked how far it reaches.
+fn work(html: &str, css: &str) -> [usize; 3] {
+    let vp = fixed(800.0, 600.0);
+    let (tree, atoms, styles) = styled(html, css, vp);
+    let mut engine = TextEngine::new();
+    let images = Arc::new(Clear::default());
+    let mut layouter = Layouter::default();
+    layouter.set_opaque_rows(images.clone());
+    let before = REACHES.get();
+    layouter.layout(&tree, &atoms, &styles, &mut engine, vp, None);
+    [
+        layouter.built.as_ref().unwrap().boxes.float_shapes.worked_out,
+        images.0.load(Ordering::Relaxed),
+        REACHES.get() - before,
+    ]
+}
+
+const CLEAR: &str = "i { float: left; width: 1000px; height: 1000px; \
+                     shape-outside: linear-gradient(transparent, transparent) }";
+
+#[test]
+fn floats_alike_share_one_shape() {
+    for n in [1, 40, 1600] {
+        let [shapes, pixels, _] = work(&"<i></i>".repeat(n), CLEAR);
+        assert_eq!(shapes, 1, "{n} floats");
+        assert!(pixels <= 1000 * 1000, "{n} floats: {pixels}");
+    }
+    // Alike in size too, each styled on its own.
+    let apart = |n: usize| -> String { (0..n).map(|k| format!("<i style='order: {k}'></i>")).collect() };
+    assert_eq!(work(&apart(100), CLEAR)[0], 1);
+}
+
+#[test]
+fn many_images_of_other_sizes_are_looked_at_less_closely() {
+    let page = |n: usize| -> String {
+        let float = |k| format!("<i style='width: {}px'></i>", 1000 + k);
+        (0..n).map(float).collect()
+    };
+    let [shapes, few, _] = work(&page(16), CLEAR);
+    assert_eq!(shapes, 16);
+    assert!(few > 15_000_000);
+    for n in [17, 64, 65, 300, 1600] {
+        let [shapes, pixels, _] = work(&page(n), CLEAR);
+        assert_eq!(shapes, n);
+        assert!(pixels <= 1 << 24, "{n} floats: {pixels}");
+    }
+}
+
+#[test]
+fn a_paragraph_s_floats_add_to_its_stretches() {
+    let points: String = (0..1000)
+        .map(|k| format!(", {}% {}%", k % 2 * 100, k as f32 / 10.0))
+        .collect();
+    let css = format!("i {{ float: left; width: 9px; height: 900px; shape-outside: polygon(0 0{points}) }}");
+    let reaches = |n: usize| {
+        let [shapes, _, reaches] = work(&"<i></i>".repeat(n), &css);
+        assert_eq!(shapes, 1);
+        reaches
+    };
+    let (some, many) = (reaches(100), reaches(1000));
+    // Each float's stretches are worked out as it's placed, and again only as there come to be so many shapes that
+    // each has to be followed less closely.
+    assert!(some < 20_000 && many < 60_000, "{some} {many}");
+}

@@ -9,6 +9,7 @@ mod boxes;
 mod boxes_in_boxes;
 mod breaking;
 mod fast;
+mod float_shapes;
 mod floats_in_text;
 mod gaps;
 mod grid_fits;
