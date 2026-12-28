@@ -33,6 +33,7 @@ struct Function {
     const char *written;
     size_t takes;
     bool (*run)(void *object, const std::vector<ruin::Argument> &with, ruin::Value &answer, std::string &wrong);
+    bool is_static = false;
 };
 
 struct Class {
@@ -59,7 +60,9 @@ public:
     }
 
     void methods_of(const void *type, std::vector<ruin::Method> &out) override {
-        for (const Function &f : static_cast<const Class *>(type)->functions) out.push_back({f.name, &f, f.takes, f.written});
+        for (const Function &f : static_cast<const Class *>(type)->functions) {
+            out.push_back({f.name, &f, f.takes, f.written, f.is_static});
+        }
     }
 
     std::string declare_member(const std::string &name) override { return "int " + name + ";"; }
@@ -165,6 +168,8 @@ struct Shop {
     ruin::ByName **page = nullptr;
 
     std::string money(int n) const { return std::to_string(n) + " g"; }
+    bool can_buy(int price) const { return price <= gold; }
+    static std::string shout(const std::string &text) { return text + "!"; }
     void buy(size_t row) {
         gold -= items[row].price;
         items.erase(items.begin() + static_cast<std::ptrdiff_t>(row));
@@ -207,6 +212,8 @@ const Field SHELF_ROW = {"", Type::Struct, 0, &SHELVED, nullptr, nullptr, nullpt
 /// A method's parameter, as an engine's own code would read it.
 template <typename T>
 bool read_number(const ruin::Argument &given, const Function &method, const char *takes, T &out, std::string &wrong);
+/// How often the page asked for what a method answers.
+int asked = 0, shouted = 0;
 extern const Class SHOP;
 const Class SHOP = {"Shop",
     {{"Name", Type::Text, offsetof(Shop, name), nullptr, nullptr, nullptr, nullptr},
@@ -256,6 +263,22 @@ const Class SHOP = {"Shop",
                 static_cast<Shop *>(shop)->did += with[0].value.to_text() + ";";
                 return true;
             }},
+        {"CanBuy", "Shop::CanBuy(int price)", 1,
+            [](void *shop, const std::vector<ruin::Argument> &with, ruin::Value &answer, std::string &wrong) {
+                int price = 0;
+                if (!read_number(with[0], SHOP.functions[4], "an int", price, wrong)) return false;
+                asked++;
+                answer.set_bool(static_cast<Shop *>(shop)->can_buy(price));
+                return true;
+            }},
+        {"Shout", "static Shop::Shout(std::string text)", 1,
+            [](void *, const std::vector<ruin::Argument> &with, ruin::Value &answer, std::string &) {
+                shouted++;
+                const std::string text = Shop::shout(with[0].value.to_text());
+                answer.set_text(text.data(), text.size());
+                return true;
+            },
+            true},
         {"Close", "Shop::Close()", 0,
             [](void *shop, const std::vector<ruin::Argument> &, ruin::Value &, std::string &) {
                 static_cast<Shop *>(shop)->close();
@@ -376,6 +399,25 @@ void shows_an_object() {
     CHECK(game.said(), "");
 }
 
+/// A method may go by what the page never names, and what it says is on the page a frame later.
+void asks_methods_again() {
+    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
+<p id="items"><span data-for="item in items">{{item.name}} {{can_buy(item.price) ? 'yes' : 'no'}};</span></p>
+<p id="shout">{{shout(name)}}</p></body>)html");
+    CHECK(game.said(), "");
+    CHECK(game.text("items"), "Lamp yes;Map no;Rope yes;");
+    game.shop.gold = 6;
+    CHECK(game.binding->flush() ? "changed" : "the same", "changed");
+    CHECK(game.text("items"), "Lamp no;Map no;Rope yes;");
+    asked = 0;
+    CHECK(game.binding->flush() ? "changed" : "the same", "the same");
+    CHECK(std::to_string(asked), "3");
+    // A static one goes by its arguments alone.
+    CHECK(std::to_string(shouted), "1");
+    CHECK(game.text("shout"), "Ada!");
+    CHECK(game.said(), "");
+}
+
 /// What's pressed is what was drawn, though the game has changed its list since.
 void presses_what_was_drawn() {
     Game game(PAGE);
@@ -485,6 +527,7 @@ void says_what_is_wrong() {
 
 int main() {
     shows_an_object();
+    asks_methods_again();
     presses_what_was_drawn();
     gives_the_item_itself();
     calls_from_where_its_right();

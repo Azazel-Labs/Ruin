@@ -112,6 +112,15 @@ public:
 	UFUNCTION()
 	FString Coins(int32 Count) const { return FString::Printf(TEXT("%dc"), Count); }
 
+	/** It goes by MaxHealth, which the page doesn't give it. */
+	UFUNCTION()
+	bool Bears(int32 Hit) const { return Hit < MaxHealth; }
+
+	UFUNCTION()
+	static int32 Twice(int32 Number) { ++Asked; return Number * 2; }
+
+	static inline int32 Asked = 0;
+
 	UFUNCTION()
 	void Drop(int32 Row);
 

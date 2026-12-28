@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use super::*;
@@ -31,7 +31,11 @@ enum Mood {
     Angry,
 }
 
-thread_local!(static COUNTED: Cell<usize> = const { Cell::new(0) });
+thread_local! {
+    static COUNTED: Cell<usize> = const { Cell::new(0) };
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+    static LOGGED: RefCell<String> = const { RefCell::new(String::new()) };
+}
 
 #[calls]
 impl Shop {
@@ -51,6 +55,10 @@ impl Shop {
 
     fn wake(&self) {}
 
+    fn buy_if(&mut self, can: bool) {
+        self.name = if can { "bought" } else { "too dear" }.into();
+    }
+
     fn total(&self) -> i32 {
         COUNTED.set(COUNTED.get() + 1);
         self.items.iter().map(|i| i.price).sum()
@@ -62,6 +70,17 @@ impl Shop {
 
     fn money(gold: i32) -> String {
         format!("{gold} g")
+    }
+
+    fn can_buy(&self, price: i32) -> bool {
+        ASKED.set(ASKED.get() + 1);
+        price <= self.gold
+    }
+
+    /// One that a page may show the answer of, or call for what it does.
+    fn log(&self, text: &str) -> String {
+        LOGGED.with_borrow_mut(|l| *l += &format!("{} says {text};", self.name));
+        text.to_uppercase()
     }
 
     fn engine_of(&self) -> &Engine {
@@ -174,6 +193,55 @@ fn a_struct_is_its_pages_values_and_handlers() {
     assert_eq!(page.text("gold"), "22 g of 52, 0.1 0.1 Angry");
     page.press("second");
     assert_eq!(page.bound.take_problems(), ["`buy()`: Map costs too much"]);
+}
+
+/// What it shows follows a field that the page itself never names.
+#[test]
+fn a_function_of_the_struct_follows_its_fields() {
+    let mut page = Page::new(
+        r#"<p id="map">{{can_buy(20)}}</p><p id="shout">{{log('hi')}}</p>
+        <div id="items"><i data-for="item in items">{{item.name}} {{canBuy(item.price) ? 'yes' : 'no'}}
+          <button data-attr-id="item.name" data-on-activated="buy_if(can_buy(item.price))"
+            data-attr-disabled="!can_buy(item.price)"></button>;</i></div>
+        <button id="log" data-on-activated="log('ho')">Log</button>"#,
+    );
+    assert_eq!(page.bound.take_problems(), Vec::<String>::new());
+    assert_eq!(page.text("items"), "Lamp yes ;Rope yes ;Map no ;");
+    let disabled = |page: &Page, id: &str| {
+        let node = page.doc.element_by_id(id).unwrap();
+        page.doc.attr(node, "disabled").is_some()
+    };
+    assert_eq!((disabled(&page, "Lamp"), disabled(&page, "Map")), (false, true));
+
+    page.game.gold = 5;
+    page.frame();
+    assert_eq!(
+        (page.text("map"), page.text("items")),
+        ("false".into(), "Lamp no ;Rope yes ;Map no ;".into())
+    );
+    assert!(disabled(&page, "Lamp"));
+    page.game.gold = 50;
+    page.frame();
+    assert_eq!(
+        (page.text("map"), page.text("items")),
+        ("true".into(), "Lamp yes ;Rope yes ;Map yes ;".into())
+    );
+
+    // It's asked once for each place in the page that shows it.
+    ASKED.set(0);
+    page.frame();
+    assert_eq!(ASKED.get(), 1 + 3 * 2);
+    // In what a handler is given too, where it says what's so by then.
+    page.game.gold = 5;
+    page.press("Rope");
+    assert_eq!(page.game.name, "bought");
+
+    // The same method called by an event: what it returns goes nowhere.
+    assert_eq!(page.text("shout"), "HI");
+    LOGGED.with_borrow_mut(String::clear);
+    page.press("log");
+    assert_eq!(LOGGED.with_borrow(Clone::clone), "bought says ho;bought says hi;");
+    assert_eq!(page.bound.take_problems(), Vec::<String>::new());
 }
 
 /// What's pressed is what was drawn, though the program has changed its list since.
@@ -449,7 +517,7 @@ fn a_page_that_names_what_isnt_there_says_what_to_write() {
         "`fn total(&self) -> i32` is a value: write `total`, with no `()`",
         "Shop has no method `monny`. Did you mean `money`?",
         "`fn engine_of(&self) -> &Engine` returns what a page can't read",
-        "`fn wake(&self)` takes `self`, and what's shown goes by its arguments alone. Give it what it needs",
+        "`fn wake(&self)` is a handler: one that says what's shown takes `&self`, and returns it",
         "Shop has no method `sell`. In an `impl` with `#[calls]`, it would be: fn sell(&mut self, a: i32, b: i32)",
         "it's given 0 here, and `fn buy(&mut self, i: usize) -> Result<(), String>` takes 1",
         "`fn money(gold: i32) -> String` doesn't take `&mut self`, so it can't do anything",

@@ -61,5 +61,13 @@ public partial class SelftestBound : RuinPage
 
     private void NameTyped() => Calls.Add($"typed {PlayerName}");
 
-    private static string Percent(int a, int b) => $"{100 * a / b}%";
+    /// <summary>Goes by the health, which the page doesn't give it.</summary>
+    private bool Bears(int hit) => hit < Health;
+
+    public static int Percents;
+
+    private static string Percent(int a, int b) {
+        Percents++;
+        return $"{100 * a / b}%";
+    }
 }

@@ -420,11 +420,36 @@ static class ByNameTests
         public int Gold = 1;
         public List<Item> Items = new List<Item>();
 
-        string Money(int gold)
+        static string Money(int gold)
         {
-            Asked++;
+            Money_++;
             return $"{gold}";
         }
+
+        public static int Money_;
+
+        bool CanBuy(int price)
+        {
+            Asked++;
+            return price <= Gold;
+        }
+    }
+
+    /// <summary>A method that reads the object is asked again each frame, so a button follows what the page never names.</summary>
+    public static void MethodsFollowTheObject()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=one>{{canBuy(5)}}</p><p id=all><i data-for='i in items'>{{i.name}} {{canBuy(i.price)}};</i></p>");
+        var game = new Counted { Items = { new Item { Name = "Lamp", Price = 12 }, new Item { Name = "Rope", Price = 3 } } };
+        using var model = Model.Of(doc, game);
+        Frame(doc, model);
+        Is(Shown(doc, "one") + " " + Shown(doc, "all"), "false Lamp false;Rope false;");
+        game.Gold = 5;
+        Frame(doc, model);
+        Is(Shown(doc, "one") + " " + Shown(doc, "all"), "true Lamp false;Rope true;");
+        game.Asked = 0;
+        Frame(doc, model);
+        Check(game.Asked == 3, $"asked {game.Asked} times");
     }
 
     public static void Quiet()
@@ -441,7 +466,7 @@ static class ByNameTests
         {
             Frame(doc, model);
         }
-        Check(game.Asked == 1, $"asked {game.Asked} times");
+        Check(Counted.Money_ == 1, $"asked {Counted.Money_} times, and a static method goes by its arguments alone");
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 100; i++)
         {

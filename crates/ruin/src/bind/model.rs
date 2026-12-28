@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use crate::document::{Document, EVENTS, NodeId, StyleError, Template, is_event_name};
 
-use crate::bind::{Binding, Bindings, Var};
+use crate::bind::{AnyGame, Binding, Bindings, Var};
 use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
 use expr::{Expr, Name, Names as _, Place};
@@ -665,6 +665,10 @@ impl Model {
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
     pub fn bind(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
+        self.bind_of(binds, doc, root, None)
+    }
+
+    pub(super) fn bind_of(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId, game: AnyGame<'_>) -> Bound {
         doc.note_bound();
         let mut found = Found::default();
         let mut path = Vec::new();
@@ -717,10 +721,11 @@ impl Model {
         for list in lists {
             let shared = self.shared.clone();
             let copies = list.clone();
-            let b = binds.add(
+            let b = binds.add_of(
                 doc,
-                Box::new(move |doc, buf| {
-                    copies.borrow_mut().update(doc, buf, &shared);
+                game,
+                Box::new(move |doc, buf, game| {
+                    copies.borrow_mut().update(doc, buf, &shared, game);
                     shared.keep_problems(doc);
                 }),
             );
@@ -728,8 +733,8 @@ impl Model {
             for (i, (_, op)) in list.borrow().steps.iter().enumerate() {
                 let Op::On(calls) = op else { continue };
                 let (shared, list, calls) = (self.shared.clone(), list.clone(), calls.clone());
-                binds.add_listener(calls.event.clone(), b, move |doc, node| {
-                    let args = list.borrow().arguments(i, &calls, node, &shared);
+                binds.add_listener(calls.event.clone(), b, move |doc, node, game| {
+                    let args = list.borrow().arguments(i, &calls, node, &shared, game);
                     if let Some((args, origins)) = args {
                         shared.origins.replace(origins);
                         shared.handle(doc, &calls.handler, &args, node);
@@ -741,15 +746,16 @@ impl Model {
         for (node, _, op) in found.steps {
             let Some(node) = resolve(doc, node, &op) else { continue };
             if let Op::On(calls) = op {
-                let b = binds.add(doc, Box::new(|_, _| ()));
+                let b = binds.add(doc, Box::new(|_, _, _| ()));
                 let shared = self.shared.clone();
-                binds.add_listener(calls.event.clone(), b, move |doc, at| {
+                binds.add_listener(calls.event.clone(), b, move |doc, at, game| {
                     if at == node {
                         let args = calls.arguments(&Env {
                             shared: &shared,
                             node,
                             item: None,
                             memos: &Memos::default(),
+                            game,
                         });
                         shared.origins.replace(calls.origins(None));
                         shared.handle(doc, &calls.handler, &args, node);
@@ -762,14 +768,16 @@ impl Model {
             let writer = self.writer(&op);
             let shared = self.shared.clone();
             let memos = Memos::default();
-            let b = binds.add(
+            let b = binds.add_of(
                 doc,
-                Box::new(move |doc, buf| {
+                game,
+                Box::new(move |doc, buf, game| {
                     let env = Env {
                         shared: &shared,
                         node,
                         item: None,
                         memos: &memos,
+                        game,
                     };
                     apply(&op, node, doc, buf, &env);
                     shared.keep_problems(doc);
@@ -1214,7 +1222,7 @@ impl Anchor {
 }
 
 impl ListCopies {
-    fn update(&mut self, doc: &mut Document, buf: &mut String, shared: &Rc<Shared>) {
+    fn update(&mut self, doc: &mut Document, buf: &mut String, shared: &Rc<Shared>, game: AnyGame<'_>) {
         let list = match shared.source(self.scope.slot, &self.scope.list, self.parent) {
             Some(Source::List(l) | Source::Data(_, l)) => Some(l),
             _ => None,
@@ -1258,6 +1266,7 @@ impl ListCopies {
                         node,
                         item: Some(Item { list: &*list, index }),
                         memos: &c.memos,
+                        game,
                     };
                     apply(op, node, doc, buf, &env);
                 }
@@ -1273,6 +1282,7 @@ impl ListCopies {
         calls: &Calls,
         node: NodeId,
         shared: &Rc<Shared>,
+        game: AnyGame<'_>,
     ) -> Option<(Vec<Data>, Vec<Option<Origin>>)> {
         let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
         let (Source::List(list) | Source::Data(_, list)) = shared.source(self.scope.slot, &self.scope.list, node)?
@@ -1284,6 +1294,7 @@ impl ListCopies {
             node,
             item: Some(Item { list: &*list, index }),
             memos: &Memos::default(),
+            game,
         });
         Some((args, calls.origins(Some((&self.scope.list, index)))))
     }
@@ -1305,6 +1316,7 @@ struct Env<'a> {
     item: Option<Item<'a>>,
     /// What the functions the binding calls answered before.
     memos: &'a Memos,
+    game: AnyGame<'a>,
 }
 
 struct Item<'a> {
@@ -1356,7 +1368,7 @@ impl expr::Names for Env<'_> {
     }
 
     fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
-        self.shared.call(name, site, args, self.node, self.memos)
+        self.shared.call(name, site, args, self)
     }
 
     fn translate(&self, request: Translation<'_>) -> String {

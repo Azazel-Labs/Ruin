@@ -117,7 +117,7 @@ struct Listener {
     heard: Box<Heard>,
 }
 
-type Heard = dyn FnMut(&Document, NodeId);
+type Heard = dyn FnMut(&Document, NodeId, AnyGame<'_>);
 
 /// A control bound both ways: what writes its edits to the value it's bound to.
 struct Writer {
@@ -131,7 +131,11 @@ struct Writer {
 type Write = dyn FnMut(&Document, NodeId);
 
 /// One binding: what it does with the document each time it runs.
-type Run = Box<dyn FnMut(&mut Document, &mut String)>;
+type Run = Box<dyn FnMut(&mut Document, &mut String, AnyGame<'_>)>;
+
+/// The program's struct, while a page of [`PageOf`] is bound, flushed or given events: what its `&self` functions are
+/// asked of.
+type AnyGame<'a> = Option<&'a dyn std::any::Any>;
 
 struct Entry {
     run: Run,
@@ -431,7 +435,7 @@ impl Bindings {
         let target = text_node(doc, node);
         self.add(
             doc,
-            Box::new(move |doc, buf| {
+            Box::new(move |doc, buf, _| {
                 buf.clear();
                 _ = write!(buf, "{}", text());
                 if let Some(target) = target {
@@ -452,7 +456,7 @@ impl Bindings {
         let target = text_node(doc, node);
         self.add(
             doc,
-            Box::new(move |doc, buf| {
+            Box::new(move |doc, buf, _| {
                 buf.clear();
                 write(buf);
                 if let Some(target) = target {
@@ -473,7 +477,7 @@ impl Bindings {
         let class = class.to_owned();
         self.add(
             doc,
-            Box::new(move |doc, _| {
+            Box::new(move |doc, _, _| {
                 doc.set_class(node, &class, on());
             }),
         )
@@ -490,7 +494,7 @@ impl Bindings {
         let name = name.to_owned();
         self.add(
             doc,
-            Box::new(move |doc, buf| match value() {
+            Box::new(move |doc, buf, _| match value() {
                 Some(v) => {
                     buf.clear();
                     _ = write!(buf, "{v}");
@@ -512,7 +516,7 @@ impl Bindings {
     ) -> Binding {
         self.add(
             doc,
-            Box::new(move |doc, buf| {
+            Box::new(move |doc, buf, _| {
                 buf.clear();
                 _ = write!(buf, "{}", value());
                 if doc.value(field) != Some(buf.as_str()) {
@@ -553,7 +557,12 @@ impl Bindings {
     }
 
     /// Calls `heard` for each element an `event` reaches, until `binding` is removed.
-    fn add_listener(&mut self, event: Rc<str>, binding: Binding, heard: impl FnMut(&Document, NodeId) + 'static) {
+    fn add_listener(
+        &mut self,
+        event: Rc<str>,
+        binding: Binding,
+        heard: impl FnMut(&Document, NodeId, AnyGame<'_>) + 'static,
+    ) {
         self.listeners.push(Listener {
             binding: binding.0,
             event,
@@ -564,7 +573,7 @@ impl Bindings {
     /// Runs `effect` now and again whenever a value it read changes: for anything the other bindings don't
     /// cover (a translate, a style sheet, a virtual list's count).
     pub fn effect(&mut self, doc: &mut Document, mut effect: impl FnMut(&mut Document) + 'static) -> Binding {
-        self.add(doc, Box::new(move |doc, _| effect(doc)))
+        self.add(doc, Box::new(move |doc, _, _| effect(doc)))
     }
 
     /// Stops a binding. Its node keeps what it last showed.
@@ -597,6 +606,10 @@ impl Bindings {
     /// The log has what input did. When a host calls [`Document::activate`] itself, it gives what that returned as an
     /// [`Event`] of its own.
     pub fn take_events(&mut self, doc: &Document, events: &[Event]) {
+        self.take_events_of(doc, events, None);
+    }
+
+    fn take_events_of(&mut self, doc: &Document, events: &[Event], game: AnyGame<'_>) {
         for e in events {
             if e.kind == EventKind::Edited {
                 for w in &mut self.inputs {
@@ -612,7 +625,7 @@ impl Bindings {
             let mut at = Some(e.node);
             while let Some(node) = at {
                 for l in self.listeners.iter_mut().filter(|l| *l.event == *name) {
-                    (l.heard)(doc, node);
+                    (l.heard)(doc, node, game);
                 }
                 at = doc.tree().get(node).and_then(|n| n.parent());
             }
@@ -623,6 +636,10 @@ impl Bindings {
     /// Bindings that write values mark more, which run in the same flush; after a few rounds of that (a binding
     /// that marks itself, say) the rest wait for the next flush.
     pub fn flush(&mut self, doc: &mut Document) -> usize {
+        self.flush_of(doc, None)
+    }
+
+    fn flush_of(&mut self, doc: &mut Document, game: AnyGame<'_>) -> usize {
         let mut ran = 0;
         for _ in 0..ROUNDS {
             {
@@ -637,7 +654,7 @@ impl Bindings {
             }
             let mut running = std::mem::take(&mut self.running);
             for &b in &running {
-                ran += usize::from(self.run(doc, b));
+                ran += usize::from(self.run(doc, b, game));
             }
             running.clear();
             self.running = running;
@@ -647,6 +664,10 @@ impl Bindings {
 
     /// Stores a binding and runs it for the first time.
     fn add(&mut self, doc: &mut Document, run: Run) -> Binding {
+        self.add_of(doc, None, run)
+    }
+
+    fn add_of(&mut self, doc: &mut Document, game: AnyGame<'_>, run: Run) -> Binding {
         let b = match self.free.pop() {
             Some(b) => {
                 self.entries[b as usize] = Some(Entry { run });
@@ -660,12 +681,12 @@ impl Bindings {
                 (self.entries.len() - 1) as u32
             }
         };
-        self.run(doc, b);
+        self.run(doc, b, game);
         Binding(b)
     }
 
     /// Runs binding `b`, noting what it reads. Returns whether there was one to run.
-    fn run(&mut self, doc: &mut Document, b: u32) -> bool {
+    fn run(&mut self, doc: &mut Document, b: u32, game: AnyGame<'_>) -> bool {
         let Some(Some(entry)) = self.entries.get_mut(b as usize) else {
             return false;
         };
@@ -674,7 +695,7 @@ impl Bindings {
             Runtime::forget(&mut s, b);
             s.current = Some(b);
         }
-        (entry.run)(doc, &mut self.buf);
+        (entry.run)(doc, &mut self.buf, game);
         self.rt.state.borrow_mut().current = None;
         true
     }

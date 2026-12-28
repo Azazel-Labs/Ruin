@@ -93,6 +93,7 @@ namespace RuinLumina
                 Method.name = NameOf(Function);
                 Method.method = Function;
                 Method.takes = size_t(Function->GetArguments().Num());
+                Method.is_static = Function->IsStatic();
                 Method.written = NameOf(AsStruct(Type)) + "::" + Text(Function->GetFunctionName()) + "(";
                 for (const FProperty* Argument : Function->GetArguments())
                 {

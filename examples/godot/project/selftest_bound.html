@@ -2,6 +2,7 @@
 <title>Bound to a class</title>
 <p id="health">{{health}}/{{max_health}} {{maxHealth}} {{percent(health, max_health)}}</p>
 <p id="low" data-class-on="low" data-style-width="health / 2 + '%'">{{low}}</p>
+<p id="bears">{{bears(50)}}<i data-for="t in shop"> {{bears(t.price)}}</i></p>
 <p id="kinds">{{speed}} {{mood}} {{secret}}</p>
 <p id="hero">{{player.name}} {{player.health}}</p>
 <div id="shop"><i data-for="t in shop">{{t.name}} {{t.price}}<button class="buy" data-on-activated="buy(t)">Buy</button></i></div>

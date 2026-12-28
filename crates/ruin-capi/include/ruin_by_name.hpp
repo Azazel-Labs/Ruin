@@ -201,6 +201,9 @@ struct Method {
     size_t takes = 0;
     /// As the class writes it, for a message: `CShop::Buy(int32 Row)`.
     std::string written;
+    /// It's called with no object, so what it returns goes by its arguments alone: it's asked again only when one differs.
+    /// Any other that says what's shown, `can_buy(item.price)`, may read the object's members, so it's asked at each flush.
+    bool is_static = false;
 };
 
 /// What a page gives a method.
@@ -325,7 +328,13 @@ public:
         flushed = true;
         gave = false;
         show();
+        for (const auto &c : called) {
+            if (c->asked_again()) ruin_model_function_changed(model, ruin_str(c->name.c_str()));
+        }
+        const size_t before = answers;
+        answers = 0;
         if (ruin_model_flush(model, page) != RUIN_OK) failed("ruin_model_flush");
+        gave = gave || answers != before;
         lines(ruin_model_take_problems(model));
         return gave || first;
     }
@@ -390,6 +399,9 @@ private:
         std::string name;
         bool handler = false;
         const Method *method = nullptr;
+
+        /// Whether it says what's shown, and may go by the object.
+        bool asked_again() const { return !handler && method && !method->is_static; }
     };
 
     Reflection &engine;
@@ -399,6 +411,8 @@ private:
     RuinModel *model;
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     bool gave = false, flushed = false;
+    /// A sum of what the methods that go by the object answered in the last flush, in whatever order.
+    size_t answers = 0;
     std::vector<Member> members;
     std::vector<Method> methods;
     std::vector<std::unique_ptr<Shown>> shown;
@@ -781,6 +795,7 @@ private:
         Value value;
         std::string wrong;
         if (of.engine.call(*c.method, of.game.at, arguments, value, wrong)) {
+            if (c.asked_again()) of.answers += std::hash<std::string>()(value.to_text());
             ruin_answer_set(answer, value.view());
         } else {
             ruin_answer_fail(answer, wrong.c_str(), wrong.size());

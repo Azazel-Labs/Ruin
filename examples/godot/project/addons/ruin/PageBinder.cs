@@ -132,7 +132,8 @@ internal sealed class PageBinder
                 if (given <= takes.Length && takes.Skip(given).All(p => p.IsOptional))
                 {
                     _methods[name] = method;
-                    _view.Call(GiveCall, name, handler);
+                    // What an instance's own method returns may go by the page's fields: canBuy(price) by its gold.
+                    _view.Call(GiveCall, name, handler, !method.IsStatic);
                     return;
                 }
                 other = method;

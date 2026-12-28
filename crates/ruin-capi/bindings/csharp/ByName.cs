@@ -127,6 +127,9 @@ namespace Ruin
             readonly Dictionary<string, Shown> shown = new Dictionary<string, Shown>();
             /// <summary>The same, in the page's order: going through it makes no garbage.</summary>
             readonly List<Shown> all = new List<Shown>();
+            /// <summary>The methods that say what's shown and may read the object, so they're asked again at each flush. A
+            /// static one goes by its arguments alone.</summary>
+            readonly List<string> asked = new List<string>();
             /// <summary>What was said already.</summary>
             readonly HashSet<string> said = new HashSet<string>();
 
@@ -146,6 +149,10 @@ namespace Ruin
                 {
                     s.Show();
                 }
+                foreach (string name in asked)
+                {
+                    model.FunctionChanged(name);
+                }
             }
 
             public override void TakeTyped()
@@ -159,6 +166,7 @@ namespace Ruin
             public override void Stop()
             {
                 all.Clear();
+                asked.Clear();
                 shown.Clear();
             }
 
@@ -242,6 +250,10 @@ namespace Ruin
                         if (fits)
                         {
                             Name(name, arguments, handler, args => Call(name, method, takes, args, handler));
+                            if (!handler && !method.IsStatic && !asked.Contains(name))
+                            {
+                                asked.Add(name);
+                            }
                             return;
                         }
                         other = method;

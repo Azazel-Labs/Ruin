@@ -71,6 +71,7 @@ public:
 			Method.name = Text(It->GetName());
 			Method.method = *It;
 			Method.takes = (size_t)Takes.Num();
+			Method.is_static = It->HasAnyFunctionFlags(FUNC_Static);
 			Method.written = NameOf(AsStruct(Type)) + "::" + Method.name + "(";
 			for (const FProperty* Take : Takes)
 			{

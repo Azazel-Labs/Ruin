@@ -103,6 +103,15 @@ namespace Lumina
         FUNCTION()
         FString Coins(int32 Count) const;
 
+        // It goes by MaxHealth, which the page doesn't give it.
+        FUNCTION()
+        bool Bears(int32 Hit) const { return Hit < MaxHealth; }
+
+        FUNCTION()
+        static int32 Twice(int32 Number) { ++Asked; return Number * 2; }
+
+        static inline int Asked = 0;
+
         FUNCTION()
         void Drop(int32 Row);
 

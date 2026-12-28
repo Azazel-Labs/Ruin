@@ -41,6 +41,7 @@ static unsafe partial class Program
         Run("a row that changes while it is read is shown again", FollowTests.ChangesWhileReadCount);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
+        Run("what a method shows follows what it reads", ByNameTests.MethodsFollowTheObject);
         Run("a method is given an item as what it is", ByNameTests.ItemsAreThemselves);
         Run("a method is given the row that was pressed, though the list has changed", ByNameTests.RowsAreThoseDrawn);
         Run("a method is given an item of a list that was empty", ByNameTests.ListsStartEmpty);

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use super::expr::{Expr, Place};
 use super::{BindError, Data, Env, Model, Origin, Part, Shared, ToValue, Value};
-use crate::bind::{Runtime, Var};
+use crate::bind::{AnyGame, Runtime, Var};
 use crate::document::{Document, NodeId};
 
 /// What a function markup calls takes as an argument: a [`ToValue`] type, made from what the expression gives, or
@@ -140,7 +140,7 @@ fn argument<T: Argument>(args: &[Data], i: usize) -> Result<T, String> {
     })
 }
 
-type Run<R> = dyn Fn(&[Data]) -> Result<R, String>;
+type Run<R> = dyn Fn(&[Data], AnyGame<'_>) -> Result<R, String>;
 
 /// A function or a handler as the model has it.
 pub(super) struct Named<R> {
@@ -225,7 +225,22 @@ impl Model {
         takes: Option<usize>,
         function: impl Fn(&[Data]) -> Result<Value, String> + 'static,
     ) -> &Model {
-        self.name_call(&self.shared.functions, name, takes, Rc::new(function))
+        self.name_call(
+            &self.shared.functions,
+            name,
+            takes,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| function(args)),
+        )
+    }
+
+    /// [`Model::function_with`] for one that's asked of the program's struct too. [`Model::function_changed`] says when.
+    pub(in crate::bind) fn function_of(
+        &self,
+        name: &str,
+        takes: usize,
+        function: impl Fn(&[Data], AnyGame<'_>) -> Result<Value, String> + 'static,
+    ) {
+        self.name_call(&self.shared.functions, name, Some(takes), Rc::new(function));
     }
 
     /// Runs what calls function `name` again at the next flush: for one that goes by more than its arguments and the
@@ -271,7 +286,12 @@ impl Model {
         takes: Option<usize>,
         handler: impl Fn(&[Data]) -> Result<(), String> + 'static,
     ) -> &Model {
-        self.name_call(&self.shared.handlers, name, takes, Rc::new(handler))
+        self.name_call(
+            &self.shared.handlers,
+            name,
+            takes,
+            Rc::new(move |args: &[Data], _: AnyGame<'_>| handler(args)),
+        )
     }
 
     /// Where the arguments of a handler are from, while it runs.
@@ -367,7 +387,8 @@ impl Shared {
     }
 
     /// What function `name` answers `args`: what it did last time from this call, if it would again.
-    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, node: NodeId, memos: &Memos) -> Value {
+    pub(super) fn call(&self, name: &str, site: u32, args: Vec<Data>, env: &Env<'_>) -> Value {
+        let (node, memos) = (env.node, env.memos);
         let nothing = || Value::from("");
         let function = self.functions.borrow().get(name).cloned();
         let Some(f) = function else {
@@ -395,7 +416,7 @@ impl Shared {
         }
         let (answer, reads) = rt.capture(|| {
             f.changed.with(|_| ());
-            (f.run)(&args)
+            (f.run)(&args, env.game)
         });
         let answer = answer.unwrap_or_else(|message| {
             self.problem(node, format!("`{name}` failed: {message}"));
@@ -419,7 +440,7 @@ impl Shared {
             None => Some(format!("nothing has given the page a handler named `{name}`")),
             Some(h) => h
                 .refuses(name, args.len())
-                .or_else(|| (h.run)(args).err().map(|m| format!("`{name}` failed: {m}"))),
+                .or_else(|| (h.run)(args, None).err().map(|m| format!("`{name}` failed: {m}"))),
         };
         if let Some(message) = wrong {
             // Told each time: the user just asked for it.

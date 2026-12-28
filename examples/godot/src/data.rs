@@ -47,6 +47,7 @@ impl RuinView {
         }
         let missing = format!("{function} can't be called");
         self.data.named = true;
+        self.data.asked.remove(&name);
         self.data.own.insert(call_of(&name));
         self.data.model.function_with(&name, None, move |args| {
             if !function.is_valid() {
@@ -123,9 +124,10 @@ impl RuinView {
         self.data.warnings.push(text.to_string());
     }
 
-    /// Says that the follower has the function or the handler `name`.
+    /// Says that the follower has the function or the handler `name`. A function that goes by more than its arguments, a
+    /// method that reads its object, is `asked_again` each frame.
     #[func(rename = _give_call)]
-    fn give_call(&mut self, name: GString, handler: bool) {
+    fn give_call(&mut self, name: GString, handler: bool, asked_again: bool) {
         let name = name.to_string();
         let Some(follower) = self.data.follower.clone() else {
             return;
@@ -143,6 +145,9 @@ impl RuinView {
                 Ok(())
             });
         } else {
+            if asked_again {
+                self.data.asked.insert(name.clone());
+            }
             let named = name.clone();
             self.data.model.function_with(&name, None, move |args| {
                 Ok(to_data(&follower.call(&call(&named, args, &VarArray::new())), 0).value())
@@ -300,6 +305,8 @@ pub struct PageData {
     own: HashSet<String>,
     /// What's asked for the rest: see `_follow`.
     follower: Option<Callable>,
+    /// Its functions that go by more than their arguments, which are asked again each frame.
+    asked: HashSet<String>,
     /// Whether it's been told what the open page uses, and the page uses anything.
     told: bool,
     follows: bool,
@@ -322,6 +329,7 @@ impl Default for PageData {
             warnings: Vec::new(),
             own: HashSet::new(),
             follower: None,
+            asked: HashSet::new(),
             told: false,
             follows: false,
         }
@@ -398,6 +406,9 @@ impl PageData {
             let bound = self.model.bind(&mut self.binds, doc, root);
             self.bound = Some(bound.bindings);
             wrong = bound.errors;
+        }
+        for name in &self.asked {
+            self.model.function_changed(name);
         }
         self.binds.flush(doc);
         wrong.append(&mut self.model.take_problems());
