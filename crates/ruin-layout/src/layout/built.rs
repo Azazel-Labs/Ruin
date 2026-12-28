@@ -1205,10 +1205,7 @@ impl boxes::Measure for Measurer<'_> {
         let Some((leaf, engine)) = self.of(kind) else {
             return 0.0;
         };
-        let Some(share) = leaf.place.and_then(|p| p.align).filter(|a| *a != 0.0) else {
-            return 0.0;
-        };
-        share * (room.height - leaf.text_bottom(engine, room.width))
+        leaf.lowered(engine, room)
     }
 
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {

@@ -655,6 +655,14 @@ impl Leaf {
         p.lines.last().map_or(0.0, |l| l.top + l.height)
     }
 
+    /// How far down a content box as big as `room` its text starts, as `align-items` places a flex row's lone item.
+    pub(crate) fn lowered(&mut self, engine: &mut TextEngine, room: crate::flow::Size<f32>) -> f32 {
+        match self.place.and_then(|p| p.align).filter(|a| *a != 0.0) {
+            Some(share) => share * (room.height - self.text_bottom(engine, room.width)),
+            None => 0.0,
+        }
+    }
+
     /// The first and last baselines of its text laid out `width` wide, from its top; `None` with no lines.
     pub(crate) fn baselines(&mut self, engine: &mut TextEngine, width: f32) -> Option<(f32, f32)> {
         let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));

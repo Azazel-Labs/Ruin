@@ -56,9 +56,13 @@ pub(crate) fn measure_box(
             padding: resolve(style.padding),
             border: resolve(style.border),
         });
-        let width = output.size.width - padding.left - padding.right - border.left - border.right;
-        if let Some((first, last)) = leaves[leaf as usize].baselines(engine, width.max(0.0)) {
-            let top = padding.top + border.top;
+        let room = crate::flow::Size {
+            width: (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0),
+            height: output.size.height - padding.top - padding.bottom - border.top - border.bottom,
+        };
+        let leaf = &mut leaves[leaf as usize];
+        if let Some((first, last)) = leaf.baselines(engine, room.width) {
+            let top = padding.top + border.top + leaf.lowered(engine, room);
             output.baselines = crate::flow::Baselines {
                 first: Some(top + first),
                 last: Some(top + last),
