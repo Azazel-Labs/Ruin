@@ -1,5 +1,9 @@
 """Tests of scripts/debt.py, which lists the shortcuts the code admits to."""
+import pathlib
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 import debt
 
@@ -60,6 +64,32 @@ class TheRest(unittest.TestCase):
         )
         self.assertEqual(found("a.py", "import a  # noqa: E402", "silenced"), [(1, "noqa: E402", None)])
         self.assertEqual(found("a/Cargo.toml", '[lints.clippy]\nstyle = "allow"\n', "silenced"), [(2, 'style = "allow"', None)])
+
+
+class History(unittest.TestCase):
+    def test_only_this_commits_own_history_has_to_be_whole(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            folder = pathlib.Path(folder)
+
+            def git(*args):
+                who = ("-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false")
+                subprocess.run(["git", *who, *args], cwd=folder, check=True, capture_output=True)
+
+            git("init", "--quiet", "-b", "main", "from")
+            for branch in ("main", "main", "film", "film"):
+                git("-C", "from", "checkout", "--quiet", "-B", branch)
+                git("-C", "from", "commit", "--quiet", "--allow-empty", "-m", "a")
+            git("-C", "from", "checkout", "--quiet", "main")
+            address = (folder / "from").as_uri()
+            git("clone", "--quiet", "--single-branch", address, "whole")
+            git("clone", "--quiet", "--depth", "1", address, "cut")
+            with mock.patch.object(debt, "ROOT", folder / "whole"):
+                self.assertFalse(debt.cut_short())
+                git("-C", "whole", "fetch", "--quiet", "--depth", "1", address, "film")
+                self.assertEqual(debt.git("rev-parse", "--is-shallow-repository").strip(), "true")
+                self.assertFalse(debt.cut_short())
+            with mock.patch.object(debt, "ROOT", folder / "cut"):
+                self.assertTrue(debt.cut_short())
 
 
 class Told(unittest.TestCase):

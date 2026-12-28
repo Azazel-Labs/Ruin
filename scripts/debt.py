@@ -196,9 +196,16 @@ def dates(name, lines):
     return out
 
 
+def cut_short():
+    """Whether this commit's own history is missing its start. Git calls a clone shallow for any branch that was fetched so,
+    as the films are where Pages builds the site, and those don't matter here."""
+    ends = ROOT / git("rev-parse", "--git-path", "shallow").strip()
+    return ends.is_file() and not set(ends.read_text().split()).isdisjoint(git("rev-list", "HEAD").split())
+
+
 def collect():
     """Everything found, as dictionaries, the oldest first."""
-    if git("rev-parse", "--is-shallow-repository").strip() == "true":
+    if cut_short():
         sys.exit("this clone has only part of the history, so no line's age is known: run `git fetch --unshallow`")
     found = {}
     for name in git("ls-files", "-z").split("\0"):
