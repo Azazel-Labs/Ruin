@@ -2391,7 +2391,7 @@ tabs to go there, or let go over its own panel to float it in a window moved by 
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
-tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
+`table` on `VirtualList` with text in its cells, and `table_with` with any widgets. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.

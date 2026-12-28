@@ -2751,7 +2751,7 @@ what's still to come to all of them, not a release schedule.
 | Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
 | List box (single, multiple) | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | `list_box`, `list_box_multi` | a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | building only the rows in view of a long list |
-| Table (resizable, sortable, virtual rows) | `table` | `table` | `table` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built. In im and C the app sorts and a cell holds any widgets; `ruin::widgets` sorts by a compare function, and its cells are text | keys through the rows; the widgets' cells holding widgets |
+| Table (resizable, sortable, virtual rows) | `table` | `table`, `table_with` | `table`, `table_with` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built, and a cell holds any widgets. In im and C the app sorts; `ruin::widgets` sorts by a compare function, and `table` there is the quick one for text | keys through the rows |
 | Log, console | `log` | `log` | `log` | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
 | Tabs | `tabs` | `tabs` | `tabs` | `tabs` |  |  |
 | Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | `split_h`, `pane`, `split_v` | `split_h`, `pane`, `split_v` |  |  |

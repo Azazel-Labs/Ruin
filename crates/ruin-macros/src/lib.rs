@@ -194,6 +194,15 @@ enum Item {
         value: Ident,
         body: Vec<Named>,
     },
+    /// A table whose cells hold widgets: what's built for a row's item and a column, which the page names.
+    TableWith {
+        name: Ident,
+        args: Vec<Expr>,
+        options: words::Options,
+        item: Ident,
+        column: Ident,
+        body: Vec<Named>,
+    },
     Element {
         tag: Ident,
         classes: Vec<String>,
@@ -436,6 +445,17 @@ impl Parse for Item {
                     args,
                     options,
                     value,
+                    body,
+                });
+            }
+            if n == "table_with" && input.peek(syn::token::Brace) {
+                let (item, column, body) = words::parse_cell_body(input, &name)?;
+                return Ok(Item::TableWith {
+                    name,
+                    args,
+                    options,
+                    item,
+                    column,
                     body,
                 });
             }
@@ -961,6 +981,18 @@ impl Cx {
             } => {
                 let before = options.before(self);
                 let made = self.prop_of(name, args, options, value, body);
+                quote! {{ #before #made }}
+            }
+            Item::TableWith {
+                name,
+                args,
+                options,
+                item,
+                column,
+                body,
+            } => {
+                let before = options.before(self);
+                let made = self.table_with(name, args, item, column, body);
                 quote! {{ #before #made }}
             }
             Item::Component {

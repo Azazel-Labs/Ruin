@@ -1,0 +1,1 @@
+**Widgets in the cells of `ruin::widgets`' tables.** `Ui::table_with`, and `table_with` in `ui!`, build a cell with any widgets, as immediate mode's and C's tables do. A cell's item is a `Var` that writes back to the app's rows, and only the rows in view are built. `table` stays, for cells of text.

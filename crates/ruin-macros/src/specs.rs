@@ -460,6 +460,13 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "table_with",
+        args: &["rows", "vars", "compare"],
+        more: false,
+        body: true,
+        handler: false,
+    },
+    Spec {
         name: "log",
         args: &["lines", "show"],
         more: false,

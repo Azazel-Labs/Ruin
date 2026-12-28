@@ -71,6 +71,60 @@ unsafe extern "C" fn c_cell(ui: *mut RuinUi, row: usize, column: usize, data: *m
     }
 }
 
+/// The flags' indices in the order `sort` shows them.
+fn sorted_flags(sort: im::Sort, flags: &[bool]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..flags.len()).collect();
+    if sort.column.is_some() {
+        order.sort_by(|&a, &b| sort.order(flags[a].cmp(&flags[b])));
+    }
+    order
+}
+
+fn lit(on: bool) -> &'static str {
+    if on { "lit" } else { "dark" }
+}
+
+fn im_table_of_widgets(ui: &mut im::Ui<'_>, v: &mut Values) {
+    let mut cols = columns(v.widths);
+    let order = sorted_flags(v.sort, &v.flags);
+    let mut shown = v.row.and_then(|r| order.iter().position(|&o| o == r));
+    let flags = &mut v.flags;
+    ui.table(
+        "lamps",
+        &mut cols,
+        &mut v.sort,
+        order.len(),
+        &mut shown,
+        |ui, row, col| match col {
+            0 => _ = ui.checkbox("On", &mut flags[order[row]]),
+            _ => _ = ui.text(lit(flags[order[row]])),
+        },
+    );
+    v.row = shown.map(|s| order[s]);
+    v.widths = [cols[0].width, cols[1].width];
+}
+
+fn c_flag_order(v: &CValues) -> Vec<usize> {
+    let sort = im::Sort {
+        column: (v.sort.column != RUIN_NO_SELECTION).then_some(v.sort.column),
+        descending: v.sort.descending,
+    };
+    sorted_flags(sort, &v.flags[..v.flag_count])
+}
+
+unsafe extern "C" fn c_lamp(ui: *mut RuinUi, row: usize, column: usize, data: *mut std::ffi::c_void) {
+    // SAFETY: the table below passes the CValues it was given, which nothing else uses meanwhile.
+    unsafe {
+        let v = data.cast::<CValues>();
+        let at = c_flag_order(&*v)[row];
+        if column == 0 {
+            ruin_ui_checkbox(ui, str("On"), &raw mut (*v).flags[at]);
+        } else {
+            ruin_ui_text(ui, str(lit((*v).flags[at])));
+        }
+    }
+}
+
 /// What a tree's item with nothing under it builds.
 extern "C" fn leaf(_: *mut RuinUi, _: *mut std::ffi::c_void) {}
 
@@ -203,6 +257,68 @@ fn table_vars(v: &super::Vars) -> TableVars {
     }
 }
 
+fn table_of_widgets() -> Part {
+    Part {
+        what: "table of widgets",
+        im: has(&["table"], im_table_of_widgets),
+        widgets: has(&["table_with"], |ui, doc, at, v| {
+            ui.table_with(
+                doc,
+                at,
+                &v.flags,
+                &table_vars(v),
+                |ui, doc, at, on, col| match col {
+                    0 => _ = ui.checkbox(doc, at, "On", &on),
+                    _ => _ = ui.text(doc, at, move || lit(on.get())),
+                },
+                |a, b, _| a.cmp(b),
+            );
+        }),
+        markup: has(&["table_with"], |ui, doc, at, v| {
+            let vars = table_vars(v);
+            ui! { ui, doc, at; []
+                table_with(v.flags, vars, |a, b, _| a.cmp(b)) { |on, col|
+                    if col == 0 { checkbox("On", on) }
+                    if col == 1 { text(lit(on.get())) }
+                }
+            };
+        }),
+        c: has(
+            &["table"],
+            c!(|ui, v| {
+                let order = c_flag_order(&*v);
+                let mut shown = order.iter().position(|&o| o == (*v).row).unwrap_or(RUIN_NO_SELECTION);
+                let mut cols = [("Name", true), ("Size", false)].map(|(name, sortable)| RuinColumn {
+                    name: str(name),
+                    width: 0.0,
+                    sortable,
+                });
+                cols[0].width = (*v).widths[0];
+                cols[1].width = (*v).widths[1];
+                ruin_ui_table(
+                    ui,
+                    str("lamps"),
+                    cols.as_mut_ptr(),
+                    cols.len(),
+                    &raw mut (*v).sort,
+                    order.len(),
+                    &raw mut shown,
+                    Some(c_lamp),
+                    v.cast(),
+                );
+                (*v).row = order.get(shown).copied().unwrap_or(RUIN_NO_SELECTION);
+                (*v).widths = [cols[0].width, cols[1].width];
+            }),
+        ),
+        steps: &[
+            Step::Click(".ru-check:2"),
+            Step::Click("dark"),
+            Step::Click("Name"),
+            Step::Click("Name"),
+        ],
+    }
+}
+
 fn boxes() -> Vec<Row> {
     vec![
         Row {
@@ -263,76 +379,79 @@ fn boxes() -> Vec<Row> {
         Row {
             name: "Table (resizable, sortable, virtual rows)",
             about: "a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view \
-                    are built. In im and C the app sorts and a cell holds any widgets; `ruin::widgets` sorts by a \
-                    compare function, and its cells are text",
-            next: "keys through the rows; the widgets' cells holding widgets",
-            parts: vec![Part {
-                what: "table",
-                im: has(&["table"], im_table),
-                widgets: has(&["table"], |ui, doc, at, v| {
-                    let rows = ui.var(FILES.to_vec());
-                    let vars = table_vars(v);
-                    ui.table(
-                        doc,
-                        at,
-                        &rows,
-                        &vars,
-                        |f, col, out| match col {
-                            0 => out.push_str(f.0),
-                            _ => out.push_str(&f.1.to_string()),
-                        },
-                        |a, b, _| by_name(a, b),
-                    );
-                }),
-                markup: has(&["table"], |ui, doc, at, v| {
-                    let (rows, vars) = (ui.var(FILES.to_vec()), table_vars(v));
-                    ui! { ui, doc, at; []
-                        table(
-                            rows,
-                            vars,
+                    are built, and a cell holds any widgets. In im and C the app sorts; `ruin::widgets` sorts by a \
+                    compare function, and `table` there is the quick one for text",
+            next: "keys through the rows",
+            parts: vec![
+                Part {
+                    what: "table",
+                    im: has(&["table"], im_table),
+                    widgets: has(&["table"], |ui, doc, at, v| {
+                        let rows = ui.var(FILES.to_vec());
+                        let vars = table_vars(v);
+                        ui.table(
+                            doc,
+                            at,
+                            &rows,
+                            &vars,
                             |f, col, out| match col {
                                 0 => out.push_str(f.0),
                                 _ => out.push_str(&f.1.to_string()),
                             },
                             |a, b, _| by_name(a, b),
-                        )
-                    };
-                }),
-                c: has(
-                    &["table"],
-                    c!(|ui, v| {
-                        let order = c_sorted((*v).sort);
-                        let mut shown = order.iter().position(|&o| o == (*v).row).unwrap_or(RUIN_NO_SELECTION);
-                        let mut cols = [("Name", true), ("Size", false)].map(|(name, sortable)| RuinColumn {
-                            name: str(name),
-                            width: 0.0,
-                            sortable,
-                        });
-                        cols[0].width = (*v).widths[0];
-                        cols[1].width = (*v).widths[1];
-                        ruin_ui_table(
-                            ui,
-                            str("files"),
-                            cols.as_mut_ptr(),
-                            cols.len(),
-                            &raw mut (*v).sort,
-                            FILES.len(),
-                            &raw mut shown,
-                            Some(c_cell),
-                            v.cast(),
                         );
-                        (*v).row = order.get(shown).copied().unwrap_or(RUIN_NO_SELECTION);
-                        (*v).widths = [cols[0].width, cols[1].width];
                     }),
-                ),
-                steps: &[
-                    Step::Click("Name"),
-                    Step::Click("app.rs"),
-                    Step::Click("Name"),
-                    Step::Drag(".ru-grip", 25.0, 0.0),
-                    Step::Click("90"),
-                ],
-            }],
+                    markup: has(&["table"], |ui, doc, at, v| {
+                        let (rows, vars) = (ui.var(FILES.to_vec()), table_vars(v));
+                        ui! { ui, doc, at; []
+                            table(
+                                rows,
+                                vars,
+                                |f, col, out| match col {
+                                    0 => out.push_str(f.0),
+                                    _ => out.push_str(&f.1.to_string()),
+                                },
+                                |a, b, _| by_name(a, b),
+                            )
+                        };
+                    }),
+                    c: has(
+                        &["table"],
+                        c!(|ui, v| {
+                            let order = c_sorted((*v).sort);
+                            let mut shown = order.iter().position(|&o| o == (*v).row).unwrap_or(RUIN_NO_SELECTION);
+                            let mut cols = [("Name", true), ("Size", false)].map(|(name, sortable)| RuinColumn {
+                                name: str(name),
+                                width: 0.0,
+                                sortable,
+                            });
+                            cols[0].width = (*v).widths[0];
+                            cols[1].width = (*v).widths[1];
+                            ruin_ui_table(
+                                ui,
+                                str("files"),
+                                cols.as_mut_ptr(),
+                                cols.len(),
+                                &raw mut (*v).sort,
+                                FILES.len(),
+                                &raw mut shown,
+                                Some(c_cell),
+                                v.cast(),
+                            );
+                            (*v).row = order.get(shown).copied().unwrap_or(RUIN_NO_SELECTION);
+                            (*v).widths = [cols[0].width, cols[1].width];
+                        }),
+                    ),
+                    steps: &[
+                        Step::Click("Name"),
+                        Step::Click("app.rs"),
+                        Step::Click("Name"),
+                        Step::Drag(".ru-grip", 25.0, 0.0),
+                        Step::Click("90"),
+                    ],
+                },
+                table_of_widgets(),
+            ],
         },
         Row {
             name: "Log, console",

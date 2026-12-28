@@ -98,8 +98,9 @@ use popups::Popups;
 ///   panel by its name, as a `match` does.
 /// - `tooltip(of, "What it does")` and `context_menu(on) { .. }`, for something named with `@`.
 ///   `combo_enum("Mode", mode, &NAMES)`; `combo_with("Mode", shown) { option("Fast", chosen) => pick() }`.
-///   `table(rows, vars, |row, column, out| .., |a, b, column| ..)` and `log(lines, |line, out| ..)`. A `table` or
-///   an `option` that's given no values, `table { .. }`, is the plain element.
+///   `table(rows, vars, |row, column, out| .., |a, b, column| ..)` and `log(lines, |line, out| ..)`;
+///   `table_with(rows, vars, |a, b, column| ..) { |row, column| if column == 0 { .. } }` builds widgets in its cells,
+///   `row` a `Var` of the row's item ([`Ui::table_with`]). A `table` or an `option` that's given no values, `table { .. }`, is the plain element.
 /// - After any widget's arguments, classes of the page's own: `button("Go", class = "big", class:busy = on.get())`
 ///   ([`Ui::class`]). A `tool` or a `tree_item` takes `icon = "+"`, a `field`, a `textarea` or a `search`
 ///   `hints = TextInputHints { .. }`, and a `dock` `hooks = DockHooks::new()..`. A property's row takes
@@ -367,6 +368,7 @@ mod scene_events;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
+mod table_with;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -385,6 +387,8 @@ mod tests_places;
 mod tests_prop_list;
 #[cfg(test)]
 mod tests_props;
+#[cfg(test)]
+mod tests_table_with;
 #[cfg(test)]
 mod tests_toasts;
 #[cfg(test)]

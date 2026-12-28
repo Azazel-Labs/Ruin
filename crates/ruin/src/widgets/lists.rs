@@ -180,7 +180,7 @@ impl Ui {
     /// order `compare` (given two rows and the column) puts them; dragging a heading's edge sets its column's
     /// width; a press on a row sets `vars.selected` to its index in `rows`. Give it a height (it fills a panel's
     /// body); the columns scroll sideways when they're wider than it. Its rows are made at the first update
-    /// after it's drawn.
+    /// after it's drawn. [`Ui::table_with`] has widgets in its cells.
     #[track_caller]
     pub fn table<T: 'static>(
         &mut self,
@@ -191,22 +191,9 @@ impl Ui {
         cell: impl Fn(&T, usize, &mut String) + 'static,
         compare: impl Fn(&T, &T, usize) -> Ordering + 'static,
     ) -> NodeId {
-        let table = self.component(doc, parent, &c::TABLE).node;
-        let cols = vars.columns.clone();
-        let mut buf = String::new();
-        self.effect(doc, move |doc| {
-            buf.clear();
-            cols.with(|c| write_column_widths(c, &mut buf));
-            doc.set_attr(table, "style", Some(&buf));
-        });
-        let head = self.component(doc, table, &c::TABLE_HEAD).node;
-        let count = vars.columns.with(Vec::len);
+        let (table, body, count) = self.table_parts(doc, parent, vars);
+        // The template of its rows.
         let mut style = String::new();
-        for i in 0..count {
-            self.heading(doc, head, i, vars);
-        }
-        // The body, and the template of its rows.
-        let body = self.component(doc, table, &c::TABLE_BODY).node;
         let template = self.component(doc, body, &c::TABLE_ROW).node;
         for i in 0..count {
             let td = self.component(doc, template, &c::TABLE_CELL).node;
@@ -288,6 +275,30 @@ impl Ui {
             });
         });
         table
+    }
+
+    /// A table's element with `vars`' headings, its body, and how many columns it has.
+    #[track_caller]
+    pub(super) fn table_parts(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        vars: &TableVars,
+    ) -> (NodeId, NodeId, usize) {
+        let table = self.component(doc, parent, &c::TABLE).node;
+        let cols = vars.columns.clone();
+        let mut buf = String::new();
+        self.effect(doc, move |doc| {
+            buf.clear();
+            cols.with(|c| write_column_widths(c, &mut buf));
+            doc.set_attr(table, "style", Some(&buf));
+        });
+        let head = self.component(doc, table, &c::TABLE_HEAD).node;
+        let count = vars.columns.with(Vec::len);
+        for i in 0..count {
+            self.heading(doc, head, i, vars);
+        }
+        (table, self.component(doc, table, &c::TABLE_BODY).node, count)
     }
 
     /// Table column `i`'s heading: a click sorts by it (when it's sortable), and dragging its edge sizes it.

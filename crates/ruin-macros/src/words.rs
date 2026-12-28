@@ -7,7 +7,7 @@ use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::ParseStream;
 use syn::{Expr, Ident, LitStr, Pat, Token, braced, parenthesized};
 
-use crate::{Cx, Item, Named, parse_body, parse_name};
+use crate::{Cx, Item, Named, parse_body, parse_items, parse_name};
 
 /// What's named after a widget's arguments: `button("Save", class = "big", class:busy = saving.get())`.
 #[derive(Default)]
@@ -335,7 +335,52 @@ pub(crate) fn parse_named_body(input: ParseStream<'_>, row: &Ident) -> syn::Resu
     Ok((value, body))
 }
 
+/// What a `table_with`'s cells hold, after names for the row's item and the column: `{ |file, column| .. }`.
+pub(crate) fn parse_cell_body(input: ParseStream<'_>, table: &Ident) -> syn::Result<(Ident, Ident, Vec<Named>)> {
+    let inner;
+    braced!(inner in input);
+    let names = |inner: ParseStream<'_>| {
+        inner.parse::<Token![|]>()?;
+        let item = inner.parse()?;
+        inner.parse::<Token![,]>()?;
+        let column = inner.parse()?;
+        inner.parse::<Token![|]>()?;
+        Ok((item, column))
+    };
+    let (item, column) = names(&inner).map_err(|_: syn::Error| {
+        syn::Error::new(
+            table.span(),
+            "`table_with` names the row's item and the column its cells are built for: \
+             `table_with(rows, vars, compare) { |item, column| .. }`",
+        )
+    })?;
+    Ok((item, column, parse_items(&inner)?))
+}
+
 impl Cx {
+    /// `table_with(rows, vars, compare) { |item, column| .. }`.
+    pub(crate) fn table_with(
+        &self,
+        name: &Ident,
+        args: &[Expr],
+        item: &Ident,
+        column: &Ident,
+        body: &[Named],
+    ) -> TokenStream {
+        let (k, ui, doc, parent) = (&self.krate, &self.ui, &self.doc, &self.parent);
+        let (rows, vars, compare) = (&args[0], &args[1], self.given(&args[2]));
+        let mut cx = self.clone();
+        cx.vars.insert(item.to_string());
+        let inner = cx.inside(body);
+        let clones = self.clones(inner.clone(), Some(item));
+        quote_spanned! {name.span()=>
+            #ui.#name(#doc, #parent, &(#rows), &(#vars), {
+                #clones
+                move |#ui: &mut #k::Ui, #doc: &mut #k::Document, #parent: #k::NodeId, #item, #column: usize| { #inner }
+            }, #compare)
+        }
+    }
+
     /// `prop_many(name, [a, b]) { value => { .. } }`, and `prop_list(name, items, || new) { item => { .. } }`, whose
     /// items can have rows of their own: `{ item => { value() { .. } rows() { .. } } }`.
     pub(crate) fn prop_of(
