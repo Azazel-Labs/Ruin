@@ -131,7 +131,15 @@ pub(super) fn rows() -> Vec<Row> {
                     let clicks = v.clicks.clone();
                     ui.menu_item(doc, popup, "Delete", "Del", move |_| clicks.update(|c| *c += 1));
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["context_menu"], |ui, doc, at, v| {
+                    let clicks = &v.clicks;
+                    ui! { ui, doc, at; [clicks]
+                        on @ button("Crate")
+                        context_menu(on) {
+                            menu_item("Delete", "Del") => clicks.update(|c| *c += 1)
+                        }
+                    };
+                }),
                 c: has(
                     &["context_menu"],
                     c!(|ui, v| {

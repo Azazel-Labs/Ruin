@@ -333,7 +333,16 @@ fn kinds() -> Vec<Part> {
                 let row = ui.prop(doc, rows, "Mass");
                 ui.drag(doc, row, "", &v.amount, DragSpec::default());
             }),
-            markup: no("to come: `ui!` has no word for it"),
+            markup: has(&["prop_node"], |ui, doc, at, v| {
+                ui! { ui, doc, at; []
+                    props() {
+                        prop_node("Body", v.open) {
+                            value() { label("2 parts") }
+                            rows() { prop("Mass") { drag("", v.amount, DragSpec::default()) } }
+                        }
+                    }
+                };
+            }),
             c: has(
                 &["prop_node"],
                 c!(|ui, v| {

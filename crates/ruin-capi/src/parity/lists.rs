@@ -6,7 +6,7 @@ use ruin::document::Key;
 use ruin::im;
 use ruin::widgets::{Level, TableVars, TreeView, ui};
 
-use super::{CValues, Part, Row, Step, Values, columns, has, no, str};
+use super::{CValues, Part, Row, Step, Values, columns, has, str};
 use crate::immediate::{RuinBuild, RuinUi};
 use crate::immediate_collections::*;
 use crate::immediate_layout::*;
@@ -115,7 +115,15 @@ fn tree() -> Row {
                 });
                 ui.tree_item(doc, &tree, "Crates", 2, None, |_, _, _| {});
             }),
-            markup: no("to come: `ui!` has no word for it"),
+            markup: has(&["tree_view", "tree_item"], |ui, doc, at, v| {
+                let open = &v.open;
+                ui! { ui, doc, at; [open]
+                    tree_view(v.row) {
+                        tree_item("World", 0, open) { tree_item("Sun", 1) }
+                        tree_item("Crates", 2)
+                    }
+                };
+            }),
             c: has(
                 &["tree_view", "tree_item"],
                 c!(|ui, v| {
@@ -159,6 +167,15 @@ fn tree() -> Row {
                 Step::Click(".ru-arrow"),
             ],
         }],
+    }
+}
+
+/// What the retained table keeps its state in.
+fn table_vars(v: &super::Vars) -> TableVars {
+    TableVars {
+        columns: v.columns.clone(),
+        sort: v.sort.clone(),
+        selected: v.row.clone(),
     }
 }
 
@@ -230,11 +247,7 @@ fn boxes() -> Vec<Row> {
                 im: has(&["table"], im_table),
                 widgets: has(&["table"], |ui, doc, at, v| {
                     let rows = ui.var(FILES.to_vec());
-                    let vars = TableVars {
-                        columns: v.columns.clone(),
-                        sort: v.sort.clone(),
-                        selected: v.row.clone(),
-                    };
+                    let vars = table_vars(v);
                     ui.table(
                         doc,
                         at,
@@ -247,7 +260,20 @@ fn boxes() -> Vec<Row> {
                         |a, b, _| by_name(a, b),
                     );
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["table"], |ui, doc, at, v| {
+                    let (rows, vars) = (ui.var(FILES.to_vec()), table_vars(v));
+                    ui! { ui, doc, at; []
+                        table(
+                            rows,
+                            vars,
+                            |f, col, out| match col {
+                                0 => out.push_str(f.0),
+                                _ => out.push_str(&f.1.to_string()),
+                            },
+                            |a, b, _| by_name(a, b),
+                        )
+                    };
+                }),
                 c: has(
                     &["table"],
                     c!(|ui, v| {
@@ -300,7 +326,15 @@ fn boxes() -> Vec<Row> {
                         l.0
                     });
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["log"], |ui, doc, at, _| {
+                    let lines = ui.var(LINES.to_vec());
+                    ui! { ui, doc, at; []
+                        log(lines, |l, out| {
+                            out.push_str(l.1);
+                            l.0
+                        })
+                    };
+                }),
                 c: has(
                     &["log"],
                     c!(|ui, _v| {

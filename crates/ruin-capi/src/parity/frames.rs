@@ -4,7 +4,7 @@ use ruin::document::Key;
 use ruin::im;
 use ruin::widgets::{DockHooks, PanelOptions, ui};
 
-use super::{CValues, Part, Row, Step, Values, has, no, str};
+use super::{CValues, Part, Row, Step, Values, has, str};
 use crate::ffi::RuinStr;
 use crate::immediate::RuinUi;
 use crate::immediate_dock::*;
@@ -68,6 +68,17 @@ unsafe extern "C" fn c_may_close(name: RuinStr, _: *mut std::ffi::c_void) -> boo
     unsafe { std::slice::from_raw_parts(name.ptr.cast::<u8>(), name.len) != b"A" }
 }
 
+/// The retained dock's: an item in tabs' menus, and a panel that doesn't close.
+fn hooks(v: &super::Vars) -> DockHooks {
+    let clicks = v.clicks.clone();
+    DockHooks::new()
+        .tab_menu(move |ui, doc, at, _| {
+            let clicks = clicks.clone();
+            ui.menu_item(doc, at, "Count", "", move |_| clicks.update(|c| *c += 1));
+        })
+        .may_close(|_, name| name != "A")
+}
+
 pub(super) fn rows() -> Vec<Row> {
     let mut rows = panes();
     rows.push(docks());
@@ -120,7 +131,14 @@ fn panes() -> Vec<Row> {
                         ui.label(doc, left, "Left");
                         ui.label(doc, right, "Right");
                     }),
-                    markup: no("to come: `ui!` has no word for it"),
+                    markup: has(&["split_h", "pane"], |ui, doc, at, v| {
+                        ui! { ui, doc, at; []
+                            split_h(v.amount) {
+                                pane() { label("Left") }
+                                pane() { label("Right") }
+                            }
+                        };
+                    }),
                     c: has(
                         &["split_h", "pane"],
                         c!(|ui, v| {
@@ -163,7 +181,14 @@ fn panes() -> Vec<Row> {
                         ui.label(doc, top, "Top");
                         ui.label(doc, bottom, "Bottom");
                     }),
-                    markup: no("to come: `ui!` has no word for it"),
+                    markup: has(&["split_v", "pane"], |ui, doc, at, v| {
+                        ui! { ui, doc, at; []
+                            split_v(v.amount) {
+                                pane() { label("Top") }
+                                pane() { label("Bottom") }
+                            }
+                        };
+                    }),
                     c: has(
                         &["split_v", "pane"],
                         c!(|ui, v| {
@@ -244,7 +269,9 @@ fn panes() -> Vec<Row> {
                         let pane = ui.pane(doc, app);
                         ui.label(doc, pane, "Fills it");
                     }),
-                    markup: no("to come: `ui!` has no word for it"),
+                    markup: has(&["pane"], |ui, doc, at, _| {
+                        ui! { ui, doc, at; [] app() { pane() { label("Fills it") } } };
+                    }),
                     c: has(
                         &["pane"],
                         c!(|ui, v| {
@@ -291,7 +318,14 @@ fn docks() -> Row {
                         ui.label(doc, at, name);
                     });
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["dock"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; []
+                        dock(v.layout) {
+                            "A" => { label("A") }
+                            name => { label(name) }
+                        }
+                    };
+                }),
                 c: has(
                     &["dock"],
                     c!(|ui, v| {
@@ -309,18 +343,15 @@ fn docks() -> Row {
                 im: has(&["dock_with"], im_dock_with),
                 widgets: has(&["dock_with"], |ui, doc, at, v| {
                     v.layout.update(|l| l.set_defaults(closable()));
-                    let clicks = v.clicks.clone();
-                    let hooks = DockHooks::new()
-                        .tab_menu(move |ui, doc, at, _| {
-                            let clicks = clicks.clone();
-                            ui.menu_item(doc, at, "Count", "", move |_| clicks.update(|c| *c += 1));
-                        })
-                        .may_close(|_, name| name != "A");
-                    ui.dock_with(doc, at, &v.layout, hooks, |ui, doc, at, name| {
+                    ui.dock_with(doc, at, &v.layout, hooks(v), |ui, doc, at, name| {
                         ui.label(doc, at, name);
                     });
                 }),
-                markup: no("to come: `ui!` has no word for it"),
+                markup: has(&["dock", "hooks"], |ui, doc, at, v| {
+                    v.layout.update(|l| l.set_defaults(closable()));
+                    let hooks = hooks(v);
+                    ui! { ui, doc, at; [] dock(v.layout, hooks = hooks) { name => { label(name) } } };
+                }),
                 c: has(
                     &["dock_with"],
                     c!(|ui, v| {
@@ -419,7 +450,9 @@ fn bars() -> Vec<Row> {
                     widgets: has(&["icon"], |ui, doc, at, _| {
                         ui.icon(ICON).tool(doc, at, "Add", || false, |_| {});
                     }),
-                    markup: no("to come: `ui!` has no word for it"),
+                    markup: has(&["tool", "icon"], |ui, doc, at, _| {
+                        ui! { ui, doc, at; [] tool("Add", false, icon = ICON) };
+                    }),
                     c: has(
                         &["icon"],
                         c!(|ui, _v| {
