@@ -1085,19 +1085,38 @@ impl<'a> Builder<'a> {
     /// Where an outer shadow of the box `shape` isn't drawn, and the shape its background fills. CSS has both be
     /// the box, but two layers cut along the same antialiased edge add up short of the whole pixel: a hard shadow
     /// the color of the border shows a light seam along it, and a background under a border bleeds into its
-    /// outer edge. So when the edge is opaque (a solid background, or solid borders 2px wide or more all round)
-    /// the shadow's hole is a pixel smaller, reaching under the edge's soft pixels, and under such a border the
-    /// background is a pixel smaller too, its edge hidden under the border's solid middle.
+    /// outer edge. So under a border that hides it, the background is up to a pixel smaller
+    /// ([`fill_insets`]), its edge hidden, and where the edge is opaque (a solid background, or such a border) the
+    /// shadow's hole is smaller too, reaching under the edge's soft pixels.
     fn edge_shapes(&self, node: NodeId, style: &ComputedStyle, shape: RRect, border: [f32; 4]) -> (RRect, RRect) {
         let still = self.track(node, Animatable::BackgroundColor).is_none();
         let bg = self.bg_fill(node, style).is_some_and(|c| c.a >= 1.0) && still;
-        let ring = self.ring_hides_fill(node, style, border);
-        let inner = shape.outset(-1.0);
-        (if bg || ring { inner } else { shape }, if ring { inner } else { shape })
+        let insets = self.hidden_insets(node, style, border);
+        let fill = insets.map_or(shape, |s| shape.inset(s));
+        let hole = match insets {
+            _ if bg => shape.outset(-1.0),
+            _ => fill,
+        };
+        (hole, fill)
     }
 
-    /// Whether the box's border is solid, opaque, still and 2px wide or more all round, so its background is
-    /// filled a pixel inside it (see [`Builder::edge_shapes`]).
+    /// How far inside its border box the box's background is filled ([`fill_insets`]): `None`, to the edges, under
+    /// a border whose colors are on their way to or from one that isn't opaque, or that's an image, which may let it
+    /// show anywhere.
+    pub(crate) fn hidden_insets(&self, node: NodeId, style: &ComputedStyle, border: [f32; 4]) -> Option<[f32; 4]> {
+        if border == [0.0; 4]
+            || style.border_image.is_some()
+            || self.track(node, Animatable::BorderImageSource).is_some()
+        {
+            return None;
+        }
+        let insets = fill_insets(border, self.border_colors(node, style).0, style.border_style)?;
+        let mut moving = Animatable::BORDER_COLORS.iter().filter_map(|&p| self.track(node, p));
+        moving.all(|k| self.media.tracks[k].opaque()).then_some(insets)
+    }
+
+    /// Whether the box's border is solid, opaque, still and 2px wide or more all round, so what's drawn up to a pixel
+    /// under any of its edges is hidden.
     pub(crate) fn ring_hides_fill(&self, node: NodeId, style: &ComputedStyle, border: [f32; 4]) -> bool {
         // Widths and styles first: most borders are thinner, and the colors look for transitions.
         if !(0..4).all(|k| border[k] >= 2.0 && style.border_style[k] == BorderStyle::Solid) {
@@ -1180,6 +1199,18 @@ impl<'a> Builder<'a> {
                 true,
             );
         }
+        // An inner shadow too goes on a little way under a border that hides it, rather than end along the border's
+        // inner edge with the background showing between them. Not through the gap of a double one, nor where the corners it has to
+        // follow are worked out from the padding box: moving ones, and those of another shape.
+        let under = if fill.rect == shape.rect
+            || style.border_style.contains(&BorderStyle::Double)
+            || style.corner_shape.is_some()
+            || Animatable::RADII.iter().any(|&p| self.track(node, p).is_some())
+        {
+            padding_shape
+        } else {
+            shape.inset(border.map(|w| w - (w / 2.0).min(1.0)))
+        };
         for s in style
             .box_shadow
             .iter()
@@ -1193,7 +1224,7 @@ impl<'a> Builder<'a> {
             let (x, y) = (px(s.x, ctx), px(s.y, ctx));
             let spread = px(s.spread, ctx);
             self.cmds.push(Cmd::InsetShadow {
-                shape: padding_shape,
+                shape: under,
                 hole: padding_shape.outset(-spread).translate(x, y),
                 color,
                 sigma: px(s.blur, ctx).max(0.0) / 2.0,

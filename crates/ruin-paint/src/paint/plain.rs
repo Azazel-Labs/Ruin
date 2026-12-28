@@ -178,7 +178,7 @@ impl<'a> Builder<'a> {
         if filled {
             self.cmds.push(Cmd::Fill {
                 joins: [false; 4],
-                shape: if ring { shape.outset(-1.0) } else { shape },
+                shape: fill_insets(b.border, colors, style.border_style).map_or(shape, |s| shape.inset(s)),
                 paint: Paint::Solid(background),
             });
         }

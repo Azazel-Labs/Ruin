@@ -75,8 +75,8 @@ pub(crate) struct BgPlan<'s> {
 }
 
 impl<'s> BgPlan<'s> {
-    /// Where layer `k` shows when it isn't the border box (`None`, which `decorate` draws as it always has,
-    /// a gradient in the fill's shape and an image in the border box): its padding or content box.
+    /// Where layer `k` shows when it isn't the border box (`None`, which `decorate` draws in the
+    /// fill's shape): its padding or content box.
     pub(crate) fn clip(&self, k: usize) -> Option<RRect> {
         match BackgroundLayers::clip(self.layers, k) {
             BgClip::BorderBox | BgClip::Text => None,

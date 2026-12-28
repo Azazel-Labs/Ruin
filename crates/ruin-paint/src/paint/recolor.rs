@@ -70,7 +70,9 @@ impl Builder<'_> {
                             paint: Paint::Solid(_),
                             ..
                         },
-                    )) if (shape.rect.w < b.rect.w) == self.ring_hides_fill(b.node, style, b.border) => {
+                    )) if (shape.rect.w < b.rect.w || shape.rect.h < b.rect.h)
+                        == self.hidden_insets(b.node, style, b.border).is_some() =>
+                    {
                         out.push((bc.decor.start as usize + k, DecorColor::Fill(bg)));
                     }
                     _ => return give_up(out, mark),

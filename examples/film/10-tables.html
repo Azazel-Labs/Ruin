@@ -39,7 +39,7 @@
   .list > div { animation: scrolls 1.9s linear 29.2s both; } @keyframes scrolls { to { translate: 0 -168px; } }
   .list > div > div { height: 36px; margin-bottom: 6px; padding-left: 14px; border-radius: 9px; font-size: 20px; line-height: 36px; font-weight: 800; }
   .btn { position: absolute; left: 48px; top: 268px; width: 186px; height: 80px; } .btn > * { position: absolute; inset: 0; border-radius: 22px; box-sizing: border-box; }
-  .btn .f { background-color: var(--tomato); animation: to-blue .15s linear 35s both; } @keyframes to-blue { to { background-color: #2348ff; } }
+  .btn .f { inset: 1px; border-radius: 21px; background-color: var(--tomato); animation: to-blue .15s linear 35s both; } @keyframes to-blue { to { background-color: #2348ff; } }
   .btn .sh { inset: 9px 12px auto; height: 26px; border-radius: 13px; background: linear-gradient(rgba(255, 255, 255, .75), rgba(255, 255, 255, .2)); animation: wipes .4s var(--out) 39.1s both; } @keyframes wipes { from { clip-path: inset(0 162px 0 0); } to { clip-path: inset(0 0 0 0); } }
   .btn b { text-align: center; font-size: 38px; line-height: 78px; font-weight: 900; letter-spacing: -.03em; color: var(--paper); }
   .order { position: absolute; left: 24px; top: 390px; display: flex; align-items: center; height: 44px; font-size: 20px; font-weight: 800; animation: fade-in .3s linear 37.6s both, gone .2s linear 40.9s forwards; } @keyframes fade-in { from { opacity: 0; } }

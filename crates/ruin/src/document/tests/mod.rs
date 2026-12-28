@@ -19,6 +19,7 @@ mod background_space;
 mod backgrounds;
 mod bars;
 mod border_animation;
+mod border_bleed;
 mod border_gradient;
 mod border_space;
 mod placed_images;
