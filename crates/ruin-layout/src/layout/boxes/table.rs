@@ -807,6 +807,7 @@ impl<M: Measure> View<'_, M> {
     /// The cells at their columns' widths, and how tall each is. Laid out for real, or for its baseline, a cell's
     /// layout is kept: most need no other.
     fn cell_heights(&mut self, n: NodeId, grid: &Grid, xs: &Tracks, table: f32, perform: bool) -> Vec<Placed> {
+        self.boxes.tables_sized += 1;
         let mut any = false;
         let mut placed = Vec::with_capacity(grid.cells.len());
         for &cell in &grid.cells {
@@ -819,13 +820,15 @@ impl<M: Measure> View<'_, M> {
             let scrolls = !(auto(n) && auto(cell.node)) && self.scrolls_tall(cell.node);
             any |= by_baseline || scrolls;
             let mut rough = false;
+            let mut reach = 0.0;
             let (output, kept) = if perform || by_baseline || scrolls {
-                // How tall it is counts here, and most in rows as tall as they say are laid out once more: an inline
-                // box in it that's known to come out as big is left as it is, or tables in each other would each double
-                // how often the next is laid out.
+                // How tall it is counts here, and most in rows as tall as they say are laid out once more: a cell or an
+                // inline box in it that's known to come out as big is left as it is, or tables in each other would each
+                // double how often the next is laid out.
                 let outer = std::mem::replace(&mut self.boxes.measuring, true);
                 let skipped = self.boxes.skipped;
-                let out = self.lay_out_cell(cell.node, width, None, table, false);
+                let out;
+                (out, reach) = self.lay_out_cell(cell.node, width, None, table, false);
                 self.boxes.measuring = outer;
                 if !outer && self.boxes.skipped != skipped {
                     self.boxes.skipped = skipped;
@@ -854,7 +857,7 @@ impl<M: Measure> View<'_, M> {
                 .max(px(style.min_size.height.into_raw()).unwrap_or(0.0));
             let mut natural = output.size.height;
             if scrolls {
-                natural = (natural - self.scrolled(cell.node)).max(0.0);
+                natural = (natural - reach).max(0.0);
             }
             let end = (natural - edges.bottom).max(0.0);
             let first = output
@@ -935,8 +938,18 @@ impl<M: Measure> View<'_, M> {
         }
     }
 
-    /// Lays cell `k` out `width` wide, and `height` tall if it's known.
-    fn lay_out_cell(&mut self, k: NodeId, width: f32, height: Option<f32>, table: f32, definite: bool) -> LayoutOutput {
+    /// Lays cell `k` out `width` wide, and `height` tall if it's known. With how far down its content then reaches in
+    /// that height or, with none, how much of the height it came out at is its scrollers' content's.
+    ///
+    /// While only that counts, one with a table in it that was laid out so before is left as it is.
+    fn lay_out_cell(
+        &mut self,
+        k: NodeId,
+        width: f32,
+        height: Option<f32>,
+        table: f32,
+        definite: bool,
+    ) -> (LayoutOutput, f32) {
         let room = self.line_room(k);
         let input = LayoutInput {
             run_mode: RunMode::PerformLayout,
@@ -960,7 +973,22 @@ impl<M: Measure> View<'_, M> {
             },
             vertical_margins_are_collapsible: Line::FALSE,
         };
-        self.compute_child_layout(k, input)
+        let measuring = self.boxes.measuring;
+        if measuring && let Some(m) = self.boxes.known(k, &input) {
+            let known = m.of_cell();
+            self.boxes.skipped += 1;
+            return known;
+        }
+        let before = self.boxes.tables_sized;
+        let out = self.compute_child_layout(k, input);
+        let reach = match height {
+            Some(_) => self.content_bottom(k),
+            None => self.scrolled(k),
+        };
+        if measuring && self.boxes.tables_sized != before {
+            self.boxes.keep_measured(k, Measured::cell(input, &out, reach));
+        }
+        (out, reach)
     }
 
     /// The rows, as tall as their cells and styles make them.

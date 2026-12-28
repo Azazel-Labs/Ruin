@@ -24,7 +24,7 @@ pub(crate) struct Objects {
     positioned: Vec<(usize, OofCandidates)>,
 }
 
-/// An inline box as it was laid out to measure the text it's in (see [`Boxes::measured`]).
+/// An inline box, or a cell, as it was laid out to measure the text or the table it's in (see [`Boxes::measured`]).
 #[derive(Clone, Debug)]
 pub(crate) struct Measured {
     /// What it was laid out from.
@@ -34,12 +34,60 @@ pub(crate) struct Measured {
     baseline: Option<f32>,
     /// The out-of-flow boxes in it that are placed in one further out.
     positioned: OofCandidates,
+    /// Of a cell: how far its content reached, or how much of its height was its scrollers' (see `View::lay_out_cell`).
+    reach: f32,
+}
+
+impl Measured {
+    /// Cell `out`, laid out from `input`.
+    pub(super) fn cell(input: LayoutInput, out: &LayoutOutput, reach: f32) -> Measured {
+        Measured {
+            input,
+            size: out.size,
+            baseline: out.baselines.first,
+            positioned: out.oof_candidates.clone(),
+            reach,
+        }
+    }
+
+    /// What a cell's table goes by of its layout, with its `reach`.
+    pub(super) fn of_cell(&self) -> (LayoutOutput, f32) {
+        let mut out = LayoutOutput::from_outer_size(self.size);
+        out.baselines = Baselines::from_first(self.baseline);
+        out.oof_candidates = self.positioned.clone();
+        (out, self.reach)
+    }
 }
 
 /// The most ways a box is laid out to measure its text that are kept from one layout to the next: the narrowest and
 /// widest it may be and two widths between, with a height to share and without. While boxes are laid out, all are: one
 /// deep in others is asked by each height they come out at.
 pub(super) const MEASURED: usize = 8;
+
+#[cfg(test)]
+std::thread_local! {
+    /// Has nothing in [`Boxes::measured`] be used, to compare with.
+    pub(crate) static KEEP_NOTHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl Boxes {
+    /// What box `k` came out as the last time it was measured from `input`, if that's kept.
+    pub(super) fn known(&self, k: NodeId, input: &LayoutInput) -> Option<&Measured> {
+        #[cfg(test)]
+        if KEEP_NOTHING.get() {
+            return None;
+        }
+        self.measured.get(&index(k))?.iter().find(|m| m.input == *input)
+    }
+
+    pub(super) fn keep_measured(&mut self, k: NodeId, m: Measured) {
+        let kept = self.measured.entry(index(k)).or_default();
+        if kept.len() == MEASURED {
+            self.grown.push(index(k));
+        }
+        kept.push(m);
+    }
+}
 
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n`, which has inline boxes in its text: they're its children, in the text's order. Each is
@@ -660,13 +708,10 @@ impl<M: Measure> View<'_, M> {
         parent_size: Size<Option<f32>>,
         may: bool,
     ) -> (Measured, bool) {
-        if may
-            && let Some(kept) = self.boxes.measured.get(&index(k))
-            && let Some(m) = kept.iter().find(|m| m.input == input)
-        {
+        if may && let Some(m) = self.boxes.known(k, &input) {
             return (m.clone(), true);
         }
-        let before = self.boxes.objects_sized;
+        let before = (self.boxes.objects_sized, self.boxes.tables_sized);
         let mut out = self.compute_child_layout(k, input);
         let positioned = out.oof_candidates.take();
         let baseline = match input.run_mode {
@@ -678,14 +723,11 @@ impl<M: Measure> View<'_, M> {
             size: out.size,
             baseline,
             positioned,
+            reach: 0.0,
         };
-        // One with no inline boxes in it is soon laid out again.
-        if may && self.boxes.objects_sized != before {
-            let kept = self.boxes.measured.entry(index(k)).or_default();
-            if kept.len() == MEASURED {
-                self.boxes.grown.push(index(k));
-            }
-            kept.push(m.clone());
+        // One with no inline boxes or tables in it is soon laid out again.
+        if may && (self.boxes.objects_sized, self.boxes.tables_sized) != before {
+            self.boxes.keep_measured(k, m.clone());
         }
         (m, false)
     }

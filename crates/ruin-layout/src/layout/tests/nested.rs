@@ -51,7 +51,7 @@ fn nested(outer: &str, inner: &str, depth: usize, two: bool) -> String {
 }
 
 /// How many boxes were laid out or measured to open the page, and to change the text that's furthest in.
-fn runs(html: &str) -> [usize; 2] {
+pub(super) fn runs(html: &str) -> [usize; 2] {
     let vp = fixed(400.0, 500.0);
     let (mut tree, atoms, styles) = styled(html, "", vp);
     let mut engine = TextEngine::new();

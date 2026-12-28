@@ -5,6 +5,7 @@ use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, par
 mod anchors;
 mod bidi;
 mod boxes;
+mod boxes_in_boxes;
 mod breaking;
 mod fast;
 mod floats_in_text;
