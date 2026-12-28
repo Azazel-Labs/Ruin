@@ -1,9 +1,11 @@
 //! Fields of tool UIs: toggles, number fields dragged to scrub them, vectors, pickers and search boxes.
 
+use crate::components::combo::{self, Combo};
+use crate::components::slider;
 use crate::components::{DRAG_THRESHOLD, DragSpec, PopupSide, SEARCH_FROM, contains_folded};
 use crate::document::{FocusFrom, Key};
 
-use crate::im::{Kind, Response, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Ui, shown_part};
 
 /// The class of each of a vector's fields, which colors its axis.
 const AXES: [&str; 4] = ["x", "y", "z", "w"];
@@ -213,15 +215,7 @@ impl Ui<'_> {
                 let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
                 let mut filter = ui.cx.filters.remove(&id).unwrap_or_default();
                 if len >= SEARCH_FROM {
-                    let search = ui.search_box("Search", &mut filter).0;
-                    let st = ui.cx.state.entry(mix(id, 1)).or_default();
-                    // Typing goes to the search box as the popup opens.
-                    if !st.open {
-                        st.open = true;
-                        if let Some(field) = ui.slot(search).body {
-                            ui.focus_now(field, FocusFrom::Script, false);
-                        }
-                    }
+                    ui.search_box("Search", &mut filter);
                 }
                 for i in 0..len {
                     let item = name(i);
@@ -241,9 +235,6 @@ impl Ui<'_> {
         if !self.cx.state.get(&id).is_some_and(|st| st.open) {
             // Closed: the search starts over next time.
             self.cx.filters.remove(&id);
-            if let Some(st) = self.cx.state.get_mut(&mix(id, 1)) {
-                st.open = false;
-            }
         }
         self.response(s, false, changed)
     }
@@ -269,13 +260,27 @@ impl Ui<'_> {
         }
         let close = self.cx.escape || self.pressed_outside(node);
         let st = self.stored(s);
+        let was = st.open;
         if clicks % 2 == 1 {
             st.open = !st.open;
         } else if st.open && close {
             st.open = false;
         }
         let open = st.open;
-        self.doc.set_class(popup, "open", open);
+        if kind == Kind::Combo {
+            slider::name(self.doc, handle, shown_part(label));
+            let combo = Combo {
+                node,
+                button: handle,
+                popup,
+            };
+            combo.show(self.doc, open);
+            if open && !was {
+                self.cx.menu_nav.defer(self.cx.user, combo.enter(false));
+            }
+        } else {
+            self.doc.set_class(popup, "open", open);
+        }
         if open && let Some(r) = self.doc.drawn_rect(handle) {
             self.place_popup(popup, r, PopupSide::Below, 2.0);
             let width = r.w.round();
@@ -308,6 +313,7 @@ impl Ui<'_> {
         self.set_label(s, shown_part(label));
         let node = self.slot(s).node;
         self.doc.set_class(node, "on", selected);
+        combo::choice(self.doc, node, selected);
         let clicked = self.slot(s).input.clicks > 0;
         if clicked && self.cx.popups > 0 {
             self.cx.closing = true;

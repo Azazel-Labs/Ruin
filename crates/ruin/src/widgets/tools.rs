@@ -5,6 +5,8 @@ use std::fmt::Display;
 use std::rc::Rc;
 
 use crate::bind::Var;
+use crate::components::combo::{self, Combo};
+use crate::components::slider;
 use crate::components::{
     self as c, Component, DRAG_THRESHOLD, DragSpec, Made, PopupSide, SEARCH_FROM, contains_folded, place_popup,
 };
@@ -335,17 +337,12 @@ impl Ui {
             doc.set_attr(input, "placeholder", Some("Search"));
             let b = self.binds.input(doc, input, &filter);
             self.keep(b);
-            // Typing goes to the search box as the popup opens, and the search starts over each time.
-            let (o, f, shared) = (open.clone(), filter.clone(), self.shared.clone());
-            let mut was = open.peek();
+            // The search starts over each time.
+            let (o, f) = (open.clone(), filter.clone());
             self.effect(doc, move |_| {
-                let now = o.get();
-                if now && !was {
-                    shared.focus_next(User::FIRST, input, FocusFrom::Script, false);
-                } else if !now && was {
+                if !o.get() {
                     f.set(String::new());
                 }
-                was = now;
             });
         }
         for (i, name) in names.iter().enumerate() {
@@ -396,9 +393,26 @@ impl Ui {
         }
         let open = self.var(false);
         let o = open.clone();
-        self.bind_class(doc, popup, "open", move || o.get());
-        let o = open.clone();
-        self.on_click(handle, move |_| o.update(|open| *open = !*open));
+        let toggled = open.clone();
+        if let Some(combo) = Combo::of(doc, made.node) {
+            slider::name(doc, handle, label);
+            self.effect(doc, move |doc| combo.show(doc, toggled.get()));
+            let shared = self.shared.clone();
+            self.on(handle, move |_, e| {
+                if e.kind != EventKind::Activated || e.node != handle {
+                    return Reply::Unhandled;
+                }
+                let now = !o.peek();
+                o.set(now);
+                if now {
+                    shared.menu_focus(e.user, combo.enter(false));
+                }
+                Reply::Handled
+            });
+        } else {
+            self.bind_class(doc, popup, "open", move || toggled.get());
+            self.on_click(handle, move |_| o.update(|open| *open = !*open));
+        }
         let width = Cell::new(f32::NAN);
         self.popup(Popup {
             menu: false,
@@ -431,13 +445,17 @@ impl Ui {
         doc: &mut Document,
         parent: NodeId,
         label: &str,
-        selected: impl FnMut() -> bool + 'static,
+        mut selected: impl FnMut() -> bool + 'static,
         mut click: impl FnMut(&mut Document) + 'static,
     ) -> NodeId {
         let made = self.component(doc, parent, &c::OPTION);
         set_label(doc, &made, label);
         let node = made.node;
-        self.bind_class(doc, node, "on", selected);
+        self.effect(doc, move |doc| {
+            let on = selected();
+            doc.set_class(node, "on", on);
+            combo::choice(doc, node, on);
+        });
         let shared = self.shared.clone();
         self.on(node, move |doc, e| {
             if e.kind == EventKind::Activated && e.node == node {

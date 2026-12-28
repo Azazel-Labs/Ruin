@@ -2742,10 +2742,10 @@ what's still to come to all of them, not a release schedule.
 | Tooltip | `tooltip` | `tooltip` | `tooltip` | — | after half a second of hover | the core's `title` |
 | Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |  |
-| Slider | `slider` | `slider` | `slider` | `slider` |  | keys |
+| Slider | `slider` | `slider` | `slider` | `slider` | the arrow keys, Page Up and Down, Home and End step it |  |
 | Spin box (arrows) | `spin` | `spin` | `spin` | `spin`, `spin_defaults` | a checked `SpinSpec`, commit and cancel, and stepping by keys; [behavior](spin.md) | repeating while the pointer holds, stepping by the wheel |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3` | `color`, `color3` | `color`, `color3` | `color`, `color3` | a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | eyedropper, saved colors |
-| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items | choosing by keys |
+| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items; the arrow keys, Home, End and typing go to an option, Enter chooses it |  |
 | Text input, placeholder, search box | `input_text`, `search` | `field`, `search` | `field`, `search` | `input_text`, `search` |  |  |
 | Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |

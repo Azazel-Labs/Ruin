@@ -22,7 +22,7 @@ use crate::hash::{FastMap, FastSet};
 use crate::layout::Rect;
 use crate::style::computed::Visibility;
 
-use crate::document::{Document, FocusFrom, KeyOutcome, User};
+use crate::document::{Document, FocusFrom, Key, KeyOutcome, User};
 use own::Owned;
 
 #[cfg(feature = "access")]
@@ -783,6 +783,10 @@ impl Document {
             n.value = self
                 .selected_option(node)
                 .map(|o| self.content_text(&walk.owned, o, 2, false));
+            // One made of other elements shows its value as its content.
+            if role == Role::ComboBox && self.is_open(node).is_none() {
+                n.value = Some(self.content_text(&walk.owned, node, 2, false));
+            }
         }
         n.range = self.access_range(node, tag);
         if let Some(t) = aria("aria-valuetext") {
@@ -1013,6 +1017,25 @@ impl Document {
                     KeyOutcome::Pressed
                 }
             }
+            // A slider the app made: its keys step it, as a browser has them do.
+            AccessAction::Increment | AccessAction::Decrement
+                if can(Actions::INCREMENT) && self.value(node).is_none() =>
+            {
+                if self.focused(user) != Some(node) && !self.focus(user, Some(node), FocusFrom::Keyboard) {
+                    return KeyOutcome::Ignored;
+                }
+                let up = action == AccessAction::Increment;
+                let upright = self
+                    .attr(node, "aria-orientation")
+                    .is_some_and(|o| o.trim().eq_ignore_ascii_case("vertical"));
+                let key = match (upright, up != self.reads_rtl(node)) {
+                    (true, _) if up => Key::Up,
+                    (true, _) => Key::Down,
+                    (false, true) => Key::Right,
+                    (false, false) => Key::Left,
+                };
+                self.nav_key_down(user, key, false, false).outcome
+            }
             AccessAction::Increment | AccessAction::Decrement if can(Actions::INCREMENT) => {
                 let r = n.range.unwrap_or(AccessRange {
                     value: 0.0,
@@ -1057,7 +1080,7 @@ impl Document {
             }
             AccessAction::Expand | AccessAction::Collapse => {
                 let open = action == AccessAction::Expand;
-                match self.is_open(node) {
+                match self.is_open(node).or(n.expanded) {
                     Some(now) if now != open && !n.states.contains(AccessStates::DISABLED) => self.activate(user, node),
                     Some(_) => KeyOutcome::Pressed,
                     None => KeyOutcome::Ignored,

@@ -136,7 +136,7 @@ mod carousel;
 mod extent;
 mod field;
 mod films;
-mod focus;
+pub(crate) mod focus;
 mod generated;
 mod glide;
 mod history;

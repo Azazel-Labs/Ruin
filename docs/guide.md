@@ -2380,6 +2380,11 @@ the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on
 `ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
+Sliders and pickers work by keyboard and by gamepad, and tell a screen reader what they're at, whichever way they're
+written. On a slider the arrow keys go a hundredth of its range, Page Up and Down a tenth, and Home and End to its
+ends. A picker (`combo`) opens with Down, Up, Enter or by typing: the arrow keys and typing then go to an option, Enter
+chooses it, and Escape closes the picker with nothing changed.
+
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
 axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shared with retained widgets
 and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
