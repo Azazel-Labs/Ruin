@@ -677,12 +677,12 @@ impl<M: Measure> View<'_, M> {
     /// Where the baseline is that inline box `k`, just laid out in a block `parent_size` big as `out`, sits on its line
     /// with, from its top; `None` for its bottom margin edge.
     ///
-    /// An inline-block sits on its last line's, an inline-flex or inline-grid on its first; one that hides or scrolls
-    /// its overflow on its bottom margin edge.
+    /// An inline-block sits on its last line's, or, when it hides or scrolls its overflow, on its bottom margin edge;
+    /// an inline-flex or inline-grid on its first line's.
     fn object_baseline(&mut self, k: NodeId, parent_size: Size<Option<f32>>, out: &LayoutOutput) -> Option<f32> {
         let ks = self.boxes.style_at(k);
         let last = ks.display == crate::flow::Display::FlowRoot;
-        let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
+        let clips = last && (ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container());
         let own_lines = matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
         let size = out.size;
         let line = ks.line_baseline;

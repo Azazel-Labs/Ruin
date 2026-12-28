@@ -215,4 +215,9 @@ fn text_sits_by_the_edge_of_a_block_with_overflow_in_an_inline_block() {
         let inline = picture(&format!("height:{height}"), &format!("display:inline-block{margin}"));
         assert!(block == inline, "{height}");
     }
+    // A flex or grid container isn't a block: the text in it is what's lined up.
+    for display in ["flex", "grid", "inline-flex", "inline-grid"] {
+        let shown = picture("", &format!("display:{display};overflow:visible"));
+        assert!(picture("", &format!("display:{display}")) == shown, "{display}");
+    }
 }
