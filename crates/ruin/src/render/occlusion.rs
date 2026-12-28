@@ -12,7 +12,10 @@
 //! pass gives each instance only the few near it, so finding them costs little: candidates are found when
 //! instances are written (a build, a splice, a patch's
 //! writes), and checked again each time what's hidden is worked out. What's hidden is worked out again whenever
-//! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does.
+//! records or passes may have changed, from the records alone, so a patched core hides what a fresh one does. All but
+//! on a page of [`MANY`] instances whose occluders hide less than a [`WORTH`]th of it (small cards on a big page): it's
+//! drawn whole, and while patches only move those, as each frame of a resize does, what's hidden is worked out every
+//! second time, then every fourth, up to every sixteenth ([`RenderCore::still_barren`]).
 //!
 //! What an instance shows is what it may draw less what the occluders drawn after it cover, a few rectangles of
 //! whole pixels: none, and it's hidden; a few, and enough under the occluders (a page's background around the
@@ -35,6 +38,11 @@ const HIDDEN_SCAN: usize = 1 << 16;
 /// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
 const TRIM_PIECES: usize = 16;
 const TRIM_SAVES: u64 = 16 * 16;
+/// The fewest instances on a page where looking for what's hidden costs enough to leave out while it finds little, the
+/// least of the page's fragments (one in this many) that isn't little, and the most times in a row it's left out.
+const MANY: usize = 4096;
+const WORTH: f64 = 16.0;
+const REST: u8 = 15;
 /// The most instances looked at together, as one rectangle around them all, for whether any is near an occluder.
 const QUIET_RUN: u32 = 256;
 /// The most rectangles what shows of an instance is cut into on the way: an occluder that would cut it into more
@@ -340,6 +348,14 @@ pub(crate) struct Scratch {
     placed: Vec<Placed>,
     showing: Vec<[i32; 4]>,
     spare: Vec<[i32; 4]>,
+    /// The candidates that hid little when last looked at, how many times that's left out in a row since, and how
+    /// many of those are to come.
+    barren: Vec<u32>,
+    rest: u8,
+    resting: u8,
+    /// The fragments left out for what's hidden, near enough: all those of the instances hidden, and those of the
+    /// ones drawn in part that aren't drawn.
+    saves: u64,
     /// Looks at each instance by itself against every occluder, as the tests do to check the quicker ways.
     #[cfg(test)]
     pub(crate) plainly: bool,
@@ -436,7 +452,22 @@ impl RenderCore {
         self.find_occluders(writes.iter().chain(&colors).cloned().chain(recolored).chain([added]));
         self.patch_restopped = restopped;
         (self.patch_writes, self.patch_colors) = (writes, colors);
-        self.occlude();
+        if added_from < self.cpu_hot.len() || !self.still_barren() {
+            self.occlude();
+        }
+    }
+
+    /// Whether what's hidden needn't be worked out this time, on a page of many instances whose occluders are those
+    /// that hid little when it last was: moved a little, they likely hide little now, and what they do hide is drawn,
+    /// under them. It's worked out again after a few times, more of them each time it finds little.
+    fn still_barren(&mut self) -> bool {
+        let s = &mut self.occlusion;
+        // Moved ones were taken out and found again, after those that stayed.
+        self.occluder_candidates.sort_unstable();
+        self.occluder_candidates.dedup();
+        let rests = s.resting > 0 && self.cpu_hot.len() >= MANY && self.occluder_candidates == s.barren;
+        s.resting = if rests { s.resting - 1 } else { 0 };
+        rests
     }
 
     /// After a patch that added instances from `added_from` on: [`RenderCore::occlude_after`], unless it only
@@ -506,6 +537,20 @@ impl RenderCore {
                 occluders.retain(|o| biggest_first(o.covers, o.index) <= least);
             }
             self.hide_under(&mut scratch);
+            let [x0, y0, x1, y1] = self.pass_rect(0).map(f64::from);
+            if self.cpu_hot.len() < MANY || scratch.saves as f64 * WORTH >= (x1 - x0) * (y1 - y0) {
+                scratch.barren.clear();
+                (scratch.rest, scratch.resting) = (0, 0);
+            } else {
+                // The little there is to leave out is drawn, too: it would have to be found again each time.
+                self.hidden.iter_mut().for_each(Vec::clear);
+                self.trims.iter_mut().for_each(Vec::clear);
+                // As long again as last time, and once more, for the same ones.
+                let same = scratch.barren == candidates;
+                scratch.rest = if same { (scratch.rest * 2 + 1).min(REST) } else { 1 };
+                scratch.resting = scratch.rest;
+                scratch.barren.clone_from(&candidates);
+            }
             self.occlusion = scratch;
         }
         self.occluder_candidates = candidates;
@@ -683,8 +728,10 @@ impl RenderCore {
             placed,
             showing,
             spare,
+            saves,
             ..
         } = scratch;
+        *saves = 0;
         placed.clear();
         placed.resize(self.xf_info.len(), Placed::Unknown);
         if self.hidden.len() < self.passes.len() {
@@ -805,6 +852,7 @@ impl RenderCore {
                         continue;
                     }
                     if under || showing.is_empty() {
+                        *saves += (i64::from(d[2] - d[0]) * i64::from(d[3] - d[1])).max(0) as u64;
                         match hidden.last_mut() {
                             Some(h) if h.end == i => h.end += 1,
                             _ => hidden.push(i..i + 1),
@@ -818,6 +866,7 @@ impl RenderCore {
                     if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES {
                         continue;
                     }
+                    *saves += all - left;
                     for &[a, b, c, e] in showing.iter() {
                         // Whole texels, out to any a pixel of what shows touches.
                         let t = [
