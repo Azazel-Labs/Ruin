@@ -11,7 +11,8 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
     let sub = f32::from(sub) / 4.0;
     let outline = engine.outline(font, glyph);
     let tf = |p: [f32; 2]| [p[0] * size + skew * p[1] * size + sub, -p[1] * size];
-    let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
+    // A curve is about three lines at the sizes text is.
+    let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::with_capacity(3 * outline.iter().map(Vec::len).sum::<usize>());
     for contour in outline.iter() {
         for seg in contour {
             match *seg {
@@ -63,12 +64,13 @@ pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: 
         }
     }
     let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+    // Compared rather than `min` and `max`, which do more to pass a NaN over, as this does.
     for (a, b) in &lines {
         for p in [a, b] {
-            x0 = x0.min(p[0]);
-            y0 = y0.min(p[1]);
-            x1 = x1.max(p[0]);
-            y1 = y1.max(p[1]);
+            x0 = if p[0] < x0 { p[0] } else { x0 };
+            y0 = if p[1] < y0 { p[1] } else { y0 };
+            x1 = if p[0] > x1 { p[0] } else { x1 };
+            y1 = if p[1] > y1 { p[1] } else { y1 };
         }
     }
     let Some([mx, my]) = corner(x0, y0) else {
@@ -115,6 +117,29 @@ fn side(from: i32, to: f32, more: i32) -> usize {
     (n.max(0) as usize).min(MAX_PATH_MASK)
 }
 
+/// `x.floor()`, by a conversion where `x` has a fraction: `floor` is a call into libm where the CPU isn't known to have
+/// a rounding instruction, and a glyph asks for every row of every line.
+#[inline]
+fn floor(x: f32) -> f32 {
+    if x.abs() < 8_388_608.0 {
+        let t = x as i32 as f32;
+        if t > x { t - 1.0 } else { t }
+    } else {
+        x.floor()
+    }
+}
+
+/// `x.ceil()`, as [`floor`] is.
+#[inline]
+fn ceil(x: f32) -> f32 {
+    if x.abs() < 8_388_608.0 {
+        let t = x as i32 as f32;
+        if t < x { t + 1.0 } else { t }
+    } else {
+        x.ceil()
+    }
+}
+
 /// Adds a line's signed area to the accumulation buffer (Raph Levien's font-rs method).
 pub(crate) fn accumulate_line(acc: &mut [f32], w: usize, h: usize, p0: [f32; 2], p1: [f32; 2]) {
     if (p0[1] - p1[1]).abs() <= f32::EPSILON {
@@ -134,16 +159,23 @@ pub(crate) fn accumulate_line(acc: &mut [f32], w: usize, h: usize, p0: [f32; 2],
         let xnext = x + dxdy * dy;
         let d = dy * dir;
         let (xa, xb) = if x < xnext { (x, xnext) } else { (xnext, x) };
-        let xa_floor = xa.floor();
-        let xa_i = xa_floor as i64;
-        let xb_ceil = xb.ceil();
-        let xb_i = xb_ceil as i64;
+        let (xa_floor, xb_ceil) = (floor(xa), ceil(xb));
+        let (xa_i, xb_i) = (xa_floor as i64, xb_ceil as i64);
         let last = acc.len() as i64 - 1;
         let at = |i: i64| (ls as i64 + i).clamp(0, last) as usize;
         if xb_i <= xa_i + 1 {
             let xmf = 0.5 * (x + xnext) - xa_floor;
-            acc[at(xa_i)] += d - d * xmf;
-            acc[at(xa_i + 1)] += d * xmf;
+            // Within one pixel, as most of a letter's lines are in a row.
+            if let Some([a, b]) = usize::try_from(ls as i64 + xa_i)
+                .ok()
+                .and_then(|i| acc.get_mut(i..)?.first_chunk_mut::<2>())
+            {
+                *a += d - d * xmf;
+                *b += d * xmf;
+            } else {
+                acc[at(xa_i)] += d - d * xmf;
+                acc[at(xa_i + 1)] += d * xmf;
+            }
         } else {
             let s = (xb - xa).recip();
             let xa_f = xa - xa_floor;

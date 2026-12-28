@@ -144,19 +144,21 @@ fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
     let bottom = mask.h - rows().rev().position(|r| r.iter().any(ink))?;
     let (mut left, mut right) = (w, 0);
     for r in rows().take(bottom).skip(top) {
-        if let Some(i) = r.iter().position(ink) {
-            left = left.min(i);
-            right = right.max(w - r.iter().rev().position(ink).unwrap_or(0));
+        // Only past the ink found so far on either side: most of a glyph's texels aren't looked at.
+        if let Some(i) = r[..left].iter().position(ink) {
+            left = i;
+        }
+        if let Some(i) = r[right..].iter().rposition(ink) {
+            right += i + 1;
         }
     }
     if (left, top, right, bottom) == (0, 0, w, mask.h) {
         return None;
     }
-    let cov = rows()
-        .take(bottom)
-        .skip(top)
-        .flat_map(|r| r[left..right].iter().copied())
-        .collect();
+    let mut cov = Vec::with_capacity((right - left) * (bottom - top));
+    for r in rows().take(bottom).skip(top) {
+        cov.extend_from_slice(&r[left..right]);
+    }
     Some(GlyphMask {
         x: mask.x + left as i32,
         y: mask.y + top as i32,
