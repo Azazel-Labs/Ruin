@@ -1,1 +1,0 @@
-- Text beside a box with a height of its own in a line of text (an inline block with `height` or `min-height`) stays lined up with it on a live page: when new text in the box wrapped onto another line, the text beside it stayed where it was.
