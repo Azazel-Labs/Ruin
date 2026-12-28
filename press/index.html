@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin press kit</title>
+<meta name="claude:search" content="Press kit for Ruin, a UI system for games and apps: the logo, an icon and a Made with Ruin badge to download as SVG or PNG, credit lines to copy, and short facts. Bold black and tomato on cream. Also called a brand or media kit.">
+<meta name="description" content="Ruin's logo, credit lines and facts, for your game's credits. Credit is welcome, never required.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon/favicon.ico">
+<style>
+/* inter.woff is Inter (rsms.me/inter), cut down to this page's letters, under the SIL Open Font License. */
+/* One poster-like column: what to paste into credits first, then the logo files, then the facts. */
+@font-face { font-family: Inter; src: url("inter.woff") format("woff"); font-weight: 400 900; }
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.5 var(--face); }
+main { max-width: 1080px; margin: 0 auto; padding: 56px 24px 72px; display: grid; gap: 72px; }
+main > * { min-width: 0; }
+h1, h2, p, ul, dl, dd, figure { margin: 0; }
+h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; font-weight: 800; letter-spacing: -0.035em; text-wrap: balance; }
+h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+section { display: grid; gap: 22px; }
+.quiet { color: var(--quiet); max-width: 65ch; }
+
+.top { display: grid; gap: 26px; justify-items: start; }
+.top .name { width: min(300px, 70%); height: auto; display: block; margin-bottom: 14px; }
+.top p { font-size: 20px; max-width: 56ch; }
+.go { display: flex; flex-wrap: wrap; gap: 14px; }
+.button { font: 700 17px/1 var(--face); padding: 16px 22px; border: 3px solid var(--ink); border-radius: 14px; cursor: pointer;
+  background: var(--sheet); color: var(--ink); text-decoration: none; box-shadow: 0 5px 0 var(--ink); }
+.button.main { background: var(--ink); color: var(--ground); box-shadow: 0 5px 0 var(--tomato); }
+.button:hover { background: #ffc531; color: var(--ink); }
+.button:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+
+.credits { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); border-radius: 20px; overflow: hidden; background: var(--sheet); }
+.roll { background: #000; display: grid; place-items: center; padding: 56px 32px; min-height: 300px; }
+.roll img { width: min(340px, 100%); height: auto; }
+.lines { list-style: none; padding: 10px 28px; }
+.lines li { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 0; border-top: 1px solid var(--line); }
+.lines li:first-child { border-top: 0; }
+.lines small { display: block; color: var(--quiet); font-size: 14px; }
+.lines span { overflow-wrap: anywhere; font-weight: 600; white-space: pre-line; }
+.copy { font: 700 14px/1 var(--face); padding: 11px 14px; min-width: 76px; border: 2px solid var(--ink); border-radius: 10px;
+  background: none; color: inherit; cursor: pointer; flex: none; }
+.copy:hover { background: #ffc531; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; }
+.item { display: grid; gap: 10px; }
+.show { height: 170px; border-radius: 18px; display: grid; place-items: center; padding: 24px; }
+.show img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.wide .show img { width: 190px; }
+.icons .show img { width: 104px; height: 104px; }
+.on-light { background: var(--sheet); } .on-dark { background: var(--ink); }
+.on-blue { background: #2348ff; } .on-white { background: #fff; } .on-sand { background: #e6ddcc; }
+.item p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: 15px; font-weight: 600; }
+.item p span:last-child { display: flex; gap: 14px; }
+
+.about { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 28px 48px; }
+.about .say { display: grid; gap: 18px; align-content: start; justify-items: start; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 22px; align-content: start; }
+dt { color: var(--quiet); }
+dd { font-weight: 600; overflow-wrap: anywhere; }
+.chip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; border: 1px solid #0003; }
+.pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.pictures img { display: block; width: 100%; height: auto; border-radius: 18px; }
+@media (max-width: 760px) {
+  main { padding-top: 36px; gap: 56px; }
+  .credits, .about { grid-template-columns: minmax(0, 1fr); }
+  .roll { min-height: 180px; }
+  .lines { padding: 6px 20px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <img class="name" src="logo/ruin-logo-color.svg" alt="Ruin">
+    <h1>Put Ruin in your credits</h1>
+    <p>You never have to: Ruin's license asks for nothing. But if you'd like to mention it, here's the logo, the words and
+      the facts, ready to drop in.</p>
+    <div class="go">
+      <a class="button main" href="ruin-press-kit.zip" download>Download it all (.zip)</a>
+      <a class="button" href="made-with/made-with-ruin-white.png" download>Just the credits logo (.png)</a>
+    </div>
+  </header>
+
+  <section aria-labelledby="credit">
+    <h2 id="credit">Credit lines</h2>
+    <div class="credits">
+      <div class="roll"><img src="made-with/made-with-ruin-white.svg" alt="Made with Ruin"></div>
+      <ul class="lines">
+        <li><div><small>Short</small><span>Made with Ruin</span></div><button class="copy" type="button">Copy</button></li>
+        <li><div><small>In a credits roll</small><span>User interface made with Ruin
+github.com/Azazel-Labs/Ruin</span></div><button class="copy" type="button">Copy</button></li>
+        <li><div><small>In a list of tools and middleware</small><span>Ruin by Azazel Labs</span></div><button class="copy" type="button">Copy</button></li>
+        <li><div><small>On a page of licenses</small><span>Ruin, copyright 2026 Azazel Labs LLC, used under the MIT-0 license.</span></div><button class="copy" type="button">Copy</button></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="badge">
+    <h2 id="badge">Made with Ruin</h2>
+    <div class="grid wide">
+      <div class="item"><div class="show on-dark"><img src="made-with/made-with-ruin-white.svg" alt="Made with Ruin, in white"></div>
+        <p><span>White</span><span><a href="made-with/made-with-ruin-white.svg" download>SVG</a><a href="made-with/made-with-ruin-white.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-dark"><img src="made-with/made-with-ruin-color-on-dark.svg" alt="Made with Ruin, in color for dark backgrounds"></div>
+        <p><span>Color, on dark</span><span><a href="made-with/made-with-ruin-color-on-dark.svg" download>SVG</a><a href="made-with/made-with-ruin-color-on-dark.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-light"><img src="made-with/made-with-ruin-color.svg" alt="Made with Ruin, in color"></div>
+        <p><span>Color</span><span><a href="made-with/made-with-ruin-color.svg" download>SVG</a><a href="made-with/made-with-ruin-color.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-white"><img src="made-with/made-with-ruin-black.svg" alt="Made with Ruin, in black"></div>
+        <p><span>Black</span><span><a href="made-with/made-with-ruin-black.svg" download>SVG</a><a href="made-with/made-with-ruin-black.png" download>PNG</a></span></p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="logo">
+    <h2 id="logo">Logo</h2>
+    <div class="grid wide">
+      <div class="item"><div class="show on-light"><img src="logo/ruin-logo-color.svg" alt="The Ruin logo, in color"></div>
+        <p><span>Color</span><span><a href="logo/ruin-logo-color.svg" download>SVG</a><a href="logo/ruin-logo-color.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-dark"><img src="logo/ruin-logo-color-on-dark.svg" alt="The Ruin logo, in color for dark backgrounds"></div>
+        <p><span>Color, on dark</span><span><a href="logo/ruin-logo-color-on-dark.svg" download>SVG</a><a href="logo/ruin-logo-color-on-dark.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-blue"><img src="logo/ruin-logo-white.svg" alt="The Ruin logo, in white"></div>
+        <p><span>White</span><span><a href="logo/ruin-logo-white.svg" download>SVG</a><a href="logo/ruin-logo-white.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-white"><img src="logo/ruin-logo-black.svg" alt="The Ruin logo, in black"></div>
+        <p><span>Black</span><span><a href="logo/ruin-logo-black.svg" download>SVG</a><a href="logo/ruin-logo-black.png" download>PNG</a></span></p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="icon">
+    <h2 id="icon">Icon</h2>
+    <div class="grid icons">
+      <div class="item"><div class="show on-sand"><img src="icon/ruin-app-icon.svg" alt="The app icon: an R and a full stop on a dark tile"></div>
+        <p><span>App icon</span><span><a href="icon/ruin-app-icon.svg" download>SVG</a><a href="icon/ruin-app-icon-1024.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-light"><img src="icon/ruin-icon-color.svg" alt="The R, in color"></div>
+        <p><span>Color</span><span><a href="icon/ruin-icon-color.svg" download>SVG</a><a href="icon/ruin-icon-color.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-dark"><img src="icon/ruin-icon-white.svg" alt="The R, in white"></div>
+        <p><span>White</span><span><a href="icon/ruin-icon-white.svg" download>SVG</a><a href="icon/ruin-icon-white.png" download>PNG</a></span></p></div>
+      <div class="item"><div class="show on-white"><img src="icon/ruin-icon-black.svg" alt="The R, in black"></div>
+        <p><span>Black</span><span><a href="icon/ruin-icon-black.svg" download>SVG</a><a href="icon/ruin-icon-black.png" download>PNG</a></span></p></div>
+    </div>
+    <p class="quiet">Recolor, resize, animate or take apart any of it. The files are under MIT-0, as Ruin is. The zip has a favicon and more sizes.</p>
+  </section>
+
+  <section aria-labelledby="about">
+    <h2 id="about">About Ruin</h2>
+    <div class="about">
+      <div class="say">
+        <p id="blurb">Ruin is a UI system for games and apps, by Azazel Labs. You write HTML and CSS, immediate-mode Rust or retained widgets, or all three on one page. Ruin lays the page out by the rules of CSS, draws it on the GPU or the CPU, and redraws only what changed. It works in Unreal, Unity, Godot, Bevy and engines of your own.</p>
+        <button class="copy" type="button" data-from="blurb">Copy this paragraph</button>
+      </div>
+      <dl>
+        <dt>Made by</dt><dd><a href="https://www.nickdarnell.com/">Nick Darnell</a>, Azazel Labs</dd>
+        <dt>License</dt><dd>MIT-0</dd>
+        <dt>Written in</dt><dd>Rust, with a C API</dd>
+        <dt>Code</dt><dd><a href="https://github.com/Azazel-Labs/Ruin">github.com/Azazel-Labs/Ruin</a></dd>
+        <dt>Try it</dt><dd><a href="https://azazel-labs.github.io/Ruin/">In your browser</a></dd>
+        <dt>Colors</dt><dd><i class="chip" style="background: #141414"></i>#141414<br><i class="chip" style="background: #ff4f2b"></i>#ff4f2b<br><i class="chip" style="background: #f3ede2"></i>#f3ede2</dd>
+        <dt>Spelling</dt><dd>Ruin. The full stop is only in the logo.</dd>
+      </dl>
+    </div>
+    <div class="pictures">
+      <div class="item"><img src="pictures/ruin-hero.png" alt="A poster drawn by Ruin: the name, and a pile of every kind of UI">
+        <p><span>Poster, 2560 × 1280</span><span><a href="pictures/ruin-hero.png" download>PNG</a></span></p></div>
+    </div>
+  </section>
+</main>
+<script>
+for (const button of document.querySelectorAll(".copy")) {
+  const label = button.textContent;
+  button.addEventListener("click", async () => {
+    const from = button.dataset.from ? document.getElementById(button.dataset.from) : button.parentElement.querySelector("span");
+    try {
+      await navigator.clipboard.writeText(from.textContent);
+      button.textContent = "Copied";
+    } catch {
+      getSelection().selectAllChildren(from);
+      button.textContent = "Press Ctrl+C";
+    }
+    setTimeout(() => { button.textContent = label; }, 1600);
+  });
+}
+</script>
+</body>
+</html>

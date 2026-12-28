@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, the opening</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 10.8 seconds. The title, the button, and the way it has to go. */
+  body { background: var(--cream) radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+  .title { position: absolute; left: 0; right: 0; top: 178px; text-align: center; animation: up .5s var(--in) 2.9s both; }
+  @keyframes up { to { translate: 0 -620px; } }
+  .title small { display: inline-flex; align-items: center; gap: 12px; padding: 9px 20px 10px; border-radius: 99px; background: var(--ink); color: var(--cream); font-size: 20px; font-weight: 700; letter-spacing: .1em; animation: pop .4s var(--boing) .3s both; }
+  .mark { width: 100px; height: 33.95px; }
+  .title h1 { margin: 12px 0 0; font-size: 124px; line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+  .title h1 span { display: inline-block; animation: pop .45s var(--boing) calc(.3s + sibling-index() * .1s) both; margin: 0 14px; }
+  .title h1 i { font-style: normal; color: var(--tomato); }
+  @keyframes pop { from { transform: scale(0) rotate(-12deg); } }
+
+  /* It drops in, big, then takes its place on the screen at the end of the way. */
+  .hero { position: absolute; left: 565px; top: 300px; width: 150px; height: 104px; transform-origin: 50% 100%; animation: hero 10.8s linear both; }
+  @keyframes hero { 0%, 29.63% { translate: 0 -560px; scale: 2.4; animation-timing-function: cubic-bezier(.5, 0, .9, .6) } 33.8% { translate: 0 60px; scale: 2.4 } 35% { translate: 0 60px; scale: 2.8 1.8 } 36.57% { translate: 0 60px; scale: 2.3 2.55 } 37.96%, 50.93% { translate: 0 60px; scale: 2.4; animation-timing-function: cubic-bezier(.5, 0, .2, 1) } 57.41% { translate: 0 -30px; scale: 1.5 } 100% { translate: 0 -30px; scale: 1.5 } }
+  .hero .eye::after { animation: gaze 10.8s steps(1) both; }
+  @keyframes gaze { 0% { translate: 0 0 } 41.67% { translate: -4px 0 } 45.83% { translate: 4px 0 } 50% { translate: 0 4px } 60.19% { translate: -5px 5px } 65.74% { translate: 0 5px } 71.3% { translate: 5px 5px } 78.7% { translate: 0 0 } }
+  /* The way, a stop at a time. */
+  .way { animation: none; }
+  .way::before { animation: draw 1.9s linear 6.1s both; }
+  @keyframes draw { from { transform: scaleX(0); } }
+  .way .stop { animation: pop .4s var(--boing) calc(6.2s + var(--i) * .3s) both; }
+  .way .screen { animation: pop .4s var(--boing) 8.05s both; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="title"><small>A <svg class="mark" viewBox="0 0 928.41 315.23"><path d="M0 312.5V21.48H125.39Q157.81 21.48 182.13 33.3Q206.45 45.12 220.02 67.29Q233.59 89.45 233.59 120.31Q233.59 151.56 219.73 173.05Q205.86 194.53 180.86 205.47Q155.86 216.41 122.66 216.41H47.66V155.08H106.64Q120.7 155.08 130.66 151.56Q140.62 148.05 145.9 140.43Q151.17 132.81 151.17 120.31Q151.17 107.81 145.9 100Q140.62 92.19 130.66 88.48Q120.7 84.77 106.64 84.77H78.91V312.5ZM157.42 312.5 86.33 178.91H170.31L243.36 312.5ZM322.53 315.23Q299.48 315.23 282.3 304.69Q265.11 294.14 255.73 275.59Q246.36 257.03 246.36 233.2V94.14H324.88V216.8Q324.88 233.01 333.08 242.29Q341.28 251.56 356.12 251.56Q365.89 251.56 372.92 247.36Q379.95 243.16 383.86 235.35Q387.77 227.54 387.77 216.8V94.14H466.28V312.5H392.65L391.09 256.64H393.43Q386.01 281.45 369.31 298.34Q352.61 315.23 322.53 315.23ZM484.12 312.5V94.14H562.64V312.5ZM523.19 71.88Q507.17 71.88 495.84 61.32Q484.52 50.76 484.52 35.98Q484.52 20.9 495.84 10.45Q507.17 0 523.19 0Q539.15 0 550.5 10.43Q561.86 20.86 561.86 35.97Q561.86 50.78 550.5 61.33Q539.15 71.88 523.19 71.88ZM659 189.84V312.5H580.48V94.14H654.12L655.68 150H653.34Q660.76 125.2 677.46 108.3Q694.16 91.41 724.23 91.41Q747.48 91.41 764.57 101.95Q781.66 112.5 791.03 131.05Q800.41 149.61 800.41 173.44V312.5H721.89V189.84Q721.89 173.63 713.69 164.36Q705.48 155.08 690.64 155.08Q681.07 155.08 673.94 159.28Q666.81 163.48 662.91 171.19Q659 178.91 659 189.84Z" fill="#f3ede2"/><circle cx="875.41" cy="259.5" r="53" fill="#ff4f2b"/></svg> NATURE FILM</small>
+      <h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1></div>
+    <div class="hero"><div class="b play" style="--blink: -.6s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div>
+    <div class="path way"><div class="stop" style="--i: 0"><i>1</i><b>Document</b></div><div class="stop" style="--i: 1"><i>2</i><b>Style</b></div><div class="stop" style="--i: 2"><i>3</i><b>Layout</b></div><div class="stop" style="--i: 3"><i>4</i><b>Paint</b></div><div class="stop" style="--i: 4"><i>5</i><b>Mirror</b></div><div class="stop" style="--i: 5"><i>6</i><b>Draw</b></div><svg class="screen" viewBox="0 0 84 72"><path d="M6 4 H78 V52 H6 Z M42 52 V66 M24 67 H60"/></svg></div>
+    <div class="say" style="--at: 3.9s; --for: 1.6s"><span>This is a button.</span></div>
+    <div class="say" style="--at: 6s; --for: 2.4s"><span>To reach your screen, it takes six steps.</span></div>
+    <div class="say" style="--at: 8.7s; --for: 1.8s"><span>Let’s take them one at a time.</span></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 10.45s"></div>
+  </div>
+</body>
+</html>

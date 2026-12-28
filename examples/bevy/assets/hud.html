@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<title>Ruin in Bevy</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+  <div class="panel">
+    <h1>Ruin in Bevy</h1>
+    <p>This panel is HTML and CSS, laid out and drawn by Ruin on Bevy's own GPU device, over a 3D scene.</p>
+    <div class="buttons">
+      <button id="hit">Hit the cube</button>
+      <button id="spin" class="on">Spin</button>
+    </div>
+    <div class="bar"><div id="health" style="width: 100%"></div></div>
+    <div id="count">Not hit yet</div>
+    <label for="name">Name the cube</label>
+    <input id="name" placeholder="Its name">
+  </div>
+  <div class="glass"><span id="title">A cube</span></div>
+  <div class="hint">Drag outside the panel to turn the camera</div>
+</body>
+</html>

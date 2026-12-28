@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 3: out of line</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 25.6 seconds. Out of line: a badge on a corner, a bar on the window, and a tooltip tied to its button. The tooltip is
+     anchored to the button, and finds its own place as that moves. */
+  body { background: #9fd8ff; }
+  .dots { position: absolute; inset: 0 -330px; background: radial-gradient(circle, rgba(20, 20, 20, .1) 3px, transparent 3.5px) 10px 0 / 44px 44px; }
+  .act { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; animation: fade-in .25s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes fade-in { from { opacity: 0; } }
+  .code { position: absolute; right: 44px; top: 52px; transform-origin: 100% 0; } .code code { padding: 8px 18px 9px; border-radius: 12px; background: var(--cobalt); color: #fff; font-size: 26px; }
+  .line { position: absolute; left: 0; right: 0; top: 286px; display: flex; justify-content: center; }
+  .it { position: relative; width: 224px; height: 104px; margin: 0 9px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 22px; text-align: center; font-size: 38px; line-height: 90px; font-weight: 900; letter-spacing: -.03em; }
+  /* The badge's place in the line, which closes once it has left. */
+  .place { width: 132px; height: 104px; margin: 0 9px; animation: close .7s cubic-bezier(.4, 0, .2, 1) 3.2s forwards; }
+  @keyframes close { to { width: 0; margin: 0; } }
+  .badge { position: absolute; left: 164px; top: -38px; width: 122px; height: 62px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 31px; background: var(--mustard); color: var(--ink); font-size: 30px; line-height: 48px; animation: badge 8s linear both; z-index: 3; }
+  @keyframes badge { 0%, 27.5% { translate: 72px 54px; scale: 1 1; rotate: 0deg } 29.38% { translate: 72px 60px; scale: 1.12 .8; rotate: 0deg; animation-timing-function: cubic-bezier(.2, .7, .5, 1) } 36.25%, 42.5% { translate: 72px -92px; scale: 1 1; rotate: 0deg; animation-timing-function: ease-in-out } 55% { translate: 78px -100px; scale: 1 1; rotate: 5deg; animation-timing-function: ease-in-out } 70% { translate: 70px -92px; scale: 1 1; rotate: -4deg; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 75.62% { translate: 0 6px; scale: 1.2 .78; rotate: 8deg; animation-timing-function: ease-out } 78.75% { translate: 0 -4px; scale: .95 1.08; rotate: 8deg } 81.25%, 100% { translate: 0 0; scale: 1 1; rotate: 8deg } }
+
+  .feet { position: absolute; left: 0; top: 0; animation: gone .1s linear 6s forwards; } .feet .g { bottom: auto; top: 57px; height: 22px; }
+  /* The window, and what's pinned to it. */
+  .win { position: absolute; left: 330px; top: 116px; width: 620px; height: 480px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 28px; background: #cfe9ff; overflow: hidden; box-shadow: 9px 9px 0 var(--ink); }
+  .list { position: absolute; left: 50px; right: 50px; top: 104px; animation: scroll 4.4s linear 8.4s both; }
+  @keyframes scroll { 0%, 15.91% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 43.18%, 50% { translate: 0 -290px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 77.27%, 100% { translate: 0 -470px } }
+
+  .r { position: relative; height: 82px; margin-bottom: 16px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 18px; padding-left: 104px; font-size: 32px; line-height: 72px; font-weight: 800; }
+  .hp { position: absolute; left: 24px; right: 24px; top: 20px; height: 62px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 31px; background: var(--paper); overflow: hidden; }
+  .hp i { position: absolute; left: 0; top: 0; bottom: 0; width: 68%; background: var(--tomato); }
+  .pinhead { position: absolute; width: 26px; height: 26px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 50%; background: var(--mustard); top: 38px; }
+  /* The tooltip and its button. */
+  .room { position: absolute; left: 230px; top: 116px; width: 820px; height: 480px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 28px; background: #cfe9ff; box-shadow: 9px 9px 0 var(--ink); }
+  .anc { position: absolute; left: 292px; top: 190px; anchor-name: --play; animation: about 12.8s linear 12.8s both; margin: 0; }
+  @keyframes about { 0%, 10.16% { left: 292px; top: 190px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 17.97%, 20.31% { left: 530px; top: 230px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 28.12%, 36.72% { left: 60px; top: 190px; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 47.66%, 100% { left: 292px; top: 28px } }
+
+  .tip { position: absolute; position-anchor: --play; position-area: top; position-try-fallbacks: flip-block; margin: 32px 0; box-sizing: border-box; width: 250px; height: 74px; border-radius: 20px; background: var(--ink); color: var(--paper); text-align: center; font-size: 31px; line-height: 70px; font-weight: 800; letter-spacing: -.02em; }
+  .tip .e { border-color: var(--ink); }
+  .still { position: absolute; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; }
+  .still .it { height: 84px; line-height: 70px; font-size: 32px; }
+  .nod { animation: nod .5s ease-in-out 21.4s 2; } @keyframes nod { 50% { translate: 0 -7px; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="dots"></div>
+    <div class="act" style="--in: 0s; --end: 8.4s"><div class="line"><div class="it " style="background: var(--tomato); color: var(--paper)"><i class="e" style="left: 80px; top: -22px; --blink: 0s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: 0s; --ly: -2px"></i>Play<div class="badge"><div class="feet"><i class="g" style="left: 36px"></i><i class="g" style="left: 70px"></i></div>New!</div></div><div class="place"></div><div class="it " style="background: var(--paper); color: var(--ink)"><i class="e" style="left: 80px; top: -22px; --blink: -1.2s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: -1.2s; --ly: -2px"></i>Settings</div><div class="it " style="background: var(--cobalt); color: var(--paper)"><i class="e" style="left: 80px; top: -22px; --blink: -2.2s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: -2.2s; --ly: -2px"></i>Quit</div></div><div class="code" style="animation: pin .4s var(--boing) 2.6s both, gone .2s linear 8.2s forwards"><code>position: absolute</code></div></div>
+    <div class="act" style="--in: 8.4s; --end: 12.7s"><div class="win"><div class="list"><div class="r" style="background: #ffc531"><i class="e" style="left: 20px; top: 20px; --blink: -0.00s"></i><i class="e" style="left: 54px; top: 20px; --blink: -0.00s"></i>Maps</div><div class="r" style="background: #1fc58e"><i class="e" style="left: 20px; top: 20px; --blink: -0.41s"></i><i class="e" style="left: 54px; top: 20px; --blink: -0.41s"></i>Friends</div><div class="r" style="background: #ff8ac2"><i class="e" style="left: 20px; top: 20px; --blink: -0.82s"></i><i class="e" style="left: 54px; top: 20px; --blink: -0.82s"></i>Skills</div><div class="r" style="background: #b98cff"><i class="e" style="left: 20px; top: 20px; --blink: -1.23s"></i><i class="e" style="left: 54px; top: 20px; --blink: -1.23s"></i>Quests</div><div class="r" style="background: #fffaf2"><i class="e" style="left: 20px; top: 20px; --blink: -1.64s"></i><i class="e" style="left: 54px; top: 20px; --blink: -1.64s"></i>Letters</div><div class="r" style="background: #ffb39e"><i class="e" style="left: 20px; top: 20px; --blink: -2.05s"></i><i class="e" style="left: 54px; top: 20px; --blink: -2.05s"></i>Shop</div><div class="r" style="background: #19b8d8"><i class="e" style="left: 20px; top: 20px; --blink: -2.46s"></i><i class="e" style="left: 54px; top: 20px; --blink: -2.46s"></i>Sound</div><div class="r" style="background: #ffc531"><i class="e" style="left: 20px; top: 20px; --blink: -2.87s"></i><i class="e" style="left: 54px; top: 20px; --blink: -2.87s"></i>Credits</div></div><div class="hp"><i></i></div><i class="pinhead" style="left: 42px"></i><i class="pinhead" style="right: 42px"></i></div><div class="code" style="animation: pin .4s var(--boing) 9s both, gone .2s linear 12.6s forwards"><code>position: fixed</code></div></div>
+    <div class="act" style="--in: 12.7s; --end: 60s"><div class="room"><div class="still"><div class="nod"><div class="it " style="background: var(--paper); color: var(--ink)"><i class="e" style="left: 80px; top: -22px; --blink: -1.2s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: -1.2s; --ly: -2px"></i>Settings</div></div><div class="nod"><div class="it " style="background: var(--cobalt); color: var(--paper)"><i class="e" style="left: 80px; top: -22px; --blink: -2.2s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: -2.2s; --ly: -2px"></i>Quit</div></div></div><div class="it anc" style="background: var(--tomato); color: var(--paper)"><i class="e" style="left: 80px; top: -22px; --blink: 0s; --ly: -2px"></i><i class="e" style="left: 114px; top: -22px; --blink: 0s; --ly: -2px"></i>Play</div>
+      <div class="tip"><i class="e" style="left: 94px; top: -20px; --blink: -.6s"></i><i class="e" style="left: 128px; top: -20px; --blink: -.6s"></i>New game!</div></div><div class="code" style="animation: pin .4s var(--boing) 13.3s both, gone .2s linear 17.4s forwards"><code>position-area: top</code></div><div class="code" style="animation: pin .4s var(--boing) 17.8s both, gone .2s linear 60s forwards"><code>position-try-fallbacks: flip-block</code></div></div>
+    <div class="note" style="--at: .5s"><b><i>3</i> Out of line</b><p>pinned, or tied to another</p></div>
+    <div class="say" style="--at: .7s; --for: 4.2s"><span>Not everyone stands in line. Some step out, and the rest close up.</span></div>
+    <div class="say" style="--at: 5.4s; --for: 2.8s"><span>A badge is pinned to a corner of its button.</span></div>
+    <div class="say" style="--at: 8.7s; --for: 3.7s"><span>A health bar is pinned to the window, and the page scrolls under it.</span></div>
+    <div class="say" style="--at: 12.9s; --for: 4.1s"><span>And a tooltip is tied to its button. Where one goes, the other follows.</span></div>
+    <div class="say" style="--at: 17.5s; --for: 2.9s"><span>No room above? Then it tries below.</span></div>
+    <div class="say" style="--at: 20.9s; --for: 3.9s"><span>And nobody in line has to move for any of them.</span></div>
+    <div class="wipe open" style="background: #9fd8ff"></div>
+    <div class="wipe shut" style="background: #d9ccff; --at: 25.25s"></div>
+  </div>
+</body>
+</html>

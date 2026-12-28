@@ -1,0 +1,1 @@
+- Text beside an inline block that ends in a block with `overflow: hidden`, `auto` or `scroll` sits on that block's bottom edge, as the standard says, not on a line of text in it or on the inline block's own bottom edge.

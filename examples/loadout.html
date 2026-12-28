@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<title>Loadout</title>
+<style>
+  /* A loadout picker in modern CSS: every color is oklch() or made from one with color-mix() and relative colors,
+     the rules nest, and :has() styles each card, the count and the button by what's checked inside them. */
+  :root {
+    --ink: oklch(95% 0.01 265);
+    --dim: oklch(70% 0.03 265);
+    --ground: oklch(19% 0.025 265);
+    --common: oklch(74% 0.02 250);
+    --rare: oklch(68% 0.15 245);
+    --epic: oklch(65% 0.2 305);
+    --legend: oklch(80% 0.15 75);
+  }
+  body {
+    user-select: none;
+    margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(160deg, oklch(24% 0.04 270), oklch(13% 0.02 265));
+    color: var(--ink); font-family: sans-serif;
+  }
+  .panel {
+    width: 780px; max-width: 100%; box-sizing: border-box; padding: 24px; border-radius: 16px; counter-reset: picked;
+    background: oklch(from var(--ground) l c h / 0.92);
+    border: 1px solid oklch(from var(--ground) calc(l + 0.12) c h);
+    h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: 1px }
+    .hint { margin: 0 0 18px; font-size: 14px; color: var(--dim) }
+  }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px }
+  .item {
+    --tier: var(--common);
+    display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px;
+    background: color-mix(in oklab, var(--tier) 10%, var(--ground));
+    border: 2px solid oklch(from var(--tier) calc(l - 0.3) calc(c * 0.6) h);
+    transition: background-color 200ms, border-color 200ms, box-shadow 200ms, translate 200ms ease-out;
+    &.rare { --tier: var(--rare) }
+    &.epic { --tier: var(--epic) }
+    &.legend { --tier: var(--legend) }
+    &:hover { background: color-mix(in oklab, var(--tier) 20%, var(--ground)) }
+    &:has(input:checked) {
+      counter-increment: picked;
+      translate: 0 -4px;
+      border-color: var(--tier);
+      background: color-mix(in oklab, var(--tier) 32%, var(--ground));
+      box-shadow: 0 0 22px oklch(from var(--tier) l c h / 0.45);
+    }
+    .icon {
+      height: 52px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--tier), oklch(from var(--tier) calc(l - 0.3) c calc(h - 45)));
+    }
+    .name { font-size: 15px; font-weight: 700 }
+    .row { display: flex; align-items: center; justify-content: space-between }
+    .tag { font-size: 12px; color: oklch(from var(--tier) calc(l + 0.05) c h) }
+  }
+  .footer {
+    display: flex; align-items: center; justify-content: space-between; margin-top: 20px;
+    .count::after { content: counter(picked) " of 4 slots"; color: var(--dim); font-size: 14px }
+  }
+  .equip {
+    height: 40px; padding: 0 24px; border-radius: 8px; font-size: 15px;
+    color: var(--dim); background: oklch(from var(--ground) calc(l + 0.05) c h);
+    border: 1px solid oklch(from var(--ground) calc(l + 0.15) c h);
+    transition: background-color 200ms, color 200ms;
+  }
+  .panel:has(.item input:checked) .equip { color: white; background: var(--rare) }
+  .panel:has(.legend input:checked) .equip { color: oklch(22% 0.05 75); background: var(--legend) }
+  /* A phone: two cards across, and the page scrolls. */
+  @media (max-width: 600px) {
+    body { height: auto; min-height: 100vh; padding: 12px; box-sizing: border-box }
+    .panel { padding: 16px }
+    .grid { grid-template-columns: repeat(2, 1fr); gap: 10px }
+  }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>LOADOUT</h1>
+    <p class="hint">Pick up to four. The cards, the count and the button follow what's checked.</p>
+    <div class="grid">
+      <label class="item legend" id="blade"><div class="icon"></div><span class="name">Ember Blade</span><div class="row"><span class="tag">Legendary</span><input type="checkbox"></div></label>
+      <label class="item epic" id="bow"><div class="icon"></div><span class="name">Frost Bow</span><div class="row"><span class="tag">Epic</span><input type="checkbox"></div></label>
+      <label class="item" id="shield"><div class="icon"></div><span class="name">Iron Shield</span><div class="row"><span class="tag">Common</span><input type="checkbox"></div></label>
+      <label class="item rare" id="staff"><div class="icon"></div><span class="name">Storm Staff</span><div class="row"><span class="tag">Rare</span><input type="checkbox"></div></label>
+      <label class="item" id="cap"><div class="icon"></div><span class="name">Leather Cap</span><div class="row"><span class="tag">Common</span><input type="checkbox"></div></label>
+      <label class="item epic" id="cloak"><div class="icon"></div><span class="name">Shadow Cloak</span><div class="row"><span class="tag">Epic</span><input type="checkbox"></div></label>
+      <label class="item rare" id="draught"><div class="icon"></div><span class="name">Healing Draught</span><div class="row"><span class="tag">Rare</span><input type="checkbox"></div></label>
+      <label class="item legend" id="amulet"><div class="icon"></div><span class="name">Sun Amulet</span><div class="row"><span class="tag">Legendary</span><input type="checkbox"></div></label>
+    </div>
+    <div class="footer"><span class="count"></span><button class="equip">Equip</button></div>
+  </div>
+</body>
+</html>

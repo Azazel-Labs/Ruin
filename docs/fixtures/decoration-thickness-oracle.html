@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Text decoration thickness contract</title>
+<script>
+window.done = (async () => {
+  const out = ['# ' + navigator.userAgent];
+  for (const value of ['auto','from-font','0','-2px','10%','.2em','calc(1px + 2%)','thin','medium','thick','2','2px 3px','none']) {
+    const el = document.createElement('div');
+    el.style.fontSize = '20px';
+    el.style.textDecorationThickness = value;
+    document.documentElement.append(el);
+    out.push(['value',value,CSS.supports('text-decoration-thickness',value),getComputedStyle(el).textDecorationThickness].join('|'));
+    el.remove();
+  }
+  for (const value of ['.2em','20%','calc(.1em + 10%)','from-font']) {
+    const parent = document.createElement('div'), child = document.createElement('span');
+    parent.style.cssText = `font-size:20px;text-decoration-thickness:${value}`;
+    child.style.cssText = 'font-size:40px;text-decoration:underline red;text-decoration-thickness:inherit';
+    child.textContent = 'text'; parent.append(child); document.documentElement.append(parent);
+    out.push(['inherit',value,getComputedStyle(parent).textDecorationThickness,getComputedStyle(child).textDecorationThickness].join('|'));
+    child.style.textDecoration = 'underline';
+    out.push(['reset',value,getComputedStyle(child).textDecorationThickness].join('|'));
+    parent.remove();
+  }
+  return out.join('\n');
+})();
+</script>

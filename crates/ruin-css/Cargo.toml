@@ -1,0 +1,24 @@
+[package]
+name = "ruin-css"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: its markup and CSS readers and the cascade. Depend on ruin, which brings it in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Tests aren't built from crates.io, so they aren't published.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs"]
+keywords = ["ui", "gui", "css", "html", "gamedev"]
+categories = ["gui", "game-development"]
+
+[features]
+# On-demand cascade reports: ruin's feature `inspect`.
+inspect = []
+
+[lints]
+workspace = true
+
+[dependencies]
+unicode-segmentation.workspace = true

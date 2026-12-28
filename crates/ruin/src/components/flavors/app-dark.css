@@ -1,0 +1,51 @@
+/* The app flavor's dark variant: the same roomy sizes on dark blue-grays. */
+
+.ru-root {
+  --ru-bg: #14161b;
+  --ru-panel: #1b1e25;
+  --ru-header: #1f232b;
+  --ru-raised: #262a33;
+  --ru-hover: #2d323d;
+  --ru-active: #363c49;
+  --ru-field: #171a20;
+  --ru-popup: #22262f;
+  --ru-shadow: rgba(0, 0, 0, 0.5);
+  --ru-line: #2c313b;
+  --ru-line-strong: #3d4450;
+  --ru-text: #e7e9ee;
+  --ru-strong: #ffffff;
+  --ru-muted: #9aa1ae;
+  --ru-faint: #636b79;
+  --ru-accent: #4f8cff;
+  --ru-accent-soft: rgba(79, 140, 255, 0.2);
+  --ru-accent-text: #ffffff;
+  --ru-select: rgba(79, 140, 255, 0.26);
+  --ru-focus: #4f8cff;
+  --ru-ok: #3fcf8e;
+  --ru-warn: #f0b429;
+  --ru-danger: #f05252;
+  --ru-info: #4f8cff;
+  --ru-axis-x: #f05252;
+  --ru-axis-y: #3fcf8e;
+  --ru-axis-z: #4f8cff;
+  --ru-axis-w: #a78bfa;
+  --ru-font-size: 14px;
+  --ru-font-small: 13px;
+  --ru-line-height: 1.45;
+  --ru-row: 32px;
+  --ru-pad-x: 14px;
+  --ru-gap: 10px;
+  --ru-indent: 18px;
+  --ru-radius: 8px;
+  --ru-radius-small: 6px;
+  --ru-icon: 16px;
+  --ru-key-width: 35%;
+  --ru-stripe: rgba(255, 255, 255, 0.03);
+  --ru-focus-width: 2px;
+}
+
+.ru-root .ru-title { background: var(--ru-header); }
+.ru-root .ru-button:focus-visible, .ru-root .ru-input:focus, .ru-root .ru-num:focus-visible,
+.ru-root .ru-pick:focus-visible {
+  box-shadow: 0 0 0 3px var(--ru-accent-soft);
+}

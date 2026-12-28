@@ -1,0 +1,21 @@
+# A game's pause menu, by mouse and then by keyboard.
+wait 0.4
+move #continue 0.5
+wait 0.3
+move #new 0.3
+wait 0.2
+move #load 0.3
+wait 0.3
+move #quit 0.3
+wait 0.3
+leave
+key Tab
+wait 0.3
+key ArrowDown
+wait 0.3
+key ArrowDown
+wait 0.3
+key ArrowRight
+wait 0.3
+key ArrowRight
+wait 0.6
