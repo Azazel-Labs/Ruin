@@ -124,6 +124,9 @@ jobs:
       - run: cargo doc --workspace --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
+      # 0.219.0 and 0.220.0 have no docs there: a feature needed a library that docs.rs lacks and this machine has.
+      - name: Build the published crates' docs with only what docs.rs has
+        run: python3 -B scripts/docs_rs.py
 
   # Cargo.lock's crates against deny.toml: no known security hole (rustsec.org), only licenses as free to use as Ruin's,
   # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
