@@ -59,6 +59,8 @@ impl<'a> Builder<'a> {
         }
         let outer = self.local(&layout.boxes[i]);
         let b = &outer;
+        let sampled = self.sampled(b.node, style, (b.rect.w, b.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
         let transform = if plane { None } else { self.placement(style, b) };
         let transform_at = self.cmds.len();
         let projected = match transform {
@@ -172,8 +174,8 @@ impl<'a> Builder<'a> {
                 );
                 bc.set(BoxCmds::CLIP, true);
             }
-            let shape = self.clip_shape(b, style);
-            self.cmds.push(Cmd::PushClip(shape));
+            let clip = self.overflow_clip(b, style);
+            self.cmds.push(clip);
         }
         let content = self.cmds.len();
         self.content(b, style);
@@ -322,13 +324,15 @@ impl<'a> Builder<'a> {
             return;
         };
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         if !(content.rect.w > 0.0 && content.rect.h > 0.0) {
             return;
         }
-        self.cmds.push(Cmd::PushClip(content));
+        self.cmds.push(match Shaped::of(style, shape) {
+            Some(s) => s.clip(content.rect),
+            None => Cmd::PushClip(content),
+        });
         let samples = match self.media.samples3d {
             0 => view3d::SAMPLES,
             n => n,
@@ -348,9 +352,8 @@ impl<'a> Builder<'a> {
         };
         let sprite = sprite.clone().oriented(style.image_orientation);
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         let c = content.rect;
         let (iw, ih) = sprite.natural_size();
         if !(c.w > 0.0 && c.h > 0.0) {
@@ -379,8 +382,19 @@ impl<'a> Builder<'a> {
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
             return;
         }
+        // Along the content edge of a box with shaped corners, it's clipped to it.
+        let shaped = Shaped::of(style, shape);
+        let content = match &shaped {
+            Some(s) => {
+                self.cmds.push(s.clip(c));
+                RRect::new(c, [0.0; 4])
+            }
+            None => content,
+        };
+        let close = shaped.map(|_| Cmd::PopClip);
         if let Some(picture) = &sprite.picture {
             picture.draw(tile, content, &mut self.cmds);
+            self.cmds.extend(close);
             return;
         }
         self.cmds.push(Cmd::Image {
@@ -392,6 +406,7 @@ impl<'a> Builder<'a> {
             filter,
             joins: [false; 4],
         });
+        self.cmds.extend(close);
     }
 
     /// A `lottie` element's animation, at the media's time, fitted into its content box and centered. It plays
@@ -489,18 +504,23 @@ impl<'a> Builder<'a> {
     }
 
     /// What a box's overflow clips its contents to: its padding box.
-    pub(crate) fn clip_shape(&self, b: &BoxLayout, style: &ComputedStyle) -> RRect {
+    pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
         let axes = style.clip_axes();
         if axes == [false; 2] {
             // A cell of a table that's cut (see [`clips`]).
-            return RRect::new(b.padding_box(), [0.0; 4]);
+            return Cmd::PushClip(RRect::new(b.padding_box(), [0.0; 4]));
         }
         if axes != [true; 2] {
             // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
-            return RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]);
+            return Cmd::PushClip(RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]));
         }
         let ctx = self.ctx(style);
-        RRect::new(b.rect, radii(style, b.rect, &ctx)).inset(b.border)
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let inner = shape.inset(b.border);
+        match Shaped::of(style, shape) {
+            Some(s) if inner.rect.w > 0.0 && inner.rect.h > 0.0 => s.clip(inner.rect),
+            _ => Cmd::PushClip(inner),
+        }
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
@@ -521,11 +541,16 @@ impl<'a> Builder<'a> {
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
             if let Some(backdrop) = self.box_backdrop(b.node, style, b.rect) {
-                // What's under the border box, filtered, cut to its rounded shape, under all it draws.
-                self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
+                // What's under the border box, filtered, cut to its shape, under all it draws.
+                let clip = match Shaped::of(style, shape) {
+                    Some(shaped) => shaped.clip(shape.rect),
+                    None => Cmd::PushClip(shape),
+                };
+                self.cmds.extend([clip, backdrop, Cmd::PopClip]);
             }
-            radius_end = self.decorate(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
-            seamed = self.seam_underlays(b, style, shape);
+            let (end, shaped) = self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
+            radius_end = end;
+            seamed = !shaped && self.seam_underlays(b, style, shape);
             if self.canvas_tag.is_some() && self.tree.element(b.node).map(|e| e.tag) == self.canvas_tag {
                 // The host draws in the content box, rounded as the padding edge's corners continue inward.
                 let content = shape.inset(b.border).inset(b.padding);
@@ -635,9 +660,12 @@ impl<'a> Builder<'a> {
     /// in any element.)
     /// How far outside its box element `style` may draw: its outline, its outer shadows, its text's shadows, its
     /// border image's outset.
-    pub(crate) fn ink_outset(&self, style: &ComputedStyle) -> f32 {
+    pub(crate) fn ink_outset(&self, node: NodeId, style: &ComputedStyle) -> f32 {
         let outline = style.outline_style != BorderStyle::None;
-        let image = style.border_image.as_deref().filter(|b| b.shows());
+        let image = style
+            .border_image
+            .as_deref()
+            .filter(|b| b.shows() || self.track(node, Animatable::BorderImageSource).is_some());
         if !outline && image.is_none() && style.box_shadow.is_empty() && style.text_shadow.is_empty() {
             return 0.0;
         }
@@ -696,8 +724,7 @@ impl<'a> Builder<'a> {
                 let nodes = t.content.run_styles.iter().map(|r| r.node);
                 let by = nodes
                     .chain(t.content.spans.iter().map(|s| s.node))
-                    .filter_map(|n| self.styles.get(n))
-                    .map(|s| self.ink_outset(s))
+                    .filter_map(|n| Some(self.ink_outset(n, self.styles.get(n)?)))
                     .fold(0.0, f32::max);
                 grow(rect, by, &mut out);
             }
@@ -720,7 +747,7 @@ impl<'a> Builder<'a> {
                 }
                 grow(
                     b.rect,
-                    self.ink_outset(style).max(self.effect_reach(b.node, style)),
+                    self.ink_outset(b.node, style).max(self.effect_reach(b.node, style)),
                     &mut out,
                 );
                 // What's clipped in the box doesn't clip these.
@@ -1009,7 +1036,11 @@ impl<'a> Builder<'a> {
             return;
         };
         let outer = shape.outset(px(style.outline_offset, ctx) + width);
+        let start = self.cmds.len();
         self.border(outer, [width; 4], [color; 4], [style.outline_style; 4], false);
+        if let Some(shaped) = Shaped::of(style, shape) {
+            self.reshape(start, &shaped);
+        }
     }
 
     /// A border inside `shape`, of `widths`, `colors` and `styles` per side (top, right, bottom, left): one ring,
@@ -1120,9 +1151,14 @@ impl<'a> Builder<'a> {
         if let Some(index) = &mut self.index {
             note(index, self.tree, self.styles, self.layout, node, style);
         }
-        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges);
+        let now = self.images_now(node);
+        let count = match &now {
+            Some(now) => now.layers().len(),
+            None => style.background_image.as_ref().map_or(1, |l| l.len()),
+        };
+        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges, count.max(1));
         let bg = self.bg_fill(node, style);
-        if bg.is_some() || style.background_image.is_some() {
+        if bg.is_some() || now.is_some() || style.background_image.is_some() {
             self.bg_open(&mut plan, node);
         }
         if let Some(bg) = bg {
@@ -1133,73 +1169,7 @@ impl<'a> Builder<'a> {
                 paint: Paint::Solid(bg),
             });
         }
-        // The image layers, the last at the bottom, each in its tile.
-        if let Some(layers) = &style.background_image {
-            // Under a border that hides what's under it, the fill stops inside it ([`Self::edge_shapes`]).
-            let ring = fill.rect != shape.rect;
-            for (k, layer) in layers.iter().enumerate().rev() {
-                self.bg_layer(&mut plan, node, Some(k));
-                let area = plan.area(k);
-                let clip = plan.clip(k);
-                match layer {
-                    BgImage::Gradient(g) => {
-                        let Some((rect, tile)) = layer_tile(style, k, area, ctx, None) else {
-                            continue;
-                        };
-                        // A gradient that fills the area it shows in is drawn without a tile.
-                        let plain = plan.plain(k);
-                        let tile = (rect != area
-                            || !(plain && edges.placed.is_none())
-                                && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
-                        .then(|| {
-                            if ring && plain {
-                                under_ring(tile, area, shape.rect)
-                            } else {
-                                tile
-                            }
-                        });
-                        self.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape: clip.unwrap_or(fill),
-                            paint: gradient(g, rect, current, ctx, tile),
-                        });
-                    }
-                    BgImage::Url(_) | BgImage::Set(_) => {
-                        let Some((src, density)) = layer.picture() else {
-                            continue;
-                        };
-                        let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
-                            continue;
-                        };
-                        let natural = sprite.size_at(density, (area.w, area.h));
-                        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
-                            continue;
-                        };
-                        let shape = clip.unwrap_or(shape);
-                        let bounds = tile.bounds(shape.rect);
-                        if bounds.w <= 0.0 || bounds.h <= 0.0 {
-                            continue;
-                        }
-                        if let Some(picture) = &sprite.picture {
-                            picture.draw(tile, shape, &mut self.cmds);
-                            continue;
-                        }
-                        let (image, region) = (sprite.image, sprite.region);
-                        let tint = border_image::tint(style);
-                        let filter = ImageFilter::of(style.image_rendering);
-                        self.cmds.push(Cmd::Image {
-                            image,
-                            region,
-                            tint,
-                            tile,
-                            shape,
-                            filter,
-                            joins: [false; 4],
-                        });
-                    }
-                }
-            }
-        }
+        self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
         self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(
@@ -1233,7 +1203,7 @@ impl<'a> Builder<'a> {
         if !edges.bordered {
             return radius_end;
         }
-        if self.border_image(style, ctx, shape.rect, border) {
+        if self.border_image(node, style, ctx, shape.rect, border) {
             return radius_end;
         }
         if border.iter().any(|&w| w > 0.0) {
@@ -1254,32 +1224,4 @@ pub(crate) fn plain(style: &ComputedStyle, border: [f32; 4]) -> bool {
         && style.backdrop_filter.is_empty()
         && !border.iter().any(|&w| w > 0.0)
         && style.background_color.resolve(style.color).is_transparent()
-}
-
-/// Whether `outer` holds all of `inner`.
-fn contains(outer: Rect, inner: Rect) -> bool {
-    inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
-}
-
-/// Tile `tile` of a layer positioned in `area` (the padding box), taken on under an opaque border out to `outer`
-/// (the border box) on the axes it doesn't repeat on, where it ends at the area's edge: the border hides what's
-/// there, and the tile's own edge, on the border's inner edge, would each half cover the pixels there with it
-/// (what's under both showing through between).
-fn under_ring(mut tile: Tile, area: Rect, outer: Rect) -> Tile {
-    const ON: f32 = 1e-3;
-    let (lo, hi) = ([area.x, area.y], [area.right(), area.bottom()]);
-    let (out_lo, out_hi) = ([outer.x, outer.y], [outer.right(), outer.bottom()]);
-    for k in 0..2 {
-        if tile.repeat[k] {
-            continue;
-        }
-        if (tile.origin[k] + tile.size[k] - hi[k]).abs() < ON {
-            tile.size[k] += out_hi[k] - hi[k];
-        }
-        if (tile.origin[k] - lo[k]).abs() < ON {
-            tile.size[k] += lo[k] - out_lo[k];
-            tile.origin[k] = out_lo[k];
-        }
-    }
-    tile
 }

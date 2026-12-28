@@ -47,10 +47,10 @@ impl<'a> Builder<'a> {
         match mark {
             TableMark::Unseen | TableMark::Cell { drawn: false, .. } => return 0,
             &TableMark::Cell { bordered, .. } => {
-                self.decorate(b.node, style, &ctx, shape, b.border, &edges(bordered));
+                self.decorate_shaped(b.node, style, &ctx, shape, b.border, &edges(bordered));
             }
             &TableMark::Table { collapsed, .. } => {
-                let end = self.decorate(b.node, style, &ctx, shape, b.border, &edges(!collapsed));
+                let (end, _) = self.decorate_shaped(b.node, style, &ctx, shape, b.border, &edges(!collapsed));
                 return end - start;
             }
             TableMark::Part { cells: None } => {

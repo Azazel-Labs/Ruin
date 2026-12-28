@@ -478,8 +478,13 @@ impl Document {
             }
         };
         for sheet in &self.sheets {
-            for rule in &sheet.rules {
-                urls(&rule.declarations, &mut |src, span, border| {
+            let rules = sheet.rules.iter().map(|r| &r.declarations);
+            let frames = sheet
+                .keyframes
+                .iter()
+                .flat_map(|k| k.frames.iter().map(|f| &f.declarations));
+            for declarations in rules.chain(frames) {
+                urls(declarations, &mut |src, span, border| {
                     want(src, sheet.source, span, border)
                 });
             }
@@ -646,6 +651,11 @@ impl Document {
                 self.texts_changed.push(n);
             }
         }
+        // Those on their way from it or to it, or that a keyframe shows it in.
+        let tracks = self.media.tracks.iter().filter(|t| {
+            matches!(t.property, Animatable::BackgroundImage | Animatable::BorderImageSource) && t.shows_image(names)
+        });
+        self.repainted.extend(tracks.map(|t| t.node));
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.
         let mut markers = Vec::new();

@@ -7,6 +7,9 @@
 //! ordinary negative number, never a NaN or one a GPU flushes to 0, nor a whole power of two such as -1 or -2.
 //! paint.wgsl's `radii_x` and `radii_y` read it as [`radii`] does, and its `corner_pairs` packs it.
 
+mod shape;
+pub use shape::{CornerShape, CornerShapes};
+
 /// The smallest unit a packed radius counts in: a 64th of a pixel, for radii up to 508 across and 255 down.
 const UNIT: f32 = 1.0 / 64.0;
 /// Added to the radius across, which is where a float's exponent is: it keeps that from being all zeros.

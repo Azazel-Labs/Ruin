@@ -150,6 +150,7 @@ pub enum Decl {
     OutlineOffset(Length),
     /// A corner's radii, across and down.
     BorderRadius(usize, [Length; 2]),
+    CornerShape(usize, CornerShape),
     BoxShadow(Arc<[Shadow]>),
     TextShadow(Arc<[Shadow]>),
     Opacity(f32),

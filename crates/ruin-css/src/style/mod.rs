@@ -514,7 +514,8 @@ mod tests {
     // 1544: the one-byte `will-change`, `scrollbar-gutter` and `field-sizing` take one more 8-byte step.
     // 1552: the shape lines wrap around beside a float, in one group.
     // 1560: `view-transition-name` and `view-transition-class`, in one group.
-    const SIZE_BOUND: usize = 1560;
+    // 1568: `corner-shape`'s four corners, in one group.
+    const SIZE_BOUND: usize = 1568;
 
     #[test]
     fn user_agent_sheet_is_clean() {

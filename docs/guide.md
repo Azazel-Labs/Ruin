@@ -498,7 +498,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `color: transparent` for gradient text), attached by `background-attachment` to the element (`scroll`), the
   viewport (`fixed`) or a scroll container's content (`local`), and mixed with the layers under it by
   `background-blend-mode` (the sixteen modes of `mix-blend-mode`, within the element's background alone), borders per side
-  (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
+  (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, `corner-shape` (`squircle`, `bevel`, `scoop`, `notch`, `square` or any `superellipse()`, for one corner, a side or all
+  four; borders, shadows, outlines and clips follow the cut: see [the example](../examples/corner-shapes.html)), outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `mix-blend-mode` (all sixteen modes, from `multiply` to
   `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
@@ -543,7 +544,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
-  `clip-path`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
+  `clip-path`, `background-image`, `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size`,
+  `border-image-source`, `box-shadow`, `border-radius`, `corner-shape`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
   Corners are sampled together before overlap reduction, each with its two radii.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
@@ -555,6 +557,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   A `clip-path` morphs into another of the same shape: `inset()`, `circle()`, `ellipse()`, a `polygon()` with as many
   points, or a `path()` or `shape()` with the same commands (and one of these into the other). Any other pair switches halfway, in transitions only with
   `allow-discrete`.
+  A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
+  stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
+  page made for both shouldn't depend on it. A gradient `mask-image` and a `border-image-source` move alike, but switch
+  halfway from and to `none`. Positions and sizes mix layer by layer, lengths with percentages too; `auto`, `cover` and
+  `contain` switch halfway. A mask that wipes a box in is `mask-size` or `mask-position` in a keyframe.
   Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
   back halfway returns from where it is, as quickly as it came (CSS's reversing rules).
