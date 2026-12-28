@@ -289,6 +289,9 @@ pub struct Document {
     current: Option<(Frame, PaintIndex)>,
     /// How many updates changed what's drawn (see [`Document::picture`]).
     pictures: u64,
+    /// Whether a model was ever bound to it ([`Document::note_bound`]).
+    #[cfg(feature = "bind")]
+    bound: bool,
     /// Where to restyle from at the next update.
     restyle: Vec<RestyleRoot>,
     /// Where each of `restyle`'s nodes is in it, so marking a node again is a lookup, not a search.

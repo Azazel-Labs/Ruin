@@ -1,6 +1,6 @@
 //! A page's problems read one by one: how bad, their kinds, places and strings.
 #![allow(unsafe_code)]
-use ruin_capi::{document::*, ffi::*, problems::*};
+use ruin_capi::{document::*, ffi::*, model::*, problems::*};
 
 /// A problem's strings are borrowed from the document: this copies them.
 #[derive(Debug, PartialEq)]
@@ -79,6 +79,31 @@ fn a_pages_problems_are_read_one_by_one() {
         ruin_document_diagnostics(doc);
         assert_eq!(problem(doc, 0), before);
         ruin_document_free(doc);
+
+        // A page that asks for values is told of once, until a model is bound to it.
+        let doc = ruin_document_from_html(c"<p>{{gold}}</p>\n<p>{{gems}}</p>".as_ptr(), RUIN_NUL);
+        assert_eq!(ruin_document_check(doc), 1);
+        let found = problem(doc, 0).unwrap();
+        assert_eq!((found.code.as_str(), found.at.0), ("not-bound", 1));
+        let model = ruin_model_new(doc);
+        for name in ["gold", "gems"] {
+            let view = |s: &'static str| RuinStr {
+                ptr: s.as_ptr().cast(),
+                len: s.len(),
+            };
+            let three = RuinModelValue {
+                kind: RUIN_VALUE_NUMBER,
+                boolean: false,
+                number: 3.0,
+                text: view(""),
+            };
+            assert_eq!(ruin_model_set(model, view(name), three), RUIN_OK);
+        }
+        assert_eq!(ruin_model_bind(model, doc, 0), RUIN_OK);
+        assert_eq!(ruin_document_check(doc), 0);
+        ruin_model_free(model);
+        ruin_document_free(doc);
+
         assert_eq!(ruin_document_check(std::ptr::null_mut()), 0);
         assert_eq!(
             ruin_document_problem(std::ptr::null_mut(), 0, std::ptr::null_mut()),

@@ -5317,8 +5317,8 @@ namespace Ruin
         /// <summary>
         /// Looks the page over and returns how many problems it has, for `ruin_document_problem` to read one by one: those
         /// `ruin_document_diagnostics` lists, and likely mistakes besides, such
-        /// as a file the page names that it was never given, a class close to one in a rule, or characters no font has. Call it
-        /// once the page has its files and had an update, while you work on the page: it reads all of it, so not each frame.
+        /// as a file the page names that it was never given, a class close to one in a rule, characters no font has, or
+        /// `{{gold}}` on a page no model was bound to. Call it once the page has its files, its model and an update, while you work on the page: it reads all of it, so not each frame.
         /// Returns 0 for a null or unusable document too, with the reason in
         /// `ruin_last_error`.
         ///

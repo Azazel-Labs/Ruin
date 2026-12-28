@@ -27,12 +27,45 @@ fn unnumbered(name: &str) -> String {
     name.chars().filter(|c| !c.is_ascii_digit()).collect()
 }
 
-/// Whether `text` has a `{{value}}` in it, which isn't known until it's bound.
+/// Whether `text` has a `{{value}}` in it, which `braces-in-attribute` tells of: it names no file or class.
 fn bound(text: &str) -> bool {
     text.contains("{{")
 }
 
+/// The expression for what `text` was meant to say: `'img/' + name` for `img/{{name}}`. `None` when it has no
+/// `{{value}}`, or has text that can't be put in an expression as it is.
+fn expression(text: &str) -> Option<String> {
+    let (mut parts, mut rest) = (Vec::new(), text);
+    while let Some((before, after)) = rest.split_once("{{") {
+        let (value, after) = after.split_once("}}")?;
+        if !before.is_empty() {
+            parts.push(format!("'{before}'"));
+        }
+        parts.push(value.trim().to_string());
+        rest = after;
+    }
+    if parts.is_empty() || text.contains(['\'', '"']) {
+        return None;
+    }
+    if !rest.is_empty() {
+        parts.push(format!("'{rest}'"));
+    }
+    Some(parts.join(" + "))
+}
+
 impl Document {
+    /// Notes that a model was bound to the page, or to part of it.
+    #[cfg(feature = "bind")]
+    pub(crate) fn note_bound(&mut self) {
+        self.bound = true;
+    }
+
+    /// Whether one ever was: see [`unbound`](crate::bind::unbound).
+    #[cfg(feature = "bind")]
+    pub(crate) fn was_bound(&self) -> bool {
+        self.bound
+    }
+
     /// `file-not-loaded`: what the page names and nobody loaded or said was missing.
     pub(super) fn unloaded_lints(&self, out: &mut Vec<Diagnostic>) {
         let mut wanted: Vec<(&str, String, SourceId, Span)> = Vec::new();
@@ -176,6 +209,30 @@ impl Document {
         }
     }
 
+    /// `braces-in-attribute`: a `{{value}}` in an attribute, where nothing fills it in. An attribute of the app's own,
+    /// `data-…`, may say what it likes.
+    pub(super) fn brace_lints(&self, out: &mut Vec<Diagnostic>) {
+        for n in self.tree.descendants(self.tree.root()) {
+            let node = self.tree.node(n);
+            let (Some(e), Some(source)) = (node.element(), node.source) else {
+                continue;
+            };
+            for a in e.attrs.iter() {
+                let (name, value) = (self.atoms.name(a.name), a.value.as_str());
+                let braces = value.split_once("{{").is_some_and(|(_, after)| after.contains("}}"));
+                if !braces || name.starts_with("data-") {
+                    continue;
+                }
+                let message = format!("`{{{{ }}}}` is filled in only in text, so this `{name}` stays as it's written");
+                let help = match expression(value) {
+                    Some(value) => format!("write `data-attr-{name}=\"{value}\"`"),
+                    None => format!("give the whole value as an expression, in `data-attr-{name}`"),
+                };
+                out.push(Diagnostic::warning("braces-in-attribute", source, a.value_span, message).with_help(help));
+            }
+        }
+    }
+
     /// `no-glyph`: characters no font here has, which are drawn as empty boxes. Each is reported once.
     pub(super) fn glyph_lints(&mut self, out: &mut Vec<Diagnostic>) {
         let unseen = ["style", "script", "title", "template"].map(|t| self.atoms.get(t));
@@ -244,11 +301,6 @@ mod tests {
         doc.image_failed("c.png", "it isn't there");
         doc.font_failed("e.woff2", "it isn't there".to_string());
         assert_eq!(named(&mut doc), [""; 0]);
-        assert_eq!(
-            codes("<img src='{{portrait}}'>"),
-            [""; 0],
-            "a bound name isn't known yet"
-        );
     }
 
     #[test]
@@ -271,7 +323,7 @@ mod tests {
         let mut doc = Document::from_html("t.html", &page("crad"));
         let said = "no rule is for the class `crad`, and no element has the class `card`".to_string();
         assert_eq!(lints(&mut doc), [("unknown-class", said)]);
-        for right in ["card", "card crad", "shop", "{{kind}}"] {
+        for right in ["card", "card crad", "shop"] {
             assert_eq!(codes(&page(right)), [""; 0], "{right}");
         }
         assert_eq!(
@@ -287,6 +339,35 @@ mod tests {
         for has in ["(.crad)", "(.shop) to (.crad)"] {
             assert_eq!(codes(&scoped(has)), [""; 0], "{has}");
         }
+    }
+
+    /// It's told of once, and not as a missing file or class too.
+    #[test]
+    fn a_value_in_an_attribute_is_a_warning() {
+        let help = |html: &str| -> Vec<String> {
+            let found = Document::from_html("t.html", html).lints();
+            assert!(found.iter().all(|d| d.code == "braces-in-attribute"), "{found:?}");
+            found.into_iter().map(|d| d.help.unwrap()).collect()
+        };
+        let css = "<style>.card { margin: 0 }</style>";
+        assert_eq!(
+            help("<img src='{{ portrait }}'>"),
+            [r#"write `data-attr-src="portrait"`"#]
+        );
+        assert_eq!(
+            help(&format!(
+                "{css}<p class='card {{{{kind}}}}-x' title='{{{{a}}}}{{{{b}}}}'>x</p>"
+            )),
+            [
+                r#"write `data-attr-class="'card ' + kind + '-x'"`"#,
+                r#"write `data-attr-title="a + b"`"#
+            ]
+        );
+        assert_eq!(
+            help(r#"<p title="it's {{name}}">x</p>"#),
+            ["give the whole value as an expression, in `data-attr-title`"]
+        );
+        assert_eq!(help("<p title='{{' data-mine='{{x}}'>{{x}}</p>"), [""; 0]);
     }
 
     #[test]

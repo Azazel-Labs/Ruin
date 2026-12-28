@@ -665,6 +665,7 @@ impl Model {
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
     pub fn bind(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
+        doc.note_bound();
         let mut found = Found::default();
         let mut path = Vec::new();
         self.walk(doc, root, &mut path, None, &mut found);

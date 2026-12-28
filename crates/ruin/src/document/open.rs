@@ -128,6 +128,8 @@ impl Document {
             linked: Vec::new(),
             current: None,
             pictures: 0,
+            #[cfg(feature = "bind")]
+            bound: false,
             restyle: Vec::new(),
             restyle_at: FastMap::default(),
             texts_changed: Vec::new(),

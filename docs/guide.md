@@ -1065,11 +1065,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
   empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
-  (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`), and
-  JavaScript, a `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text,
-  `Document::lints` also names each style sheet, image, animation and font it was never given (`file-not-loaded`). In C,
-  `ruin_document_check` finds all of these with the page's other problems, and `ruin_document_problem` reads each: its
-  severity, kind, file, line and column, and what to do about it.
+  (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
+  `{{name}}` in an attribute, where only `data-attr-…` fills a value in (`braces-in-attribute`), and JavaScript, a
+  `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
+  each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
+  a page asks for values, as in `{{gold}}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
+  finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,
+  line and column, and what to do about it.
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
   (`unseen-mark`): its mark is too close to the color the page put behind it, or has no room. It judges each as if it were
   checked, and leaves out those that show it another way. An app asks with `Document::mark_lints`.
