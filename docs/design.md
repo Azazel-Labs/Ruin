@@ -3388,8 +3388,9 @@ differences, not a claim of complete browser compatibility. The
   characters; a ligature or cluster gets one.
 - **Caret color:** `caret-color` colors the caret of the user who is focused in the field; other editing users'
   carets keep their own colors.
-- **Ellipsis:** only left-to-right line ends; uses the crossing glyph's font/style rather than the container's.
-  Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
+- **Ellipsis:** at a line's end, which is its left for text read from the right; uses the crossing glyph's
+  font/style rather than the container's. Inline backgrounds can extend to the clip beyond the cut. Custom string
+  ellipses are unsupported.
 - **Text strokes:** fill then centered stroke (stroke first with `paint-order: stroke`), with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** images in `content`, draft `quotes: match-parent` and counter/content/quotes animation are
