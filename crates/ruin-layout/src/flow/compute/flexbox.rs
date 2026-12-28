@@ -32,6 +32,9 @@ mod items;
 mod lines;
 mod main_axis;
 mod place;
+/// Left out of a device with no operating system, which has little room for programs.
+#[cfg(not(target_os = "none"))]
+pub(crate) mod row;
 
 pub use lines::{FlexLineItems, FlexLines};
 
@@ -314,6 +317,20 @@ impl AlgoConstants {
 
 /// Computes the layout of a box according to the flexbox algorithm
 pub fn compute_flexbox_layout(
+    tree: &mut impl LayoutFlexboxContainer,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
+    #[cfg(not(target_os = "none"))]
+    if let Some(output) = row::compute_plain_row(tree, node, inputs) {
+        return output;
+    }
+    compute_any_flexbox_layout(tree, node, inputs)
+}
+
+/// [`compute_flexbox_layout`], of any flex container.
+#[inline(never)]
+fn compute_any_flexbox_layout(
     tree: &mut impl LayoutFlexboxContainer,
     node: NodeId,
     inputs: LayoutInput,

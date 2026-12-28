@@ -23,6 +23,7 @@ mod multicol;
 mod nested;
 mod nowrap;
 mod pages;
+mod rows;
 mod ruby;
 mod spacing;
 mod tables;
