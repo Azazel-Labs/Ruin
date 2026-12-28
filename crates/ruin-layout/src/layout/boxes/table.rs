@@ -350,6 +350,8 @@ struct Placed {
     scrolls: bool,
     /// What it was laid out as, when it was to find its height.
     output: Option<LayoutOutput>,
+    /// Whether not all in it was laid out then (see [`Boxes::skipped`]): it's laid out again as it's placed.
+    rough: bool,
 }
 
 /// Where the rows' or columns' tracks are: each one's near edge, and its size.
@@ -815,8 +817,19 @@ impl<M: Measure> View<'_, M> {
             let auto = |k: NodeId| self.boxes.style_at(k).size.height == crate::flow::Dimension::auto();
             let scrolls = !(auto(n) && auto(cell.node)) && self.scrolls_tall(cell.node);
             any |= by_baseline || scrolls;
+            let mut rough = false;
             let (output, kept) = if perform || by_baseline || scrolls {
+                // How tall it is counts here, and most in rows as tall as they say are laid out once more: an inline
+                // box in it that's known to come out as big is left as it is, or tables in each other would each double
+                // how often the next is laid out.
+                let outer = std::mem::replace(&mut self.boxes.measuring, true);
+                let skipped = self.boxes.skipped;
                 let out = self.lay_out_cell(cell.node, width, None, table, false);
+                self.boxes.measuring = outer;
+                if !outer && self.boxes.skipped != skipped {
+                    self.boxes.skipped = skipped;
+                    rough = true;
+                }
                 (out.clone(), Some(out))
             } else {
                 let space = AvailableSpace::Definite(width);
@@ -859,6 +872,7 @@ impl<M: Measure> View<'_, M> {
                 align,
                 scrolls,
                 output: kept,
+                rough,
             });
         }
         if any {

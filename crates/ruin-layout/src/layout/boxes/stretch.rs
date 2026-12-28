@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How many boxes in each other's lines a share of a height is taken in (see [`Boxes::deep_in_lines`]).
+const DEEPEST: usize = 8;
+
 impl Boxes {
     /// Forgets how leaf `n` and the boxes holding it stretch: its text changed, and they kept what they
     /// measured.
@@ -225,6 +228,20 @@ impl Boxes {
     pub(crate) fn has_inline_boxes(&self, n: NodeId) -> bool {
         let node = &self.nodes[index(n)];
         node.len > 0 && matches!(node.kind, Kind::Text(_) | Kind::TextBox(..))
+    }
+
+    /// Whether leaf `n` is in the lines of more than [`DEEPEST`] boxes in each other's lines. A share of a height is
+    /// none there, as one of a height that isn't known: a box as wide as its height makes it would come out at two
+    /// widths for each of the box it's in, one to find that box's height and one at that height, and so at a thousand in
+    /// ten of them.
+    pub(crate) fn deep_in_lines(&self, n: NodeId) -> bool {
+        let mut around = 0;
+        let mut at = self.nodes[index(n)].parent;
+        while let Some(k) = at {
+            at = self.nodes[index(k)].parent;
+            around += at.is_some_and(|p| self.has_inline_boxes(p)) as usize;
+        }
+        around > DEEPEST
     }
 
     /// Whether the inline boxes of leaf `n` are as big at any width it's given that they fit in: placed in flow,

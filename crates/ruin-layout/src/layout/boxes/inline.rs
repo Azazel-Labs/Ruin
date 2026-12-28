@@ -40,9 +40,10 @@ pub(crate) struct Measured {
     positioned: OofCandidates,
 }
 
-/// The most ways a box is laid out to measure its text that are kept: the narrowest and widest it may be and two widths
-/// between, with a height to share and without.
-const MEASURED: usize = 8;
+/// The most ways a box is laid out to measure its text that are kept from one layout to the next: the narrowest and
+/// widest it may be and two widths between, with a height to share and without. While boxes are laid out, all are: one
+/// deep in others is asked by each height they come out at.
+pub(super) const MEASURED: usize = 8;
 
 impl<M: Measure> View<'_, M> {
     /// Lays out leaf `n`, which has inline boxes in its text: they're its children, in the text's order. Each is
@@ -57,6 +58,10 @@ impl<M: Measure> View<'_, M> {
         bands: &mut Vec<crate::text::Band>,
         ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
+        #[cfg(test)]
+        {
+            self.boxes.runs += 1;
+        }
         let before = self.boxes.laid_out;
         let kind = self.boxes.nodes[index(n)].kind;
         // A text leaf's style is the default (see `sizing::measure_box`), which costs less than a copy of its own.
@@ -114,7 +119,7 @@ impl<M: Measure> View<'_, M> {
                     height: known.height.unwrap_or(0.0),
                 };
             }
-            self.size_objects(n, count, room, tall, inputs.run_mode, &mut objects);
+            self.size_objects(n, count, room, tall, inputs.run_mode, width_only, &mut objects);
             sized = true;
             self.measure.text(kind, &objects.boxes, known, avail, width_only, bands)
         };
@@ -153,6 +158,7 @@ impl<M: Measure> View<'_, M> {
                     AvailableSpace::Definite(width),
                     tall,
                     inputs.run_mode,
+                    false,
                     &mut objects,
                 );
             }
@@ -386,6 +392,7 @@ impl<M: Measure> View<'_, M> {
             AvailableSpace::Definite(width),
             tall,
             inputs.run_mode,
+            false,
             objects,
         );
         let first = self.node(n).len as usize - at.len();
@@ -516,9 +523,12 @@ impl<M: Measure> View<'_, M> {
     /// How wide inline box `k`'s margin box is in text that has `room` across, as [`View::size_objects`] sizes it,
     /// without laying it out.
     fn object_width(&mut self, k: NodeId, room: AvailableSpace, tall: Option<f32>) -> f32 {
+        self.boxes.objects_sized += 1;
+        let deep = |n| self.boxes.deep_in_lines(n);
+        let unknown = tall.is_some() && self.boxes.shares_height(k) && self.boxes.parent(k).is_some_and(deep);
         let parent_size = Size {
             width: room.into_option(),
-            height: tall,
+            height: tall.filter(|_| !unknown),
         };
         let ks = self.boxes.style_at(k);
         let margin = ks
@@ -569,13 +579,17 @@ impl<M: Measure> View<'_, M> {
             },
             vertical_margins_are_collapsible: Line::FALSE,
         };
-        self.compute_child_layout(k, input).size.width
+        let may = self.node(k).len > 0;
+        self.measured_object(k, input, parent_size, may).0.size.width
     }
 
     /// Sizes the inline boxes of leaf `n` (its children but the last `floats`) for text that has `room` across, into
     /// `objects`: each one's width (as
     /// wide as its content up to the room, if its own width is `auto`), its height laid out at that width, and how
-    /// far it reaches above and below its baseline.
+    /// far it reaches above and below its baseline. With `width_only` in a box that's only measured, nothing is laid
+    /// out for how tall those with boxes in them are: each would be at a width that's only asked about, and so would each
+    /// in it, at twice as many a level.
+    #[allow(clippy::too_many_arguments)]
     fn size_objects(
         &mut self,
         n: NodeId,
@@ -583,9 +597,15 @@ impl<M: Measure> View<'_, M> {
         room: AvailableSpace,
         tall: Option<f32>,
         run_mode: RunMode,
+        width_only: bool,
         objects: &mut Objects,
     ) {
         self.boxes.objects_sized += 1;
+        let width_only = width_only && self.boxes.measuring;
+        if width_only {
+            // The text then has boxes of no height in it, till it's laid out.
+            self.boxes.forget_layouts(n);
+        }
         objects.boxes.clear();
         objects.laid.clear();
         objects.positioned.clear();
@@ -594,8 +614,15 @@ impl<M: Measure> View<'_, M> {
             width: basis,
             height: tall,
         };
+        let within = parent_size;
+        let mut deep = None;
         for i in 0..self.node(n).len as usize - floats {
             let k = self.boxes.kids_of(n)[i];
+            let mut parent_size = within;
+            if tall.is_some() && self.boxes.shares_height(k) && *deep.get_or_insert_with(|| self.boxes.deep_in_lines(n))
+            {
+                parent_size.height = None;
+            }
             let ks = self.boxes.style_at(k);
             let margin = ks
                 .margin
@@ -604,6 +631,16 @@ impl<M: Measure> View<'_, M> {
             // `fit-content`, a button's own width, is what `auto` is here.
             let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
             let leaf = self.node(k).len == 0;
+            // Whether it's as wide laid out as when asked its width: one with a ratio may be as wide as its height makes
+            // it, and so may one with lines the other way, or one as wide as what's in it says.
+            let sure = (ks.aspect_ratio.is_none() || self.boxes.is_table(k))
+                && !self.boxes.turned(k)
+                && (auto
+                    || ks
+                        .size
+                        .width
+                        .maybe_resolve(basis, |v, b| self.boxes.resolve_calc(v, b))
+                        .is_some());
             let width = auto.then(|| self.shrunk_width(k, room, across, parent_size));
             let input = LayoutInput {
                 run_mode: RunMode::PerformLayout,
@@ -621,42 +658,43 @@ impl<M: Measure> View<'_, M> {
                 },
                 vertical_margins_are_collapsible: Line::FALSE,
             };
-            // Only its size and baseline count while the text is measured: they're known from the last time.
-            let measuring = run_mode == RunMode::ComputeSize && !leaf;
-            let known = measuring
-                .then(|| {
-                    self.boxes
-                        .measured
-                        .get(&index(k))?
-                        .iter()
-                        .find(|m| m.input == input)
-                        .cloned()
-                })
-                .flatten();
-            let (size, baseline, positioned) = match known {
-                Some(m) => (m.size, m.baseline, m.positioned),
-                None => {
-                    let before = self.boxes.objects_sized;
-                    let mut out = self.compute_child_layout(k, input);
-                    // One with no inline boxes in it is soon laid out again.
-                    let holds_others = self.boxes.objects_sized != before;
-                    let positioned = out.oof_candidates.take();
-                    let baseline = self.object_baseline(k, parent_size, &out);
-                    if measuring && holds_others {
-                        let kept = self.boxes.measured.entry(index(k)).or_default();
-                        if kept.len() == MEASURED {
-                            kept.remove(0);
-                        }
-                        kept.push(Measured {
-                            input,
-                            size: out.size,
-                            baseline,
-                            positioned: positioned.clone(),
-                        });
-                    }
-                    (out.size, baseline, positioned)
-                }
-            };
+            if width_only && !leaf && sure {
+                let input = LayoutInput {
+                    run_mode: RunMode::ComputeSize,
+                    axis: RequestedAxis::Horizontal,
+                    ..input
+                };
+                let width = width.unwrap_or_else(|| self.measured_object(k, input, parent_size, true).0.size.width);
+                objects.boxes.push(InlineBox {
+                    width: width + across,
+                    ascent: 0.0,
+                    descent: 0.0,
+                });
+                continue;
+            }
+            // Only its size and baseline count while the text is measured, or a box it's in is: they're known from the
+            // last time.
+            let outer = self.boxes.measuring;
+            let measuring = outer || run_mode == RunMode::ComputeSize;
+            let skipped = self.boxes.skipped;
+            self.boxes.measuring = measuring;
+            let (
+                Measured {
+                    size,
+                    baseline,
+                    positioned,
+                    ..
+                },
+                known,
+            ) = self.measured_object(k, input, parent_size, measuring && !leaf);
+            self.boxes.measuring = outer;
+            if known && run_mode == RunMode::PerformLayout {
+                self.boxes.skipped += 1;
+            }
+            if self.boxes.skipped != skipped {
+                // Not all in it was laid out: it is before it's drawn, and so are the boxes holding it.
+                self.boxes.forget_layouts(n);
+            }
             if !positioned.is_empty() {
                 objects.positioned.push((i, positioned));
             }
@@ -673,6 +711,45 @@ impl<M: Measure> View<'_, M> {
             });
             objects.laid.push((size, margin));
         }
+    }
+
+    /// Inline box `k` laid out or measured from `input` in a block `parent_size` big: as it came out the last time, when
+    /// it `may` be answered so and others are in its lines. With whether it was.
+    fn measured_object(
+        &mut self,
+        k: NodeId,
+        input: LayoutInput,
+        parent_size: Size<Option<f32>>,
+        may: bool,
+    ) -> (Measured, bool) {
+        if may
+            && let Some(kept) = self.boxes.measured.get(&index(k))
+            && let Some(m) = kept.iter().find(|m| m.input == input)
+        {
+            return (m.clone(), true);
+        }
+        let before = self.boxes.objects_sized;
+        let mut out = self.compute_child_layout(k, input);
+        let positioned = out.oof_candidates.take();
+        let baseline = match input.run_mode {
+            RunMode::PerformLayout => self.object_baseline(k, parent_size, &out),
+            _ => None,
+        };
+        let m = Measured {
+            input,
+            size: out.size,
+            baseline,
+            positioned,
+        };
+        // One with no inline boxes in it is soon laid out again.
+        if may && self.boxes.objects_sized != before {
+            let kept = self.boxes.measured.entry(index(k)).or_default();
+            if kept.len() == MEASURED {
+                self.boxes.grown.push(index(k));
+            }
+            kept.push(m.clone());
+        }
+        (m, false)
     }
 
     /// Where the baseline is that inline box `k`, just laid out in a block `parent_size` big as `out`, sits on its line

@@ -247,6 +247,36 @@ fn a_canvas_is_as_big_as_its_attributes() {
     );
 }
 
+/// A box of a set height that's as wide as its content is as wide as a canvas in it that takes a percentage of that
+/// height, whether its `overflow` is hidden or not.
+#[test]
+fn a_box_with_a_height_is_as_wide_as_a_canvas_sized_by_it() {
+    let canvas =
+        |id: &str, more: &str| format!("<canvas id='{id}' style='height:80%;{more}' width='20' height='10'></canvas>");
+    let p = laid(
+        &format!(
+            "<div><b id='a' style='float:left;height:40px'>{}</b></div>
+<div style='clear:left'><b id='b' style='float:left;height:40px;overflow:hidden'>{}</b></div>
+<div style='clear:left'><b id='c' style='float:left;height:40px;overflow:hidden'>{}</b></div>",
+            canvas("a1", ""),
+            canvas("b1", ""),
+            canvas("c1", "display:block"),
+        ),
+        "",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 64.0, 40.0]),
+            ("a1", [0.0, 0.0, 64.0, 32.0]),
+            ("b", [0.0, 40.0, 64.0, 40.0]),
+            ("b1", [0.0, 40.0, 64.0, 32.0]),
+            ("c", [0.0, 80.0, 64.0, 40.0]),
+            ("c1", [0.0, 80.0, 64.0, 32.0]),
+        ],
+    );
+}
+
 /// An absolutely positioned box in a line leaves the width its block shrinks to, as CSS sizes it, that of its text: even
 /// where that's wider than the room it has.
 #[test]

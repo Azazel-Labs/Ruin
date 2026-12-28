@@ -390,6 +390,15 @@ pub(crate) struct Boxes {
     measured: FastMap<usize, Vec<Measured>>,
     /// How many times a text's inline boxes were sized.
     objects_sized: usize,
+    /// Whether what's laid out now is only measured: it's in an inline box of a text being measured, and is laid out
+    /// again when that text is laid out.
+    measuring: bool,
+    /// How many inline boxes were given the size they came out as before (see `measured`) in boxes that were laid out:
+    /// what's in one is then as it was last laid out, maybe at another size, so those boxes are laid out again before
+    /// they're drawn.
+    skipped: usize,
+    /// The inline boxes whose `measured` grew past [`MEASURED`], cut back to that as the next layout starts.
+    grown: Vec<usize>,
     /// How many boxes have been laid out for real, rather than measured, but for those in the lines of a text being
     /// measured. When it grows as a box is measured, what's in that box isn't as the layouts kept for it say (see
     /// [`Boxes::forget_layouts`]).
@@ -468,6 +477,9 @@ pub(crate) struct Boxes {
     /// How many of those were laid out on their own, and kept their size.
     #[cfg(test)]
     pub(crate) alone: usize,
+    /// How many times a box was laid out or measured, past what's kept of it.
+    #[cfg(test)]
+    pub(crate) runs: usize,
     /// How many blocks were laid out at another width from their [`Elastic`] records.
     #[cfg(test)]
     pub(crate) stretched: usize,
@@ -515,6 +527,9 @@ impl Default for Boxes {
             caches: Vec::new(),
             measured: FastMap::default(),
             objects_sized: 0,
+            measuring: false,
+            skipped: 0,
+            grown: Vec::new(),
             laid_out: 0,
             spill: CacheSpill::new(),
             layouts: Vec::new(),
@@ -555,6 +570,8 @@ impl Default for Boxes {
             margin_moved: false,
             #[cfg(test)]
             alone: 0,
+            #[cfg(test)]
+            runs: 0,
             #[cfg(test)]
             stretched: 0,
             plain_grid: false,
@@ -673,6 +690,7 @@ impl Boxes {
         self.floaters = 0;
         self.caches.clear();
         self.measured.clear();
+        self.grown.clear();
         self.spill.clear();
         self.layouts.clear();
         self.kids.clear();
