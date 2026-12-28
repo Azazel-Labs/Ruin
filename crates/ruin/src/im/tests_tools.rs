@@ -761,3 +761,52 @@ fn flavors_switch_as_one_style_sheet() {
         update(&mut doc);
     }
 }
+
+/// Cards built every frame lay out only near the view, and answer once they're scrolled to.
+#[test]
+fn a_long_ui_leaves_out_what_is_away_from_its_view() {
+    let (mut doc, mut cx) = mounted();
+    doc.set_stylesheet(
+        "cards",
+        "#ui { height: 300px; overflow-y: auto } .card { content-visibility: auto; contain-intrinsic-size: 80px }",
+    );
+    let mut build = |doc: &mut Document, count: u32| {
+        let pressed = cx.frame(doc, |ui| {
+            let mut pressed = None;
+            for i in 0..200 {
+                ui.scope(i, |ui| {
+                    ui.class("card").group(|ui| {
+                        ui.text(format_args!("Card {i}, frame {count}"));
+                        if ui.button("Press").clicked() {
+                            pressed = Some(i);
+                        }
+                    });
+                });
+            }
+            pressed
+        });
+        doc.update(viewport());
+        let live = doc.current().unwrap();
+        let (texts, list) = (live.layout.texts.len(), live.display_list.clone());
+        assert_eq!(list, doc.frame(viewport()).display_list, "frame {count}");
+        (pressed, texts)
+    };
+    let (_, texts) = build(&mut doc, 0);
+    assert!((4..60).contains(&texts), "{texts} texts");
+    let ui = doc.element_by_id("ui").unwrap();
+    for (k, y) in [2000.0, 9000.0, 9040.0, 0.0].into_iter().enumerate() {
+        doc.scroll_to(ui, (0.0, y));
+        let (_, texts) = build(&mut doc, 1 + k as u32);
+        assert!((4..80).contains(&texts), "{texts} texts at {y}");
+    }
+    doc.scroll_to(ui, (0.0, 9000.0));
+    build(&mut doc, 9);
+    let button = doc
+        .tree()
+        .descendants(ui)
+        .find(|&n| doc.tag_name(n) == Some("button") && doc.element_rect(n).is_some_and(|r| r.y > 50.0))
+        .expect("a button in view");
+    click_on(&mut doc, button);
+    let (pressed, _) = build(&mut doc, 10);
+    assert!(pressed.is_some_and(|i| i > 20), "{pressed:?}");
+}

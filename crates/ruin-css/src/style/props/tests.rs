@@ -14,6 +14,7 @@ mod multicol;
 mod ruby;
 mod rules;
 mod shapes;
+mod skipping;
 mod standard;
 mod text;
 mod text_box;

@@ -328,13 +328,38 @@ where
     pub(crate) fn flat_layout(
         &mut self,
         n: NodeId,
-        mut inputs: LayoutInput,
+        inputs: LayoutInput,
         block_ctx: Option<&mut BlockContext<'_>>,
         keep: bool,
     ) -> LayoutOutput {
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return crate::flow::compute_hidden_layout(self, n);
         }
+        // One with nothing in it whose style alone says how big it is, as a long page has many of when what's in its
+        // sections is left out: laid out again as it was, it's as it was.
+        let style = self.boxes.style_at(n);
+        let sized = crate::flow::Contain::INLINE_SIZE.union(crate::flow::Contain::BLOCK_SIZE);
+        if style.contain.contains(sized)
+            && self.node(n).len == 0
+            && inputs.run_mode == RunMode::PerformLayout
+            && self.boxes.floaters == 0
+            && style.display != crate::flow::Display::None
+        {
+            return self.cached_layout(n, inputs, |tree, n, inputs| {
+                tree.fresh_layout(n, inputs, block_ctx, keep)
+            });
+        }
+        self.fresh_layout(n, inputs, block_ctx, keep)
+    }
+
+    /// [`View::flat_layout`] of a box that's shown.
+    fn fresh_layout(
+        &mut self,
+        n: NodeId,
+        mut inputs: LayoutInput,
+        block_ctx: Option<&mut BlockContext<'_>>,
+        keep: bool,
+    ) -> LayoutOutput {
         // A size-contained box is sized as if empty in the axes it holds, and its content laid out in that size.
         let style = self.boxes.style_at(n);
         if style

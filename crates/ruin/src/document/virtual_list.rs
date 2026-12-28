@@ -357,14 +357,15 @@ impl VirtualList {
         doc.set_attr(self.rows[r].node, "style", Some(&self.style));
     }
 
-    /// Makes the spacer, which holds the rows, as tall as every row together.
+    /// Makes the spacer, which holds the rows, as tall as every row together. Where a row is in view is the list's to
+    /// say, so none is looked for in it to stay there.
     fn size_spacer(&mut self, doc: &mut Document) {
         self.style.clear();
         self.sized = self.count;
         let h = self.count as f32 * self.row_height;
         let _ = write!(
             self.style,
-            "display:block;position:relative;width:100%;height:{h}px;flex-shrink:0"
+            "display:block;position:relative;width:100%;height:{h}px;flex-shrink:0;overflow-anchor:none"
         );
         doc.set_attr(self.spacer, "style", Some(&self.style));
     }

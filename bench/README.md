@@ -44,7 +44,9 @@ alone; `parse-frame` goes from nothing to the first frame of a small panel that 
 updates 30 such panels, as an app that builds many documents does. Four compare a table with a grid of the same cells,
 200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
 change one cell's number every frame. `hover-recorded` is Hover while its frames are recorded, as the inspector's Record
-does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`).
+does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`). `document` scrolls a
+document of 1,000 sections of text whose sections have `content-visibility: auto`, and `open-document` goes from nothing
+to its first frame; `document-whole` and `open-document-whole` do the same without it.
 
 ## Running it
 

@@ -390,6 +390,16 @@ mod computed_ruby {
     }
 }
 
+mod skipping {
+    use super::wire;
+    use crate::style::computed::{ContentVisibility, IntrinsicSize};
+
+    wire! {
+        enum ContentVisibility { Visible, Auto, Hidden }
+        struct IntrinsicSize { remembered, length }
+    }
+}
+
 mod computed_snap {
     use super::wire;
     use crate::style::computed::{MarkerGroup, SnapAlign, SnapAxis};
@@ -718,6 +728,7 @@ mod props_decl {
             MaskType(a), MaskPosition(a), MaskSize(a), MaskRepeat(a), MaskOrigin(a), MaskClip(a), MaskMode(a),
             MaskComposite(a), StrokeDasharray(a), StrokeDashoffset(a), StrokeOpacity(a), PaintOrder(a),
             SvgMarker(a, b), Geometry(a, b), ScrollSnapType(a, b), ScrollSnapAlign(a), ScrollSnapStop(a),
+            ContentVisibility(a), ContainIntrinsic(a, b), OverflowAnchor(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
             CustomWide(a, b), FontDetail(a), Bend(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a),
