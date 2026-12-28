@@ -6,6 +6,7 @@ mod again;
 mod anchors;
 mod bidi;
 mod boxes;
+mod boxes_in_boxes;
 mod breaking;
 mod fast;
 mod floats_in_text;

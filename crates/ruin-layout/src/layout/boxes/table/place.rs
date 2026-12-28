@@ -406,12 +406,12 @@ impl<M: Measure> View<'_, M> {
                 && (self.alike_unstretched(k) || ((rect.h - p.natural).abs() < 1e-3 && !definite)));
         let mut natural = p.natural;
         if !alike {
-            out = self.lay_out_cell(k, p.width, Some(rect.h), table, definite);
+            let reach;
             // Percentages of its height made its content taller, perhaps.
-            let reach = self.content_bottom(k);
+            (out, reach) = self.lay_out_cell(k, p.width, Some(rect.h), table, definite);
             natural = natural.max(reach.min(rect.h));
         } else if p.rough {
-            out = self.lay_out_cell(k, p.width, None, table, false);
+            (out, _) = self.lay_out_cell(k, p.width, None, table, false);
         }
         let room = rect.h - natural;
         let shift = match p.align {
@@ -467,15 +467,17 @@ impl<M: Measure> View<'_, M> {
     }
 
     /// How far down cell `k`'s content in flow reaches, with the cell's own edge under it.
-    fn content_bottom(&self, k: NodeId) -> f32 {
+    pub(super) fn content_bottom(&self, k: NodeId) -> f32 {
         let style = self.boxes.style_at(k);
         let calc = |v, b| self.boxes.resolve_calc(v, b);
         let edges = style.padding.resolve_or_zero(None, calc) + style.border.resolve_or_zero(None, calc);
         let content = self.boxes.kids_of(k).iter().filter(|&&c| !self.boxes.out_of_flow(c));
+        // As it was laid out: kept from the last time, it's still where its alignment moved it then.
+        let moved = self.boxes.shifts.get(&k).map_or(0.0, |by| by * self.boxes.down_in(k).1);
         content
             .map(|&c| {
                 let l = self.boxes.layout(c);
-                l.location.y + l.size.height + l.margin.bottom
+                l.location.y - moved + l.size.height + l.margin.bottom
             })
             .fold(0.0, f32::max)
             + edges.bottom

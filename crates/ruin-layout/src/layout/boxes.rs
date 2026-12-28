@@ -33,6 +33,8 @@ mod table;
 pub(crate) use table::{Part, SpanNames, TableBox, part_of};
 mod view;
 
+#[cfg(test)]
+pub(crate) use inline::KEEP_NOTHING;
 pub(crate) use inline::{Measured, Objects};
 pub(crate) use view::Measure;
 
@@ -384,20 +386,23 @@ pub(crate) struct Boxes {
     /// Where floats narrow a leaf's lines, as it's laid out: grown into once and kept.
     pub(crate) bands: Vec<crate::text::Band>,
     caches: Vec<Cache>,
-    /// By inline box with others in it: what it came out as each way it was laid out to measure the text it's in, so
-    /// that measuring that again leaves it, and all in it, as it is. Without, a few of them in each other would each
-    /// double how often the next is laid out. Let go of with its cache.
+    /// By inline box with others or a table in it, and by cell with a table in it: what it came out as each way it was
+    /// laid out to measure the text or the table it's in, so that measuring that again leaves it, and all in it, as it
+    /// is. Without, a few of them in each other would each double how often the next is laid out. Let go of with its
+    /// cache.
     measured: FastMap<usize, Vec<Measured>>,
     /// How many times a text's inline boxes were sized.
     objects_sized: usize,
-    /// Whether what's laid out now is only measured: it's in an inline box of a text being measured, and is laid out
-    /// again when that text is laid out.
+    /// How many times a table's cells were laid out or measured for how tall they are.
+    tables_sized: usize,
+    /// Whether what's laid out now is only measured: it's in an inline box of a text being measured or a cell of a table
+    /// being, and is laid out again when that text or table is laid out.
     measuring: bool,
-    /// How many inline boxes were given the size they came out as before (see `measured`) in boxes that were laid out:
-    /// what's in one is then as it was last laid out, maybe at another size, so those boxes are laid out again before
-    /// they're drawn.
+    /// How many inline boxes and cells were given the size they came out as before (see `measured`) in boxes that were
+    /// laid out: what's in one is then as it was last laid out, maybe at another size, so those boxes are laid out again
+    /// before they're drawn.
     skipped: usize,
-    /// The inline boxes whose `measured` grew past [`MEASURED`], cut back to that as the next layout starts.
+    /// The boxes whose `measured` grew past [`MEASURED`], cut back to that as the next layout starts.
     grown: Vec<usize>,
     /// How many boxes have been laid out for real, rather than measured, but for those in the lines of a text being
     /// measured. When it grows as a box is measured, what's in that box isn't as the layouts kept for it say (see
@@ -527,6 +532,7 @@ impl Default for Boxes {
             caches: Vec::new(),
             measured: FastMap::default(),
             objects_sized: 0,
+            tables_sized: 0,
             measuring: false,
             skipped: 0,
             grown: Vec::new(),
