@@ -366,14 +366,20 @@ namespace Ruin
             {
                 read = null;
                 Shown s;
+                bool part = from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE;
                 if (value.IsRecord)
                 {
                     read = shown.TryGetValue(value.List, out s) ? s.Object(value.Row) : null;
                 }
-                else if ((from.Part == RuinNative.RUIN_PART_FIELD || from.Part == RuinNative.RUIN_PART_VALUE)
-                    && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own && !Scalar.Is(own.GetType()))
+                else if (part && shown.TryGetValue(from.Name, out s) && s.Object(from.Row, from.Field) is object own
+                    && !Scalar.Is(own.GetType()))
                 {
                     read = own;
+                }
+                else if (part && !type.IsValueType && !Scalar.Is(type) && value.Equals(Scalar.Text(null)))
+                {
+                    // An item's field that has none, `look(item.inner)`, is none to the method too.
+                    return true;
                 }
                 else
                 {

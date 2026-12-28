@@ -154,6 +154,7 @@ static class ByNameTests
             [12] = new Item { Name = "Jug", Price = 2 },
         };
         public Item Held = new Item { Name = "Bow" };
+        public Item Missing = null;
         /// <summary>New objects each time.</summary>
         public IEnumerable<Item> Made
         {
@@ -169,17 +170,21 @@ static class ByNameTests
 
         void Number(int n) => Got = $"number {n}";
         void Word(string w) => Got = $"word {w}";
-        void Look(Item item) => Got = $"looked at {item.Name}";
+        void Look(Item item) => Got = $"looked at {item?.Name ?? "none"}";
         void Entry(KeyValuePair<string, int> e) => Got = $"{e.Key} is {e.Value}";
         void Drop(int row) => Got = $"dropped {row}";
     }
 
-    /// <summary>What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn.</summary>
-    static string Pressed(string list, string call, Action<Bag> change = null)
+    /// <summary>
+    /// What pressing the second row of a list calls, with <paramref name="change"/> made after it was drawn, and
+    /// <paramref name="first"/> before.
+    /// </summary>
+    static string Pressed(string list, string call, Action<Bag> change = null, Action<Bag> first = null)
     {
         string row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
         using var doc = Document.FromHtml($"<i data-for='{list}'>{row}<button data-on-activated='{call}'>Press</button></i>");
         var bag = new Bag();
+        first?.Invoke(bag);
         var said = new List<string>();
         using var model = Model.Of(doc, bag, said.Add);
         Frame(doc, model);
@@ -199,6 +204,8 @@ static class ByNameTests
         Is(Pressed("w in words", "word(w)"), "word b");
         Is(Pressed("item in items", "look(item)"), "looked at Rope");
         Is(Pressed("item in items", "look(held)"), "looked at Bow");
+        Is(Pressed("item in items", "look(missing)"), "looked at none");
+        Is(Pressed("e in stock", "look(e.value)", null, bag => bag.Stock[4] = null), "looked at none");
         Is(Pressed("e in prices", "word(e.key)"), "word Ink");
         Is(Pressed("e in prices", "number(e.value)"), "number 9");
         Is(Pressed("e in prices", "entry(e)"), "Ink is 9");

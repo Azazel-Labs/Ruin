@@ -224,6 +224,16 @@ fn a_handler_gets_the_row_that_was_pressed() {
     assert_eq!(page.bound.take_problems(), Vec::<String>::new());
 }
 
+/// An item with a field that isn't a number is found, as is one that moved with it.
+#[test]
+fn an_item_that_holds_nan_is_itself() {
+    let spot = |x: f64| Data::map([("x", Data::Num(x))]);
+    let drawn = [spot(f64::NAN), spot(1.0)];
+    assert_eq!(find_row(&drawn, &drawn, 0), Some(0));
+    assert_eq!(find_row(&drawn, &[spot(1.0), spot(f64::NAN)], 0), Some(1));
+    assert_eq!(find_row(&drawn, &[spot(1.0)], 0), None);
+}
+
 /// Lists and maps of all kinds, and methods that take what's in them.
 #[derive(Bind)]
 struct Bag {
@@ -468,6 +478,32 @@ fn only_what_the_page_names_is_read_and_only_what_changed_is_given() {
     page.game.gold = 3;
     page.frame();
     assert_eq!(page.bound.shown[0].var.version(), before + 1);
+}
+
+/// A list nobody changed isn't copied: it says so of what the page has of it, whose rows markup numbers.
+#[test]
+fn a_list_that_is_as_it_was_is_not_given_again() {
+    let mut page =
+        Page::new(r#"<i data-for="item, row in items">{{row}} {{item.name}} <b data-if="item.price > 5">!</b></i>"#);
+    page.frame();
+    page.frame();
+    let shown = page.bound.shown.iter().find(|s| s.name == "items").unwrap();
+    assert!(shown.var.with(|had| page.game.items.is(had)));
+    let before = shown.var.version();
+    page.frame();
+    let version = |page: &Page| {
+        page.bound
+            .shown
+            .iter()
+            .find(|s| s.name == "items")
+            .unwrap()
+            .var
+            .version()
+    };
+    assert_eq!(version(&page), before);
+    page.game.items[0].price += 1;
+    page.frame();
+    assert_eq!(version(&page), before + 1);
 }
 
 /// One without `#[calls]` does too.

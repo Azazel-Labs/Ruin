@@ -351,7 +351,10 @@ structs the struct: your own object in C#, a clone in Rust, and in C the list's 
 that, `data-for="item, row in items"`: `buy(row)` gives the number.
 
 **A press reaches what was drawn.** Your program may have changed the list since. In Rust, Unity and C#, in Godot's C#, in Unreal and in Lumina, the row
-a method is given is the one the item is in now, and nothing is called for an item that's gone. In C,
+a method is given is the one the item is in now, and nothing is called for an item that's gone. An object in C# is itself
+whatever changes in it. A struct, in any of these languages, has nothing but its fields to be known by: when fewer than half
+are as they were drawn, it counts as gone. So hear what was pressed first in each frame, before the program changes its
+items, and then show them: `take_events`, your own changes, `flush`. In C,
 `ruin_model_call_origin` says which list and row an argument is from, to look for it.
 
 **A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), Unreal (`TMap`) and Lumina (`THashMap`): `data-for="entry in prices"`, then

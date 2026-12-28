@@ -80,7 +80,7 @@ const NUMBERS: [&str; 12] = [
 /// Where what was row `row` of the list `drawn` is in the list as it is `now`. `None` when it's gone.
 pub(super) fn find_row(drawn: &[Data], now: &[Data], row: usize) -> Option<usize> {
     let was = drawn.get(row)?;
-    let is_it = |i: &usize| now.get(*i) == Some(was);
+    let is_it = |i: &usize| now.get(*i).is_some_and(|d| same(d, was));
     if is_it(&row) {
         return Some(row);
     }
@@ -91,7 +91,7 @@ pub(super) fn find_row(drawn: &[Data], now: &[Data], row: usize) -> Option<usize
     }
     // It changed where it is, unless what's there now is another.
     let there = now.get(row)?;
-    (!drawn.contains(there) && resembles(there, was)).then_some(row)
+    (!drawn.iter().any(|d| same(d, there)) && resembles(there, was)).then_some(row)
 }
 
 /// Whether a record that's in the place of another can be the same one, changed: at least half of its fields are as they
@@ -100,6 +100,18 @@ fn resembles(a: &Data, b: &Data) -> bool {
     let (Data::Map(a), Data::Map(b)) = (a, b) else {
         return true;
     };
-    let same = a.iter().zip(b).filter(|(a, b)| a == b).count();
-    same * 2 >= a.len()
+    let kept = a.iter().zip(b).filter(|((n, a), (m, b))| n == m && same(a, b)).count();
+    kept * 2 >= a.len()
+}
+
+/// Whether two values are the same, one that isn't a number (NaN) being itself.
+fn same(a: &Data, b: &Data) -> bool {
+    match (a, b) {
+        (Data::Num(a), Data::Num(b)) => a == b || a.is_nan() && b.is_nan(),
+        (Data::List(a), Data::List(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        (Data::Map(a), Data::Map(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|((n, a), (m, b))| n == m && same(a, b))
+        }
+        _ => a == b,
+    }
 }
