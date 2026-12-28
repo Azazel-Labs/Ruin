@@ -572,6 +572,15 @@ pub(super) fn threads_for(threads: usize, work: usize, bands: usize, least: usiz
 /// may have to be inside (the top-left rule).
 pub(super) type Edge = ([f32; 3], f32, f32, f32);
 
+/// The edge from `p` to `q` of a triangle wound so that its inside is where (q - p) x (s - p) is positive for a sample
+/// s. It keeps samples on it when it's a top edge (flat, going right, as y goes down) or a left one (going up), as a
+/// GPU's do: a view that looks straight at a grid has whole lines of them.
+pub(super) fn edge(p: [f32; 3], q: [f32; 3]) -> Edge {
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let keep = (dy == 0.0 && dx > 0.0) || dy < 0.0;
+    (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
+}
+
 /// The columns in `x0..x1` whose samples on the row through `sy` may be inside the triangle with `edges`: where
 /// every edge function is at least its bias there, a column wider each side so rounding never loses one. Thin
 /// triangles (a line's, a fan's) cover a sliver of their box; this keeps a row to what it covers.
@@ -638,13 +647,6 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
     };
     let ca = t.c[0];
     let area = area.abs();
-    // Edge from p to q, for point s: (q - p) x (s - p), positive inside.
-    let edge = |p: [f32; 3], q: [f32; 3]| {
-        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-        // Top-left: a top edge (flat, going right) or a left edge (going down) keeps samples on it.
-        let keep = (dy == 0.0 && dx > 0.0) || dy > 0.0;
-        (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
-    };
     // Weights: for corner a the edge b to c, and so on.
     let edges = [edge(b, c), edge(c, a), edge(a, b)];
     let xs = [a[0], b[0], c[0]];

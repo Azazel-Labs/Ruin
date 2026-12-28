@@ -457,12 +457,7 @@ pub(super) fn raster(
         (c, b, [0, 2, 1])
     };
     let area = area.abs();
-    let edge = |p: [f32; 3], q: [f32; 3]| {
-        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-        let keep = (dy == 0.0 && dx > 0.0) || dy > 0.0;
-        (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
-    };
-    let edges = [edge(b, c), edge(c, a), edge(a, b)];
+    let edges = [super::edge(b, c), super::edge(c, a), super::edge(a, b)];
     let xs = [a[0], b[0], c[0]];
     let x0 = (xs.iter().copied().fold(f32::INFINITY, f32::min) - 0.5).max(0.0).ceil() as usize;
     let x1 =

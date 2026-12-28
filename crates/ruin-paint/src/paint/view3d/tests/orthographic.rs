@@ -104,6 +104,35 @@ fn nothing_past_what_it_sees_or_behind_it_is_drawn() {
 }
 
 #[test]
+fn an_edge_on_the_middle_of_a_pixel_takes_it_on_its_left_and_top_alone() {
+    // As a graphics card does. Seen straight on, all of a grid's lines can be there. A unit is 8 pixels.
+    let camera = even().orthographic(25.0);
+    let squares: [fn(&mut Draw3d<'_>); 2] = [
+        |d| {
+            let [x0, x1, y0, y1] = [-0.4375, 0.5625, -0.5625, 0.4375];
+            d.polygon(&[[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]);
+        },
+        |d| {
+            d.block([0.0625, -0.0625, 0.0], [1.0; 3]);
+        },
+    ];
+    for draw in squares {
+        let v = record(camera, |d| {
+            d.no_stroke().fill(RED);
+            draw(d);
+        });
+        let r = Render3d::new(0, v.pieces(), v.camera, BOX, 1.0, 1).unwrap();
+        let (w, px) = (r.size().0 as usize, raster::draw(&r));
+        let inked: Vec<[usize; 2]> = (0..px.len() / 4)
+            .filter(|k| px[k * 4 + 3] > 0)
+            .map(|k| [k % w + r.cover[0] as usize, k / w + r.cover[1] as usize])
+            .collect();
+        let far = inked.iter().fold([0; 2], |m, p| [m[0].max(p[0]), m[1].max(p[1])]);
+        assert_eq!((inked[0], far, inked.len()), ([96, 96], [103, 103], 64));
+    }
+}
+
+#[test]
 fn a_ray_leaves_beside_the_eye_and_picks_what_it_meets() {
     let v = record(even(), |d| {
         d.no_stroke().fill(RED);
