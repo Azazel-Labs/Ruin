@@ -3587,7 +3587,7 @@
     {
      "kind": "function",
      "name": "ruin_document_set_media_resolution",
-     "docs": "Override media resolution in output pixels per CSS pixel. Positive finite values or positive infinity\n(vector output) are accepted; zero restores automatic use of the update's scale. Other values are errors\nand leave the override unchanged. This affects media queries only, not layout or render scaling.\n# Safety\n`doc` is null or a live document.",
+     "docs": "Override media resolution in output pixels per CSS pixel. Positive finite values or positive infinity\n(vector output) are accepted; zero restores automatic use of the update's scale. Other values are errors\nand leave the override unchanged. This affects media queries and `image-set()`, not layout or render scaling.\n# Safety\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "dppx", "type": "f32"}

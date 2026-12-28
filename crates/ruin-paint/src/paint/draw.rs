@@ -1148,11 +1148,14 @@ impl<'a> Builder<'a> {
                             paint: gradient(g, rect, current, ctx, tile),
                         });
                     }
-                    BgImage::Url(src) => {
+                    BgImage::Url(_) | BgImage::Set(_) => {
+                        let Some((src, density)) = layer.picture() else {
+                            continue;
+                        };
                         let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
                             continue;
                         };
-                        let natural = sprite.natural_size_in((area.w, area.h));
+                        let natural = sprite.size_at(density, (area.w, area.h));
                         let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
                             continue;
                         };

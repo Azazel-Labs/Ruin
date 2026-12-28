@@ -814,5 +814,11 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 3
 4</textarea><div><i data-color="20 10 #0000ff"></i></div></div>
 <!-- everyday properties: end -->
+<!-- a picture for each density of screen: start (the densest of these is 5 CSS pixels for each of its own) -->
+<style>
+#image-set { background: image-set(linear-gradient(#f00, #f00) 0.1x, "pair.png" 0.2x, linear-gradient(#f00, #f00) 4x type("image/none")) no-repeat #fff; image-rendering: pixelated; }
+</style>
+<div class="t" id="image-set" data-color="2 2 #00aa00; 7 2 #0000ff; 13 2 #ffffff; 2 8 #ffffff"></div>
+<!-- a picture for each density of screen: end -->
 </body>
 </html>

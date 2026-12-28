@@ -437,13 +437,11 @@ impl Document {
                 match &d.decl {
                     Decl::BackgroundImage(Some(layers)) => {
                         for layer in layers.iter() {
-                            if let BgImage::Url(src) = layer {
-                                want(src, d.span, false);
-                            }
+                            layer.each_file(&mut |src| want(src, d.span, false));
                         }
                     }
-                    Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span, true),
-                    Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span, false),
+                    Decl::BorderImageSource(Some(image)) => image.each_file(&mut |src| want(src, d.span, true)),
+                    Decl::ListStyleImage(Some(image)) => image.each_file(&mut |src| want(src, d.span, false)),
                     _ => {}
                 }
             }
@@ -598,7 +596,7 @@ impl Document {
             styles.get(n).is_some_and(|s| {
                 s.background_image
                     .as_ref()
-                    .is_some_and(|l| l.iter().any(|l| matches!(l, BgImage::Url(u) if names(u))))
+                    .is_some_and(|l| l.iter().any(|l| l.picture().is_some_and(|(u, _)| names(u))))
                     || s.border_image.as_ref().and_then(|b| b.url()).is_some_and(names)
             })
         };
@@ -609,7 +607,11 @@ impl Document {
         let mut markers = Vec::new();
         let uses_marker = |n: NodeId| {
             styles.get(n).is_some_and(|s| {
-                s.display.is_list_item() && matches!(s.list_style_image.as_deref(), Some(BgImage::Url(u)) if names(u))
+                s.display.is_list_item()
+                    && s.list_style_image
+                        .as_ref()
+                        .and_then(|i| i.picture())
+                        .is_some_and(|(u, _)| names(u))
             })
         };
         for owner in self.tree.generated_owners() {

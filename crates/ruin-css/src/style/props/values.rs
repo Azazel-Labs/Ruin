@@ -981,28 +981,6 @@ pub(crate) fn text_stroke_width(i: &mut Input<'_, '_>) -> Option<Length> {
     value
 }
 
-/// An image source: `none`, or an image's `url()` or a gradient.
-pub(crate) fn take_image(i: &mut Input<'_, '_>) -> Result<Option<Option<BgImage>>, Option<DeclError>> {
-    if i.eat_ident("none") {
-        return Ok(Some(None));
-    }
-    if let Some(url) = take_url(i) {
-        let url = url?;
-        return match url.is_empty() {
-            true => Err(None),
-            false => Ok(Some(Some(BgImage::Url(url.into())))),
-        };
-    }
-    if let Some(Tok::Function(f)) = i.peek()
-        && lowercase(f).ends_with("gradient")
-    {
-        i.next();
-        let g = gradient(f, &mut i.args().ok_or(None)?).ok_or(None)?;
-        return Ok(Some(Some(BgImage::Gradient(g))));
-    }
-    Ok(None)
-}
-
 /// What a `grid` shorthand sets: all of a grid's tracks and how it's filled, with what it doesn't say initial.
 pub(super) fn grid_parts(i: &mut Input<'_, '_>) -> Option<[Decl; 6]> {
     let g = grid(i)?;

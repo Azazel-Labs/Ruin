@@ -20,6 +20,7 @@ mod tests;
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, lowercase, name_eq};
 use feature::Feature;
+pub(crate) use resolution::parse as resolution;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

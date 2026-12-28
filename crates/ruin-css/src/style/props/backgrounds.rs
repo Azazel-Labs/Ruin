@@ -8,7 +8,7 @@ use crate::style::position::background_position_axis;
 pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     let push = |out: &mut Vec<Decl>, d: Decl| out.push(d);
     let shorthand = name == "background";
-    // Layers split by commas, the first on top, each a gradient, an image's url() or `none`; `background`'s can also
+    // Layers split by commas, the first on top, each an image or `none`; `background`'s can also
     // have a position, a size after it and a repeat, and its last a color, or be only one.
     if i.ends_in_comma() {
         return Err(None);
@@ -38,23 +38,9 @@ pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) 
             }
             if image.is_none()
                 && !none
-                && let Some(url) = take_url(&mut part)
+                && let Some(found) = image_set::image(&mut part)?
             {
-                let url = url?;
-                if url.is_empty() {
-                    return Err(None);
-                }
-                image = Some(BgImage::Url(url.into()));
-                continue;
-            }
-            if let Some(Tok::Function(f)) = part.peek()
-                && lowercase(f).ends_with("gradient")
-                && image.is_none()
-                && !none
-            {
-                part.next();
-                let g = gradient(f, &mut part.args().ok_or(None)?).ok_or(None)?;
-                image = Some(BgImage::Gradient(g));
+                image = Some(found);
                 continue;
             }
             if !shorthand {

@@ -83,7 +83,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
         Decl::TextDecorationThickness(DecorationThickness::Length(l)) | Decl::TextUnderlineOffset(Some(l)) => {
             l.uses_viewport()
         }
-        Decl::ListStyleImage(v) => lists::image_uses_viewport(v),
+        Decl::ListStyleImage(Some(v)) => lists::image_uses_viewport(v),
         Decl::Spacing(v) => v.uses_viewport(),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
         _ => false,
@@ -172,7 +172,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::GridRowEnd(v) => s.grid_row.1 = v.clone(),
         Decl::GridAutoFlow(v) => s.grid_auto_flow = *v,
         Decl::BackgroundColor(v) => s.background_color = *v,
-        Decl::BackgroundImage(v) => s.background_image = v.clone(),
+        Decl::BackgroundImage(v) => s.background_image = image_set::picked_layers(v, root.density),
         Decl::BackgroundPosition(v) => s.background_position = v.clone(),
         Decl::BackgroundSize(v) => s.background_size = v.clone(),
         Decl::BackgroundRepeat(v) => s.background_repeat = v.clone(),
@@ -359,7 +359,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Content(v) => s.content = v.clone(),
         Decl::ListStyleType(v) => s.list_style_type = v.clone(),
         Decl::ListStylePosition(v) => s.list_style_position = *v,
-        Decl::ListStyleImage(v) => s.list_style_image = lists::computed_image(v, &s.length_ctx(root, viewport)),
+        Decl::ListStyleImage(v) => {
+            s.list_style_image = lists::computed_image(v, root.density, &s.length_ctx(root, viewport))
+        }
         Decl::Quotes(v) => s.quotes = v.clone(),
         Decl::CounterSet(v) => crate::style::counters::Operations::edit(&mut s.counters, |ops| ops.set = v.clone()),
         Decl::CounterIncrement(v) => {
@@ -402,7 +404,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::Accent(target, contrast) => color_adjust::apply_accent(s, *target, *contrast),
         Decl::BorderImageSource(v) => {
             if v.is_some() || s.border_image.is_some() {
-                border_image(s).source = v.clone();
+                border_image(s).source = v.as_ref().map(|v| v.picked(root.density));
             }
         }
         Decl::BorderImageSlice(v, fill) => (border_image(s).slice, border_image(s).fill) = (*v, *fill),

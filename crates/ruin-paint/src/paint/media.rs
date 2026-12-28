@@ -191,6 +191,15 @@ impl Sprite {
         }
     }
 
+    /// [`Sprite::natural_size_in`] where the image has `density` of its own pixels for each CSS pixel.
+    pub fn size_at(&self, density: f32, room: (f32, f32)) -> Option<(f32, f32)> {
+        if density == 1.0 {
+            return self.natural_size_in(room);
+        }
+        let (w, h) = self.natural_size_in((room.0 * density, room.1 * density))?;
+        Some((w / density, h / density))
+    }
+
     /// The sprite as `image-orientation` `o` shows it: as it is (its image turned upright, as decoded), or with
     /// `none`, the same region of its pixels in its image as the file stored them ([`crate::image::Image::as_encoded`]).
     pub fn oriented(self, o: ImageOrientation) -> Sprite {

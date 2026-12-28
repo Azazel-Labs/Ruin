@@ -2193,7 +2193,7 @@ RuinMediaInput ruin_document_media_input(RuinDocument *doc);
 
 // Override media resolution in output pixels per CSS pixel. Positive finite values or positive infinity
 // (vector output) are accepted; zero restores automatic use of the update's scale. Other values are errors
-// and leave the override unchanged. This affects media queries only, not layout or render scaling.
+// and leave the override unchanged. This affects media queries and `image-set()`, not layout or render scaling.
 // Safety:
 // `doc` is null or a live document.
 RuinStatus ruin_document_set_media_resolution(RuinDocument *doc, float dppx);

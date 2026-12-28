@@ -138,7 +138,7 @@ impl Builder<'_> {
                     && layer_tile(style, k, area, &ctx, None)
                         .is_some_and(|(rect, tile)| !tile.has_gaps() && (rect == area || tile.repeat == [true; 2]))
             }
-            BgImage::Url(_) => false,
+            BgImage::Url(_) | BgImage::Set(_) => false,
         })
     }
 }

@@ -2,6 +2,7 @@
 mod color_fns;
 mod color_spaces;
 mod colors;
+mod image;
 mod input;
 mod parse;
 
@@ -9,6 +10,7 @@ pub use color_fns::{Hue, Mixing};
 pub(crate) use color_fns::{contrast_color, older_form};
 pub use color_spaces::Space;
 pub use colors::*;
+pub use image::{BgImage, ImageOption};
 pub use input::*;
 pub use parse::*;
 
@@ -208,9 +210,11 @@ impl Default for FontUnits {
     }
 }
 
-/// The root element's sizes, which root-relative lengths (`rem`, `rlh`, `rch`) are of.
+/// The root element's sizes, which root-relative lengths (`rem`, `rlh`, `rch`) are of, and the screen's density.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root {
+    /// Output pixels per CSS pixel, which an `image-set()` picks by.
+    pub density: f32,
     pub font_size: f32,
     pub line_height: f32,
     pub units: FontUnits,
@@ -219,6 +223,7 @@ pub struct Root {
 impl Default for Root {
     fn default() -> Self {
         Root {
+            density: 1.0,
             font_size: 16.0,
             line_height: 16.0 * crate::style::computed::NORMAL_LINE_HEIGHT,
             units: FontUnits::DEFAULT,
@@ -631,15 +636,6 @@ pub struct Gradient {
     pub repeating: bool,
     /// The space colors mix in between stops: `None` for sRGB.
     pub mixing: Option<Mixing>,
-}
-
-/// One `background-image` layer: a gradient, or an image by its address.
-#[derive(Clone, Debug, PartialEq)]
-pub enum BgImage {
-    Gradient(Gradient),
-    /// The image a `url()` names, which a document loads by that name as it loads an `img`'s `src`. One that
-    /// isn't loaded draws nothing.
-    Url(Arc<str>),
 }
 
 /// One axis of a background layer's `background-repeat`.

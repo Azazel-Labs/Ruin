@@ -181,8 +181,8 @@ pub(super) fn shorthand(i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<()
 }
 
 /// Inherited images carry computed lengths; currentColor still resolves where the image is painted.
-pub(super) fn computed_image(image: &Option<BgImage>, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
-    let mut image = image.clone()?;
+pub(super) fn computed_image(image: &Option<BgImage>, density: f32, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
+    let mut image = image.as_ref()?.picked(density);
     if let BgImage::Gradient(g) = &mut image {
         let px = |l: Length| match l {
             Length::Calc(c) => c.computed(ctx),
@@ -204,9 +204,11 @@ pub(super) fn computed_image(image: &Option<BgImage>, ctx: &LengthCtx) -> Option
     }
     Some(Arc::new(image))
 }
-pub(super) fn image_uses_viewport(image: &Option<BgImage>) -> bool {
-    let Some(BgImage::Gradient(g)) = image else {
-        return false;
+pub(super) fn image_uses_viewport(image: &BgImage) -> bool {
+    let g = match image {
+        BgImage::Gradient(g) => g,
+        BgImage::Url(_) => return false,
+        BgImage::Set(options) => return options.iter().any(|o| image_uses_viewport(&o.image)),
     };
     g.stops.iter().filter_map(|s| s.position).any(|l| l.uses_viewport())
         || match g.kind {

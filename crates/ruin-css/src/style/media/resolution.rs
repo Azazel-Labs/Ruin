@@ -8,7 +8,8 @@ struct Value {
     power: i8,
 }
 
-pub(super) fn parse(input: &mut Input<'_, '_>) -> Option<f32> {
+/// A `<resolution>` in dppx, or `infinite`: 0 for one that isn't a number.
+pub(crate) fn parse(input: &mut Input<'_, '_>) -> Option<f32> {
     if input.eat_ident("infinite") {
         return Some(f32::INFINITY);
     }

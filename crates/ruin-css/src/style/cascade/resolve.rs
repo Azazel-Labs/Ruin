@@ -232,6 +232,13 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     {
         ctx.viewport_dependent = true;
     }
+    if resolved
+        .iter()
+        .chain(&animation_origin)
+        .any(|d| props::uses_density(&d.decl))
+    {
+        ctx.reads_environment = true;
+    }
     for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }

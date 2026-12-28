@@ -339,7 +339,11 @@ pub const PROPERTIES: &[PropSpec] = &[
          <color> or only one | none",
     ),
     p("background-color", "paint", "<color>"),
-    p("background-image", "paint", "[<gradient> | url()]# | none"),
+    p(
+        "background-image",
+        "paint",
+        "[<gradient> | url() | image-set()]# | none",
+    ),
     p(
         "background-position",
         "paint",
@@ -777,7 +781,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | <counter-style-name> | <string> | symbols([cyclic | numeric | alphabetic | symbolic | fixed]? <string>+)",
     ),
     inh("list-style-position", "lists", "inside | outside"),
-    inh("list-style-image", "lists", "none | <url> | <gradient>"),
+    inh("list-style-image", "lists", "none | <url> | <gradient> | image-set()"),
     inh(
         "list-style",
         "lists",
@@ -874,7 +878,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "paint",
         "<'border-image-source'> || <'border-image-slice'> [/ <'border-image-width'> | / <'border-image-width'>? / <'border-image-outset'>]? || <'border-image-repeat'>",
     ),
-    p("border-image-source", "paint", "none | <url> | <gradient>"),
+    p(
+        "border-image-source",
+        "paint",
+        "none | <url> | <gradient> | image-set()",
+    ),
     p("border-image-slice", "paint", "[<number> | <percentage>]{1,4} && fill?"),
     p(
         "border-image-width",

@@ -183,6 +183,7 @@ impl<'a> Cascader<'a> {
         mut changes: Option<&mut Vec<StyleChange>>,
     ) {
         self.check_kept(styles);
+        styles.root.density = self.environment.resolution.value();
         let mut stack = std::mem::take(&mut self.scratch.stack);
         stack.clear();
         styles.container_units |= self.index.container_units();
@@ -202,6 +203,7 @@ impl<'a> Cascader<'a> {
                 Styled::Shared(id) => styles.style(id),
             };
             let root = is_root.then(|| Root {
+                density: styles.root.density,
                 font_size: style.font_size,
                 line_height: style.lh(),
                 units: style.font_units(),

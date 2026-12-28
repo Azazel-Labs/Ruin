@@ -6,6 +6,7 @@ mod decor;
 mod font_details;
 mod font_features;
 mod image;
+mod image_set;
 mod math;
 mod mathml;
 mod motion;
@@ -752,6 +753,7 @@ fn backgrounds_take_image_urls() {
             .map(|g| match g {
                 BgImage::Url(u) => u.to_string(),
                 BgImage::Gradient(_) => "gradient".into(),
+                BgImage::Set(_) => "set".into(),
             })
             .collect::<Vec<_>>(),
         other => panic!("{other:?}"),

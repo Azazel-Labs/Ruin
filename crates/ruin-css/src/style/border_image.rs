@@ -80,12 +80,9 @@ impl BorderImage {
         self.source.is_some()
     }
 
-    /// The `url()` of its image, if it's one.
+    /// The address of its image, if it's a file ([`BgImage::picture`]).
     pub fn url(&self) -> Option<&str> {
-        match &self.source {
-            Some(BgImage::Url(u)) => Some(u),
-            _ => None,
-        }
+        Some(self.source.as_ref()?.picture()?.0)
     }
 }
 

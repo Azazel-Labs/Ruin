@@ -65,6 +65,7 @@ mod geometry;
 mod has;
 mod image_orientation;
 mod image_rendering;
+mod image_set;
 mod important;
 mod imports;
 mod individual_transforms;

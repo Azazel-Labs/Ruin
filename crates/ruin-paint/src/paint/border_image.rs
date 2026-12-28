@@ -32,24 +32,32 @@ pub(crate) fn outsets(bi: &BorderImage, border: [f32; 4], ctx: &LengthCtx) -> [f
     .map(|v| v.max(0.0))
 }
 
-/// The pieces a border image draws around `border_box` from an image `size` big, `border` its border widths, each
-/// given to `emit`.
+/// The pieces a border image draws around `border_box` from an image `size` big with `density` of its own pixels for
+/// each CSS pixel, which slices are in, `border` its border widths, each given to `emit`.
 pub(crate) fn pieces(
     bi: &BorderImage,
     size: (u32, u32),
+    density: f32,
     border_box: Rect,
     border: [f32; 4],
     ctx: &LengthCtx,
-    emit: impl FnMut(Piece),
+    mut emit: impl FnMut(Piece),
 ) {
-    split(bi, [size.0 as f32, size.1 as f32], true, border_box, border, ctx, emit);
+    let size = [size.0 as f32 / density, size.1 as f32 / density];
+    split(bi, size, Some(density), border_box, border, ctx, |p| {
+        emit(Piece {
+            part: p.part.map(|v| (v * density).round()),
+            ..p
+        });
+    });
 }
 
-/// Procedural sources keep fractional slices.
+/// The pieces of an image `size` CSS pixels big, cut between its pixels, `density` of them for each. Procedural sources
+/// have none, and keep fractional slices.
 fn split(
     bi: &BorderImage,
     size: [f32; 2],
-    natural: bool,
+    density: Option<f32>,
     border_box: Rect,
     border: [f32; 4],
     ctx: &LengthCtx,
@@ -63,7 +71,7 @@ fn split(
         border_box.h + o[0] + o[2],
     );
     let [iw, ih] = size;
-    // The cuts, in the image's pixels: a side's past the image is all of it.
+    // The cuts, in CSS pixels of the image: a side's past the image is all of it.
     let cut = map4([0, 1, 2, 3], |k| {
         let len = if k % 2 == 0 { ih } else { iw };
         let v = match bi.slice[k] {
@@ -71,7 +79,7 @@ fn split(
             Slice::Percent(p) => p * len / 100.0,
         };
         let v = v.clamp(0.0, len);
-        if natural { v.round() } else { v }
+        density.map_or(v, |d| (v * d).round() / d)
     });
     let mut width = map4([0, 1, 2, 3], |k| match bi.width[k] {
         ImageWidth::Number(n) => n * border[k],
@@ -241,16 +249,15 @@ impl Builder<'_> {
             return true;
         }
         // A vector image isn't cut into a border's pieces (yet): the box draws as if it weren't loaded.
-        let Some(sprite) = bi
-            .url()
-            .and_then(|u| self.media.sprite(u, style.image_orientation))
-            .filter(|s| s.picture.is_none())
-        else {
+        let Some((src, density)) = bi.source.as_ref().and_then(|s| s.picture()) else {
+            return false;
+        };
+        let Some(sprite) = (self.media.sprite(src, style.image_orientation)).filter(|s| s.picture.is_none()) else {
             return false;
         };
         let (tint, filter) = (tint(style), ImageFilter::of(style.image_rendering));
         let cmds = &mut self.cmds;
-        pieces(bi, sprite.size(), border_box, border, ctx, |p| {
+        pieces(bi, sprite.size(), density, border_box, border, ctx, |p| {
             if let Some(part) = sprite.part(p.part.map(|v| v as u32)) {
                 cmds.push(Cmd::Image {
                     image: part.image,
@@ -312,7 +319,7 @@ impl Builder<'_> {
                 }
             }
         }
-        split(bi, size, false, border_box, border, ctx, |p| {
+        split(bi, size, None, border_box, border, ctx, |p| {
             let [sx, sy, sw, sh] = p.part;
             let scale = [p.tile.size[0] / sw, p.tile.size[1] / sh];
             let offset = [p.tile.origin[0] - sx * scale[0], p.tile.origin[1] - sy * scale[1]];

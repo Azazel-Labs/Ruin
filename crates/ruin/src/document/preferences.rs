@@ -24,12 +24,12 @@ impl Document {
         self.media_input = input;
     }
 
-    /// Output resolution used by media queries, defaulting to one output pixel per CSS pixel.
+    /// Output resolution used by media queries and `image-set()`, defaulting to one output pixel per CSS pixel.
     pub fn media_resolution(&self) -> MediaResolution {
         self.media_resolution
     }
 
-    /// Update output resolution for media queries, without changing layout units or render scale.
+    /// Update output resolution for media queries and `image-set()`, without changing layout units or render scale.
     /// Hosts should supply the same pixel ratio they render at (or INFINITE for vector output).
     pub fn set_media_resolution(&mut self, resolution: MediaResolution) {
         self.media_resolution = resolution;

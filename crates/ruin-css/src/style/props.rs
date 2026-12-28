@@ -12,6 +12,7 @@ pub(crate) mod font_features;
 mod gaps;
 mod identity;
 mod image;
+mod image_set;
 mod individual;
 mod lists;
 mod logical;
@@ -44,14 +45,15 @@ pub use decl::*;
 pub use font_details::FontDetailDecl;
 pub(crate) use gaps::instead;
 pub use gaps::{NOT_YET, not_yet};
+pub(crate) use image_set::{take_image, uses_density};
 pub use math::MathDepth;
 pub use multicol::ColumnDecl;
 pub use parse::*;
 pub use rules::RuleDecl;
 pub use table::*;
 pub use text_spacing::{Spacing, TabSizeValue};
+pub(crate) use values::take_url;
 use values::*;
-pub(crate) use values::{take_image, take_url};
 
 use std::sync::Arc;
 

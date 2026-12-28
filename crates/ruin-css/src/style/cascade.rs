@@ -97,10 +97,13 @@ pub struct RuleIndex {
     generation: u64,
 }
 
-/// Whether what `env()`, `light-dark()` and `AccentColor` read differs between two environments: the variables, the
-/// preferred color scheme or the system's accent color.
+/// Whether what `env()`, `light-dark()`, `AccentColor` and `image-set()` read differs between two environments: the
+/// variables, the preferred color scheme, the system's accent color or the screen's density.
 pub fn environment_differs(a: &crate::style::media::Environment, b: &crate::style::media::Environment) -> bool {
-    a.variables != b.variables || a.preferences.color_scheme != b.preferences.color_scheme || a.accent != b.accent
+    a.variables != b.variables
+        || a.preferences.color_scheme != b.preferences.color_scheme
+        || a.accent != b.accent
+        || a.resolution != b.resolution
 }
 
 /// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
@@ -174,8 +177,8 @@ impl RuleIndex {
     /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
     /// after editing only sheet conditions, call `invalidate_media` first.
     /// True requires restyling the document and refreshing named animation tracks.
-    /// Values that read `env()` or `light-dark()` ([`Styles::reads_environment`]) are to be restyled when the
-    /// variables or preferred color scheme change, which this doesn't report.
+    /// Values that read `env()`, `light-dark()` or the screen's density ([`Styles::reads_environment`]) are to be
+    /// restyled when that changes ([`environment_differs`]), which this doesn't report.
     pub fn update_media(
         &mut self,
         sheets: &[StyleSheet],

@@ -378,7 +378,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Padding, speech and newer draft styles remain missing. See [counters](counters.md).
 - **Lists:** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
-  URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
+  URL images fall back to text until loaded, and so does an `image-set()` with none for the screen; gradients use the
+  CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
 - **Tables:** `<table>` with its captions, columns, row groups, `colspan` and `rowspan`, or `display: table` and the rest
   of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
@@ -686,7 +687,12 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   An animated GIF, WebP or PNG plays wherever a page shows it, as often as its file says, and stands still while it's out of
   view. A page that has nothing else to draw rests between its frames: `Document::next_frame_at` says when the next
   is due. `background-image: url(tile.png)` draws one as a background layer, with
-  `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`. The same
+  `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`.
+  `image-set("tile.png" 1x, "tile-2x.png" 2x)` has a picture for each density of screen, for backgrounds, border images
+  and list markers: a screen shows the one of the lowest density that's enough for it, or the highest there is, at the
+  same size whichever it is. `type("image/webp")` after one says what it is, and it's passed over when Ruin doesn't read
+  that type. A page loads all the others, so that a window can move to another screen. An app that draws at a scale of its
+  own says so with `Document::set_media_resolution`. The same
   standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
   [the positions example](../examples/positions.html). `Document::open` loads what a page
   names beside it, and a host gives its own with

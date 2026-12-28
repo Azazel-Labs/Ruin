@@ -238,6 +238,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     );
     c.trace = Some(trace);
     let mut styles = Styles::default();
+    styles.root.density = c.environment.resolution.value();
     let document = styles.document();
     let mut parent = document;
     let mut diagnostics = Vec::new();
@@ -250,6 +251,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         let style = c.scratch.fresh.take().expect("inspection disables shared styles");
         if c.tree.node(n).parent() == Some(c.tree.root()) {
             styles.root = Root {
+                density: styles.root.density,
                 font_size: style.font_size,
                 line_height: style.lh(),
                 units: style.font_units(),

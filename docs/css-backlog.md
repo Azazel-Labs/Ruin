@@ -34,7 +34,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Webvtt:** `::cue`, `::cue()`
 - **Forms:** `::file-selector-button`, `::checkmark`, `::picker-icon`, `::picker()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
-- **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
@@ -49,6 +48,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Masking:** `clip`, `rect()`
 - **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
+- **Images:** `image()`
 - **Content:** `string()`
 - **Text decor:** `text-decoration-inset`
 - **Box:** `margin-trim`
@@ -66,12 +66,12 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Shadow:** `:host-context()`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
-- **Images:** `object-view-box`, `type()`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **Position:** `overlay`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
+- **Images:** `object-view-box`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
@@ -311,17 +311,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
 
-### Images (8, 1 everywhere, 1 most, 2 half)
-
-- `image-set()`: function, **everywhere**
-- `image()`: function, **most** (not Safari)
-- `object-view-box`: property, **half** (Chrome and Edge)
-- `type()`: function, **half** (Chrome and Edge)
-- `cross-fade()`: function
-- `element()`: function
-- `image-resolution`: property
-- `stripes()`: function
-
 ### Counter styles (2, 1 everywhere, 1 most, 0 half)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
@@ -428,6 +417,15 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `ictcp()`: function
 - `jzazbz()`: function
 - `jzczhz()`: function
+
+### Images (6, 0 everywhere, 1 most, 1 half)
+
+- `image()`: function, **most** (not Safari)
+- `object-view-box`: property, **half** (Chrome and Edge)
+- `cross-fade()`: function
+- `element()`: function
+- `image-resolution`: property
+- `stripes()`: function
 
 ### Content (10, 0 everywhere, 1 most, 0 half)
 
