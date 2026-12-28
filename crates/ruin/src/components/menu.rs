@@ -1,6 +1,7 @@
 //! Keyboard navigation for the shared menu components. Front ends apply the requested open/close
 //! changes to their own state; focus and pointer arbitration stay the same in both.
 
+use crate::components::combo;
 use crate::document::{Document, FocusFrom, Key, NodeId, User};
 
 /// Where a menu command puts focus.
@@ -9,7 +10,8 @@ pub enum Focus {
     Node(NodeId),
     /// Restore the header or invoking context after closing a menu.
     Restore(Option<NodeId>),
-    /// Resolve after layout, when newly opened items can take focus.
+    /// Resolve after layout, when newly opened items can take focus. In a picker's popup it's the search box, else
+    /// the option chosen, else the first or last one.
     Edge {
         popup: NodeId,
         last: bool,
@@ -36,11 +38,14 @@ pub struct Navigation {
     pending: Vec<(User, Focus)>,
     pointers: Option<Vec<Option<(u32, u32)>>>,
     searches: Vec<(User, crate::document::TypeAhead, NodeId)>,
+    /// What was typed on a picker's button, which opened it, for the options once they're laid out.
+    typed: Vec<(User, String, f64)>,
 }
 
 impl Navigation {
     /// Apply focus requested before the most recent document update.
     pub fn begin(&mut self, doc: &mut Document) {
+        self.open_pickers(doc);
         for (user, focus) in self.pending.drain(..) {
             let node = match focus {
                 Focus::Node(n) => Some(n),
@@ -62,10 +67,46 @@ impl Navigation {
         self.searches.retain(|(u, _, node)| doc.focused(*u) == Some(*node));
     }
 
+    /// Moves the focus into the pickers opened before the most recent document update, and sends what they were opened
+    /// by typing on to where it went: before the front end reads the page's input, as this can add to it.
+    pub(crate) fn open_pickers(&mut self, doc: &mut Document) {
+        for i in (0..self.pending.len()).rev() {
+            let (user, Focus::Edge { popup, last, .. }) = self.pending[i] else {
+                continue;
+            };
+            let within = |doc: &Document, n| combo::Combo::around(doc, n).is_some_and(|c| c.popup == popup);
+            if !within(doc, popup) {
+                continue;
+            }
+            self.pending.remove(i);
+            let typed = self.typed.iter().position(|(u, _, _)| *u == user);
+            let typed = typed.map(|i| self.typed.remove(i));
+            // Not once the focus has gone elsewhere.
+            if !doc.focused(user).is_some_and(|f| within(doc, f)) {
+                continue;
+            }
+            let Some(mut n) = combo::opened(doc, popup, last) else {
+                continue;
+            };
+            // Shown as the focus is wherever the keyboard moved it, but not where a pointer opened it.
+            doc.focus(user, Some(n), FocusFrom::Script);
+            if let Some((_, text, time)) = typed {
+                if doc.is_text_field(n) {
+                    doc.input(user, crate::document::Input::Text(&text));
+                } else if let Some(to) = self.option(doc, user, n, &text, time) {
+                    n = to;
+                    doc.focus(user, Some(n), FocusFrom::Keyboard);
+                }
+            }
+            doc.scroll_into_view(n);
+        }
+    }
+
     /// New pointer or focus input supersedes this user's previously queued navigation.
     pub fn cancel(&mut self, user: User) {
         self.reset_search(user);
         self.pending.retain(|(u, _)| *u != user);
+        self.typed.retain(|(u, _, _)| *u != user);
     }
 
     /// Navigation, pointer presses and external focus changes end a user's prefix.
@@ -77,7 +118,7 @@ impl Navigation {
     pub fn text(&mut self, doc: &Document, user: User, node: NodeId, text: &str, time: f64) -> Option<Command> {
         let head = has_class(doc, node, "ru-menu-head");
         if !head && !has_class(doc, node, "ru-mitem") {
-            return None;
+            return self.combo_text(doc, user, node, text, time);
         }
         let menu = head.then(|| parent(doc, node)).flatten();
         let list = parent(doc, menu.unwrap_or(node))?;
@@ -86,19 +127,72 @@ impl Navigation {
             return None;
         }
         let items: Vec<_> = doc.tree().children(list).filter_map(|n| item(doc, n)).collect();
+        let to = self.find(doc, user, node, list, &items, text, time)?;
+        Some(Command {
+            close: menu.filter(|_| to != node),
+            open: if bar && to != node && menu.is_some_and(|m| has_class(doc, m, "open")) {
+                parent(doc, to)
+            } else {
+                None
+            },
+            focus: Focus::Node(to),
+        })
+    }
+
+    /// Interpret text committed on a picker: on its button it opens it.
+    fn combo_text(&mut self, doc: &Document, user: User, node: NodeId, text: &str, time: f64) -> Option<Command> {
+        let c = combo::Combo::around(doc, node)?;
+        if node != c.button && node != c.node {
+            let focus = Focus::Node(self.option(doc, user, node, text, time)?);
+            return Some(Command {
+                close: None,
+                open: None,
+                focus,
+            });
+        }
+        // Space is the button's, unless it's within what's being typed.
+        let more = self.typed.iter_mut().find(|(u, _, _)| *u == user);
+        if text.chars().any(char::is_control) || (more.is_none() && text.trim().is_empty()) {
+            return None;
+        }
+        match more {
+            Some((_, typed, _)) => typed.push_str(text),
+            None => self.typed.push((user, text.to_owned(), time)),
+        }
+        Some(Command {
+            close: None,
+            open: Some(c.node),
+            focus: c.enter(false),
+        })
+    }
+
+    /// The option that text typed on option `node` of a picker goes to.
+    fn option(&mut self, doc: &Document, user: User, node: NodeId, text: &str, time: f64) -> Option<NodeId> {
+        let popup = combo::Combo::around(doc, node)?.popup;
+        let items: Vec<_> = combo::options(doc, popup).collect();
+        if !items.contains(&node) {
+            return None;
+        }
+        self.find(doc, user, node, popup, &items, text, time)
+    }
+
+    /// The item of `list` that `text`, typed on `node`, goes to by its label.
+    #[allow(clippy::too_many_arguments)]
+    fn find(
+        &mut self,
+        doc: &Document,
+        user: User,
+        node: NodeId,
+        list: NodeId,
+        items: &[NodeId],
+        text: &str,
+        time: f64,
+    ) -> Option<NodeId> {
         let labels: Vec<String> = items
             .iter()
             .map(|&n| {
-                let label = doc.tree().children(n).find(|&c| has_class(doc, c, "ru-label"));
-                let mut text = String::new();
-                if let Some(label) = label {
-                    for child in doc.tree().descendants(label) {
-                        if let Some(t) = doc.tree().get(child).and_then(|n| n.text()) {
-                            text.push_str(t);
-                        }
-                    }
-                }
-                text.trim_start().chars().flat_map(char::to_lowercase).collect()
+                let label = combo::label(doc, n);
+                label.trim_start().chars().flat_map(char::to_lowercase).collect()
             })
             .collect();
         let at = self
@@ -120,15 +214,7 @@ impl Navigation {
         let current = items.iter().position(|&n| n == node);
         let to = items[self.searches[at].1.find(list, time, text, &labels, current)?];
         self.searches[at].2 = to;
-        Some(Command {
-            close: menu.filter(|_| to != node),
-            open: if bar && to != node && menu.is_some_and(|m| has_class(doc, m, "open")) {
-                parent(doc, to)
-            } else {
-                None
-            },
-            focus: Focus::Node(to),
-        })
+        Some(to)
     }
 
     /// Queue focus for this user without replacing another user's pending operation.

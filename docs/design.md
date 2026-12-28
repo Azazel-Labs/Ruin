@@ -993,7 +993,7 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` (and by their old names, `grid-gap`, `grid-row-gap`, `grid-column-gap`); logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Alignment, flex and grid | `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self` |
@@ -1248,8 +1248,10 @@ The application supplies platform settings or its own overrides on the document-
 does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
-`window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
-except that the window tells a page with the native style (below) the system's light or dark setting. On
+`window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
+page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
+right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
+dark look nobody tried would come up in half of one. On
 phones the window also sets the safe area insets and text scale below. It asks Android through JNI
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
@@ -1373,6 +1375,28 @@ which way they last went (`Carousels::scrolled`: a wheel, a drag, a key, a scrol
 where it is or is gliding to, found once for each scroll container. Each keyword is a bit of `ScrollState`, so a query
 is a mask, and only a container whose answers to the sheets' groups changed is styled again. Queries of any kind aren't
 asked again until something is styled, laid out or scrolled.
+
+**Content left out.** `content-visibility: auto` leaves what's in a box out of layout and paint while it's away from
+the view (`ruin::document`'s `skip.rs`). Styles are computed for all of the page; `Styles::skips` says which boxes'
+content is out, and layout reads it: such a box is made with no children, the size its content had, kept as it's left
+out, or its `contain-intrinsic-size` until it has been laid out. An update looks before it lays out, by the last layout and the
+scrolling since, for what to show and what to leave out, and again after each layout for what more to show, until
+there's none (at most eight layouts, one for each level of such boxes in others). Only the first look leaves content
+out, so it settles. Where a box is seen is worked out from the page's view inward: through each box's transform, cut to
+what clips it, and at a scroll container grown by its margin and moved by its offset. Each is found once for all that's
+in it. Content comes in at half a view from the edge and goes at a whole one, so scrolling back and forth over an edge
+does nothing. What's out of reach goes as the next comes in, as the page is laid out again then anyway, or once there
+are 16. A look also says how far things may scroll before another could find otherwise, and until they have, or
+something is laid out again or moves, there's none. A box on its way somewhere (a transform that animates) or off the plane is taken to be in view, but for
+what a scroll container in it doesn't show. A box that's left out or put back is made again in its place in the kept
+layout tree, and paint splices what it draws, so the work is that of the boxes that turned.
+
+**Scroll anchoring.** Before it takes in a change, layout notes in each scroll container that isn't at its start the
+first box in view (in one that's only partly in view, the first in it that is), and after, scrolls it as much as that
+box moved (`anchoring.rs`). As in CSS Scroll Anchoring, a change to the style of the anchor or of what holds it, up to
+the scroll container, means to move it, and isn't made up for. A view at the end of what it scrolls is
+held at the end instead when content left out is laid out there, or it would stop short of the last row by as much as
+the guesses were. The page's own scroll is the host's: it asks for the difference with `Document::take_page_shift`.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -2742,10 +2766,10 @@ what's still to come to all of them, not a release schedule.
 | Tooltip | `tooltip` | `tooltip` | `tooltip` | — | after half a second of hover | the core's `title` |
 | Drag field (min, max, step, format) | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_int` | `drag`, `drag_defaults`, `drag_int` | Shift ×10, Alt ×0.1, a click or Enter to type, Escape cancels |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |  |
-| Slider | `slider` | `slider` | `slider` | `slider` |  | keys |
+| Slider | `slider` | `slider` | `slider` | `slider` | the arrow keys, Page Up and Down, Home and End step it |  |
 | Spin box (arrows) | `spin` | `spin` | `spin` | `spin`, `spin_defaults` | a checked `SpinSpec`, commit and cancel, and stepping by keys; [behavior](spin.md) | repeating while the pointer holds, stepping by the wheel |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3` | `color`, `color3` | `color`, `color3` | `color`, `color3` | a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | eyedropper, saved colors |
-| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items | choosing by keys |
+| Combo, searchable | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_enum`, `combo_with`, `option` | `combo`, `combo_with`, `option` | a search box past 9 items; the arrow keys, Home, End and typing go to an option, Enter chooses it |  |
 | Text input, placeholder, search box | `input_text`, `search` | `field`, `search` | `field`, `search` | `input_text`, `search` |  |  |
 | Multiline text | `input_text_multiline` | `textarea` | `textarea` | `input_text_multiline` |  |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | `tree_view`, `tree_item` | arrows, Home and End; children are built only while open | choosing several |
@@ -2861,11 +2885,18 @@ worked out from what a capture holds, so older files have them too. A step insid
 nothing until the step that puts the group on the page, which it names. Draws the renderer leaves out because something
 opaque covers them count for nothing in a step's bounds and cost, though the replay paints them.
 
+A `FrameRecorder` opens its frames as captures (`FrameRecorder::capture`). While recording it keeps a plain copy of each
+display list with the element each command draws for, and everything else a capture holds is made when a frame is opened.
+A frame whose paint path is `None` shares the list of the one before, at its own time. Elements are named when first
+drawn, as they may be gone later. The copies take at most 32 MB (`FrameRecorder::set_drawing_limit`), counting outlines
+the lists share once and pictures only when nothing else has them. Past that the frames with the quickest updates lose
+theirs first, and those built again last; a frame that would be the first to go isn't copied at all.
+
 What a capture doesn't hold yet, for a tool that shows a frame being made:
 
 - The element tree with its boxes: only elements that commands draw for are kept. Adding it needs a new
   `CAPTURE_VERSION`.
-- Frames within a `Recording`, which keeps each frame's report but nothing to draw it from.
+- Frames within a `Recording`, the file, which keeps each frame's report but nothing to draw it from.
 - What made each box lay out again, and why a batch of draws ended where it did.
 - What effects and host canvases cost: they're steps with no draws, so their cost isn't known, not zero.
 - Quick stepping: every replay draws the page from its first command.
@@ -2880,8 +2911,9 @@ step); those draws are left out at no cost, and so is the opaque fill under ever
 the window to instead (`RenderCore::root_clear`). Real GPU time comes from
 timestamp queries on a replay (`ruin capture --gpu-time`): each run also draws a fixed reference workload, and
 times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
-more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP), to time
-a frame on a software rasterizer as the CI's runners draw it. Parts are timed by taking their draws out, alternating with the whole run by run,
+more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP, which is
+only taken by name, as its shader compiler crashes on most pages), to time a frame on a software rasterizer.
+Parts are timed by taking their draws out, alternating with the whole run by run,
 with differences inside the pairs' spread reported as within noise. Every kind is timed: each kind of
 instance, and the commands that draw without instances of the paint pipeline (registered effects' shapes,
 canvases, backdrops), so the kinds account for the frame.
@@ -3092,6 +3124,14 @@ differences, not a claim of complete browser compatibility. The
   as the web's tests have it. A page has lines between 262,144 cells of its grids and columns at most, shared out in
   order: a box that would go past that has none (`too-many-lines`). `subgrid`, `grid-lanes`, `column-wrap` and `column-height`, which most of the module's other
   tests are about, aren't supported.
+- **Content left out:** how near the view content is laid out is each engine's choice: Ruin's is half a view each way.
+  An `img`, `svg` or `canvas` with `content-visibility: hidden` still draws what it is. A page that
+  says `auto` and is drawn whole (no host scrolling it) has all of it laid out, but for what its scroll containers
+  don't show. An animation in what's left out still counts as running, `contain-intrinsic-size` changes at once
+  rather than animating, and there's no `contentvisibilityautostatechange` event. While a whole page is selected, all of it is laid out.
+- **Scroll anchoring:** along the block axis of horizontal writing alone. Only boxes are anchors, not lines of text: in
+  one long paragraph partly in view, the paragraph's top stays. A scroll container that snaps isn't anchored, and nor is
+  a page laid out whole again (a resize of a page with viewport units, a new style sheet).
 - **Anchor positioning:** a box with fallbacks starts from its own style on every layout rather than from the last one that fit, and
   `@position-try` declarations win over the box's own even when those are `!important`. `position-area`'s `self-` keywords count in the containing block's direction, not the box's,
   and `anchor-center` narrows the containing block it's in before the box's insets apply. A box follows its anchor's
@@ -3381,8 +3421,9 @@ differences, not a claim of complete browser compatibility. The
   characters; a ligature or cluster gets one.
 - **Caret color:** `caret-color` colors the caret of the user who is focused in the field; other editing users'
   carets keep their own colors.
-- **Ellipsis:** only left-to-right line ends; uses the crossing glyph's font/style rather than the container's.
-  Inline backgrounds can extend to the clip beyond the cut. Custom string ellipses are unsupported.
+- **Ellipsis:** at a line's end, which is its left for text read from the right; uses the crossing glyph's
+  font/style rather than the container's. Inline backgrounds can extend to the clip beyond the cut. Custom string
+  ellipses are unsupported.
 - **Text strokes:** fill then centered stroke (stroke first with `paint-order: stroke`), with independent colors and inherited computed width. Width
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** images in `content`, draft `quotes: match-parent` and counter/content/quotes animation are

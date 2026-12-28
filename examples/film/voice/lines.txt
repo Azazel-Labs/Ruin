@@ -8,7 +8,7 @@ step-1 0.40 step-1-1.mp3
 1-hatch 7.20 1-hatch-3.mp3
 1-hatch 10.00 1-hatch-4.mp3
 2-family 0.28 2-family-1.mp3
-2-family 3.55 2-family-2.mp3
+2-family 3.67 2-family-2.mp3
 2-family 5.80 2-family-3.mp3
 2-family 9.10 2-family-4.mp3
 2-family 13.00 2-family-5.mp3
@@ -110,7 +110,7 @@ step-5 0.40 step-5-1.mp3
 7-mirror 12.40 7-mirror-4.mp3
 7-mirror 14.90 7-mirror-5.mp3
 7-parcel 0.70 7-parcel-1.mp3
-7-parcel 3.30 7-parcel-2.mp3
+7-parcel 3.33 7-parcel-2.mp3
 7-parcel 7.60 7-parcel-3.mp3
 7-parcel 11.23 7-parcel-4.mp3
 7-parcel 16.90 7-parcel-5.mp3
@@ -132,7 +132,7 @@ step-6 0.40 step-6-1.mp3
 9-ruler 15.50 9-ruler-6.mp3
 11-shadow 0.70 11-shadow-1.mp3
 11-shadow 3.70 11-shadow-2.mp3
-11-shadow 7.10 11-shadow-3.mp3
+11-shadow 7.40 11-shadow-3.mp3
 11-shadow 10.40 11-shadow-4.mp3
 11-shadow 14.60 11-shadow-5.mp3
 11-shadow 18.80 11-shadow-6.mp3
@@ -250,10 +250,10 @@ step-6 0.40 step-6-1.mp3
 18-switch 0.78 18-switch-1.mp3
 18-switch 4.18 18-switch-2.mp3
 18-switch 8.07 18-switch-3.mp3
-18-switch 9.50 18-switch-4.mp3
+18-switch 9.59 18-switch-4.mp3
 18-switch 12.18 18-switch-5.mp3
 18-switch 15.48 18-switch-6.mp3
-18-switch 18.59 18-switch-7.mp3
+18-switch 18.81 18-switch-7.mp3
 18-switch 23.08 18-switch-8.mp3
 18-switch 27.18 18-switch-9.mp3
 18-switch 31.48 18-switch-10.mp3

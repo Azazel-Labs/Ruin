@@ -10304,7 +10304,7 @@
     {
      "kind": "function",
      "name": "ruin_model_function",
-     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and\n`round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be\nvalid until the function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
+     "docs": "Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one\nwith optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are\nRuin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until\nthe function is replaced or the model is freed.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The\ncallback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -10359,7 +10359,7 @@
     {
      "kind": "function",
      "name": "ruin_model_handler",
-     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. Its calls\nare read with `ruin_model_next_call`.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
+     "docs": "Names a handler that takes `arg_count` arguments, for `data-on-activated=\"name(...)\"` and the other events. A name can\nhave one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says\nwhich it is.\n# Safety\n`model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.",
      "params": [
       {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -15238,7 +15238,7 @@
   },
   {
    "name": "shaders",
-   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
+   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n- Don't compile them for WARP (\"Microsoft Basic Render Driver\"), the CPU that stands in for a GPU on a Windows PC\n  without a graphics driver: its shader compiler crashes on the paint shader, which ends the program. Its\n  `DXGI_ADAPTER_DESC1` has `DXGI_ADAPTER_FLAG_SOFTWARE`. Draw with `ruin_document_render_cpu` there.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
    "default_feature": "gpu",
    "items": [
     {

@@ -345,7 +345,12 @@ impl Document {
             self.tree.touch(node, crate::dom::Touch::Changed);
             return self.tree.element(node).is_some() && self.media.scroll.insert(node, to) != Some(to);
         }
-        self.scroll_snapped(node, offset, SnapIntent::Nearest)
+        let moved = self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        // What was changed before is counted in where it's to be.
+        if moved && !(self.splices.is_empty() && self.restyle.is_empty() && self.texts_changed.is_empty()) {
+            self.anchoring.told.push((Some(node), false));
+        }
+        moved
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.

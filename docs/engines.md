@@ -126,6 +126,11 @@ a pipeline of each with the same vertex function and bindings, and draw a pass i
 `ruin_core_runs(core, first, end, &count)` cuts them into, each with the function its `shading` names. The Unity package's
 [`RuinPainter.cs`](../examples/unity/Packages/com.azazel-labs.ruin/Runtime/RuinPainter.cs) draws this way.
 
+On a Windows PC without a graphics driver, Direct3D's only adapter is WARP ("Microsoft Basic Render Driver"), the CPU
+standing in for a GPU, whose shader compiler crashes on the paint shader and takes your program with it. Ruin's C API never
+sees your device, so it can't tell you: look for `DXGI_ADAPTER_FLAG_SOFTWARE` in the adapter's `DXGI_ADAPTER_DESC1`, and
+draw with `ruin_document_render_cpu` there.
+
 For optional mixed-image batching, resolve `ruin_core_image_sources` into a backend-owned table indexed by
 global instance index, use `ruin_core_pass_items_batched`, and write the selected image slot to the reserved
 flat `Varyings.tail.z` after the vertex math. IMAGE instances it lists select their picture's texture; other IMAGE

@@ -145,9 +145,10 @@ impl Held {
     }
 }
 
-/// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
-/// `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
-/// valid until the function is replaced or the model is freed.
+/// Names a function that takes `arg_count` arguments, or replaces the one that has the name and takes as many. For one
+/// with optional arguments, name it once for each number that it can be given. `t`, `t_attr`, `fixed` and `round` are
+/// Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be valid until
+/// the function is replaced or the model is freed.
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The
 /// callback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.
@@ -171,7 +172,7 @@ pub unsafe extern "C" fn ruin_model_function(
             }
             let called = name.to_owned();
             let (error, lists) = (m.translation_error.clone(), m.lists.clone());
-            m.model.function_with(name, Some(arg_count), move |args| {
+            m.model.add_function(name, arg_count, move |args| {
                 let held = Held::of(&called, args, &lists.borrow());
                 let call = held.call();
                 let mut answer = RuinAnswer {
@@ -256,8 +257,9 @@ pub unsafe extern "C" fn ruin_answer_fail(answer: *mut RuinAnswer, message: *con
     }
 }
 
-/// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
-/// are read with `ruin_model_next_call`.
+/// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. A name can
+/// have one for each number of arguments. Their calls are read with `ruin_model_next_call`, and `arg_count` in the call says
+/// which it is.
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.
 #[unsafe(no_mangle)]
@@ -271,7 +273,7 @@ pub unsafe extern "C" fn ruin_model_handler(model: *mut RuinModel, name: RuinStr
             }
             let (called, calls, lists) = (name.to_owned(), m.calls.clone(), m.lists.clone());
             let origins = m.model.origins();
-            m.model.handler_with(name, Some(arg_count), move |args| {
+            m.model.add_handler(name, arg_count, move |args| {
                 let mut held = Held::of(&called, args, &lists.borrow());
                 held.origins = origins
                     .borrow()

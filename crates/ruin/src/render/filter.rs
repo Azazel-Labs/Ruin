@@ -369,6 +369,15 @@ pub(crate) fn blur_taps(cold: &Cold) -> u64 {
     }
 }
 
+/// The factor a [`BLUR`] that shrinks ([`BLUR_SHRINK`]) does it by: its param, or its chain's in an animated blur's
+/// ([`BLUR_GATED`]), drawn now or not.
+pub(crate) fn shrinks_by(cold: &Cold) -> i32 {
+    match cold.flags & BLUR_GATED {
+        0 => cold.param as i32,
+        _ => (cold.flags >> BLUR_LEVEL_SHIFT & 0xff) as i32,
+    }
+}
+
 /// The param a [`BLUR`] draws with: its own, or for one in an animated blur's chain ([`BLUR_GATED`]) what its
 /// sigma makes it, `None` while that sigma's level isn't its chain's (`gated_blur` in paint.wgsl).
 pub(crate) fn gated_blur(cold: &Cold) -> Option<f32> {

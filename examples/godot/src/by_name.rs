@@ -43,8 +43,11 @@ impl RuinView {
 pub struct ByName {
     object: Variant,
     pub values: Vec<Member>,
-    pub functions: Vec<(String, Callable)>,
-    pub handlers: Vec<(String, Callable)>,
+    /// Each with how many values the page gives it: once for each number, when some are optional.
+    pub functions: Vec<(String, usize, Callable)>,
+    pub handlers: Vec<(String, usize, Callable)>,
+    /// Calls of the script's functions with too few values or too many, and whether each is a handler.
+    pub refused: Vec<(String, usize, bool)>,
     /// What the object doesn't have.
     pub missing: Vec<String>,
     pub wrong: Vec<String>,
@@ -230,6 +233,7 @@ fn find(named: Option<Variant>, host: &mut Gd<Control>, uses: &[Use], own: &Hash
         values: Vec::new(),
         functions: Vec::new(),
         handlers: Vec::new(),
+        refused: Vec::new(),
         missing: Vec::new(),
         wrong: Vec::new(),
     };
@@ -254,17 +258,26 @@ fn find(named: Option<Variant>, host: &mut Gd<Control>, uses: &[Use], own: &Hash
             found.wrong.push(format!("{place}`{name}`: {what}"));
         };
         if let Used::Function(given) | Used::Handler(given) = u.what {
-            let calls = if matches!(u.what, Used::Handler(_)) {
+            let handler = matches!(u.what, Used::Handler(_));
+            let calls = if handler {
                 &mut found.handlers
             } else {
                 &mut found.functions
             };
-            if own.contains(&crate::data::call_of(name)) || calls.iter().any(|(n, _)| n == name) {
+            if own.contains(&crate::data::call_of(name)) || calls.iter().any(|(n, g, _)| n == name && *g == given) {
                 continue;
             }
             match script.func(name, given) {
-                Some(f) => calls.push((name.to_owned(), Callable::from_object_method(&object, &*f.name))),
-                None => wrong(&format!("{name}()"), script.no_func(name, given)),
+                Some(f) => {
+                    let call = Callable::from_object_method(&object, &*f.name);
+                    calls.push((name.to_owned(), given, call));
+                }
+                None => {
+                    wrong(&format!("{name}()"), script.no_func(name, given));
+                    if script.funcs.iter().any(|f| same(&f.name, name)) {
+                        found.refused.push((name.to_owned(), given, handler));
+                    }
+                }
             }
             continue;
         }

@@ -130,9 +130,12 @@ impl RecordView {
         self.recorder.wants(page)
     }
 
-    /// Keeps `report`, of the page's last update.
-    pub(crate) fn push(&mut self, report: FrameReport) {
-        self.recorder.push(report);
+    /// Keeps `report`, of the page's last update, with what it drew when the `page` is here.
+    pub(crate) fn push(&mut self, page: Option<&Document>, report: FrameReport) {
+        match page {
+            Some(page) => self.recorder.push_drawn(page, report),
+            None => self.recorder.push(report),
+        }
         self.since += 1;
         if self.since >= EVERY {
             self.read();

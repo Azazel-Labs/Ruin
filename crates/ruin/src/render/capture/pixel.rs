@@ -99,33 +99,11 @@ impl FrameCapture {
     /// counts them but on a frame where nothing changed: draws in layers the renderer keeps aren't counted, nor are
     /// hidden ones ([`Draw::left_out`]). [`Overdraw::heat_map`] shows it.
     pub fn overdraw(&self) -> Overdraw {
-        let (w, h) = self.size;
-        let (cols, rows) = (w as usize + 1, h as usize + 1);
-        let mut diff = vec![0i32; cols * rows];
-        let frame = [0.0, 0.0, w as f32, h as f32];
+        let mut map = OverdrawCount::new((0.0, 0.0), self.size);
         for d in self.table.draws.iter().filter(|d| d.drawn()) {
-            let Some(q) = overlap(d.quad, frame) else { continue };
-            let [x0, y0, x1, y1] = q.map(|v| v.round() as usize);
-            diff[y0 * cols + x0] += 1;
-            diff[y0 * cols + x1] -= 1;
-            diff[y1 * cols + x0] -= 1;
-            diff[y1 * cols + x1] += 1;
+            map.add(d.quad, d.per_pixel());
         }
-        for y in 0..rows {
-            for x in 1..cols {
-                diff[y * cols + x] += diff[y * cols + x - 1];
-            }
-        }
-        for y in 1..rows {
-            for x in 0..cols {
-                diff[y * cols + x] += diff[(y - 1) * cols + x];
-            }
-        }
-        let mut counts = Vec::with_capacity(w as usize * h as usize);
-        for y in 0..h as usize {
-            counts.extend(diff[y * cols..y * cols + w as usize].iter().map(|&n| n.max(0) as u32));
-        }
-        Overdraw { size: (w, h), counts }
+        map.finish()
     }
 
     /// How far any filter or backdrop in the list reads around a pixel, in its pixels.

@@ -120,7 +120,7 @@ pub use tiling::{DECOR_IMAGES, MASK};
 use tiling::{Moved, Tiling};
 pub use transform::*;
 #[doc(hidden)]
-pub use view_transition::{Snapshot, ViewPicture, ViewTransition};
+pub use view_transition::{Fading, Snapshot, ViewPicture, ViewTransition};
 pub use windows::*;
 
 #[cfg(test)]

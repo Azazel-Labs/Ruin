@@ -79,6 +79,7 @@ impl ClipLength {
                 None => functions.push((w * b, l)),
             }
         }
+        fewer(&mut functions, |f| &mut f.0);
         ClipLength {
             px: self.px * a + to.px * b,
             fraction: self.fraction * a + to.fraction * b,
@@ -94,6 +95,27 @@ impl ClipLength {
             .map(|&(w, l)| w * l.resolve(basis, &unitless()))
             .sum();
         self.px + self.fraction * basis + functions
+    }
+}
+
+/// The most parts a mix is a sum of.
+pub(super) const MOST_PARTS: usize = 24;
+
+/// Leaves `parts`, the oldest first, at most [`MOST_PARTS`]: the ones with the least `weight` go, each into the one
+/// that came next. A transition that's interrupted at every frame, as what follows the mouse is, has all it went
+/// toward in its mix, most of them long too faint to tell from the next.
+pub(super) fn fewer<T>(parts: &mut Vec<T>, weight: impl Fn(&mut T) -> &mut f32) {
+    while parts.len() > MOST_PARTS {
+        let mut least = (0, f32::INFINITY);
+        for (i, p) in parts.iter_mut().enumerate() {
+            let w = weight(p).abs();
+            if w < least.1 {
+                least = (i, w);
+            }
+        }
+        let gone = *weight(&mut parts.remove(least.0));
+        let next = least.0.min(parts.len() - 1);
+        *weight(&mut parts[next]) += gone;
     }
 }
 

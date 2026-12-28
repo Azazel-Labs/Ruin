@@ -64,6 +64,15 @@ class Shop extends RuinView:
 	func edited() -> void: got.append([count, word])
 
 
+## A page that gives a function its optional argument in one place and not in another, and in a third too many.
+class Till extends RuinView:
+	var gold := 5
+	var got := []
+	func money(n: int, after := "g") -> String: return "%d%s" % [n, after]
+	func cost(n: int) -> String: return str(n)
+	func buy(n: int, count := 1) -> void: got.append([n, count])
+
+
 ## Keeps what goes wrong in a script. Godot prints it and goes on with the next line, so no check would fail.
 class ScriptErrors extends Logger:
 	var said := PackedStringArray()
@@ -138,6 +147,17 @@ func money(value: Variant) -> String:
 
 ## A script's variables and functions are its page's, and nothing says that one changed.
 func a_script_is_its_page() -> void:
+	var till := Till.new()
+	till.load_html("""<p id=all>{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}} {{cost()}}</p>
+		<button id=one data-on-activated="buy(gold)"></button><button id=two data-on-activated="buy(gold, 2)"></button>
+		<button id=three data-on-activated="buy(gold, 2, 3)"></button>""")
+	add_child(till)
+	await frames()
+	for id: String in ["one", "two", "three"]:
+		till.activate_element(id)
+	check("each call has its own arguments", [till.get_element_text("all").strip_edges(), till.got], ["5g 5! 5", [[5, 1], [5, 2]]])
+	till.free()
+
 	var view := Shop.new()
 	view.set_data("given", "the game's")
 	view.load_html(SCRIPT)

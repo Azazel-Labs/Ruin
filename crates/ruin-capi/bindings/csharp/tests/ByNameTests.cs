@@ -452,6 +452,74 @@ static class ByNameTests
         Check(game.Asked == 3, $"asked {game.Asked} times");
     }
 
+    sealed class Till
+    {
+        public int Gold = 5;
+        public List<Item> Items = new List<Item> { new Item { Name = "Lamp", Price = 12 } };
+        public string Did = "";
+
+        string Money(int n, string after = "g") => $"{n}{after}";
+        static string Cost(int n) => $"{n}";
+        static string Cost(int n, int count) => $"{n}x{count}";
+        void Buy(Item item, int count = 1) => Did += $"{item.Name}{count};";
+        void Drop(int row) => Did += $"row {row};";
+        void Drop(Item item, int row) => Did += $"{item.Name} {row};";
+    }
+
+    /// <summary>A page may call a method with its optional arguments in one place and without them in another, and each of two
+    /// methods with one name.</summary>
+    public static void EachCallHasItsOwnArguments()
+    {
+        foreach (string calls in new[]
+        {
+            "{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}}",
+            "{{cost(gold, 2)}} {{cost(gold)}} {{money(gold, '!')}} {{money(gold)}}",
+        })
+        {
+            using var doc = Document.FromHtml($"<p id=all>{calls}</p><i data-for='item, row in items'>"
+                + "<button data-on-activated='buy(item)'></button><button data-on-activated='buy(item, 2)'></button>"
+                + "<button data-on-activated='drop(row)'></button><button data-on-activated='drop(item, row)'></button></i>");
+            var till = new Till();
+            using var model = Model.Of(doc, till);
+            Frame(doc, model);
+            Is(Shown(doc, "all"), calls.StartsWith("{{money") ? "5g 5! 5 5x2" : "5x2 5 5! 5g");
+            for (int i = 0; i < 4; i++)
+            {
+                Press(doc, "Tab");
+                Press(doc, "Enter");
+            }
+            Frame(doc, model);
+            Is(till.Did, "Lamp1;Lamp2;row 0;Lamp 0;");
+        }
+
+        // One that's wrong is said, and the others go on.
+        using var mixed = Document.FromHtml("<p id=all>{{cost(gold)}} {{cost(gold, 2, 3)}} {{money(gold)}} {{money()}}</p>");
+        var said = new List<string>();
+        using var bound = Model.Of(mixed, new Till(), said.Add);
+        Frame(mixed, bound);
+        Is(Shown(mixed, "all"), "5  5g ");
+        Check(said.Count == 2, string.Join("\n", said));
+
+        // The same by hand.
+        using var page = Document.FromHtml("<p id=all>{{sum(1)}} {{sum(1, 2)}}</p>"
+            + "<button data-on-activated='add(1)'></button><button data-on-activated='add(1, 2)'></button>");
+        using var hand = new Model(page);
+        string added = "";
+        hand.Function("sum", 1, a => "one");
+        hand.Function("sum", 2, a => "two");
+        hand.Handler("add", 1, a => added += "one;");
+        hand.Handler("add", 2, a => added += "two;");
+        hand.Bind();
+        Frame(page, hand);
+        Is(Shown(page, "all"), "one two");
+        Press(page, "Tab");
+        Press(page, "Enter");
+        Press(page, "Tab");
+        Press(page, "Enter");
+        Frame(page, hand);
+        Is(added, "one;two;");
+    }
+
     public static void Quiet()
     {
         using var doc = Document.FromHtml("<p>{{money(gold)}}</p><i data-for='i in items'>{{i.name}} {{i.price}}</i>");

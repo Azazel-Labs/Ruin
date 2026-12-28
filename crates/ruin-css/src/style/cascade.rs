@@ -30,7 +30,7 @@ use std::sync::Arc;
 use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId, Tree};
 
 use crate::style::computed::{
-    ComputedStyle, Content, DecorationLines, Display, Float, Generated, Language, affects_layout,
+    ComputedStyle, Content, ContentVisibility, DecorationLines, Display, Float, Generated, Language, affects_layout,
 };
 use crate::style::props::{self, Decl};
 use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed, matches_scoped};
@@ -472,6 +472,12 @@ pub struct Styles {
     /// `sibling-count()`), so that adding, removing or moving a child must restyle its siblings. Once set, it
     /// stays.
     pub tree_counting: bool,
+    /// Whether a style has a `content-visibility` other than `visible`, so that content may be left out of layout.
+    /// Once set, it stays.
+    pub skipping: bool,
+    /// Which content is left out of layout and paint: the document decides it, and layout reads it (see
+    /// [`Skips`](crate::style::computed::Skips)).
+    pub skips: crate::style::computed::Skips,
     /// What restyles changed of elements that have transitions (before or after): each element and its
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
     /// them.
@@ -741,6 +747,7 @@ impl Styles {
 
     /// Stores `style`, held once.
     fn add(&mut self, style: ComputedStyle) -> StyleId {
+        self.skipping |= style.content_visibility() != ContentVisibility::Visible;
         match self.free.pop() {
             Some(i) => {
                 self.counted[i as usize] = counted(&style);
@@ -762,6 +769,7 @@ impl Styles {
     fn replace(&mut self, old: Option<StyleId>, style: ComputedStyle) -> StyleId {
         match old {
             Some(id) if self.refs[id.0 as usize] == 1 => {
+                self.skipping |= style.content_visibility() != ContentVisibility::Visible;
                 self.counted[id.0 as usize] = counted(&style);
                 self.slab[id.0 as usize] = style;
                 id

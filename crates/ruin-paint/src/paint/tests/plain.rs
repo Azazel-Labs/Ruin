@@ -164,6 +164,7 @@ fn the_short_way_leaves_alone_what_is_set_on_a_box() {
         driven: Vec::new(),
         pairs: Vec::new(),
         pictures: Default::default(),
+        fading: Vec::new(),
         shown: vec![node],
         page: false,
     };

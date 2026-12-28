@@ -2,6 +2,7 @@
 //! frame of the same page from scratch.
 
 use crate::document::{Button, Damage, Input, Pointer, User, Viewport};
+use crate::dom::NodeKind;
 
 use super::*;
 
@@ -759,5 +760,109 @@ fn flavors_switch_as_one_style_sheet() {
         set_flavor(&mut doc, flavor);
         frame(&mut doc, &mut cx, &mut t);
         update(&mut doc);
+    }
+}
+
+/// Cards built every frame lay out only near the view, and answer once they're scrolled to.
+#[test]
+fn a_long_ui_leaves_out_what_is_away_from_its_view() {
+    let (mut doc, mut cx) = mounted();
+    doc.set_stylesheet(
+        "cards",
+        "#ui { height: 300px; overflow-y: auto } .card { content-visibility: auto; contain-intrinsic-size: 80px }",
+    );
+    let mut build = |doc: &mut Document, count: u32| {
+        let pressed = cx.frame(doc, |ui| {
+            let mut pressed = None;
+            for i in 0..200 {
+                ui.scope(i, |ui| {
+                    ui.class("card").group(|ui| {
+                        ui.text(format_args!("Card {i}, frame {count}"));
+                        if ui.button("Press").clicked() {
+                            pressed = Some(i);
+                        }
+                    });
+                });
+            }
+            pressed
+        });
+        doc.update(viewport());
+        let live = doc.current().unwrap();
+        let (texts, list) = (live.layout.texts.len(), live.display_list.clone());
+        assert_eq!(list, doc.frame(viewport()).display_list, "frame {count}");
+        (pressed, texts)
+    };
+    let (_, texts) = build(&mut doc, 0);
+    assert!((4..60).contains(&texts), "{texts} texts");
+    let ui = doc.element_by_id("ui").unwrap();
+    for (k, y) in [2000.0, 9000.0, 9040.0, 0.0].into_iter().enumerate() {
+        doc.scroll_to(ui, (0.0, y));
+        let (_, texts) = build(&mut doc, 1 + k as u32);
+        assert!((4..80).contains(&texts), "{texts} texts at {y}");
+    }
+    doc.scroll_to(ui, (0.0, 9000.0));
+    build(&mut doc, 9);
+    let button = doc
+        .tree()
+        .descendants(ui)
+        .find(|&n| doc.tag_name(n) == Some("button") && doc.element_rect(n).is_some_and(|r| r.y > 50.0))
+        .expect("a button in view");
+    click_on(&mut doc, button);
+    let (pressed, _) = build(&mut doc, 10);
+    assert!(pressed.is_some_and(|i| i > 20), "{pressed:?}");
+}
+
+/// A list that builds only the rows in view, between two spaces, stays where it's scrolled to: by the host, before or
+/// after it builds the rows, or by a wheel.
+#[test]
+fn a_list_cut_to_its_view_by_hand_stays_where_it_is_scrolled() {
+    let (mut doc, mut cx) = mounted();
+    doc.set_stylesheet(
+        "list",
+        "#ui { height: 300px; overflow-y: scroll; padding: 0 } .line { height: 20px }",
+    );
+    let ui = doc.element_by_id("ui").unwrap();
+    let mut build = |doc: &mut Document, top: f32| {
+        cx.frame(doc, |ui| {
+            let first = (top / 20.0) as usize;
+            ui.space(first as f32 * 20.0);
+            for k in first..first + 17 {
+                ui.class("line").group(|ui| _ = ui.text(format_args!("Row {k}")));
+            }
+            ui.space((9983 - first) as f32 * 20.0);
+        });
+    };
+    let shows = |doc: &Document, top: f32| {
+        assert_eq!(doc.scroll_offset(ui).1, top);
+        // The row at the top of the view is there.
+        let row = format!("Row {}", (top / 20.0) as usize);
+        let says = |&n: &NodeId| matches!(&doc.tree().node(n).kind, NodeKind::Text(t) if **t == *row);
+        let text = doc.tree().descendants(ui).find(says).unwrap();
+        let y = doc.drawn_rect(doc.tree().node(text).parent().unwrap()).unwrap().y;
+        assert!((-20.0..=0.0).contains(&y), "{row} is at {y}");
+    };
+    build(&mut doc, 0.0);
+    update(&mut doc);
+    for top in [37.0, 74.0, 4000.0, 3990.0, 90.0, 111.0] {
+        doc.scroll_to(ui, (0.0, top));
+        build(&mut doc, top);
+        update(&mut doc);
+        shows(&doc, top);
+    }
+    for top in [500.0, 555.0, 60.0] {
+        build(&mut doc, top);
+        doc.scroll_to(ui, (0.0, top));
+        update(&mut doc);
+        shows(&doc, top);
+    }
+    // The wheel scrolls it, and the rows are built by where it is then.
+    for i in 1..20 {
+        let was = doc.scroll_offset(ui).1;
+        doc.scroll_by(ui, (0.0, 45.0));
+        let top = doc.scroll_offset(ui).1;
+        build(&mut doc, top);
+        update(&mut doc);
+        assert_eq!(doc.scroll_offset(ui).1, was + 45.0, "after {i}");
+        shows(&doc, top);
     }
 }
