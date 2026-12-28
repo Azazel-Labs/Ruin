@@ -336,8 +336,8 @@ fn its_frames_save_as_a_recording_the_inspector_opens() {
         CaptureFile::Recording(r) => assert_eq!(r, recording),
         _ => panic!("a recording"),
     }
-    assert_eq!(recording.frames.len(), 8);
-    assert!(recording.frames[2].rebuilt.is_some());
+    assert_eq!(recording.frames().len(), 8);
+    assert!(recording.frames()[2].rebuilt.is_some());
 }
 
 #[test]
@@ -387,6 +387,6 @@ fn a_host_with_no_files_takes_what_is_saved() {
     let path = overlay.save().unwrap();
     let saved = overlay.take_save().expect("the host's to keep");
     assert_eq!(path.to_str(), Some(saved.name.as_str()));
-    assert_eq!(Recording::load(&saved.bytes).unwrap().frames.len(), 1);
+    assert_eq!(Recording::load(&saved.bytes).unwrap().frames().len(), 1);
     assert_eq!(overlay.take_save(), None);
 }

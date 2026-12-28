@@ -19,6 +19,8 @@ use ruin::gpu::GpuPass;
 pub(crate) struct CaptureArgs {
     /// Updates run before the captured one, a 60th of a second apart.
     pub(crate) frames: u32,
+    /// The frame of a saved recording to open, by its number.
+    pub(crate) frame: Option<u64>,
     pub(crate) draw: Option<usize>,
     pub(crate) pixel: Option<(u32, u32)>,
     pub(crate) top: usize,
@@ -32,6 +34,14 @@ pub(crate) struct CaptureArgs {
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
     let c = &args.capture;
+    if c.frame.is_some()
+        && args
+            .page
+            .as_ref()
+            .is_none_or(|p| p.extension().is_none_or(|e| e != "ruincap"))
+    {
+        return Err("--frame opens a frame of a saved recording, a .ruincap file".into());
+    }
     let capture = match (&args.from, &args.page) {
         (Some(_), Some(page)) => {
             return Err(format!(
@@ -50,11 +60,17 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
                 return Err("-o saves a new capture; this one is already a file".into());
             }
             match file {
-                CaptureFile::Frame(capture) => *capture,
-                CaptureFile::Recording(recording) => {
-                    print!("{}", describe_recording(recording, c.top));
-                    return Ok(());
+                CaptureFile::Recording(recording) => match c.frame {
+                    Some(n) => recorded_frame(&recording, n, args.scale)?,
+                    None => {
+                        print!("{}", describe_recording(recording, c.top));
+                        return Ok(());
+                    }
+                },
+                CaptureFile::Frame(_) if c.frame.is_some() => {
+                    return Err("--frame opens a frame of a recording; this file is one frame".into());
                 }
+                CaptureFile::Frame(capture) => *capture,
             }
         }
         (None, Some(page)) => {
@@ -111,6 +127,22 @@ fn save(capture: &FrameCapture, args: &Args) -> Result<(), String> {
         .map_err(|e| format!("can't write {}: {e}", out.display()))?;
     eprintln!("wrote {}", out.display());
     Ok(())
+}
+
+/// The frame `recording` lists as frame `n`.
+fn recorded_frame(recording: &Recording, n: u64, scale: f32) -> Result<FrameCapture, String> {
+    let frames = recording.frames();
+    let at = frames.iter().position(|f| f.frame == n).ok_or_else(|| match frames {
+        [first, .., last] => format!(
+            "the recording has no frame {n}: it has {} to {}",
+            first.frame, last.frame
+        ),
+        [only] => format!("the recording has no frame {n}: it has {} alone", only.frame),
+        [] => "the recording has no frames".to_owned(),
+    })?;
+    recording
+        .capture(at, scale)
+        .ok_or_else(|| format!("the recording doesn't have what frame {n} drew, only what it cost"))
 }
 
 /// A recording's frames, a line each (`!` before those built again), then the `top` costliest elements of each

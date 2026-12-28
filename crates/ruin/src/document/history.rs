@@ -113,7 +113,7 @@ pub struct FrameRecord {
 }
 
 /// Why an element was restyled, as [`Document::restyle_causes`] lists it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RestyleCause {
     /// A class or attribute changed (a class change is both).
     Class(Atom),

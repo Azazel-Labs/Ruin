@@ -307,6 +307,11 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     .filter(|n: &u32| (1..=10_000).contains(n))
                     .ok_or_else(|| format!("bad --frames `{v}`: expected 1 to 10000"))?;
             }
+            "--frame" => {
+                let v = it.next().ok_or("--frame needs a recorded frame's number")?;
+                let n = v.parse().map_err(|_| format!("bad --frame `{v}`: expected a number"))?;
+                args.capture.frame = Some(n);
+            }
             "--top" => {
                 let v = it.next().ok_or("--top needs a number")?;
                 args.capture.top = v.parse().map_err(|_| format!("bad --top `{v}`: expected a number"))?;

@@ -75,7 +75,9 @@ fn a_shown_perf_overlay_records_frames_draws_on_a_core_and_saves_them() {
         let p = path.to_str().unwrap();
         assert_eq!(ruin_document_save_perf_overlay(doc, RuinStr::of(p)), RUIN_OK);
         let recording = ruin::render::Recording::load(&std::fs::read(&path).unwrap()).unwrap();
-        assert!(recording.frames.len() >= 20, "{} frames", recording.frames.len());
+        let n = recording.frames().len();
+        assert!(n >= 20, "{n} frames");
+        assert!(recording.has_drawing(n - 1), "the last frame opens from the file");
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(ruin_document_show_perf_overlay(doc, false), RUIN_OK);
         assert!(ruin_document_perf_overlay(doc).is_null());

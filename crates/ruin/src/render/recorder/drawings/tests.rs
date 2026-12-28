@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 use crate::document::{Button, Input, Pointer, User};
 use crate::paint::capture::Writer;
-use crate::render::{CostSource, FrameCosts, FrameRecorder};
+use crate::render::{CostSource, FrameCosts, FrameRecorder, Recording};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -136,6 +136,16 @@ fn opens_as_captured(path: &std::path::Path) -> (usize, bool) {
         assert_eq!(page.history.len(), i + 1);
         assert!(bytes(page) == taken, "{name}: frame {i} opens as another");
     }
+    // A file needs no page, and has what the recorder does.
+    let saved = recorder.recording();
+    let file = saved.save();
+    let opened = Recording::load(&file).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert!(opened == saved && opened.save() == file, "{name}");
+    for i in 0..8 {
+        let here = recorder.drawings.capture(i, &recorder.frames, &mut doc, 1.0).unwrap();
+        let there = opened.capture(i, 1.0).unwrap().page;
+        assert!(bytes(there) == bytes(here), "{name}: frame {i} of the file is another");
+    }
     let frames = &recorder.drawings.frames;
     let shared = (1..8)
         .filter(|&i| match (&frames[i - 1], &frames[i]) {
@@ -155,6 +165,7 @@ fn opens_as_captured(path: &std::path::Path) -> (usize, bool) {
         d.bytes == 0 && d.names.is_empty() && d.paths.is_empty() && d.images.is_empty(),
         "{name}"
     );
+    assert!(d.fonts.is_empty() && d.words.is_empty(), "{name}");
     assert_eq!((recorder.frames.len(), recorder.has_drawing(0)), (1, false));
     (shared, gone)
 }
@@ -285,12 +296,112 @@ fn a_recorded_frame_opens_at_a_scale_and_for_its_own_page_alone() {
         "another page's fonts aren't its"
     );
     assert!(recorder.capture(1, &mut doc, 1.5).is_none());
-    // A report alone has no drawing, nor has a file's frame.
+    // A report alone has no drawing.
     recorder.push(FrameReport::default());
     assert_eq!(held(&recorder), [0]);
+    // A file's frame opens at any scale, whatever page is there.
     let file = recorder.recording();
+    assert!(file.has_drawing(0) && !file.has_drawing(1));
+    assert!(bytes(file.capture(0, 1.5).unwrap().page) == taken);
+    assert!(file.capture(1, 1.5).is_none() && file.capture(2, 1.5).is_none());
     recorder.open(file);
-    assert_eq!((held(&recorder), recorder.frames().len()), (vec![], 2));
+    assert_eq!((held(&recorder), recorder.frames().len()), (vec![0], 2));
+    assert!(bytes(recorder.capture(0, &mut page(), 1.5).unwrap().page) == taken);
+}
+
+/// A recording of a fade, a glow drawn by an effect and a picture, and what each of its frames looked like.
+fn moving() -> (Document, FrameRecorder, Vec<Vec<u8>>) {
+    let html = PAGE.replace(
+        "<p id",
+        r#"<img src="shot" width="20" height="20"><div style="width: 30px; height: 30px; filter: blur(2px);
+            background: linear-gradient(red, blue)">In</div><p id"#,
+    );
+    let mut doc = Document::from_html("page.html", &html);
+    let picture = Image::from_rgba8(20, 20, [9, 200, 90, 255].repeat(400)).unwrap();
+    doc.set_image("shot", Arc::new(picture));
+    doc.update(viewport());
+    let mut recorder = started();
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_class(a, "dim", true);
+    let mut shots = Vec::new();
+    for i in 0..5 {
+        doc.set_time(1.0 + f64::from(i) * 0.2);
+        doc.update(viewport());
+        record(&doc, &mut recorder);
+        shots.push(doc.capture_page(1.0).unwrap().list.render().pixels.to_vec());
+    }
+    (doc, recorder, shots)
+}
+
+#[test]
+fn a_files_frames_draw_at_their_own_times() {
+    let (_, recorder, shots) = moving();
+    let file = Recording::load(&recorder.recording().save()).unwrap();
+    assert_ne!(shots[1], shots[3], "it fades");
+    for (i, shot) in shots.iter().enumerate() {
+        assert!(
+            file.capture(i, 1.0).unwrap().render().pixels[..] == shot[..],
+            "frame {i}"
+        );
+    }
+}
+
+#[test]
+fn a_file_recorded_on_keeps_what_it_had() {
+    let (mut doc, recorder, shots) = moving();
+    let first = recorder.recording();
+    let mut again = FrameRecorder::default();
+    again.open(Recording::load(&first.save()).unwrap());
+    assert!(again.recording() == first, "saved again, it's the same");
+    // Another page's frame, after the file's.
+    again.resume();
+    let mut other = page();
+    frame(&mut other, &mut again, "Other", 1, false);
+    let both = Recording::load(&again.recording().save()).unwrap();
+    assert_eq!(both.frames().len(), 6);
+    assert!(both.capture(2, 1.0).unwrap().render().pixels[..] == shots[2][..]);
+    let live = other.capture_page(1.0).unwrap().list.render().pixels;
+    assert!(both.capture(5, 1.0).unwrap().render().pixels == live);
+    // A file's drawings aren't the recorder's to let go of, until their frames are.
+    again.set_drawing_limit(0);
+    assert_eq!(held(&again), [0, 1, 2, 3, 4]);
+    again.set_capacity(2);
+    assert_eq!((held(&again), again.frames().len()), (vec![0], 2));
+    assert!(again.capture(0, &mut doc, 1.0).unwrap().render().pixels[..] == shots[4][..]);
+}
+
+#[test]
+fn a_damaged_file_is_an_error_and_never_a_panic() {
+    let (_, recorder, _) = moving();
+    let file = recorder.recording().save();
+    for cut in (0..file.len()).step_by(file.len() / 400 + 1) {
+        assert!(Recording::load(&file[..cut]).is_err(), "cut at {cut}");
+    }
+    // What a changed bit leaves readable gives its frames, however odd.
+    for i in 0..600 {
+        let mut bad = file.clone();
+        let at = 12 + (i * 7919) % (file.len() - 12);
+        bad[at] ^= 1 << (i % 8);
+        if let Ok(opened) = Recording::load(&bad) {
+            for (kept, k) in opened.drawn.iter().flatten() {
+                assert!(kept.capture(*k, 1.0, Vec::new()).is_some(), "bit {} of {at}", i % 8);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_version_2_file_opens_with_reports_alone() {
+    let (_, recorder, _) = moving();
+    let reports = Recording::new(recorder.frames().iter().cloned().collect());
+    let mut old = reports.save();
+    // What was drawn is a count of nothing, then a no for each frame.
+    old.truncate(old.len() - 4 - 5);
+    let version = old.iter().position(|&b| b == 3).unwrap();
+    old[version] = 2;
+    let opened = Recording::load(&old).unwrap();
+    assert_eq!(opened, reports);
+    assert!((0..5).all(|i| !opened.has_drawing(i)));
 }
 
 #[test]

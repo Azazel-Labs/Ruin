@@ -28,7 +28,8 @@ Under the graph are its controls:
 - **Save** writes the frames to a `.ruincap` file, in the folder `RUIN_CAPTURE_DIR` names or the working folder. In a
   browser it downloads the file.
   `ruin capture` and the inspector open the file, so a hitch seen in a shipped build can be stepped through later
-  on a developer's machine.
+  on a developer's machine. The file has what the frames drew, so each opens in the inspector's Draw section as if it
+  was just recorded.
 
 The overlay is a `FrameRecorder` (the one the inspector's Cost section records with) and a small Ruin document of
 its own. The pointer over the panel goes to it, and everything else goes to the game.

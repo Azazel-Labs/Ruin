@@ -15,8 +15,8 @@ usage:
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
-  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
-               [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
+  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--frame N] [--size WxH]
+               [--scale N] [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
@@ -45,7 +45,8 @@ record   plays the page over time, doing what a script says (glide the pointer t
 capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
          prints what it cost and why: the update's stage times, its paint path and the named reason for any
          fallback, what was restyled and why, the GPU work estimated, the findings (what to change, costliest
-         first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
+         first), and the costliest draws. -o saves the capture to open later in place of a page. A saved
+         recording lists its frames, and --frame N tells the same of the one it lists as frame N. --draw N
          describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
          shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
          frame on this machine's GPU against a fixed reference drawn with it, each render pass apart, and

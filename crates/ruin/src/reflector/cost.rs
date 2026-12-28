@@ -215,6 +215,16 @@ impl CostView {
         self.record.pinned()
     }
 
+    /// Whether the frames recorded are a file's: their element ids name another page's.
+    pub(crate) fn opened(&self) -> bool {
+        self.record.opened()
+    }
+
+    /// Saves the recording if its button was pressed: see [`record::Recorder::save`].
+    pub(crate) fn save_recording(&mut self, page: Option<&Document>) -> bool {
+        self.record.save(page)
+    }
+
     /// Takes in the recorder's controls: once a frame, after the panel took its input. Returns whether it changed
     /// what the section shows.
     pub(crate) fn step(&mut self) -> bool {

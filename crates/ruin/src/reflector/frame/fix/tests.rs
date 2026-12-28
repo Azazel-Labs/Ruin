@@ -134,6 +134,51 @@ fn a_recording_ends_at_its_slowest_frame_with_what_to_change() {
 }
 
 #[test]
+fn a_saved_recording_opens_beside_another_page() {
+    let mut host = Host::new();
+    host.panel.set_saves_to_host(true);
+    host.record();
+    host.fix().reel.ask.set(Some(Recorder::Save));
+    host.frame();
+    let saved = host.panel.take_save().expect("the button saves it").bytes;
+    let recording = crate::render::Recording::load(&saved).unwrap();
+    let n = recording.frames().len();
+    assert!((0..n).all(|i| recording.has_drawing(i)));
+    // Its elements say what styles them, as they do in the page it was recorded in.
+    let glow = |c: &crate::render::capture::FrameCapture| {
+        let glow = c.page.elements.iter().find(|e| e.label == "div#glow").unwrap();
+        glow.declarations.iter().any(|d| d.text.contains("radial-gradient"))
+    };
+    assert!(glow(&recording.capture(0, 1.0).unwrap()));
+
+    // Another program, showing another page.
+    let mut page = Document::from_html("other.html", "<p id=\"a\">Another</p><p>page</p>");
+    let (overlay, panel) = InspectorPanel::create(&mut page);
+    let mut other = Host { page, overlay, panel };
+    other.frame();
+    other.panel.show_recording(recording);
+    other.panel.show_section("Draw");
+    let first = other.panel.recorder().frames()[0].frame;
+    other.fix().reel.pinned.set(Some(first));
+    other.frame();
+    other.frame();
+    let fix = other.fix();
+    assert!(fix.drawn.peek(), "{}", fix.did.peek());
+    assert_eq!(fix.bars.peek().len(), n);
+    let cards = fix.cards.peek();
+    let i = cards
+        .iter()
+        .position(|r| r.card.why.contains("radial-gradient") || r.card.css.contains("radial-gradient"));
+    let i = i.expect("the gradient has a card");
+    // It's shown on the picture, and has nothing to do with the page there.
+    assert!(cards.iter().all(|r| r.card.change.is_none()));
+    let before = other.panel.selected();
+    other.ask(Ask::Show(i));
+    assert!(!other.fix().marks.peek().is_empty());
+    assert_eq!(other.panel.selected(), before);
+}
+
+#[test]
 fn a_change_is_tried_on_the_page_weighed_and_undone() {
     let mut host = Host::new();
     host.record();

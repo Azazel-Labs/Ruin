@@ -42,8 +42,9 @@ ruin capture page.html | hud.rs | frame.ruincap [-o frame.ruincap] what a frame 
                                                                        times, paint path and fallback reasons, the
                                                                        findings (what to change, costliest first),
                                                                        the costliest draws (--draw N, --pixel X Y,
-                                                                       --png, --heat, --gpu-time, --frames N;
-                                                                       --from ADDRESS: of an app on another device)
+                                                                       --png, --heat, --gpu-time, --frames N,
+                                                                       --frame N: of a recording's);
+                                                                       --from ADDRESS: an app on another device
 ruin inspect ADDRESS[:PORT] [--code CODE]                             a page another program or device draws, beside the
                                                                        inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
@@ -3181,6 +3182,7 @@ shows them; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 ```
 ruin capture hud.rs --size 1585x854 -o hud.ruincap
 ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
+ruin capture recording.ruincap --frame 212 --png frame212.png
 ```
 
 The wgpu renderer (`crates/ruin/src/gpu`) is a backend over the same core: the model for one of your own.

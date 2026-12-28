@@ -266,6 +266,12 @@ impl Fix {
         self.tried.set(Vec::new());
     }
 
+    /// The recorder has a file's frames now: what was done to the page isn't what made them.
+    pub fn new_file(&mut self) {
+        self.moments.clear();
+        self.opened = None;
+    }
+
     /// Hears what the person does on `page`, after its update.
     pub fn listen(&mut self, page: &mut Document) {
         self.moments.listen(page, self.reel.recording.peek());

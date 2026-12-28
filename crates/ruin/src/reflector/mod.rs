@@ -460,7 +460,8 @@ impl Reflector {
     pub fn update(&mut self, panel: &mut Document) -> usize {
         self.fit(panel);
         let n = self.ui.update(panel);
-        let mut changed = false;
+        // One asked for before the last update, by a host that doesn't show the page to `follow_draw`.
+        let mut changed = self.cost.save_recording(None);
         // The two share the recorder: each takes in what the other asked of it.
         for _ in 0..2 {
             let step = self.cost.step() | self.frame.step(panel, self.cost.recorder(), self.cost.reads());
@@ -482,11 +483,17 @@ impl Reflector {
     /// something new to show.
     pub(super) fn follow_draw(&mut self, page: &mut Document, scale: f32) -> bool {
         self.frame.listen(page);
-        let mut changed = false;
+        let mut changed = self.cost.save_recording(Some(page));
         if let Some(frame) = self.frame.take_open() {
             let recorder = self.cost.recorder();
             let at = recorder.position(frame);
-            let capture = at.and_then(|i| recorder.capture(i, page, scale));
+            let mut capture = at.and_then(|i| recorder.capture(i, page, scale));
+            if let Some(c) = &mut capture
+                && self.cost.opened()
+            {
+                // A file's ids are another page's: they'd name whatever this one has there.
+                c.page.elements.iter_mut().for_each(|e| e.node = 0);
+            }
             let report = at.and_then(|i| recorder.frames().get(i));
             self.frame.show_recorded(capture, report);
             changed = true;
@@ -651,9 +658,11 @@ impl Reflector {
     }
 
     /// Opens a recording (a saved `.ruincap`'s, [`crate::render::capture::CaptureFile`]) in the Cost section, to
-    /// step through as if just recorded: it shows the first frame built again.
+    /// step through as if just recorded: it shows the first frame built again. The Draw section opens what its frames
+    /// drew, whatever page is inspected.
     pub fn show_recording(&mut self, recording: crate::render::Recording) {
         self.cost.open_recording(recording);
+        self.frame.new_file();
         self.show_section(sections::COST);
     }
 

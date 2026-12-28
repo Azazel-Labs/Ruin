@@ -10,6 +10,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use super::FrameReport;
+use super::kept::{Drawn, Keeper, KeptFrame};
 use crate::Change;
 use crate::document::{
     CapturedElement, Document, NodeId, PageCapture, PaintPath, RecordedFrame, RestyleCause, Viewport,
@@ -17,11 +18,15 @@ use crate::document::{
 use crate::hash::FastMap;
 use crate::image::Image;
 use crate::paint::{Cmd, DisplayList};
+use crate::text::GlyphFont;
 
 /// The drawings of a recorder's frames, in step with its reports.
 #[derive(Clone, Debug)]
 pub(super) struct Drawings {
     limit: usize,
+    /// What an opened file's frames drew: the first frames, before any recorded since. They don't count against the limit.
+    opened: VecDeque<Option<KeptFrame>>,
+    /// What the frames recorded here drew: nothing for a file's.
     frames: VecDeque<Option<Held>>,
     /// The page's update last taken, and the page's own number ([`Document::picture`]).
     last: Option<(u64, u64)>,
@@ -29,6 +34,10 @@ pub(super) struct Drawings {
     bytes: usize,
     /// The elements that frames held draw, as they were when first drawn: one may be gone when its frame is opened.
     names: FastMap<(u64, NodeId), Named>,
+    /// Each page's fonts, as many as its lists held need: with them, a recording is saved without the page.
+    fonts: FastMap<u64, Vec<GlyphFont>>,
+    /// Why elements were restyled, in words, as only the page knows the names in them.
+    words: FastMap<(u64, RestyleCause), Arc<str>>,
     /// Outlines by where they are, with how many commands held draw each: a page's lists share them.
     paths: FastMap<usize, (u32, usize)>,
     /// Pictures, likewise. They count against the limit only once nothing else has them.
@@ -46,7 +55,7 @@ impl RefUnwindSafe for Drawings {}
 struct Held {
     drawing: Arc<Drawing>,
     time: f64,
-    causes: Box<[(NodeId, RestyleCause)]>,
+    causes: Box<[(NodeId, Arc<str>)]>,
 }
 
 #[derive(Debug)]
@@ -92,10 +101,13 @@ impl Drawings {
     pub(super) fn new(limit: usize) -> Drawings {
         Drawings {
             limit,
+            opened: VecDeque::new(),
             frames: VecDeque::new(),
             last: None,
             bytes: 0,
             names: FastMap::default(),
+            fonts: FastMap::default(),
+            words: FastMap::default(),
             paths: FastMap::default(),
             images: FastMap::default(),
         }
@@ -105,10 +117,53 @@ impl Drawings {
         *self = Drawings::new(self.limit);
     }
 
-    /// Lets go of what it has and holds `frames` frames without a drawing.
-    pub(super) fn reset(&mut self, frames: usize) {
+    /// Lets go of what it has and holds a file's frames.
+    pub(super) fn open(&mut self, frames: Vec<Option<KeptFrame>>) {
         self.clear();
-        self.frames.resize(frames, None);
+        self.frames.resize(frames.len(), None);
+        self.opened = frames.into();
+    }
+
+    /// What its frames drew, by value, for a file. Given the page, its elements have what styles them now.
+    pub(super) fn kept(&self, page: Option<&Document>) -> Vec<Option<KeptFrame>> {
+        profiling::scope!("ruin keep recording");
+        let mut out: Vec<_> = self.opened.iter().cloned().collect();
+        out.resize(self.frames.len(), None);
+        let mut pages: Vec<u64> = Vec::new();
+        for held in self.frames.iter().flatten() {
+            if !pages.contains(&held.drawing.page) {
+                pages.push(held.drawing.page);
+            }
+        }
+        for id in pages {
+            let mut keeper = Keeper::new(self.fonts.get(&id).map_or(&[], Vec::as_slice));
+            let name = |n| self.names.get(&(id, n)).map(|n| n.element.clone());
+            let mut numbers = Vec::new();
+            for (i, held) in self.frames.iter().enumerate() {
+                let Some(held) = held.as_ref().filter(|h| h.drawing.page == id) else {
+                    continue;
+                };
+                let frame = Drawn {
+                    viewport: held.drawing.viewport,
+                    list: &held.drawing.list,
+                    time: held.time,
+                    owners: &held.drawing.owners,
+                    causes: &held.causes,
+                };
+                numbers.push((i, keeper.add(frame, &name)));
+            }
+            let mut kept = keeper.finish();
+            if let Some(page) = page.filter(|p| p.picture().0 == id)
+                && let (elements, Some(viewport)) = kept.elements_mut()
+            {
+                page.declarations(elements, viewport);
+            }
+            let kept = Arc::new(kept);
+            for (i, k) in numbers {
+                out[i] = Some((kept.clone(), k));
+            }
+        }
+        out
     }
 
     pub(super) fn set_limit(&mut self, limit: usize, reports: &VecDeque<FrameReport>) -> Change {
@@ -118,7 +173,7 @@ impl Drawings {
     }
 
     pub(super) fn has(&self, i: usize) -> bool {
-        self.frames.get(i).is_some_and(Option::is_some)
+        self.frames.get(i).is_some_and(Option::is_some) || self.opened.get(i).is_some_and(Option::is_some)
     }
 
     /// What its frames' drawings take, in bytes: their lists, elements and outlines, and the pictures nothing else has.
@@ -134,6 +189,7 @@ impl Drawings {
 
     /// Lets go of the oldest frame.
     pub(super) fn pop_front(&mut self) {
+        self.opened.pop_front();
         if let Some(Some(held)) = self.frames.pop_front() {
             self.release(held);
         }
@@ -200,7 +256,11 @@ impl Drawings {
             .restyle_causes()
             .iter()
             .filter(|&&(n, _)| page.tree().get(n).is_some())
-            .copied()
+            .map(|&(n, cause)| {
+                let words = self.words.entry((id, cause));
+                let words = words.or_insert_with(|| page.cause_in_words(cause).into());
+                (n, words.clone())
+            })
             .collect();
         for &(node, _) in &causes {
             self.name(page, id, node);
@@ -223,6 +283,8 @@ impl Drawings {
         for node in owner_runs(&owners) {
             self.name(page, id, node);
         }
+        let fonts = self.fonts.entry(id).or_default();
+        fonts.extend_from_slice(page.glyph_fonts().get(fonts.len()..).unwrap_or_default());
         for cmd in &list.cmds {
             match cmd {
                 Cmd::Path { path, .. } => {
@@ -304,6 +366,10 @@ impl Drawings {
                 _ => {}
             }
         }
+        if !self.frames.iter().flatten().any(|h| h.drawing.page == drawing.page) {
+            self.fonts.remove(&drawing.page);
+            self.words.retain(|(page, _), _| *page != drawing.page);
+        }
     }
 
     /// The frames that share the list least worth keeping (the oldest of several as little), and how much it's worth:
@@ -352,6 +418,10 @@ impl Drawings {
         page: &mut Document,
         scale: f32,
     ) -> Option<PageCapture> {
+        let history = reports.iter().take(i + 1).filter_map(|r| r.record).collect();
+        if let Some(Some((kept, k))) = self.opened.get(i) {
+            return kept.capture(*k, scale, history);
+        }
         let held = self.frames.get(i)?.as_ref()?;
         let drawing = &held.drawing;
         // Its fonts are numbers in the page's own text engine.
@@ -365,7 +435,7 @@ impl Drawings {
             scale,
             owners: &drawing.owners,
             causes: &held.causes,
-            history: reports.range(..=i).filter_map(|r| r.record).collect(),
+            history,
             name: &|n| self.names.get(&(drawing.page, n)).map(|n| n.element.clone()),
         }))
     }

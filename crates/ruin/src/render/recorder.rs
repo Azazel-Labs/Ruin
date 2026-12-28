@@ -3,19 +3,22 @@
 //! ([`Recording`]).
 
 mod drawings;
+mod kept;
 
 use drawings::Drawings;
+use kept::{Kept, KeptFrame};
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use super::*;
 use crate::Change;
 use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath, Toward};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
-/// What a recording file starts with, and the version of its form this reads and writes. It's a `.ruincap` as a
+/// What a recording file starts with, and the version of its form this writes: it reads those from 2 on. It's a `.ruincap` as a
 /// frame capture is: [`capture::CaptureFile`] opens either.
 pub const RECORDING_MAGIC: [u8; 8] = *b"RUIN-REC";
-pub const RECORDING_VERSION: u32 = 2;
+pub const RECORDING_VERSION: u32 = 3;
 
 /// The frames a recorder keeps unless told otherwise: four seconds at 60 frames a second.
 pub const RECORDED_FRAMES: usize = 240;
@@ -193,8 +196,8 @@ impl FrameRecorder {
 
     /// Opens frame `i` (an index into [`FrameRecorder::frames`]) as [`capture::FrameCapture::current`] would have
     /// captured it then, its list drawn at `scale`: what it drew, step by step, and for which elements. `page` is the
-    /// page recorded, which may have moved on. `None` when the frame has no drawing: it was let go of
-    /// ([`FrameRecorder::set_drawing_limit`]), the frame is a file's, or `page` is another page.
+    /// page recorded, which may have moved on; a file's frame ([`FrameRecorder::open`]) needs nothing of it. `None` when the
+    /// frame has no drawing: it was let go of ([`FrameRecorder::set_drawing_limit`]), or `page` is another page.
     ///
     /// Elements are named as they were when first drawn, those the page no longer has too. Their declarations are as
     /// the page has them now, and an element that's gone has none. What the update touched
@@ -277,10 +280,22 @@ impl FrameRecorder {
         out
     }
 
-    /// The frames, by value, to keep in a file.
+    /// The frames, by value, to keep in a file, with what they drew. Its elements have the declarations that style them only
+    /// where a report has ([`FrameReport::elements`]), as those are the page's to say.
     pub fn recording(&self) -> Recording {
+        self.keep(None)
+    }
+
+    /// [`FrameRecorder::recording`] with every element's declarations, as `page` has them now.
+    #[cfg(feature = "reflector")]
+    pub(crate) fn recording_of(&self, page: &Document) -> Recording {
+        self.keep(Some(page))
+    }
+
+    fn keep(&self, page: Option<&Document>) -> Recording {
         Recording {
             frames: self.frames.iter().cloned().collect(),
+            drawn: self.drawings.kept(page),
         }
     }
 
@@ -290,18 +305,122 @@ impl FrameRecorder {
         self.capacity = self.capacity.max(recording.frames.len());
         self.last = recording.frames.last().map(|r| r.frame);
         self.frames = recording.frames.into();
-        self.drawings.reset(self.frames.len());
+        self.drawings.open(recording.drawn);
     }
 }
 
-/// A recorder's frames, by value, oldest first: what a recording file holds (see [`Recording::save`]).
-#[derive(Clone, Debug, Default, PartialEq)]
+/// A recorder's frames, by value, oldest first, with what they drew: what a recording file holds (see
+/// [`Recording::save`]).
+#[derive(Clone, Debug, Default)]
 pub struct Recording {
-    pub frames: Vec<FrameReport>,
+    frames: Vec<FrameReport>,
+    /// Parallel to the frames.
+    drawn: Vec<Option<KeptFrame>>,
+}
+
+/// Recordings of the same frames that drew the same.
+impl PartialEq for Recording {
+    fn eq(&self, other: &Recording) -> bool {
+        let bytes = |r: &Recording| {
+            let mut w = Writer::new();
+            r.write_drawn(&mut w);
+            w.bytes
+        };
+        self.frames == other.frames && bytes(self) == bytes(other)
+    }
 }
 
 impl Recording {
-    /// The recording as a file's bytes: [`RECORDING_MAGIC`], [`RECORDING_VERSION`], then its frames.
+    /// A recording of reports alone, with nothing of what the frames drew. [`FrameRecorder::recording`] has that.
+    pub fn new(frames: Vec<FrameReport>) -> Recording {
+        Recording {
+            drawn: vec![None; frames.len()],
+            frames,
+        }
+    }
+
+    /// Its frames' reports, oldest first.
+    pub fn frames(&self) -> &[FrameReport] {
+        &self.frames
+    }
+
+    /// Whether [`Recording::capture`] can open frame `i` (an index into [`Recording::frames`]).
+    pub fn has_drawing(&self, i: usize) -> bool {
+        self.drawn.get(i).is_some_and(Option::is_some)
+    }
+
+    /// Opens frame `i` (an index into [`Recording::frames`]) as [`FrameRecorder::capture`] does, but without the page. `None`
+    /// when it has no drawing: the recorder let go of it, or an older Ruin saved the file.
+    ///
+    /// ```
+    /// use ruin::document::{Document, Viewport};
+    /// use ruin::render::{CostSource, FrameCosts, FrameRecorder, Recording};
+    ///
+    /// let mut doc = Document::from_html("page.html", r#"<body><p>Hello</p></body>"#);
+    /// let mut recorder = FrameRecorder::default();
+    /// recorder.start();
+    /// doc.update(Viewport { width: 128.0, height: 64.0, auto_height: false });
+    /// recorder.record(&doc, &FrameCosts::default(), CostSource::List, 0);
+    /// let file = recorder.recording().save();
+    ///
+    /// // Later, with nothing but the file:
+    /// let frame = Recording::load(&file).unwrap().capture(0, 1.0).unwrap();
+    /// assert_eq!(frame.render().pixels, doc.capture_page(1.0).unwrap().list.render().pixels);
+    /// ```
+    pub fn capture(&self, i: usize, scale: f32) -> Option<capture::FrameCapture> {
+        let (kept, k) = self.drawn.get(i)?.as_ref()?;
+        let history = self.frames[..=i].iter().filter_map(|r| r.record).collect();
+        Some(capture::FrameCapture::of_page(kept.capture(*k, scale, history)?))
+    }
+
+    /// What its frames drew: what's kept of each page, then which of it each frame has.
+    fn write_drawn(&self, w: &mut Writer) {
+        let mut all: Vec<&Arc<Kept>> = Vec::new();
+        let mut of = Vec::with_capacity(self.drawn.len());
+        for drawn in &self.drawn {
+            of.push(drawn.as_ref().map(|(kept, k)| {
+                let at = all.iter().position(|a| Arc::ptr_eq(a, kept));
+                let at = at.unwrap_or_else(|| {
+                    all.push(kept);
+                    all.len() - 1
+                });
+                (at as u32, *k)
+            }));
+        }
+        w.len(all.len());
+        for kept in all {
+            kept.write(w);
+        }
+        for drawn in of {
+            w.bool(drawn.is_some());
+            if let Some((at, k)) = drawn {
+                w.u32(at);
+                w.u32(k);
+            }
+        }
+    }
+
+    fn read_drawn(r: &mut Reader<'_>, frames: usize) -> Result<Vec<Option<KeptFrame>>, CaptureError> {
+        let mut all = Vec::new();
+        for _ in 0..r.len(40)? {
+            all.push(Arc::new(Kept::read(r)?));
+        }
+        let mut out = Vec::with_capacity(frames);
+        for _ in 0..frames {
+            if !r.bool()? {
+                out.push(None);
+                continue;
+            }
+            let (at, k) = (r.u32()?, r.u32()?);
+            let kept = all.get(at as usize).filter(|kept| (k as usize) < kept.len());
+            let kept =
+                kept.ok_or_else(|| r.error(format!("a frame drew {k} of {at}, which aren't in the recording")))?;
+            out.push(Some((kept.clone(), k)));
+        }
+        Ok(out)
+    }
+
+    /// The recording as a file's bytes: [`RECORDING_MAGIC`], [`RECORDING_VERSION`], its frames, then what they drew.
     ///
     /// ```
     /// use ruin::document::{Document, Viewport};
@@ -311,7 +430,7 @@ impl Recording {
     /// doc.update(Viewport { width: 128.0, height: 64.0, auto_height: false });
     /// let list = doc.current().unwrap().display_list.clone();
     /// let costs = FrameCosts::of_list(&list, doc.engine_mut());
-    /// let recording = Recording { frames: vec![FrameReport::of(&doc, &costs, CostSource::List, 10)] };
+    /// let recording = Recording::new(vec![FrameReport::of(&doc, &costs, CostSource::List, 10)]);
     /// assert_eq!(Recording::load(&recording.save()).unwrap(), recording);
     /// ```
     pub fn save(&self) -> Vec<u8> {
@@ -322,6 +441,7 @@ impl Recording {
         for f in &self.frames {
             write_report(&mut w, f);
         }
+        self.write_drawn(&mut w);
         w.bytes
     }
 
@@ -337,17 +457,22 @@ impl Recording {
             });
         }
         let version = r.u32()?;
-        if version != RECORDING_VERSION {
+        if !(2..=RECORDING_VERSION).contains(&version) {
             return Err(r.error(format!(
-                "a version {version} recording; this Ruin reads version {RECORDING_VERSION}"
+                "a version {version} recording; this Ruin reads versions 2 to {RECORDING_VERSION}"
             )));
         }
         let n = r.len(16)?;
         let frames = (0..n).map(|_| read_report(&mut r)).collect::<Result<Vec<_>, _>>()?;
+        // Version 2 had reports alone.
+        let drawn = match version {
+            2 => vec![None; n],
+            _ => Recording::read_drawn(&mut r, n)?,
+        };
         if !r.done() {
             return Err(r.error("bytes past the end of the recording"));
         }
-        Ok(Recording { frames })
+        Ok(Recording { frames, drawn })
     }
 
     /// Saves it to `path`.

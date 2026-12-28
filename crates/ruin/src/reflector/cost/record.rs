@@ -75,6 +75,8 @@ pub(crate) struct RecordView {
     since: usize,
     /// Whether the frames are from a file: their element ids name another page's.
     opened: bool,
+    /// Whether Save was pressed: it waits for the page, which says how what was drawn is styled.
+    saving: bool,
     pub(crate) saves: Saves,
 }
 
@@ -130,6 +132,7 @@ impl RecordView {
             reads: 0,
             since: 0,
             opened: false,
+            saving: false,
             saves: Saves::default(),
         }
     }
@@ -248,7 +251,7 @@ impl RecordView {
                     let on = !self.recorder.is_recording();
                     self.set_recording(on);
                 }
-                Ask::Save => self.save(),
+                Ask::Save => self.saving = true,
                 Ask::Step(by) => {
                     let f = to(self.recorder.step(at, by));
                     self.pinned.set(f);
@@ -317,13 +320,26 @@ impl RecordView {
         self.bars.set(bars);
     }
 
-    fn save(&mut self) {
+    /// Saves the frames if Save was pressed, and says so. Given their page, what they drew has the declarations that style it.
+    pub(crate) fn save(&mut self, page: Option<&Document>) -> bool {
+        let saving = std::mem::take(&mut self.saving);
+        if saving {
+            self.save_now(page);
+        }
+        saving
+    }
+
+    fn save_now(&mut self, page: Option<&Document>) {
         let frames = self.recorder.frames();
         let (Some(first), Some(last)) = (frames.front(), frames.back()) else {
             return;
         };
         let name = format!("ruin-recording-{}-{}.ruincap", first.frame, last.frame);
-        let said = match self.saves.save(name, self.recorder.recording().save()) {
+        let recording = match page {
+            Some(page) => self.recorder.recording_of(page),
+            None => self.recorder.recording(),
+        };
+        let said = match self.saves.save(name, recording.save()) {
             Ok(path) => format!(
                 "Saved {} frames to {} (drop it on the page's window with the inspector open to step through it again)",
                 frames.len(),

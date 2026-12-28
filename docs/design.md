@@ -2911,11 +2911,16 @@ drawn, as they may be gone later. The copies take at most 32 MB (`FrameRecorder:
 the lists share once and pictures only when nothing else has them. Past that the frames with the quickest updates lose
 theirs first, and those built again last; a frame that would be the first to go isn't copied at all.
 
+A saved `Recording` has what its frames drew, so they open the same with no page (`Recording::capture`), on another
+machine too. For each page recorded, the file keeps every command, outline, picture, glyph and element once, and each
+frame has their numbers. A file from version 2, before that, still opens, with its reports alone. Saved from the
+inspector, elements also have the declarations that style them at that moment; the perf overlay has no page when it
+saves, so its files have declarations only for the costliest elements that a frame's report names.
+
 What a capture doesn't hold yet, for a tool that shows a frame being made:
 
 - The element tree with its boxes: only elements that commands draw for are kept. Adding it needs a new
   `CAPTURE_VERSION`.
-- Frames within a `Recording`, the file, which keeps each frame's report but nothing to draw it from.
 - What made each box lay out again, and why a batch of draws ended where it did.
 - What effects and host canvases cost: they're steps with no draws, so their cost isn't known, not zero.
 - Quick stepping: every replay draws the page from its first command.

@@ -288,6 +288,11 @@ impl FrameView {
         self.fix.new_page();
     }
 
+    /// The recorder has a file's frames now.
+    pub(crate) fn new_file(&mut self) {
+        self.fix.new_file();
+    }
+
     /// Goes to Record to fix, and starts recording or stops.
     pub(crate) fn record_to_fix(&mut self, on: bool) {
         self.view.set(View::Fix);
