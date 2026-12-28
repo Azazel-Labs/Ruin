@@ -7,3 +7,4 @@
 <input id="player" data-value="player">
 <div id="items"><div data-for="item in items">{{item.name}} {{item.price}};
   <button data-attr-id="'buy-' + item.name" data-on-activated="buy(item)">Buy</button></div></div>
+<p id="can"><i data-for="item in items">{{canBuy(item.price) ? 'yes' : 'no'}} </i></p>
