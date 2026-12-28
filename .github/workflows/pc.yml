@@ -1,7 +1,7 @@
 name: PC
 
 # Shows whether our own PC takes jobs, by giving it three that do nothing with each push to the hopper: with fewer machines
-# free, a run's ten jobs would wait in line there for longer than at GitHub. ci.yml looks how the last one went (`look`), and
+# free, a run's six jobs would wait in line there for longer than at GitHub. ci.yml looks how the last one went (`look`), and
 # nothing waits for it longer than that. While the PC is off, only the newest is left waiting.
 
 on:

@@ -14,7 +14,7 @@ name: CI
 # shares the next. So the quick ones ought to take ten minutes, and half of GitHub's 20 machines, as a release under way
 # needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
 
-# A PC of ours takes most of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
+# A PC of ours takes the longer of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
 # deleted after it, and that has this repository's code and a build of main already: `clean: false` keeps those, and
 # there's no cache to fetch. A pull request never goes there, nor does a job with a secret, one that writes anything, or
 # what a release is checked or built by. A job that is run again goes to GitHub, and all of them do once the repository's
@@ -604,7 +604,7 @@ jobs:
           - name: Nintendo 3DS and PS Vita
             targets: armv6k-nintendo-3ds armv7-sony-vita-newlibeabihf
             homebrew: true
-    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       TARGETS: ${{ matrix.targets }}
@@ -614,11 +614,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - if: runner.environment == 'self-hosted'
-        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Its headers, which the window reads gamepads with.
       - name: Install libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -628,7 +625,6 @@ jobs:
           if [ -n "$HOMEBREW" ]; then rustup component add rust-src; exit; fi
           for target in $TARGETS; do rustup target add "$target"; done
       - uses: Swatinem/rust-cache@v2
-        if: runner.environment == 'github-hosted'
         with:
           key: ${{ matrix.targets }}
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
