@@ -2,4 +2,5 @@
 one call: `g.transform(id, &mut place, &gizmo)`. They work on one thing or several, in world or local axes, snap to steps or
 a grid, stay the same size on the screen, and say when a drag ends, for undo. There are handles for gizmos of your own too: a
 point along a line, on a plane or across the screen, an angle, a radius, a box's sides, and a rectangle to pick with.
-`Document::gizmo_input` gives them the page's pointer. The playground's Level editor uses them all.
+`Document::gizmo_input` gives them the page's pointer. The playground's Level editor uses them all. C has them
+as `ruin_gizmos_*`, and C# as `Gizmos3D`.

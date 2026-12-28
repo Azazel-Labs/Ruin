@@ -67,6 +67,15 @@ namespace Ruin
         public static RuinTransform3d FromUnity(
             float px, float py, float pz, float qx, float qy, float qz, float qw, float sx, float sy, float sz) =>
             new RuinTransform3d(FromUnity(px, py, pz), -qx, -qy, qz, qw, new RuinVec3(sx, sy, sz));
+
+        /// <summary>A transform in the other's axes, Unity's in Ruin's or Ruin's in Unity's: what a gizmo made of one, say.</summary>
+        public static unsafe RuinTransform3d Flip(RuinTransform3d t)
+        {
+            t.translate.z = -t.translate.z;
+            t.rotate[0] = -t.rotate[0];
+            t.rotate[1] = -t.rotate[1];
+            return t;
+        }
     }
 
     /// <summary>
@@ -297,6 +306,8 @@ namespace Ruin
     {
         readonly Document doc;
 
+        internal Document Doc => doc;
+
         /// <summary>The element.</summary>
         public ulong Node { get; }
 
@@ -352,6 +363,14 @@ namespace Ruin
             model = RuinNative.ruin_model3d_end(doc.Raw);
             GC.KeepAlive(doc);
             return new Model3D(model, "ruin_model3d_end");
+        }
+
+        /// <summary>What a user's pointer (1 to 8) does in the view, for <see cref="Gizmos3D.Draw"/>, once it's laid out.</summary>
+        public RuinGizmoInput GizmoInput(uint user = 1)
+        {
+            RuinGizmoInput input;
+            Check(RuinNative.ruin_document_gizmo_input(doc.Raw, Node, user, &input), "ruin_document_gizmo_input");
+            return input;
         }
 
         /// <summary>The pick id of the shape under a point in target pixels, or 0.</summary>

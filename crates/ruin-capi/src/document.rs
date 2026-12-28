@@ -55,6 +55,9 @@ pub struct RuinDocument {
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
     #[cfg(feature = "views3d")]
     pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
+    /// Goes with the document, for gizmos drawn in it to tell that it's gone.
+    #[cfg(feature = "views3d")]
+    pub(crate) alive: std::sync::Arc<()>,
     /// What the page drew, when the host last asked.
     pub(crate) shapes: crate::shapes::Shapes,
     /// Each user's accessibility tree, as the host was last given it.
@@ -117,6 +120,8 @@ impl RuinDocument {
             perf: None,
             #[cfg(feature = "views3d")]
             drawing3d: None,
+            #[cfg(feature = "views3d")]
+            alive: Default::default(),
             shapes: Default::default(),
             access: Default::default(),
             poisoned: false,

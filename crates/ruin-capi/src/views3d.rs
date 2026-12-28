@@ -143,6 +143,31 @@ pub struct RuinRound3d {
     pub normal: RuinVec3,
 }
 
+impl From<RuinCamera> for Camera {
+    fn from(c: RuinCamera) -> Camera {
+        let mut to = Camera::look_at(vec3(c.eye), vec3(c.target))
+            .up(vec3(c.up))
+            .fov_deg(c.fov_deg)
+            .near(c.near);
+        // Below 0 or not a number is a mistake that shows nothing, not a perspective camera.
+        to.height = (c.height != 0.0).then_some(c.height);
+        to
+    }
+}
+
+impl From<Camera> for RuinCamera {
+    fn from(c: Camera) -> RuinCamera {
+        RuinCamera {
+            eye: from_vec3(c.eye),
+            target: from_vec3(c.target),
+            up: from_vec3(c.up),
+            fov_deg: c.fov_deg,
+            near: c.near,
+            height: c.height.unwrap_or(0.0),
+        }
+    }
+}
+
 /// What's being recorded: a view's frame (`ruin_view3d_begin`), or a model (`ruin_model3d_begin`).
 pub(crate) struct Drawing3d {
     node: NodeId,
@@ -174,6 +199,38 @@ impl Drawing3d {
             model: None,
         }
     }
+}
+
+/// Starts recording what view `node` draws this frame, dropping what was being recorded. Returns the view's element.
+pub(crate) fn begin(d: &mut RuinDocument, node: RuinNode) -> Result<NodeId, Fail> {
+    let n = view(d, node)?;
+    let camera = d
+        .doc
+        .view3d(n)
+        .map(|v| v.camera)
+        .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, format!("node {node} isn't a 3D view")))?;
+    d.drawing3d = Some(Box::new(Drawing3d::new(n, camera)));
+    Ok(n)
+}
+
+/// Whether what's being recorded is view `node`'s frame, not a model.
+pub(crate) fn records(d: &RuinDocument, node: NodeId) -> bool {
+    (d.drawing3d.as_ref()).is_some_and(|r| r.node == node && r.model.is_none())
+}
+
+/// Ends the frame being recorded, which replaces what its view drew. Returns whether that changed anything.
+pub(crate) fn end(d: &mut RuinDocument) -> Result<bool, Fail> {
+    if d.drawing3d.as_ref().is_some_and(|r| r.model.is_some()) {
+        return Err(Fail::new(
+            RUIN_ERROR_STATE,
+            "a 3D model is still being recorded: call ruin_model3d_end first",
+        ));
+    }
+    let r = d
+        .drawing3d
+        .take()
+        .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
+    Ok(d.doc.set_shapes3d(r.node, r.view.into_shapes()).changed())
 }
 
 /// Starts recording a model, its text set in element `node`'s font, setting what's being recorded aside.
@@ -277,13 +334,7 @@ pub unsafe extern "C" fn ruin_view3d_set_camera(
     unsafe {
         with_change(doc, |d| {
             let n = d.node(node)?;
-            let mut to = Camera::look_at(vec3(camera.eye), vec3(camera.target))
-                .up(vec3(camera.up))
-                .fov_deg(camera.fov_deg)
-                .near(camera.near);
-            // Below 0 or not a number is a mistake that shows nothing, not a perspective camera.
-            to.height = (camera.height != 0.0).then_some(camera.height);
-            Ok(d.doc.set_camera(n, to))
+            Ok(d.doc.set_camera(n, camera.into()))
         })
     }
 }
@@ -374,17 +425,8 @@ pub unsafe extern "C" fn ruin_view3d_camera(
     unsafe {
         with_status(doc, |d| {
             let n = view(d, node)?;
-            let c = d.doc.view3d(n).map(|v| v.camera);
-            if let Some(c) = c {
-                let camera = RuinCamera {
-                    eye: from_vec3(c.eye),
-                    target: from_vec3(c.target),
-                    up: from_vec3(c.up),
-                    fov_deg: c.fov_deg,
-                    near: c.near,
-                    height: c.height.unwrap_or(0.0),
-                };
-                put(out_camera, camera);
+            if let Some(v) = d.doc.view3d(n) {
+                put(out_camera, v.camera.into());
             }
             Ok(())
         })
@@ -400,18 +442,7 @@ pub unsafe extern "C" fn ruin_view3d_camera(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_view3d_begin(doc: *mut RuinDocument, node: RuinNode) -> RuinStatus {
     // SAFETY: the caller promises a live/null document.
-    unsafe {
-        with_status(doc, |d| {
-            let n = d.node(node)?;
-            let camera = d
-                .doc
-                .view3d(n)
-                .map(|v| v.camera)
-                .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, format!("node {node} isn't a 3D view")))?;
-            d.drawing3d = Some(Box::new(Drawing3d::new(n, camera)));
-            Ok(())
-        })
-    }
+    unsafe { with_status(doc, |d| begin(d, node).map(drop)) }
 }
 
 /// Sets the style the shapes added after it take. A cap, join or unit out of range returns `RUIN_ERROR_RANGE`.
@@ -775,18 +806,7 @@ pub unsafe extern "C" fn ruin_view3d_end(doc: *mut RuinDocument, out_changed: *m
     // SAFETY: the caller promises a live/null document and a null/writable output.
     unsafe {
         with_status(doc, |d| {
-            if d.drawing3d.as_ref().is_some_and(|r| r.model.is_some()) {
-                return Err(Fail::new(
-                    RUIN_ERROR_STATE,
-                    "a 3D model is still being recorded: call ruin_model3d_end first",
-                ));
-            }
-            let r = d
-                .drawing3d
-                .take()
-                .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
-            let changed = d.doc.set_shapes3d(r.node, r.view.into_shapes()).changed();
-            put(out_changed, changed);
+            put(out_changed, end(d)?);
             Ok(())
         })
     }

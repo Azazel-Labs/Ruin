@@ -2303,6 +2303,8 @@ renderer.set_view3d_depth(&queue, doc.view3d_key(stage), Some(depth));
 The gizmos are on top, so they always show. [render3d.md](render3d.md#over-a-games-own-scene) has more, and what it takes in
 each engine.
 
+From C they're `ruin_gizmos_*` ([below](#gizmos-from-c)), and C# has `Gizmos3D` ([csharp.md](csharp.md#3d-views)).
+
 `examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
 snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
 
@@ -3147,6 +3149,34 @@ click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is buil
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
 `_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`. `ruin_scene_load` reads one from
 markup.
+
+<a id="gizmos-from-c"></a>[Gizmos and handles](#gizmos-and-handles) are drawn in a frame of their own: `ruin_gizmos_begin` and `ruin_gizmos_end` take the
+place of `ruin_view3d_begin` and `ruin_view3d_end`, and the other `ruin_view3d_*` shapes go between them as before.
+
+```c
+RuinGizmos *gizmos = ruin_gizmos_new();                       // one for each view, kept
+RuinTransformGizmo tool = {0};                                // all zeros moves, in the world's axes
+tool.tool = RUIN_GIZMO_TOOL_ROTATE;
+
+// Each frame, once the page is laid out:
+RuinGizmoInput input;
+ruin_document_gizmo_input(doc, stage, 1, &input);             // or fill it in, over a viewport of your own
+ruin_gizmos_begin(gizmos, doc, stage, &input);
+draw_level(doc);
+RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
+if (edit.phase == RUIN_EDIT_ENDED) {                          // once a drag, not each frame
+    size_t count;
+    push_undo(ruin_gizmos_before(gizmos, &count)[0], crate);
+}
+ruin_gizmos_end(gizmos, NULL);
+```
+
+The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED` when this frame changed it, and
+`RUIN_CHANGE_FAILED`, with the reason in `ruin_last_error`, when an argument was bad. `ruin_gizmos_axis`, `_plane`, `_point`, `_ring`,
+`_radius` and `_bounds` are the handles for gizmos of your own; their style may be null, and so may the last argument, which gets
+the value from before the drag. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
+`ruin_gizmos_busy`, `_hovered` and `_cancel` are for the rest of the editor. Transforms are in Ruin's axes, right-handed with y up:
+an engine with others converts its own on the way in and back.
 
 What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
 `ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground

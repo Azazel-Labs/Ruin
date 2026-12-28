@@ -3083,6 +3083,125 @@ namespace Ruin
         public float far;
     }
 
+    // gizmos3d ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The gizmos of one viewport, kept from frame to frame: which handle the pointer is over, and the drag under way. Make it
+    /// with `ruin_gizmos_new`, and free it with `ruin_gizmos_free`.
+    /// </summary>
+    public partial struct RuinGizmos
+    {
+    }
+
+    /// <summary>
+    /// What a handle did to its value this frame: how it stands (`RUIN_EDIT_*`), and whether this frame changed the value
+    /// (`RUIN_CHANGED`), left it (`RUIN_UNCHANGED`), or was given something it can't draw (`RUIN_CHANGE_FAILED`, with the reason
+    /// in `ruin_last_error`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinEdit
+    {
+        public uint phase;
+        public RuinChange change;
+    }
+
+    /// <summary>
+    /// What the pointer over a view does this frame. `ruin_document_gizmo_input` fills one in from a page's own input; a host
+    /// whose viewport isn't a page's fills it in itself. `camera` is the one the view is drawn through, and `width` and `height`
+    /// its content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`
+    /// and `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.
+    /// `reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),
+    /// and `fine` the one that drags a tenth as far (Shift).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinGizmoInput
+    {
+        public RuinCamera camera;
+        public float width;
+        public float height;
+        public float x;
+        public float y;
+        public float reach;
+        public byte over;
+        public byte down;
+        public byte step_key;
+        public byte fine;
+    }
+
+    /// <summary>
+    /// The colors gizmos are drawn in, straight-alpha RGBA8 with red in the low byte, each 0 for Ruin's own: `x`, `y` and `z` of
+    /// the axes and what turns round them, `plain` of handles of no axis, and `hot` of one the pointer is over or drags.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinGizmoColors
+    {
+        public uint x;
+        public uint y;
+        public uint z;
+        public uint plain;
+        public uint hot;
+    }
+
+    /// <summary>
+    /// How a transform gizmo looks and drags. All zeros is a move gizmo along the scene's axes, as Ruin draws it, and each number
+    /// left at 0 is Ruin's own.
+    ///
+    /// `turned` is a unit quaternion (x, y, z then w), read for `RUIN_GIZMO_SPACE_TURNED`. Steps are `move_step` in scene units
+    /// (0 for 0.5), `turn_step` in degrees (0 for 15) and `scale_step` in shares of the size it was (0 for 0.1), each under 0
+    /// for none; with `grid` moves go to multiples of the step rather than by steps from where it was. `size` is how long its
+    /// arms are in pixels, at any distance (0 for 90), and `readout` how high the amount dragged is written beside it (0 for 13
+    /// pixels, under 0 for not at all).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTransformGizmo
+    {
+        public uint tool;
+        public uint space;
+        public fixed float turned[4];
+        public uint pivot;
+        public uint steps_when;
+        public float move_step;
+        public float turn_step;
+        public float scale_step;
+        public float size;
+        public float readout;
+        public RuinGizmoColors colors;
+        public byte grid;
+    }
+
+    /// <summary>
+    /// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.
+    ///
+    /// `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
+    /// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or
+    /// degrees round a ring (0 for no steps), and with `grid` to multiples of it.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinHandleStyle
+    {
+        public uint shape;
+        public uint steps_when;
+        public float size;
+        public float step;
+        public uint color;
+        public uint hot;
+        public byte grid;
+    }
+
+    /// <summary>
+    /// A rectangle dragged over the view (`ruin_gizmos_marquee`): from where it was pressed to where the pointer is, in pixels
+    /// from the view's top left. `click` is whether the pointer hasn't left where it was pressed: let go there, it's a click.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinMarquee
+    {
+        public float from_x;
+        public float from_y;
+        public float to_x;
+        public float to_y;
+        public byte click;
+    }
+
     // render ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -12632,6 +12751,332 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinModel3d* ruin_voxels_model(RuinVoxels* voxels);
+
+        // gizmos3d ------------------------------------------------------------------------------------------------
+        //
+        // Gizmos: handles that a pointer hovers and drags in a 3D view, for a level editor's move, rotate and scale, a light's
+        // radius, a trigger's sides, a spline's points. They're drawn each frame: the host keeps its own values, and the call
+        // that draws a handle also changes the value while it's dragged, and says how the drag stands.
+        //
+        //     RuinGizmos *gizmos = ruin_gizmos_new();           // one for each viewport, kept
+        //     RuinTransformGizmo tool = {0};                    // all zeros is a move gizmo as Ruin draws it
+        //     // Each frame:
+        //     RuinGizmoInput input;
+        //     ruin_document_gizmo_input(doc, view, 1, &input);  // or one the host fills in, from an input of its own
+        //     ruin_gizmos_begin(gizmos, doc, view, &input);     // instead of ruin_view3d_begin
+        //     ruin_view3d_segment(doc, a, b);                   // the host's own shapes go among them
+        //     RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
+        //     if (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_before to what crate is now */ }
+        //     ruin_gizmos_end(gizmos, NULL);                    // instead of ruin_view3d_end
+        //
+        // What's hovered is told from the handles drawn the frame before, so draw them each frame, whatever the pointer does: a
+        // handle that isn't drawn in a frame loses its drag, its value left as it is. Points and transforms are Ruin's, right-handed
+        // with y up: an engine with other axes turns its own into them, and back when one changed.
+
+        /// <summary>
+        /// The pointer isn't on it. Also what a call that failed answers, with `RUIN_CHANGE_FAILED`.
+        /// </summary>
+        public const uint RUIN_EDIT_IDLE = 0;
+
+        /// <summary>
+        /// The pointer is over it: a press would take it.
+        /// </summary>
+        public const uint RUIN_EDIT_HOVERED = 1;
+
+        /// <summary>
+        /// It was pressed this frame.
+        /// </summary>
+        public const uint RUIN_EDIT_BEGAN = 2;
+
+        /// <summary>
+        /// It's being dragged.
+        /// </summary>
+        public const uint RUIN_EDIT_DRAGGING = 3;
+
+        /// <summary>
+        /// It was let go this frame, its value as the drag left it: the time to keep an undo step.
+        /// </summary>
+        public const uint RUIN_EDIT_ENDED = 4;
+
+        /// <summary>
+        /// The drag was called off this frame (`ruin_gizmos_cancel`), its value put back.
+        /// </summary>
+        public const uint RUIN_EDIT_CANCELLED = 5;
+
+        /// <summary>
+        /// Arrows along the axes, squares on the planes between them, and a dot that moves across the screen.
+        /// </summary>
+        public const uint RUIN_GIZMO_TOOL_MOVE = 0;
+
+        /// <summary>
+        /// A ring round each axis, one round the direction looked in, and the ball between them, which turns freely.
+        /// </summary>
+        public const uint RUIN_GIZMO_TOOL_ROTATE = 1;
+
+        /// <summary>
+        /// A box on each axis, squares that scale two, and a box in the middle that scales all three.
+        /// </summary>
+        public const uint RUIN_GIZMO_TOOL_SCALE = 2;
+
+        /// <summary>
+        /// Moving, turning and scaling at once.
+        /// </summary>
+        public const uint RUIN_GIZMO_TOOL_ALL = 3;
+
+        /// <summary>
+        /// A gizmo's axes are the scene's.
+        /// </summary>
+        public const uint RUIN_GIZMO_SPACE_WORLD = 0;
+
+        /// <summary>
+        /// A gizmo's axes are those of what it moves; of several, the last one's.
+        /// </summary>
+        public const uint RUIN_GIZMO_SPACE_LOCAL = 1;
+
+        /// <summary>
+        /// A gizmo's axes are turned by `turned`: a parent's, or a surface's.
+        /// </summary>
+        public const uint RUIN_GIZMO_SPACE_TURNED = 2;
+
+        /// <summary>
+        /// Several things turn and scale about the middle of their places.
+        /// </summary>
+        public const uint RUIN_GIZMO_PIVOT_MIDDLE = 0;
+
+        /// <summary>
+        /// Several things turn and scale about the last of them: the one picked last, as editors have it.
+        /// </summary>
+        public const uint RUIN_GIZMO_PIVOT_LAST = 1;
+
+        /// <summary>
+        /// Several things each turn and scale about their own place. The gizmo is drawn in the middle.
+        /// </summary>
+        public const uint RUIN_GIZMO_PIVOT_OWN = 2;
+
+        /// <summary>
+        /// Drags go in steps while the key for it is held.
+        /// </summary>
+        public const uint RUIN_STEPS_HELD = 0;
+
+        /// <summary>
+        /// Drags go in steps unless the key for it is held.
+        /// </summary>
+        public const uint RUIN_STEPS_NOT_HELD = 1;
+
+        /// <summary>
+        /// A handle is a disc that faces the camera.
+        /// </summary>
+        public const uint RUIN_HANDLE_DOT = 0;
+
+        /// <summary>
+        /// A handle is a cube.
+        /// </summary>
+        public const uint RUIN_HANDLE_CUBE = 1;
+
+        /// <summary>
+        /// A handle is a cone, pointing the way it's dragged, or out of the plane it's dragged on.
+        /// </summary>
+        public const uint RUIN_HANDLE_CONE = 2;
+
+        /// <summary>
+        /// Makes a viewport's gizmos. Free them with `ruin_gizmos_free`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinGizmos* ruin_gizmos_new();
+
+        /// <summary>
+        /// Frees a viewport's gizmos. Null does nothing. What they drew stays until the view is drawn again.
+        ///
+        /// Safety:
+        /// `gizmos` is null or from `ruin_gizmos_new`, and isn't used again.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_gizmos_free(RuinGizmos* gizmos);
+
+        /// <summary>
+        /// Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's
+        /// pressed, and whether Ctrl or Command (steps) and Shift (fine movement) are held. The pointer is over the view while the
+        /// view itself is what it's over, not a button on it, and from a press on the view until it's let go. A node that isn't a 3D
+        /// view that's been laid out returns `RUIN_ERROR_STATE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `out_input` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_gizmo_input(RuinDocument* doc, ulong node, uint user, RuinGizmoInput* out_input);
+
+        /// <summary>
+        /// Starts drawing what 3D view `node` of `doc` shows this frame, with gizmos in it, for the pointer `input`: it begins the
+        /// view's recording as `ruin_view3d_begin` does, so the `ruin_view3d_` shapes go among the gizmos. Until `ruin_gizmos_end` the
+        /// gizmos draw in `doc`, which the host leaves live and uses from the same thread. A frame not ended is dropped. A node that
+        /// isn't a 3D view returns `RUIN_ERROR_STATE`.
+        ///
+        /// Safety:
+        /// `gizmos` and `doc` are null or live; `input` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_gizmos_begin(RuinGizmos* gizmos, RuinDocument* doc, ulong node, RuinGizmoInput* input);
+
+        /// <summary>
+        /// Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. Writes whether that changed
+        /// anything to `out_changed`, if it's non-null.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `out_changed` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_gizmos_end(RuinGizmos* gizmos, bool* out_changed);
+
+        /// <summary>
+        /// Draws a gizmo that moves, turns or scales `count` transforms together, and changes them while it's dragged. `id` is the
+        /// host's own, another for each gizmo drawn in the view and the same from frame to frame. The last transform is the one
+        /// `RUIN_GIZMO_SPACE_LOCAL` and `RUIN_GIZMO_PIVOT_LAST` go by. A null `gizmo` is one of all zeros. When a drag ends,
+        /// `ruin_gizmos_before` has what they were. A transform that isn't finite, or a gizmo out of range, fails.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `values` points to `count` readable and writable
+        /// transforms, or is null when `count` is 0; `gizmo` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_transforms(RuinGizmos* gizmos, ulong id, RuinTransform3d* values, nuint count, RuinTransformGizmo* gizmo);
+
+        /// <summary>
+        /// The transforms as they were when the last drag of `ruin_gizmos_transforms` began, in the order they were given, their
+        /// number in `count` when it's non-null: what an undo step keeps once it ends. Valid until the next `ruin_gizmos_begin`, or
+        /// the next call of this. Null when nothing was dragged.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinTransform3d* ruin_gizmos_before(RuinGizmos* gizmos, nuint* count);
+
+        /// <summary>
+        /// Draws a handle at `value` that's dragged along the line that goes `along` through it, and changes `value` while it is. Writes
+        /// the value when the drag began (or, when there's none, as it is) to `out_before`, if it's non-null. A null `style` is one of
+        /// all zeros. A place that isn't finite, a direction of no length, or a style out of range fails.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `value` is null or readable and writable;
+        /// `style` is null or readable; `out_before` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_axis(RuinGizmos* gizmos, ulong id, RuinVec3* value, RuinVec3 along, RuinHandleStyle* style, RuinVec3* out_before);
+
+        /// <summary>
+        /// Draws a handle at `value` that's dragged on the plane through it with normal `normal`. The rest is as for
+        /// `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_plane(RuinGizmos* gizmos, ulong id, RuinVec3* value, RuinVec3 normal, RuinHandleStyle* style, RuinVec3* out_before);
+
+        /// <summary>
+        /// Draws a handle at `value` that's dragged across the screen, as far from the camera as it is. The rest is as for
+        /// `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_point(RuinGizmos* gizmos, ulong id, RuinVec3* value, RuinHandleStyle* style, RuinVec3* out_before);
+
+        /// <summary>
+        /// Draws a ring round `center`, square to `axis` and `radius` scene units round, with a knob on it that's dragged round to turn
+        /// `degrees`: counterclockwise looking down the axis at it, and on past a full turn. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `degrees` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_ring(RuinGizmos* gizmos, ulong id, RuinVec3 center, RuinVec3 axis, float radius, float* degrees, RuinHandleStyle* style, float* out_before);
+
+        /// <summary>
+        /// Draws a ball round `center` with handles on its six sides that change its `radius`: how far a light or a sound reaches. A
+        /// radius under 0 fails. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `radius` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_radius(RuinGizmos* gizmos, ulong id, RuinVec3 center, float* radius, RuinHandleStyle* style, float* out_before);
+
+        /// <summary>
+        /// Draws a box from `bounds[0]`, its least corner, to `bounds[1]`, moved, turned and scaled by `place`, with a handle on each
+        /// side that moves that side: a trigger, a collider, a room. A side stops at the one across from it. `out_before` takes two
+        /// points as well. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with the two points of `bounds` for the value; `out_before` is null or two writable points.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_bounds(RuinGizmos* gizmos, ulong id, RuinTransform3d place, RuinVec3* bounds, RuinHandleStyle* style, RuinVec3* out_before);
+
+        /// <summary>
+        /// A rectangle dragged over the view from where no handle is, to pick what's in it, outlined in `color` (straight-alpha RGBA8,
+        /// red in the low byte, 0 for Ruin's own). It's idle until a press; then `out_marquee` has where it goes from and to, and
+        /// `ruin_gizmos_marquee_holds` and `_touches` say what's in it. Let go where it was pressed, it's a click. While there may be
+        /// one, the view's empty parts take the pointer, so call it only when a drag there isn't for the camera.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `out_marquee` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_marquee(RuinGizmos* gizmos, ulong id, uint color, RuinMarquee* out_marquee);
+
+        /// <summary>
+        /// Whether `point` of the scene is in this frame's `ruin_gizmos_marquee`. False when there's none.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_marquee_holds(RuinGizmos* gizmos, RuinVec3 point);
+
+        /// <summary>
+        /// Whether any of the box from `min` to `max`, moved, turned and scaled by `place`, is in this frame's `ruin_gizmos_marquee`.
+        /// A model's box is `ruin_model3d_info`'s. False when there's no marquee.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_marquee_touches(RuinGizmos* gizmos, RuinVec3 min, RuinVec3 max, RuinTransform3d place);
+
+        /// <summary>
+        /// Whether a handle is being dragged: the camera and the scene's own clicks leave the pointer to it.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_busy(RuinGizmos* gizmos);
+
+        /// <summary>
+        /// Whether the pointer is over a gizmo or drags one, and which, its id in `out_id` when it's non-null.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live; `out_id` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_hovered(RuinGizmos* gizmos, ulong* out_id);
+
+        /// <summary>
+        /// Calls off the drag under way, for Escape or the other mouse button: next frame its values are put back as they were, and
+        /// it's `RUIN_EDIT_CANCELLED`. Returns whether there was one.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_gizmos_cancel(RuinGizmos* gizmos);
 
         // render --------------------------------------------------------------------------------------------------
         //

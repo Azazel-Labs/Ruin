@@ -50,6 +50,7 @@ static unsafe partial class Program
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);
         Run("a 3D view draws models and meshes", Models);
+        Run("gizmos move what they're given", Dragging);
         Run("voxels are dug where a click lands", Digging);
         Run("the Unity sample's page checks clean", UnityPage);
         Run("Unity's readers find what's worth a stop", ReaderFinds);
@@ -636,6 +637,56 @@ input { width: 200px; }
         catch (RuinException e)
         {
             Check(e.Status == RuinStatus.ErrorRange, e.Message);
+        }
+    }
+
+    static void Dragging()
+    {
+        using var doc = Document.FromHtml(Stage);
+        // A scene unit is 10 pixels where the origin is, in the middle.
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), default, 90));
+        doc.Update(200, 200, 1);
+        using var gizmos = new Gizmos3D();
+        var crate = RuinTransform3d.At(default);
+        float reach = 4;
+        RuinGizmoInput input = view.GizmoInput();
+        Check(input.over == 0 && input.width == 200, "the page's pointer isn't over the view");
+        input.over = 1;
+        RuinEdit Frame(float x, bool down, bool radius = false)
+        {
+            (input.x, input.y, input.down) = (x, 100, down ? (byte)1 : (byte)0);
+            RuinEdit edit = default;
+            gizmos.Draw(view, input, d =>
+            {
+                d.Stroke(0xffffffff, RuinLength3d.Px(1));
+                d.Segment(new RuinVec3(-1, 0, 0), new RuinVec3(1, 0, 0));
+                edit = radius ? gizmos.Radius(2, default, ref reach, out _) : gizmos.Transform(1, ref crate);
+            });
+            return edit;
+        }
+        Frame(160, false);
+        Check(!Frame(160, false).Dragging && gizmos.Hovered == 1, $"hovered {gizmos.Hovered}");
+        Check(Frame(160, true).Dragging && gizmos.Busy, "pressed");
+        Check(Frame(180, true).Changed && Math.Abs(crate.translate.x - 2) < 0.01f, $"dragged to {crate.translate}");
+        Check(Frame(180, false).Ended && !gizmos.Busy, "let go");
+        Check(gizmos.Before().Length == 1 && gizmos.Before()[0].translate.x == 0, "what it was is kept");
+        Frame(140, false, radius: true);
+        Frame(140, true, radius: true);
+        Frame(150, true, radius: true);
+        Check(Math.Abs(reach - 5) < 0.01f, $"the radius is {reach}");
+        Check(gizmos.Cancel(), "called off");
+        Frame(150, true, radius: true);
+        Check(reach == 4, $"put back to {reach}");
+        var there = Axes.Flip(Axes.FromUnity(1, 2, 3, 0.5f, 0.5f, 0.5f, 0.5f, 1, 1, 1));
+        Check(there.translate.z == 3 && there.rotate[0] == 0.5f && there.rotate[2] == 0.5f, "Unity's axes and back");
+        try
+        {
+            gizmos.Transform(1, ref crate);
+            throw new Exception("a gizmo drew outside a frame");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorState, e.Message);
         }
     }
 

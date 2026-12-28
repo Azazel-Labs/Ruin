@@ -21,7 +21,7 @@
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, put, slice, utf8, with_change, with_status};
 use crate::views3d::{
-    RUIN_ORIENT3D_FACING, RUIN_ORIENT3D_GROUND, RUIN_ORIENT3D_NORMAL, RuinLength3d, RuinVec3, length, vec3,
+    RUIN_ORIENT3D_FACING, RUIN_ORIENT3D_GROUND, RUIN_ORIENT3D_NORMAL, RuinLength3d, RuinVec3, from_vec3, length, vec3,
 };
 use ruin::Change;
 use ruin::NodeId;
@@ -168,6 +168,16 @@ unsafe fn shape(s: &RuinShape3d) -> Result<Shape, Fail> {
         }
         k => return Err(Fail::range(format!("{k} isn't a RUIN_SHAPE3D_ kind"))),
     })
+}
+
+impl From<Transform> for RuinTransform3d {
+    fn from(t: Transform) -> RuinTransform3d {
+        RuinTransform3d {
+            translate: from_vec3(t.translate),
+            rotate: t.rotate,
+            scale: from_vec3(t.scale),
+        }
+    }
 }
 
 /// The transform `t` says, all zeros no turn.

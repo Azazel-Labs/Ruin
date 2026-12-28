@@ -128,6 +128,13 @@ typedef struct RuinVoxels RuinVoxels;
 typedef struct RuinVoxelGrid3d RuinVoxelGrid3d;
 typedef struct RuinVoxelBox3d RuinVoxelBox3d;
 typedef struct RuinVoxelHit3d RuinVoxelHit3d;
+typedef struct RuinGizmos RuinGizmos;
+typedef struct RuinEdit RuinEdit;
+typedef struct RuinGizmoInput RuinGizmoInput;
+typedef struct RuinGizmoColors RuinGizmoColors;
+typedef struct RuinTransformGizmo RuinTransformGizmo;
+typedef struct RuinHandleStyle RuinHandleStyle;
+typedef struct RuinMarquee RuinMarquee;
 typedef struct RuinCore RuinCore;
 typedef struct RuinSize RuinSize;
 typedef struct RuinBufferWrite RuinBufferWrite;
@@ -1301,6 +1308,79 @@ RuinStatus ruin_voxels_hit(RuinVoxels *voxels, RuinVec3 from, RuinVec3 way, Ruin
 RuinStatus ruin_view3d_voxels(RuinDocument *doc, RuinVoxels *voxels, RuinTransform3d transform, float opacity);
 RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
 
+struct RuinEdit {
+    uint32_t phase;
+    RuinChange change;
+};
+struct RuinGizmoInput {
+    RuinCamera camera;
+    float width;
+    float height;
+    float x;
+    float y;
+    float reach;
+    bool over;
+    bool down;
+    bool step_key;
+    bool fine;
+};
+struct RuinGizmoColors {
+    uint32_t x;
+    uint32_t y;
+    uint32_t z;
+    uint32_t plain;
+    uint32_t hot;
+};
+struct RuinTransformGizmo {
+    uint32_t tool;
+    uint32_t space;
+    float turned[4];
+    uint32_t pivot;
+    uint32_t steps_when;
+    float move_step;
+    float turn_step;
+    float scale_step;
+    float size;
+    float readout;
+    RuinGizmoColors colors;
+    bool grid;
+};
+struct RuinHandleStyle {
+    uint32_t shape;
+    uint32_t steps_when;
+    float size;
+    float step;
+    uint32_t color;
+    uint32_t hot;
+    bool grid;
+};
+struct RuinMarquee {
+    float from_x;
+    float from_y;
+    float to_x;
+    float to_y;
+    bool click;
+};
+RuinGizmos *ruin_gizmos_new(void);
+void ruin_gizmos_free(RuinGizmos *gizmos);
+RuinStatus ruin_document_gizmo_input(RuinDocument *doc, RuinNode node, uint32_t user, RuinGizmoInput *out_input);
+RuinStatus ruin_gizmos_begin(RuinGizmos *gizmos, RuinDocument *doc, RuinNode node, const RuinGizmoInput *input);
+RuinStatus ruin_gizmos_end(RuinGizmos *gizmos, bool *out_changed);
+RuinEdit ruin_gizmos_transforms(RuinGizmos *gizmos, uint64_t id, RuinTransform3d *values, size_t count, const RuinTransformGizmo *gizmo);
+const RuinTransform3d *ruin_gizmos_before(RuinGizmos *gizmos, size_t *count);
+RuinEdit ruin_gizmos_axis(RuinGizmos *gizmos, uint64_t id, RuinVec3 *value, RuinVec3 along, const RuinHandleStyle *style, RuinVec3 *out_before);
+RuinEdit ruin_gizmos_plane(RuinGizmos *gizmos, uint64_t id, RuinVec3 *value, RuinVec3 normal, const RuinHandleStyle *style, RuinVec3 *out_before);
+RuinEdit ruin_gizmos_point(RuinGizmos *gizmos, uint64_t id, RuinVec3 *value, const RuinHandleStyle *style, RuinVec3 *out_before);
+RuinEdit ruin_gizmos_ring(RuinGizmos *gizmos, uint64_t id, RuinVec3 center, RuinVec3 axis, float radius, float *degrees, const RuinHandleStyle *style, float *out_before);
+RuinEdit ruin_gizmos_radius(RuinGizmos *gizmos, uint64_t id, RuinVec3 center, float *radius, const RuinHandleStyle *style, float *out_before);
+RuinEdit ruin_gizmos_bounds(RuinGizmos *gizmos, uint64_t id, RuinTransform3d place, RuinVec3 *bounds, const RuinHandleStyle *style, RuinVec3 *out_before);
+RuinEdit ruin_gizmos_marquee(RuinGizmos *gizmos, uint64_t id, uint32_t color, RuinMarquee *out_marquee);
+bool ruin_gizmos_marquee_holds(RuinGizmos *gizmos, RuinVec3 point);
+bool ruin_gizmos_marquee_touches(RuinGizmos *gizmos, RuinVec3 min, RuinVec3 max, RuinTransform3d place);
+bool ruin_gizmos_busy(RuinGizmos *gizmos);
+bool ruin_gizmos_hovered(RuinGizmos *gizmos, uint64_t *out_id);
+bool ruin_gizmos_cancel(RuinGizmos *gizmos);
+
 struct RuinSize {
     uint32_t width;
     uint32_t height;
@@ -2234,6 +2314,27 @@ return {
     RUIN_SHAPE3D_CAPSULE = 11,
     RUIN_SHAPE3D_BLOCK = 12,
     RUIN_SHAPE3D_TEXT = 13,
+    RUIN_EDIT_IDLE = 0,
+    RUIN_EDIT_HOVERED = 1,
+    RUIN_EDIT_BEGAN = 2,
+    RUIN_EDIT_DRAGGING = 3,
+    RUIN_EDIT_ENDED = 4,
+    RUIN_EDIT_CANCELLED = 5,
+    RUIN_GIZMO_TOOL_MOVE = 0,
+    RUIN_GIZMO_TOOL_ROTATE = 1,
+    RUIN_GIZMO_TOOL_SCALE = 2,
+    RUIN_GIZMO_TOOL_ALL = 3,
+    RUIN_GIZMO_SPACE_WORLD = 0,
+    RUIN_GIZMO_SPACE_LOCAL = 1,
+    RUIN_GIZMO_SPACE_TURNED = 2,
+    RUIN_GIZMO_PIVOT_MIDDLE = 0,
+    RUIN_GIZMO_PIVOT_LAST = 1,
+    RUIN_GIZMO_PIVOT_OWN = 2,
+    RUIN_STEPS_HELD = 0,
+    RUIN_STEPS_NOT_HELD = 1,
+    RUIN_HANDLE_DOT = 0,
+    RUIN_HANDLE_CUBE = 1,
+    RUIN_HANDLE_CONE = 2,
     RUIN_FRAME_KIND_CHANGES = 0,
     RUIN_FRAME_KIND_FULL = 1,
     RUIN_UNIFORMS3D_FLOATS = 40,
@@ -2352,6 +2453,12 @@ return {
         RuinVoxelGrid3d = { 32, 32 },
         RuinVoxelBox3d = { 24, 24 },
         RuinVoxelHit3d = { 32, 32 },
+        RuinEdit = { 8, 8 },
+        RuinGizmoInput = { 72, 72 },
+        RuinGizmoColors = { 20, 20 },
+        RuinTransformGizmo = { 76, 76 },
+        RuinHandleStyle = { 28, 28 },
+        RuinMarquee = { 20, 20 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },
         RuinAtlasWrite = { 40, 28 },
