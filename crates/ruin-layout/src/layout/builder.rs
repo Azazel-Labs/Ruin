@@ -21,7 +21,7 @@ pub(crate) struct Builder<'a> {
     /// lengths absolute, as each of these is) is styled as the box was, without making or comparing a `ruin::flow`
     /// style again. Pages repeat a few in turn (a card, its label, its value, its button). A button's or a select's
     /// (`true`) is as wide as its content where another element's isn't.
-    pub(crate) like: [Option<((usize, bool), crate::flow::NodeId)>; LIKE],
+    pub(crate) like: [Option<Like>; LIKE],
     /// An element that asks for no `text-box-trim`, nor does any around it (see [`Builder::leaf_trim`]).
     pub(crate) untrimmed: Option<NodeId>,
     /// How many times [`Builder::asks_no_trim`] has looked, or that it needn't.
@@ -34,6 +34,10 @@ pub(crate) struct Builder<'a> {
 
 /// How many computed styles [`Builder::like`] remembers boxes for.
 pub(crate) const LIKE: usize = 8;
+
+/// A computed style by where it is, and whether for a button's or a select's box; a box styled from it, and whether
+/// that's an ordinary one (see [`Builder::remember`]).
+pub(crate) type Like = ((usize, bool), (crate::flow::NodeId, bool));
 
 /// The character an inline box takes in its text: U+FFFC OBJECT REPLACEMENT CHARACTER.
 pub(crate) const OBJECT: char = '\u{fffc}';
@@ -406,11 +410,21 @@ impl Builder<'_> {
         // A block of nothing but inline content is that content's leaf. (Not when it scrolls or clips: `ruin::flow`
         // lays out scroll containers' contents its own way.)
         let visible = style.overflow_x == Overflow::Visible && style.overflow_y == Overflow::Visible;
-        // Nor when it lays its content out in columns: the text is its child, moved into them.
-        let frag = Frag::of(style, &ctx);
-        self.built.multicol |= frag.columns.is_some();
-        self.built.boxes.set_frag(node.index(), frag);
-        self.built.set_float_shape(node, style, &ctx);
+        let fits = self.replaced.fits_content(self.tree, node);
+        let liked = self.liked((style, fits), part);
+        // Styled as a box that has nothing of what few boxes do, on a page where none has yet: nothing to note.
+        let ordinary = liked.is_some_and(|(_, ordinary)| ordinary) && self.built.boxes.all_ordinary();
+        // Nor is one that lays its content out in columns that content's leaf: the text is its child, moved into them.
+        let frag = if ordinary {
+            Frag::default()
+        } else {
+            Frag::of(style, &ctx)
+        };
+        if !ordinary {
+            self.built.multicol |= frag.columns.is_some();
+            self.built.boxes.set_frag(node.index(), frag);
+            self.built.set_float_shape(node, style, &ctx);
+        }
         // Text alone in a formula is a box of its parts only where MathML has text: in an `mi`, an `mo`.
         #[cfg(feature = "math")]
         let texts = {
@@ -436,11 +450,9 @@ impl Builder<'_> {
             // A box whose layout is animated has a style of its own, shared with none.
             let samples = self.styles.layout_samples.of(node);
             // So has a form control's whose width is by its attributes.
-            let fits = self.replaced.fits_content(self.tree, node);
             let control = !fits && self.replaced.control_width(self.tree, node, false).is_some();
-            let liked = self.liked((style, fits), part);
             let (styled, key) = match liked.filter(|_| samples.is_empty() && !control) {
-                Some(like) => (Styled::Like(like), None),
+                Some((like, _)) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     ts.scrollbar_width = self.replaced.gutter(style);
@@ -467,25 +479,15 @@ impl Builder<'_> {
             self.objects(n);
             self.set_part(n, node, part, style, &ctx);
             if let Some(key) = key {
-                self.remember(key, n);
+                self.remember(key, n, &ctx);
             }
-            if let Some(info) = self.built.info.get_mut(node.index()) {
-                info.flow = Some(n);
-                info.display = Some(style.display);
-                info.marker_position = style.marker;
-                info.white_space = Some(style.white_space);
-                info.floated = lifted_out(style);
-                info.text_box_trim = style.text_box.trim;
-                info.leaves = first_leaf..self.built.leaves.len() as u32;
-                self.built.vertical |= style.writing_mode.is_vertical();
-                info.flex_text = place.is_some();
-            }
-            self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
-            self.built.boxes.scope_anchors(n, style.anchor_scope());
-            self.built.boxes.set_anchor_area(node.index(), Area::of(style));
-            self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
-            self.built.set_custom(node, style, &ctx);
-            self.built.boxes.set_default_anchor(node, n, style);
+            self.note(
+                node,
+                n,
+                style,
+                &ctx,
+                (anchors_at, first_leaf, place.is_some(), ordinary),
+            );
             return Some(n);
         }
         self.flush(node, run.take());
@@ -501,9 +503,8 @@ impl Builder<'_> {
         let strut = strut || blank_field;
         let sized =
             self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
-        let fits = self.replaced.fits_content(self.tree, node);
-        let n = match self.liked((style, fits), part).filter(|_| !sized) {
-            Some(like) => self
+        let n = match liked.filter(|_| !sized) {
+            Some((like, _)) => self
                 .built
                 .boxes
                 .node_like(like, Kind::Element(node), &self.kids[base..]),
@@ -528,30 +529,20 @@ impl Builder<'_> {
                     self.built.boxes.set_strut(n, above);
                 }
                 if absolute(&rel) && !sized && style.position_try_fallbacks().is_empty() {
-                    self.remember((style, fits), n);
+                    self.remember((style, fits), n, &ctx);
                 }
                 n
             }
         };
         self.kids.truncate(base);
         self.set_part(n, node, part, style, &ctx);
-        if let Some(info) = self.built.info.get_mut(node.index()) {
-            info.flow = Some(n);
-            info.display = Some(style.display);
-            info.marker_position = style.marker;
-            info.white_space = Some(style.white_space);
-            info.floated = lifted_out(style);
-            info.text_box_trim = style.text_box.trim;
-            info.leaves = first_leaf..self.built.leaves.len() as u32;
-            self.built.vertical |= style.writing_mode.is_vertical();
-            info.flex_text = place.is_some();
-        }
-        self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
-        self.built.boxes.scope_anchors(n, style.anchor_scope());
-        self.built.boxes.set_anchor_area(node.index(), Area::of(style));
-        self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
-        self.built.set_custom(node, style, &ctx);
-        self.built.boxes.set_default_anchor(node, n, style);
+        self.note(
+            node,
+            n,
+            style,
+            &ctx,
+            (anchors_at, first_leaf, place.is_some(), ordinary),
+        );
         Some(n)
     }
 
@@ -610,22 +601,62 @@ impl Builder<'_> {
         self.scratch.objects = objects;
     }
 
-    /// A box styled from computed style `style` before, when its lengths were all absolute, that's the same `part` of a
+    /// Notes what the box `n` just built for element `node` is, beside its layout style. `ordinary` when it's styled as
+    /// one with nothing of what few boxes have (see [`Builder::remember`]), and no box has any.
+    fn note(
+        &mut self,
+        node: NodeId,
+        n: crate::flow::NodeId,
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        (anchors_at, first_leaf, flex_text, ordinary): (usize, u32, bool, bool),
+    ) {
+        if let Some(info) = self.built.info.get_mut(node.index()) {
+            info.flow = Some(n);
+            info.display = Some(style.display);
+            info.marker_position = style.marker;
+            info.white_space = Some(style.white_space);
+            info.floated = lifted_out(style);
+            info.text_box_trim = style.text_box.trim;
+            info.leaves = first_leaf..self.built.leaves.len() as u32;
+            self.built.vertical |= style.writing_mode.is_vertical();
+            info.flex_text = flex_text;
+        }
+        if ordinary {
+            return;
+        }
+        self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
+        self.built.boxes.scope_anchors(n, style.anchor_scope());
+        self.built.boxes.set_anchor_area(node.index(), Area::of(style));
+        self.built.boxes.set_ruby(node.index(), RubyRole::of(style));
+        self.built.set_custom(node, style, ctx);
+        self.built.boxes.set_default_anchor(node, n, style);
+    }
+
+    /// A box styled from computed style `style` before, and whether it's ordinary (see [`Builder::remember`]), when its lengths were all absolute, that's the same `part` of a
     /// table, if any, and a button or a select too if this one is (`fits`).
     pub(crate) fn liked(
         &self,
         (style, fits): (&ComputedStyle, bool),
         part: Option<Part>,
-    ) -> Option<crate::flow::NodeId> {
+    ) -> Option<(crate::flow::NodeId, bool)> {
         let key = (std::ptr::from_ref(style) as usize, fits);
-        let (_, n) = self.like.iter().flatten().find(|(k, _)| *k == key)?;
-        (self.built.boxes.part(*n) == part).then_some(*n)
+        let &(_, like) = self.like.iter().flatten().find(|(k, _)| *k == key)?;
+        (self.built.boxes.part(like.0) == part).then_some(like)
     }
 
     /// Remembers that box `n` was styled from computed style `style` alone, as a button's or a select's if it `fits`.
-    pub(crate) fn remember(&mut self, (style, fits): (&ComputedStyle, bool), n: crate::flow::NodeId) {
+    /// And whether it's an ordinary box: in no columns, with no shape for text to go around, not part of a ruby or of a custom layout, and with nothing of
+    /// anchor positioning.
+    fn remember(&mut self, (style, fits): (&ComputedStyle, bool), n: crate::flow::NodeId, ctx: &LengthCtx) {
+        let ordinary = Frag::of(style, ctx) == Frag::default()
+            && style.anchoring.is_none()
+            && style.shape.is_none()
+            && RubyRole::of(style) == RubyRole::None
+            && style.custom_layout.is_none()
+            && style.display != Display::Layout;
         self.like.rotate_right(1);
-        self.like[0] = Some(((std::ptr::from_ref(style) as usize, fits), n));
+        self.like[0] = Some(((std::ptr::from_ref(style) as usize, fits), (n, ordinary)));
     }
 
     /// Makes a text leaf of `run` with its `ruin::flow` node, styled `style` and standing for `kind(leaf)`.

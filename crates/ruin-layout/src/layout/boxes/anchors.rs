@@ -92,6 +92,19 @@ impl Anchors {
 }
 
 impl Boxes {
+    /// Whether no element's box has any of what few do: columns or breaks, a shape for text to go around, a role in a ruby or a custom layout, an
+    /// anchor's name or scope, or an anchor of its own. Then nothing is written for one that has none.
+    pub(crate) fn all_ordinary(&self) -> bool {
+        self.frags.is_empty()
+            && self.float_shapes.is_empty()
+            && self.rubies.is_empty()
+            && self.customs.is_empty()
+            && self.anchors.named.is_empty()
+            && self.anchors.scopes.is_empty()
+            && self.anchors.areas.is_empty()
+            && self.anchors.defaults.is_empty()
+    }
+
     /// Where the anchor names of the next box to start being built go (see [`Boxes::name_anchor`]).
     pub(crate) fn anchor_mark(&self) -> usize {
         self.anchors.named.len()

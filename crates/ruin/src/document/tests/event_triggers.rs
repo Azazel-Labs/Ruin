@@ -473,3 +473,37 @@ fn each_step_of_a_held_direction_triggers() {
     at(&mut doc, 1.0);
     assert_eq!((doc.value(r), both(&doc)), (Some("4"), [Some(0.5); 2]));
 }
+
+/// A page opened with triggers and not one animation knows them when an animation that answers to one comes later:
+/// opening it looks for animations only where a style asks for one, or names a trigger.
+#[test]
+fn a_trigger_is_known_before_any_animation_is() {
+    let later = "#out.on { animation: show 1s linear both; animation-trigger: --t play }";
+    let mut doc = page(&format!("#b {{ event-trigger: --t click() }} {later}"), "");
+    assert_eq!(opacity(&doc, "out"), None);
+    let out = id(&doc, "out");
+    step(&mut doc, |d| _ = d.set_class(out, "on", true));
+    assert_eq!(opacity(&doc, "out"), Some(0.0), "it waits");
+    click(&mut doc, "b");
+    at(&mut doc, 0.5);
+    assert_eq!(
+        opacity(&doc, "out"),
+        Some(0.5),
+        "a click on what named the trigger plays it"
+    );
+
+    let mut doc = page(
+        &format!("#s {{ timeline-trigger: --t view() }} {later}"),
+        r#"<div id="s" class="subject"></div>"#,
+    );
+    let out = id(&doc, "out");
+    step(&mut doc, |d| _ = d.set_class(out, "on", true));
+    assert_eq!(opacity(&doc, "out"), Some(0.0), "it waits");
+    scroll(&mut doc, 250.0);
+    at(&mut doc, 0.5);
+    assert_eq!(
+        opacity(&doc, "out"),
+        Some(0.5),
+        "what named it scrolling into view plays it"
+    );
+}

@@ -389,6 +389,19 @@ impl Animating {
         repaint.len() > before
     }
 
+    /// Whether no element has anything to bring up to date but those with a track in [`Media`], as on most pages: none
+    /// of `styles` names an animation or a trigger, and none did when last synced.
+    pub fn still(&self, styles: &Styles) -> bool {
+        !styles.any(|s| s.animations.is_some() || s.timelines.is_some())
+            && self.timelines.is_empty()
+            && self.custom.is_empty()
+            && self.overlaps.is_empty()
+            && self.triggering.is_empty()
+            && self.attached.is_empty()
+            && !self.event_triggers.listens()
+            && self.event_triggers.quiet()
+    }
+
     /// Whether one of several animations of a property started or ended since the last sync, so that another is drawn.
     pub fn overlap_due(&self, time: f64) -> bool {
         self.overlaps.iter().any(|o| !o.holds(time))

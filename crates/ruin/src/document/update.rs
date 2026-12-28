@@ -1188,12 +1188,15 @@ impl Document {
         // the boxes just laid out).
         if live {
             let tree = &self.tree;
-            let mut nodes: Vec<NodeId> = tree
-                .descendants(tree.root())
-                .chain(tree.generated_boxes())
-                .chain(tree.scroll_parts())
-                .filter(|&n| styles.get(n).is_some())
-                .collect();
+            let mut nodes: Vec<NodeId> = if self.animating.still(&styles) {
+                Vec::new()
+            } else {
+                tree.descendants(tree.root())
+                    .chain(tree.generated_boxes())
+                    .chain(tree.scroll_parts())
+                    .filter(|&n| styles.get(n).is_some())
+                    .collect()
+            };
             nodes.extend(
                 self.media
                     .tracks

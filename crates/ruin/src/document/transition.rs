@@ -53,6 +53,9 @@ pub(crate) fn layout_moves(
     }
     // A box on a motion path is placed against the box holding it, which may have moved or resized without it
     // (even one that draws nothing): when any box's geometry changed, those boxes are drawn again.
+    if !styles.any(|s| s.has_motion_path()) {
+        return moved <= budget;
+    }
     let resized = |(a, b): (&BoxLayout, &BoxLayout)| a.rect != b.rect || a.border != b.border || a.padding != b.padding;
     let mut on_paths = new
         .boxes
