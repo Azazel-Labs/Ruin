@@ -126,6 +126,24 @@ public partial class RuinPage
         }
     }
 
+    private bool _followUserSettings = true;
+
+    /// <summary>
+    /// Tell the page what the player set in their system: less motion (<c>prefers-reduced-motion</c>), more contrast
+    /// (<c>prefers-contrast</c>), the text size (<c>env(preferred-text-scale)</c>) and the accent color. Turn it off for a game that
+    /// has settings of its own for them.
+    /// </summary>
+    [Export]
+    public bool FollowUserSettings
+    {
+        get => _followUserSettings;
+        set
+        {
+            _followUserSettings = value;
+            _view?.Set(Native.FollowUserSettings, _followUserSettings);
+        }
+    }
+
     /// <summary>
     /// A button or link was activated, by a click, a key or a gamepad. <paramref name="id"/> is the element's, empty when it has
     /// none.
@@ -480,6 +498,7 @@ public partial class RuinPage
         _touchDevice = _view!.Get(Native.TouchDevice).AsInt32();
         _touchHaptics = _view!.Get(Native.TouchHaptics).AsBool();
         _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
+        _followUserSettings = _view!.Get(Native.FollowUserSettings).AsBool();
     }
 
     /// <summary>The names the extension has for its API.</summary>
@@ -492,6 +511,7 @@ public partial class RuinPage
         public static readonly StringName TouchDevice = "touch_device";
         public static readonly StringName TouchHaptics = "touch_haptics";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
+        public static readonly StringName FollowUserSettings = "follow_user_settings";
         public static readonly StringName Reload = "reload";
         public static readonly StringName ShowInspector = "show_inspector";
         public static readonly StringName LoadHtml = "load_html";
