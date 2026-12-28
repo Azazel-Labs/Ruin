@@ -55,8 +55,11 @@ impl Document {
     pub(crate) fn scene_input(&mut self, event: &Event) -> Vec<Event> {
         let mut out = Vec::new();
         let user = event.user;
-        let to =
-            |view: NodeId, node: SceneNode, event: SceneEvent| Event::new(user, view, EventKind::Scene { node, event });
+        let mods = event.mods;
+        let to = |view: NodeId, node: SceneNode, event: SceneEvent| Event {
+            mods,
+            ..Event::new(user, view, EventKind::Scene { node, event })
+        };
         match event.kind {
             EventKind::Press { x, y } | EventKind::ContextMenu { x, y, .. } | EventKind::Wheel { x, y, .. } => {
                 let Some(view) = self.scene_view_of(event.node) else {

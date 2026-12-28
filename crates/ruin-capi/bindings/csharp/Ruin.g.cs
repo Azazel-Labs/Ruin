@@ -1560,14 +1560,15 @@ namespace Ruin
     // events ------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Something one user's input did to an element.
+    /// Something one user's input did to an element. A later release may add fields after the last, which is why
+    /// `ruin_document_event` asks for its size.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinEvent
     {
         /// <summary>
         /// The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-        /// look up from it for what matters. It may have been removed since, and then names nothing.
+        /// `id` says what it's in. It may have been removed since, and then names nothing.
         /// </summary>
         public ulong node;
 
@@ -1637,10 +1638,23 @@ namespace Ruin
         public uint scene_event;
 
         /// <summary>
+        /// The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the
+        /// rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+        /// </summary>
+        public uint mods;
+
+        /// <summary>
         /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
         /// NUL-terminated.
         /// </summary>
         public RuinStr name;
+
+        /// <summary>
+        /// The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+        /// in `&lt;button id=buy&gt;`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+        /// element is gone by now. Held as `text` is.
+        /// </summary>
+        public RuinStr id;
     }
 
     /// <summary>
@@ -1708,7 +1722,7 @@ namespace Ruin
 
     public static partial class RuinSizes
     {
-        public const int RuinEvent = 104;
+        public const int RuinEvent = 120;
         public const int RuinAnimationEvent = 40;
     }
 
@@ -8235,15 +8249,18 @@ namespace Ruin
         public static extern nuint ruin_document_event_count(RuinDocument* doc);
 
         /// <summary>
-        /// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-        /// such event.
+        /// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+        /// `sizeof` your event, `ruin_document_event(doc, i, &amp;e, sizeof e)`. False when there's no such event.
+        ///
+        /// A later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only
+        /// what it has room for is written. In one built after, the fields this library doesn't know are zero.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `out` is null or writable.
+        /// `doc` is null or a live document; `out` is null or `size` writable bytes.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_event(RuinDocument* doc, nuint index, RuinEvent* @out);
+        public static extern bool ruin_document_event(RuinDocument* doc, nuint index, RuinEvent* @out, nuint size);
 
         /// <summary>
         /// Writes how far across and down an element's border box the target pixel `x`, `y` is (a press's or a drag's) to

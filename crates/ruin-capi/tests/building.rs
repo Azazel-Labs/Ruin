@@ -189,10 +189,15 @@ fn the_event_log_reads_what_input_did() {
         let mut events = Vec::new();
         for i in 0..ruin_document_event_count(doc) {
             let mut e = RuinEvent::default();
-            assert!(ruin_document_event(doc, i, &mut e));
+            assert!(ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()));
             events.push(e);
         }
-        assert!(!ruin_document_event(doc, events.len(), &mut RuinEvent::default()));
+        assert!(!ruin_document_event(
+            doc,
+            events.len(),
+            &mut RuinEvent::default(),
+            size_of::<RuinEvent>()
+        ));
         let press = events.iter().find(|e| e.kind == RUIN_EVENT_PRESS).expect("a press");
         assert_eq!(
             (press.x, press.y, press.user),

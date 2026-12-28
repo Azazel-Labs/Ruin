@@ -278,8 +278,8 @@ int main(int argc, char **argv) {
     int activated = 0;
     for (size_t i = 0; i < ruin_document_event_count(doc); i++) {
         RuinEvent e;
-        check(ruin_document_event(doc, i, &e), "read an event");
-        activated += e.kind == RUIN_EVENT_ACTIVATED && e.node == go;
+        check(ruin_document_event(doc, i, &e, sizeof e), "read an event");
+        activated += e.kind == RUIN_EVENT_ACTIVATED && ruin_str_is(e.id, "go");
     }
     check(activated == 1, "the log has the click");
     check_status(ruin_document_remove(doc, made), "remove the row");

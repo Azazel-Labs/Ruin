@@ -2,6 +2,12 @@
 #![allow(unsafe_code)]
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{density::*, document::*, domain::*, events::*, ffi::*, input::*};
+/// What a borrowed string says, read while its document still has it.
+fn bytes<'a>(RuinStr { ptr, len }: RuinStr) -> &'a [u8] {
+    // SAFETY: each test reads it before the call that frees it.
+    unsafe { std::slice::from_raw_parts(ptr.cast(), len) }
+}
+
 #[test]
 fn custom_input_exports_keys_context_and_borrowed_utf8() {
     // SAFETY: the test owns the document; all input strings and output pointers are live,
@@ -20,7 +26,7 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         let utf8 = "Éclair";
         ruin_document_text(doc, RuinStr::of(utf8));
         let mut text = RuinEvent::default();
-        assert!(ruin_document_event(doc, 0, &mut text));
+        assert!(ruin_document_event(doc, 0, &mut text, size_of::<RuinEvent>()));
         assert_eq!(
             (text.kind, text.node, text.user, text.time),
             (RUIN_EVENT_TEXT, b, 2, 0.25)
@@ -33,14 +39,16 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_MOD_SHIFT,
         );
         let mut key = RuinEvent::default();
-        assert!(ruin_document_event(doc, 1, &mut key));
+        assert!(ruin_document_event(doc, 1, &mut key, size_of::<RuinEvent>()));
         assert_eq!((key.kind, key.key, key.shift), (RUIN_EVENT_KEY, RUIN_NAV_DOWN, 1));
+        assert_eq!((key.mods, text.mods), (RUIN_MOD_SHIFT, 0), "as each happened");
         ruin_document_pointer_down(doc, 10.0, 12.0, RUIN_BUTTON_SECONDARY);
         let mut context = RuinEvent::default();
         assert!(ruin_document_event(
             doc,
             ruin_document_event_count(doc) - 1,
-            &mut context
+            &mut context,
+            size_of::<RuinEvent>()
         ));
         assert_eq!(
             (context.kind, context.x, context.y),
@@ -62,9 +70,9 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
             RUIN_MOD_SHIFT,
         );
         assert_eq!(ruin_document_event_count(doc), 2);
-        assert!(ruin_document_event(doc, 0, &mut key));
+        assert!(ruin_document_event(doc, 0, &mut key, size_of::<RuinEvent>()));
         assert_eq!(key.key, RUIN_NAV_CONTEXT_MENU);
-        assert!(ruin_document_event(doc, 1, &mut context));
+        assert!(ruin_document_event(doc, 1, &mut context, size_of::<RuinEvent>()));
         assert_eq!(
             (context.kind, context.node, context.user, context.keyboard),
             (RUIN_EVENT_CONTEXT_MENU, b, 2, 1)
@@ -77,6 +85,67 @@ fn custom_input_exports_keys_context_and_borrowed_utf8() {
         };
         assert_eq!(ruin_document_element_rect(doc, b, &mut rect), RUIN_OK);
         assert_eq!((context.x, context.y), (rect.x, rect.y + rect.height));
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn an_event_says_which_named_element_it_was_in() {
+    // SAFETY: the test owns the document; borrowed text is read before the next update.
+    unsafe {
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><div id=buy style='width:100px;height:80px'><b style='display:block;height:80px'>\
+              Buy</b></div><p style='margin:0;height:40px'>Coins</p></body>",
+        ));
+        ruin_document_update(doc, 400, 300, 1.0);
+        ruin_document_set_event_log(doc, true);
+        let buy = ruin_document_element(doc, RuinStr::of("buy"));
+        let press = |x, y| {
+            ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
+            ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
+            (0..ruin_document_event_count(doc))
+                .filter_map(|i| {
+                    let mut e = RuinEvent::default();
+                    ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()).then_some(e)
+                })
+                .rfind(|e| e.kind == RUIN_EVENT_PRESS)
+                .expect("a press")
+        };
+        let on_text = press(10.0, 10.0);
+        assert_ne!(on_text.node, buy, "the press is on what's in it");
+        assert_eq!(bytes(on_text.id), b"buy");
+        assert_eq!(bytes(press(10.0, 100.0).id), b"", "nothing there has an id");
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn an_event_is_read_by_programs_built_before_and_after_the_library() {
+    // SAFETY: the test owns the document, and each buffer is at least as long as the size passed with it.
+    unsafe {
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><button id=b style='width:100px;height:80px'>B</button></body>",
+        ));
+        ruin_document_update(doc, 400, 300, 1.0);
+        ruin_document_set_event_log(doc, true);
+        ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+        // One built with a later header has a longer event: what this library doesn't know is zero.
+        #[repr(C)]
+        struct Later {
+            now: RuinEvent,
+            more: [u64; 2],
+        }
+        let mut later = Later {
+            now: RuinEvent::default(),
+            more: [7, 7],
+        };
+        assert!(ruin_document_event(doc, 0, (&raw mut later).cast(), size_of::<Later>()));
+        assert_ne!(later.now.node, 0);
+        assert_eq!(later.more, [0, 0]);
+        // The size of a pointer, passed by mistake, writes nothing.
+        let mut e = RuinEvent::default();
+        assert!(!ruin_document_event(doc, 0, &mut e, size_of::<*mut RuinEvent>()));
+        assert_eq!((ruin_last_status(), e.node), (RUIN_ERROR_RANGE, 0));
         ruin_document_free(doc);
     }
 }
@@ -107,7 +176,7 @@ fn a_touch_beside_a_small_button_is_adjusted_onto_it() {
         };
         assert!(ruin_document_pointer_event(doc, &touch(RUIN_PHASE_DOWN)).taken);
         let mut adjusted = RuinEvent::default();
-        assert!(ruin_document_event(doc, 0, &mut adjusted));
+        assert!(ruin_document_event(doc, 0, &mut adjusted, size_of::<RuinEvent>()));
         assert_eq!(
             (adjusted.kind, adjusted.node, adjusted.x, adjusted.y),
             (RUIN_EVENT_TOUCH_ADJUSTED, b, 208.0, 224.0)
@@ -123,7 +192,7 @@ fn a_touch_beside_a_small_button_is_adjusted_onto_it() {
         assert_eq!(up.outcome, RUIN_OUTCOME_IGNORED);
         for i in 0..ruin_document_event_count(doc) {
             let mut e = RuinEvent::default();
-            assert!(ruin_document_event(doc, i, &mut e));
+            assert!(ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()));
             assert_ne!(e.kind, RUIN_EVENT_TOUCH_ADJUSTED);
         }
         ruin_document_free(doc);

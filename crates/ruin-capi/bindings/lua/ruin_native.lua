@@ -614,7 +614,9 @@ struct RuinEvent {
     float dy;
     uint64_t scene_node;
     uint32_t scene_event;
+    uint32_t mods;
     RuinStr name;
+    RuinStr id;
 };
 struct RuinTransitionEvent {
     RuinNode node;
@@ -634,7 +636,7 @@ size_t ruin_document_transition_event_count(RuinDocument *doc);
 bool ruin_document_transition_event(RuinDocument *doc, size_t index, RuinTransitionEvent *out);
 RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 size_t ruin_document_event_count(RuinDocument *doc);
-bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
+bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out, size_t size);
 RuinStatus ruin_document_fraction_in(RuinDocument *doc, RuinNode node, float x, float y, float *across, float *down);
 size_t ruin_document_animation_event_count(RuinDocument *doc);
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
@@ -2277,7 +2279,7 @@ return {
         RuinAnnouncement = { 32, 24 },
         RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },
-        RuinEvent = { 104, 88 },
+        RuinEvent = { 120, 96 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },
         RuinCue = { 24, 24 },

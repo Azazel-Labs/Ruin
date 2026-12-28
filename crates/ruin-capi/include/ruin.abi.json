@@ -6151,8 +6151,8 @@
     {
      "kind": "struct",
      "name": "RuinEvent",
-     "docs": "Something one user's input did to an element.",
-     "size": {"64": 104, "32": 88},
+     "docs": "Something one user's input did to an element. A later release may add fields after the last, which is why\n`ruin_document_event` asks for its size.",
+     "size": {"64": 120, "32": 96},
      "align": {"64": 8, "32": 8},
      "size_asserted": true,
      "fields": [
@@ -6160,7 +6160,7 @@
        "name": "node",
        "type": "RuinNode",
        "offset": {"64": 0, "32": 0},
-       "docs": "The element. For a press, a drag and a release, the deepest element under the pointer when it went down;\nlook up from it for what matters. It may have been removed since, and then names nothing."
+       "docs": "The element. For a press, a drag and a release, the deepest element under the pointer when it went down;\n`id` says what it's in. It may have been removed since, and then names nothing."
       },
       {
        "name": "kind",
@@ -6236,12 +6236,27 @@
       },
       {"name": "scene_event", "type": "u32", "values": "RuinSceneEventKind", "offset": {"64": 80, "32": 72}},
       {
+       "name": "mods",
+       "type": "u32",
+       "values": "RuinMods",
+       "offset": {"64": 84, "32": 76},
+       "docs": "The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the\nrest, or'd, as `ruin_document_key` last said: for a click that adds to a selection."
+      },
+      {
        "name": "name",
        "type": "RuinStr",
        "is": "string",
        "null": "empty",
-       "offset": {"64": 88, "32": 76},
+       "offset": {"64": 88, "32": 80},
        "docs": "For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not\nNUL-terminated."
+      },
+      {
+       "name": "id",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 104, "32": 88},
+       "docs": "The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture\nin `<button id=buy>`. So `ruin_str_is(e.id, \"buy\")` says which button it was. Empty when none has one, or the\nelement is gone by now. Held as `text` is."
       }
      ]
     },
@@ -6497,7 +6512,7 @@
     {
      "kind": "function",
      "name": "ruin_document_event",
-     "docs": "Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no\nsuch event.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "docs": "Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass\n`sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.\n\nA later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only\nwhat it has room for is written. In one built after, the fields this library doesn't know are zero.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or `size` writable bytes.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "index", "type": "usize"},
@@ -6508,7 +6523,8 @@
        "direction": "out",
        "null": "refused",
        "valid": {"until": "next_call", "on": "doc"}
-      }
+      },
+      {"name": "size", "type": "usize"}
      ],
      "returns": {"type": "bool", "failure": false}
     },

@@ -288,8 +288,8 @@ libraries already have both. With winit, `ruin::winit` [does all of this](guide.
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
   it.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
-  element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
-  holds, for a click that adds to a selection. Context Menu and Shift+F10 log the same event with
+  element under it, where a context menu opens. Every event's `mods` says which modifier keys the user held then,
+  for a click that adds to a selection, and `Document::modifiers(user)` which they hold now. Context Menu and Shift+F10 log the same event with
   `keyboard: true` on the focused control, anchored to its drawn bottom-left corner after scrolling it into
   view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
   while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.

@@ -13,6 +13,7 @@ use ruin::{AnimationEventKind, EventKind, SceneEvent};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, put, with, with_change, with_status};
+use crate::input::mod_bits;
 
 /// A button or link was activated, by a click, a key or a gamepad.
 pub const RUIN_EVENT_ACTIVATED: u32 = 0;
@@ -126,12 +127,13 @@ pub const RUIN_NAV_CONTEXT_MENU: u32 = 22;
 /// Something newer than this header knows.
 pub const RUIN_EVENT_OTHER: u32 = 255;
 
-/// Something one user's input did to an element.
+/// Something one user's input did to an element. A later release may add fields after the last, which is why
+/// [`ruin_document_event`] asks for its size.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinEvent {
     /// The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-    /// look up from it for what matters. It may have been removed since, and then names nothing.
+    /// `id` says what it's in. It may have been removed since, and then names nothing.
     pub node: RuinNode,
     /// What happened: [`RUIN_EVENT_ACTIVATED`] and the rest.
     #[cfg_attr(abi, values(RuinEventKind))]
@@ -168,10 +170,21 @@ pub struct RuinEvent {
     pub scene_node: u64,
     #[cfg_attr(abi, values(RuinSceneEventKind))]
     pub scene_event: u32,
+    /// The modifier keys the user held when it happened, [`RUIN_MOD_SHIFT`](crate::input::RUIN_MOD_SHIFT) and the
+    /// rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+    #[cfg_attr(abi, values(RuinMods))]
+    pub mods: u32,
     /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
     /// NUL-terminated.
     pub name: RuinStr,
+    /// The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+    /// in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+    /// element is gone by now. Held as `text` is.
+    pub id: RuinStr,
 }
+
+/// The smallest `size` that [`ruin_document_event`] takes: a [`RuinEvent`]'s in the first release that asked.
+const FIRST_EVENT_SIZE: usize = std::mem::offset_of!(RuinEvent, id) + size_of::<RuinStr>();
 
 /// A navigation key's `RUIN_NAV_*` number.
 pub(crate) fn nav_code(key: ruin::Key) -> u32 {
@@ -350,7 +363,7 @@ pub struct RuinAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 104);
+const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 120);
 const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
@@ -375,19 +388,34 @@ pub unsafe extern "C" fn ruin_document_event_count(doc: *mut RuinDocument) -> us
     unsafe { with(doc, 0, |d| Ok(d.doc.events().len())) }
 }
 
-/// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-/// such event.
+/// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+/// `sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.
+///
+/// A later release may add fields to the end of [`RuinEvent`]. A program built before that has a smaller one, and only
+/// what it has room for is written. In one built after, the fields this library doesn't know are zero.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `out` is null or writable.
+/// `doc` is null or a live document; `out` is null or `size` writable bytes.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, required(out))]
-pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usize, out: *mut RuinEvent) -> bool {
-    // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
+pub unsafe extern "C" fn ruin_document_event(
+    doc: *mut RuinDocument,
+    index: usize,
+    out: *mut RuinEvent,
+    size: usize,
+) -> bool {
+    // SAFETY: the caller promises `doc` is null or live, and `out` null or `size` writable bytes.
     unsafe {
         with(doc, false, |d| {
-            let out = out.as_mut().ok_or_else(|| Fail::null("out"))?;
+            if out.is_null() {
+                return Err(Fail::null("out"));
+            }
+            if size < FIRST_EVENT_SIZE {
+                return Err(Fail::range(format!(
+                    "`size` is {size}, less than a RuinEvent's {FIRST_EVENT_SIZE}: pass sizeof the event, not of a pointer to it"
+                )));
+            }
             let Some(e) = d.doc.events().get(index) else {
                 return Ok(false);
             };
@@ -395,6 +423,8 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
             let mut ev = RuinEvent {
                 node: handle_of(e.node),
                 user: e.user.number().into(),
+                mods: mod_bits(e.mods),
+                id: RuinStr::of(d.doc.closest_id(e.node).unwrap_or("")),
                 ..RuinEvent::default()
             };
             ev.kind = match &e.kind {
@@ -483,7 +513,11 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                 }
                 _ => RUIN_EVENT_OTHER,
             };
-            *out = ev;
+            // As bytes: the caller's event may end sooner than this one, or later.
+            let known = size.min(size_of::<RuinEvent>());
+            let bytes = out.cast::<u8>();
+            std::ptr::copy_nonoverlapping((&raw const ev).cast::<u8>(), bytes, known);
+            bytes.add(known).write_bytes(0, size - known);
             Ok(true)
         })
     }

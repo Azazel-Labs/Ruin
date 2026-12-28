@@ -142,7 +142,7 @@ fn a_scene_node_is_hovered_pressed_and_clicked_and_its_events_say_so() {
         let mut seen = Vec::new();
         let mut e = RuinEvent::default();
         for i in 0..ruin_document_event_count(doc) {
-            assert!(ruin_document_event(doc, i, &mut e));
+            assert!(ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()));
             if e.kind == RUIN_EVENT_SCENE {
                 assert_eq!((e.node, e.scene_node), (a, node));
                 seen.push(e.scene_event);

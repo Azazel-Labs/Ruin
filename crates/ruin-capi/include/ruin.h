@@ -3674,10 +3674,11 @@ RuinChange ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // Something newer than this header knows.
 #define RUIN_EVENT_OTHER 255u
 
-// Something one user's input did to an element.
+// Something one user's input did to an element. A later release may add fields after the last, which is why
+// `ruin_document_event` asks for its size.
 typedef struct RuinEvent {
     // The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-    // look up from it for what matters. It may have been removed since, and then names nothing.
+    // `id` says what it's in. It may have been removed since, and then names nothing.
     RuinNode node;
     // What happened: `RUIN_EVENT_ACTIVATED` and the rest.
     uint32_t kind;
@@ -3711,9 +3712,16 @@ typedef struct RuinEvent {
     // `RUIN_SCENE_*` event.
     uint64_t scene_node;
     uint32_t scene_event;
+    // The modifier keys the user held when it happened, `RUIN_MOD_SHIFT` and the
+    // rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+    uint32_t mods;
     // For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
     // NUL-terminated.
     RuinStr name;
+    // The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+    // in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+    // element is gone by now. Held as `text` is.
+    RuinStr id;
 } RuinEvent;
 
 // A keyframe animation started (its delay over).
@@ -3819,7 +3827,7 @@ typedef struct RuinAnimationEvent {
     uint32_t pseudo;
 } RuinAnimationEvent;
 
-RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 104, RuinEvent_is_104_bytes);
+RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 120, RuinEvent_is_120_bytes);
 RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
@@ -3834,12 +3842,15 @@ RuinChange ruin_document_set_event_log(RuinDocument *doc, bool on);
 // `doc` is null or a live document.
 size_t ruin_document_event_count(RuinDocument *doc);
 
-// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-// such event.
+// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+// `sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.
+//
+// A later release may add fields to the end of `RuinEvent`. A program built before that has a smaller one, and only
+// what it has room for is written. In one built after, the fields this library doesn't know are zero.
 //
 // Safety:
-// `doc` is null or a live document; `out` is null or writable.
-bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
+// `doc` is null or a live document; `out` is null or `size` writable bytes.
+bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out, size_t size);
 
 // Writes how far across and down an element's border box the target pixel `x`, `y` is (a press's or a drag's) to
 // `across` and `down`, each from 0 to 1 and held there when it's outside: through the transforms and the scrolls

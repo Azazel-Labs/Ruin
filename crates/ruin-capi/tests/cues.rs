@@ -31,7 +31,7 @@ fn a_wall_blocks_cues_and_logs_once() {
         let blocked = (0..ruin_document_event_count(doc))
             .filter_map(|i| {
                 let mut e = RuinEvent::default();
-                ruin_document_event(doc, i, &mut e).then_some(e)
+                ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()).then_some(e)
             })
             .filter(|e| e.kind == RUIN_EVENT_NAV_BLOCKED)
             .map(|e| (e.node, e.key))

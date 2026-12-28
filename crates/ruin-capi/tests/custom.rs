@@ -32,7 +32,7 @@ fn a_host_raises_events_of_its_own_and_reads_them_back() {
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_event_count(doc), 1);
         let mut e = RuinEvent::default();
-        assert!(ruin_document_event(doc, 0, &mut e));
+        assert!(ruin_document_event(doc, 0, &mut e, size_of::<RuinEvent>()));
         assert_eq!((e.node, e.kind, e.user), (knob, RUIN_EVENT_CUSTOM, 1));
         assert_eq!(bytes(e.name), b"knob-change");
         assert_eq!(bytes(e.text), b"0.75");
@@ -151,7 +151,7 @@ fn a_host_defines_elements_whose_presses_are_its_own() {
         let kinds: Vec<u32> = (0..ruin_document_event_count(doc))
             .map(|i| {
                 let mut e = RuinEvent::default();
-                assert!(ruin_document_event(doc, i, &mut e));
+                assert!(ruin_document_event(doc, i, &mut e, size_of::<RuinEvent>()));
                 e.kind
             })
             .collect();

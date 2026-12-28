@@ -90,7 +90,7 @@ final class RuinPage: ObservableObject {
     private var pressed: [RuinNode] {
         (0..<ruin_document_event_count(doc)).compactMap { index in
             var event = RuinEvent()
-            guard ruin_document_event(doc, index, &event), event.kind == RUIN_EVENT_ACTIVATED else { return nil }
+            guard ruin_document_event(doc, index, &event, MemoryLayout<RuinEvent>.size), event.kind == RUIN_EVENT_ACTIVATED else { return nil }
             return event.node
         }
     }

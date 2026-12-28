@@ -94,7 +94,12 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
         ruin_document_text(doc, RuinStr::of("ch"));
         use ruin_capi::events::*;
         let mut event = RuinEvent::default();
-        assert!(ruin_document_event(doc, ruin_document_event_count(doc) - 1, &mut event));
+        assert!(ruin_document_event(
+            doc,
+            ruin_document_event_count(doc) - 1,
+            &mut event,
+            size_of::<RuinEvent>()
+        ));
         assert_eq!(event.kind, RUIN_EVENT_TEXT);
         assert_eq!(event.node, state.first);
         assert_eq!(
@@ -103,7 +108,7 @@ fn menus_accept_host_keys_and_deliver_check_activation_once() {
         );
         ruin_document_key(doc, RuinStr::of("Enter"), RuinStr::of("Enter"), RUIN_PRESS_DOWN, 0);
         let count = ruin_document_event_count(doc);
-        assert!(ruin_document_event(doc, count - 2, &mut event));
+        assert!(ruin_document_event(doc, count - 2, &mut event, size_of::<RuinEvent>()));
         assert_eq!((event.kind, event.key), (RUIN_EVENT_KEY, RUIN_NAV_ENTER));
         step(im, doc, &mut state);
         assert!(state.on);
