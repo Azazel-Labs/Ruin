@@ -47,7 +47,6 @@ pub(crate) fn measure_box(
     };
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
     if inputs.run_mode == crate::flow::RunMode::PerformLayout
-        && bands.is_empty()
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
     {
         let resolve = |r: crate::flow::Rect<crate::flow::LengthPercentage>| {

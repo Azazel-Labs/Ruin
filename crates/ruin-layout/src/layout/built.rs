@@ -1048,12 +1048,13 @@ impl boxes::Measure for Measurer<'_> {
         style: &crate::flow::Style,
         bands: &[crate::text::Band],
     ) -> (crate::flow::LayoutOutput, f32) {
-        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
+        // The floats it's beside now, before its baselines are read: those of the last layout may have moved its lines.
         let performed = inputs.run_mode == crate::flow::RunMode::PerformLayout;
         if performed && let Some((leaf, _)) = self.of(kind) {
             let other = leaf.set_bands(bands);
             self.rebanded |= other;
         }
+        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
         let from = match inputs.run_mode {
             // Beside floats, it lays out by where it is, not by its width alone.
             _ if !bands.is_empty() => f32::INFINITY,
