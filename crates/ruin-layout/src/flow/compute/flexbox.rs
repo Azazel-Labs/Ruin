@@ -191,6 +191,13 @@ thread_local! {
     static FLEX_LINES: Pool<FlexLine<'static>> = const { Pool::new() };
 }
 
+/// Lets go of what's kept between layouts (see [`Pool::empty`]).
+#[allow(dead_code)]
+pub(crate) fn empty_pools() {
+    FLEX_ITEMS.with(Pool::empty);
+    FLEX_LINES.with(Pool::empty);
+}
+
 /// A container's lines, borrowing its items, in a vector from [`FLEX_LINES`] that goes back when dropped.
 struct Lines<'a>(Vec<FlexLine<'a>>);
 
