@@ -29,7 +29,13 @@ if [ "${1:-}" != --in-session ]; then
   screen=$!
   sleep 1
   mkdir -m 700 "$work/run"
-  DISPLAY=$display XDG_RUNTIME_DIR=$work/run WORK=$work SITE=$site RUN=$run PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
+  # Settings of its own, so that yours stay as they are, and a sound card that plays into nothing: with none at all, the
+  # program Orca speaks through (speech-dispatcher 0.12) waits for ever once it's told to stop, and Orca with it.
+  mkdir -p "$work/config/speech-dispatcher"
+  cp -r /etc/speech-dispatcher/. "$work/config/speech-dispatcher"
+  printf 'AudioOutputMethod "alsa"\nAudioALSADevice "null"\n' >> "$work/config/speech-dispatcher/speechd.conf"
+  DISPLAY=$display XDG_RUNTIME_DIR=$work/run XDG_CONFIG_HOME=$work/config \
+    WORK=$work SITE=$site RUN=$run PAGE=$page RUIN=${RUIN:-$root/target/debug/ruin} \
     dbus-run-session -- bash "$0" --in-session "$@" 2> "$work/errors.log" || { cat "$work/errors.log" >&2; exit 1; }
   exit
 fi
