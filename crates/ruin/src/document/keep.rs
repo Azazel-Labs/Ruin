@@ -10,7 +10,7 @@ use crate::document::focus::{FocusFrom, User};
 
 impl Document {
     /// Carries what users did on `old`, an earlier version of this page, into this one, for a live reload that
-    /// loses nothing: how far each scroll container is scrolled, each user's focus and their caret and selection
+    /// loses nothing: how far each scroll container is scrolled, where the mouse is and so what it hovers, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
     /// effects first). Host media preferences, input capabilities, resolution, screen, environment variables, touch adjustment and the shared job
@@ -34,6 +34,7 @@ impl Document {
         self.set_edit_menu(old.edit_menu());
         self.set_platform(old.platform());
         self.keep_playing_from(old);
+        self.keep_pointers_from(old);
         self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();

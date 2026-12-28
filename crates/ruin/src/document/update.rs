@@ -93,7 +93,7 @@ impl Document {
             }
             damage = self.joined(damage, Self::update_pass, viewport);
         }
-        if self.sync_deferred_focus() | self.sync_navigation_focus() {
+        if self.sync_deferred_focus() | self.sync_navigation_focus() | self.point_kept_pointers() {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
         // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list

@@ -120,6 +120,7 @@ mod random_changes;
 mod recolor;
 mod redraw;
 mod registered;
+mod reloading;
 mod restyle;
 mod ruby;
 mod scenes3d;

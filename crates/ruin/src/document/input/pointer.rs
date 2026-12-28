@@ -163,6 +163,9 @@ pub(super) struct Pointers {
     clicks: [Clicks; USERS as usize],
     /// Each user's pointer's last state.
     latest: [Option<Pointer>; USERS as usize],
+    /// Each user's mouse or pen as it was over the version of the page before this one: see
+    /// [`Document::point_kept_pointers`].
+    kept: [Option<Pointer>; USERS as usize],
     /// What flings and the right stick scrolled that no scroll container took: see
     /// [`Document::take_unscrolled`].
     pub(super) unscrolled: (f32, f32),
@@ -232,6 +235,7 @@ impl Document {
 
     /// The track of `user`'s pointer `p`, made if it's new, with `p` as its state.
     fn track(&mut self, user: User, p: Pointer) -> usize {
+        self.input.pointers.kept[user.index()] = None;
         self.input.pointers.latest[user.index()] = Some(p);
         let tracks = &mut self.input.pointers.tracks;
         if let Some(i) = tracks.iter().position(|t| t.user == user && t.pointer.same(&p)) {
@@ -260,6 +264,35 @@ impl Document {
             sampled: 0,
         });
         tracks.len() - 1
+    }
+
+    /// Keeps where `old`'s pointers are, for [`Document::point_kept_pointers`]. Those that `old` kept and was never shown
+    /// with are still there.
+    pub(crate) fn keep_pointers_from(&mut self, old: &Document) {
+        let from = &old.input.pointers;
+        for (kept, (latest, waiting)) in self
+            .input
+            .pointers
+            .kept
+            .iter_mut()
+            .zip(from.latest.iter().zip(&from.kept))
+        {
+            *kept = waiting.or(*latest).filter(|p| p.kind != PointerKind::Touch);
+        }
+    }
+
+    /// Points at this page, once it's laid out, with the pointers that were over the version before it and haven't moved
+    /// since, as a browser does. Returns whether that changed what's hovered.
+    pub(crate) fn point_kept_pointers(&mut self) -> bool {
+        let mut changed = false;
+        for user in (1..=USERS).filter_map(User::new) {
+            if let Some(p) = self.input.pointers.kept[user.index()].take() {
+                let before = self.hovered(user);
+                self.pointer_move(user, p);
+                changed |= self.hovered(user) != before;
+            }
+        }
+        changed
     }
 
     fn find_track(&self, user: User, p: &Pointer) -> Option<usize> {
@@ -1089,6 +1122,7 @@ impl Document {
     /// `user`'s pointer `p` left the page (or, `cancel`led, was taken away mid-press).
     pub(super) fn pointer_gone(&mut self, user: User, p: Pointer, cancel: bool) -> Response {
         let u = user.index();
+        self.input.pointers.kept[u] = None;
         let Some(i) = self.find_track(user, &p) else {
             return Response::IGNORED;
         };
