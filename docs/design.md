@@ -2760,7 +2760,7 @@ what's still to come to all of them, not a release schedule.
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | `menu_bar`, `menu`, `menu_item`, `menu_check` | arrows, Home and End, Enter, Escape a level at a time, Tab out, and typing a label's start; [menu behavior](menus.md) |  |
 | Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
 | Toasts | `toasts` | `toasts` | `toasts` | — | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
-| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
+| [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `tip`, `enabled`, `mixed`, `prop_many`, `prop_list` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
 | Modal | — | — | — | — |  | next |
 | Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
@@ -2771,9 +2771,8 @@ What one of them lacks, and why:
 - **tooltip**: C, to come: C has no function for it.
 - **combo of an enum**: C, C's enums are numbers: `ruin_ui_combo` takes the index.
 - **toasts**: C, on its way, with the next change to C's functions.
-- **row with a tip, or turned off**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
-- **row for several objects**: `ruin::widgets`, to come: `prop` takes a name alone; `ui!`, to come, with the widgets.
-- **list whose items are added, moved and removed**: `ruin::widgets`, to come; `ui!`, to come, with the widgets; C, to come: C has no function for it.
+- **list whose items are added, moved and removed**: C, to come: C has no function for it.
+- **list whose items have rows of their own**: C, to come: C has no function for it.
 - **rows made of a Rust type**: `ruin::widgets`, to come: each field needs a `Var`, which `#[derive(Bind)]` could make; `ui!`, to come, with the widgets; C, a C struct doesn't say what its fields are: build a row for each.
 <!-- controls end -->
 
@@ -3326,6 +3325,8 @@ differences, not a claim of complete browser compatibility. The
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
   Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
   [List selection](input.md#selecting-list-box-ranges) records Ruin's gesture and event-timing policy.
+- **`:hover` under a pointer that rests:** when the page moves or changes under it, what it hovers is found again once the
+  pointer moves or scrolls. A browser finds it again after the layout.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing

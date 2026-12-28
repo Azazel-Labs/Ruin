@@ -362,6 +362,20 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "prop_many",
+        args: &["name", "values"],
+        more: false,
+        body: true,
+        handler: false,
+    },
+    Spec {
+        name: "prop_list",
+        args: &["name", "items", "new"],
+        more: false,
+        body: true,
+        handler: false,
+    },
+    Spec {
         name: "prop_wide",
         args: &[],
         more: false,

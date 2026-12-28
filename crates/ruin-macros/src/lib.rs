@@ -186,6 +186,14 @@ enum Item {
         options: words::Options,
         arms: Vec<words::Arm>,
     },
+    /// A property's row for several objects, or a list of them: what's built for a value the row names.
+    PropOf {
+        name: Ident,
+        args: Vec<Expr>,
+        options: words::Options,
+        value: Ident,
+        body: Vec<Named>,
+    },
     Element {
         tag: Ident,
         classes: Vec<String>,
@@ -419,6 +427,16 @@ impl Parse for Item {
                     layout: args.remove(0),
                     name,
                     options,
+                });
+            }
+            if matches!(n.as_str(), "prop_many" | "prop_list") && input.peek(syn::token::Brace) {
+                let (value, body) = words::parse_named_body(input, &name)?;
+                return Ok(Item::PropOf {
+                    name,
+                    args,
+                    options,
+                    value,
+                    body,
                 });
             }
             let body = if input.peek(syn::token::Brace) {
@@ -917,7 +935,7 @@ impl Cx {
                 handler,
             } => {
                 let before = options.before(self);
-                let made = self.widget(name, args, body.as_deref(), handler.as_ref());
+                let made = self.widget(name, args, options, body.as_deref(), handler.as_ref());
                 if before.is_empty() {
                     made
                 } else {
@@ -932,6 +950,17 @@ impl Cx {
             } => {
                 let before = options.before(self);
                 let made = self.dock(name, layout, options, arms);
+                quote! {{ #before #made }}
+            }
+            Item::PropOf {
+                name,
+                args,
+                options,
+                value,
+                body,
+            } => {
+                let before = options.before(self);
+                let made = self.prop_of(name, args, options, value, body);
                 quote! {{ #before #made }}
             }
             Item::Component {
@@ -1078,7 +1107,14 @@ impl Cx {
         }
     }
 
-    fn widget(&self, name: &Ident, args: &[Expr], body: Option<&[Named]>, handler: Option<&Expr>) -> TokenStream {
+    fn widget(
+        &self,
+        name: &Ident,
+        args: &[Expr],
+        options: &words::Options,
+        body: Option<&[Named]>,
+        handler: Option<&Expr>,
+    ) -> TokenStream {
         let (ui, doc, parent) = (&self.ui, &self.doc, &self.parent);
         let text = |e: &Expr| quote! { ::core::convert::AsRef::<str>::as_ref(&(#e)) };
         // Every method is named with the page's span, the widget's name's: `#[track_caller]` records its line
@@ -1088,7 +1124,7 @@ impl Cx {
         let held = body.unwrap_or_default();
         match name.to_string().as_str() {
             "split_h" | "split_v" => return self.split(name, args, held),
-            "prop_node" => return self.prop_node(name, args, held),
+            "prop_node" => return self.prop_node(name, args, options, held),
             "tree_view" => return self.tree_view(name, args, held),
             "tree_item" => return self.tree_item(name, args, body),
             _ => {}
@@ -1129,7 +1165,7 @@ impl Cx {
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #h) }
             }
             "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
-            | "prop_when" | "color" | "color3" => {
+            | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v)) }
             }
@@ -1149,7 +1185,19 @@ impl Cx {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
-            "window" | "panel" | "menu" | "prop" => {
+            "prop" => {
+                let row = options.prop(self, &args[0]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row) }
+            }
+            "prop_when" => {
+                let (row, on) = (options.prop(self, &args[0]), &args[1]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row, &(#on)) }
+            }
+            "prop_or" => {
+                let (row, v, default) = (options.prop(self, &args[0]), &args[1], &args[2]);
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #row, &(#v), #default) }
+            }
+            "window" | "panel" | "menu" => {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
@@ -1157,7 +1205,7 @@ impl Cx {
                 let value = &args[0];
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#value)) }
             }
-            "prop_or" | "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
+            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }

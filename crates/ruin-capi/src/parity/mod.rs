@@ -107,6 +107,8 @@ enum Step {
     Wait(u32),
     /// The clock goes on by this much.
     Seconds(f64),
+    /// One and then the other, compared after both: for what the first leaves different on purpose.
+    Both(&'static Step, &'static Step),
 }
 
 /// What the controls edit: each uses what it needs of it, and all of it's compared after each step.

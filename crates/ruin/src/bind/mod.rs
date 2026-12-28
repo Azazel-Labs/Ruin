@@ -320,6 +320,12 @@ impl<T> Var<T> {
         self.0.value.borrow().clone()
     }
 
+    /// Calls `f` with the value, without copying it or making the binding running now depend on it.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn peek_with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        f(&self.0.value.borrow())
+    }
+
     /// Sets the value. When it's different, the bindings that read it run at the next flush.
     pub fn set(&self, value: T)
     where
