@@ -206,9 +206,7 @@ impl Scene {
             | Scene::ParseFrame
             | Scene::TableStart
             | Scene::GridStart
-            | Scene::OpenDocument { .. } => {
-                Frames { warmup: 2, timed: 20 }
-            }
+            | Scene::OpenDocument { .. } => Frames { warmup: 2, timed: 20 },
             Scene::ParseSheet => Frames { warmup: 3, timed: 30 },
             Scene::ParseMany => Frames { warmup: 1, timed: 10 },
             _ => Frames { warmup: 30, timed: 300 },
