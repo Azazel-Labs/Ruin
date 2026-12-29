@@ -1,5 +1,7 @@
 //! How far a cloud of points spreads, and which way.
 
+use ruin_css::sort::Sort as _;
+
 use super::super::math::{add, along, cross, dot, length, scale, sub, unit};
 use super::super::{Draw3d, Px, Vec3};
 use super::{faint, thin};
@@ -71,7 +73,7 @@ impl Spread {
             ways[q] = add(scale(a, s), scale(b, c));
         }
         let mut axes = [0, 1, 2].map(|k| scale(ways[k], m[k][k].max(0.0).sqrt()));
-        axes.sort_by(|a, b| length(*b).total_cmp(&length(*a)));
+        axes.order_by(|a, b| length(*b).total_cmp(&length(*a)));
         // One it hardly spreads along is what's left of rounding.
         let most = length(axes[0]);
         let axes = axes.map(|a| if length(a) < most * 1e-3 { [0.0; 3] } else { a });

@@ -276,18 +276,18 @@ impl Shells {
         volume.blur(reach);
         // The density that so many of the points have at least.
         let mut found: Vec<f32> = points.iter().map(|p| volume.amount(*p)).collect();
-        found.sort_unstable_by(|a, b| b.total_cmp(a));
+        found.sort_by(f32::total_cmp);
         let mut shares: Vec<f32> = shares
             .iter()
             .copied()
             .filter(|s| *s > 0.0)
             .map(|s| s.min(1.0))
             .collect();
-        shares.sort_unstable_by(f32::total_cmp);
+        shares.sort_by(f32::total_cmp);
         let shell = |share: f32| {
             let last = (share * many).ceil() as usize;
             // A hair less than the last one's, which is then in it.
-            let density = found[last.clamp(1, found.len()) - 1] * 0.999;
+            let density = found[found.len() - last.clamp(1, found.len())] * 0.999;
             Shell {
                 share,
                 density,

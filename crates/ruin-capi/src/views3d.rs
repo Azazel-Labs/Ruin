@@ -304,14 +304,18 @@ pub(crate) fn seen_from(d: &RuinDocument) -> Result<Camera, Fail> {
     })
 }
 
+#[cold]
+#[inline(never)]
+fn not_drawing() -> Fail {
+    Fail::new(
+        RUIN_ERROR_STATE,
+        "nothing 3D is being drawn: call ruin_view3d_begin or ruin_model3d_begin first",
+    )
+}
+
 /// Adds a shape to the frame being recorded, in its style.
 pub(crate) fn add(d: &mut RuinDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fail> {
-    let r = d.drawing3d.as_mut().ok_or_else(|| {
-        Fail::new(
-            RUIN_ERROR_STATE,
-            "nothing 3D is being drawn: call ruin_view3d_begin or ruin_model3d_begin first",
-        )
-    })?;
+    let r = d.drawing3d.as_mut().ok_or_else(not_drawing)?;
     let (fill, pick, light, on_top) = (r.fill, r.pick, r.light, r.on_top);
     let stroke = r.stroke.map(|s| s.hidden(r.hidden.unwrap_or(HIDDEN)).at_least(r.least));
     // Text is set in the view element's font.

@@ -108,9 +108,16 @@ impl Mesh {
                 }
             }
             // Lines with ends from their ends first, then those that close.
-            let mut starts: Vec<[u32; 2]> = joins.keys().copied().collect();
-            starts.sort_unstable_by_key(|s| (joins[s].1.len() != 1, *s));
-            for start in starts {
+            let (mut ends, mut others) = (Vec::new(), Vec::new());
+            for (&[i, j], (_, to)) in &joins {
+                let list = if to.len() == 1 { &mut ends } else { &mut others };
+                list.push((u64::from(i) << 32) | u64::from(j));
+            }
+            // As numbers they're quick to sort, and the sort is one that's in the library already.
+            ends.sort_unstable();
+            others.sort_unstable();
+            for start in ends.into_iter().chain(others) {
+                let start = [(start >> 32) as u32, start as u32];
                 let mut line = Vec::new();
                 let mut at = start;
                 while let Some((p, to)) = joins.get_mut(&at) {

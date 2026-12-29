@@ -104,8 +104,19 @@ impl Fail {
         }
     }
 
+    #[cold]
+    #[inline(never)]
     pub(crate) fn null(what: &str) -> Fail {
         Fail::new(RUIN_ERROR_NULL, format!("{what} is null"))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn spoiled(what: &str) -> Fail {
+        Fail::new(
+            RUIN_ERROR_STATE,
+            format!("this {what} panicked before: free it and make another"),
+        )
     }
 
     pub(crate) fn range(message: impl Into<String>) -> Fail {
@@ -128,7 +139,10 @@ thread_local! {
     static LAST: RefCell<(RuinStatus, String)> = const { RefCell::new((RUIN_OK, String::new())) };
 }
 
-/// Keeps `fail` as this thread's last failure, and returns its status.
+/// Keeps `fail` as this thread's last failure, and returns its status. This and what else a call does when it fails is out
+/// of line, as each of the library's functions would have a copy of it.
+#[cold]
+#[inline(never)]
 fn remember(fail: Fail) -> RuinStatus {
     LAST.with(|last| {
         let mut last = last.borrow_mut();
@@ -141,7 +155,9 @@ fn remember(fail: Fail) -> RuinStatus {
 }
 
 /// Keeps a panic's message as this thread's last failure, and returns [`RUIN_ERROR_PANIC`].
-fn remember_panic(payload: &(dyn std::any::Any + Send)) -> RuinStatus {
+#[cold]
+#[inline(never)]
+fn remember_panic(payload: Box<dyn std::any::Any + Send>) -> RuinStatus {
     let what = payload
         .downcast_ref::<&str>()
         .copied()
@@ -155,7 +171,7 @@ pub(crate) fn run<T>(f: impl FnOnce() -> Result<T, Fail>) -> Result<T, RuinStatu
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err(remember(e)),
-        Err(payload) => Err(remember_panic(&*payload)),
+        Err(payload) => Err(remember_panic(payload)),
     }
 }
 
@@ -194,8 +210,7 @@ pub(crate) unsafe fn handle<'a, H: Handle>(h: *mut H) -> Result<&'a mut H, Fail>
         return Err(Fail::null(H::NAME));
     };
     if *handle.poisoned() {
-        let message = format!("this {} panicked before: free it and make another", H::NAME);
-        return Err(Fail::new(RUIN_ERROR_STATE, message));
+        return Err(Fail::spoiled(H::NAME));
     }
     Ok(handle)
 }
@@ -213,7 +228,7 @@ unsafe fn run_with<H: Handle, T>(h: *mut H, f: impl FnOnce(&mut H) -> Result<T, 
         Ok(Err(e)) => Err(remember(e)),
         Err(payload) => {
             *handle.poisoned() = true;
-            Err(remember_panic(&*payload))
+            Err(remember_panic(payload))
         }
     }
 }
@@ -277,7 +292,7 @@ pub(crate) unsafe fn free<H>(h: *mut H) {
         drop(unsafe { Box::from_raw(h) });
     }));
     if let Err(payload) = dropped {
-        remember_panic(&*payload);
+        remember_panic(payload);
     }
 }
 
