@@ -16,7 +16,10 @@ use crate::paint::vector::{Path, PathStyle, Transform};
 
 /// How many programs an update makes before it looks ahead for more: fewer (a page that changed a little) aren't worth
 /// the look.
-pub(crate) const FEW: usize = 8;
+const FEW: usize = 8;
+
+/// The transform a patch looks ahead in ([`Programs::looks_ahead`]): every one it draws in at once.
+pub(crate) const PATCHED: u32 = u32::MAX;
 
 /// The fewest programs a thread is given: about as long as starting it takes, several times over.
 const A_THREAD: usize = 8;
@@ -165,7 +168,8 @@ impl Programs {
     }
 
     /// Whether an update that draws in transform `xform` should look for the programs of what's left in it
-    /// ([`Build::programs_after`]).
+    /// ([`Build::programs_after`], [`Build::programs_of`]): once it has made a few, so one whose paths are drawn from
+    /// masks, or as before, never does.
     #[inline]
     pub(crate) fn looks_ahead(&self, xform: u32) -> bool {
         #[cfg(test)]
@@ -292,35 +296,29 @@ impl Build {
         self.programs = programs;
     }
 
-    /// Makes the programs of the paths a patch draws again, each in the transform the list's `records` say.
+    /// Makes the programs of the paths a patch has yet to draw again, those of `visit` from command `from` on, each in
+    /// the transform the list's `records` say.
     pub(crate) fn programs_of(
         &mut self,
         list: &DisplayList,
         visit: &[Range<usize>],
+        from: usize,
         records: &[CmdRecord],
         jobs: &Pool,
     ) {
-        let paths = || {
-            visit
-                .iter()
-                .flat_map(|r| r.clone())
-                .filter(|&i| matches!(list.cmds.get(i), Some(Cmd::Path { .. })))
-        };
-        if paths().nth(FEW).is_none() {
-            return;
-        }
-        #[cfg(test)]
-        if self.programs.off {
-            return;
-        }
+        self.programs.looked = Some(PATCHED);
+        let open = self.xform;
         let mut programs = std::mem::take(&mut self.programs);
-        let cuts: Vec<Cut<'_>> = paths()
+        let cuts: Vec<Cut<'_>> = visit
+            .iter()
+            .flat_map(|r| r.start.max(from)..r.end.min(list.cmds.len()))
             .filter_map(|i| {
+                let cmd = list.cmds.get(i).filter(|c| matches!(c, Cmd::Path { .. }))?;
                 self.xform = records.get(i)?.xform;
-                self.cut_ahead(&list.cmds[i])
+                self.cut_ahead(cmd)
             })
             .collect();
-        self.xform = 0;
+        self.xform = open;
         programs.make(cuts.into_iter(), jobs);
         self.programs = programs;
     }
