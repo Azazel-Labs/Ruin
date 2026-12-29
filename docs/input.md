@@ -183,7 +183,7 @@ what a grammar checker did. They have a wavy red and a wavy green line under the
 **Following a link into a page.** `doc.follow_fragment("rules")` goes where a link to `#rules` leads: the element with that
 `id` becomes `:target`, and what it's in scrolls to show it. A link can also quote text, as Chrome's "Copy link to
 highlight" makes them: `#:~:text=quick,fox` marks the first place that goes from "quick" to "fox", which `::target-text`
-styles. It returns where that is, for a host that scrolls the page itself. The browser component follows its links so.
+styles, and `&text=` quotes more, up to 32. It returns where that is, for a host that scrolls the page itself. The browser component follows its links so.
 
 From C these are `ruin_document_find_text`, `ruin_document_set_highlight`, `ruin_document_set_text_marks`,
 `ruin_document_follow_fragment` and the others in `ruin.h` under the same names.

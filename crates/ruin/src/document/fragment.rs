@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::dom::NodeId;
 use crate::layout::Rect;
 
-use crate::document::text_range::{Block, Edges, Folded, Placer, TextRange};
+use crate::document::text_range::{Block, Edges, Placer, Query, TextRange};
 use crate::document::{Document, TextMark};
 
 #[cfg(test)]
@@ -15,22 +15,34 @@ mod tests;
 /// What starts a fragment's part for the browser rather than the page.
 const DIRECTIVE: &str = ":~:";
 
+/// How many quotes a fragment may have: those after them are left out. Each is looked for in the whole page, and the
+/// link may be anybody's.
+const QUOTES: usize = 32;
+
 /// One `text=` of a fragment: `[prefix-,]start[,end][,-suffix]`.
 #[derive(Debug, Default)]
 struct Quote {
     /// What comes right before the text and right after it: neither is marked.
-    prefix: Option<Folded>,
-    suffix: Option<Folded>,
-    start: Folded,
+    prefix: Option<Query>,
+    suffix: Option<Query>,
+    start: Query,
     /// What the text ends with, when it's quoted by its ends alone.
-    end: Option<Folded>,
+    end: Option<Query>,
 }
 
 impl Quote {
+    /// The quotes in a fragment's `directive`, the first [`QUOTES`] of them.
+    fn all(directive: &str) -> Vec<Quote> {
+        let quotes = directive
+            .split('&')
+            .filter_map(|d| Quote::parse(d.strip_prefix("text=")?));
+        quotes.take(QUOTES).collect()
+    }
+
     /// Reads what's after `text=`; `None` when it isn't one.
     fn parse(value: &str) -> Option<Quote> {
         let mut parts: Vec<&str> = value.split(',').collect();
-        let folded = |s: &str| Some(Folded::query(&percent_decoded(s))).filter(|f| !f.is_empty());
+        let folded = |s: &str| Some(Query::new(&percent_decoded(s))).filter(|f| !f.is_empty());
         let mut quote = Quote::default();
         if parts.len() > 1
             && let Some(p) = parts[0].strip_suffix('-')
@@ -78,24 +90,43 @@ struct Blocks(Vec<Block>);
 /// A place in it: the block, and the character.
 type Place = (usize, usize);
 
+/// Everywhere in the page that a part of a quote is, in order: looked for once, whatever the quote then needs of it.
+type Places = Vec<(usize, Range<usize>)>;
+
+fn key((b, m): &(usize, Range<usize>)) -> Place {
+    (*b, m.start)
+}
+
 impl Blocks {
-    /// The first `query` from `from` on, each end at a word's edge where `edges` says so.
-    fn find(&self, query: &Folded, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
-        (from.0..self.0.len()).find_map(|b| {
-            let at = if b == from.0 { from.1 } else { 0 };
-            Some((b, self.0[b].folded.find(query, at, edges)?))
-        })
+    fn places(&self, query: &Query) -> Places {
+        let blocks = self.0.iter().enumerate();
+        blocks
+            .flat_map(|(b, block)| block.folded.places(query).map(move |m| (b, m)))
+            .collect()
     }
 
-    /// `query`, when it's what comes next after `from`, over white space and into the next block.
-    fn next(&self, query: &Folded, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
-        let (b, at) = (from.0..self.0.len())
+    /// The first of `places` from `from` on, each end at a word's edge where `edges` says so.
+    fn find(&self, places: &Places, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
+        let first = places.partition_point(|p| key(p) < from);
+        let mut rest = places[first..].iter();
+        rest.find(|(b, m)| self.0[*b].folded.within(m, edges)).cloned()
+    }
+
+    /// The one of `places` that comes next after `from`, over white space and into the next block.
+    fn next(&self, places: &Places, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
+        let next = (from.0..self.0.len())
             .find_map(|b| Some((b, self.0[b].folded.word(if b == from.0 { from.1 } else { 0 })?)))?;
-        Some((b, self.0[b].folded.at(query, at, edges)?))
+        let (b, m) = &places[places.binary_search_by_key(&next, key).ok()?];
+        self.0[*b].folded.within(m, edges).then(|| (*b, m.clone()))
     }
 
     /// Where the page first has what `q` quotes.
     fn quoted(&self, q: &Quote) -> Option<[Place; 2]> {
+        let start = self.places(&q.start);
+        if start.is_empty() {
+            return None;
+        }
+        let [prefix, end, suffix] = [&q.prefix, &q.end, &q.suffix].map(|p| p.as_ref().map(|p| self.places(p)));
         // The text's last word is whole unless a suffix goes on with it.
         let whole = q.suffix.is_none();
         let suffixed = |at: Place| {
@@ -103,7 +134,7 @@ impl Blocks {
                 start: false,
                 end: true,
             };
-            q.suffix.as_ref().is_none_or(|s| self.next(s, at, edges).is_some())
+            suffix.as_ref().is_none_or(|s| self.next(s, at, edges).is_some())
         };
         let edges = Edges {
             start: true,
@@ -111,8 +142,8 @@ impl Blocks {
         };
         let mut from = (0, 0);
         loop {
-            let (b, m) = match &q.prefix {
-                None => self.find(&q.start, from, edges)?,
+            let (b, m) = match &prefix {
+                None => self.find(&start, from, edges)?,
                 Some(p) => {
                     let (b, m) = self.find(
                         p,
@@ -125,7 +156,7 @@ impl Blocks {
                     from = (b, m.start + 1);
                     // It may be right against the prefix, in the middle of a word.
                     let edges = Edges { start: false, ..edges };
-                    match self.next(&q.start, (b, m.end), edges) {
+                    match self.next(&start, (b, m.end), edges) {
                         Some(found) => found,
                         None => continue,
                     }
@@ -134,26 +165,26 @@ impl Blocks {
             if q.prefix.is_none() {
                 from = (b, m.start + 1);
             }
-            let start = (b, m.start);
-            let mut end = (b, m.end);
-            let Some(last) = &q.end else {
-                if suffixed(end) {
-                    return Some([start, end]);
+            let first = (b, m.start);
+            let mut to = (b, m.end);
+            let Some(last) = &end else {
+                if suffixed(to) {
+                    return Some([first, to]);
                 }
                 continue;
             };
             loop {
                 let (b, m) = self.find(
                     last,
-                    end,
+                    to,
                     Edges {
                         start: true,
                         end: whole,
                     },
                 )?;
-                end = (b, m.end);
-                if suffixed(end) {
-                    return Some([start, end]);
+                to = (b, m.end);
+                if suffixed(to) {
+                    return Some([first, to]);
                 }
             }
         }
@@ -165,7 +196,7 @@ impl Document {
     /// the element it names (by `id`, or an `a`'s `name`) the page's `:target`, and scrolls the containers it's in to
     /// show it. A fragment may quote text of the page instead, as Chrome's "Copy link to highlight" makes them:
     /// `:~:text=start,end`, with `prefix-,` before and `,-suffix` after to tell it from others like it, and
-    /// `&text=` for more. That text is marked for `::target-text` to style ([`TextMark::Target`]), and the element
+    /// `&text=` for more, up to 32. That text is marked for `::target-text` to style ([`TextMark::Target`]), and the element
     /// it's in is the target; where the page doesn't have it, the fragment leads to the element it names, if any.
     ///
     /// Returns where that is on the page, as [`Document::scroll_into_view`] does, for a host that scrolls the page to
@@ -182,11 +213,7 @@ impl Document {
     /// ```
     pub fn follow_fragment(&mut self, fragment: &str) -> Option<Rect> {
         let (name, directive) = fragment.split_once(DIRECTIVE).unwrap_or((fragment, ""));
-        let quotes: Vec<Quote> = directive
-            .split('&')
-            .filter_map(|d| Quote::parse(d.strip_prefix("text=")?))
-            .collect();
-        let found = self.quoted_text(&quotes);
+        let found = self.quoted_text(&Quote::all(directive));
         // The text may have changed since it was laid out.
         let marked = !self.set_text_marks(TextMark::Target, &found).failed();
         let first = found.first().copied().filter(|_| marked);

@@ -473,15 +473,6 @@ impl Folded {
         f
     }
 
-    /// The query's: without white space around it.
-    pub(crate) fn query(text: &str) -> Folded {
-        Folded::new(text.trim())
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.chars.is_empty()
-    }
-
     /// Whether character `i` starts a word, or anything but goes on with one: as one goes on through letters and
     /// digits, but in writing that has no spaces between its words, whose every letter may start one.
     fn edge(&self, i: usize) -> bool {
@@ -489,25 +480,42 @@ impl Folded {
         i == 0 || !(word(i - 1) && word(i))
     }
 
-    /// Where `query` ends when it's at character `i`.
-    pub(crate) fn at(&self, query: &Folded, i: usize, edges: Edges) -> Option<Range<usize>> {
-        let end = i + query.chars.len();
-        let here = !query.is_empty() && self.chars.get(i..end)? == &query.chars[..];
-        (here && (!edges.start || self.edge(i)) && (!edges.end || self.edge(end))).then_some(i..end)
+    /// Whether `range` starts and ends where `edges` asks.
+    pub(crate) fn within(&self, range: &Range<usize>, edges: Edges) -> bool {
+        (!edges.start || self.edge(range.start)) && (!edges.end || self.edge(range.end))
     }
 
-    /// Where `query` first is, from character `from` on.
-    pub(crate) fn find(&self, query: &Folded, from: usize, edges: Edges) -> Option<Range<usize>> {
-        (from..self.chars.len()).find_map(|i| self.at(query, i, edges))
+    /// Every place `query` is, in order, those that overlap too. No letter of the text is read again for a place that
+    /// turned out not to be one, however long the query is ([Knuth, Morris and
+    /// Pratt](https://en.wikipedia.org/wiki/Knuth%E2%80%93Morris%E2%80%93Pratt_algorithm)).
+    pub(crate) fn places<'a>(&'a self, query: &'a Query) -> impl Iterator<Item = Range<usize>> + 'a {
+        let (find, starts) = (&query.text.chars[..], &query.starts[..]);
+        let mut same = 0;
+        let mut chars = self.chars.iter().enumerate();
+        std::iter::from_fn(move || {
+            if find.is_empty() || find.len() > self.chars.len() {
+                return None;
+            }
+            for (i, c) in chars.by_ref() {
+                same = goes_on(find, starts, same, *c);
+                if same == find.len() {
+                    same = starts[same - 1];
+                    return Some(i + 1 - find.len()..i + 1);
+                }
+            }
+            None
+        })
     }
 
     /// Where `query` is, in order and not overlapping.
-    fn matches<'a>(&'a self, query: &'a Folded) -> impl Iterator<Item = Range<usize>> + 'a {
+    fn matches<'a>(&'a self, query: &'a Query) -> impl Iterator<Item = Range<usize>> + 'a {
         let mut from = 0;
-        std::iter::from_fn(move || {
-            let m = self.find(query, from, Edges::default())?;
-            from = m.end;
-            Some(m)
+        self.places(query).filter(move |m| {
+            let apart = m.start >= from;
+            if apart {
+                from = m.end;
+            }
+            apart
         })
     }
 
@@ -519,6 +527,56 @@ impl Folded {
     /// The bytes characters `range` came from.
     pub(crate) fn bytes(&self, range: &Range<usize>) -> Range<usize> {
         self.at[range.start]..self.at[range.end]
+    }
+}
+
+/// What to look for in a [`Folded`] text.
+#[derive(Debug, Default)]
+pub(crate) struct Query {
+    text: Folded,
+    /// For each of its characters, how many of those up to it are also what it starts with, short of them all: how much
+    /// of it is found still when the next character isn't the one it wants.
+    starts: Vec<usize>,
+}
+
+impl Query {
+    /// `text` without the white space around it.
+    pub(crate) fn new(text: &str) -> Query {
+        let text = Folded::new(text.trim());
+        let mut starts = Vec::with_capacity(text.chars.len());
+        for (i, &c) in text.chars.iter().enumerate() {
+            let same = match i {
+                0 => 0,
+                _ => goes_on(&text.chars, &starts, starts[i - 1], c),
+            };
+            starts.push(same);
+        }
+        Query { text, starts }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.text.chars.is_empty()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many letters were compared on this thread.
+    pub(crate) static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many characters of `find` are found with `c`, after `same` of them were.
+fn goes_on(find: &[char], starts: &[usize], mut same: usize, c: char) -> usize {
+    loop {
+        #[cfg(test)]
+        COMPARED.set(COMPARED.get() + 1);
+        if find[same] == c {
+            return same + 1;
+        }
+        if same == 0 {
+            return 0;
+        }
+        same = starts[same - 1];
     }
 }
 
@@ -561,7 +619,7 @@ impl Document {
     /// white space matching any, across inline elements but not from one block to the next. Text that isn't laid
     /// out (`display: none`, or left out by `content-visibility` at the time), is hidden or is generated isn't found.
     pub fn find_text(&self, text: &str) -> Vec<TextRange> {
-        let query = Folded::query(text);
+        let query = Query::new(text);
         let Some((frame, _)) = self.current.as_ref() else {
             return Vec::new();
         };

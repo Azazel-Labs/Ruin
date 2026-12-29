@@ -20,11 +20,7 @@ fn open(body: &str) -> Document {
 
 /// The text `fragment` leads to.
 fn quoted(doc: &Document, fragment: &str) -> Vec<String> {
-    let quotes: Vec<Quote> = fragment
-        .split('&')
-        .filter_map(|d| Quote::parse(d.strip_prefix("text=")?))
-        .collect();
-    let found = doc.quoted_text(&quotes);
+    let found = doc.quoted_text(&Quote::all(fragment));
     found.iter().map(|r| doc.range_text(r)).collect()
 }
 
@@ -110,4 +106,44 @@ fn following_a_fragment_marks_targets_and_scrolls() {
     for nowhere in ["", "top", "nowhere", ":~:text=nowhere"] {
         assert_eq!((step(doc, nowhere), doc.target()), (None, None), "{nowhere}");
     }
+}
+
+/// However many quotes a link has, however long they are and however often the page almost has them.
+#[test]
+fn a_link_reads_the_page_a_few_times_for_each_quote() {
+    use crate::document::text_range::COMPARED;
+    let (run, words) = ("a".repeat(20_000), "a ".repeat(10_000));
+    let page = open(&format!("<p>{run}</p><p>{words}</p>"));
+    let long = "a".repeat(10_000);
+    let many = |q: &str| vec![q; 5000].join("&");
+    for (name, link, quotes) in [
+        ("many", many("text=zz"), 32),
+        ("many with every part", many("text=z-,a,a,-z"), 32),
+        ("long", format!("text={long}b"), 1),
+        ("long before", format!("text={long}-,b"), 1),
+        ("words", format!("text={}b", "a ".repeat(5000)), 1),
+        ("no suffix", "text=a,-z".into(), 1),
+        ("no end's suffix", "text=a,a,-z".into(), 1),
+        ("no prefix", "text=a-,z,a,-a".into(), 1),
+    ] {
+        COMPARED.set(0);
+        assert_eq!(quoted(&page, &link), [""; 0], "{name}");
+        let (compared, all) = (COMPARED.get(), 40_000 * 4 * 2 * quotes + 2 * link.len());
+        assert!(compared <= all, "{name}: {compared}");
+    }
+    // What's quoted after too many isn't marked.
+    assert_eq!(quoted(&page, &many("text=a")).len(), QUOTES);
+}
+
+#[test]
+fn a_quote_is_found_where_part_of_it_comes_just_before() {
+    let doc = open("<p>so so so what, a a b aab aaab</p><p>one, one two</p><p>two one</p><p> </p><p>two three</p>");
+    let one = |f: &str, want: &str| assert_eq!(quoted(&doc, f), [want], "{f}");
+    one("text=so%20so%20what", "so so what");
+    one("text=a%20b", "a b");
+    one("text=aaab", "aaab");
+    one("text=one%20two", "one two");
+    // Over blocks, one with nothing in it.
+    one("text=one-,two%20three", "two three");
+    one("text=two,one,-two%20three", "two\ntwo one");
 }
