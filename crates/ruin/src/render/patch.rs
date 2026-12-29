@@ -574,20 +574,15 @@ impl RenderCore {
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
-        // Most patches change only boxes and text: whether there's more is noted on the way, so that what looks for
-        // transforms, and for paths, needn't go over every command again to find none.
-        let (mut transforms, mut paths) = (false, 0usize);
+        // Few patches zoom anything: whether this one does is noted on the way, so that what looks for transforms that
+        // outgrew what was made for them needn't go over every command again to find none.
+        let mut zooms = false;
         for r in ranges {
             let mut end = r.end;
             for (i, cmd) in (r.start..).zip(list.cmds.get(r.clone()).unwrap_or_default()) {
                 match cmd {
-                    Cmd::PushClipPath(_) => {
-                        end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
-                        // Those inside it are drawn again too, however many they are.
-                        paths = usize::MAX;
-                    }
-                    Cmd::PushTransform(_) => transforms = true,
-                    Cmd::Path { .. } => paths = paths.saturating_add(1),
+                    Cmd::PushClipPath(_) => end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1)),
+                    Cmd::PushTransform(t) => zooms |= self.zoomed(i, t),
                     _ => {}
                 }
             }
@@ -640,7 +635,7 @@ impl RenderCore {
         if needed as u64 > self.capacity(Buffer::Colds) {
             return Err(RenderFallback::TrackRoom);
         }
-        if transforms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
+        if zooms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
             return Err(why);
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
@@ -730,9 +725,6 @@ impl RenderCore {
         // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
         let mut moves = std::mem::take(&mut self.patch_moves);
         moves.clear();
-        if paths > programs::FEW {
-            b.programs_of(list, &visit, &self.records, &self.atlas.letters.jobs);
-        }
         let backdrops = !self.backdrops_through.is_empty();
         // The command being patched: the one that fell back, when one did.
         let mut at = None;
@@ -1122,6 +1114,9 @@ impl RenderCore {
             self.changing[i] = true;
             b.index = i;
             b.cmd(cmd, &list.glyphs, &mut self.atlas, engine);
+            if b.programs.looks_ahead(programs::PATCHED) {
+                b.programs_of(list, &visit, i + 1, &self.records, &self.atlas.letters.jobs);
+            }
             let patch = b.patch.expect("patching");
             // Fewer instances than it has room for is fine (the rest draw nothing); more isn't.
             if b.full || b.images_full || !patch.fits {
