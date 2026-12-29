@@ -4,7 +4,7 @@ import contextlib, copy, io, json, os, sys, tempfile, unittest, unittest.mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "careful"))
 import best, costs, speed
 
-OLD = {"until": "0.5.0", "counted": {"web": {"ruin.wasm": 1_000_000}, "memory": {"idle, peak": 1_000_000}},
+OLD = {"until": "0.5.0", "counted": {"web": {"ruin.wasm": 1_000_000}, "memory": {"idle, peak": 1_000_000, "starting up, peak": 1_000_000}},
        "speed": {"idle (ruin)": {"release": "0.4.0"}}, "raised": []}
 OK = {"by": "Nick", "on": "2026-12-27", "said": "yes", "link": "https://example.com"}
 
@@ -55,9 +55,9 @@ class Marks(unittest.TestCase):
 
     def test_a_release_teaches_only_what_it_did_better(self):
         new = copy.deepcopy(OLD)
-        best.learn(new, {"counted": {"web": {"ruin.wasm": 1_020_000, "ruin.js": 5}, "memory": {"idle, peak": 900_000}},
+        best.learn(new, {"counted": {"web": {"ruin.wasm": 1_020_000, "ruin.js": 5}, "memory": {"idle, peak": 990_000, "starting up, peak": 930_000}},
                          "speed": {"idle (ruin)": 0.8, "hover (ruin)": None}}, "0.6.0")
-        self.assertEqual(new["counted"], {"web": {"ruin.wasm": 1_000_000, "ruin.js": 5}, "memory": {"idle, peak": 1_000_000}})
+        self.assertEqual(new["counted"], {"web": {"ruin.wasm": 1_000_000, "ruin.js": 5}, "memory": {"idle, peak": 990_000, "starting up, peak": 1_000_000}})
         self.assertEqual(new["speed"], {"idle (ruin)": {"release": "0.6.0", "times": 0.8}, "hover (ruin)": {"release": "0.6.0"}})
         self.assertEqual(new["until"], "0.6.0")
         self.assertEqual(best.problems(new, OLD), [])

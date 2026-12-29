@@ -91,8 +91,8 @@ def learn(best, found, version):
     for group, names in found.get("counted", {}).items():
         have = best["counted"].setdefault(group, {})
         for name, n in names.items():
-            # The most a scene has at once varies from run to run: only a clear gain counts.
-            most = have.get(name, float("inf")) * (0.75 if name.endswith(", peak") else 1)
+            # What starting up takes varies from run to run (costs.py): only a clear gain counts.
+            most = have.get(name, float("inf")) * (0.9 if name.startswith("starting up") else 1)
             if n < most:
                 have[name] = n
                 moved.append(f"{group}: {name}")

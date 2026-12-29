@@ -12,7 +12,7 @@ needs its mark raised, which takes the maintainer's OK (best.py). FOUND.json get
 They're Ruin's own: what an app that uses it gets. The playground and the `ruin` command have every sample in them, so
 they grow with each: `samples` says by how much, with no limit.
 """
-import collections, functools, io, json, os, re, subprocess, sys, tarfile, tempfile, urllib.error
+import collections, functools, io, json, os, re, statistics, subprocess, sys, tarfile, tempfile, urllib.error
 
 import best, common
 from fetch import fetch
@@ -25,10 +25,13 @@ GROUPS = {
     "samples": ("What has the samples in it, bytes (no limit)", None, 0),
     "dependencies": ("Crates that building Ruin brings in", 0, 0),
     "work": ("Allocations and bytes sent to the GPU in a frame", 0.05, 64),
-    "memory": ("Heap a scene holds, and at most at once, bytes", 0.05, 65_536),
+    "memory": ("Heap a scene holds, and at most at once (its peak), bytes", 0.05, 65_536),
 }
-# Which threads happen to overlap decides the most a scene has at once: a quarter more or less from run to run.
-PEAK = 0.50
+# The most a scene has at once counts from when its renderer is made, and is the same in every run. Making one compiles
+# shaders on several threads, and which of them overlap is chance: half as much again from run to run in one scene. The
+# middle of all the scenes varies by a tenth, so that's what starting up is held to.
+STARTING = "starting up (the middle scene), peak"
+MAY_START = 0.15
 # What each way of using Ruin builds: its features.
 USES = {"document only": "", "a window": "window", "widgets in a window": "window,im,widgets", "a window without a GPU": "window-software"}
 
@@ -126,7 +129,9 @@ def work(root):
 
 
 def memory(root):
-    return {f"{r['scene']} ({r['library']}), {kind}": r[kind] for r in bench(root, "--memory") for kind in ("held", "peak") if kind in r}
+    rows = [r for r in bench(root, "--memory") if "held" in r]
+    out = {f"{r['scene']} ({r['library']}), {kind}": r[of] for r in rows for kind, of in (("held", "held"), ("peak", "running"))}
+    return out | {STARTING: round(statistics.median(r["starting"] for r in rows))}
 
 
 MEASURE = {
@@ -142,7 +147,7 @@ MEASURE = {
 
 def share(group, name):
     """The share that `name` of the group may grow by."""
-    return PEAK if name.endswith(", peak") else GROUPS[group][1]
+    return MAY_START if name == STARTING else GROUPS[group][1]
 
 
 def grew(group, name, old, new):

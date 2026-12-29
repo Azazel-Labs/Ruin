@@ -67,39 +67,40 @@
    "idle (ruin), held": 18281870,
    "idle (ruin), peak": 19682967,
    "idle (ruin-im), held": 21778450,
-   "idle (ruin-im), peak": 23161640,
+   "idle (ruin-im), peak": 22689891,
    "hover (ruin), held": 4409017,
-   "hover (ruin), peak": 6127099,
+   "hover (ruin), peak": 4383052,
    "hover (ruin-im), held": 5484950,
-   "hover (ruin-im), peak": 6639315,
+   "hover (ruin-im), peak": 5548043,
    "live-numbers (ruin), held": 6646079,
-   "live-numbers (ruin), peak": 6745801,
+   "live-numbers (ruin), peak": 6420267,
    "live-numbers (ruin-im), held": 7240396,
-   "live-numbers (ruin-im), peak": 7436423,
+   "live-numbers (ruin-im), peak": 7196678,
    "restyle (ruin), held": 18722999,
-   "restyle (ruin), peak": 18856875,
+   "restyle (ruin), peak": 18390250,
    "restyle (ruin-im), held": 36078539,
-   "restyle (ruin-im), peak": 39946747,
+   "restyle (ruin-im), peak": 39440694,
    "resize (ruin), held": 19610887,
-   "resize (ruin), peak": 19764959,
+   "resize (ruin), peak": 19266206,
    "resize (ruin-im), held": 24337510,
-   "resize (ruin-im), peak": 24471338,
+   "resize (ruin-im), peak": 23963589,
    "spinners (ruin), held": 1444557,
-   "spinners (ruin), peak": 4095956,
+   "spinners (ruin), peak": 1425301,
    "spinners (ruin-im), held": 2061975,
-   "spinners (ruin-im), peak": 4095956,
+   "spinners (ruin-im), peak": 2087116,
    "scrolling (ruin), held": 50690558,
    "scrolling (ruin), peak": 59614471,
    "scrolling (ruin-im), held": 3208721,
-   "scrolling (ruin-im), peak": 5210571,
+   "scrolling (ruin-im), peak": 3223280,
    "long-list (ruin), held": 1788640,
-   "long-list (ruin), peak": 4095956,
+   "long-list (ruin), peak": 1767912,
    "long-list (ruin-im), held": 2561024,
-   "long-list (ruin-im), peak": 4553101,
+   "long-list (ruin-im), peak": 2575528,
    "feed (ruin), held": 1760615,
-   "feed (ruin), peak": 4095956,
+   "feed (ruin), peak": 1740087,
    "feed (ruin-im), held": 4720088,
-   "feed (ruin-im), peak": 6693523
+   "feed (ruin-im), peak": 4904396,
+   "starting up (the middle scene), peak": 6842010
   }
  },
  "speed": {
@@ -164,5 +165,18 @@
    "release": "0.180.0"
   }
  },
- "raised": []
+ "raised": [
+  {
+   "what": "memory: starting up (the middle scene), peak",
+   "from": 4264234,
+   "to": 6842010,
+   "why": "Shaders compile on several threads at once since 0.184, so a window opens sooner and holds more for that moment; 0.180 compiled one after another. This is the first mark for it, measured apart from what a scene itself takes.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "1-5 yes, all fine",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA1qgWbMgvFGWHmvG4vzsn5P"
+   }
+  }
+ ]
 }

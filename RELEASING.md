@@ -127,7 +127,8 @@ with nobody told. Each number is held to its **mark**, the best that any release
 | Ruin in an app on the web, and the C library | The fewest bytes | 3% |
 | Each crate's own code | The fewest bytes | 5% |
 | The crates that Ruin brings in | The fewest | Nothing |
-| Allocations, bytes sent to the GPU, and memory held | The fewest | 5% |
+| Allocations, bytes sent to the GPU, and the memory a scene holds and has at most at once | The fewest | 5% |
+| Memory at most while it starts, its shaders compiling on several threads at once | The least | 15% |
 | Each scene of the bench | The release that was fastest, timed again on the same machine | 10%, in every round |
 
 That's over all releases together, not in each. Bytes and counts are the same on every machine, so the marks have the
