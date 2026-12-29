@@ -166,7 +166,7 @@ fn main() -> Result<(), String> {
 }
 ```
 
-<img src="readme/hello-html.png" width="337" alt="A cream window with the heading Clicks: 0 over a dark rounded button that says Click me">
+<img src="readme/hello-html.png" width="337" alt="A cream window with the heading Clicks: 3 over a dark rounded button that says Click me">
 
 `{{clicks}}` shows the struct's field, and `add()` calls its method. Leave it running, change a color in `hello.html` and
 save: the window shows it, and your clicks are still counted. [Values in markup](binding.md) has lists, conditions,
@@ -174,7 +174,8 @@ two-way form fields and the rest.
 
 Two things to know if you come from the web:
 
-- Write the `<body>` tag when your CSS has a rule for `body`. A browser adds one that's missing, and Ruin doesn't.
+- Write the `<body>` tag when your CSS has a rule for `body`. A browser adds one that's missing, and Ruin doesn't:
+  `ruin check` tells you when that happens.
 - There's no JavaScript. The page shows values and calls methods, and the logic is in Rust.
 
 The `ruin` command is handy while you work on a page:

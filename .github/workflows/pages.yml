@@ -8,6 +8,7 @@ name: Pages
 # the film about how Ruin works at film/ (its page, and one file that needs no other), the one about Unreal's fireflies at fireflies/,
 # the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
 # the Cloud Phone example at cloud-phone/, where that service opens it,
+# getting started and the list of all the docs at docs/ (the newest release's, not main's),
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
 # press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at debt/, and
 # llms.txt, the index a coding agent reads, with `ruin spec`
@@ -319,6 +320,9 @@ jobs:
         run: |
           cp llms.txt site/llms.txt
           python3 scripts/llms.py --site site
+      # Getting started and the list of all the docs, at docs/, as the newest release on crates.io has them.
+      - name: Add the docs
+        run: python3 scripts/site_docs.py site
       # The lists of the release notes and of the films, and the menu on every page. It fails when one of the menu's links
       # leads nowhere, so a page gets its link there once it's on the site.
       - name: List the notes and films, and put the menu on every page

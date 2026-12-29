@@ -95,6 +95,15 @@ class Menu(unittest.TestCase):
         self.assertLess(report.index(menu.END), report.index("<p>hello"))
         self.assertIn('const a = "<body>"', report)
 
+    def test_links_to_the_docs_once_they_are_there(self):
+        self.run_it()
+        self.assertNotIn(">Docs</a>", self.read("press/index.html"))
+        for page in ["docs/", "docs/start/"]:
+            self.write(page + "index.html", "<style></style></head>\n<body>\nhello")
+        self.run_it()
+        self.assertIn('<a href="../docs/">Docs</a>', self.read("press/index.html"))
+        self.assertIn('<a href="../../docs/" aria-current="true">Docs</a>', self.read("docs/start/index.html"))
+
     def test_leaves_the_phones_app_alone(self):
         app = "<style></style></head>\n<body>\ntill"
         self.write("cloud-phone/index.html", app)

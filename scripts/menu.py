@@ -35,9 +35,11 @@ MARK = (
     '-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>'
 )
 
-# Each link: what it says, its folder, and the other folders whose pages it stands for.
+# Each link: what it says, its folder, and the other folders whose pages it stands for. The docs are the newest release's
+# (scripts/site_docs.py), and one from before they were written has none, so their link waits for them.
 MENU = [
     ("Playground", "", ()),
+    ("Docs", "docs/", ()),
     ("Release notes", "notes/", ()),
     ("Films", "films/", ("film/", "fireflies/")),
     ("Performance", "history/", ()),
@@ -52,7 +54,7 @@ FILMS = ("film", "fireflies")
 # Folders whose pages go without it: a whole app, for a phone's screen of 240 by 320 with no pointer.
 BARE = ("cloud-phone",)
 
-# One dark bar on every page, whatever the page's own colors. Under 860px it's a button that opens the list, with a second
+# One dark bar on every page, whatever the page's own colors. Under 920px it's a button that opens the list, with a second
 # button over the rest of the screen, so that a tap there closes the list and doesn't also press what's under it. The
 # browser does all of this, and closes the list on Escape, so there's no script. `all: unset` keeps each page's own styles out
 # (but not of a drawing, whose shapes it would unset too).
@@ -75,7 +77,7 @@ STYLE = """
 #site-menu a:hover, #site-menu button:hover { background: #333 }
 #site-menu a[aria-current] { border-bottom: 3px solid #ff4f2b }
 #site-menu a:focus-visible, #site-menu button:focus-visible { outline: 2px solid #ffc531; outline-offset: -3px }
-@media (max-width: 860px) {
+@media (max-width: 920px) {
   #site-menu button { display: flex; align-items: center; gap: 10px; flex: 1; height: 40px; padding: 0 14px; cursor: pointer }
   #site-menu i { width: 16px; height: 2px; background: currentcolor; box-shadow: 0 -5px, 0 5px }
   #site-menu b { margin-left: auto; font-weight: 400; color: #c9c1b3 }
@@ -95,12 +97,16 @@ STYLE = """
 START, END = "<!-- The site's menu: scripts/menu.py -->", "<!-- /menu -->"
 
 
-def menu(page):
+def items_of(site):
+    return [item for item in MENU if item[1] != "docs/" or (site / "docs/index.html").is_file()]
+
+
+def menu(site, page):
     """The menu for the page at `page`, a path from the site's top such as notes/0.219/index.html."""
     up = "../" * page.count("/")
     here = next(m for m in reversed(MENU) if page.startswith((m[1], *m[2])))
     links = ""
-    for item in MENU:
+    for item in items_of(site):
         name, folder, _ = item
         # "page" is for the link to this very page, and "true" for the one to the part of the site it's in.
         current = "" if item is not here else ' aria-current="page"' if page == f"{folder}index.html" else ' aria-current="true"'
@@ -134,7 +140,7 @@ def add_menu(site, page):
     at = re.search(rb"<body\b[^>]*>\n?", top) or re.search(rb"</style>\n?", top)
     if not at:
         sys.exit(f"{page}: there's no <body> or </style> to put the menu after")
-    file.write_bytes(text[: at.end()] + menu(page).encode() + text[at.end() :])
+    file.write_bytes(text[: at.end()] + menu(site, page).encode() + text[at.end() :])
 
 
 class Head:
@@ -362,7 +368,7 @@ def main(site, *pages):
         add_menu(site, page)
     if wrong := broken(site):
         sys.exit("the site's menu has problems:\n" + "\n".join(wrong))
-    print(f"{site}: the menu is on {len(pages)} pages, and its {len(MENU)} links work")
+    print(f"{site}: the menu is on {len(pages)} pages, and its {len(items_of(site))} links work")
 
 
 if __name__ == "__main__":
