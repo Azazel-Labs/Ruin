@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Opens the packed film straight from disk in headless Chrome and uses it: starts it with a click, pauses it, drags
 // along the bar, and looks at every scene. Fails on an error, a scene that shows nothing, sound that isn't running, or
-// a request for any other file. Pages runs it before it publishes the film.
+// a request for any other file, and watches the bar it has while it arrives. Pages runs it before it publishes the film.
 //
 //   node examples/film/player/check.mjs film.html [--phone|--tall] [--cpu] [--gpu] [--out DIR]
 //
@@ -9,6 +9,7 @@
 // where the browser has it, and --gpu fails where it hasn't. --out keeps a picture of each scene. Needs Chrome (CHROME names it, if it's not in the usual place).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -51,7 +52,7 @@ try {
   const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  const pending = new Map(), asked = [];
+  const pending = new Map(), asked = [], served = [];
   let next = 0;
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
@@ -143,6 +144,42 @@ try {
   if (args.includes("--cpu")) {
     await call("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });" });
   }
+  // While it arrives: a server here sends the page as far as half of the film, waits, and then sends the rest or hangs up.
+  const page = fs.readFileSync(file), half = page.indexOf("film_parts.here();", page.indexOf("film_parts.here();") + page.length / 2) + 100;
+  for (const whole of [true, false]) {
+    let goOn;
+    const server = http.createServer((request, response) => {
+      if (request.url !== "/") return response.writeHead(404).end();
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...(whole ? { "Content-Length": page.length } : {}) });
+      response.write(page.subarray(0, half));
+      goOn = () => response.end(whole ? page.subarray(half) : "");
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    served.push(url);
+    if (whole) await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await call("Page.navigate", { url });
+    const part = () => evaluate("document.querySelector('#loading progress')?.value ?? 0");
+    let far = 0;
+    for (let i = 0; i < 300 && (far = await part()) < 0.4; i++) await sleep(100);
+    if (whole) {
+      expect(far > 0.4 && far < 0.6, `a bar shows how much is here (${Math.round(far * 100)}%)`);
+      expect(await evaluate("document.getElementById('doing').textContent === 'Loading the film' && !document.getElementById('loading').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().iterations === Infinity)"),
+        "it says what it's doing, and nothing moves for whoever asks for that");
+      await sleep(700);
+      if (out) fs.writeFileSync(path.join(out, "loading.png"), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      // The state after that: all here, and not compiled yet.
+      expect(await evaluate("loading.arrived(1), document.querySelector('#loading progress:indeterminate') && document.getElementById('doing').textContent") === "Getting the film ready", "then that it's getting ready");
+      if (out) fs.writeFileSync(path.join(out, "readying.png"), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    }
+    goOn();
+    const done = whole ? "!!globalThis.player?.frame && !document.getElementById('loading')" : "!document.getElementById('trouble').hidden";
+    for (let i = 0; i < 300 && !(await evaluate(done)); i++) await sleep(100);
+    expect(await evaluate(done), whole ? "the cover takes the bar's place" : "a page that didn't arrive whole says so");
+    server.closeAllConnections();
+    server.close();
+  }
+  await call("Emulation.setEmulatedMedia", { features: [] });
   await call("Page.navigate", { url: pathToFileURL(file).href });
   for (let i = 0; !(await evaluate("!!globalThis.player?.frame")); i++) {
     if (i > 300 || !(await evaluate("document.getElementById('trouble')?.hidden ?? true"))) {
@@ -151,6 +188,8 @@ try {
     await sleep(100);
   }
   await drawn();
+  const [ready, first] = await evaluate("['compiled', 'drawn'].map((n) => performance.getEntriesByName(n)[0]?.startTime ?? 0)");
+  console.log(`from the disk it's compiled after ${(ready / 1000).toFixed(2)} s, and its first frame is there after ${(first / 1000).toFixed(2)}`);
   const picture = async (name) => {
     if (out) fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
   };
@@ -256,7 +295,7 @@ try {
     expect(await evaluate("document.documentElement.lang") === "de", "its menu changes that");
     expect(await visit("") === "de", "and it opens in the language chosen last");
   }
-  const others = asked.filter((url) => url.split("#")[0] !== pathToFileURL(file).href);
+  const others = asked.filter((url) => ![pathToFileURL(file).href, ...served, ...served.map((s) => `${s}favicon.ico`)].includes(url.split("#")[0]));
   expect(!others.length, `it asks for no other file ${others.join(" ")}`);
 } catch (e) {
   wrong.push(e.message);

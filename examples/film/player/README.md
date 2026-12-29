@@ -23,6 +23,9 @@ node examples/film/player/check.mjs film.html          # plays it in headless Ch
 node examples/film/player/check.mjs film.html --phone  # and on a phone's screen, --tall for one held upright
 ```
 
+The film is in the page in a hundred parts. While they arrive the page shows a bar, in plain HTML and the viewer's language,
+and the browser compiles what's here already.
+
 The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a change to the film needs none here.
 
 ## In other languages

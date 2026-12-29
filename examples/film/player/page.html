@@ -33,6 +33,27 @@
   #controls { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   #trouble:not([hidden]) { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: #f3ede2;
     font: 600 18px/1.5 system-ui, sans-serif; }
+  /* While the film arrives and is made ready: its cover's color and title, and a bar where the cover has its button. It
+     waits a moment before it shows, as from a disk the film is there at once. */
+  #loading { position: fixed; inset: var(--site-menu, 0px) 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px;
+    background: #ffc531; color: #141414; text-align: center; font-family: Inter, system-ui, sans-serif; }
+  #loading > * { animation: appear .2s .4s both; } @keyframes appear { from { opacity: 0; } }
+  #loading h1 { margin: 0; max-width: 10.5em; text-wrap: balance; font-size: clamp(30px, 7.4vw, 92px); line-height: .98; font-weight: 900; letter-spacing: -.05em; }
+  #loading:not(:lang(en)) h1 { line-height: 1.15; letter-spacing: 0; }
+  #loading .bar { position: relative; box-sizing: border-box; width: min(420px, 100%); height: 26px; margin: clamp(26px, 6vw, 84px) 0 12px;
+    overflow: hidden; border: 4px solid #141414; border-radius: 13px; background: #fffaf2; }
+  #loading progress { display: block; appearance: none; -webkit-appearance: none; width: 100%; height: 100%; border: 0; background: none; color: #ff4f2b; }
+  #loading progress::-webkit-progress-bar { background: none; }
+  #loading progress::-webkit-progress-value { background: #ff4f2b; }
+  #loading progress::-moz-progress-bar { background: #ff4f2b; }
+  #loading progress:indeterminate::-moz-progress-bar { background: none; }
+  /* Browsers don't say how far they are with compiling, so then the bar has stripes, or a piece going back and forth. */
+  #loading i { display: none; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, #ff4f2b 0 12px, #fffaf2 12px 24px); }
+  #loading progress:indeterminate + i { display: block; }
+  @media (prefers-reduced-motion: no-preference) {
+    #loading i { right: 70%; background: #ff4f2b; animation: along 1.1s ease-in-out infinite alternate; } @keyframes along { to { transform: translateX(233.4%); } }
+  }
+  #loading p { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -48,15 +69,86 @@ The film has three emoji of Noto Color Emoji's in it (emoji.ttf). Copyright 2022
   <canvas id="gpu"></canvas>
   <canvas id="controls"></canvas>
 </div>
+<div id="loading"><h1></h1><div class="bar"><progress max="1" value="0" aria-labelledby="doing"></progress><i></i></div><p><span id="doing" role="status"></span> <span id="share" aria-hidden="true"></span></p></div>
+<script>
+// Before anything of the film is here: its title and what the page is doing, in the language the film will start in
+// (words.rs chooses it the same way), from the player's words (examples/film/words). pack.mjs puts them here.
+const loading = (() => {
+  const words = {/*LOADING*/};
+  const wanted = location.hash.slice(1).split("&").filter((part) => part.startsWith("lang=")).map((part) => part.slice(5));
+  try { wanted.push(localStorage.getItem("button-film-language") ?? ""); } catch {}
+  const code = (tag) => {
+    const [base, ...rest] = tag.toLowerCase().replaceAll("_", "-").split("-");
+    const own = base !== "zh" ? base : rest.some((r) => ["hant", "tw", "hk", "mo"].includes(r)) ? "zh-hant" : "zh-hans";
+    return Object.keys(words).find((l) => l.toLowerCase() === own || base !== "zh" && l.split("-")[0] === own);
+  };
+  const language = [...wanted, ...navigator.languages].map(code).find((l) => l) ?? "en";
+  const [title, arriving, readying] = words[language];
+  const box = document.getElementById("loading"), bar = box.querySelector("progress"), share = document.getElementById("share");
+  const doing = document.getElementById("doing");
+  const percent = new Intl.NumberFormat(language, { style: "percent" });
+  document.documentElement.lang = language;
+  box.dir = language === "ar" ? "rtl" : "ltr";
+  box.querySelector("h1").textContent = title;
+  doing.textContent = arriving;
+  return {
+    // This much of the film is here, from 0 to 1.
+    arrived(part) {
+      bar.value = part;
+      share.textContent = percent.format(Math.floor(part * 100) / 100);
+      if (part < 1) return;
+      bar.removeAttribute("value");
+      share.textContent = "";
+      doing.textContent = readying;
+    },
+    done() { box.remove(); },
+  };
+})();
+</script>
 <div id="trouble" hidden></div>
 <div id="safe"></div>
 <audio id="quiet" loop></audio>
 <video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-<!-- The glue wasm-bindgen writes, then the film: both put here by pack.mjs, so this file needs no other. -->
+<!-- The glue wasm-bindgen writes, put here by pack.mjs as the film is. -->
 <script>/*GLUE*/</script>
-<script id="wasm" type="application/octet-stream">/*WASM*/</script>
 <script id="awake-video" type="application/octet-stream">/*AWAKE*/</script>
 <script>
+// What's packed is gzip, for the film about two thirds of its size, written as text with 7 bits in each character: those a
+// page can't hold as they are (NUL, a carriage return and <) are 128 further on.
+const unpack = (script) => {
+  const text = script.textContent, packed = new Uint8Array((text.length * 7) >> 3);
+  script.remove();
+  for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i++) {
+    bits = bits << 7 | text.charCodeAt(i) & 127;
+    held += 7;
+    if (held < 8) continue;
+    packed[to++] = bits >> (held -= 8);
+    bits &= (1 << held) - 1;
+  }
+  return packed;
+};
+// The film's parts, one after another as they arrive.
+const film_parts = (() => {
+  const count = /*PARTS*/, unzip = new DecompressionStream("gzip"), into = unzip.writable.getWriter();
+  let here = 0;
+  return {
+    stream: unzip.readable,
+    broken: false,
+    here() {
+      const mine = document.currentScript, part = mine.previousElementSibling;
+      mine.remove();
+      into.write(unpack(part)).catch(() => {});
+      loading.arrived(++here / count);
+      if (here === count) into.close().catch(() => {});
+    },
+    // The page has ended.
+    end() {
+      this.broken = here < count;
+      if (this.broken) into.abort(new Error("the page ended early")).catch(() => {});
+    },
+  };
+})();
+document.addEventListener("DOMContentLoaded", () => film_parts.end());
 // A WAV file of this many seconds of silence.
 const silence = (seconds) => {
   const rate = 8000, bytes = seconds * rate * 2, wav = new DataView(new ArrayBuffer(44 + bytes));
@@ -71,24 +163,15 @@ const silence = (seconds) => {
   const $ = (id) => document.getElementById(id);
   const box = $("player"), film = $("film"), controls = $("controls");
   const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
-  // What's packed is gzip, for the film about a third of its size, written as text with 7 bits in each character: those a
-  // page can't hold as they are (NUL, a carriage return and <) are 128 further on.
-  const unpack = async (id) => {
-    const text = $(id).textContent, packed = new Uint8Array((text.length * 7) >> 3);
-    $(id).remove();
-    for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i++) {
-      bits = bits << 7 | text.charCodeAt(i) & 127;
-      held += 7;
-      if (held < 8) continue;
-      packed[to++] = bits >> (held -= 8);
-      bits &= (1 << held) - 1;
-    }
-    return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));
-  };
   try {
-    await wasm_bindgen({ module_or_path: await (await unpack("wasm")).arrayBuffer() });
-    $("awake").src = URL.createObjectURL(new Blob([await (await unpack("awake-video")).arrayBuffer()], { type: "video/mp4" }));
+    // The browser compiles what's here while the rest arrives.
+    await wasm_bindgen({ module_or_path: new Response(film_parts.stream, { headers: { "Content-Type": "application/wasm" } }) });
+    performance.mark("compiled");
+    const video = await new Response(new Blob([unpack($("awake-video"))]).stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+    $("awake").src = URL.createObjectURL(new Blob([video], { type: "video/mp4" }));
   } catch (e) {
+    loading.done();
+    if (film_parts.broken) return trouble("The film didn’t arrive whole. Load the page again to get the rest of it.");
     trouble("This browser can’t play the film: it needs WebAssembly with SIMD. (" + e + ")");
     return;
   }
@@ -216,10 +299,18 @@ const silence = (seconds) => {
       trouble("The film stopped: " + e);
       throw e;
     }
+    // The cover is drawn: it takes the bar's place.
+    if ($("loading")) {
+      loading.done();
+      performance.mark("drawn");
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 })();
 </script>
+<!-- The film, in parts: each says that it's here. The browser runs this as it reads the page, so the bar shows how much
+of the page has arrived, and the page needs no other file. -->
+/*WASM*/
 </body>
 </html>
