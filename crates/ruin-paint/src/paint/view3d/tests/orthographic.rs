@@ -133,6 +133,30 @@ fn an_edge_on_the_middle_of_a_pixel_takes_it_on_its_left_and_top_alone() {
 }
 
 #[test]
+fn a_sheet_of_many_squares_has_no_holes_where_they_meet() {
+    for (k, alpha) in [(0, 1.0), (0, 0.5), (1, 1.0), (1, 0.5)] {
+        let sheet = Mesh::sheet([48, 48], |u, v| [u * 8.0 - 4.0, v * 8.0 - 4.0, 0.0]);
+        let sheet = Arc::new(sheet.normals(Vec::new()));
+        for turn in 0..40 {
+            let yaw = (turn * k) as f32 * 0.02;
+            let at = [5.0 * yaw.sin(), 0.0, 5.0 * yaw.cos()];
+            let v = record(Camera::look_at(at, [0.0; 3]).fov_deg(40.0 + turn as f32), |d| {
+                d.no_stroke().fill(RED.with_alpha(alpha)).mesh(&sheet);
+            });
+            let r = Render3d::new(0, v.pieces(), v.camera, BOX, 1.0, 1).unwrap();
+            let (w, px) = (r.size().0 as usize, raster::draw(&r));
+            for y in 60..140 {
+                for x in 60..140 {
+                    let got = px[((y - r.cover[1] as usize) * w + x - r.cover[0] as usize) * 4 + 3];
+                    let want = (alpha * 255.0 + 0.5) as u8;
+                    assert!(got.abs_diff(want) < 2, "{got} at {x} {y}, turned {yaw}, alpha {alpha}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_ray_leaves_beside_the_eye_and_picks_what_it_meets() {
     let v = record(even(), |d| {
         d.no_stroke().fill(RED);

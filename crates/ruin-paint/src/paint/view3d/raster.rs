@@ -568,17 +568,22 @@ pub(super) fn threads_for(threads: usize, work: usize, bands: usize, least: usiz
         .max(1)
 }
 
-/// A triangle's edge: a corner, the step to the next, and the least value of its edge function a sample on it
+/// A triangle's edge: one of its two corners, the step from its first to its next, and the least value of its edge function a sample on it
 /// may have to be inside (the top-left rule).
 pub(super) type Edge = ([f32; 3], f32, f32, f32);
 
 /// The edge from `p` to `q` of a triangle wound so that its inside is where (q - p) x (s - p) is positive for a sample
 /// s. It keeps samples on it when it's a top edge (flat, going right, as y goes down) or a left one (going up), as a
 /// GPU's do: a view that looks straight at a grid has whole lines of them.
+///
+/// It's measured from the same corner whichever way it runs. So for the two triangles that share it, a sample's values are
+/// exact opposites, and rounding can't leave the sample outside both: a hole.
 pub(super) fn edge(p: [f32; 3], q: [f32; 3]) -> Edge {
     let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
     let keep = (dy == 0.0 && dx > 0.0) || dy < 0.0;
-    (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
+    let from = if (q[0], q[1]) < (p[0], p[1]) { q } else { p };
+    // The least number there is: past 0, so what isn't in one triangle is in the other.
+    (from, dx, dy, if keep { 0.0 } else { f32::from_bits(1) })
 }
 
 /// The columns in `x0..x1` whose samples on the row through `sy` may be inside the triangle with `edges`: where
