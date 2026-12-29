@@ -48,6 +48,37 @@ mod parts {
     }
 }
 
+/// Those listed are the app's own whatever widgets Ruin has, and the widgets are there where they aren't listed.
+#[test]
+fn a_listed_component_goes_before_a_widget_of_its_name() {
+    fn pane(ui: &mut Ui, doc: &mut Document, parent: NodeId) -> NodeId {
+        ui.element(doc, parent, "<section class=\"mine\"></section>")
+    }
+    fn tooltip(ui: &mut Ui, doc: &mut Document, parent: NodeId, text: &str) -> NodeId {
+        let text = text.to_owned();
+        ui! { ui, doc, parent; [text] tip @ i { text("{}", text) } }
+        tip
+    }
+    fn button(ui: &mut Ui, doc: &mut Document, parent: NodeId) -> NodeId {
+        ui.element(doc, parent, "<b></b>")
+    }
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    ui! { &mut ui, &mut doc, root; [] use [pane, tooltip, button]
+        pane() { p { "in it" } }
+        tooltip("Writes the file")
+        div { button() }
+        button.plain { "an element" }
+    }
+    ui! { &mut ui, &mut doc, root; [] button("Save") }
+    let of = |n: NodeId| -> Vec<String> { doc.tree().children(n).map(|n| doc.selector(n)).collect() };
+    let made: Vec<NodeId> = doc.tree().children(root).collect();
+    assert_eq!(of(root)[..4], ["section.mine", "i", "div", "button.plain"]);
+    assert_eq!(of(made[0]), ["p"]);
+    assert_eq!(of(made[2]), ["b"]);
+    assert!(of(root)[4].starts_with("button.ru-"), "{:?}", of(root));
+}
+
 #[test]
 fn components_of_the_apps_own_take_arguments_children_and_handlers() {
     let (mut doc, mut ui) = mounted();
