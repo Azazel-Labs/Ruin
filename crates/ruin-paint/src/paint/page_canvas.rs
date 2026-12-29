@@ -60,7 +60,7 @@ impl PageCanvas {
     };
 
     /// How the canvas is drawn with `styles`. An element that isn't displayed gives it no background, nor does a `body`
-    /// when it or the root is contained.
+    /// when it or the root is contained, or an image is in the root's place.
     pub(crate) fn of(tree: &Tree, atoms: &Atoms, styles: &Styles, media: &Media) -> PageCanvas {
         let (Some(root), body) = root_and_body(tree, atoms) else {
             return PageCanvas::EMPTY;
@@ -81,7 +81,7 @@ impl PageCanvas {
         let from = if has(root, root_style) {
             Some((root, root_style))
         } else {
-            body.filter(|&b| b != root && uncontained(root_style))
+            body.filter(|&b| b != root && uncontained(root_style) && root_style.content.replacement().is_none())
                 .and_then(|b| Some((b, styles.get(b)?)))
                 .filter(|&(b, s)| s.display != Display::None && uncontained(s) && has(b, s))
         };

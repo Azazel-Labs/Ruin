@@ -326,69 +326,17 @@ const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
 impl Replaced {
     /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
     pub(crate) fn img_size(&self, tree: &Tree, node: NodeId, natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
-        let value = |a: Option<Atom>| {
-            let e = tree.element(node)?;
-            a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
-        };
-        let (vw, vh) = (value(self.width), value(self.height));
-        let (aw, ah) = (vw.and_then(svg_length), vh.and_then(svg_length));
+        let (vw, vh) = self.img_hints(tree, node, t);
         // Pixels, not percentages, give a ratio.
         let px = |v: Option<&str>| {
             v.filter(|v| !v.trim().ends_with('%'))
                 .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
         };
-        let ratio = natural
-            .and_then(|n| n.ratio)
-            .or_else(|| match (natural, px(vw), px(vh)) {
-                (None, Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
-                _ => None,
-            });
-        if t.size.width.is_auto()
-            && let Some(w) = aw
-        {
-            t.size.width = w;
-        }
-        if t.size.height.is_auto()
-            && let Some(h) = ah
-        {
-            t.size.height = h;
-        }
-        let length = crate::flow::Dimension::length;
-        match (t.size.width.is_auto(), t.size.height.is_auto()) {
-            (true, true) => {
-                let n = natural.unwrap_or(NaturalSize::of(0.0, 0.0));
-                let (w, h) = match (n.width, n.height, n.ratio) {
-                    // A shape without a size fills the width there is.
-                    (None, None, Some(ratio)) => {
-                        t.size.width = crate::flow::Dimension::percent(1.0);
-                        t.aspect_ratio.get_or_insert(ratio);
-                        t.item_is_natural_size = true;
-                        return;
-                    }
-                    (Some(w), None, Some(ratio)) => (w, w / ratio),
-                    (None, Some(h), Some(ratio)) => (h * ratio, h),
-                    (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
-                };
-                (t.size.width, t.size.height) = (length(w), length(h));
-                t.item_is_natural_size = n.ratio.is_some();
-            }
-            // Without a shape, a side left out is the image's own whatever the other is.
-            (auto_width, _) if ratio.is_none() && t.aspect_ratio.is_none() => {
-                let Some(n) = natural else { return };
-                if auto_width {
-                    t.size.width = length(n.width.unwrap_or(DEFAULT_SIZE.0));
-                } else if t.size.height.is_auto() {
-                    t.size.height = length(n.height.unwrap_or(DEFAULT_SIZE.1));
-                }
-            }
-            _ => {}
-        }
-        if let Some(n) = natural {
-            may_be_auto(t, [n.width, n.height], n.ratio.is_some());
-        }
-        if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
-            t.aspect_ratio = ratio;
-        }
+        let ratio = match (natural, px(vw), px(vh)) {
+            (None, Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(w / h),
+            _ => None,
+        };
+        image_size(natural, ratio, t);
     }
 
     /// A canvas's size where CSS leaves it auto (see [`Replaced::style`]).
@@ -409,5 +357,77 @@ impl Replaced {
             may_be_auto(t, [Some(w), Some(h)], true);
             t.aspect_ratio.get_or_insert(w / h);
         }
+    }
+}
+
+impl Replaced {
+    /// Gives an `img` the size its `width` and `height` attributes say, where CSS leaves it auto. Returns the two.
+    pub(crate) fn img_hints<'t>(
+        &self,
+        tree: &'t Tree,
+        node: NodeId,
+        t: &mut crate::flow::Style,
+    ) -> (Option<&'t str>, Option<&'t str>) {
+        let value = |a: Option<Atom>| {
+            let e = tree.element(node)?;
+            a.and_then(|a| e.attr(a)).map(|a| a.value.as_str())
+        };
+        let (vw, vh) = (value(self.width), value(self.height));
+        for (side, v) in [(&mut t.size.width, vw), (&mut t.size.height, vh)] {
+            if side.is_auto()
+                && let Some(length) = v.and_then(svg_length)
+            {
+                *side = length;
+            }
+        }
+        (vw, vh)
+    }
+}
+
+/// The size of a box with an image in its place (`content`), where CSS leaves it auto: as an `img`'s, from the image's
+/// `natural` size. An image without one, such as a gradient, is 300 by 150, with no proportions to keep.
+pub(crate) fn content_size(natural: Option<NaturalSize>, t: &mut crate::flow::Style) {
+    image_size(Some(natural.unwrap_or_default()), None, t);
+}
+
+/// The size of a box that shows an image, where CSS leaves it auto, from the image's `natural` size, or none and the
+/// proportions `ratio` until it's there.
+fn image_size(natural: Option<NaturalSize>, ratio: Option<f32>, t: &mut crate::flow::Style) {
+    let ratio = natural.and_then(|n| n.ratio).or(ratio);
+    let length = crate::flow::Dimension::length;
+    match (t.size.width.is_auto(), t.size.height.is_auto()) {
+        (true, true) => {
+            let n = natural.unwrap_or(NaturalSize::of(0.0, 0.0));
+            let (w, h) = match (n.width, n.height, n.ratio) {
+                // A shape without a size fills the width there is.
+                (None, None, Some(ratio)) => {
+                    t.size.width = crate::flow::Dimension::percent(1.0);
+                    t.aspect_ratio.get_or_insert(ratio);
+                    t.item_is_natural_size = true;
+                    return;
+                }
+                (Some(w), None, Some(ratio)) => (w, w / ratio),
+                (None, Some(h), Some(ratio)) => (h * ratio, h),
+                (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
+            };
+            (t.size.width, t.size.height) = (length(w), length(h));
+            t.item_is_natural_size = n.ratio.is_some();
+        }
+        // Without a shape, a side left out is the image's own whatever the other is.
+        (auto_width, _) if ratio.is_none() && t.aspect_ratio.is_none() => {
+            let Some(n) = natural else { return };
+            if auto_width {
+                t.size.width = length(n.width.unwrap_or(DEFAULT_SIZE.0));
+            } else if t.size.height.is_auto() {
+                t.size.height = length(n.height.unwrap_or(DEFAULT_SIZE.1));
+            }
+        }
+        _ => {}
+    }
+    if let Some(n) = natural {
+        may_be_auto(t, [n.width, n.height], n.ratio.is_some());
+    }
+    if t.aspect_ratio.is_none() && !(fixed(t.size.width) && fixed(t.size.height)) {
+        t.aspect_ratio = ratio;
     }
 }

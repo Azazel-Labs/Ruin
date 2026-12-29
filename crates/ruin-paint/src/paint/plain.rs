@@ -80,6 +80,7 @@ fn plain_box(s: &ComputedStyle) -> bool {
         && s.look().is_none()
         && !s.has_gap_rules()
         && s.crisp_edges == 0.0
+        && s.content.replacement().is_none()
 }
 
 impl<'a> Builder<'a> {

@@ -88,6 +88,7 @@ pub fn uses_viewport(d: &Decl) -> bool {
             l.uses_viewport()
         }
         Decl::ListStyleImage(Some(v)) => lists::image_uses_viewport(v),
+        Decl::Content(v) => v.images().any(|i| lists::image_uses_viewport(i)),
         Decl::Spacing(v) => v.uses_viewport(),
         Decl::TextShadow(v) => v.iter().any(|s| [s.x, s.y, s.blur].iter().any(|l| l.uses_viewport())),
         _ => false,
@@ -377,7 +378,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         // Computed to pixels where it's declared, so descendants with another font size inherit those pixels;
         // a percentage is of the font size, as CSS Text 4 has it.
         Decl::LetterSpacing(l) => s.letter_spacing = l.resolve(s.font_size, &s.length_ctx(root, viewport)),
-        Decl::Content(v) => s.content = v.clone(),
+        Decl::Content(v) => s.content = content::computed(v, root.density, &s.length_ctx(root, viewport)),
         Decl::ListStyleType(v) => s.list_style_type = v.clone(),
         Decl::ListStylePosition(v) => s.list_style_position = *v,
         Decl::ListStyleImage(v) => {

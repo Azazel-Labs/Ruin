@@ -2007,7 +2007,7 @@
     "counter-reset": "Named and reversed counters, optional exact signed 32-bit integers and math expressions. No counter-property animation. Parent-first inheritance follows the published Lists Level 3 definition.",
     "counter-increment": "Named integer increments including negatives, with saturation at signed 32-bit limits. No counter-property animation or implicit list-item counter yet.",
     "counter-set": "Updates the innermost instance or instantiates zero when absent. Style containment scopes descendant mutations. No counter-property animation.",
-    "content": "Strings, attr(name), quotation tokens, counter() and counters(); no content images or discrete content animation.",
+    "content": "Strings, attr(name), quotation tokens, counter(), counters() and images; one image alone replaces an element or a generated box. No discrete content animation.",
     "flex-wrap": "balance follows the CSS Flexbox Level 2 editor draft; it is not a CSS3 baseline feature.",
     "contain": "Style containment scopes descendant quotation depth and counter increment/set effects, while allowing reads of outer counters. Size and inline-size containment size the box as if it had no content in those axes (inline is horizontal, as text is), then lay its content out in that size, or in the size contain-intrinsic-size gives.",
     "content-visibility": "auto lays out and draws a box's content while it's within half a view of the view it scrolls in, has the focus or is selected; hidden leaves it out. Styles are computed all the same. A replaced element with hidden still draws. No contentvisibilityautostatechange event and no animation of it.",

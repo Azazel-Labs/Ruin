@@ -553,6 +553,8 @@ pub struct Styles {
     /// Whether each style in `slab` makes an element take part in counters or quotes (see [`counted`]), worked
     /// out once as it's added rather than read from the style for every element that holds it.
     counted: Vec<bool>,
+    /// Whether each style in `slab` replaces what it styles with an image, as `counted` says of counters.
+    replaces: Vec<bool>,
     free: Vec<u32>,
     /// The style the outermost elements inherit from, made once.
     document: Option<StyleId>,
@@ -594,6 +596,9 @@ pub struct Styles {
     /// The elements styled with `::before` or `::after` boxes ([`ComputedStyle::generated`]) since the caller
     /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
     pub generated: Vec<NodeId>,
+    /// The elements and generated boxes styled with an image in their place ([`Content::replacement`]) since the caller
+    /// last took them, some more than once: what lays them out needs their images' sizes in `natural_sizes`.
+    pub replaced: Vec<NodeId>,
     contextual: FastSet<NodeId>,
     /// Which node slots may have a node in `contextual` (bit `slot % 64` of word `slot / 64`): almost no element
     /// is, and every restyle sets thousands, so most never touch the set.
@@ -855,12 +860,14 @@ impl Styles {
         match self.free.pop() {
             Some(i) => {
                 self.counted[i as usize] = counted(&style);
+                self.replaces[i as usize] = style.content.replacement().is_some();
                 self.slab[i as usize] = style;
                 self.refs[i as usize] = 1;
                 StyleId(i)
             }
             None => {
                 self.counted.push(counted(&style));
+                self.replaces.push(style.content.replacement().is_some());
                 self.slab.push(style);
                 self.refs.push(1);
                 StyleId(self.slab.len() as u32 - 1)
@@ -875,6 +882,7 @@ impl Styles {
             Some(id) if self.refs[id.0 as usize] == 1 => {
                 self.skipping |= style.content_visibility() != ContentVisibility::Visible;
                 self.counted[id.0 as usize] = counted(&style);
+                self.replaces[id.0 as usize] = style.content.replacement().is_some();
                 self.slab[id.0 as usize] = style;
                 id
             }
@@ -891,6 +899,9 @@ impl Styles {
     pub fn forget(&mut self, node: NodeId) {
         self.not_contextual(node);
         if let Some(old) = self.take(node) {
+            if self.replaces[old.0 as usize] {
+                self.natural_sizes.remove(&node);
+            }
             self.release(old);
         }
         if let Some((_, computed)) = self.computed_root.take_if(|(root, _)| *root == node) {
@@ -953,6 +964,9 @@ impl Styles {
             self.contextual.insert(node);
         } else {
             self.not_contextual(node);
+        }
+        if style.is_some_and(|s| self.replaces[s.0 as usize]) {
+            self.replaced.push(node);
         }
         let i = node.index();
         if i >= self.by_slot.len() {

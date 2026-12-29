@@ -308,7 +308,7 @@ impl Built {
             if style.display == Display::None {
                 continue;
             }
-            if replaced.is(tree, p) || tree.ancestors(p).any(|a| replaced.is(tree, a)) {
+            if replaced.is(tree, styles, p) || tree.ancestors(p).any(|a| replaced.is(tree, styles, a)) {
                 continue;
             }
             let Some(flow) = b.built.info[p.index()].flow else {
@@ -357,7 +357,7 @@ impl Built {
                     continue;
                 }
                 let child_style = styles.get(child);
-                if inline_runs && child_style.is_some_and(|s| b.replaced.joins_runs(tree, child, s)) {
+                if inline_runs && child_style.is_some_and(|s| b.replaced.joins_runs(tree, styles, child, s)) {
                     ok = false;
                     break 'parents;
                 }
@@ -418,7 +418,7 @@ impl Built {
         let around = tree.node(n).parent().and_then(|p| styles.get(p));
         if !joins_runs(style)
             || !matches!(self.boxes.kind(t), Kind::Element(_))
-            || replaced.is(tree, n)
+            || replaced.is(tree, styles, n)
             || !around.is_some_and(|p| p.display.lays_out_text())
         {
             return false;
@@ -588,7 +588,7 @@ impl Built {
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
                         || info.floated != lifted_out(style)
-                        || info.clamps != style.clamped_to().is_some()
+                        || info.laid != Laid::of(style)
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain

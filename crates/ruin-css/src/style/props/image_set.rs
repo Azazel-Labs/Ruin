@@ -114,6 +114,7 @@ pub(crate) fn uses_density(d: &Decl) -> bool {
     match d {
         Decl::BackgroundImage(Some(layers)) => layers.iter().any(set),
         Decl::BorderImageSource(Some(image)) | Decl::ListStyleImage(Some(image)) => set(image),
+        Decl::Content(content) => content.images().any(|i| set(i)),
         Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => set(image),
         Decl::BoxRendering(v) => *v == BoxRendering::CrispEdges,
         _ => false,

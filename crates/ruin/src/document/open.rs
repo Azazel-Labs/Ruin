@@ -505,7 +505,7 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, border, list marker and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
+        // Background, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
         let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
             for d in decls {
                 match &d.decl {
@@ -516,6 +516,11 @@ impl Document {
                     }
                     Decl::BorderImageSource(Some(image)) => image.each_file(&mut |src| want(src, d.span, true)),
                     Decl::ListStyleImage(Some(image)) => image.each_file(&mut |src| want(src, d.span, false)),
+                    Decl::Content(content) => {
+                        for image in content.images() {
+                            image.each_file(&mut |src| want(src, d.span, false));
+                        }
+                    }
                     Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => {
                         image.each_file(&mut |src| want(src, d.span, false));
                     }
@@ -706,7 +711,6 @@ impl Document {
         self.repainted.extend(tracks.map(|t| t.node));
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.
-        let mut markers = Vec::new();
         let uses_marker = |n: NodeId| {
             styles.get(n).is_some_and(|s| {
                 s.display.is_list_item()
@@ -718,19 +722,37 @@ impl Document {
         };
         for owner in self.tree.generated_owners() {
             for generated in self.tree.generated(owner).into_iter().flatten() {
-                if uses_marker(generated) {
-                    markers.push(self.tree.outside_generated(generated));
-                }
                 self.repainted
                     .extend(self.tree.descendants(generated).filter(|&n| shows(n)));
                 self.texts_changed
                     .extend(self.tree.descendants(generated).filter(|&n| shaped(n)));
             }
         }
-        for n in self.tree.descendants(self.tree.root()) {
-            if uses_marker(n) {
-                markers.push(n);
+        // Images in `content`: one in the place of a box is laid out and drawn again, and one among other parts is made
+        // again with its box, which may have gone without it.
+        let (mut replaced, mut markers) = (Vec::new(), Vec::new());
+        let boxes = (self.tree.descendants(self.tree.root()))
+            .chain(self.tree.generated_boxes())
+            .chain(self.tree.scroll_parts());
+        for n in boxes {
+            let Some(content) = styles.get(n).map(|s| &s.content) else {
+                continue;
+            };
+            let named = |i: &crate::style::values::BgImage| i.picture().is_some_and(|(u, _)| names(u));
+            if content.replacement().is_some_and(|i| named(i)) {
+                replaced.push(n);
+            } else if uses_marker(n) || content.images().any(|i| named(i)) {
+                let owner = self.tree.scroll_part_of(n);
+                markers.push(owner.unwrap_or_else(|| self.tree.outside_generated(n)));
             }
+        }
+        if !replaced.is_empty()
+            && let Some((frame, _)) = &mut self.current
+        {
+            self.svgs_changed.extend(&replaced);
+            self.texts_changed.extend(&replaced);
+            frame.styles.replaced.extend(replaced);
+            size_content(&mut frame.styles, &self.media);
         }
         markers.sort_unstable();
         markers.dedup();
@@ -753,8 +775,7 @@ impl Document {
                 continue;
             };
             if let Some((frame, _)) = &mut self.current {
-                let size = natural_size(&frame.styles, n, &sprite);
-                frame.styles.natural_sizes.insert(n, size);
+                set_natural_size(&mut frame.styles, n, &sprite);
             }
             self.media.images.insert(n, sprite);
         }
@@ -789,12 +810,12 @@ impl Document {
         if let Some(styles) = styles {
             for &n in &changed {
                 match shown.get(&n) {
-                    Some(image) => {
-                        let size = natural_size(styles, n, image);
-                        styles.natural_sizes.insert(n, size)
+                    Some(image) => set_natural_size(styles, n, image),
+                    None if content_image(styles, n).is_some() => {}
+                    None => {
+                        styles.natural_sizes.remove(&n);
                     }
-                    None => styles.natural_sizes.remove(&n),
-                };
+                }
             }
         }
         for &n in &changed {

@@ -21,6 +21,30 @@ impl LeafAt {
     }
 }
 
+/// What of the content of an element was laid out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Laid {
+    #[default]
+    All,
+    /// What its clamp left of it.
+    Clamped,
+    /// None: it has an image in its place ([`Content::replacement`](crate::style::computed::Content::replacement)).
+    Image,
+}
+
+impl Laid {
+    #[inline]
+    pub(crate) fn of(style: &ComputedStyle) -> Laid {
+        if style.content.replacement().is_some() {
+            Laid::Image
+        } else if style.clamped_to().is_some() {
+            Laid::Clamped
+        } else {
+            Laid::All
+        }
+    }
+}
+
 /// What the last pass made of a DOM node: there's one for each, so it's kept small.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeInfo {
@@ -35,8 +59,7 @@ pub(crate) struct NodeInfo {
     pub(crate) white_space: Option<WhiteSpace>,
     /// What made it a box whatever its display when it was laid out.
     pub(crate) floated: LiftedOut,
-    /// Whether what's in it was clamped.
-    pub(crate) clamps: bool,
+    pub(crate) laid: Laid,
     /// The text leaf holding it, for inline content.
     pub(crate) leaf: Option<LeafAt>,
     /// The leaves made while building its box: its own and its descendants'.

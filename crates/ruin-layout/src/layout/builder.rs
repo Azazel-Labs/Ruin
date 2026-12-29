@@ -53,7 +53,7 @@ pub(crate) enum Styled {
 }
 
 /// Elements whose children aren't laid out: a `canvas` or a `lottie`, whose children are fallback content, an `img`,
-/// and an `svg`, whose children are its drawing. And an `input`, whose text box is centered in it top to bottom, as in
+/// and an `svg`, whose children are its drawing; and any element or generated box whose `content` is an image. And an `input`, whose text box is centered in it top to bottom, as in
 /// browsers, whatever its display (a checkbox's or radio button's mark as its style centers it).
 #[derive(Clone, Copy)]
 pub(crate) struct Replaced {
@@ -236,7 +236,7 @@ impl Replaced {
 
     /// Whether `node`'s box is styled apart from others of its kind with the same computed style (see
     /// [`Builder::like`]).
-    pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
+    pub(crate) fn own_style(&self, tree: &Tree, styles: &Styles, node: NodeId) -> bool {
         self.is_html(tree, node)
             || self.sized_by_attributes(tree, node)
             || tree
@@ -244,15 +244,21 @@ impl Replaced {
                 .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
             || self.is_input(tree, node)
             || self.is_img(tree, node)
+            || (styles.get(node)).is_some_and(|s| s.content.replacement().is_some())
             || (self.control_width(tree, node, false).is_some() && !self.fits_content(tree, node))
     }
 
     /// What part of a table `node` is, if it's one: not a replaced element or a field, whatever its display.
     pub(crate) fn table_part(&self, tree: &Tree, styles: &Styles, node: NodeId) -> Option<Part> {
-        part_of(tree, styles, node).filter(|_| !self.is(tree, node) && !self.is_input(tree, node))
+        part_of(tree, styles, node).filter(|_| !self.is(tree, styles, node) && !self.is_input(tree, node))
     }
 
-    pub(crate) fn is(&self, tree: &Tree, node: NodeId) -> bool {
+    pub(crate) fn is(&self, tree: &Tree, styles: &Styles, node: NodeId) -> bool {
+        (styles.get(node)).is_some_and(|s| s.content.replacement().is_some()) || self.is_kind(tree, node)
+    }
+
+    /// Whether `node` is an element that's replaced whatever its style.
+    fn is_kind(&self, tree: &Tree, node: NodeId) -> bool {
         tree.element(node).is_some_and(|e| {
             Some(e.tag) == self.canvas
                 || (self.svg.is_some() && Some(e.tag) == self.svg)
@@ -268,7 +274,7 @@ impl Replaced {
     /// its size from its `width` and `height` attributes, then from its image's natural size
     /// ([`Styles::natural_sizes`]), and its aspect ratio from the image (or both attributes); one with neither is
     /// empty. A canvas is as big as its `width` and `height` attributes, 300 by 150 without them, and keeps their
-    /// proportions where CSS sizes one side.
+    /// proportions where CSS sizes one side. One whose `content` is an image is sized as an img.
     pub(crate) fn style(
         &self,
         tree: &Tree,
@@ -287,9 +293,18 @@ impl Replaced {
         if styles.skips.skips(node, style) {
             skipping::skipped_size(styles, node, style, &mut t);
         }
+        let natural = || styles.natural_sizes.get(&node).copied();
+        if style.content.replacement().is_some() {
+            t.contain |= crate::flow::Contain::REPLACED;
+            if self.is_img(tree, node) {
+                self.img_hints(tree, node, &mut t);
+            }
+            content_size(natural(), &mut t);
+            return t;
+        }
         if self.is_img(tree, node) {
             t.contain |= crate::flow::Contain::REPLACED;
-            self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
+            self.img_size(tree, node, natural(), &mut t);
             return t;
         }
         self.control_size(tree, node, style, &mut t);
@@ -375,7 +390,7 @@ impl Builder<'_> {
     /// Builds the `ruin::flow` node for a rendered element, or `None` for text and `display: none`. Inline elements
     /// that get here (at the root, or as flex and grid items) are block-level.
     pub(crate) fn element(&mut self, node: NodeId) -> Option<crate::flow::NodeId> {
-        let replaced = self.replaced.is(self.tree, node);
+        let replaced = self.replaced.is(self.tree, self.styles, node);
         let style = self.styles.get(node)?;
         if style.display == Display::None {
             return None;
@@ -416,7 +431,7 @@ impl Builder<'_> {
             // A replaced element made inline is part of a text run, as an inline box. So is a float after some of
             // the text, beside the line it's in (see `View::place_floats`), and a positioned box, which goes where it
             // is in the text when nothing else places it (see `View::inline_layout`); one before it all goes first.
-            let is_inline = child_style.is_some_and(|s| self.replaced.joins_runs(self.tree, child, s));
+            let is_inline = child_style.is_some_and(|s| self.replaced.joins_runs(self.tree, self.styles, child, s));
             let holds = if is_inline && inline_runs {
                 self.holds(child)
             } else {
@@ -544,7 +559,7 @@ impl Builder<'_> {
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         let strut = strut || blank_field;
         let sized = skipped
-            || self.replaced.own_style(self.tree, node)
+            || self.replaced.own_style(self.tree, self.styles, node)
             || strut
             || !self.styles.layout_samples.of(node).is_empty();
         let n = match liked.filter(|_| !sized) {
@@ -755,7 +770,7 @@ impl Builder<'_> {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
                 let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
-                let joins = |s| self.replaced.joins_runs(self.tree, node, s);
+                let joins = |s| self.replaced.joins_runs(self.tree, self.styles, node, s);
                 inline_runs
                     && self
                         .styles
@@ -772,7 +787,7 @@ impl Builder<'_> {
         let Some(style) = self.styles.get(node) else {
             return Among::Text;
         };
-        if !style.display.is_inline() || self.replaced.is(self.tree, node) {
+        if !style.display.is_inline() || self.replaced.is(self.tree, self.styles, node) {
             return Among::Text;
         }
         let mut holds = Among::Text;
@@ -788,7 +803,7 @@ impl Builder<'_> {
                 Some(s) if beside_lines(s) => Among::Floats,
                 // Those are in an inline table there.
                 Some(_) if self.stray_part(child) => Among::Text,
-                Some(s) if !self.replaced.joins_runs(self.tree, child, s) => Among::Blocks,
+                Some(s) if !self.replaced.joins_runs(self.tree, self.styles, child, s) => Among::Blocks,
                 Some(_) => self.holds(child),
                 None => Among::Text,
             };
@@ -1160,14 +1175,14 @@ impl Builder<'_> {
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = lifted_out(style);
-            info.clamps = style.clamped_to().is_some();
+            info.laid = Laid::of(style);
         }
         // What's in an inline box is its own, not the text's, as is a replaced element's, and a table's part.
         if style.display == Display::None
             || self.stray_part(node)
             || style.display.is_inline_box()
             || Some(e.tag) == self.br
-            || self.replaced.is(self.tree, node)
+            || self.replaced.is(self.tree, self.styles, node)
         {
             return;
         }
@@ -1243,7 +1258,7 @@ impl Builder<'_> {
                 }
                 // An inline box is one object in the text, a box of its own laid out where the text puts it. So is
                 // an inline replaced element (an `img`, `svg`, `canvas` or `lottie`, inline unless styled otherwise).
-                if style.display.is_inline_box() || self.replaced.is(self.tree, node) {
+                if style.display.is_inline_box() || self.replaced.is(self.tree, self.styles, node) {
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align.within(self.own_align(style, parent_style, AlignOf::Box));
@@ -1256,7 +1271,7 @@ impl Builder<'_> {
                     }
                     b.inline_box(node, s);
                     if let Some(&holder) = b.holders.last()
-                        && !self.replaced.is(self.tree, node)
+                        && !self.replaced.is(self.tree, self.styles, node)
                     {
                         b.boxes_held.push((b.objects.len() - 1, holder));
                     }

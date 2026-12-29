@@ -14,12 +14,12 @@ impl Document {
     /// ([`Image::external`](crate::image::Image::external)). A window host passes the pointer over one to its app.
     pub fn is_app_view(&self, n: NodeId) -> bool {
         let canvas = self.tree.element(n).is_some_and(|e| self.atoms.name(e.tag) == "canvas");
-        canvas
-            || self
-                .media
-                .images
-                .get(&n)
-                .is_some_and(|s| s.image.texture_key().is_some())
+        let content = || {
+            let image = content_image(&self.current()?.styles, n)?;
+            self.media.upright_sprite(image.picture()?.0)
+        };
+        let external = |s: &crate::paint::Sprite| s.image.texture_key().is_some();
+        canvas || content().map_or_else(|| self.media.images.get(&n).is_some_and(external), |s| external(&s))
     }
 
     /// The topmost element at a point of the live frame, in page pixels; `None` outside every box, or when

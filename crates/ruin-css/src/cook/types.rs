@@ -187,7 +187,7 @@ mod computed {
         enum AlignSafety { Default, Safe, Unsafe }
         enum FitMode { None, Grow, Shrink }
         enum FitLines { Consistent, PerLine, PerLineAll, Box }
-        enum ContentPart { Alt, Quote(a), Counter(a), Text(a), Attr(a) }
+        enum ContentPart { Alt, Quote(a), Counter(a), Text(a), Image(a), Attr(a) }
     }
 }
 

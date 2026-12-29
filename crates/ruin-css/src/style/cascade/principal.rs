@@ -71,7 +71,7 @@ impl Styles {
     }
 
     /// The root element, and how its `body` flows, when that's another way than its own. Containment on either keeps it to
-    /// the `body`.
+    /// the `body`, and with an image in the root's place there's none.
     fn body_flow(&self, tree: &Tree, atoms: &Atoms) -> Option<(NodeId, Flow)> {
         let child = |of: NodeId, tag: &str| {
             let tag = atoms.get(tag)?;
@@ -82,7 +82,8 @@ impl Styles {
         let body = child(html, "body")?;
         let (root, style) = (self.get(html)?, self.get(body)?);
         let open = |s: &ComputedStyle| s.display != Display::None && s.containment() == Contain::default();
-        (flow(root) != flow(style) && open(root) && open(style)).then(|| (html, flow(style)))
+        let shown = root.content.replacement().is_none();
+        (flow(root) != flow(style) && shown && open(root) && open(style)).then(|| (html, flow(style)))
     }
 
     /// Whether `node` is the root element, and flows as its `body` does rather than as its own style says: with the

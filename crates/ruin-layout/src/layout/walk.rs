@@ -1155,9 +1155,12 @@ pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
 impl Replaced {
     /// Whether element `node`, styled `s`, is inline content (see [`joins_runs`]): an image with a table part's
     /// `display` is inline too.
-    pub(crate) fn joins_runs(&self, tree: &Tree, node: NodeId, s: &ComputedStyle) -> bool {
+    pub(crate) fn joins_runs(&self, tree: &Tree, styles: &Styles, node: NodeId, s: &ComputedStyle) -> bool {
         joins_runs(s)
-            || (s.display.is_table_part() && s.float == Float::None && !s.position.out_of_flow() && self.is(tree, node))
+            || (s.display.is_table_part()
+                && s.float == Float::None
+                && !s.position.out_of_flow()
+                && self.is(tree, styles, node))
     }
 }
 

@@ -59,7 +59,7 @@ pub(super) fn sync(
             relaid.push(old.text);
         }
         let text = letter_text(tree, w.letter);
-        children::sync(tree, atoms, styles, node, &text, None, changed);
+        children::sync(tree, atoms, styles, node, &text, &[], changed);
     }
     for w in want.iter().filter(|w| !w.made) {
         let made = style(styles, w);
@@ -68,7 +68,7 @@ pub(super) fn sync(
             Span::default(),
         );
         let text = letter_text(tree, w.letter);
-        children::sync(tree, atoms, styles, e, &text, None, changed);
+        children::sync(tree, atoms, styles, e, &text, &[], changed);
         tree.set_first_letter(w.parent, e, w.letter);
         styles.set_own(e, &made);
         if let Some(c) = changed.as_mut() {

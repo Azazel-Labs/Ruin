@@ -438,7 +438,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
-  generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  generate boxes from `content` (strings, `attr()`, quotation tokens, counters and images), laid out and styled like a first and last child.
+  `content: url(coin.png) " 250"` has the image on the line with the text. An image alone is what the box is, so `width`,
+  `height` and `object-fit` size it as they do an `img`. On an element, `content: url(logo.svg) / "Acme"` shows the image
+  in the place of what the element holds, and a screen reader says what's after the `/`. An image that isn't loaded
+  takes no room.
   `::first-letter` styles the letter a block's text starts with and the punctuation around it: with `float: left` it's
   a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
   margin, padding and border properties; anything else is a warning.
@@ -725,7 +729,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
   on its `::-ruin-slider-thumb`. A part has states and boxes of its own: `select::picker-icon::before`,
-  `select::picker(select):hover`.
+  `select::picker(select):hover`. A checkbox's mark is two borders, turned, so a picture of your own goes in with those off:
+  `::checkmark { content: url(tick.svg); width: 12px; height: 12px; margin: 0; border: none; transform: none }`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
   other, as Ruin sends no forms, so ask before the app acts on it.
@@ -848,8 +853,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   view. A page that has nothing else to draw rests between its frames: `Document::next_frame_at` says when the next
   is due. `background-image: url(tile.png)` draws one as a background layer, with
   `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`.
-  `image-set("tile.png" 1x, "tile-2x.png" 2x)` has a picture for each density of screen, for backgrounds, border images
-  and list markers: a screen shows the one of the lowest density that's enough for it, or the highest there is, at the
+  `image-set("tile.png" 1x, "tile-2x.png" 2x)` has a picture for each density of screen, for backgrounds, border images,
+  `content` and list markers: a screen shows the one of the lowest density that's enough for it, or the highest there is, at the
   same size whichever it is. `type("image/webp")` after one says what it is, and it's passed over when Ruin doesn't read
   that type. A page loads all the others, so that a window can move to another screen. An app that draws at a scale of its
   own says so with `Document::set_media_resolution`. The same
