@@ -318,11 +318,12 @@ jobs:
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" work memory > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . work memory > "$RUNNER_TEMP/new.json"
           python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json" "$RUNNER_TEMP/work.json"
+      # On two cores, or a short scene's round takes twice as long whenever the graphics driver shares its core.
       - name: Time them by turns
         if: success() || failure()
         run: >-
-          xargs python3 -B scripts/careful/speed.py --new bench/target/release/ruin-bench --found "$RUNNER_TEMP/speed.json"
-          --keep "$RUNNER_TEMP/rounds.json" --old < "$RUNNER_TEMP/benches"
+          xargs bench/history/two-cores.sh python3 -B scripts/careful/speed.py --new bench/target/release/ruin-bench
+          --found "$RUNNER_TEMP/speed.json" --keep "$RUNNER_TEMP/rounds.json" --old < "$RUNNER_TEMP/benches"
       # Every round, for when one seems slower and it isn't clear why.
       - if: success() || failure()
         uses: actions/upload-artifact@v7
