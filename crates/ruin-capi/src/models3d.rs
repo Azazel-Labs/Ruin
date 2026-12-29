@@ -102,7 +102,7 @@ pub struct RuinModelInfo3d {
 ///
 /// # Safety
 /// `mesh` is null or live for as long as the borrow lasts.
-unsafe fn mesh_of<'a>(mesh: *const RuinMesh3d) -> Result<&'a Arc<Mesh>, Fail> {
+pub(crate) unsafe fn mesh_of<'a>(mesh: *const RuinMesh3d) -> Result<&'a Arc<Mesh>, Fail> {
     // SAFETY: passed on from the caller; a mesh never changes, so a shared borrow is sound on any thread.
     unsafe { mesh.as_ref() }
         .map(|m| &m.mesh)

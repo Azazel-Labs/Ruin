@@ -144,6 +144,19 @@ typedef struct RuinGizmoColors RuinGizmoColors;
 typedef struct RuinTransformGizmo RuinTransformGizmo;
 typedef struct RuinHandleStyle RuinHandleStyle;
 typedef struct RuinMarquee RuinMarquee;
+typedef struct RuinColorScale RuinColorScale;
+typedef struct RuinSample3d RuinSample3d;
+typedef struct RuinLightCone3d RuinLightCone3d;
+typedef struct RuinFrustum3d RuinFrustum3d;
+typedef struct RuinDial3d RuinDial3d;
+typedef struct RuinJoint3d RuinJoint3d;
+typedef struct RuinJointPose3d RuinJointPose3d;
+typedef struct RuinSlice3d RuinSlice3d;
+typedef struct RuinKnot3d RuinKnot3d;
+typedef struct RuinMeshHit3d RuinMeshHit3d;
+typedef struct RuinTrail3d RuinTrail3d;
+typedef struct RuinOrbit3d RuinOrbit3d;
+typedef struct RuinOrbited3d RuinOrbited3d;
 typedef struct RuinCore RuinCore;
 typedef struct RuinSize RuinSize;
 typedef struct RuinBufferWrite RuinBufferWrite;
@@ -1290,6 +1303,8 @@ RuinChange ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, Rui
 RuinChange ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
 RuinChange ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 RuinChange ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
+RuinChange ruin_view3d_set_on_top(RuinDocument *doc, bool on_top);
+bool ruin_view3d_project(RuinDocument *doc, RuinNode node, RuinVec3 at, float *out_x, float *out_y);
 
 struct RuinShape3d {
     uint32_t kind;
@@ -1462,6 +1477,145 @@ bool ruin_gizmos_marquee_touches(RuinGizmos *gizmos, RuinVec3 min, RuinVec3 max,
 bool ruin_gizmos_busy(RuinGizmos *gizmos);
 bool ruin_gizmos_hovered(RuinGizmos *gizmos, uint64_t *out_id);
 bool ruin_gizmos_cancel(RuinGizmos *gizmos);
+
+struct RuinColorScale {
+    float from;
+    float to;
+    const uint32_t *colors;
+    size_t color_count;
+    float fade;
+    bool lines;
+};
+struct RuinSample3d {
+    RuinVec3 at;
+    RuinVec3 way;
+};
+struct RuinLightCone3d {
+    RuinVec3 at;
+    RuinVec3 way;
+    float range;
+    float angle_deg;
+    float inner_deg;
+};
+struct RuinFrustum3d {
+    RuinCamera camera;
+    float aspect;
+    float far;
+    float focus;
+};
+struct RuinDial3d {
+    RuinVec3 center;
+    RuinVec3 axis;
+    RuinVec3 zero;
+    float radius;
+    float start_deg;
+    float turn_deg;
+};
+struct RuinJoint3d {
+    RuinVec3 at;
+    RuinVec3 way;
+    RuinVec3 side;
+    float length;
+    float swing_deg[2];
+    float twist_deg[2];
+};
+struct RuinJointPose3d {
+    RuinVec3 way;
+    float twist_deg;
+};
+struct RuinSlice3d {
+    RuinVec3 min;
+    RuinVec3 max;
+    uint32_t axis;
+    float at;
+};
+struct RuinKnot3d {
+    RuinVec3 at;
+    RuinVec3 before;
+    RuinVec3 after;
+    uint32_t tangents;
+};
+struct RuinMeshHit3d {
+    RuinVec3 at;
+    float far;
+    uint32_t corners[3];
+    float weights[3];
+};
+typedef float (*RuinAmountAt3d)(RuinVec3 at, void *data);
+RuinStatus ruin_color_scale_colors(const RuinColorScale *scale, const float *values, size_t count, uint32_t *out_colors);
+size_t ruin_color_scale_ticks(const RuinColorScale *scale, size_t count, float *out_ticks, size_t capacity);
+RuinStatus ruin_view3d_wire_block(RuinDocument *doc, RuinTransform3d place, RuinVec3 size);
+RuinStatus ruin_view3d_wire_sphere(RuinDocument *doc, RuinVec3 center, float radius);
+RuinStatus ruin_view3d_wire_capsule(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius);
+RuinStatus ruin_view3d_wire_cylinder(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius);
+RuinStatus ruin_view3d_wire_cone(RuinDocument *doc, RuinVec3 tip, RuinVec3 base, float radius);
+RuinStatus ruin_view3d_label(RuinDocument *doc, RuinVec3 at, RuinStr text, float px);
+RuinStatus ruin_view3d_light_cone(RuinDocument *doc, RuinLightCone3d light);
+RuinStatus ruin_view3d_frustum(RuinDocument *doc, RuinFrustum3d seen);
+RuinStatus ruin_view3d_dial(RuinDocument *doc, RuinDial3d dial);
+RuinStatus ruin_view3d_joint(RuinDocument *doc, RuinJoint3d joint, const RuinJointPose3d *pose);
+RuinStatus ruin_view3d_bone(RuinDocument *doc, RuinVec3 a, RuinVec3 b);
+RuinStatus ruin_view3d_skeleton(RuinDocument *doc, const RuinVec3 *joints, const int32_t *parents, size_t count);
+RuinStatus ruin_view3d_axes(RuinDocument *doc, RuinTransform3d place, float size);
+RuinStatus ruin_view3d_field(RuinDocument *doc, const RuinSample3d *samples, size_t count, const RuinColorScale *scale, float longest);
+RuinStatus ruin_view3d_force(RuinDocument *doc, RuinVec3 at, RuinVec3 force, const RuinColorScale *scale, float per);
+RuinStatus ruin_view3d_contact(RuinDocument *doc, RuinVec3 at, RuinVec3 normal, float strength, const RuinColorScale *scale, float per);
+RuinStatus ruin_view3d_cast(RuinDocument *doc, RuinVec3 from, RuinVec3 to, const RuinSample3d *hit);
+RuinStatus ruin_view3d_sweep(RuinDocument *doc, RuinVec3 from, RuinVec3 to, float radius, float stopped);
+RuinStatus ruin_view3d_measure(RuinDocument *doc, RuinVec3 a, RuinVec3 b, RuinVec3 off, RuinStr text);
+RuinStatus ruin_view3d_measure_angle(RuinDocument *doc, RuinVec3 a, RuinVec3 corner, RuinVec3 b, float radius);
+RuinStatus ruin_view3d_probe(RuinDocument *doc, RuinVec3 at, RuinVec3 normal, float high, RuinStr text);
+RuinStatus ruin_view3d_plot(RuinDocument *doc, RuinVec3 at, const float *values, size_t count, float width, float height, float least, float most);
+RuinStatus ruin_view3d_ground(RuinDocument *doc, RuinVec3 around, float step, float distance);
+RuinStatus ruin_view3d_slice(RuinDocument *doc, RuinSlice3d slice, const RuinColorScale *scale, RuinAmountAt3d amount, void *data);
+RuinStatus ruin_view3d_contours(RuinDocument *doc, const RuinMesh3d *mesh, const float *values, size_t value_count, const float *levels, size_t level_count);
+RuinStatus ruin_view3d_spline(RuinDocument *doc, const RuinKnot3d *knots, size_t count, RuinPolyline ends);
+RuinStatus ruin_view3d_ribs(RuinDocument *doc, const RuinKnot3d *knots, size_t count, RuinPolyline ends, float width, float every);
+RuinStatus ruin_view3d_trail(RuinDocument *doc, const RuinTrail3d *trail, float width, const RuinColorScale *scale);
+RuinStatus ruin_view3d_view_cube(RuinDocument *doc, RuinVec3 hot);
+RuinTrail3d *ruin_trail3d_new(float seconds);
+void ruin_trail3d_free(RuinTrail3d *trail);
+RuinStatus ruin_trail3d_add(RuinTrail3d *trail, float time, RuinTransform3d place);
+RuinStatus ruin_trail3d_clear(RuinTrail3d *trail);
+bool ruin_trail3d_at(const RuinTrail3d *trail, float time, RuinTransform3d *out_place);
+RuinStatus ruin_spline3d_at(const RuinKnot3d *knots, size_t count, RuinPolyline ends, float t, RuinVec3 *out_at, RuinVec3 *out_way);
+bool ruin_mesh3d_hit(const RuinMesh3d *mesh, RuinVec3 from, RuinVec3 way, RuinMeshHit3d *out_hit);
+RuinCamera ruin_view_cube_camera(RuinCamera camera);
+bool ruin_view_cube_side(RuinCamera camera, float width, float height, float x, float y, RuinVec3 *out_way);
+
+RuinEdit ruin_gizmos_light_cone(RuinGizmos *gizmos, uint64_t id, RuinLightCone3d *light, const RuinHandleStyle *style, RuinLightCone3d *out_before);
+RuinEdit ruin_gizmos_frustum(RuinGizmos *gizmos, uint64_t id, RuinFrustum3d *seen, const RuinHandleStyle *style, RuinFrustum3d *out_before);
+RuinEdit ruin_gizmos_dial(RuinGizmos *gizmos, uint64_t id, RuinDial3d *dial, const RuinHandleStyle *style, RuinDial3d *out_before);
+RuinEdit ruin_gizmos_joint(RuinGizmos *gizmos, uint64_t id, RuinJoint3d *joint, const RuinJointPose3d *pose, const RuinHandleStyle *style, RuinJoint3d *out_before);
+RuinEdit ruin_gizmos_slice(RuinGizmos *gizmos, uint64_t id, RuinSlice3d *slice, const RuinHandleStyle *style, RuinSlice3d *out_before);
+RuinEdit ruin_gizmos_spline(RuinGizmos *gizmos, uint64_t id, RuinKnot3d *knots, size_t count, RuinPolyline ends, RuinVec3 on, const RuinHandleStyle *style, RuinKnot3d *out_before);
+
+struct RuinOrbit3d {
+    RuinVec3 target;
+    float yaw_deg;
+    float pitch_deg;
+    float distance;
+    float fov_deg;
+    float least_pitch;
+    float most_pitch;
+    float least_distance;
+    float most_distance;
+    float speed;
+    bool flat;
+};
+struct RuinOrbited3d {
+    RuinChange change;
+    bool clicked;
+    float x;
+    float y;
+};
+RuinOrbited3d ruin_document_orbit3d(RuinDocument *doc, RuinNode node, uint32_t user, RuinOrbit3d *orbit);
+RuinChange ruin_document_leave_orbit3d(RuinDocument *doc, RuinNode node, uint32_t user);
+RuinCamera ruin_orbit3d_camera(RuinOrbit3d orbit);
+RuinChange ruin_orbit3d_turn(RuinOrbit3d *orbit, float x, float y);
+RuinChange ruin_orbit3d_pan(RuinOrbit3d *orbit, float x, float y, float height);
+RuinChange ruin_orbit3d_zoom(RuinOrbit3d *orbit, float times, float x, float y, float height);
+RuinChange ruin_orbit3d_look_from(RuinOrbit3d *orbit, RuinVec3 side, float seconds);
 
 struct RuinSize {
     uint32_t width;
@@ -2452,6 +2606,9 @@ return {
     RUIN_HANDLE_DOT = 0,
     RUIN_HANDLE_CUBE = 1,
     RUIN_HANDLE_CONE = 2,
+    RUIN_TANGENTS_MIRRORED = 0,
+    RUIN_TANGENTS_ALIGNED = 1,
+    RUIN_TANGENTS_FREE = 2,
     RUIN_FRAME_KIND_CHANGES = 0,
     RUIN_FRAME_KIND_FULL = 1,
     RUIN_UNIFORMS3D_FLOATS = 40,
@@ -2583,6 +2740,18 @@ return {
         RuinTransformGizmo = { 76, 76 },
         RuinHandleStyle = { 36, 36 },
         RuinMarquee = { 20, 20 },
+        RuinColorScale = { 32, 24 },
+        RuinSample3d = { 24, 24 },
+        RuinLightCone3d = { 36, 36 },
+        RuinFrustum3d = { 60, 60 },
+        RuinDial3d = { 48, 48 },
+        RuinJoint3d = { 56, 56 },
+        RuinJointPose3d = { 16, 16 },
+        RuinSlice3d = { 32, 32 },
+        RuinKnot3d = { 40, 40 },
+        RuinMeshHit3d = { 40, 40 },
+        RuinOrbit3d = { 52, 52 },
+        RuinOrbited3d = { 16, 16 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },
         RuinAtlasWrite = { 40, 28 },

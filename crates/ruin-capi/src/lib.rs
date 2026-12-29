@@ -188,6 +188,15 @@ pub mod voxels3d;
 #[cfg(feature = "views3d")]
 pub mod gizmos3d;
 
+#[cfg(feature = "views3d")]
+pub mod show3d;
+
+#[cfg(feature = "views3d")]
+pub mod handles3d;
+
+#[cfg(feature = "views3d")]
+pub mod orbit3d;
+
 #[cfg(feature = "gpu")]
 pub mod render;
 

@@ -135,13 +135,13 @@ pub struct RuinEdit {
     pub change: RuinChange,
 }
 
-const FAILED: RuinEdit = RuinEdit {
+pub(crate) const FAILED: RuinEdit = RuinEdit {
     phase: RUIN_EDIT_IDLE,
     change: RUIN_CHANGE_FAILED,
 };
 
 impl RuinEdit {
-    fn of(phase: Phase, changed: bool) -> RuinEdit {
+    pub(crate) fn of(phase: Phase, changed: bool) -> RuinEdit {
         RuinEdit {
             phase: match phase {
                 Phase::Idle => RUIN_EDIT_IDLE,
@@ -345,7 +345,7 @@ unsafe fn gizmo_of(g: *const RuinTransformGizmo) -> Result<TransformGizmo, Fail>
 ///
 /// # Safety
 /// `s` is null or readable.
-unsafe fn style_of(s: *const RuinHandleStyle) -> Result<HandleStyle, Fail> {
+pub(crate) unsafe fn style_of(s: *const RuinHandleStyle) -> Result<HandleStyle, Fail> {
     let own = HandleStyle::default();
     // SAFETY: the caller promises null or a readable style.
     let Some(s) = (unsafe { s.as_ref() }) else {
@@ -380,7 +380,7 @@ fn finite3(v: Vec3, what: &str) -> Result<Vec3, Fail> {
     }
 }
 
-fn direction(v: RuinVec3) -> Result<Vec3, Fail> {
+pub(crate) fn direction(v: RuinVec3) -> Result<Vec3, Fail> {
     let v = finite3(vec3(v), "a direction")?;
     if v == [0.0; 3] {
         return Err(Fail::range("a direction of no length"));
@@ -390,7 +390,7 @@ fn direction(v: RuinVec3) -> Result<Vec3, Fail> {
 
 impl RuinGizmos {
     /// Draws in the frame under way.
-    fn draw(&mut self, f: impl FnOnce(&mut GizmoFrame<'_, '_, '_>) -> RuinEdit) -> Result<RuinEdit, Fail> {
+    pub(crate) fn draw(&mut self, f: impl FnOnce(&mut GizmoFrame<'_, '_, '_>) -> RuinEdit) -> Result<RuinEdit, Fail> {
         let frame = (self.frame.as_ref()).ok_or_else(|| {
             Fail::new(
                 RUIN_ERROR_STATE,
@@ -434,7 +434,7 @@ impl Frame {
 /// # Safety
 /// `gizmos` is null or live, and the document its frame draws in is used by nothing else; `value` is null or readable and
 /// writable, and `before` null or writable.
-unsafe fn edits<T: Copy, R, G>(
+pub(crate) unsafe fn edits<T: Copy, R, G>(
     gizmos: *mut RuinGizmos,
     value: *mut T,
     before: *mut T,
@@ -468,7 +468,7 @@ unsafe fn edits<T: Copy, R, G>(
 }
 
 /// How a value a handle changes is read from C, and written back.
-type Kind<T, R> = (fn(T) -> Result<R, Fail>, fn(R) -> T);
+pub(crate) type Kind<T, R> = (fn(T) -> Result<R, Fail>, fn(R) -> T);
 
 /// How a place is read and written.
 const PLACE: Kind<RuinVec3, Vec3> = (|v| finite3(vec3(v), "a place"), from_vec3);

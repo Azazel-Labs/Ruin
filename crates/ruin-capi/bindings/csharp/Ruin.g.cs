@@ -3421,6 +3421,196 @@ namespace Ruin
         public byte click;
     }
 
+    // show3d ------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Which colors stand for which amounts: `from` or less is the first color, and `to` or more the last. The colors are those
+    /// of metal getting hotter, from black through deep red, orange and yellow to white, each step as much brighter as the last.
+    /// With `lines` they start at a dull red, for lines, arrows and dots on a dark background. An app's own are `colors`, at
+    /// even steps from the least to the most (straight-alpha RGBA8, red in the low byte), `color_count` of them, or null with 0.
+    /// `fade` is how much of its alpha the least loses, from 0 (none) to 1 (all of it), and what's between loses less the
+    /// further up: for slices that cross, and clouds. What isn't a number is gray.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinColorScale
+    {
+        public float from;
+        public float to;
+        public uint* colors;
+        public nuint color_count;
+        public float fade;
+        public byte lines;
+    }
+
+    /// <summary>
+    /// A place, and which way something goes there and how strongly (`ruin_view3d_field`), or which way a surface faces
+    /// (`ruin_view3d_cast`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSample3d
+    {
+        public RuinVec3 at;
+        public RuinVec3 way;
+    }
+
+    /// <summary>
+    /// A light at `at` that shines the way `way`: a spot light, a sensor, what a guard sees. It reaches `range` scene units, is
+    /// `angle_deg` degrees from one edge to the other, and at its brightest in the middle `inner_deg` of them (0 for no such part).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinLightCone3d
+    {
+        public RuinVec3 at;
+        public RuinVec3 way;
+        public float range;
+        public float angle_deg;
+        public float inner_deg;
+    }
+
+    /// <summary>
+    /// What a camera in the scene sees, from its `near` to `far` ahead of it, in a picture `aspect` times as wide as it's high.
+    /// `focus` is how far off what's sharp is, 0 for everything.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinFrustum3d
+    {
+        public RuinCamera camera;
+        public float aspect;
+        public float far;
+        public float focus;
+    }
+
+    /// <summary>
+    /// How far something is turned round `axis`, counterclockwise as seen from its tip: `turn_deg` degrees from `start_deg`, which
+    /// is counted from the way `zero`. It's drawn `radius` scene units round `center`. More than a whole turn goes round again.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinDial3d
+    {
+        public RuinVec3 center;
+        public RuinVec3 axis;
+        public RuinVec3 zero;
+        public float radius;
+        public float start_deg;
+        public float turn_deg;
+    }
+
+    /// <summary>
+    /// How far a joint at `at` may turn. Its bone, `length` long, points `way` at rest and swings up to `swing_deg[0]` degrees from
+    /// there toward `side` (and as far the other way), and `swing_deg[1]` square to that. It twists round itself between
+    /// `twist_deg[0]` and `twist_deg[1]`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinJoint3d
+    {
+        public RuinVec3 at;
+        public RuinVec3 way;
+        public RuinVec3 side;
+        public float length;
+        public fixed float swing_deg[2];
+        public fixed float twist_deg[2];
+    }
+
+    /// <summary>
+    /// Where a joint's bone is now: the way it points, and how many degrees it's twisted.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinJointPose3d
+    {
+        public RuinVec3 way;
+        public float twist_deg;
+    }
+
+    /// <summary>
+    /// A flat cut through the box from `min` to `max`, square to `axis` (0 for x, 1 for y, 2 for z), at `at` on that axis.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSlice3d
+    {
+        public RuinVec3 min;
+        public RuinVec3 max;
+        public uint axis;
+        public float at;
+    }
+
+    /// <summary>
+    /// A point that a spline goes through. The curve comes to it from `before` and goes on to `after`, both as seen from `at`; two
+    /// of all zeros make a sharp corner. `tangents` is how the two keep to each other when a handle drags one.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinKnot3d
+    {
+        public RuinVec3 at;
+        public RuinVec3 before;
+        public RuinVec3 after;
+        public uint tangents;
+    }
+
+    /// <summary>
+    /// Where a ray meets a mesh (`ruin_mesh3d_hit`): the place, how far that is in lengths of the way the ray goes, the three points
+    /// of the triangle there, by their place in the mesh's list, and how much of it is each one's. The value there is
+    /// `weights[0] * values[corners[0]]` and so on, added up.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinMeshHit3d
+    {
+        public RuinVec3 at;
+        public float far;
+        public fixed uint corners[3];
+        public fixed float weights[3];
+    }
+
+    /// <summary>
+    /// The amount at a place in a space (`ruin_view3d_slice`). `data` is the host's own pointer, passed unchanged.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public unsafe delegate float RuinAmountAt3d(RuinVec3 at, void* data);
+
+    /// <summary>
+    /// Where something has been, for the last seconds of it. Any thread may use it, one at a time.
+    /// </summary>
+    public partial struct RuinTrail3d
+    {
+    }
+
+    // orbit3d -----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A camera `distance` from `target`, `yaw_deg` degrees round it (0 looks along -z, 90 from +x) and `pitch_deg` above it (90 looks
+    /// straight down). `fov_deg` is what it sees from top to bottom, 0 for 45, and with `flat` it has no perspective, what's at
+    /// `target` as big as it was. Turning keeps the pitch from `least_pitch` to `most_pitch`, and zooming the distance from
+    /// `least_distance` to `most_distance`; both 0 is any. `speed` is how many degrees it turns for each pixel dragged, 0 for 0.3. The
+    /// host may change any of it at any time, to go somewhere else.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinOrbit3d
+    {
+        public RuinVec3 target;
+        public float yaw_deg;
+        public float pitch_deg;
+        public float distance;
+        public float fov_deg;
+        public float least_pitch;
+        public float most_pitch;
+        public float least_distance;
+        public float most_distance;
+        public float speed;
+        public byte flat;
+    }
+
+    /// <summary>
+    /// What `ruin_document_orbit3d` did: whether the camera moved, and whether the user clicked the view (pressed and let go without
+    /// dragging), at `x` and `y` in target pixels, as `ruin_view3d_pick` takes them.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinOrbited3d
+    {
+        public RuinChange change;
+        public byte clicked;
+        public float x;
+        public float y;
+    }
+
     // render ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -13011,6 +13201,28 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_view3d_unpin(RuinDocument* doc, ulong label);
 
+        /// <summary>
+        /// Whether what's added after it is drawn over the whole scene, whatever is in front of it, as handles are: a skeleton in its body,
+        /// where two things touch. What's drawn so is in the order it was added. It starts off each frame.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_view3d_set_on_top(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool on_top);
+
+        /// <summary>
+        /// Writes to `out_x` and `out_y` where point `at` of the scene falls in 3D view `node`, in target pixels from its border box's top
+        /// left corner: where to put a label of HTML that follows it. Returns false, and writes nothing, for one behind the camera, or a
+        /// node that isn't a 3D view that's laid out.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `out_x` and `out_y` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_view3d_project(RuinDocument* doc, ulong node, RuinVec3 at, float* out_x, float* out_y);
+
         // scenes3d ------------------------------------------------------------------------------------------------
         //
         // Scenes in 3D views: what a view shows kept as a tree of nodes from frame to frame, rather than recorded again
@@ -13923,6 +14135,601 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_gizmos_cancel(RuinGizmos* gizmos);
+
+        // show3d --------------------------------------------------------------------------------------------------
+        //
+        // Pictures of what can't be seen, in a 3D view: a light's reach, a camera's view, a joint's limits, a wind, a trail, the heat
+        // in a wall. Each is a call like the other `ruin_view3d_` shapes, between `ruin_view3d_begin` and `ruin_view3d_end` (or in a
+        // model), drawn in the style and clicked as its pick id. Those that stand for amounts take a `RuinColorScale`:
+        //
+        //     RuinColorScale heat = {.from = 20.0f, .to = 90.0f};             // black at 20, through red and yellow, to white at 90
+        //     uint32_t colors[COUNT];
+        //     ruin_color_scale_colors(&heat, degrees, COUNT, colors);         // a mesh's, one a point
+        //     RuinColorScale speed = {.from = 0.0f, .to = 12.0f, .lines = true};  // no black, which doesn't show on a dark background
+        //     ruin_view3d_field(doc, wind, WIND_COUNT, &speed, 0.5f);
+        //
+        // Many have handles too, that change what they show as they're dragged (`ruin_gizmos_light_cone` and the others).
+
+        /// <summary>
+        /// Both of a knot's tangents point opposite ways and are as long: the curve goes on as it came.
+        /// </summary>
+        public const uint RUIN_TANGENTS_MIRRORED = 0;
+
+        /// <summary>
+        /// They point opposite ways, each as long as it is.
+        /// </summary>
+        public const uint RUIN_TANGENTS_ALIGNED = 1;
+
+        /// <summary>
+        /// Each its own way: a corner.
+        /// </summary>
+        public const uint RUIN_TANGENTS_FREE = 2;
+
+        /// <summary>
+        /// Writes to `out_colors` the color of each of `count` `values` on `scale`, as straight-alpha RGBA8 with red in the low byte: the
+        /// `colors` of a mesh (`RuinMeshData3d`), whose heat map that makes, or a key's.
+        ///
+        /// Safety:
+        /// `scale` is null or readable, its colors as it says; `values` points to `count` readable numbers and `out_colors` to `count`
+        /// writable ones, or both are null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_color_scale_colors(RuinColorScale* scale, float* values, nuint count, uint* out_colors);
+
+        /// <summary>
+        /// Writes to `out_ticks` round amounts on `scale`, about `count` of them and never more than twice that and 2, in steps of 1, 2
+        /// or 5 times a power of ten: where its key has labels, and what a map has contours at (`ruin_view3d_contours`). Returns how
+        /// many there are, of which it writes the first `capacity`.
+        ///
+        /// Safety:
+        /// `scale` is null or readable, its colors as it says; `out_ticks` is null or writable for `capacity` numbers.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_color_scale_ticks(RuinColorScale* scale, nuint count, float* out_ticks, nuint capacity);
+
+        /// <summary>
+        /// Adds the edges of a box `size` across (x), high (y) and deep (z) in the stroke, placed by `place`: a trigger, a
+        /// collider, the frame round something picked. A transform that isn't finite returns `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_block(RuinDocument* doc, RuinTransform3d place, RuinVec3 size);
+
+        /// <summary>
+        /// Adds a ball round `center` as three circles in the stroke, one square to each axis: how far a light or a sound reaches.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_sphere(RuinDocument* doc, RuinVec3 center, float radius);
+
+        /// <summary>
+        /// Adds the edges of a rod with round ends, in the stroke: a character's collider. `a` and `b` are the middles of its ends, as
+        /// `ruin_view3d_capsule` takes them.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_capsule(RuinDocument* doc, RuinVec3 a, RuinVec3 b, float radius);
+
+        /// <summary>
+        /// Adds the edges of a cylinder in the stroke. `a` and `b` are the middles of its flat ends.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_cylinder(RuinDocument* doc, RuinVec3 a, RuinVec3 b, float radius);
+
+        /// <summary>
+        /// Adds the edges of a cone in the stroke, from its point `tip` to its open end, a circle of `radius` round `base`.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_cone(RuinDocument* doc, RuinVec3 tip, RuinVec3 @base, float radius);
+
+        /// <summary>
+        /// Writes `text` over the scene in letters `px` pixels high, the same at any distance, its first line's middle at `at`: in the
+        /// fill's color, or white with none, with a dark edge that keeps it readable over anything. Text that isn't UTF-8 returns
+        /// `RUIN_ERROR_UTF8`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `text` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_label(RuinDocument* doc, RuinVec3 at, RuinStr text, float px);
+
+        /// <summary>
+        /// Adds what `light` reaches: its edges in the stroke, and its sides in the fill, fading as the light does.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_light_cone(RuinDocument* doc, RuinLightCone3d light);
+
+        /// <summary>
+        /// Adds what the camera of `seen` sees: its nearest and farthest pictures and the edges between them in the stroke, its sides
+        /// in the fill, its focus dashed, and a mark over the top of its farthest one.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_frustum(RuinDocument* doc, RuinFrustum3d seen);
+
+        /// <summary>
+        /// Adds how far something is turned: a ring with a mark each 10 degrees, the turn as a slice in the fill and an arc in the
+        /// stroke, and how many degrees it is.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_dial(RuinDocument* doc, RuinDial3d dial);
+
+        /// <summary>
+        /// Adds how far a joint may turn: the cone it swings in, filled and stroked, and a slice across the bone for its twist. With
+        /// where its bone is now, `pose`, that's drawn in it; null leaves it out.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `pose` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_joint(RuinDocument* doc, RuinJoint3d joint, RuinJointPose3d* pose);
+
+        /// <summary>
+        /// Adds a bone from joint `a` to its end `b`: thickest near the joint, so which end is which can be seen, filled with the fill and
+        /// lit, its edges in the stroke. Its size goes with its length.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_bone(RuinDocument* doc, RuinVec3 a, RuinVec3 b);
+
+        /// <summary>
+        /// Adds a rig of `count` joints: a bone to each of `joints` from its parent, which `parents` has the place of in the list (under 0
+        /// for a root), and a dot at each joint. It's one shape to click: draw its bones one by one (`ruin_view3d_bone`) with a pick id
+        /// each where they're to be told apart.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `joints` and `parents` point to `count` readable items each, or are null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_skeleton(RuinDocument* doc, RuinVec3* joints, int* parents, nuint count);
+
+        /// <summary>
+        /// Adds which way what `place` places faces: its x, y and z as arrows `size` long in red, green and blue, whatever its scale. A
+        /// transform that isn't finite returns `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_axes(RuinDocument* doc, RuinTransform3d place, float size);
+
+        /// <summary>
+        /// Adds an arrow at each of `count` `samples` the way its vector goes, centered on it, in the color `scale` has for how long that
+        /// is: a wind, a current, a magnet's pull. The most is `longest` scene units long, and the least a third of it, so that it
+        /// still shows its way.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `samples` points to `count` readable samples, or is null when `count` is 0; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_field(RuinDocument* doc, RuinSample3d* samples, nuint count, RuinColorScale* scale, float longest);
+
+        /// <summary>
+        /// Adds `force` on what's at `at`, as an arrow from there `per` scene units long for each unit of it, in the color `scale` has for
+        /// how strong it is.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_force(RuinDocument* doc, RuinVec3 at, RuinVec3 force, RuinColorScale* scale, float per);
+
+        /// <summary>
+        /// Adds where two things touch: a ring at `at` round `normal`, and the push of `strength` along it, as `ruin_view3d_force` draws one.
+        /// They're often inside what touches: draw them on top (`ruin_view3d_set_on_top`).
+        ///
+        /// Safety:
+        /// `doc` is null or live; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_contact(RuinDocument* doc, RuinVec3 at, RuinVec3 normal, float strength, RuinColorScale* scale, float per);
+
+        /// <summary>
+        /// Adds a ray cast from `from` toward `to`, in the stroke. With what it hit, `hit` (where, and which way the surface there faces),
+        /// it stops there with a mark on the surface and an arrow off it, and the rest is dashed. One that hit nothing, with a null
+        /// `hit`, is dashed all the way.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `hit` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_cast(RuinDocument* doc, RuinVec3 from, RuinVec3 to, RuinSample3d* hit);
+
+        /// <summary>
+        /// Adds a ball of `radius` swept from `from` toward `to`: the way it went in the stroke, and the ball where it stopped, in the fill.
+        /// `stopped` is how far of the way it got, from 0 to 1: 1 when nothing was in its way.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_sweep(RuinDocument* doc, RuinVec3 from, RuinVec3 to, float radius, float stopped);
+
+        /// <summary>
+        /// Adds how far it is from `a` to `b`, as a builder's plan has it: a line between them moved `off` out of the way (all zeros for not
+        /// at all), with an arrow at each end, a line from each point to it, and `text` on it. Text that isn't UTF-8 returns
+        /// `RUIN_ERROR_UTF8`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `text` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_measure(RuinDocument* doc, RuinVec3 a, RuinVec3 b, RuinVec3 off, RuinStr text);
+
+        /// <summary>
+        /// Adds the angle at `corner` between the ways to `a` and to `b`: both lines, an arc between them `radius` scene units out, and its
+        /// degrees.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_measure_angle(RuinDocument* doc, RuinVec3 a, RuinVec3 corner, RuinVec3 b, float radius);
+
+        /// <summary>
+        /// Adds a pin in a surface at `at`, standing `high` scene units off it along `normal`, with `text` at its head: what's there. Text that
+        /// isn't UTF-8 returns `RUIN_ERROR_UTF8`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `text` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_probe(RuinDocument* doc, RuinVec3 at, RuinVec3 normal, float high, RuinStr text);
+
+        /// <summary>
+        /// Adds a small graph of `count` `values`, oldest first, with the middle of its bottom at `at`, facing the camera of the view that's
+        /// being drawn: the line in the stroke on a dark panel (or one in the fill), with a dot at the last value. It's `width` by
+        /// `height` scene units, and `least` is at its bottom and `most` at its top; the same for both goes by the values. One that isn't
+        /// a number leaves a gap.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `values` points to `count` readable numbers, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_plot(RuinDocument* doc, RuinVec3 at, float* values, nuint count, float width, float height, float least, float most);
+
+        /// <summary>
+        /// Adds the ground: lines in the stroke that fade out with distance from `around` and lie at its height, `step` apart, with every
+        /// tenth stronger and those through the scene's middle in the colors of their axes. They stay where they are as `around`
+        /// moves, so give it the camera's target. A `step` of 0 has them 1, 10 or 100 apart (or any power of ten), whichever is best seen
+        /// from `distance` away, the closer ones fading as that grows; `distance` isn't used otherwise.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_ground(RuinDocument* doc, RuinVec3 around, float step, float distance);
+
+        /// <summary>
+        /// Adds what `amount` is all over `slice`, in the colors of `scale`, its edge in the stroke: the inside of a scan, a cloud, a room's
+        /// heat. `amount` is asked about 2,000 times during the call, with `data`; draw a slice that changes seldom in a model
+        /// (`ruin_model3d_begin`). An axis over 2 returns `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `scale` is null or readable, its colors as it says; `amount` is null or a function that may be called with `data`, and doesn't use `doc`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_slice(RuinDocument* doc, RuinSlice3d slice, RuinColorScale* scale, IntPtr amount, void* data);
+
+        /// <summary>
+        /// Adds lines on `mesh`, in the stroke, where `values`, one for each of its `value_count` points, are each of `levels`
+        /// (`ruin_color_scale_ticks` has round ones). They're worked out each time: draw them and the mesh in a model
+        /// (`ruin_model3d_begin`) when neither changes.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `mesh` is null or live; `values` and `levels` point to as many readable numbers as their counts say, or are
+        /// null when that's 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_contours(RuinDocument* doc, RuinMesh3d* mesh, float* values, nuint value_count, float* levels, nuint level_count);
+
+        /// <summary>
+        /// Adds the curve through `count` `knots`, in the stroke, or with `RUIN_POLYLINE_CLOSED` for `ends`, on to the first again: a road, a
+        /// rail, a camera's way.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `knots` points to `count` readable knots, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_spline(RuinDocument* doc, RuinKnot3d* knots, nuint count, RuinPolyline ends);
+
+        /// <summary>
+        /// Adds lines across the curve that `ruin_view3d_spline` draws, `width` scene units long and about `every` apart, level with the
+        /// ground: how wide a road on it is, and how fast it bends.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `knots` points to `count` readable knots, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_ribs(RuinDocument* doc, RuinKnot3d* knots, nuint count, RuinPolyline ends, float width, float every);
+
+        /// <summary>
+        /// Adds where something has been, `width` pixels wide, in the color `scale` has for how fast it went, in scene units a second, and
+        /// fading out toward the oldest.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `trail` is null or live; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_trail(RuinDocument* doc, RuinTrail3d* trail, float width, RuinColorScale* scale);
+
+        /// <summary>
+        /// Adds the cube that shows which way a camera looks, in a small view of its own whose camera is `ruin_view_cube_camera`'s: its
+        /// faces in the fill (a dark gray with none), its edges and its sides' names in the stroke's color, and the side the way `hot`
+        /// lit, which is all zeros for none and otherwise what `ruin_view_cube_side` wrote.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_view_cube(RuinDocument* doc, RuinVec3 hot);
+
+        /// <summary>
+        /// Makes a trail that keeps the last `seconds` of where something has been. Free it with `ruin_trail3d_free`. Null for a
+        /// number that isn't over 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinTrail3d* ruin_trail3d_new(float seconds);
+
+        /// <summary>
+        /// Frees a trail. Null does nothing.
+        ///
+        /// Safety:
+        /// `trail` is null or a trail from this library that isn't used again.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_trail3d_free(RuinTrail3d* trail);
+
+        /// <summary>
+        /// Adds that it was at `place` at `time`, in seconds, and forgets what's older than the trail keeps. A time before the last
+        /// one, as when a replay is wound back, forgets all that came after it. A time or a transform that isn't finite returns
+        /// `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `trail` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_trail3d_add(RuinTrail3d* trail, float time, RuinTransform3d place);
+
+        /// <summary>
+        /// Forgets where it has been, as when it's put somewhere else.
+        ///
+        /// Safety:
+        /// `trail` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_trail3d_clear(RuinTrail3d* trail);
+
+        /// <summary>
+        /// Writes to `out_place` where it was at `time`, between the two places it was seen at nearest to that: where to draw it again,
+        /// faint, as it was. A time before or after all of the trail gives its first or last place. Returns false for an empty trail.
+        ///
+        /// Safety:
+        /// `trail` is null or live; `out_place` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_trail3d_at(RuinTrail3d* trail, float time, RuinTransform3d* out_place);
+
+        /// <summary>
+        /// Writes to `out_at` and `out_way` the place `t` of the way along the curve that `ruin_view3d_spline` draws, and the way it goes
+        /// there, a unit long: a train on a rail. A whole number of `t` is a knot. No knots return `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `knots` points to `count` readable knots, or is null when `count` is 0; `out_at` and `out_way` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_spline3d_at(RuinKnot3d* knots, nuint count, RuinPolyline ends, float t, RuinVec3* out_at, RuinVec3* out_way);
+
+        /// <summary>
+        /// Writes to `out_hit` where the ray from `from` the way `way` first meets `mesh` (`ruin_view3d_ray` has the pointer's), for what
+        /// the heat is under it. Returns false, and leaves `out_hit` as it is, when it doesn't.
+        ///
+        /// Safety:
+        /// `mesh` is null or live; `out_hit` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_mesh3d_hit(RuinMesh3d* mesh, RuinVec3 from, RuinVec3 way, RuinMeshHit3d* out_hit);
+
+        /// <summary>
+        /// The camera of a small view with a cube in it (`ruin_view3d_view_cube`) that shows which way `camera` looks.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinCamera ruin_view_cube_camera(RuinCamera camera);
+
+        /// <summary>
+        /// Writes to `out_way` the way from the cube's middle to its side under a point `x` right of and `y` below the top left of its
+        /// view, `width` by `height` (`ruin_document_gizmo_input` has all four): 1, 0 or -1 along each axis, for one of its 6 faces, 12 edges
+        /// and 8 corners. `camera` is the one the cube shows, or its own. Returns false, and writes zeros, when the point isn't on the
+        /// cube. A click there turns the view to it (`ruin_orbit3d_look_from`).
+        ///
+        /// Safety:
+        /// `out_way` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_view_cube_side(RuinCamera camera, float width, float height, float x, float y, RuinVec3* out_way);
+
+        // handles3d -----------------------------------------------------------------------------------------------
+        //
+        // The rarer handles: those of a spot light's cone, a camera's view, a curve, a turn, a joint's limits and a slice, each on what the
+        // `ruin_view3d_` call of the same name draws (`show3d`). They're called as the others are, between `ruin_gizmos_begin` and
+        // `ruin_gizmos_end`:
+        //
+        //     RuinEdit edit = ruin_gizmos_light_cone(gizmos, 7, &lamp, NULL, &before);  // its handles, which change lamp
+        //     ruin_view3d_light_cone(doc, lamp);                                        // the light itself
+        //     if (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from before to lamp */ }
+
+        /// <summary>
+        /// Draws handles on `light`: on its edge for how wide it is, on its bright part's when it has one, at the far end of its middle for
+        /// how far it reaches, and where it is, to move it. They change `light` while they're dragged. The rest is as for
+        /// `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `light` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_light_cone(RuinGizmos* gizmos, ulong id, RuinLightCone3d* light, RuinHandleStyle* style, RuinLightCone3d* out_before);
+
+        /// <summary>
+        /// Draws handles on what a camera sees: in the middle of its nearest and farthest pictures and of its focus when it has one, which
+        /// slide to and fro, and on the four sides of the farthest, which change how high it sees and how wide its picture is. The rest is
+        /// as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `seen` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_frustum(RuinGizmos* gizmos, ulong id, RuinFrustum3d* seen, RuinHandleStyle* style, RuinFrustum3d* out_before);
+
+        /// <summary>
+        /// Draws a handle at each end of a turn: the far one goes on past a whole turn, and the near one leaves the far end where it is.
+        /// The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `dial` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_dial(RuinGizmos* gizmos, ulong id, RuinDial3d* dial, RuinHandleStyle* style, RuinDial3d* out_before);
+
+        /// <summary>
+        /// Draws handles on how far a joint may turn: four round the cone it swings in, and two on the slice of its twist. `pose` is where
+        /// its bone is, as `ruin_view3d_joint` was given it. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `joint` for the value; `pose` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_joint(RuinGizmos* gizmos, ulong id, RuinJoint3d* joint, RuinJointPose3d* pose, RuinHandleStyle* style, RuinJoint3d* out_before);
+
+        /// <summary>
+        /// Draws a cut through a box that's dragged along its axis by any of its edge, from one side of the box to the other. An axis over 2
+        /// fails. The rest is as for `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// As `ruin_gizmos_axis`, with `slice` for the value.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_slice(RuinGizmos* gizmos, ulong id, RuinSlice3d* slice, RuinHandleStyle* style, RuinSlice3d* out_before);
+
+        /// <summary>
+        /// Draws handles on the curve through `count` `knots`: one on each, and smaller ones on its tangents, which keep to each other as its
+        /// `tangents` says. They're dragged on the plane square to `on` (the ground's, for a road), or across the screen when that's all
+        /// zeros. A corner's tangents, of no length, have none. `out_before` takes `count` knots as well. The rest is as for
+        /// `ruin_gizmos_axis`.
+        ///
+        /// Safety:
+        /// `gizmos` is null or live, and nothing else uses the document it draws in; `knots` points to `count` readable and writable knots, or
+        /// is null when `count` is 0; `style` is null or readable; `out_before` is null or writable for `count` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinEdit ruin_gizmos_spline(RuinGizmos* gizmos, ulong id, RuinKnot3d* knots, nuint count, RuinPolyline ends, RuinVec3 on, RuinHandleStyle* style, RuinKnot3d* out_before);
+
+        // orbit3d -------------------------------------------------------------------------------------------------
+        //
+        // A camera that turns round what it looks at, as the mouse, a finger and the keys move it over a 3D view.
+        //
+        //     RuinOrbit3d look = {.target = {0, 0, 0}, .yaw_deg = 30, .pitch_deg = 25, .distance = 12};
+        //     // Each frame, after the input:
+        //     if (ruin_gizmos_busy(gizmos)) {
+        //         ruin_document_leave_orbit3d(doc, view, 1);   // the drag is a gizmo's
+        //     } else {
+        //         RuinOrbited3d did = ruin_document_orbit3d(doc, view, 1, &look);
+        //         if (did.clicked) ruin_view3d_pick(doc, view, did.x, did.y, &picked);
+        //     }
+
+        /// <summary>
+        /// Moves `orbit` as `user` (1 to 8) drags, scrolls, pinches and types in 3D view `node`, and points the view's camera from there,
+        /// making `node` a 3D view if it isn't one. Call it each frame, between the input and the update. A drag turns it, and with Shift
+        /// moves it across; the wheel goes nearer to what's under the pointer, and farther; two fingers do all three; the arrow keys turn
+        /// it and Page Up and Page Down go nearer and farther while the view has the focus (give it `tabindex="0"` and
+        /// `navkeys="app"`). `touch-action: none` on it keeps a finger there from scrolling the page. Where gizmos are drawn in the view,
+        /// draw them first, and while they're busy (`ruin_gizmos_busy`) call `ruin_document_leave_orbit3d` instead.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `orbit` is null or readable and writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinOrbited3d ruin_document_orbit3d(RuinDocument* doc, ulong node, uint user, RuinOrbit3d* orbit);
+
+        /// <summary>
+        /// Leaves `user`'s input so far to something else drawn in 3D view `node`, such as a gizmo that's being dragged:
+        /// `ruin_document_orbit3d` doesn't act on it, and until they press again a drag doesn't turn the camera and letting go isn't a
+        /// click. Answers whether they had a press to let go of.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_leave_orbit3d(RuinDocument* doc, ulong node, uint user);
+
+        /// <summary>
+        /// What `orbit` sees now, for a view the host turns itself (`ruin_view3d_set_camera`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinCamera ruin_orbit3d_camera(RuinOrbit3d orbit);
+
+        /// <summary>
+        /// Turns `orbit` as a drag `x` pixels right and `y` down does: what's under the pointer goes with it.
+        ///
+        /// Safety:
+        /// `orbit` is null or readable and writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_orbit3d_turn(RuinOrbit3d* orbit, float x, float y);
+
+        /// <summary>
+        /// Moves `orbit` across what it looks at as a drag `x` pixels right and `y` down does, in a view `height` pixels high.
+        ///
+        /// Safety:
+        /// `orbit` is null or readable and writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_orbit3d_pan(RuinOrbit3d* orbit, float x, float y, float height);
+
+        /// <summary>
+        /// Takes `orbit` `times` nearer (less than 1 goes farther), toward what's `x` pixels right of the middle of a view `height` pixels
+        /// high and `y` below it, which stays where it is on the screen. Zeros for both go straight on.
+        ///
+        /// Safety:
+        /// `orbit` is null or readable and writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_orbit3d_zoom(RuinOrbit3d* orbit, float times, float x, float y, float height);
+
+        /// <summary>
+        /// Turns `orbit` toward looking from `side`, a view cube's (`ruin_view_cube_side`), as far as it gets in `seconds`: quickly at first and
+        /// slower as it comes there, in about a third of a second. Call it each frame after a click on the cube until it answers
+        /// `RUIN_UNCHANGED`. An infinite `seconds` goes at once. A side of all zeros fails.
+        ///
+        /// Safety:
+        /// `orbit` is null or readable and writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_orbit3d_look_from(RuinOrbit3d* orbit, RuinVec3 side, float seconds);
 
         // render --------------------------------------------------------------------------------------------------
         //
