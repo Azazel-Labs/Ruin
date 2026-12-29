@@ -133,7 +133,10 @@ increase the cost of a failed lookup. Marker punctuation remains that of the ori
 emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
 would fit Ruin's code-point bound. Live origin/layer/media and rule changes match fresh documents.
 
-The descriptors `pad` and `speak-as` and image symbols aren't supported, and say so in a diagnostic. Counter
+`pad` counts characters as people do (an emoji, or a letter with its accents, is one), a negative number's signs too. A
+number it would make longer than 256 code points is written as the fallback writes it.
+
+The descriptor `speak-as` and image symbols aren't supported, and say so in a diagnostic. Counter
 properties and `content` don't animate. For `list-item` counters, `::marker`, the list-style properties and HTML
 numbering see [lists](lists.md). Screen readers don't get generated text.
 

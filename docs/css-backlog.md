@@ -20,19 +20,18 @@ those engines, and the standard spelling of each is listed instead. The report s
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
 - **Selectors:** `:buffering`, `:muted`, `:paused`, `:playing`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
-- **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
-- **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
+- **CSS 2:** `:first`, `:left`, `:right`
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **View transitions:** `@view-transition`
+- **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
 - **Forms:** `::file-selector-button`
 - **Writing modes:** `unicode-bidi`
@@ -47,6 +46,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Content:** `string()`
 - **Text decor:** `text-decoration-inset`
 - **Box:** `margin-trim`
+- **Counter styles:** `speak-as` (@counter-style)
 - **Ruby:** `ruby-overhang`
 
 ## What half the browsers ship
@@ -55,12 +55,12 @@ The gaps only 2 of the four major browsers ship, almost all of them Chromium's (
 the ones above, as Chromium alone is most of the browsers in use.
 
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
-- **Pseudo:** `::interest-button`
 - **Shadow:** `:host-context()`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **View transitions:** `view-transition-scope`
+- **Pseudo:** `::interest-button`
 - **Position:** `overlay`
 - **Values:** `integrity()`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
@@ -108,18 +108,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### Pseudo (9, 5 everywhere, 2 most, 1 half)
-
-- `::details-content`: selector, **everywhere**
-- `::first-letter`: selector, **everywhere**
-- `::first-line`: selector, **everywhere**
-- `::highlight()`: selector, **everywhere**
-- `::target-text`: selector, **everywhere**
-- `::grammar-error`: selector, **most** (not Firefox)
-- `::spelling-error`: selector, **most** (not Firefox)
-- `::interest-button`: selector, **half** (Chrome and Edge)
-- `::search-text`: selector
-
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
 - `::part()`: selector, **everywhere**
@@ -136,14 +124,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### CSS 2 (5, 3 everywhere, 2 most, 0 half)
-
-- `:first`: selector, **everywhere**
-- `:first-letter`: selector, **everywhere**
-- `:first-line`: selector, **everywhere**
-- `:left`: selector, **most** (not Firefox)
-- `:right`: selector, **most** (not Firefox)
 
 ### Page (23, 3 everywhere, 1 most, 0 half)
 
@@ -211,10 +191,11 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
 
-### Counter styles (2, 1 everywhere, 1 most, 0 half)
+### CSS 2 (3, 1 everywhere, 2 most, 0 half)
 
-- `pad`: descriptor in @counter-style, **everywhere**, planned
-- `speak-as`: descriptor in @counter-style, **most** (not Safari)
+- `:first`: selector, **everywhere**
+- `:left`: selector, **most** (not Firefox)
+- `:right`: selector, **most** (not Firefox)
 
 ### Media queries (14, 1 everywhere, 0 most, 3 half)
 
@@ -260,6 +241,12 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::view-transition-group-children()`: selector
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
+
+### Pseudo (3, 1 everywhere, 0 most, 1 half)
+
+- `::details-content`: selector, **everywhere**
+- `::interest-button`: selector, **half** (Chrome and Edge)
+- `::search-text`: selector
 
 ### Position (2, 1 everywhere, 0 most, 1 half)
 
@@ -387,6 +374,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Box (1, 0 everywhere, 1 most, 0 half)
 
 - `margin-trim`: property, **most** (not Firefox)
+
+### Counter styles (1, 0 everywhere, 1 most, 0 half)
+
+- `speak-as`: descriptor in @counter-style, **most** (not Safari)
 
 ### Ruby (1, 0 everywhere, 1 most, 0 half)
 

@@ -1,0 +1,1 @@
+- `text-indent` indents a block's first line when a float or an absolutely positioned box comes before its text.

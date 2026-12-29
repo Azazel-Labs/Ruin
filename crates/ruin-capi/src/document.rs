@@ -60,6 +60,9 @@ pub struct RuinDocument {
     pub(crate) alive: std::sync::Arc<()>,
     /// What the page drew, when the host last asked.
     pub(crate) shapes: crate::shapes::Shapes,
+    /// The ranges of text last found, and the rectangles of the last one asked for.
+    pub(crate) found: Vec<crate::marks::RuinTextRange>,
+    pub(crate) text_rects: Vec<RuinRect>,
     /// Each user's accessibility tree, as the host was last given it.
     pub(crate) access: [Option<Box<crate::access::Feed>>; 8],
     poisoned: bool,
@@ -123,6 +126,8 @@ impl RuinDocument {
             #[cfg(feature = "views3d")]
             alive: Default::default(),
             shapes: Default::default(),
+            found: Vec::new(),
+            text_rects: Vec::new(),
             access: Default::default(),
             poisoned: false,
         }

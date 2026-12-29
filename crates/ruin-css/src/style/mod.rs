@@ -50,8 +50,8 @@ pub mod view_transition;
 #[doc(hidden)]
 pub use cascade::Player;
 pub use cascade::{
-    CascadeInput, Feature, RestyleRoot, RuleIndex, SelectionColors, StyleChange, Styles, compute, compute_sampled,
-    environment_differs, exit_style, restyle, restyle_into, selection_colors,
+    CascadeInput, Feature, HighlightKind, HighlightStyle, RestyleRoot, RuleIndex, StyleChange, Styles, compute,
+    compute_sampled, environment_differs, exit_style, highlight_styles, restyle, restyle_into,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;

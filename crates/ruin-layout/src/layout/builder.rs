@@ -30,6 +30,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) anonymous: Option<crate::flow::NodeId>,
     /// The last few leaves unlike each other (see [`Builder::alike`]).
     pub(crate) alikes: Vec<Alike>,
+    /// Set while text is read as its block's first line has it, to whether that's in the line's own case.
+    pub(crate) first_line: Option<bool>,
 }
 
 /// How many computed styles [`Builder::like`] remembers boxes for.
@@ -623,6 +625,13 @@ impl Builder<'_> {
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
+        if let Some(first) = &c.first {
+            // The line's style, and what the text itself has of it.
+            self.mark(first.node, leaf as u32);
+            if let Some(own) = self.tree.generated(owner)[crate::dom::LINE] {
+                self.mark(own, leaf as u32);
+            }
+        }
         let mut next = Some(run.0);
         while let Some(n) = next {
             next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
@@ -647,7 +656,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            rare: Rare::of(c.fit, c.floats, c.held),
+            rare: Rare::of(c.fit, c.floats, c.held, c.first),
             wrap_style: c.wrap_style,
             min_content: None,
             unwrapped: None,
@@ -734,7 +743,15 @@ impl Builder<'_> {
                 })
             };
             match &self.tree.node(n).kind {
-                NodeKind::Text(t) if t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) && collapses() => {}
+                NodeKind::Text(t) => {
+                    let letter = self.tree.letter_len(n);
+                    let rest = &t.as_bytes()[letter..];
+                    // All there was may be in a `::first-letter` box.
+                    let gone = letter > 0 && rest.is_empty();
+                    if !gone && !(rest.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) && collapses()) {
+                        return false;
+                    }
+                }
                 NodeKind::Element(_) if self.styles.get(n).is_none_or(|s| s.display == Display::None) => {}
                 _ => return false,
             }
@@ -748,6 +765,65 @@ impl Builder<'_> {
         if let Some(c) = alike.and_then(|key| self.alike(key, owner, run.0)) {
             return Some(c);
         }
+        let style = self.styles.get(owner).expect("owner style");
+        let token = self
+            .math
+            .as_ref()
+            .filter(|_| style.display.inner() == Display::Math)
+            .and_then(|names| names.tag(self.tree.element(owner)?))
+            .filter(|t| t.holds_text());
+        let read = self.read(owner, run, token)?;
+        let token = cfg!(feature = "math") && token.is_some();
+        let choice = self.engine.choose_for(style);
+        let strut = self.strut(style, choice.font);
+        let trim = if token {
+            // A formula's parts are as tall as their ink, which MathML spaces them by.
+            let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
+            crate::text::LineTrim { start: ink, end: ink }
+        } else {
+            self.leaf_trim(owner, run, choice.font)
+        };
+        let c = LeafContent {
+            content: read.content,
+            wrap: read.wrap && !token,
+            words: Words::of(style),
+            // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
+            // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
+            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
+            wrap_style: spacing::wrap_style(style),
+            metrics: crate::text::LineMetrics {
+                // Each run has its own, or its fonts' for `normal`.
+                height: None,
+                strut: Some(strut),
+                trim,
+            },
+            base_rtl: style.used_direction() == TextDirection::Rtl,
+            max_lines: style.line_clamp,
+            fit: text_fit(style),
+            floats: read.floats,
+            held: read.held,
+            first: None,
+        };
+        if let Some(key) = alike {
+            self.keep_alike(key, c.clone());
+            return Some(c);
+        }
+        Some(if token { c } else { self.with_first_line(owner, run, c) })
+    }
+
+    /// The strut of lines in a block styled `style`, whose font is `font`.
+    pub(crate) fn strut(&self, style: &ComputedStyle, font: FontId) -> crate::text::LineStrut {
+        let (ascent, descent, natural) = self.engine.metrics(font);
+        crate::text::LineStrut::new(
+            ascent * style.font_size,
+            descent * style.font_size,
+            style.line_height_px(natural),
+        )
+    }
+
+    /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace. `token` is what part of a formula
+    /// `owner` is, if it's one that holds text.
+    pub(crate) fn read(&mut self, owner: NodeId, run: (NodeId, NodeId), token: Option<Tag>) -> Option<Read> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
@@ -769,18 +845,11 @@ impl Builder<'_> {
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         b.finish_into(&mut c.runs);
-        let token = self
-            .math
-            .as_ref()
-            .filter(|_| style.display.inner() == Display::Math)
-            .and_then(|names| names.tag(self.tree.element(owner)?))
-            .filter(|t| t.holds_text());
         let italic = style.text_transform == TextTransform::MathAuto;
         if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
-        let token = cfg!(feature = "math") && token.is_some();
-        let first = self.tree.rendered(owner).next() == Some(run.0);
+        let first = self.indents(owner, run.0, style);
         spacing::indent(&mut c.runs, &b.text, style, first);
         // The text wraps if any of it does, each run that doesn't staying on its line.
         let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;
@@ -818,45 +887,12 @@ impl Builder<'_> {
             self.built.spare.push_front(content);
             return None;
         }
-        let choice = self.engine.choose_for(style);
-        let (ascent, descent, natural) = self.engine.metrics(choice.font);
-        let height = style.line_height_px(natural);
-        let trim = if token {
-            // A formula's parts are as tall as their ink, which MathML spaces them by.
-            let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
-            crate::text::LineTrim { start: ink, end: ink }
-        } else {
-            self.leaf_trim(owner, run, choice.font)
-        };
-        let style = self.styles.get(owner).expect("owner style");
-        let c = LeafContent {
+        Some(Read {
             content,
-            wrap: wrap && !token,
-            words: Words::of(style),
-            // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
-            // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
-            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
-            wrap_style: spacing::wrap_style(style),
-            metrics: crate::text::LineMetrics {
-                // Each run has its own, or its fonts' for `normal`.
-                height: None,
-                strut: Some(crate::text::LineStrut::new(
-                    ascent * style.font_size,
-                    descent * style.font_size,
-                    height,
-                )),
-                trim,
-            },
-            base_rtl: style.used_direction() == TextDirection::Rtl,
-            max_lines: style.line_clamp,
-            fit: text_fit(style),
+            wrap,
             floats,
             held,
-        };
-        if let Some(key) = alike {
-            self.keep_alike(key, c.clone());
-        }
-        Some(c)
+        })
     }
 
     /// A leaf content to fill: a spare one nothing else holds, or a new one. One still held goes to the back, and
@@ -887,6 +923,8 @@ impl Builder<'_> {
         };
         let old = &leaf.content;
         if first != last
+            || leaf.first().is_some()
+            || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
@@ -942,6 +980,7 @@ impl Builder<'_> {
             wrap_style,
             floats,
             held: None,
+            first: None,
         })
     }
 
@@ -974,6 +1013,9 @@ impl Builder<'_> {
         {
             return;
         }
+        if let Some(line) = self.tree.generated(node)[crate::dom::LINE] {
+            self.mark(line, leaf);
+        }
         for child in self.tree.rendered(node) {
             self.mark(child, leaf);
         }
@@ -983,10 +1025,28 @@ impl Builder<'_> {
     pub(crate) fn inline(&mut self, node: NodeId, parent: NodeId, b: &mut InlineBuilder) {
         match &self.tree.node(node).kind {
             NodeKind::Text(t) => {
-                let style = self.styles.get(parent).expect("parent style");
-                let mut s = self.run_style(parent, style);
+                let (letter, mut t) = (self.tree.letter_len(node), t.as_str());
+                if letter > 0 {
+                    t = &t[letter..];
+                    if t.is_empty() {
+                        return;
+                    }
+                    // The rest of the first word, wherever its letter is.
+                    b.in_word = !t.starts_with(char::is_whitespace);
+                }
+                let from = self.styling(parent);
+                let style = self.styles.get(from).expect("parent style");
+                let mut s = self.run_style(from, style);
                 s.0.align = b.align;
-                b.text(t, style.white_space, style.text_transform, s);
+                let case = match self.first_line {
+                    // Where the first line's own case would make the text longer or shorter.
+                    Some(false) => self
+                        .styles
+                        .get(parent)
+                        .map_or(style.text_transform, |s| s.text_transform),
+                    _ => style.text_transform,
+                };
+                b.text(t, style.white_space, case, s);
             }
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };
@@ -1010,9 +1070,10 @@ impl Builder<'_> {
                     b.floats.push((node, b.text.len() as u32 | flag, holder));
                     return;
                 }
+                let around = self.styling(parent);
                 if Some(e.tag) == self.br {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    let mut s = self.run_style(parent, parent_style);
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align;
                     b.line_break(s);
                     return;
@@ -1020,18 +1081,25 @@ impl Builder<'_> {
                 // An inline box is one object in the text, a box of its own laid out where the text puts it. So is
                 // an inline replaced element (an `img`, `svg`, `canvas` or `lottie`, inline unless styled otherwise).
                 if style.display.is_inline_box() || self.replaced.is(self.tree, node) {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    let mut s = self.run_style(parent, parent_style);
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align.within(self.own_align(style, parent_style, true));
                     b.inline_box(node, s);
                     return;
                 }
                 let (start, outer) = (b.text.len(), b.align);
-                if style.vertical_align != VerticalAlign::Baseline {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    b.align = outer.within(self.own_align(style, parent_style, false));
+                let own = self.styles.get(self.styling(node)).unwrap_or(style);
+                if own.vertical_align != VerticalAlign::Baseline {
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    b.align = outer.within(self.own_align(own, parent_style, false));
                 }
                 let [before, after] = self.inline_edges(node, style);
+                // Before those of the elements in it, whose backgrounds go over its own.
+                let span = b.spans.len();
+                b.spans.push(InlineSpan {
+                    node,
+                    range: start..start,
+                });
                 if before != 0.0 {
                     b.edge(false, before);
                 }
@@ -1045,7 +1113,7 @@ impl Builder<'_> {
                     if self.stray_part(child) {
                         // An anonymous inline table, of these and those after them.
                         last = self.strays_after(child);
-                        let mut s = self.run_style(node, style);
+                        let mut s = self.run_style(self.styling(node), own);
                         s.0.align = b.align;
                         b.inline_box(child, s);
                     } else {
@@ -1060,10 +1128,7 @@ impl Builder<'_> {
                     b.edge(true, after);
                 }
                 b.align = outer;
-                b.spans.push(InlineSpan {
-                    node,
-                    range: start..b.text.len(),
-                });
+                b.spans[span].range = start.min(b.text.len())..b.text.len();
             }
             NodeKind::Document => {}
         }
@@ -1169,6 +1234,16 @@ fn math_letter(b: &mut InlineBuilder, run: &mut TextRun, italic: bool) {
     }
 }
 
+/// What [`Builder::read`] makes of a run.
+pub(crate) struct Read {
+    pub(crate) content: Arc<InlineText>,
+    /// Whether its lines wrap.
+    pub(crate) wrap: bool,
+    /// See [`LeafContent::floats`] and [`LeafContent::held`].
+    pub(crate) floats: Option<Arc<[u32]>>,
+    pub(crate) held: Option<Arc<[u32]>>,
+}
+
 /// See [`Builder::holds`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Among {
@@ -1178,284 +1253,6 @@ pub(crate) enum Among {
     Floats,
     /// A block.
     Blocks,
-}
-
-/// Collects the text of an inline run, collapsing whitespace the way `white-space` asks.
-#[derive(Default)]
-pub(crate) struct InlineBuilder {
-    pub(crate) text: String,
-    /// Run starts: byte offset, style index and font size.
-    pub(crate) starts: Vec<(usize, u32, f32)>,
-    pub(crate) styles: Vec<RunStyle>,
-    pub(crate) spans: Vec<InlineSpan>,
-    /// Where its inline boxes are: the byte offset of each one's U+FFFC, in order.
-    pub(crate) boxes: Vec<usize>,
-    /// Its inline boxes' elements, in order, for the builder to make their boxes.
-    pub(crate) objects: Vec<NodeId>,
-    /// The floats and positioned boxes in it, in order, and the byte offset of each in the text, with
-    /// [`BLOCK_LEVEL`] set for a positioned box that was a block, and the inline element in it that is a positioned
-    /// box's containing block, if one is.
-    pub(crate) floats: Vec<(NodeId, u32, Option<NodeId>)>,
-    /// The positioned inline elements being read, innermost last: the containing blocks of absolutely positioned
-    /// boxes in them.
-    pub(crate) holders: Vec<NodeId>,
-    /// Where its preserved tabs are: the byte offset of the space standing for each, in order.
-    pub(crate) tabs: Vec<usize>,
-    /// Whether a letter or digit came since the last whitespace, for `text-transform: capitalize`.
-    pub(crate) in_word: bool,
-    /// Only a collapsible trailing space can be removed. Preserved spaces in adjacent inlines stay.
-    collapsible_tail: bool,
-    /// Where the inline elements it's in put its text up and down (`vertical-align`), added up.
-    pub(crate) align: RunAlign,
-    /// The inline elements' edges ([`TextRun::edges`]): at which byte, whether it's an end edge, and how wide.
-    pub(crate) edges: Vec<(usize, bool, f32)>,
-}
-
-impl InlineBuilder {
-    pub(crate) fn begin(&mut self, (s, size): (RunStyle, f32)) {
-        let i = match self.styles.iter().position(|x| *x == s) {
-            Some(i) => i,
-            None => {
-                self.styles.push(s);
-                self.styles.len() - 1
-            }
-        } as u32;
-        let at = self.text.len();
-        match self.starts.last_mut() {
-            Some(last) if last.1 == i && last.2 == size => {}
-            Some(last) if last.0 == at => *last = (at, i, size),
-            _ => self.starts.push((at, i, size)),
-        }
-    }
-
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
-        // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
-        let soft_hyphens = style.0.spacing.hyphen.is_some();
-        let letter = |b: &mut InlineBuilder, c: char| match c {
-            '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
-            c => case.push(c, &mut b.in_word, &mut b.text),
-        };
-        self.begin(style.clone());
-        match ws.collapse {
-            WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks | WhiteSpaceCollapse::Discard => {
-                for c in t.chars() {
-                    if c == '\n' && ws.collapse == WhiteSpaceCollapse::PreserveBreaks {
-                        self.line_break(style.clone());
-                    } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
-                        self.in_word = false;
-                        if ws.collapse != WhiteSpaceCollapse::Discard
-                            && !self.text.is_empty()
-                            && !self.text.ends_with('\n')
-                            && !self.collapsible_tail
-                        {
-                            self.text.push(' ');
-                            self.collapsible_tail = true;
-                        } else if ws.wrap && self.collapsible_tail {
-                            self.wrap_after_tail();
-                        }
-                    } else {
-                        letter(self, c);
-                        self.collapsible_tail = false;
-                    }
-                }
-            }
-            WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::BreakSpaces | WhiteSpaceCollapse::PreserveSpaces => {
-                // `preserve-spaces` keeps spaces, its tabs and newlines made spaces.
-                let spaces = ws.collapse == WhiteSpaceCollapse::PreserveSpaces;
-                for c in t.chars() {
-                    // Raw HTML newlines are normalized by the parser. A CR introduced by an entity or
-                    // document edit is a space in CSS, not a newline and not discarded.
-                    let c = if c == '\r' || spaces && matches!(c, '\n' | '\t') {
-                        ' '
-                    } else {
-                        c
-                    };
-                    match c {
-                        '\n' => {
-                            self.trim_collapsible_tail();
-                            self.in_word = false;
-                            self.text.push('\n');
-                        }
-                        // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
-                        '\t' => {
-                            self.in_word = false;
-                            self.tabs.push(self.text.len());
-                            self.text.push(' ');
-                        }
-                        c if c.is_whitespace() => {
-                            self.in_word = false;
-                            self.text.push(c);
-                        }
-                        c => letter(self, c),
-                    }
-                    self.collapsible_tail = false;
-                }
-            }
-        }
-    }
-
-    /// An inline box, in the font and size of the text it's in (its line is at least as tall as that text's): a
-    /// U+FFFC that is a run of its own.
-    pub(crate) fn inline_box(&mut self, node: NodeId, style: (RunStyle, f32)) {
-        self.begin(style);
-        self.objects.push(node);
-        self.boxes.push(self.text.len());
-        self.text.push(OBJECT);
-        self.collapsible_tail = false;
-        self.in_word = false;
-    }
-
-    pub(crate) fn line_break(&mut self, style: (RunStyle, f32)) {
-        self.trim_collapsible_tail();
-        self.begin(style);
-        self.text.push('\n');
-        self.in_word = false;
-    }
-
-    /// A space that wraps was collapsed into the one the text ends with. A line may break at it still, even when the
-    /// one that stays is in an element that doesn't wrap: then that one is a run of its own.
-    fn wrap_after_tail(&mut self) {
-        let at = self.text.len() - 1;
-        let Some(k) = self.starts.iter().rposition(|s| s.0 <= at) else {
-            return;
-        };
-        let (from, style, size) = self.starts[k];
-        if !self.styles[style as usize].spacing.nowrap {
-            return;
-        }
-        let mut s = self.styles[style as usize].clone();
-        s.spacing.nowrap = false;
-        let i = self.styles.iter().position(|x| *x == s).unwrap_or_else(|| {
-            self.styles.push(s);
-            self.styles.len() - 1
-        }) as u32;
-        if from == at {
-            self.starts[k].1 = i;
-        } else {
-            self.starts.insert(k + 1, (at, i, size));
-        }
-    }
-
-    fn trim_collapsible_tail(&mut self) {
-        if !std::mem::take(&mut self.collapsible_tail) {
-            return;
-        }
-        debug_assert!(self.text.ends_with(' '));
-        self.text.pop();
-        let len = self.text.len();
-        for start in &mut self.starts {
-            start.0 = start.0.min(len);
-        }
-        for edge in &mut self.edges {
-            edge.0 = edge.0.min(len);
-        }
-        for span in &mut self.spans {
-            span.range = span.range.start.min(len)..span.range.end.min(len);
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.in_word = false;
-        self.collapsible_tail = false;
-        self.align = RunAlign::default();
-        self.text.clear();
-        self.starts.clear();
-        self.styles.clear();
-        self.spans.clear();
-        self.boxes.clear();
-        self.objects.clear();
-        self.floats.clear();
-        self.holders.clear();
-        self.tabs.clear();
-        self.edges.clear();
-    }
-
-    /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
-    pub(crate) fn edge(&mut self, end: bool, width: f32) {
-        let at = self.text.len();
-        self.edges.push((at, end, width));
-        if let Some(&last) = self.starts.last()
-            && last.0 < at
-        {
-            self.starts.push((at, last.1, last.2));
-        }
-    }
-
-    /// Ends the text (only collapsible trailing spaces are removed) and writes its runs into `runs`.
-    pub(crate) fn finish_into(&mut self, runs: &mut Few<TextRun>) {
-        self.trim_collapsible_tail();
-        let len = self.text.len();
-        for float in &mut self.floats {
-            let flag = float.1 & BLOCK_LEVEL;
-            float.1 = (float.1 & !BLOCK_LEVEL).min(len as u32) | flag;
-        }
-        runs.clear();
-        let mut boxes = self.boxes.iter().copied().peekable();
-        let mut tabs = self.tabs.iter().copied().peekable();
-        let edges = &self.edges;
-        // The edges a run of bytes `range` starts and ends with.
-        let edged = |range: &Range<usize>| {
-            let mut e = [0.0; 2];
-            for &(at, end, width) in edges {
-                if (!end && at == range.start) || (end && at.min(len) == range.end) {
-                    e[end as usize] += width;
-                }
-            }
-            e
-        };
-        for (k, &(start, style, size)) in self.starts.iter().enumerate() {
-            let start = start.min(len);
-            let end = self.starts.get(k + 1).map_or(len, |n| n.0.min(len));
-            if start < end {
-                let s = &self.styles[style as usize];
-                let run = |range: Range<usize>, inline_box, tab: bool| TextRun {
-                    features: s.features.clone(),
-                    line_height: s.line_height,
-                    edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
-                    range,
-                    font: s.font,
-                    spaces: s.spaces,
-                    size,
-                    style,
-                    letter_spacing: s.letter_spacing,
-                    language: s.language,
-                    inline_box,
-                    vertical_align: s.align.text(),
-                    spacing: crate::text::RunSpacing {
-                        tab: s.spacing.tab.filter(|_| tab),
-                        ..s.spacing
-                    },
-                };
-                // Each inline box is a run of its own, sized when it's laid out, and so is each tab.
-                let mut at = start;
-                loop {
-                    let (b, t) = (boxes.peek().filter(|&&b| b < end), tabs.peek().filter(|&&t| t < end));
-                    let (from, boxed) = match (b, t) {
-                        (Some(&b), Some(&t)) if t < b => (t, false),
-                        (Some(&b), _) => (b, true),
-                        (None, Some(&t)) => (t, false),
-                        (None, None) => break,
-                    };
-                    if boxed {
-                        boxes.next();
-                    } else {
-                        tabs.next();
-                    }
-                    if at < from {
-                        runs.push(run(at..from, None, false));
-                    }
-                    at = from + if boxed { OBJECT.len_utf8() } else { 1 };
-                    runs.push(run(from..at, boxed.then(Box::default), !boxed));
-                }
-                if at < end {
-                    runs.push(run(at..end, None, false));
-                }
-            }
-        }
-        for s in &mut self.spans {
-            s.range = s.range.start.min(len)..s.range.end.min(len);
-        }
-    }
 }
 
 /// A length as `ruin::flow` takes it.

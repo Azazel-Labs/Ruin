@@ -5,7 +5,7 @@
 use crate::Change;
 use std::sync::Arc;
 
-use crate::dom::{NodeId, Tree};
+use crate::dom::{LETTER, LINE, NodeId, Tree};
 use crate::layout::LayoutResult;
 use crate::paint::Media;
 use crate::style::animation::{self, Animation};
@@ -93,6 +93,8 @@ pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement)
                             0 => PseudoElement::Before,
                             1 => PseudoElement::After,
                             2 => PseudoElement::Marker,
+                            LETTER => PseudoElement::FirstLetter,
+                            LINE => PseudoElement::FirstLine,
                             _ => PseudoElement::Backdrop,
                         },
                     )

@@ -63,6 +63,19 @@ impl TextEngine {
         Arc::new(p)
     }
 
+    /// `p`, whose lines were laid out from `text` in the width of `params` but not fitted, trimmed or aligned, with that
+    /// done to them all as one paragraph.
+    pub(crate) fn fitted(&mut self, p: &Paragraph, text: &str, params: &ParagraphParams) -> Paragraph {
+        let mut p = p.clone();
+        p.id = paragraph_id();
+        let by = match (params.fit, params.width) {
+            (Some(fit), Some(width)) => fit_lines(&mut p, text, width, fit),
+            _ => [1.0; 2],
+        };
+        self.trim_paragraph(&mut p, params.metrics.trim.scaled(by));
+        align_paragraph(&p, text, params.width, params.align)
+    }
+
     /// [`TextEngine::measure`] with its lines set beside `bands`, past the cache.
     pub fn measure_around(
         &mut self,

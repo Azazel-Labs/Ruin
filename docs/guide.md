@@ -399,10 +399,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
   generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  `::first-letter` styles the letter a block's text starts with and the punctuation around it: with `float: left` it's
+  a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
+  margin, padding and border properties; anything else is a warning.
+  `::first-line` styles a block's first line of text, wherever it breaks. It takes `color`, the font, text and
+  background properties, `letter-spacing`, `word-spacing` and `line-height`.
   `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
-  `::selection` the text a user selected, on the page or in a field: its `color` and `background-color`, each from the
-  nearest element that sets it. With either set, a selection shows only what the page says; with neither, it's in the
-  user's own color. Anything else in a `::selection` rule is a warning.
+  `::selection` the text a user selected, on the page or in a field. With its `color` or `background-color` set, a
+  selection shows only what the page says; with neither, it's in the user's own color. `::highlight(name)` styles text
+  the app picks out, such as what a search found or the words of code, with no element round any of it;
+  `::spelling-error` and `::grammar-error` what a checker found, and `::target-text` what a link quotes. All of these
+  take `color`, `background-color`, `text-decoration`, `text-underline-offset` and `text-shadow`, each from the nearest
+  element that sets it, and warn about anything else. See [finding and marking text](input.md#finding-and-marking-text).
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
@@ -410,7 +418,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   string `symbols()` systems and named `@counter-style` rules with additive systems,
   `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
-  Padding, speech and newer draft styles remain missing. See [counters](counters.md).
+  `pad: 3 "0"` fills a number up to three characters. Speech and newer draft styles remain missing. See
+  [counters](counters.md).
 - **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
   markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,
   `inline-start` and `inline-end`, or `*` for all four, makes a button where its `content` isn't `none`. It scrolls

@@ -20,7 +20,7 @@ mod rollback;
 
 use cascader::*;
 pub(crate) use functions::check_light_dark;
-pub use highlight::{SelectionColors, selection_colors};
+pub use highlight::{HighlightKind, HighlightStyle, highlight_styles};
 pub(crate) use resolve::*;
 
 use crate::hash::{FastHasher, FastMap, FastSet};
@@ -80,8 +80,9 @@ pub struct RuleIndex {
     /// The rules in `@starting-style`, which an element that starts being rendered matches too, for what it was
     /// before.
     starting: Vec<Entry>,
-    /// The rules for `::selection`, matched for the elements that selected text is in ([`selection_colors`]).
-    selection: Vec<Entry>,
+    /// The rules for `::selection` and each other kind of highlight, matched for the elements that highlighted text is
+    /// in ([`highlight_styles`]).
+    highlights: Vec<(HighlightKind, Vec<Entry>)>,
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
@@ -152,7 +153,7 @@ impl Default for RuleIndex {
             by_attr: FastMap::default(),
             universal: Vec::new(),
             starting: Vec::new(),
-            selection: Vec::new(),
+            highlights: Vec::new(),
             parts: Vec::new(),
             exiting: Vec::new(),
             ancestor_classes: FastSet::default(),
@@ -371,8 +372,11 @@ impl RuleIndex {
                         index.exiting.push(e);
                         continue;
                     }
-                    if sel.element == PseudoElement::Selection {
-                        index.selection.push(e);
+                    if let Some(kind) = HighlightKind::of(sel) {
+                        match index.highlights.iter_mut().find(|(k, _)| *k == kind) {
+                            Some((_, rules)) => rules.push(e),
+                            None => index.highlights.push((kind, vec![e])),
+                        }
                         continue;
                     }
                     let s = sel.subject();
@@ -399,7 +403,9 @@ impl RuleIndex {
             }
         }
         // Looked through as they are: the others are put in order with an element's other candidates.
-        index.selection.sort_by_key(|e| e.key);
+        for (_, rules) in &mut index.highlights {
+            rules.sort_by_key(|e| e.key);
+        }
         index
     }
 

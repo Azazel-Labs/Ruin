@@ -17,6 +17,8 @@ pub enum PartTest {
     Any(Vec<Vec<PartTest>>),
     /// None does: `:not()`.
     None(Vec<Vec<PartTest>>),
+    /// It's the `::highlight()` of this name. Those have no box to ask: their rules are kept by name.
+    Named(Atom),
 }
 
 impl PartTest {
@@ -30,6 +32,7 @@ impl PartTest {
             Self::By(s, users) => n.is_some_and(|n| n.users.get(*s) & users != 0),
             Self::Any(of) => any(of),
             Self::None(of) => !any(of),
+            Self::Named(_) => true,
         }
     }
 }
@@ -50,18 +53,23 @@ const STATES: &[(&str, ElementState)] = &[
 /// The pseudo-element written `:name`, or with two colons `::name`: [`button`] reads the ones with arguments.
 pub(super) fn named(name: &str, double: bool) -> Option<PseudoElement> {
     use PseudoElement::*;
-    // The first two have one-colon spellings from before there were two.
-    const NAMES: [(&str, PseudoElement); 8] = [
+    // The first four have one-colon spellings from before there were two.
+    const NAMES: [(&str, PseudoElement); 13] = [
         ("before", Before),
         ("after", After),
+        ("first-letter", FirstLetter),
+        ("first-line", FirstLine),
         ("marker", Marker),
         ("selection", Selection),
+        ("target-text", TargetText),
+        ("spelling-error", SpellingError),
+        ("grammar-error", GrammarError),
         ("placeholder", Placeholder),
         ("backdrop", Backdrop),
         ("scroll-marker", ScrollMarker),
         ("scroll-marker-group", ScrollMarkerGroup),
     ];
-    let names = &NAMES[..if double { NAMES.len() } else { 2 }];
+    let names = &NAMES[..if double { NAMES.len() } else { 4 }];
     names
         .iter()
         .find(|(n, _)| crate::style::token::name_eq(name, n))
@@ -89,6 +97,12 @@ impl PseudoElement {
         Self::ScrollButtonInlineStart,
         Self::ScrollButtonInlineEnd,
         Self::ScrollButtonBlockEnd,
+        Self::FirstLetter,
+        Self::FirstLine,
+        Self::TargetText,
+        Self::SpellingError,
+        Self::GrammarError,
+        Self::Highlight,
         Self::ScrollButtons,
         Self::ControlPart,
         Self::Backdrop,
@@ -104,7 +118,8 @@ impl PseudoElement {
 
     /// Whether it's a box with a state of its own, which selectors can test after it.
     pub fn has_state(self) -> bool {
-        (Self::ScrollMarkerGroup as u32..=Self::ScrollButtons as u32).contains(&(self as u32))
+        let has = Self::ScrollMarkerGroup as u32..=Self::ScrollButtons as u32;
+        has.contains(&(self as u32)) && !matches!(self, Self::FirstLetter | Self::FirstLine) && !self.is_highlight()
     }
 
     /// The scroll button that is slot `slot` of the four, in box order.
@@ -115,11 +130,32 @@ impl PseudoElement {
     /// The kinds of rule that are for this pseudo-element: `::scroll-button(*)`'s are for each of the four.
     pub(crate) fn kinds(self) -> &'static [u32] {
         const EACH: [u32; 4] = [14, 15, 16, 17];
-        const OWN: [u32; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+        const OWN: [u32; 27] = {
+            let (mut own, mut i) = ([0; 27], 0);
+            while i < own.len() {
+                own[i] = i as u32;
+                i += 1;
+            }
+            own
+        };
         match self {
             Self::ScrollButtons => &EACH,
             one => std::slice::from_ref(&OWN[one as usize]),
         }
+    }
+}
+
+/// Parses `highlight(<name>)`, whose function token is at `at`. Returns the name and what's after it.
+pub(super) fn highlight(toks: &[Token<'_>], at: usize, atoms: &mut Atoms) -> Result<(Atom, usize), SelectorError> {
+    let close = logical::close(toks, at)?;
+    let mut args = toks[at + 1..close].iter().filter(|t| t.tok != Tok::Whitespace);
+    match (args.next().map(|t| t.tok), args.next()) {
+        (Some(Tok::Ident(name)), None) => Ok((atoms.intern(&crate::style::token::name_value(name)), close + 1)),
+        _ => Err(err(
+            toks[at].span,
+            "`::highlight()` takes one name",
+            Some("`::highlight(found)` styles the text the app highlights as `found`"),
+        )),
     }
 }
 
@@ -268,11 +304,17 @@ mod tests {
                 | PseudoElement::ScrollButtonInlineStart
                 | PseudoElement::ScrollButtonInlineEnd
                 | PseudoElement::ScrollButtonBlockEnd
+                | PseudoElement::FirstLetter
+                | PseudoElement::FirstLine
+                | PseudoElement::TargetText
+                | PseudoElement::SpellingError
+                | PseudoElement::GrammarError
+                | PseudoElement::Highlight
                 | PseudoElement::ScrollButtons
                 | PseudoElement::ControlPart
                 | PseudoElement::Backdrop => {}
             }
         }
-        assert_eq!(PseudoElement::ALL.len(), 21);
+        assert_eq!(PseudoElement::ALL.len(), 27);
     }
 }

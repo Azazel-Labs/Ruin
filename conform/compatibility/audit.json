@@ -164,7 +164,7 @@
         "counters()"
       ],
       "status": "subset",
-      "note": "Scoped generated text with 55 published predefined styles, string symbols() and named @counter-style rules. Named definitions include additive/extends systems, range, fallback, signs and punctuation; counter()/counters() omit marker prefixes/suffixes. Padding, speech, image symbols and newer draft/ready-made systems remain missing.",
+      "note": "Scoped generated text with 55 published predefined styles, string symbols() and named @counter-style rules. Named definitions include additive/extends systems, range, fallback, signs and punctuation; counter()/counters() omit marker prefixes/suffixes. Speech, image symbols and newer draft/ready-made systems remain missing.",
       "evidence": "docs/counters.md"
     },
     {
@@ -208,8 +208,8 @@
         "pad"
       ],
       "module": "css-counter-styles",
-      "status": "planned",
-      "note": "Counter-style padding requires shared grapheme segmentation and is not implemented; it reports a diagnostic. No code-point approximation is used.",
+      "status": "supported",
+      "note": "Counts characters as people do (grapheme clusters), the negative signs' too. A representation it would make longer than 256 code points is the fallback's.",
       "evidence": "docs/counters.md"
     },
     {
@@ -884,6 +884,26 @@
     {
       "kind": "selector",
       "names": [
+        ":first-letter",
+        "::first-letter"
+      ],
+      "status": "subset",
+      "note": "The first letter of a block's text with the punctuation around it, in its line or floated as a drop cap. Of nested blocks with rules, the innermost's applies alone. Punctuation in another element than its letter is styled without it.",
+      "evidence": "crates/ruin/src/document/tests/first_letter.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":first-line",
+        "::first-line"
+      ],
+      "status": "subset",
+      "note": "A block's first line of text, wherever it breaks, in its own font, colors, background, spacing, decoration lines and case. Of nested blocks with rules, the innermost's applies alone.",
+      "evidence": "crates/ruin/src/document/tests/first_line.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::placeholder"
       ],
       "status": "subset",
@@ -896,8 +916,36 @@
         "::selection"
       ],
       "status": "subset",
-      "note": "color and background-color of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning; text-shadow and text decorations aren't drawn. With neither color set a selection has the user's own color.",
+      "note": "Colors, decoration lines and shadows of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning, -webkit-text-stroke among them. With neither color set a selection has the user's own color.",
       "evidence": "crates/ruin/src/document/tests/selection_colors.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::highlight()"
+      ],
+      "status": "subset",
+      "note": "Text the app names with Document::set_highlight: its colors, decoration lines and shadows, each from the nearest element that sets it, over other names' by priority. Other properties are a warning, -webkit-text-stroke among them.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::spelling-error",
+        "::grammar-error"
+      ],
+      "status": "subset",
+      "note": "Text the app marks with Document::set_text_marks, under a wavy line unless the page says otherwise. Ruin checks no spelling itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::target-text"
+      ],
+      "status": "subset",
+      "note": "The text a link's fragment quotes (#:~:text=), once the host follows it with Document::follow_fragment, or that the app marks itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/fragment/tests.rs"
     },
     {
       "kind": "at-rule",
@@ -1918,7 +1966,7 @@
     "border-bottom-right-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "border-bottom-left-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. See docs/lists.md.",
-    "list-style-type": "All 55 published predefined names, custom @counter-style references, literal strings and five string symbols() systems. Shared definitions support author overrides, live alias/fallback dependencies and directional disclosure markers. Required ranges, glyph choices and browser differences are documented. Padding, speech, image symbols and newer draft/ready-made styles remain missing. See docs/predefined-counters.md.",
+    "list-style-type": "All 55 published predefined names, custom @counter-style references, literal strings and five string symbols() systems. Shared definitions support author overrides, live alias/fallback dependencies and directional disclosure markers. Required ranges, glyph choices and browser differences are documented. Speech, image symbols and newer draft/ready-made styles remain missing. See docs/predefined-counters.md.",
     "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
     "list-style-image": "URL images and supported gradients, fallback to list-style-type when missing. Natural image sizes and sprite regions; draft 1em default size for gradients plus U+0020 separator. Inherited lengths and live resources update. image-set() too. No cross-fade() or other unsupported image functions.",
     "border-image-source": "URL images, including sprite regions and engine textures, and procedural linear/radial/conic gradients (including repeating forms). Gradients resolve against the border-image area, retain fractional slices, and use border widths for width:auto; no intermediate raster image. Gradient parameter mapping preserves nonuniform scaling. Shared-edge coverage, image tint and live changes use the CPU/GPU renderer. Chrome can round fractional source slices and uses resolved slice sizes for gradient width:auto instead of the standard border-width fallback; see design.md. Spaced-gradient color filtering approximates nonlinear ramps and hard stops.",

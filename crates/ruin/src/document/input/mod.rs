@@ -632,6 +632,8 @@ pub trait Clipboard: Send {
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
     pointers: pointer::Pointers,
+    /// Whether the page was laid out or scrolled in this update: see [`Document::point_resting_pointers`].
+    pub(crate) page_moved: bool,
     /// What event triggers were last told of where users are.
     triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],

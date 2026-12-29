@@ -6,8 +6,8 @@ use super::*;
 use crate::style::computed::VerticalAlign;
 
 /// What a leaf of one plain text, or of nothing but an inline box, depends on besides its characters and whose it is:
-/// the computed styles of its block and of the box (0 for a text), by their addresses, and whether it's the first in
-/// its block.
+/// the computed styles of its block and of the box (0 for a text), by their addresses, and whether its block's
+/// `text-indent` indents it.
 pub(crate) type AlikeKey = (usize, usize, bool);
 
 /// A leaf that others may be like.
@@ -23,7 +23,7 @@ impl Builder<'_> {
     /// The key of `owner`'s leaf of `run`, when the run is one plain text or an inline box alone and the leaf depends
     /// on nothing else.
     pub(crate) fn alike_key(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<AlikeKey> {
-        if run.0 != run.1 || self.math.is_some() {
+        if run.0 != run.1 || self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
             return None;
         }
         let block = self.styles.get(owner)?;
@@ -31,7 +31,8 @@ impl Builder<'_> {
         let inline = match &self.tree.node(run.0).kind {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
-                let as_written = block.text_transform == TextTransform::None
+                let as_written = self.tree.letter_len(run.0) == 0
+                    && block.text_transform == TextTransform::None
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());
                 if !as_written {
@@ -50,8 +51,7 @@ impl Builder<'_> {
         if !self.asks_no_trim(owner) {
             return None;
         }
-        let first = self.tree.rendered(owner).next() == Some(run.0);
-        Some((at(block), inline, first))
+        Some((at(block), inline, self.indents(owner, run.0, block)))
     }
 
     /// `owner`'s leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:

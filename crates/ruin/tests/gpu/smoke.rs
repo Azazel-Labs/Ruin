@@ -19,7 +19,8 @@ use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, TextMark, User,
+    Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -543,6 +544,16 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
                 ));
             }
         }
+    }
+
+    // Text that's found and highlighted, and text marked as misspelled: the tile's text is red until it is.
+    let found = doc.find_text("MMMM");
+    if !doc.set_highlight("smoke-found", &found).changed() {
+        fail(format!("#marked: {found:?} aren't highlighted"));
+    }
+    let misspelled = doc.find_text("iiiiiiiii");
+    if !doc.set_text_marks(TextMark::SpellingError, &misspelled).changed() {
+        fail(format!("#marked: {misspelled:?} aren't marked"));
     }
 
     // Selected text in a field, and a placeholder, in the page's colors.

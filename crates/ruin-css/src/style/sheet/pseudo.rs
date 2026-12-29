@@ -1,11 +1,79 @@
-//! Rules for `::placeholder` and `::selection`, which only some properties apply to: a rule for one keeps those of
-//! its declarations, the others reported, apart from the rule for the elements its other selectors style.
+//! Rules for `::placeholder`, `::first-letter`, `::first-line`, and `::selection` and the other highlights, which only
+//! some properties apply to: a rule for one keeps those of its declarations, the others reported, apart from the rule for
+//! the elements its other selectors style.
 
 use super::{Declaration, Moment, Rule};
 use crate::dom::{Diagnostic, SourceId};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{PseudoElement, Selector};
 use crate::style::token::lowercase;
+
+/// The pseudo-elements only some properties apply to.
+const LIMITED: [PseudoElement; 8] = [
+    PseudoElement::Placeholder,
+    PseudoElement::Selection,
+    PseudoElement::TargetText,
+    PseudoElement::SpellingError,
+    PseudoElement::GrammarError,
+    PseudoElement::Highlight,
+    PseudoElement::FirstLetter,
+    PseudoElement::FirstLine,
+];
+
+/// What `::first-letter` takes besides `color`, `float` and `opacity`, or those they're the longhands of: what a
+/// letter in its line has, and what a box around it does.
+const FIRST_LETTER: [&str; 17] = [
+    "background",
+    "border",
+    "box-shadow",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "margin",
+    "padding",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
+    "vertical-align",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
+
+/// What `::first-line` takes besides `color`, or those they're the longhands of: what a line's text has, and the
+/// background behind it.
+const FIRST_LINE: [&str; 12] = [
+    "background",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
+
+/// What `::selection`, `::highlight()` and the other highlights take: what draws text another way and moves none of it.
+const HIGHLIGHT: [&str; 11] = [
+    "color",
+    "background-color",
+    // One with a `var()` is read for its color once that's known.
+    "background",
+    "text-decoration-line",
+    "text-decoration-color",
+    "text-decoration-style",
+    "text-decoration-thickness",
+    "text-decoration-skip-ink",
+    "text-decoration",
+    "text-shadow",
+    "-webkit-text-fill-color",
+];
 
 /// Appends `rule` to `rules`: as it is, or as a rule for each kind of what its selectors style where declarations of
 /// its don't apply to one. `text` is the sheet's, from byte `base` of `source`.
@@ -48,25 +116,20 @@ pub(super) fn push(
             }
         }
     }
-    let limited = |s: &Selector| matches!(s.element, PseudoElement::Placeholder | PseudoElement::Selection);
+    let limited = |s: &Selector| LIMITED.contains(&s.element);
     if !rule.selectors.iter().any(limited) {
         rules.push(rule);
         return;
     }
     let (special, own): (Vec<_>, Vec<_>) = std::mem::take(&mut rule.selectors).into_iter().partition(limited);
-    let (placeholder, selection): (Vec<_>, Vec<_>) = special
-        .into_iter()
-        .partition(|s| s.element == PseudoElement::Placeholder);
     if !own.is_empty() {
         rules.push(Rule {
             selectors: own,
             ..rule.clone()
         });
     }
-    for (selectors, element) in [
-        (placeholder, PseudoElement::Placeholder),
-        (selection, PseudoElement::Selection),
-    ] {
+    for element in LIMITED {
+        let selectors: Vec<_> = special.iter().filter(|s| s.element == element).cloned().collect();
         if selectors.is_empty() {
             continue;
         }
@@ -95,7 +158,24 @@ pub(super) fn push(
                     "::placeholder",
                     "it takes the font, text, color, background and opacity properties, transitions and animations; the field's own rule sets the rest",
                 ),
-                _ => ("::selection", "it takes `color` and `background-color`"),
+                PseudoElement::FirstLetter => (
+                    "::first-letter",
+                    "it takes color, opacity, float, and the font, text, background, margin, padding and border properties",
+                ),
+                PseudoElement::FirstLine => (
+                    "::first-line",
+                    "it takes color, and the font, text and background properties, letter-spacing, word-spacing and line-height",
+                ),
+                highlight => (
+                    match highlight {
+                        PseudoElement::TargetText => "::target-text",
+                        PseudoElement::SpellingError => "::spelling-error",
+                        PseudoElement::GrammarError => "::grammar-error",
+                        PseudoElement::Highlight => "::highlight()",
+                        _ => "::selection",
+                    },
+                    "it takes `color`, `background-color`, `text-decoration`, `text-underline-offset`, `text-underline-position` and `text-shadow`",
+                ),
             };
             diags.push(
                 Diagnostic::warning(
@@ -115,15 +195,25 @@ pub(super) fn push(
     }
 }
 
-/// Whether a declaration applies to `element`, a `::placeholder` or `::selection`.
+/// Whether a declaration applies to `element`, one of [`LIMITED`].
 fn applies(element: PseudoElement, decl: &Decl) -> bool {
     if matches!(decl, Decl::Custom(..) | Decl::CustomWide(..)) {
         return true;
     }
     let name = decl.longhand_name();
-    if element == PseudoElement::Selection {
-        // A `background` with a `var()` is read for its color once that's known.
-        return matches!(name, "color" | "background-color" | "background");
+    if element.is_highlight() {
+        return HIGHLIGHT.contains(&name) || name.starts_with("text-underline-");
+    }
+    let of = |p: &str| {
+        name.strip_prefix(p)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    };
+    if element == PseudoElement::FirstLine {
+        return name == "color" || FIRST_LINE.into_iter().any(of);
+    }
+    if element == PseudoElement::FirstLetter {
+        return matches!(name, "color" | "float" | "opacity")
+            || FIRST_LETTER.into_iter().any(of) && !matches!(name, "border-collapse" | "border-spacing");
     }
     match props::lookup(&lowercase(name)).map(|p| p.group) {
         Ok("text") => !matches!(
@@ -153,7 +243,7 @@ mod tests {
     #[test]
     fn rules_keep_what_applies() {
         let css = "input, input::placeholder { color: red; padding: 1px 2px; font: 12px serif }
-            p::selection { background: var(--b); color: blue; text-shadow: none; --x: 1 }
+            p::selection { background: var(--b); color: blue; font-size: 2em; --x: 1 }
             a::selection { background: red } b::selection { background: url(x.png) red }";
         let mut diags = Vec::new();
         let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
@@ -167,7 +257,7 @@ mod tests {
                 ),
                 (
                     "not-in-pseudo-element",
-                    "`text-shadow` doesn't apply to `::selection`; it's ignored"
+                    "`font-size` doesn't apply to `::selection`; it's ignored"
                 ),
                 (
                     "not-in-pseudo-element",
@@ -190,6 +280,48 @@ mod tests {
                 (PseudoElement::Selection, 1, 1),
                 (PseudoElement::Selection, 1, 1),
             ]
+        );
+    }
+
+    #[test]
+    fn a_highlight_takes_what_moves_no_text() {
+        let css = "p::highlight(a), p::spelling-error { color: red; text-decoration: wavy underline; padding: 0;
+            text-underline-offset: 2px; text-shadow: 0 0 2px blue }";
+        let mut diags = Vec::new();
+        let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
+        let said: Vec<_> = diags.iter().map(|d| &*d.message).collect();
+        assert_eq!(
+            said,
+            [
+                "`padding` doesn't apply to `::spelling-error`; it's ignored",
+                "`padding` doesn't apply to `::highlight()`; it's ignored",
+            ]
+        );
+        let kinds: Vec<_> = sheet.rules.iter().map(|r| r.selectors[0].element).collect();
+        assert_eq!(kinds, [PseudoElement::SpellingError, PseudoElement::Highlight]);
+        let kept = sheet.rules[0].declarations.len();
+        assert_eq!(kept, sheet.rules[1].declarations.len());
+        // `color`, the longhands of `text-decoration`, the offset and the shadow.
+        assert!(kept >= 6, "{kept}");
+    }
+
+    #[test]
+    fn a_first_line_takes_what_text_has() {
+        let css = "p::first-line { color: red; font-size: 2em; text-transform: uppercase; margin: 0; float: left }";
+        let mut diags = Vec::new();
+        let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
+        let said: Vec<_> = diags.iter().map(|d| &*d.message).collect();
+        assert_eq!(
+            said,
+            [
+                "`margin` doesn't apply to `::first-line`; it's ignored",
+                "`float` doesn't apply to `::first-line`; it's ignored",
+            ]
+        );
+        let [rule] = &sheet.rules[..] else { panic!("one rule") };
+        assert_eq!(
+            (rule.selectors[0].element, rule.declarations.len()),
+            (PseudoElement::FirstLine, 3)
         );
     }
 }

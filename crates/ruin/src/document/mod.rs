@@ -74,6 +74,7 @@ pub use field::{
     Capitalize, EnterKey, InputMode, KeyboardFocus, KeyboardLayout, KeyboardMode, Selection, TextInputHints,
 };
 pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
+pub use highlight::TextMark;
 pub use inline_style::StyleError;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
@@ -87,6 +88,7 @@ pub use property::{Inherits, PropertyError};
 pub use scaled::{ListChange, ScaledList};
 pub use scene_input::SceneEvent;
 pub use small_text::{DECK_SCREEN, DECK_TEXT_HEIGHT};
+pub use text_range::{TextPosition, TextRange};
 pub use timing::UpdateTimings;
 pub use touch_select::ClipboardTap;
 pub use typeahead::TypeAhead;
@@ -141,6 +143,7 @@ mod extent;
 mod field;
 mod films;
 pub(crate) mod focus;
+mod fragment;
 mod fresh;
 mod generated;
 mod glide;
@@ -155,6 +158,7 @@ pub use crate::style::cascade::inspect::{
     PropertyTrace,
 };
 mod geometry;
+mod highlight;
 mod hit;
 mod imports;
 mod inline_style;
@@ -191,6 +195,7 @@ mod snap;
 mod stylesheet;
 mod svg;
 mod svg_image;
+mod text_range;
 mod timing;
 mod touch_select;
 mod trail;
@@ -422,6 +427,8 @@ pub struct Document {
     registered: Arc<[Arc<crate::style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
+    /// The text the app marks: see [`Document::set_highlight`].
+    text_marks: highlight::TextMarks,
     /// The handles and menus of what users selected with a finger.
     touch_tools: touch_select::TouchTools,
     /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].

@@ -17,6 +17,7 @@ mod math;
 mod multicol;
 mod overflow;
 mod overlay;
+mod rebase;
 mod ruby;
 mod rules;
 mod skipping;
@@ -507,8 +508,9 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after`, `::marker` and `::backdrop` styles. A before/after list item holds its own
-/// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
+/// Generated `::before`, `::after`, `::marker`, `::backdrop`, `::first-letter` and `::first-line` styles. A
+/// before/after list item holds its own marker here too. Kept in the originating style so that restyling it updates
+/// all generated boxes.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Generated {
@@ -518,6 +520,11 @@ pub struct Generated {
     pub backdrop: Option<ComputedStyle>,
     /// Its scroll buttons, marker group and scroll marker.
     pub scroll: Option<Box<ScrollParts>>,
+    /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
+    /// ([`ComputedStyle::rebased`]).
+    pub first_letter: Option<Box<ComputedStyle>>,
+    /// The element's `::first-line`, likewise.
+    pub first_line: Option<Box<ComputedStyle>>,
 }
 
 /// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
@@ -549,9 +556,12 @@ impl Generated {
     /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
     /// themselves.
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
-        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 4] {
-            g.map_or([None; 4], |g| {
-                [&g.before, &g.after, &g.marker, &g.backdrop].map(Option::as_ref)
+        fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 6] {
+            g.map_or([None; 6], |g| {
+                let [before, after, marker, backdrop] =
+                    [&g.before, &g.after, &g.marker, &g.backdrop].map(Option::as_ref);
+                let (letter, line) = (g.first_letter.as_deref(), g.first_line.as_deref());
+                [before, after, marker, backdrop, letter, line]
             })
         }
         inside(a) == inside(b)
