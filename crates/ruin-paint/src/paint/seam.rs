@@ -67,7 +67,7 @@ impl Builder<'_> {
             return false;
         }
         let pad = shape.inset(b.border);
-        let clips = style.clip_axes() == [true; 2];
+        let clips = style.clip_axes() == [true; 2] && self.clips(b, style);
         let hole = pad.outset(-1.0);
         let bound = shape.outset(-1.0);
         let layout = self.layout;

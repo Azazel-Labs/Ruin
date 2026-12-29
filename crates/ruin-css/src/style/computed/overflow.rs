@@ -91,13 +91,22 @@ impl TouchAction {
 impl ComputedStyle {
     /// Computes `overflow-x` and `overflow-y` together, as CSS has it: beside an axis that's `hidden` or scrolls,
     /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
-    /// too wide.
+    /// too wide. A table's don't scroll.
     pub fn finish_overflow(&mut self) {
         // One inherited is held only if this box's own style scrolls it (see `hold_overflow`).
         for o in [&mut self.overflow_x, &mut self.overflow_y] {
             if *o == Overflow::Held {
                 *o = Overflow::Hidden;
             }
+        }
+        // A table cuts what's in it or it doesn't, but it never scrolls (CSS 2.2, 11.1.1).
+        if self.display.inner() == Display::Table {
+            for o in [&mut self.overflow_x, &mut self.overflow_y] {
+                if o.scrolls() {
+                    *o = Overflow::Visible;
+                }
+            }
+            return;
         }
         let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
         let beside = |o: Overflow| match o {

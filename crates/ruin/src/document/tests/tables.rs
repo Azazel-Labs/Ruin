@@ -15,7 +15,7 @@ const STYLE: &str = "body { margin: 0; font-size: 14px } td, th { padding: 2px 4
     .clip { overflow: hidden } .faded { opacity: 0.5 } .half { width: 50% } .padded { padding: 9px }
     .outlined { outline: 2px solid green } .rtl { direction: rtl } .abs { position: absolute } .float { float: left }
     .fill { background: linear-gradient(red, blue) } .turned { writing-mode: vertical-rl } .sized { contain: size }
-    .stands { text-orientation: upright } .columns { columns: 2; width: 300px }";
+    .round { border-radius: 8px } .stands { text-orientation: upright } .columns { columns: 2; width: 300px }";
 
 fn page(body: &str) -> String {
     format!("<html><head><style>{STYLE}</style></head><body><p>Above</p>{body}<p>Below</p></body></html>")
@@ -39,10 +39,11 @@ const PAGES: [&str; 6] = [
      </td><td>g h</td></tr><tr><td colspan='2'>i</td></tr></table>",
 ];
 
-const CLASSES: [&str; 38] = [
+const CLASSES: [&str; 40] = [
     "collapse", "loose", "fixed", "wide", "tall", "under", "thick", "dash", "hidden", "red", "blue", "big", "middle",
     "bottom", "base", "gone", "none", "block", "row", "cell", "noempty", "rel", "clip", "faded", "half", "padded",
-    "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown", "turned", "sized", "stands", "columns",
+    "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown", "turned", "sized", "stands", "columns", "clip",
+    "round",
 ];
 
 /// Every element in the body.
@@ -179,6 +180,35 @@ fn changes_to_tables_are_as_fresh_pages_have_them() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `overflow` on a table is its grid's: its captions aren't cut, and what goes past the grid is, at its corners.
+#[test]
+fn a_table_that_clips_leaves_its_caption_alone() {
+    let html = "<html><body><table id='t' style='overflow: hidden; border-radius: 8px; border-spacing: 0'>\
+        <caption id='c'><div style='height: 5px'>Taller than its box</div></caption>\
+        <tr><td style='padding: 0'><div style='width: 40px; height: 30px; white-space: nowrap'>wider than its cell</div>\
+        </td></tr></table></body></html>";
+    let mut doc = Document::from_html("tables.html", html);
+    step(&mut doc, |_| {});
+    let frame = doc.current().unwrap();
+    let rect = |id| (frame.layout.box_of(doc.element_by_id(id).unwrap())).unwrap().rect;
+    let (table, caption) = (rect("t"), rect("c"));
+    let mut open: Vec<RRect> = Vec::new();
+    let mut texts = Vec::new();
+    for cmd in &frame.display_list.cmds {
+        match cmd {
+            Cmd::PushClip(r) => open.push(*r),
+            Cmd::PopClip => _ = open.pop(),
+            Cmd::Glyphs { .. } => texts.push(open.last().copied()),
+            _ => {}
+        }
+    }
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts[0].is_none(), "the caption is cut to {:?}", texts[0]);
+    let cut = texts[1].expect("the cell isn't cut");
+    assert_eq!(cut.rect.h, table.h - caption.h);
+    assert_eq!(cut.radii, [8.0; 4]);
 }
 
 /// A column shows its background and nothing else of its own: the outline is the cell's, not the columns'.
