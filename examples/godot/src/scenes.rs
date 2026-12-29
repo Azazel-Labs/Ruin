@@ -18,7 +18,8 @@ impl RuinView {
                 doc.remove_scene3d(node);
                 true
             } else {
-                doc.load_scene3d(node, &format!("{id}.scene"), &markup.to_string())
+                !doc.load_scene3d(node, &format!("{id}.scene"), &markup.to_string())
+                    .failed()
             }
         })
         .unwrap_or(false)

@@ -1,6 +1,6 @@
 //! What the keys do, and what the page says of it.
 
-use ruin::{Document, EventKind, FocusFrom, Key, NodeId, User, Viewport};
+use ruin::{Document, EventKind, FocusFrom, Key, Modifiers, NodeId, User, Viewport};
 
 const PAGE: &str = include_str!("../page.html");
 /// What's for sale, and for how much, in the keys' order. The page has the prices too.
@@ -190,7 +190,7 @@ impl Stall {
     }
 
     fn go(&mut self, key: Key) {
-        self.doc.key_down(User::FIRST, key, false);
+        self.doc.key_down(User::FIRST, key, Modifiers::NONE);
         self.doc.key_up(User::FIRST, key);
         self.say_where();
     }
