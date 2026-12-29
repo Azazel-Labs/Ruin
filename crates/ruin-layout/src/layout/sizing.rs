@@ -45,6 +45,8 @@ pub(crate) fn measure_box(
             },
         }
     };
+    // A line keeps the margins above and below it apart, however low it is.
+    output.margins_can_collapse_through &= !matches!(kind, Kind::TextBox(..));
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
     if inputs.run_mode == crate::flow::RunMode::PerformLayout
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
