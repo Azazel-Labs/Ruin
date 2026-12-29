@@ -205,6 +205,40 @@ def relocked(text, crates, old, new):
     return re.sub(r"^\[\[package\]\]\n(?:.+\n)*", one, text, flags=re.M)
 
 
+# In a note, "`A` and `paint::B` gain the fields `c` and `d`, and `E` gains `f`": the types, and the first thing they gain.
+TYPE = r"`(?:\w+::)*[A-Z]\w*`"
+GAINS = re.compile(rf"({TYPE}(?:(?:, and|,| and) {TYPE})*)(?: in `[\w:]+`)?(?: there)?(?: also)? gains? (?:the (?:field|variant)s? )?(`\w+`)")
+# And the rest of what they gain, right after it. What's followed by a word is where the sentence goes on.
+MORE = re.compile(r"(?:, and|,| and) (`\w+`)(?=[.,;:]| and | \(|$)")
+
+
+def gained(text):
+    """What a note says that Rust's types gain, as {(type, field or variant)}."""
+    text, at, out = " ".join(shown(text).split()), 0, set()
+    while m := GAINS.search(text, at):
+        at, those = m.end(), [m[2]]
+        after = GAINS.search(text, at)
+        while (n := MORE.match(text, at)) and not (after and after.start() < n.end()):
+            at = n.end()
+            those.append(n[1])
+        out |= {(t.split("::")[-1], n.strip("`")) for t in re.findall(r"`([\w:]+)`", m[1]) for n in those}
+    return out
+
+
+def untrue(notes, sources):
+    """What `notes` say that a type gains and `sources` don't have, as sentences: a later change may have taken it back or
+    renamed it. Of a type that isn't in them, or is made by a macro, nothing's said."""
+    wanted = {name: found for name, text in notes.items() if (found := gained(text))}
+    bodies = {t: [] for found in wanted.values() for t, _ in found}
+    for text in sources:
+        for m in re.finditer(r"^( *)pub (?:struct|enum) (\w+)\b[^;{]*\{\n(.*?)^\1\}", text, re.M | re.S):
+            if m[2] in bodies:
+                bodies[m[2]].append(re.sub(r"//.*", "", m[3]))
+    return [f"changes/{name}: `{t}` has no `{n}` (any more?). Say what the release will have"
+            for name, found in wanted.items() for t, n in sorted(found)
+            if bodies[t] and not any(re.search(rf"^\s*(?:pub(?:\([^)]*\))? )?{n}\b", body, re.M) for body in bodies[t])]
+
+
 class Repo:
     """What a checkout says: its notes, its version, and which tags there are."""
 
@@ -223,6 +257,18 @@ class Repo:
         folder = os.path.join(self.root, "changes")
         names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         return {n: self.read(f"changes/{n}") for n in names if n != "README.md"}
+
+    def sources(self):
+        """The Rust of the crates that people use."""
+        for folder, _, names in os.walk(os.path.join(self.root, "crates")):
+            for name in names:
+                if name.endswith(".rs"):
+                    yield self.read(os.path.relpath(os.path.join(folder, name), self.root)).replace("\r\n", "\n")
+
+    def waiting(self):
+        """The notes that no release has yet."""
+        released = self.released_notes()
+        return {n: t for n, t in self.notes().items() if NAME.fullmatch(n) and (n, t) not in released}
 
     def version(self):
         return re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', self.read("Cargo.toml"), re.M | re.S).group(1)
@@ -287,8 +333,7 @@ def raised(repo):
 
 def plan(repo, patch=False, version=None):
     """The next release as (version, notes, section), or None when nothing waits for one."""
-    released = repo.released_notes()
-    waiting = {n: t for n, t in repo.notes().items() if NAME.fullmatch(n) and (n, t) not in released}
+    waiting = repo.waiting()
     if not waiting:
         return None
     newest = (repo.tags() if not patch else repo.tags("--merged", "HEAD"))[-1]
@@ -364,6 +409,9 @@ def main():
         repo.write(RULES, repo.next_rules())
         print(f"{RULES} has the notes' rules")
         return
+    if "--check" in args:
+        # Without the tags, as in a shallow checkout, a released note counts as well: it stays only until the next release.
+        wrong += untrue(repo.waiting() if repo.tags() else repo.notes(), repo.sources())
     if repo.rules() != repo.next_rules():
         wrong.append(f"{RULES} isn't what the notes say: run `python scripts/changes.py --rules` and commit it")
     if wrong:

@@ -1,4 +1,3 @@
-Breaking: `FontFaceRule` has `metrics`, for `size-adjust` and the metric overrides: give it `FaceMetrics::default()` where
-you make one.
+Breaking: `FontFaceRule` has `metrics`, for `size-adjust` and the metric overrides.
 
 <!-- upgrade: none, a compiler finds it -->
