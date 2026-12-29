@@ -114,17 +114,22 @@ fn a_page_reads_back_as_it_was_parsed() {
             assert_eq!(markup.read_tag(atom), back.read_tag(atom), "{name}");
             assert_eq!(markup.read_attribute(atom), back.read_attribute(atom), "{name}");
         }
-        differ(&format!("{:?}", markup.tree), &format!("{:?}", back.tree), text);
-        differ(
-            &format!("{:?}", markup.style_blocks),
-            &format!("{:?}", back.style_blocks),
-            text,
-        );
-        differ(
-            &format!("{:?}", markup.style_links),
-            &format!("{:?}", back.style_links),
-            text,
-        );
+        let shown = |m: &Markup| {
+            // Each tree counts its generations from a place of its own, which isn't part of the page.
+            let first = m.tree.root().to_bits() >> 32;
+            [
+                format!("{:?}", m.tree),
+                format!("{:?}", m.style_blocks),
+                format!("{:?}", m.style_links),
+            ]
+            .map(|s| {
+                s.replace(&format!("generation: {first}"), "")
+                    .replace(&format!("first: {first},"), "")
+            })
+        };
+        for (parsed, read) in shown(&markup).iter().zip(&shown(&back)) {
+            differ(parsed, read, text);
+        }
         assert_eq!(markup.diagnostics, back.diagnostics);
     }
 }

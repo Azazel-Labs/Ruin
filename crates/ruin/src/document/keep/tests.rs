@@ -1,4 +1,5 @@
 use crate::document::{Document, FocusFrom, Input, User, Viewport};
+use crate::dom::tree::numbered_alike;
 
 fn viewport() -> Viewport {
     Viewport {
@@ -45,7 +46,8 @@ fn a_new_version_keeps_what_users_did() {
     let old = worked_on();
     // The new version adds a heading before everything, and styles the paragraphs.
     let html = format!("<style>p {{ margin: 2px }}</style><h1>Title</h1>{PAGE}");
-    let mut doc = Document::from_html("page.html", &html);
+    let open = || Document::from_html("page.html", &html);
+    let [mut doc, mut fresh] = numbered_alike(|| [open(), open()]);
     doc.keep_state_from(&old);
     doc.update(viewport());
 
@@ -63,7 +65,6 @@ fn a_new_version_keeps_what_users_did() {
 
     // The frame is the frame of the new version with the same done to it after its first update.
     let kept = doc.current().unwrap().display_list.clone();
-    let mut fresh = Document::from_html("page.html", &html);
     fresh.update(viewport());
     let list = fresh.element_by_id("list").unwrap();
     fresh.scroll_to(list, (0.0, 30.0));

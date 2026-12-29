@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::{FocusFrom, Key, KeyOutcome, User};
+use crate::dom::tree::numbered_alike;
 
 #[test]
 fn escaped_stylesheets_render_all_examples_identically() {
@@ -22,8 +23,7 @@ fn escaped_stylesheets_render_all_examples_identically() {
         }
         escaped.push_str(rest);
         let name = path.to_string_lossy();
-        let mut a = Document::from_html(&name, &html);
-        let mut b = Document::from_html(&name, &escaped);
+        let [mut a, mut b] = numbered_alike(|| [&html, &escaped].map(|html| Document::from_html(&name, html)));
         let plain = a.frame(viewport());
         let changed = b.frame(viewport());
         assert!(b.diagnostics().is_empty(), "{}", b.render_diagnostics(&b.diagnostics()));

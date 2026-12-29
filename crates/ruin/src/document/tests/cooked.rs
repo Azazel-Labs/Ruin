@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::cook::{self, Cooked, NotCooked};
+use crate::dom::tree::numbered_alike;
 
 fn examples() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
@@ -28,7 +29,7 @@ fn both(path: &Path) -> (Arc<Cooked>, [Document; 2]) {
     // Each picture is one of its own, and what draws it says which: the second page has the first's.
     let mut images: Vec<(String, Arc<image::Image>)> = Vec::new();
     let docs = [None, Some(&cooked)].map(|cooked| {
-        let mut doc = Document::from_cooked(&name, &html, cooked);
+        let mut doc = numbered_alike(|| Document::from_cooked(&name, &html, cooked));
         doc.load_links_with(|href| Ok((href.to_owned(), read(href)?)));
         doc.load_animations(dir);
         for (src, image) in images.drain(..) {

@@ -52,7 +52,9 @@ fn patched_as_fresh(doc: &Document, mut fresh: Document, what: &str) {
     for y in (40..170).step_by(6) {
         for x in (40..170).step_by(6) {
             let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
-            assert_eq!(doc.hit_test(x, y), fresh.hit_test(x, y), "{what}: ({x}, {y})");
+            // Each page's own nodes, at the same places in it.
+            let hit = |d: &Document| d.hit_test(x, y).map(NodeId::index);
+            assert_eq!(hit(doc), hit(&fresh), "{what}: ({x}, {y})");
         }
     }
 }

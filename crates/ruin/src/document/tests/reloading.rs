@@ -56,3 +56,36 @@ fn reloaded_and_shown(old: &Document) -> Document {
     new.update(viewport());
     new
 }
+
+#[test]
+fn a_node_kept_from_before_a_reload_names_nothing_in_the_new_page() {
+    let page = "<body><button id=play>Play</button><button id=quit>Quit</button></body>";
+    let old = Document::from_html("page.html", page);
+    let (play, quit) = (old.element_by_id("play").unwrap(), old.element_by_id("quit").unwrap());
+    // With a heading above them, what's in the old `quit`'s place is `play`.
+    let mut new = reloaded(&old, &page.replace("<body>", "<body><h1>Menu</h1>"));
+    let now = new.element_by_id("play").unwrap();
+    assert_eq!(now.index(), quit.index());
+    assert!(new.set_text(quit, "Bye").failed() && new.set_text(play, "Bye").failed());
+    assert!(
+        new.tree()
+            .descendants(now)
+            .any(|n| new.tree().node(n).text() == Some("Play"))
+    );
+    // Nor when the page is the same.
+    let mut same = reloaded(&old, page);
+    assert!(same.set_text(quit, "Bye").failed());
+}
+
+#[test]
+fn a_page_draws_the_same_however_many_were_loaded_before_it() {
+    let page = "<style>i {display:inline-block; height:9px; width:random(element-shared, 5px, 90px)}
+        b {display:inline-block; height:9px; width:random(5px, 90px)}</style><i></i><i></i><b></b><b></b>";
+    let first = Document::from_html("page.html", page).frame(viewport()).display_list;
+    for _ in 0..3 {
+        assert_eq!(
+            first,
+            Document::from_html("page.html", page).frame(viewport()).display_list
+        );
+    }
+}

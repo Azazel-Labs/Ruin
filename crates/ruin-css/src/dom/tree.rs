@@ -1,11 +1,15 @@
 //! The node arena: nodes live in slots addressed by generational ids, linked as a tree.
 //!
 //! An id stays valid until its node is removed; after that it resolves to nothing, even when the slot is reused, so a
-//! host, a script or a live-reload diff can hold ids without dangling. The tree carries a dirty mask per node, which
-//! the pipeline stages read and clear.
+//! host, a script or a live-reload diff can hold ids without dangling. An id of one page names nothing in another, as
+//! each tree counts its generations from a place of its own. The tree carries a dirty mask per node, which the pipeline
+//! stages read and clear.
 
 use crate::{Change, SetError};
+use std::cell::Cell;
+use std::hash::{Hash, Hasher};
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::letter::{LETTER, Letter};
 use crate::dom::atom::{Atom, Atoms};
@@ -16,10 +20,59 @@ use crate::hash::{FastMap, Few, Packed, SmallString};
 
 /// A node's address in a [`Tree`]. Its generation is never zero, so an `Option<NodeId>` is no bigger. Ids order by
 /// index, then generation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NodeId {
     index: u32,
     generation: NonZeroU32,
+}
+
+/// By its index alone: a tree has one node at each. Its generation depends on how many trees there were before
+/// (`first_generation`), and a map of nodes shouldn't go through them in another order for that.
+impl Hash for NodeId {
+    #[inline]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.index.hash(state);
+    }
+}
+
+/// The highest generation: the bit over it is clear in every [`NodeId::to_bits`], so an id is positive as a signed
+/// number, and who numbers something else beside nodes can set it.
+const LAST_GENERATION: u32 = u32::MAX >> 1;
+
+/// The generation that a new tree's nodes start with, far from every earlier tree's: a page that's loaded again has
+/// nodes at the same indices, and the id of one in the old page mustn't name what's there in the new one. The first
+/// tree starts at 1, and each after it a golden ratio of the way around from the last, which keeps any number of them
+/// about as far apart as they can be. So a page's thousandth reload has room for its nodes to be replaced some million
+/// times before its ids could be another load's.
+fn first_generation() -> NonZeroU32 {
+    static TREES: AtomicU32 = AtomicU32::new(0);
+    if ALIKE.get() {
+        return NonZeroU32::MIN;
+    }
+    generation_of(TREES.fetch_add(1, Ordering::Relaxed))
+}
+
+thread_local! {
+    /// Whether the trees this thread makes all start with the same generation: [`numbered_alike`].
+    static ALIKE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `make`, on this thread, with every tree that it makes numbered from the same start. For a test that compares what
+/// two pages say of their nodes, a display list or a hit: a node at the same place in each has the same id then, which
+/// in an app would let the id of one name something in the other.
+#[doc(hidden)]
+pub fn numbered_alike<R>(make: impl FnOnce() -> R) -> R {
+    let before = ALIKE.replace(true);
+    let made = make();
+    ALIKE.set(before);
+    made
+}
+
+/// What the tree after `before` others starts with.
+fn generation_of(before: u32) -> NonZeroU32 {
+    // 2^31 over the golden ratio, and odd, so that it comes to every number before it comes to one again.
+    const STEP: u32 = 0x4F1B_BCDD;
+    NonZeroU32::new(before.wrapping_mul(STEP) & LAST_GENERATION).unwrap_or(NonZeroU32::MIN)
 }
 
 impl Ord for NodeId {
@@ -406,6 +459,8 @@ struct Slot {
 pub struct Tree {
     slots: Vec<Slot>,
     free: Vec<u32>,
+    /// What each slot's generation starts at: [`first_generation`].
+    first: NonZeroU32,
     root: NodeId,
     len: usize,
     /// How many of the live nodes are elements.
@@ -451,12 +506,14 @@ impl Tree {
 
     /// A tree holding only its root, with room for `nodes` nodes (the root among them) before it grows.
     pub fn with_capacity(nodes: usize) -> Tree {
+        let first = first_generation();
         let mut t = Tree {
             slots: Vec::with_capacity(nodes.max(1)),
             free: Vec::new(),
+            first,
             root: NodeId {
                 index: 0,
-                generation: NonZeroU32::MIN,
+                generation: first,
             },
             len: 0,
             elements: 0,
@@ -478,6 +535,13 @@ impl Tree {
     #[inline]
     pub fn root(&self) -> NodeId {
         self.root
+    }
+
+    /// A number for `id` among this tree's nodes, the same for the same page however many trees there were before it, as
+    /// its bits aren't.
+    pub(crate) fn number(&self, id: NodeId) -> u64 {
+        let used_again = id.generation.get().wrapping_sub(self.first.get()) & LAST_GENERATION;
+        (u64::from(used_again) << 32) | u64::from(id.index)
     }
 
     /// Live nodes, the root included.
@@ -530,12 +594,12 @@ impl Tree {
             }
         } else {
             self.slots.push(Slot {
-                generation: NonZeroU32::MIN,
+                generation: self.first,
                 node: Some(node),
             });
             NodeId {
                 index: self.slots.len() as u32 - 1,
-                generation: NonZeroU32::MIN,
+                generation: self.first,
             }
         }
     }
@@ -766,7 +830,9 @@ impl Tree {
                 self.elements -= 1;
             }
             // Past the last generation, the first again (an id that old is long gone).
-            slot.generation = slot.generation.checked_add(1).unwrap_or(NonZeroU32::MIN);
+            slot.generation = Some(slot.generation)
+                .filter(|g| g.get() < LAST_GENERATION)
+                .map_or(NonZeroU32::MIN, |g| g.saturating_add(1));
             self.sites.set(n.index as usize, None);
             if !self.states.is_empty() {
                 self.states.remove(&n);
@@ -1193,6 +1259,56 @@ mod tests {
         assert_ne!(r.to_bits(), 0);
         assert_eq!(NodeId::from_bits(0), None);
         assert_eq!(NodeId::from_bits(12), None, "no generation");
+    }
+
+    #[test]
+    fn a_trees_ids_name_nothing_in_another() {
+        let build = || {
+            let mut t = Tree::new();
+            let r = t.root();
+            let a = text(&mut t, "a");
+            t.append(r, a);
+            (t, a)
+        };
+        let ((one, a), (mut two, b)) = (build(), build());
+        assert_eq!(a.index(), b.index());
+        assert!(one.get(b).is_none() && two.get(a).is_none());
+        assert!(two.get(one.root()).is_none());
+        // Though each has the same number in its own, and once its place is used again, another.
+        assert_eq!(one.number(a), two.number(b));
+        two.remove(b);
+        let c = text(&mut two, "c");
+        assert_eq!((c.index(), one.get(c).is_none()), (a.index(), true));
+        assert_ne!(two.number(b), two.number(c));
+        // Unless a test asks for two that compare.
+        let ((one, a), (two, b)) = numbered_alike(|| (build(), build()));
+        assert_eq!((a, one.root()), (b, two.root()));
+        assert_ne!(build().1, a);
+        // A copy of a tree has the same nodes.
+        assert_eq!(one.clone().node(a).text(), Some("a"));
+    }
+
+    #[test]
+    fn generations_of_trees_are_far_apart() {
+        assert_eq!(generation_of(0).get(), 1);
+        for trees in [10_u32, 1000, 100_000] {
+            let mut starts: Vec<u32> = (0..trees).map(|n| generation_of(n).get()).collect();
+            starts.sort_unstable();
+            let least = starts.windows(2).map(|w| w[1] - w[0]).min().unwrap();
+            assert!(least > (1 << 31) / trees / 3, "{trees} trees, {least} apart");
+        }
+    }
+
+    #[test]
+    fn the_last_generation_goes_on_at_the_first() {
+        let mut t = Tree::new();
+        t.first = NonZeroU32::new(LAST_GENERATION).unwrap();
+        let a = text(&mut t, "a");
+        assert_eq!(a.to_bits() >> 63, 0);
+        t.remove(a);
+        let b = text(&mut t, "b");
+        assert_eq!((b.index(), b.generation.get()), (a.index(), 1));
+        assert_ne!(t.number(b), t.number(a));
     }
 
     #[test]

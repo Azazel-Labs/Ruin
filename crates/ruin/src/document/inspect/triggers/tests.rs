@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::{DeclarationSite, inspect::tests::viewport};
+use crate::dom::tree::numbered_alike;
 use crate::style::transition::AnimatedValue;
 
 fn page() -> (Document, NodeId) {
@@ -87,8 +88,7 @@ fn clock_only_updates_share_the_baseline_and_never_backfill_running_tracks() {
 
 #[test]
 fn observing_does_not_change_rendering_damage_or_application_events() {
-    let (mut observed, node) = page();
-    let (mut plain, plain_node) = page();
+    let [(mut observed, node), (mut plain, plain_node)] = numbered_alike(|| [page(), page()]);
     let capture = observed.capture_motion(node).unwrap();
     observed.set_event_log(true);
     plain.set_event_log(true);

@@ -178,14 +178,13 @@ fn panel_buttons_pause_clear_and_select_the_recorded_widget() {
 
 #[test]
 fn a_replacement_page_cannot_reuse_the_old_event_selection() {
-    let mut old = page();
+    let [mut old, new] = crate::dom::tree::numbered_alike(|| [page(), page()]);
     let target = old.element_by_id("target").unwrap();
     let mut overlay = Document::from_html("panel.html", "<body></body>");
     let root = overlay.body().unwrap();
     let mut reflector = Reflector::mount(&mut overlay, root).unwrap();
     reflector.observe_events(&mut old);
     reflector.select(Some(target));
-    let new = page();
     assert_eq!(
         target,
         new.element_by_id("target").unwrap(),

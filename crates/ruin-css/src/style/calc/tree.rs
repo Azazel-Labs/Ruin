@@ -189,7 +189,7 @@ impl<'a> Siblings<'a> {
     /// Goes on to pseudo-element `kind`, or the element for 0.
     pub(crate) fn pseudo(&mut self, kind: u32) {
         self.generated = kind != 0;
-        self.place.element = self.node.to_bits() ^ u64::from(kind) << 32;
+        self.place.element = self.tree.number(self.node) ^ u64::from(kind) << 32;
     }
 
     /// The element's attribute `name`, or its originating element's for a pseudo-element.

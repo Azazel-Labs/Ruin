@@ -772,6 +772,11 @@ fn a_reloaded_page_keeps_what_was_typed() {
         assert_eq!(ruin_document_keep_state_from(doc, old), RUIN_OK);
         ruin_document_free(old);
         ruin_document_update(doc, 400, 240, 1.0);
+        assert!(
+            !ruin_capi::tree::ruin_document_contains(doc, name),
+            "the old page's number names nothing here"
+        );
+        let name = ruin_document_element(doc, RuinStr::of("name"));
         assert_eq!(text(ruin_document_value(doc, name)), "kept");
         let typed = ruin_document_text(doc, RuinStr::of("!"));
         assert_eq!(

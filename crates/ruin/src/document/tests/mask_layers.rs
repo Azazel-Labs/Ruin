@@ -40,12 +40,11 @@ fn a_mask_is_sized_placed_and_repeated_as_a_background_is() {
     assert!(!blue(&mut doc, 10, 10));
     assert!(!blue(&mut doc, 80, 50));
     // It's hit where it shows, and what's under it elsewhere.
-    let body = doc.element_by_id("body");
     assert_eq!(doc.hit_test(50.0, 50.0), doc.element_by_id("d"));
-    assert_eq!(doc.hit_test(10.0, 10.0), body);
+    assert_eq!(doc.hit_test(10.0, 10.0), doc.element_by_id("body"));
     let mut doc = open("mask-image: linear-gradient(to right, black 50%, transparent 50%); mask-size: 20px 20px");
     assert!(blue(&mut doc, 5, 50) && !blue(&mut doc, 15, 50) && blue(&mut doc, 25, 50));
-    assert_eq!(doc.hit_test(15.0, 50.0), body);
+    assert_eq!(doc.hit_test(15.0, 50.0), doc.element_by_id("body"));
     let mut doc = open("mask: linear-gradient(black, black) 0 0 / 20px 20px repeat-x");
     assert!(blue(&mut doc, 90, 10) && !blue(&mut doc, 90, 30));
 }

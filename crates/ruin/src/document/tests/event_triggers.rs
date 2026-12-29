@@ -325,6 +325,7 @@ fn several_triggers_play_an_animation_each_through_its_own() {
     );
     let css = css.replace("--one play, --two play", "--one play --two pause");
     let mut doc = page(&css, "");
+    let f = id(&doc, "f");
     click(&mut doc, "b");
     at(&mut doc, 0.5);
     step(&mut doc, |d| _ = d.focus(User::FIRST, Some(f), FocusFrom::Keyboard));
