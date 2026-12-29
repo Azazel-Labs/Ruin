@@ -1,4 +1,4 @@
-<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md cf35e20c189c93747620086257e570cce5f71c5a, 2026-12-29. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> یہ صفحہ <span dir="ltr">2026-12-28</span> کی [انگریزی README](../../README.md) کا مشینی ترجمہ ہے۔ فرق ہو تو انگریزی متن درست مانا جائے۔ کوئی غلطی نظر آئی؟ [ہمیں بتائیں](https://github.com/Azazel-Labs/Ruin/issues) یا اس صفحے کو خود درست کر دیں۔
+> یہ صفحہ <span dir="ltr">2026-12-29</span> کی [انگریزی README](../../README.md) کا مشینی ترجمہ ہے۔ فرق ہو تو انگریزی متن درست مانا جائے۔ کوئی غلطی نظر آئی؟ [ہمیں بتائیں](https://github.com/Azazel-Labs/Ruin/issues) یا اس صفحے کو خود درست کر دیں۔
 
 <div dir="rtl">
 
@@ -67,6 +67,7 @@
   <a href="#see-it-in-action">چلتا ہوا دیکھیں</a> ·
   <a href="#write-it-your-way">اپنے انداز میں لکھیں</a> ·
   <a href="#put-it-in-your-engine">اپنے انجن میں لگائیں</a> ·
+  <a href="#ui-for-everybody">سب کے لیے UI</a> ·
   <a href="#tried-by-humans">انسانوں کا آزمایا ہوا</a> ·
   <a href="#fast-and-measured">تیز</a> ·
   <a href="#web-standards">ویب کے معیارات</a> ·
@@ -103,17 +104,20 @@
 |---|---|
 | 🖥️ **کمپیوٹر** | Windows، macOS اور Linux، اور کیوسک اور انسٹالر کے لیے [بغیر کسی ڈیسک ٹاپ کے Linux](../../examples/installer/README.md) |
 | 📱 **فون اور ٹیبلٹ** | [Android](../../docs/guide.md#an-android-app) اور [iOS](../../docs/guide.md#an-ios-app)، سسٹم کے اپنے کی بورڈ، کلپ بورڈ، فونٹس اور متن کے سائز کے ساتھ، [HarmonyOS](../../examples/harmony/README.md)، جہاں ابھی صرف کلپ بورڈ باقی ہے، اور Phosh یا Plasma Mobile والے [فون جو خود Linux پر چلتے ہیں](../../examples/linux-phone/README.md) |
-| 🌐 **ویب** | [WebAssembly](https://azazel-labs.github.io/Ruin/)، WebGPU یا WebGL 2 پر، اور دونوں نہ ہوں تو CPU پر |
+| 🌐 **ویب** | [WebAssembly](https://azazel-labs.github.io/Ruin/)، WebGPU یا WebGL 2 پر، اور دونوں نہ ہوں تو CPU پر، اور [بٹنوں والے فون](../../examples/cloud-phone/README.md) جنہیں ایپس Cloud Phone کے سرورز سے ملتی ہیں |
 | 🎮 **گیم انجن** | [Unreal](../../examples/unreal/README.md)، [Unity](../../examples/unity/README.md)، [Godot](../../examples/godot/README.md)، [Bevy](../../examples/bevy/README.md)، [Lumina](../../examples/lumina/README.md)، [macroquad](../../examples/macroquad/README.md)، یا [آپ کا اپنا](../../docs/engines.md)، Rust یا C سے |
+| 📺 **ٹی وی** | [Android TV اور Google TV](../../examples/tv/README.md)، صوفے پر بیٹھے، ریموٹ سے |
+| 📖 **ای ریڈر** | [reMarkable اور Kobo](../../examples/ereader/README.md)، چھو کر، ان کی سیاہی کے 16 سرمئی درجوں میں |
 | ⌚ **گھڑیاں اور گاڑیاں** | [Wear OS](../../examples/wear/README.md)، [Apple Watch](../../examples/apple-watch/README.md) اور [Android Automotive](../../examples/car/README.md)، چھو کر، گھڑی کے کراؤن سے یا گاڑی کی اپنی ناب سے |
 | 🥽 **ہیڈسیٹ** | [براؤزر میں VR](../../docs/guide.md#in-a-headset)، کنٹرولر، ہاتھ یا سر گھما کر، اور [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro) پر ایک ونڈو میں iPad ایپ، آنکھوں اور چٹکی سے |
+| 👓 **اسمارٹ چشمے** | [Meta Ray-Ban Display اور Even Realities G2](../../examples/glasses/README.md)، روشنی کی باریک لکیروں میں جن کے پیچھے کچھ نہیں، سوائپ اور چٹکی یا ٹیپ سے |
 | 🎹 **آڈیو پلگ اِن** | [VST3 اور CLAP](../../examples/audio-plugin/README.md)، موسیقی کی ایپ کی اپنی ونڈو میں، جہاں ناب پلگ اِن کے پیرامیٹرز سے جڑی ہوتی ہیں |
 | 📟 **ٹرمینل** | [حروف میں](../../examples/terminal/README.md)، یا جہاں ٹرمینل تصویریں دکھا سکے وہاں اصلی پکسلز میں، SSH پر بھی |
-| 👾 **ہینڈ ہیلڈ کنسول** | [Nintendo 3DS](../../examples/3ds/README.md)، ہر اسکرین پر ایک صفحے اور اوپر والی میں اصلی گہرائی کے ساتھ، [PS Vita](../../examples/vita/README.md)، چھو کر بھی اور بٹنوں سے بھی، [PSP](../../examples/psp/README.md)، اور [Anbernic اور دوسرے جو Linux چلاتے ہیں](../../examples/handheld/README.md)، ان کے اپنے بٹنوں سے، بغیر ڈیسک ٹاپ اور بغیر GPU کے |
+| 👾 **ہینڈ ہیلڈ کنسول** | [Nintendo DS](../../examples/nds/README.md)، ہر اسکرین پر ایک صفحے اور اسٹائلس کے ساتھ، [Nintendo 3DS](../../examples/3ds/README.md)، اوپر والی اسکرین میں اصلی گہرائی کے ساتھ، [PS Vita](../../examples/vita/README.md)، چھو کر بھی اور بٹنوں سے بھی، [PSP](../../examples/psp/README.md)، اور [Anbernic اور دوسرے جو Linux چلاتے ہیں](../../examples/handheld/README.md)، ان کے اپنے بٹنوں سے، بغیر ڈیسک ٹاپ اور بغیر GPU کے |
 | 🎛️ **Stream Deck** | [اس کے سارے بٹنوں کے پیچھے ایک ہی صفحہ](../../examples/streamdeck/README.md)، اس لیے تصویر ایک بٹن سے دوسرے تک چلتی جاتی ہے، اور USB پر صرف وہی بھیجا جاتا ہے جو بدلا ہو |
-| 🕹️ **ننھی چیزیں** | [Playdate](../../examples/playdate/README.md)، [Game Boy Advance](../../examples/gba/README.md)، [ESP32](../../examples/esp32/README.md)، [Raspberry Pi Pico](../../examples/pico/README.md)، [Pebble](../../examples/pebble/README.md)، [TI-89](../../examples/calculator/README.md) اور الیکٹرانک کاغذ، [بیٹری پر سویا ہوا](../../examples/epaper/README.md) یا [انگلی کے نیچے](../../examples/papers3/README.md): صفحہ پہلے ہی کمپائل کر لیا جاتا ہے، اور پورا پروگرام 57 سے 240 KB کا ہوتا ہے |
+| 🕹️ **ننھی چیزیں** | [Playdate](../../examples/playdate/README.md)، [Game Boy Advance](../../examples/gba/README.md)، [Analogue Pocket](../../examples/pocket/README.md)، [ESP32](../../examples/esp32/README.md)، [Raspberry Pi Pico](../../examples/pico/README.md)، [Flipper Zero](../../examples/flipper/README.md)، [Pebble](../../examples/pebble/README.md)، [TI-89](../../examples/calculator/README.md)، [NumWorks](../../examples/numworks/README.md) اور الیکٹرانک کاغذ، [بیٹری پر سویا ہوا](../../examples/epaper/README.md) یا [انگلی کے نیچے](../../examples/papers3/README.md): صفحہ پہلے ہی کمپائل کر لیا جاتا ہے، اور پورا پروگرام 57 سے 240 KB کا ہوتا ہے |
 
-فون کی ایپس، گھڑیاں، گاڑیاں، ہیڈسیٹ، ہینڈ ہیلڈ کنسول، Stream Deck اور ننھی چیزیں ابھی تک صرف ایمولیٹرز اور سیمولیٹرز میں چلی ہیں، اور کسی نے ابھی اصلی گیم پیڈ یا Steam Deck نہیں آزمایا۔ آپ کے پاس ہے؟ [بتائیں کیسا رہا](#tried-by-humans)۔
+فون کی ایپس، ٹی وی، ای ریڈر، گھڑیاں، گاڑیاں، ہیڈسیٹ، اسمارٹ چشمے، ہینڈ ہیلڈ کنسول، Stream Deck اور ننھی چیزیں ابھی تک صرف ایمولیٹرز اور سیمولیٹرز میں چلی ہیں، بٹنوں والے فون صرف ایسے براؤزر میں جسے ویسا سیٹ کیا گیا تھا، اور کسی نے ابھی اصلی گیم پیڈ یا Steam Deck نہیں آزمایا۔ آپ کے پاس ہے؟ [بتائیں کیسا رہا](#tried-by-humans)۔
 
 - ✍️ **لکھنے کے تین طریقے، جیسے چاہیں ملائیں۔** اسکرینوں اور مینو کے لیے HTML اور CSS، ڈیبگ پینلز اور ٹولز کے لیے immediate mode، اور ایپس کے لیے retained وِجٹس، جن کا <span dir="ltr">`ui!`</span> میکرو کمپائل کے وقت جانچا جاتا ہے۔
 - 🔗 **مارک اپ جو آپ کے کوڈ کو بلاتا ہے۔** <span dir="ltr">`{{money(gold)}}`</span> وہ دکھاتا ہے جو آپ کا فنکشن جواب دے، اور <span dir="ltr">`data-on-activated="buy(item.id)"`</span> آپ کے ہینڈلر کو بلاتا ہے، Rust، C، C#، Lua، Python، Godot یا کسی اسکرپٹ میں ([کیسے](../../docs/binding.md))۔
@@ -123,7 +127,7 @@
 - ‏🛰️ **UI جو دنیا کے اندر کھڑی ہو۔** [macroquad کے سوا اوپر کے ہر انجن میں](../../docs/world.md) صفحہ 3D منظر میں لٹک سکتا ہے، بیچ میں کسی ٹیکسچر کے بغیر سیدھا اسی کے فریم میں بنا ہوا: ہر فاصلے سے صاف، پڑھنے والے کے گرد مڑا ہوا، اس کی تہیں اس سے ابھری ہوئی، اور گیم کی چیزیں اس کے آگے۔ Unreal میں اس کا لیور یا میٹر [وہاں کی ایک اصلی چیز](../../examples/unreal/README.md#controls-the-game-draws) ہو سکتا ہے: [Cold Berth](../../examples/unreal/README.md#cold-berth) ایسی گیم ہے جس میں کوئی اور HUD نہیں۔
 - 🏠 **ہر سسٹم پر اپنے گھر جیسا۔** ایک ہی اسٹائل، <span dir="ltr">`ruin:native`</span>، جس پر چلے اسی کے مطابق Windows 11، macOS، GNOME، KDE، iOS یا Android جیسا دکھتا ہے، اور صارف کے ڈارک موڈ پر چلتا ہے۔ اسکرین ریڈر کمپیوٹر پر Ruin کی ونڈو کا صفحہ پڑھ لیتے ہیں، اور ویب پر بھی۔ یا سسٹم کو چھوڑیں اور اسے ایسا بنائیں جیسا کوئی اور نہ ہو۔
 - ‏🔌 **GPU کی ضرورت نہیں۔** Ruin کا CPU رینڈرر وہی صفحے بناتا ہے اور GPU والے کی طرح صرف وہی دوبارہ بناتا ہے جو بدلا ہو۔ GPU کے کوڈ کے بغیر بنائیں تو یہ ایمبیڈڈ Linux آلات کے لیے بھی موزوں ہے: کیوسک، کنٹرول پینل، چھوٹے بورڈ۔
-- 🌍 **اصلی متن۔** ہر رسم الخط میں درست ڈھلا ہوا متن، اسی اسٹائل شیٹ سے دائیں سے بائیں صفحے، رنگین ایموجی، ریاضی، MSDF متن جو ہر پیمانے پر صاف رہے، اور ایسا متن جو ہر زبان میں اپنے خانے میں سمانے کے لیے چھوٹا یا بڑا ہو جائے۔
+- 🌍 **اصلی متن۔** درست ڈھلا ہوا متن، اسی اسٹائل شیٹ سے دائیں سے بائیں صفحے، رنگین ایموجی، ریاضی، MSDF متن جو ہر پیمانے پر صاف رہے، اور ایسا متن جو ہر زبان میں اپنے خانے میں سمانے کے لیے چھوٹا یا بڑا ہو جائے۔
 - ✨ **مزے کی چیزیں۔** پس منظر کا دھندلا پن، فلٹر، 3D ٹرانسفارم اور 3D ویو، تصویری بارڈر، SVG، Lottie، گریڈیئنٹ، Rust میں لکھے اور CSS سے لگائے گئے اپنے GPU ایفیکٹ، ڈاکنگ، 100,000 قطاروں والی ورچوئلائزڈ ٹیبلیں، اور ڈریگ اینڈ ڈراپ۔
 - 🔍 **انسپکٹر اور فریم ڈیبگر ساتھ ہی۔** Ruin کی ونڈو میں، یا اوپر کے کسی بھی انجن میں اپنی گیم کے اندر Ctrl+Shift+W دبائیں، کوئی ایلیمنٹ چنیں اور اس کے اسٹائل، اس کی اینیمیشنیں اور مارک اپ یا کوڈ کی وہ سطر دیکھیں جس نے اسے بنایا۔ کسی جھٹکے کے آس پاس کے فریم ریکارڈ کریں اور پیچھے جا کر دیکھیں کہ ہر ایک پر کتنا خرچ آیا، یا ایک فریم پکڑ کر اسے ایک ایک ڈرا کر کے چلائیں۔ کارکردگی کا ایک چھوٹا اوورلے آخری 120 فریم دکھاتا ہے اور تازہ ترین ری بلڈ کے پیچھے والے ایلیمنٹ کا نام بتاتا ہے، اور <span dir="ltr">`ruin capture`</span> محفوظ کیے ہوئے فریم یا ریکارڈنگ کو بعد میں پڑھ لیتا ہے ([کیسے](../../docs/inspector.md))۔
 
@@ -324,6 +328,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - ‏**Lua:** ایسا صفحہ جو ایک سادہ Lua ٹیبل دکھائے، LuaJIT اور LÖVE کے لیے، پورے C API کے اوپر ([دستاویزات](../../docs/lua.md))۔
 - ‏**Python:** ایسی ونڈوز اور تصویریں جن کی قدریں عام list، dict اور dataclass ہیں، اور صفحہ جسے بلائے اس کے لیے ڈیکوریٹر ([دستاویزات](../../docs/python.md))۔
 - **کوئی بھی اور زبان:** C API ایک JSON فائل میں بیان کیا گیا ہے، جو اسی لیے ہے کہ اس سے ریپر بنایا جائے ([گائیڈ](../../docs/other-languages.md))۔
+- **لکھنے کا آپ کا اپنا انداز:** ہر نئی شکل کو پچھلی سے ملانے کا کام Rust اور C میں سب کے لیے کھلا ہے، اس لیے کسی گیم کی اپنی زبان ہو سکتی ہے۔ نمونہ HTML اور CSS ہے جس میں Lua ملا ہوا ہے ([گائیڈ](../../docs/front-ends.md))۔
 - ‏**Godot 4:** ایک <span dir="ltr">`RuinView`</span> نوڈ جسے Godot کا اپنا <span dir="ltr">`RenderingDevice`</span> آپ کے 3D منظر کے اوپر بناتا ہے، اور C# میں وہی چیز <span dir="ltr">`RuinPage`</span> ([مثال](../../examples/godot/README.md))۔
 - ‏**Bevy 0.20:** ایک <span dir="ltr">`RuinPage`</span> کمپوننٹ، Bevy کے اپنے GPU ڈیوائس پر بنا ہوا، جس کے کلک Bevy ایونٹ بن کر آتے ہیں ([مثال](../../examples/bevy/README.md))۔
 - ‏**Unreal Engine 5:** ایک <span dir="ltr">`URuinView`</span> جو [Ferreal](https://github.com/Azazel-Labs/Ferreal) سے Rust میں لکھا گیا ہے، اور Unreal کے GPU پر Ruin کے اپنے شیڈر سے بنتا ہے ([مثال](../../examples/unreal/README.md))۔ صرف C++ کا پلگ اِن اس کے بجائے پہلے سے بنی لائبریری لیتا ہے اور اسے Rust کی ضرورت نہیں ([کیسے](../../docs/consoles.md#in-unreal-engine))۔
@@ -336,21 +341,29 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - ‏**Linux فون:** Phosh یا Plasma Mobile والے فون پر وہی ونڈو، اسی فون کی شکل میں اور اس کے اپنے کی بورڈ کے ساتھ۔ یہ ہر رات ورچوئل فونوں پر چلتی ہے، اور ابھی کسی اصلی فون پر نہیں چلی ([مثال](../../examples/linux-phone/README.md)، [کیسے](../../docs/guide.md#a-linux-phone-app))۔
 - **ٹرمینل:** وہی صفحہ متن، بارڈر اور بلاک حروف میں بنا ہوا، ماؤس کے ساتھ، SSH پر بھی، یا جہاں ٹرمینل تصویریں دکھا سکے وہاں اصلی پکسلز میں ([مثال](../../examples/terminal/README.md)، [کیسے](../../docs/guide.md#in-a-terminal))۔
 - ‏**Stream Deck:** پندرہ کے پندرہ بٹنوں کے پیچھے ایک ہی صفحہ، جس میں بٹنوں کے بیچ کا حصہ چھپا رہتا ہے، اور USB پر صرف وہی جاتا ہے جو بدلا ہو۔ یہ ایک ورچوئل ڈیک کے ساتھ چلتا ہے جسے Linux لگا ہوا سمجھتا ہے، اور ابھی کسی اصلی پر نہیں چلا ([مثال](../../examples/streamdeck/README.md))۔
+- ‏**Nintendo DS:** ایک زائلوفون جس کی ہر اسکرین پر ایک صفحہ ہے، اسٹائلس سے بجایا جاتا ہے، اور جس کے صفحے [پہلے ہی کمپائل](../../examples/small/README.md) ہو کر 277 KB کے ہیں۔ ایک ایمولیٹر اسے ہر رات بجاتا ہے، تصویر بھی آواز بھی، اور یہ ابھی خود کنسول پر نہیں چلا ([مثال](../../examples/nds/README.md))۔
 - ‏**Nintendo 3DS:** پورا Ruin، جو CPU پر بنتا ہے اور جسے کنسول کی گرافکس چپ دونوں اسکرینوں پر دکھاتی ہے، اوپر والی پر گہرائی کے ساتھ۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی خود کنسول پر نہیں چلا ([مثال](../../examples/3ds/README.md))۔
 - ‏**PS Vita:** پورا Ruin، جو CPU پر بنتا ہے، اور سرکنے اور بڑی ہونے والی تصویریں کنسول کی گرافکس چپ سنبھالتی ہے۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی خود کنسول پر نہیں چلا ([مثال](../../examples/vita/README.md))۔
 - ‏**Sony PSP:** 2004 کے ایک کنسول پر پورا Ruin۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی خود کنسول پر نہیں چلا ([مثال](../../examples/psp/README.md))۔
+- **اسمارٹ چشمے:** جو آپ دیکھ رہے ہیں اس کے اوپر روشنی بن کر صفحہ، Meta Ray-Ban Display پر (83 KB کا ڈاؤن لوڈ) اور Even Realities G2 پر، جو وہ تصویریں دکھاتا ہے جو Ruin فون پر بناتا ہے۔ یہ چشمے کے سائز پر Chrome میں اور Even کے سیمولیٹر میں چلتا ہے، اور ابھی اصلی چشموں پر نہیں چلا ([مثال](../../examples/glasses/README.md))۔
 - ‏**Playdate:** ایسا کنسول جو پورے Ruin کے لیے بہت چھوٹا ہے، اس لیے [صفحہ پہلے ہی کمپائل کر لیا جاتا ہے](../../examples/small/README.md)، اور Ruin کا flexbox لے آؤٹ اور ایک چھوٹا سا پینٹر اسے 66 KB میں دکھاتے ہیں۔ یہ Panic کے سیمولیٹر میں چلتا ہے، اور ابھی کسی Playdate پر نہیں چلا ([مثال](../../examples/playdate/README.md))۔
 - ‏**Game Boy Advance:** اسی طرح، 116 KB میں، 60 فریم فی سیکنڈ پر۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی خود کنسول پر نہیں چلا ([مثال](../../examples/gba/README.md))۔
-- ‏**ESP32-C3:** ایک ٹچ اسکرین، ایسی چِپ پر جس میں 400 KB میموری ہے اور کوئی آپریٹنگ سسٹم نہیں، اسی طرح تقریباً 125 KB میں بنی ہوئی۔ یہ ہر رات Wokwi سیمولیٹر میں چلتی ہے، اور ابھی کسی اصلی بورڈ پر نہیں چلی ([مثال](../../examples/esp32/README.md))۔
+- ‏**Analogue Pocket:** اسی طرح، 320 ضرب 240 پر 16 بِٹ رنگ میں، openfpgaOS پر۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی کسی اصلی Pocket پر نہیں چلا ([مثال](../../examples/pocket/README.md))۔
+- ‏**ESP32-C3:** ایک ٹچ اسکرین، ایسی چِپ پر جس میں 400 KB میموری ہے اور کوئی آپریٹنگ سسٹم نہیں، اسی طرح تقریباً 125 KB میں بنی ہوئی۔ یہ ہر رات Espressif کے ایمولیٹر میں چلتی ہے، اور ابھی کسی اصلی بورڈ پر نہیں چلی ([مثال](../../examples/esp32/README.md))۔
 - ‏**Raspberry Pi Pico:** اسی طرح، 76 KB میں، چار بٹنوں والی ایک لگ جانے والی اسکرین پر۔ اس کی چِپ کا ایک ایمولیٹر ہر تبدیلی پر اسے چلاتا ہے، اور یہ ابھی کسی اصلی Pico پر نہیں چلا ([مثال](../../examples/pico/README.md))۔
+- ‏**Flipper Zero:** 128 ضرب 64 پکسلز پر پانسوں کا ایک کھیل، جو یا جلتے ہیں یا بجھے رہتے ہیں، اسی طرح 72 KB میں بنا ہوا۔ ایک ایمولیٹر اسے ہر رات کھیلتا ہے، اور یہ ابھی کسی اصلی پر نہیں چلا ([مثال](../../examples/flipper/README.md))۔
 - ‏**TI-89:** 1998 کے ایک گرافنگ کیلکولیٹر پر دوری جدول، جو اس کے 68000 اور 256 KB میموری کے لیے اسی طرح بنایا گیا ہے۔ ایک ایمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی کسی اصلی کیلکولیٹر پر نہیں چلا ([مثال](../../examples/calculator/README.md))۔
+- ‏**NumWorks:** فائنل امتحان میں آپ کو کتنے نمبر چاہئیں، رنگین اسکرین والے گرافنگ کیلکولیٹر پر، اسی طرح 82 KB میں بنا ہوا۔ NumWorks کا اپنا سیمولیٹر اسے ہر رات چلاتا ہے، اور یہ ابھی کسی اصلی کیلکولیٹر پر نہیں چلا ([مثال](../../examples/numworks/README.md))۔
 - **الیکٹرانک کاغذ:** 7.5 انچ کے پینل پر گھر کا ڈیش بورڈ، اسی طرح ایک بیٹری والے ESP32-C3 کے لیے بنا ہوا جو ہر ریفریش کے بعد سو جاتا ہے۔ Ruin پینل کی گنی چنی سیاہیوں سے بناتا ہے اور صرف وہی ریفریش کرتا ہے جو بدلا ہو۔ یہ سیمولیٹر میں چلتا ہے، اور ابھی کسی اصلی پینل پر نہیں چلا ([مثال](../../examples/epaper/README.md)، [کیسے](../../docs/guide.md#electronic-paper))۔
+- **ای ریڈر:** reMarkable اور Kobo کے نئے ماڈلز کے لیے پڑھنے کی ایپ، جس کے صفحے ایک ہی ریفریش میں بغیر جھپک کے پلٹتے ہیں، اور جس کے بٹن پہلے سیاہ و سفید میں جواب دیتے ہیں۔ یہ ایک ایمولیٹڈ reMarkable 2 پر اس کے بنانے والے کے اپنے سسٹم کے ساتھ چلتی ہے، اور ابھی کسی اصلی پر نہیں چلی۔ Kobo کے لیے یہ صرف کمپائل ہوئی ہے، کیونکہ اس کا کوئی ایمولیٹر نہیں ([مثال](../../examples/ereader/README.md))۔
 - **الیکٹرانک کاغذ جو حرکت کرے:** M5Stack PaperS3 کے لیے سودا سلف کی فہرست، جو انگلی کے نیچے اسکرول ہوتی اور آگے پھسلتی جاتی ہے۔ پروگرام خالی پینل کو خود چلاتا ہے، اور سیاہی کا ہر نقطہ جہاں بھی ہو وہیں سے پلٹ جاتا ہے، کسی ریفریش کا انتظار کیے بغیر۔ یہ ایک نقلی پینل پر چلتا ہے، اور ابھی کسی اصلی پر نہیں چلا ([مثال](../../examples/papers3/README.md))۔
 - ‏**Pebble Time 2:** اسی طرح، 57 KB میں گھڑی کی ایک ایپ، ٹچ کے ساتھ۔ یہ Pebble کے ایمولیٹر میں چلتی ہے، اور ابھی کسی گھڑی پر نہیں چلی ([مثال](../../examples/pebble/README.md))۔
 - ‏**Apple Watch:** ایک SwiftUI ایپ میں صفحہ، جسے CPU بناتا ہے کیونکہ Apple Watch ایپس کو Metal نہیں دیتی، اور جو کراؤن سے اسکرول ہوتا ہے۔ یہ Apple کے سیمولیٹر میں چلا ہے، مگر ابھی کسی گھڑی پر نہیں ([مثال](../../examples/apple-watch/README.md))۔
-- **پلیٹ فارم:** CI میں Ruin کو Windows (x86-64 اور ARM)، macOS (Apple silicon اور Intel)، Linux (x86-64، 64 بٹ اور 32 بٹ ARM، glibc اور musl) اور ویب پر ٹیسٹ کیا جاتا ہے۔ ہر رات iPhone سیمولیٹر میں اور Android کے گھڑی اور گاڑی والے ایمولیٹرز میں بھی ایپس چلائی جاتی ہیں۔ RISC-V Linux اور FreeBSD کے لیے صرف یہ دیکھا جاتا ہے کہ Ruin کمپائل ہو۔ Ruin پوری ایپ بنا سکتا ہے [Android](../../examples/android/README.md) اور [iPhone](../../examples/ios/README.md) پر، فون کی اپنی شکل میں، [Wear OS گھڑی](../../examples/wear/README.md) پر اور [گاڑی کی اپنی اسکرین](../../examples/car/README.md) پر۔ iPhone کی ایپ iPad پر بھی کھلتی ہے اور [Apple Vision Pro](../../docs/guide.md#an-ios-app) پر ایک ونڈو میں بھی۔ وہاں یہ Apple کے سیمولیٹر میں چلی ہے، مگر ابھی کسی اصلی Vision Pro پر نہیں۔
+- ‏**Android TV اور Google TV:** ایک ایپ جو دکھاتی ہے کہ دیکھنے کو کیا ہے اور اسے چلاتی ہے، ریموٹ سے۔ یہ ہر رات Google کے ٹی وی ایمولیٹر میں چلتی ہے، اور ابھی کسی اصلی ٹی وی پر نہیں چلی ([مثال](../../examples/tv/README.md)، [طریقہ](../../docs/guide.md#a-tv))۔
+- **پلیٹ فارم:** CI میں Ruin کو Windows (x86-64 اور ARM)، macOS (Apple silicon اور Intel)، Linux (x86-64، 64 بٹ اور 32 بٹ ARM، glibc اور musl) اور ویب پر ٹیسٹ کیا جاتا ہے۔ ہر رات iPhone سیمولیٹر میں اور Android کے گھڑی، گاڑی اور ٹی وی والے ایمولیٹرز میں بھی ایپس چلائی جاتی ہیں۔ RISC-V Linux اور FreeBSD کے لیے صرف یہ دیکھا جاتا ہے کہ Ruin کمپائل ہو۔ Ruin پوری ایپ بنا سکتا ہے [Android](../../examples/android/README.md) اور [iPhone](../../examples/ios/README.md) پر، فون کی اپنی شکل میں، [Wear OS گھڑی](../../examples/wear/README.md) پر اور [گاڑی کی اپنی اسکرین](../../examples/car/README.md) پر۔ iPhone کی ایپ iPad پر بھی کھلتی ہے اور [Apple Vision Pro](../../docs/guide.md#an-ios-app) پر ایک ونڈو میں بھی۔ وہاں یہ Apple کے سیمولیٹر میں چلی ہے، مگر ابھی کسی اصلی Vision Pro پر نہیں۔
 - ‏**HarmonyOS:** سسٹم کی اپنی قسم کی ایپ، جس میں Android بالکل نہیں: صفحہ چھونے پر چلتا ہے اور فون کا کی بورڈ، اس کا فونٹ، ایموجی اور ڈارک موڈ استعمال کرتا ہے۔ یہ OpenHarmony کے ایمولیٹر میں چلتی ہے، جو HarmonyOS کے نیچے کا اوپن سورس سسٹم ہے، اور ابھی کسی Huawei فون پر نہیں چلی ([مثال](../../examples/harmony/README.md))۔
 - **ویب:** وہی رینڈرر WebAssembly کی صورت میں، WebGPU یا WebGL 2 پر، اور دونوں نہ ہوں تو CPU پر ([پلے گراؤنڈ](https://azazel-labs.github.io/Ruin/))۔
+- ‏**Cloud Phone:** بازار کے ایک ٹھیلے کا گلّہ، سستے بٹنوں والے فونوں پر، جن کی ایپس ایک سرور کے براؤزر میں چلتی ہیں اور وہ سرور فون کو بھیجتا ہے کہ کیا بنانا ہے۔ صفحہ اور بٹن WebAssembly کی شکل میں Ruin کے پاس ہیں، اور براؤزر کا اپنا متن اور خانے انہیں دکھاتے ہیں، 240 ضرب 320 اور 128 ضرب 160 پر۔ یہ اس فون کی طرح سیٹ کیے ہوئے Chrome میں چلتا ہے، اور ابھی Cloud Phone پر نہیں چلا ([مثال](../../examples/cloud-phone/README.md))۔
 
 ‏[<span dir="ltr">`docs/engines.md`</span>](../../docs/engines.md) قدم بہ قدم بتاتا ہے کہ Ruin کو اپنے انجن میں کیسے لگائیں، اور [<span dir="ltr">`docs/input.md`</span>](../../docs/input.md) یہ کہ اس کا اِن پٹ کیسے جوڑیں۔
 
@@ -408,7 +421,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 ## آلات پر، بڑے بھی چھوٹے بھی
 
-چھوٹے والے، فون، گھڑیاں، ایک گاڑی اور ایک ہیڈسیٹ، ہر ایک اپنے ایمولیٹر یا سیمولیٹر میں ریکارڈ کیا ہوا:
+چھوٹے والے، فون، گھڑیاں، ایک گاڑی، ایک ٹی وی، ایک ای ریڈر، ایک ہیڈسیٹ اور چشمے، ہر ایک اپنے ایمولیٹر یا سیمولیٹر میں ریکارڈ کیا ہوا، اور Meta کے چشمے اور Cloud Phone اپنے سائز پر Chrome میں:
 
 <table>
 <tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -427,7 +440,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
 <b>PS Vita</b></td>
 </tr>
-<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<tr><td align="center"><a href="../../examples/nds/README.md"><img src="../../examples/nds/xylophone.webp" width="230" alt="A toy xylophone on both screens in the emulator: a stylus taps notes into a grid on the lower one, and the bars on the upper one flash as they play them, faster and faster"></a><br>
+<b>Nintendo DS</b></td>
+<td><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
 <b>Sony PSP</b></td>
 </tr>
 </table>
@@ -447,8 +462,12 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 </tr>
 </table>
 <table>
-<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<tr><td width="41%"><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
 <b>Linux فون</b></td>
+<td width="30%"><a href="../../examples/cloud-phone/README.md"><img src="../../examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
+<b>Cloud Phone</b></td>
+<td width="30%"><a href="../../examples/ereader/README.md"><img src="../../examples/ereader/reading.webp" width="100%" alt="A reading app on an emulated reMarkable: a finger opens a book from the shelf, turns its pages, makes the letters larger from a menu and goes back to the shelf, with one flash along the way that clears the ghosts"></a><br>
+<b>reMarkable</b></td>
 </tr>
 </table>
 <table>
@@ -458,6 +477,21 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <b>Stream Deck</b></td>
 <td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
 <b>TI-89</b></td>
+</tr>
+<tr><td><a href="../../examples/flipper/README.md"><img src="../../examples/flipper/five-dice.webp" width="320" alt="A game of five dice in the emulator, in black on orange: they tumble and stop at two pairs, two of them are kept and come down onto the table, the others are rolled twice more, and a new game starts"></a><br>
+<b>Flipper Zero</b></td>
+<td colspan="2"><a href="../../examples/pocket/README.md"><img src="../../examples/pocket/lantern-bay.webp" width="400" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, tips are turned off and on, the list scrolls to its end, the music goes down, and Select shows how long the longest frame took"></a><br>
+<b>Analogue Pocket</b></td>
+</tr>
+<tr><td><a href="../../examples/numworks/README.md"><img src="../../examples/numworks/final-grade.webp" width="320" alt="The app in the simulator: marks are typed for homework, quizzes and the midterm, and the panel says what an A takes on the final. With the midterm counting for more it says 103, too late. With 88 on the midterm it says 93, and a 96 on the final makes it 91 overall: got it"></a><br>
+<b>NumWorks</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="34%"><a href="../../examples/glasses/README.md"><img src="../../examples/glasses/ray-ban.webp" width="100%" alt="A guide to the stars in lines of light on black: Orion is drawn line by line, a ring closes on Betelgeuse, and Cassiopeia, the Big Dipper, Cygnus and Scorpius follow"></a><br>
+<b>Meta Ray-Ban Display</b></td>
+<td width="66%"><a href="../../examples/glasses/README.md"><img src="../../examples/glasses/g2.webp" width="100%" alt="The same guide in the simulator, in shades of green with the constellation beside the words"></a><br>
+<b>Even Realities G2</b></td>
 </tr>
 </table>
 <table>
@@ -470,7 +504,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 </tr>
 </table>
 <table>
-<tr><td><a href="../../examples/ios/README.md#on-an-apple-vision-pro"><img src="../../examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
+<tr><td width="54%"><a href="../../examples/tv/README.md"><img src="../../examples/tv/lamplight.webp" width="100%" alt="An app in Google's TV emulator: a remote goes along two rows of shows, with a large picture and the story of each above them, then plays one, winds it forward, pauses it and goes back"></a><br>
+<b>Android TV اور Google TV</b></td>
+<td width="46%"><a href="../../examples/ios/README.md#on-an-apple-vision-pro"><img src="../../examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
 <b>Apple Vision Pro</b>، جہاں iPhone والا نمونہ جوں کا توں کھلتا ہے</td>
 </tr>
 </table>
@@ -492,6 +528,47 @@ cargo add ruin --features window,im,widgets
 ```
 
 </div>
+
+<a id="shitposts"></a>
+
+## بس شغل کے لیے
+
+ان میں سے کسی کی کسی کو ضرورت نہیں تھی۔ پھر بھی ہر ایک HTML اور CSS کے صفحے سے ہی شروع ہوتا ہے، اور یہاں کچھ بھی نقلی نمونہ نہیں۔
+
+<table>
+<tr><td colspan="2"><img src="../../docs/readme/giant.webp" width="100%" alt="A game under a pink sky where everything is made of UI. The player is a white mouse pointer with a blue text cursor for a hammer. It hits a green play button, and a giant climbs out of the ground: a settings window named giant.prefs for a body, a slider for an arm, a screen for a face and the Terms of Use for legs. The pointer climbs to its chest, unchecks Armor, and gray plates fly off; it sets Target to Itself, and the giant punches itself. The giant shakes, and a message says Shake to undo. At the end the pointer drags its Size slider down, confetti flies, and the giant is no bigger than the pointer"><br>
+<b>ایک باس جسے آپ اسی کی سیٹنگز میں ہراتے ہیں</b>: آپ ماؤس پوائنٹر ہیں، اور دیو ایک ترجیحات کی ونڈو ہے جس کے بازو ہیں۔ اس پر چڑھیں، <span dir="ltr"><code>Armor</code></span> کا نشان ہٹائیں اور <span dir="ltr"><code>Target</code></span> کو <span dir="ltr"><code>Itself</code></span> پر سیٹ کریں۔ وہ خود کو جھٹک کر سب واپس کر دیتا ہے، مگر اپنے ہی تین گھونسے کھانے کے بعد آپ اس کا <span dir="ltr"><code>Size</code></span> نیچے کھینچ سکتے ہیں، یہاں تک کہ وہ تقریباً آپ جتنا رہ جائے۔ اس پر لگا ہر کنٹرول واقعی کام کرتا ہے، Unreal Engine 5 میں، اور کھیل ایک بوٹ رہا ہے۔ یہ ایک مزے کا ضمنی منصوبہ تھا، اور اس کا کوئی ڈاؤن لوڈ نہیں۔</td></tr>
+<tr><td colspan="2"><a href="../../examples/unreal/README.md#magpie"><img src="../../examples/unreal/magpie.webp" width="100%" alt="A game's save menu is a cream tape deck beside a shelf of cassettes, each a saved game. A red one slides into the bay, and Earlier goes back to an earlier save. The cassette turns over and three sliders come up out of the case, which dim and warm the room. A blank tape gets its name from a little label maker, and the Service switch takes the keys apart into curves, triangles and thick blocks. On a card with the keys' CSS, numbers and a color are typed anew, and the keys turn thick, round, teal and metal"></a><br>
+<b>ایک سیو مینو جس سے آپ کے پاؤں کی انگلی ٹکرا سکتی ہے</b>: ڈیک، کیسٹیں اور لیبل بنانے والی مشین ویب صفحے ہیں، اور Unreal ان پر ہر بٹن، حرف اور ریل کو ٹھوس، روشنی میں رکھی چیز بنا دیتا ہے۔ بٹن کتنا موٹا ہے اور کتنا دبتا ہے، یہ کسٹم پراپرٹیز <span dir="ltr"><code>--depth</code></span> اور <span dir="ltr"><code>--lift</code></span> ہیں، اور اسے دبانا سیدھا سادہ <span dir="ltr"><code>:active</code></span> ہے۔ اس کے کارڈ پر کوئی اور CSS لکھیں، تو لکھتے لکھتے بٹن بدلتے ہیں۔ جی ہاں، کیسٹ ریوائنڈ کرنی پڑتی ہے (<a href="../../examples/unreal/README.md#magpie">نمونہ</a>)۔</td></tr>
+<tr><td colspan="2"><a href="../../examples/unreal/README.md#fireflies"><img src="../../examples/unreal/fireflies.webp" width="100%" alt="Fireflies over a night meadow fly together into a game's title and its menu. The one with the focus turns gold. A slider puts the moon out, another sends most of the swarm into the grass, and Begin scatters them all"></a><br>
+<b>40,000 جگنو، ایک مینو</b>: صفحے میں کسی بھی دوسرے صفحے کی طرح بٹن، سلائیڈر اور ہوور اسٹائل ہیں، اور یہ کبھی نہیں بنایا جاتا، تصویر کی شکل میں بھی نہیں۔ Unreal، Ruin سے پوچھتا ہے کہ اس کے حروف اور لکیریں کہاں ہیں، اور ہر جگنو ان میں سے کسی ایک پر اپنی جگہ اڑ جاتا ہے (<a href="../../examples/unreal/README.md#fireflies">نمونہ</a>، <a href="https://azazel-labs.github.io/Ruin/fireflies/">▶ لائیو</a>)۔</td></tr>
+<tr><td width="50%"><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="100%" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>TI-89 پر Flexbox</b>، جو 1998 کا گرافنگ کیلکولیٹر ہے۔ ایک بٹن 1.2 سیکنڈ لیتا ہے۔ کیمسٹری کی کلاس اس سے زیادہ لیتی ہے۔</td>
+<td width="50%"><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="100%" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>پندرہ بٹنوں کے پیچھے ایک صفحہ</b>: کچھ لوگوں کو Stream Deck نظر آتا ہے۔ ہمیں سلاخوں کے پیچھے ایک بہت چھوٹا مانیٹر نظر آیا۔</td></tr>
+<tr><td width="50%"><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="320" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>3D میں CSS، بغیر چشمے کے</b>: Nintendo 3DS کا سلائیڈر اوپر ہو تو جو آپ نے چنا وہ بندرگاہ کے آگے کھڑا ہوتا ہے۔</td>
+<td width="50%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="216" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<b>الیکٹرانک کاغذ پر ہموار اسکرولنگ</b>، حالانکہ کاغذ کو ساکن رہنا زیادہ پسند تھا۔ پروگرام سیاہی کا ہر نقطہ خود دھکیلتا ہے۔</td></tr>
+</table>
+
+آخری چار ابھی تک صرف ایمولیٹرز اور سیمولیٹرز میں چلے ہیں، اور ایک ورچوئل Stream Deck پر جسے Linux اصلی سمجھتا ہے۔ آپ کے پاس ان میں سے کوئی ہے؟ [بتائیں کیسا رہا](#tried-by-humans)۔ اور اگر آپ نے اس سے بھی بری کوئی چیز بگاڑی ہے، تو [ہمیں Discord پر دکھائیں](https://discord.gg/utUp8xXV9e)۔
+
+<a id="ui-for-everybody"></a>
+
+## سب کے لیے UI
+
+جو مینو کوئی پڑھ نہ سکے، اس تک پہنچ نہ سکے یا سن نہ سکے، وہ ایک بند دروازہ ہے۔ یہ ہے جو آج اسے کھولتا ہے، ہر ایک کے پیچھے ٹیسٹ ہیں، اور جو ابھی نہیں کھولتا۔
+
+- 🔊 **اسکرین ریڈر۔** ہر صفحہ بتاتا ہے کہ اس پر کیا ہے: نام، کردار، قدریں، جدول، اور ابھی ابھی کیا بدلا۔ ٹیسٹ یہ سب Chrome کے اپنے ایکسیسبیلٹی ٹری میں ڈھونڈتے ہیں، اور دیکھتے ہیں کہ Unity، Unreal اور Bevy کو کیا بتایا جاتا ہے۔ Orca، جو ایک اصلی اسکرین ریڈر ہے، Linux پر Ruin کی ونڈو میں اور Chrome میں صفحے بلند آواز سے پڑھ چکا ہے۔
+- ⌨️ **ماؤس کی ضرورت نہیں۔** Tab، تیر والے بٹن یا گیم پیڈ ایک کنٹرول سے دوسرے پر جاتے ہیں، اور ایک اسکرین بانٹنے والے کھلاڑیوں میں ہر ایک کا اپنا فوکس ہوتا ہے۔
+- 🌍 **آپ کے کھلاڑیوں کی زبانیں۔** صفحے میں <span dir="ltr">`{{t('menu.start')}}`</span> آپ کے کوڈ سے الفاظ مانگتا ہے، اور صفحہ چلتے چلتے زبان بدل لیتا ہے۔ وہی صفحہ دائیں سے بائیں چلتا ہے، سطریں کھڑی ہو سکتی ہیں، اور متن چھوٹا ہو سکتا ہے تاکہ لمبا ترجمہ سما جائے۔ [طریقہ](../../docs/localization.md)
+- 🎚️ **کھلاڑی کی اپنی سیٹنگز۔** جس نے اپنے سسٹم سے کم حرکت یا زیادہ کنٹراسٹ مانگا ہو، اس کی بات براؤزر کی طرح سنی جاتی ہے: <span dir="ltr">`@media (prefers-reduced-motion: reduce)`</span> Ruin کی ونڈو میں بھی چلتا ہے اور ویب پر بھی۔ ونڈو یہ بھی جانتی ہے کہ وہ متن کس سائز میں چاہتے ہیں۔
+- 🔎 **جاری کرنے سے پہلے ایک جانچ۔** <span dir="ltr">`ruin check --access`</span> بغیر نام کے کنٹرول، بہت مدھم متن اور بہت چھوٹے بٹن ڈھونڈ نکالتا ہے۔
+
+**ابھی نہیں ہے:** macroquad، Lumina، آڈیو پلگ اِنز اور کنسولز پر اسکرین ریڈر، ترجموں میں جمع کے صیغے اور تاریخیں، تھائی، لاؤ، خمیر اور برمی کے لفظوں کے بیچ سطر توڑنا، اور Windows کے کنٹراسٹ تھیم۔
+
+**ابھی آزمایا نہیں:** Orca واحد اسکرین ریڈر ہے جسے ہم نے سنا ہے۔ Godot والے کو بھی بتایا جاتا ہے کہ صفحے پر کیا ہے، مگر وہاں کوئی ٹیسٹ صفحہ نہیں پڑھتا۔ اگر آپ NVDA، Narrator، VoiceOver، TalkBack، کوئی سوئچ یا بریل ڈسپلے استعمال کرتے ہیں، تو [بتائیں کیسا رہا](#tried-by-humans)۔ یہ اندازہ لگانے سے کہ اچھا ہے، ہم یہ سننا بہتر سمجھتے ہیں کہ برا ہے۔
 
 <a id="tried-by-humans"></a>
 
@@ -538,7 +615,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20computer&amp;place=Browser%20on%20a%20computer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-dark.svg"><img alt="Rating for Browser on a computer" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web.svg"></picture></a></td>
 <td nowrap>فون یا ٹیبلٹ پر براؤزر<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20phone%20or%20tablet&amp;place=Browser%20on%20a%20phone%20or%20tablet"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone-dark.svg"><img alt="Rating for Browser on a phone or tablet" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone.svg"></picture></a></td>
-<td></td>
+<td nowrap>Cloud Phone<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Cloud%20Phone&amp;place=Cloud%20Phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone-dark.svg"><img alt="Rating for Cloud Phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="3"><b>🎮 گیم انجن</b></td>
@@ -582,6 +660,20 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Overlay%20in%20OBS&amp;place=Overlay%20in%20OBS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs-dark.svg"><img alt="Rating for Overlay in OBS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs.svg"></picture></a></td>
 </tr>
 <tr>
+<td rowspan="1"><b>📺 ٹی وی</b></td>
+<td nowrap>Android TV یا Google TV<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20TV%20or%20Google%20TV&amp;place=Android%20TV%20or%20Google%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-dark.svg"><img alt="Rating for Android TV or Google TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>📖 ای ریڈر</b></td>
+<td nowrap>reMarkable یا Kobo<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20reMarkable%20or%20Kobo&amp;place=reMarkable%20or%20Kobo"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader-dark.svg"><img alt="Rating for reMarkable or Kobo" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td rowspan="1"><b>⌚ گھڑیاں اور گاڑیاں</b></td>
 <td nowrap>Wear OS گھڑی<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Wear%20OS%20watch&amp;place=Wear%20OS%20watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear-dark.svg"><img alt="Rating for Wear OS watch" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear.svg"></picture></a></td>
@@ -599,22 +691,31 @@ cargo add ruin --features window,im,widgets
 <td></td>
 </tr>
 <tr>
+<td rowspan="1"><b>👓 اسمارٹ چشمے</b></td>
+<td nowrap>Meta Ray-Ban Display<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Meta%20Ray-Ban%20Display&amp;place=Meta%20Ray-Ban%20Display"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display-dark.svg"><img alt="Rating for Meta Ray-Ban Display" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display.svg"></picture></a></td>
+<td nowrap>Even Realities G2<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Even%20Realities%20G2&amp;place=Even%20Realities%20G2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2-dark.svg"><img alt="Rating for Even Realities G2" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
 <td rowspan="2"><b>👾 ہینڈ ہیلڈ کنسول</b></td>
+<td nowrap>Nintendo DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%20DS&amp;place=Nintendo%20DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds-dark.svg"><img alt="Rating for Nintendo DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds.svg"></picture></a></td>
 <td nowrap>Nintendo 3DS<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
 <td nowrap>PS Vita<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
-<td nowrap>Sony PSP<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 <td nowrap>Linux والا ریٹرو ہینڈ ہیلڈ<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
-<td></td>
 </tr>
 <tr>
-<td rowspan="3"><b>🕹️ ننھی چیزیں</b></td>
+<td rowspan="4"><b>🕹️ ننھی چیزیں</b></td>
 <td nowrap>ایمبیڈڈ Linux آلہ<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -623,12 +724,20 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Game%20Boy%20Advance&amp;place=Game%20Boy%20Advance"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba-dark.svg"><img alt="Rating for Game Boy Advance" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Analogue Pocket<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Analogue%20Pocket&amp;place=Analogue%20Pocket"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket-dark.svg"><img alt="Rating for Analogue Pocket" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket.svg"></picture></a></td>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Flipper Zero<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 <td nowrap>TI-89<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
+<td nowrap>NumWorks<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20NumWorks&amp;place=NumWorks"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks-dark.svg"><img alt="Rating for NumWorks" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks.svg"></picture></a></td>
 </tr>
 <tr>
 <td nowrap>Pebble<br>

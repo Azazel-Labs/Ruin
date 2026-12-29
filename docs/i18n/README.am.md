@@ -1,4 +1,4 @@
-<!-- From README.md d92c602a9bc4eba86df2afaaf6f17fffb4e31689, 2026-12-28. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md cf35e20c189c93747620086257e570cce5f71c5a, 2026-12-29. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> ይህ ገጽ በ2026-12-28 ከነበረው [የእንግሊዝኛ README](../../README.md) በማሽን የተተረጎመ ነው። ልዩነት ካለ ትክክለኛው የእንግሊዝኛው ነው። ስህተት አገኛችሁ? [አሳውቁን](https://github.com/Azazel-Labs/Ruin/issues) ወይም ይህን ገጽ ራሳችሁ አርሙት።
+> ይህ ገጽ በ2026-12-29 ከነበረው [የእንግሊዝኛ README](../../README.md) በማሽን የተተረጎመ ነው። ልዩነት ካለ ትክክለኛው የእንግሊዝኛው ነው። ስህተት አገኛችሁ? [አሳውቁን](https://github.com/Azazel-Labs/Ruin/issues) ወይም ይህን ገጽ ራሳችሁ አርሙት።
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -65,6 +65,7 @@
   <a href="#see-it-in-action">ሲሠራ እዩት</a> ·
   <a href="#write-it-your-way">በራሳችሁ መንገድ ጻፉት</a> ·
   <a href="#put-it-in-your-engine">በሞተራችሁ ውስጥ አስገቡት</a> ·
+  <a href="#ui-for-everybody">ለሁሉም የሚሆን UI</a> ·
   <a href="#tried-by-humans">ሰዎች የሞከሩት</a> ·
   <a href="#fast-and-measured">ፈጣን</a> ·
   <a href="#web-standards">የድር ደረጃዎች</a> ·
@@ -101,17 +102,20 @@
 |---|---|
 | 🖥️ **ኮምፒውተሮች** | Windows፣ macOS እና Linux፣ እንዲሁም ለኪዮስኮችና ለመጫኛዎች [ምንም ዴስክቶፕ የሌለው Linux](../../examples/installer/README.md) |
 | 📱 **ስልኮችና ታብሌቶች** | [Android](../../docs/guide.md#an-android-app) እና [iOS](../../docs/guide.md#an-ios-app)፣ ከሥርዓቱ የራሱ የቁልፍ ሰሌዳ፣ ቅንጥብ ሰሌዳ፣ ፎንቶችና የጽሑፍ መጠን ጋር፤ [HarmonyOS](../../examples/harmony/README.md)፣ እስካሁን ከቅንጥብ ሰሌዳው በቀር ከሁሉም ጋር፤ እንዲሁም Phosh ወይም Plasma Mobile ያላቸው [ራሱን Linux የሚያስኬዱ ስልኮች](../../examples/linux-phone/README.md) |
-| 🌐 **ድሩ** | [WebAssembly](https://azazel-labs.github.io/Ruin/)፣ በWebGPU ወይም በWebGL 2 ላይ፣ ሁለቱም ከሌሉ በCPU ላይ |
+| 🌐 **ድሩ** | [WebAssembly](https://azazel-labs.github.io/Ruin/)፣ በWebGPU ወይም በWebGL 2 ላይ፣ ሁለቱም ከሌሉ በCPU ላይ፤ እንዲሁም መተግበሪያዎቻቸውን ከCloud Phone ሰርቨሮች የሚያገኙ [ባለ አዝራር ስልኮች](../../examples/cloud-phone/README.md) |
 | 🎮 **የጌም ሞተሮች** | [Unreal](../../examples/unreal/README.md)፣ [Unity](../../examples/unity/README.md)፣ [Godot](../../examples/godot/README.md)፣ [Bevy](../../examples/bevy/README.md)፣ [Lumina](../../examples/lumina/README.md)፣ [macroquad](../../examples/macroquad/README.md)፣ ወይም [የራሳችሁ](../../docs/engines.md)፣ ከRust ወይም ከC |
+| 📺 **ቴሌቪዥኖች** | [Android TV እና Google TV](../../examples/tv/README.md)፣ ከሶፋ ላይ፣ በሪሞት |
+| 📖 **ኢ-ሪደሮች** | [reMarkable እና Kobo](../../examples/ereader/README.md)፣ በንክኪ፣ በቀለማቸው 16 ግራጫ ደረጃዎች |
 | ⌚ **ሰዓቶችና መኪናዎች** | [Wear OS](../../examples/wear/README.md)፣ [Apple Watch](../../examples/apple-watch/README.md) እና [Android Automotive](../../examples/car/README.md)፣ በንክኪ፣ በሰዓቱ ዘውድ ወይም በመኪናው የራሱ መዞሪያ |
 | 🥽 **የራስ መነጽሮች** | [በብራውዘር ውስጥ VR](../../docs/guide.md#in-a-headset)፣ በመቆጣጠሪያ፣ በእጅ ወይም ራስን በማዞር፣ እንዲሁም [Apple Vision Pro](../../examples/ios/README.md#on-an-apple-vision-pro) ላይ በመስኮት ውስጥ የiPad መተግበሪያ፣ በዓይንና በጣት ቁንጥጫ |
+| 👓 **ስማርት መነጽሮች** | [Meta Ray-Ban Display እና Even Realities G2](../../examples/glasses/README.md)፣ ከኋላቸው ምንም በሌለ ቀጭን የብርሃን መስመሮች፣ በማንሸራተትና ጣቶችን በመግጠም ወይም በመንካት |
 | 🎹 **የድምፅ ተሰኪዎች** | [VST3 እና CLAP](../../examples/audio-plugin/README.md)፣ በሙዚቃ መተግበሪያው የራሱ መስኮት ውስጥ፣ ከተሰኪው መለኪያዎች ጋር የተያያዙ መዞሪያዎች ይዞ |
 | 📟 **ተርሚናሎች** | [በፊደላት](../../examples/terminal/README.md)፣ ወይም ተርሚናሉ ምስል ማሳየት ከቻለ በእውነተኛ ፒክሰሎች፣ በSSH በኩልም |
-| 👾 **የእጅ ኮንሶሎች** | [Nintendo 3DS](../../examples/3ds/README.md)፣ በእያንዳንዱ ስክሪን ላይ አንድ ገጽና በላይኛው ላይ እውነተኛ ጥልቀት ይዞ፤ [PS Vita](../../examples/vita/README.md)፣ በንክኪም በአዝራርም፤ [PSP](../../examples/psp/README.md)፤ እንዲሁም [የAnbernic እና Linux የሚያስኬዱ ሌሎች](../../examples/handheld/README.md)፣ በራሳቸው አዝራሮች፣ ያለ ዴስክቶፕና ያለ GPU |
+| 👾 **የእጅ ኮንሶሎች** | [Nintendo DS](../../examples/nds/README.md)፣ በእያንዳንዱ ስክሪን ላይ አንድ ገጽና ስታይለስ ይዞ፤ [Nintendo 3DS](../../examples/3ds/README.md)፣ በላይኛው ስክሪን ላይ እውነተኛ ጥልቀት ይዞ፤ [PS Vita](../../examples/vita/README.md)፣ በንክኪም በአዝራርም፤ [PSP](../../examples/psp/README.md)፤ እንዲሁም [የAnbernic እና Linux የሚያስኬዱ ሌሎች](../../examples/handheld/README.md)፣ በራሳቸው አዝራሮች፣ ያለ ዴስክቶፕና ያለ GPU |
 | 🎛️ **Stream Deck** | [ከቁልፎቹ ሁሉ ጀርባ አንድ ገጽ](../../examples/streamdeck/README.md)፣ ስለዚህ በላዩ ያለው ከቁልፍ ወደ ቁልፍ ይቀጥላል፣ በUSB የሚላከውም የተለወጠው ብቻ ነው |
-| 🕹️ **ትናንሽ ነገሮች** | [Playdate](../../examples/playdate/README.md)፣ [Game Boy Advance](../../examples/gba/README.md)፣ [ESP32](../../examples/esp32/README.md)፣ [Raspberry Pi Pico](../../examples/pico/README.md)፣ [Pebble](../../examples/pebble/README.md)፣ [TI-89](../../examples/calculator/README.md) እና ኤሌክትሮኒክ ወረቀት፣ [በባትሪ ላይ ተኝቶ](../../examples/epaper/README.md) ወይም [ከጣት ሥር](../../examples/papers3/README.md)፦ ገጹ አስቀድሞ ይጠናቀራል፣ ሙሉ ፕሮግራሙም ከ57 እስከ 240 KB ነው |
+| 🕹️ **ትናንሽ ነገሮች** | [Playdate](../../examples/playdate/README.md)፣ [Game Boy Advance](../../examples/gba/README.md)፣ [Analogue Pocket](../../examples/pocket/README.md)፣ [ESP32](../../examples/esp32/README.md)፣ [Raspberry Pi Pico](../../examples/pico/README.md)፣ [Flipper Zero](../../examples/flipper/README.md)፣ [Pebble](../../examples/pebble/README.md)፣ [TI-89](../../examples/calculator/README.md)፣ [NumWorks](../../examples/numworks/README.md) እና ኤሌክትሮኒክ ወረቀት፣ [በባትሪ ላይ ተኝቶ](../../examples/epaper/README.md) ወይም [ከጣት ሥር](../../examples/papers3/README.md)፦ ገጹ አስቀድሞ ይጠናቀራል፣ ሙሉ ፕሮግራሙም ከ57 እስከ 240 KB ነው |
 
-የስልክ መተግበሪያዎቹ፣ ሰዓቶቹ፣ መኪናዎቹ፣ የራስ መነጽሮቹ፣ የእጅ ኮንሶሎቹ፣ Stream Deck እና ትናንሾቹ ነገሮች እስካሁን የሠሩት በኢሙሌተሮችና በሲሙሌተሮች ውስጥ ብቻ ነው፤ እውነተኛ ጌምፓድ ወይም Steam Deck ደግሞ እስካሁን ማንም አልሞከረም። አላችሁ? [እንዴት እንደነበር ንገሩን](#tried-by-humans)።
+የስልክ መተግበሪያዎቹ፣ ቴሌቪዥኖቹ፣ ኢ-ሪደሮቹ፣ ሰዓቶቹ፣ መኪናዎቹ፣ የራስ መነጽሮቹ፣ ስማርት መነጽሮቹ፣ የእጅ ኮንሶሎቹ፣ Stream Deck እና ትናንሾቹ ነገሮች እስካሁን የሠሩት በኢሙሌተሮችና በሲሙሌተሮች ውስጥ ብቻ ነው፤ ባለ አዝራር ስልኮቹ ደግሞ እንደ እነሱ በተዘጋጀ ብራውዘር ውስጥ ብቻ፤ እውነተኛ ጌምፓድ ወይም Steam Deck እስካሁን ማንም አልሞከረም። አላችሁ? [እንዴት እንደነበር ንገሩን](#tried-by-humans)።
 
 - ✍️ **ሦስት የአጻጻፍ መንገዶች፣ እንደልብ የሚቀላቀሉ።** ለስክሪኖችና ለምናሌዎች HTML እና CSS፣ ለስህተት ማረሚያ ፓነሎችና ለመሣሪያዎች immediate mode፣ ለመተግበሪያዎች ደግሞ በማጠናቀር ጊዜ በሚመረመር `ui!` ማክሮ የሚጻፉ retained ዊጀቶች።
 - 🔗 **ኮዳችሁን የሚጠራ ማርክአፕ።** `{{money(gold)}}` ፈንክሽናችሁ የሚመልሰውን ያሳያል፣ `data-on-activated="buy(item.id)"` ደግሞ የእናንተን ተቀባይ ይጠራል፣ በRust፣ C፣ C#፣ Lua፣ Python፣ Godot ወይም በስክሪፕት ([እንዴት](../../docs/binding.md))።
@@ -121,7 +125,7 @@
 - 🛰️ **በዓለሙ ውስጥ የሚቆም UI።** [ከmacroquad በስተቀር ከላይ ባሉት ሞተሮች ሁሉ](../../docs/world.md) ገጽ በ3D ትዕይንቱ ውስጥ መንጠልጠል ይችላል፣ በመሃል ምንም ቴክስቸር ሳይኖር በቀጥታ በፍሬሙ ውስጥ ይሣላል፦ ከየትኛውም ርቀት የጠራ፣ በአንባቢው ዙሪያ የታጠፈ፣ ንብርብሮቹ ከእሱ ወጣ ብለው የቆሙ፣ የጌሙም ነገሮች ከፊቱ የሚያልፉ። በUnreal ውስጥ ማንሻው ወይም መለኪያው [እዚያው ያለ እውነተኛ ዕቃ](../../examples/unreal/README.md#controls-the-game-draws) ሊሆን ይችላል፦ [Cold Berth](../../examples/unreal/README.md#cold-berth) ሌላ ምንም HUD የሌለው ጌም ነው።
 - 🏠 **በእያንዳንዱ ሥርዓት ላይ እንደ ቤቱ።** `ruin:native` የሚባል አንድ ስታይል፣ በሚሠራበት ላይ ተመሥርቶ Windows 11፣ macOS፣ GNOME፣ KDE፣ iOS ወይም Android ይመስላል፣ የተጠቃሚውንም ጨለማ ሁነታ ይከተላል። ስክሪን አንባቢዎች በኮምፒውተሮች ላይ በRuin መስኮት ውስጥ ያለውን ገጽ ያነባሉ፣ በድሩም ላይ እንዲሁ። ወይም ሥርዓቱን ተዉትና ምንም የማይመስለው መልክ ስጡት።
 - 🔌 **GPU አያስፈልግም።** የRuin የCPU ሠዓሊ እነዚያኑ ገጾች ይሥላል፣ እንደ GPU-ውም የተለወጠውን ብቻ እንደገና ይሥላል። ያለ GPU ኮድ ሲገነባ ለተከተቱ የLinux መሣሪያዎችም ይስማማል፦ ኪዮስኮች፣ የመቆጣጠሪያ ፓነሎች፣ ትናንሽ ቦርዶች።
-- 🌍 **እውነተኛ ጽሑፍ።** በማንኛውም የአጻጻፍ ሥርዓት በትክክል የተቀረጸ ጽሑፍ፣ ከአንድ የስታይል ሉህ ከቀኝ ወደ ግራ የሚሄዱ ገጾች፣ ባለ ቀለም ኢሞጂ፣ ሒሳብ፣ በማንኛውም መጠን የጠራ MSDF ጽሑፍ፣ እንዲሁም በእያንዳንዱ ቋንቋ ሳጥኑ ውስጥ እንዲገባ የሚያንስ ወይም የሚያድግ ጽሑፍ።
+- 🌍 **እውነተኛ ጽሑፍ።** በትክክል የተቀረጸ ጽሑፍ፣ ከአንድ የስታይል ሉህ ከቀኝ ወደ ግራ የሚሄዱ ገጾች፣ ባለ ቀለም ኢሞጂ፣ ሒሳብ፣ በማንኛውም መጠን የጠራ MSDF ጽሑፍ፣ እንዲሁም በእያንዳንዱ ቋንቋ ሳጥኑ ውስጥ እንዲገባ የሚያንስ ወይም የሚያድግ ጽሑፍ።
 - ✨ **ጣፋጮቹ ነገሮች።** የጀርባ ማደብዘዝ፣ ማጣሪያዎች፣ 3D ትራንስፎርሞችና 3D እይታዎች፣ የምስል ጠርዞች፣ SVG፣ Lottie፣ ግሬዲየንቶች፣ በRust ተጽፈው ከCSS የሚቀመጡ የራሳችሁ የGPU ኢፌክቶች፣ ዶኪንግ፣ 100,000 ረድፎች ያሏቸው ቨርቹዋል ሠንጠረዦች፣ እና ጎትቶ መጣል።
 - 🔍 **መርማሪና የፍሬም ማረሚያ አብረው የተሠሩ።** በRuin መስኮት ውስጥ፣ ወይም ከላይ ባሉት ሞተሮች በማንኛቸውም በጌማችሁ ውስጥ Ctrl+Shift+W ተጫኑ፤ አንድ ኤለመንት መርጣችሁ ስታይሎቹን፣ አኒሜሽኖቹንና የሠራውን የማርክአፕ ወይም የኮድ መስመር ታያላችሁ። መንተፋተፍ ሲኖር በዙሪያው ያሉትን ፍሬሞች ቅዱና እያንዳንዱ ምን ያህል እንደፈጀ ለማየት ወደ ኋላ ተመለሱ፣ ወይም አንዱን ያዙና በየሥዕሉ ደረጃ መልሳችሁ አጫውቱት። ትንሽ የአፈጻጸም ማሳያ የመጨረሻዎቹን 120 ፍሬሞች ያሳያል፣ ከቅርቡ ዳግም ግንባታ ጀርባ ያለውንም ኤለመንት በስም ይጠራል፤ `ruin capture` ደግሞ የተቀመጠ ፍሬም ወይም ቅጂ በኋላ ያነባል ([እንዴት](../../docs/inspector.md))።
 
@@ -302,6 +306,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Lua፦** ተራ የLua ሠንጠረዥ የሚያሳይ ገጽ፣ ለLuaJIT እና ለLÖVE፣ በሙሉው C API ላይ ([ሰነዶች](../../docs/lua.md))።
 - **Python፦** ዋጋዎቻቸው ተራ list፣ dict እና dataclass የሆኑ መስኮቶችና ምስሎች፣ ገጹ ለሚጠራቸው ነገሮች ዲኮሬተሮች ይዘው ([ሰነዶች](../../docs/python.md))።
 - **ማንኛውም ሌላ ቋንቋ፦** C API-ው በአንድ የJSON ፋይል ተገልጿል፣ መጠቅለያ እንዲመነጭበት ታስቦ የተሠራ ([መመሪያ](../../docs/other-languages.md))።
+- **የራሳችሁ የአጻጻፍ መንገድ፦** እያንዳንዱን አዲስ ቅጂ ከቀዳሚው ጋር ማዛመድ በRust እና በC ለሁሉም ክፍት ነው፣ ስለዚህ አንድ ጨዋታ የራሱ ቋንቋ ሊኖረው ይችላል። ናሙናው ከLua ጋር የተቀላቀለ HTML እና CSS ነው ([መመሪያ](../../docs/front-ends.md))።
 - **Godot 4፦** በGodot የራሱ `RenderingDevice` የሚሣል `RuinView` ኖድ፣ በ3D ትዕይንታችሁ ላይ፣ እና በC# ያው የሆነው `RuinPage` ([ምሳሌ](../../examples/godot/README.md))።
 - **Bevy 0.20፦** `RuinPage` ኮምፖነንት፣ በBevy የራሱ የGPU መሣሪያ ላይ የሚሣል፣ ክሊኮቹም የBevy ክስተቶች የሆኑ ([ምሳሌ](../../examples/bevy/README.md))።
 - **Unreal Engine 5፦** በ[Ferreal](https://github.com/Azazel-Labs/Ferreal) በRust የተጻፈ `URuinView`፣ በUnreal GPU ላይ በRuin የራሱ ሼደር የሚሣል ([ምሳሌ](../../examples/unreal/README.md))። በC++ ብቻ የተሠራ ተሰኪ በምትኩ አስቀድሞ የተገነባ ላይብረሪ ይወስዳል፣ Rust-ም አያስፈልገውም ([እንዴት](../../docs/consoles.md#in-unreal-engine))።
@@ -314,21 +319,29 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **የLinux ስልኮች፦** Phosh ወይም Plasma Mobile ባለው ስልክ ላይ ያው መስኮት፣ በዚያ ስልክ መልክና በራሱ የቁልፍ ሰሌዳ። በየሌሊቱ በቨርቹዋል ስልኮች ላይ ይሠራል፣ በእውነተኛ ስልክ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/linux-phone/README.md)፣ [እንዴት](../../docs/guide.md#a-linux-phone-app))።
 - **ተርሚናል፦** ያው ገጽ በጽሑፍ፣ በጠርዞችና በብሎክ ፊደላት የሚሣል፣ ከመዳፊት ጋር፣ በSSH በኩልም፣ ወይም ተርሚናሉ ምስል ማሳየት ከቻለ በእውነተኛ ፒክሰሎች ([ምሳሌ](../../examples/terminal/README.md)፣ [እንዴት](../../docs/guide.md#in-a-terminal))።
 - **Stream Deck፦** ከአሥራ አምስቱም ቁልፎች ጀርባ አንድ ገጽ፣ በመካከላቸው ያለው ተደብቆ፣ በUSB የሚላከውም የተለወጠው ብቻ። Linux ተሰክቷል ብሎ ከሚያምነው ቨርቹዋል ጋር ይሠራል፣ በእውነተኛው ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/streamdeck/README.md))።
+- **Nintendo DS፦** በእያንዳንዱ ስክሪን ላይ አንድ ገጽ ያለው፣ በስታይለስ የሚመታ ዛይሎፎን፤ ገጾቹ [አስቀድመው ተጠናቅረው](../../examples/small/README.md) 277 KB ናቸው። ኢሙሌተር በየሌሊቱ በምስልም በድምፅም ይጫወተዋል፣ በራሱ በኮንሶሉ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/nds/README.md))።
 - **Nintendo 3DS፦** ሙሉው Ruin፣ በCPU ላይ ተሥሎ በኮንሶሉ የግራፊክስ ቺፕ በሁለቱም ስክሪኖች ላይ የሚወጣ፣ በላይኛው ላይ ከጥልቀት ጋር። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በራሱ በኮንሶሉ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/3ds/README.md))።
 - **PS Vita፦** ሙሉው Ruin፣ በCPU ላይ የሚሣል፣ የሚንሸራተቱትና የሚያድጉት ሥዕሎች ግን ለኮንሶሉ የግራፊክስ ቺፕ የተተዉ። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በራሱ በኮንሶሉ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/vita/README.md))።
 - **Sony PSP፦** ሙሉው Ruin በ2004 በወጣ ኮንሶል ላይ። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በራሱ በኮንሶሉ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/psp/README.md))።
+- **ስማርት መነጽሮች፦** ገጹ በምታዩት ነገር ላይ እንደ ብርሃን ሆኖ፣ በMeta Ray-Ban Display (ለማውረድ 83 KB) እና Ruin በስልኩ ላይ የሚስላቸውን ምስሎች በሚያሳየው በEven Realities G2 ላይ። በመነጽሩ መጠን በChrome ውስጥና በEven ሲሙሌተር ውስጥ ይሠራል፣ በእውነተኛ መነጽር ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/glasses/README.md))።
 - **Playdate፦** ሙሉውን Ruin ለመያዝ በጣም ትንሽ የሆነ ኮንሶል፣ ስለዚህ [ገጹ አስቀድሞ ይጠናቀራል](../../examples/small/README.md)፣ የRuin flexbox አቀማመጥና ትንሽ ሠዓሊም በ66 KB ያሳዩታል። በPanic ሲሙሌተር ውስጥ ይሠራል፣ በPlaydate ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/playdate/README.md))።
 - **Game Boy Advance፦** በተመሳሳይ መንገድ፣ በ116 KB፣ በሰከንድ 60 ፍሬሞች። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በራሱ በኮንሶሉ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/gba/README.md))።
-- **ESP32-C3፦** 400 KB ማህደረ ትውስታ ባለውና ኦፐሬቲንግ ሲስተም በሌለው ቺፕ ላይ የንክኪ ስክሪን፣ በተመሳሳይ መንገድ በ125 KB ገደማ የተሠራ። በየሌሊቱ በWokwi ሲሙሌተር ውስጥ ይሠራል፣ በእውነተኛ ቦርድ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/esp32/README.md))።
+- **Analogue Pocket፦** በተመሳሳይ መንገድ፣ በ320 በ240 እና በ16 ቢት ቀለም፣ በopenfpgaOS ላይ። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በእውነተኛ Pocket ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/pocket/README.md))።
+- **ESP32-C3፦** 400 KB ማህደረ ትውስታ ባለውና ኦፐሬቲንግ ሲስተም በሌለው ቺፕ ላይ የንክኪ ስክሪን፣ በተመሳሳይ መንገድ በ125 KB ገደማ የተሠራ። በየሌሊቱ በEspressif ኢሙሌተር ውስጥ ይሠራል፣ በእውነተኛ ቦርድ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/esp32/README.md))።
 - **Raspberry Pi Pico፦** በተመሳሳይ መንገድ፣ በ76 KB፣ አራት አዝራሮች ባሉት ተሰኪ ስክሪን ላይ። የቺፑ ኢሙሌተር በእያንዳንዱ ለውጥ ያስኬደዋል፣ በእውነተኛ Pico ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/pico/README.md))።
+- **Flipper Zero፦** በሚበሩ ወይም በሚጠፉ 128 በ64 ፒክሰሎች ላይ የዳይስ ጨዋታ፣ በተመሳሳይ መንገድ በ72 KB የተሠራ። ኢሙሌተር በየሌሊቱ ይጫወተዋል፣ በእውነተኛ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/flipper/README.md))።
 - **TI-89፦** በ1998 በወጣ የግራፍ ካልኩሌተር ላይ ያለ የንጥረ ነገሮች ሠንጠረዥ፣ ለ68000 ፕሮሰሰሩና ለ256 KB ማህደረ ትውስታው በተመሳሳይ መንገድ የተሠራ። ኢሙሌተር በየሌሊቱ ያስኬደዋል፣ በእውነተኛ ካልኩሌተር ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/calculator/README.md))።
+- **NumWorks፦** በማጠቃለያ ፈተናው ስንት ማምጣት እንዳለባችሁ፣ ባለ ቀለም ስክሪን ባለው የግራፍ ካልኩሌተር ላይ፣ በተመሳሳይ መንገድ በ82 KB የተሠራ። የNumWorks የራሱ ሲሙሌተር በየሌሊቱ ያስኬደዋል፣ በእውነተኛ ካልኩሌተር ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/numworks/README.md))።
 - **ኤሌክትሮኒክ ወረቀት፦** በ7.5 ኢንች ፓነል ላይ የቤት ዳሽቦርድ፣ በማደሶች መካከል ለሚተኛ ባለ ባትሪ ESP32-C3 በተመሳሳይ መንገድ የተሠራ። Ruin በፓነሉ ጥቂት ቀለሞች ይሥላል፣ የተለወጠውንም ብቻ ያድሳል። በሲሙሌተር ውስጥ ይሠራል፣ በእውነተኛ ፓነል ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/epaper/README.md)፣ [እንዴት](../../docs/guide.md#electronic-paper))።
+- **ኢ-ሪደሮች፦** ለreMarkable እና ለአዳዲሶቹ Kobo የሚሆን የንባብ መተግበሪያ፤ ገጾቹ ያለ ብልጭታ በአንድ ማደሻ ይገለበጣሉ፣ አዝራሮቹም መጀመሪያ በጥቁርና ነጭ ይመልሳሉ። የአምራቹን የራሱን ሥርዓት በያዘ በኢሙሌተር ውስጥ ባለ reMarkable 2 ላይ ይሠራል፣ በእውነተኛ ላይ ግን ገና አልሠራም። Kobo ኢሙሌተር ስለሌለው ለእሱ የተጠናቀረው ብቻ ነው ([ምሳሌ](../../examples/ereader/README.md))።
 - **የሚንቀሳቀስ ኤሌክትሮኒክ ወረቀት፦** ለM5Stack PaperS3 የግዢ ዝርዝር፣ ከጣት ሥር የሚሸበለልና እየተንሸራተተ የሚቀጥል። ፕሮግራሙ ባዶውን ፓነል ራሱ ያንቀሳቅሳል፣ እያንዳንዱ የቀለም ነጥብም ባለበት ሆኖ ይዞራል፣ የሚጠበቅ ማደስ የለም። በተመሰለ ፓነል ላይ ይሠራል፣ በእውነተኛው ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/papers3/README.md))።
 - **Pebble Time 2፦** በተመሳሳይ መንገድ፣ በ57 KB ንክኪ ያለው የሰዓት መተግበሪያ። በPebble ኢሙሌተር ውስጥ ይሠራል፣ በሰዓት ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/pebble/README.md))።
 - **Apple Watch፦** በSwiftUI መተግበሪያ ውስጥ ያለ ገጽ፣ Apple Watch ለመተግበሪያዎች Metal ስለማይሰጥ በCPU የሚሣል፣ በዘውዱም የሚሸበለል። በApple ሲሙሌተር ውስጥ ሠርቷል፣ በሰዓት ላይ ግን ገና ነው ([ምሳሌ](../../examples/apple-watch/README.md))።
-- **መድረኮች፦** CI Ruin-ን በWindows (x86-64 እና ARM)፣ በmacOS (Apple silicon እና Intel)፣ በLinux (x86-64፣ 64-ቢትና 32-ቢት ARM፣ glibc እና musl) እና በድሩ ላይ ይፈትናል። በየሌሊቱም በiPhone ሲሙሌተር እና በAndroid የሰዓትና የመኪና ኢሙሌተሮች ውስጥ መተግበሪያዎችን ያስኬዳል። ለRISC-V Linux እና ለFreeBSD የሚያረጋግጠው Ruin መጠናቀሩን ብቻ ነው። Ruin ሙሉ መተግበሪያ መሣል ይችላል፣ በ[Android](../../examples/android/README.md) እና በ[iPhone](../../examples/ios/README.md) ላይ፣ በስልኩ የራሱ መልክ፣ [በWear OS ሰዓት](../../examples/wear/README.md) እና [በመኪና የራሱ ስክሪን](../../examples/car/README.md) ላይ። የiPhone መተግበሪያው በiPad ላይም ይከፈታል፣ በ[Apple Vision Pro](../../docs/guide.md#an-ios-app) ላይም በመስኮት ውስጥ። እዚያ በApple ሲሙሌተር ውስጥ ሠርቷል፣ በእውነተኛ Vision Pro ላይ ግን ገና ነው።
+- **Android TV እና Google TV፦** ምን የሚታይ እንዳለ የሚያሳይና የሚያጫውት፣ በሪሞት የሚሠራ መተግበሪያ። በየሌሊቱ በGoogle የቴሌቪዥን ኢሙሌተር ውስጥ ይሠራል፣ በእውነተኛ ቴሌቪዥን ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/tv/README.md)፣ [እንዴት](../../docs/guide.md#a-tv))።
+- **መድረኮች፦** CI Ruin-ን በWindows (x86-64 እና ARM)፣ በmacOS (Apple silicon እና Intel)፣ በLinux (x86-64፣ 64-ቢትና 32-ቢት ARM፣ glibc እና musl) እና በድሩ ላይ ይፈትናል። በየሌሊቱም በiPhone ሲሙሌተር እና በAndroid የሰዓት፣ የመኪናና የቴሌቪዥን ኢሙሌተሮች ውስጥ መተግበሪያዎችን ያስኬዳል። ለRISC-V Linux እና ለFreeBSD የሚያረጋግጠው Ruin መጠናቀሩን ብቻ ነው። Ruin ሙሉ መተግበሪያ መሣል ይችላል፣ በ[Android](../../examples/android/README.md) እና በ[iPhone](../../examples/ios/README.md) ላይ፣ በስልኩ የራሱ መልክ፣ [በWear OS ሰዓት](../../examples/wear/README.md) እና [በመኪና የራሱ ስክሪን](../../examples/car/README.md) ላይ። የiPhone መተግበሪያው በiPad ላይም ይከፈታል፣ በ[Apple Vision Pro](../../docs/guide.md#an-ios-app) ላይም በመስኮት ውስጥ። እዚያ በApple ሲሙሌተር ውስጥ ሠርቷል፣ በእውነተኛ Vision Pro ላይ ግን ገና ነው።
 - **HarmonyOS፦** ምንም Android የሌለበት፣ የሥርዓቱ የራሱ ዓይነት መተግበሪያ፦ ገጹ ንክኪን ይቀበላል፣ የስልኩን የቁልፍ ሰሌዳ፣ ፎንት፣ ኢሞጂና ጨለማ ሁነታም ይጠቀማል። ከHarmonyOS ሥር ባለው ክፍት ምንጭ ሥርዓት በOpenHarmony ኢሙሌተር ውስጥ ይሠራል፣ በHuawei ስልክ ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/harmony/README.md))።
 - **ድሩ፦** ያው ሠዓሊ እንደ WebAssembly፣ በWebGPU ወይም በWebGL 2 ላይ፣ ሁለቱም ከሌሉ በCPU ላይ ([መጫወቻ ሜዳ](https://azazel-labs.github.io/Ruin/))።
+- **Cloud Phone፦** በርካሽ ባለ አዝራር ስልኮች ላይ የአንድ የገበያ መደብ ሒሳብ መቀበያ። የእነዚህ ስልኮች መተግበሪያዎች በሰርቨር ላይ ባለ ብራውዘር ውስጥ ይሠራሉ፣ ሰርቨሩም ምን እንደሚሳል ለስልኩ ይልካል። ገጹና አዝራሮቹ በWebAssembly መልክ በRuin ዘንድ ናቸው፣ የብራውዘሩ የራሱ ጽሑፍና ሳጥኖችም በ240 በ320 እና በ128 በ160 ያሳዩታል። እንደዚያ ስልክ በተዘጋጀ Chrome ውስጥ ይሠራል፣ በCloud Phone ላይ ግን ገና አልሠራም ([ምሳሌ](../../examples/cloud-phone/README.md))።
 
 [`docs/engines.md`](../../docs/engines.md) Ruin-ን በራሳችሁ ሞተር ውስጥ ማስገባትን ደረጃ በደረጃ ያሳያል፣ [`docs/input.md`](../../docs/input.md) ደግሞ ግብዓቱን ማገናኘትን።
 
@@ -382,7 +395,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 ## በትልልቅና በትናንሽ መሣሪያዎች ላይ
 
-ትናንሾቹ፣ ስልኮቹ፣ ሰዓቶቹ፣ አንድ መኪናና አንድ የራስ መነጽር፣ እያንዳንዳቸው በኢሙሌተራቸው ወይም በሲሙሌተራቸው የተቀዱ፦
+ትናንሾቹ፣ ስልኮቹ፣ ሰዓቶቹ፣ አንድ መኪና፣ አንድ ቴሌቪዥን፣ አንድ ኢ-ሪደር፣ አንድ የራስ መነጽርና ስማርት መነጽሮች፣ እያንዳንዳቸው በኢሙሌተራቸው ወይም በሲሙሌተራቸው የተቀዱ፤ የMeta መነጽርና Cloud Phone ደግሞ በመጠናቸው በChrome ውስጥ፦
 
 <table>
 <tr><td width="27%"><a href="../../examples/playdate/README.md"><img src="../../examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -401,7 +414,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <td><a href="../../examples/vita/README.md"><img src="../../examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
 <b>PS Vita</b></td>
 </tr>
-<tr><td colspan="2"><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<tr><td align="center"><a href="../../examples/nds/README.md"><img src="../../examples/nds/xylophone.webp" width="230" alt="A toy xylophone on both screens in the emulator: a stylus taps notes into a grid on the lower one, and the bars on the upper one flash as they play them, faster and faster"></a><br>
+<b>Nintendo DS</b></td>
+<td><a href="../../examples/psp/README.md"><img src="../../examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
 <b>Sony PSP</b></td>
 </tr>
 </table>
@@ -421,8 +436,12 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 </tr>
 </table>
 <table>
-<tr><td><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="480" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<tr><td width="41%"><a href="../../examples/linux-phone/README.md"><img src="../../examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
 <b>የLinux ስልኮች</b></td>
+<td width="30%"><a href="../../examples/cloud-phone/README.md"><img src="../../examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
+<b>Cloud Phone</b></td>
+<td width="30%"><a href="../../examples/ereader/README.md"><img src="../../examples/ereader/reading.webp" width="100%" alt="A reading app on an emulated reMarkable: a finger opens a book from the shelf, turns its pages, makes the letters larger from a menu and goes back to the shelf, with one flash along the way that clears the ghosts"></a><br>
+<b>reMarkable</b></td>
 </tr>
 </table>
 <table>
@@ -432,6 +451,21 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 <b>Stream Deck</b></td>
 <td><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="320" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
 <b>TI-89</b></td>
+</tr>
+<tr><td><a href="../../examples/flipper/README.md"><img src="../../examples/flipper/five-dice.webp" width="320" alt="A game of five dice in the emulator, in black on orange: they tumble and stop at two pairs, two of them are kept and come down onto the table, the others are rolled twice more, and a new game starts"></a><br>
+<b>Flipper Zero</b></td>
+<td colspan="2"><a href="../../examples/pocket/README.md"><img src="../../examples/pocket/lantern-bay.webp" width="400" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, tips are turned off and on, the list scrolls to its end, the music goes down, and Select shows how long the longest frame took"></a><br>
+<b>Analogue Pocket</b></td>
+</tr>
+<tr><td><a href="../../examples/numworks/README.md"><img src="../../examples/numworks/final-grade.webp" width="320" alt="The app in the simulator: marks are typed for homework, quizzes and the midterm, and the panel says what an A takes on the final. With the midterm counting for more it says 103, too late. With 88 on the midterm it says 93, and a 96 on the final makes it 91 overall: got it"></a><br>
+<b>NumWorks</b></td>
+</tr>
+</table>
+<table>
+<tr><td width="34%"><a href="../../examples/glasses/README.md"><img src="../../examples/glasses/ray-ban.webp" width="100%" alt="A guide to the stars in lines of light on black: Orion is drawn line by line, a ring closes on Betelgeuse, and Cassiopeia, the Big Dipper, Cygnus and Scorpius follow"></a><br>
+<b>Meta Ray-Ban Display</b></td>
+<td width="66%"><a href="../../examples/glasses/README.md"><img src="../../examples/glasses/g2.webp" width="100%" alt="The same guide in the simulator, in shades of green with the constellation beside the words"></a><br>
+<b>Even Realities G2</b></td>
 </tr>
 </table>
 <table>
@@ -444,7 +478,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 </tr>
 </table>
 <table>
-<tr><td><a href="../../examples/ios/README.md#on-an-apple-vision-pro"><img src="../../examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
+<tr><td width="54%"><a href="../../examples/tv/README.md"><img src="../../examples/tv/lamplight.webp" width="100%" alt="An app in Google's TV emulator: a remote goes along two rows of shows, with a large picture and the story of each above them, then plays one, winds it forward, pauses it and goes back"></a><br>
+<b>Android TV እና Google TV</b></td>
+<td width="46%"><a href="../../examples/ios/README.md#on-an-apple-vision-pro"><img src="../../examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
 <b>Apple Vision Pro</b>፣ የiPhone ናሙና እንዳለ የሚከፈትበት</td>
 </tr>
 </table>
@@ -462,6 +498,47 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 ```sh
 cargo add ruin --features window,im,widgets
 ```
+
+<a id="shitposts"></a>
+
+## ለቀልድ ያህል
+
+ከእነዚህ አንዱንም ማንም አልፈለገውም ነበር። ቢሆንም እያንዳንዱ የሚጀምረው በHTML እና በCSS ከተጻፈ ገጽ ነው፣ እዚህ ያለው ምንም ነገር የማስመሰያ ምስል አይደለም።
+
+<table>
+<tr><td colspan="2"><img src="../../docs/readme/giant.webp" width="100%" alt="A game under a pink sky where everything is made of UI. The player is a white mouse pointer with a blue text cursor for a hammer. It hits a green play button, and a giant climbs out of the ground: a settings window named giant.prefs for a body, a slider for an arm, a screen for a face and the Terms of Use for legs. The pointer climbs to its chest, unchecks Armor, and gray plates fly off; it sets Target to Itself, and the giant punches itself. The giant shakes, and a message says Shake to undo. At the end the pointer drags its Size slider down, confetti flies, and the giant is no bigger than the pointer"><br>
+<b>በራሱ ቅንብሮች ውስጥ የምታሸንፉት አለቃ</b>፦ እናንተ የመዳፊት ጠቋሚ ናችሁ፣ ግዙፉ ደግሞ ክንዶች ያሉት የምርጫዎች መስኮት ነው። ውጡበት፣ የ<code>Armor</code> ምልክትን አንሡና <code>Target</code>ን <code>Itself</code> አድርጉት። ራሱን በማራገፍ ሁሉንም ወደ ነበረበት ይመልሳል፣ ግን የራሱን ሦስት ቡጢዎች ከቀመሰ በኋላ እናንተን እስኪያህል ድረስ <code>Size</code>ን ወደ ታች መጎተት ትችላላችሁ። በላዩ ላይ ያለው እያንዳንዱ መቆጣጠሪያ በUnreal Engine 5 ውስጥ በእርግጥ ይሠራል፣ የሚጫወተውም ቦት ነው። ለመዝናናት የተሠራ የጎን ሥራ ነበር፣ የሚወርድ ነገርም የለም።</td></tr>
+<tr><td colspan="2"><a href="../../examples/unreal/README.md#magpie"><img src="../../examples/unreal/magpie.webp" width="100%" alt="A game's save menu is a cream tape deck beside a shelf of cassettes, each a saved game. A red one slides into the bay, and Earlier goes back to an earlier save. The cassette turns over and three sliders come up out of the case, which dim and warm the room. A blank tape gets its name from a little label maker, and the Service switch takes the keys apart into curves, triangles and thick blocks. On a card with the keys' CSS, numbers and a color are typed anew, and the keys turn thick, round, teal and metal"></a><br>
+<b>የእግር ጣት ሊመታበት የሚችል የማስቀመጫ ሜኑ</b>፦ የቴፕ ማጫወቻው፣ ካሴቶቹና የመለያ ማተሚያው ድረ ገጾች ናቸው፤ Unreal በእነሱ ላይ ያለውን እያንዳንዱን አዝራር፣ ፊደልና መጠምጠሚያ ጠጣርና ብርሃን የሚያርፍበት ነገር ያደርገዋል። አዝራሩ ምን ያህል ወፍራም እንደሆነና ምን ያህል እንደሚወርድ <code>--depth</code> እና <code>--lift</code> የሚባሉ ብጁ ባሕርያት ናቸው፣ መጫኑም ተራ <code>:active</code> ነው። በካርዱ ላይ ሌላ CSS ጻፉ፣ እየጻፋችሁ ሳለ አዝራሮቹ ይለወጣሉ። አዎ፣ ካሴቱን ወደ ኋላ ማጠንጠን አለባችሁ (<a href="../../examples/unreal/README.md#magpie">ናሙናው</a>)።</td></tr>
+<tr><td colspan="2"><a href="../../examples/unreal/README.md#fireflies"><img src="../../examples/unreal/fireflies.webp" width="100%" alt="Fireflies over a night meadow fly together into a game's title and its menu. The one with the focus turns gold. A slider puts the moon out, another sends most of the swarm into the grass, and Begin scatters them all"></a><br>
+<b>40,000 የእሳት ዝንቦች፣ አንድ ሜኑ</b>፦ ገጹ እንደ ማንኛውም ገጽ አዝራሮች፣ ተንሸራታቾችና የማንዣበብ ስታይሎች አሉት፣ ግን በጭራሽ አይሳልም፣ እንደ ምስል እንኳ። Unreal ፊደሎቹና መስመሮቹ የት እንዳሉ Ruinን ይጠይቃል፣ እያንዳንዱ የእሳት ዝንብም በአንዱ ላይ ወዳለው የራሱ ቦታ ይበራል (<a href="../../examples/unreal/README.md#fireflies">ናሙናው</a>፣ <a href="https://azazel-labs.github.io/Ruin/fireflies/">▶ በቀጥታ</a>)።</td></tr>
+<tr><td width="50%"><a href="../../examples/calculator/README.md"><img src="../../examples/calculator/ti89.webp" width="100%" alt="A periodic table on the calculator's screen: the arrows go from hydrogen to beryllium and down its column, typing 79 shows gold and typing 92 uranium"></a><br>
+<b>Flexbox በTI-89 ላይ</b>፣ በ1998 በወጣ የግራፍ ካልኩሌተር። አንድ አዝራር 1.2 ሰከንድ ይወስዳል። የኬሚስትሪ ክፍለ ጊዜ ከዚያ በላይ ይወስዳል።</td>
+<td width="50%"><a href="../../examples/streamdeck/README.md"><img src="../../examples/streamdeck/going-live.webp" width="100%" alt="A page on a virtual Stream Deck: a light slides from one key to the next, Go live floods all fifteen keys with red and counts 3, 2, 1 across them, and the deck turns from night to sunrise"></a><br>
+<b>ከአሥራ አምስት አዝራሮች ኋላ አንድ ገጽ</b>፦ አንዳንዶች Stream Deck ያያሉ። እኛ ያየነው ከፍርግርግ ኋላ ያለ በጣም ትንሽ ማሳያ ነው።</td></tr>
+<tr><td width="50%"><a href="../../examples/3ds/README.md"><img src="../../examples/3ds/satchel.webp" width="320" alt="An inventory on both screens in the emulator: the D-pad goes through it and a tonic is used, a finger picks a pearl and sells it for 60 coins, bread is eaten, and a lantern is taken in hand"></a><br>
+<b>CSS በ3D፣ ያለ መነጽር</b>፦ የNintendo 3DS ተንሸራታች ወደ ላይ ሲሆን፣ የመረጣችሁት ነገር ከወደቡ ፊት ይቆማል።</td>
+<td width="50%"><a href="../../examples/papers3/README.md"><img src="../../examples/papers3/shopping.webp" width="216" alt="A shopping list on simulated electronic paper: a finger ticks three things off, the list follows it and glides on, smearing until it stops, and Start over unticks them"></a><br>
+<b>ለስላሳ ማሸብለል በኤሌክትሮኒክ ወረቀት ላይ</b>፣ ወረቀቱ ግን ዝም ብሎ መቀመጥን ይመርጥ ነበር። ፕሮግራሙ እያንዳንዱን የቀለም ነጥብ ራሱ እየገፋ ያንቀሳቅሳል።</td></tr>
+</table>
+
+የመጨረሻዎቹ አራቱ እስካሁን የሠሩት በኢሙሌተሮችና በሲሙሌተሮች ውስጥ፣ እንዲሁም Linux እውነተኛ ነው ብሎ በሚያምነው ምናባዊ Stream Deck ላይ ብቻ ነው። ከእነሱ አንዱ አላችሁ? [እንዴት እንደነበር ንገሩን](#tried-by-humans)። ከዚህ የባሰ ነገር አበላሽታችሁ ከሆነ ደግሞ [በDiscord አሳዩን](https://discord.gg/utUp8xXV9e)።
+
+<a id="ui-for-everybody"></a>
+
+## ለሁሉም የሚሆን UI
+
+አንድ ሰው ሊያነበው፣ ሊደርስበት ወይም ሊሰማው የማይችል ሜኑ የተቆለፈ በር ነው። ዛሬ የሚከፍተው ምን እንደሆነ፣ እያንዳንዱ ከኋላው ፈተናዎች ይዞ፣ እና ገና የማይከፍተው ምን እንደሆነ እነሆ።
+
+- 🔊 **ስክሪን አንባቢዎች።** እያንዳንዱ ገጽ በላዩ ምን እንዳለ ይናገራል፦ ስሞች፣ ሚናዎች፣ እሴቶች፣ ሠንጠረዦች፣ አሁን ምን እንደተለወጠም። ፈተናዎች ይህን ሁሉ በChrome የራሱ የተደራሽነት ዛፍ ውስጥ ይፈልጋሉ፣ ለUnity፣ ለUnreal እና ለBevy ምን እንደሚነገራቸውም ይፈትሻሉ። እውነተኛ ስክሪን አንባቢ የሆነው Orca በLinux ላይ በRuin መስኮት ውስጥና በChrome ውስጥ ገጾችን ጮክ ብሎ አንብቧል።
+- ⌨️ **መዳፊት አያስፈልግም።** Tab፣ የቀስት አዝራሮች ወይም ጌምፓድ ከአንዱ መቆጣጠሪያ ወደ ሌላው ይሄዳሉ፣ አንድ ስክሪን የሚጋሩ ተጫዋቾችም እያንዳንዳቸው የራሳቸው ትኩረት አላቸው።
+- 🌍 **የተጫዋቾቻችሁ ቋንቋዎች።** በገጽ ውስጥ `{{t('menu.start')}}` ቃላቱን ከኮዳችሁ ይጠይቃል፣ ገጹም እየሠራ ሳለ ቋንቋ ይቀይራል። ያው ገጽ ከቀኝ ወደ ግራ ይሄዳል፣ መስመሮች ቀጥ ብለው መቆም ይችላሉ፣ ረዘም ያለ ትርጉም እንዲገባም ጽሑፉ ሊያንስ ይችላል። [እንዴት](../../docs/localization.md)
+- 🎚️ **የተጫዋቹ የራሱ ቅንብሮች።** ሥርዓቱን ያነሰ እንቅስቃሴ ወይም የበለጠ ንጽጽር የጠየቀ ሰው እንደ ብራውዘር ይሰማል፦ `@media (prefers-reduced-motion: reduce)` በRuin መስኮት ውስጥና በድሩ ላይ ይሠራል። መስኮቱ ጽሑፉን በምን መጠን እንደሚፈልጉም ያውቃል።
+- 🔎 **ከመልቀቃችሁ በፊት ምርመራ።** `ruin check --access` ስም የሌላቸውን መቆጣጠሪያዎች፣ በጣም የደበዘዘ ጽሑፍንና በጣም ትንንሽ አዝራሮችን ያገኛል።
+
+**ገና የሌለ፦** በmacroquad፣ በLumina፣ በኦዲዮ ፕለጊኖችና በኮንሶሎች ላይ ስክሪን አንባቢዎች፣ በትርጉሞች ውስጥ ብዙ ቁጥርና ቀኖች፣ በታይ፣ በላኦ፣ በክመርና በበርማ ቃላት መካከል የመስመር መቁረጫዎች፣ እንዲሁም የWindows የንጽጽር ገጽታዎች።
+
+**ገና ያልተሞከረ፦** ያዳመጥነው ብቸኛ ስክሪን አንባቢ Orca ነው። ለGodot አንባቢም በገጹ ላይ ምን እንዳለ ይነገረዋል፣ ግን እዚያ ገጽ የሚያነብ ፈተና የለም። NVDA፣ Narrator፣ VoiceOver፣ TalkBack፣ ማብሪያ ወይም የብሬል ማሳያ የምትጠቀሙ ከሆነ [እንዴት እንደነበር ንገሩን](#tried-by-humans)። ጥሩ ነው ብለን ከመገመት መጥፎ ነው ሲባል መስማት እንመርጣለን።
 
 <a id="tried-by-humans"></a>
 
@@ -508,7 +585,8 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20computer&amp;place=Browser%20on%20a%20computer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-dark.svg"><img alt="Rating for Browser on a computer" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web.svg"></picture></a></td>
 <td nowrap>በስልክ ወይም በታብሌት ላይ ብራውዘር<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Browser%20on%20a%20phone%20or%20tablet&amp;place=Browser%20on%20a%20phone%20or%20tablet"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone-dark.svg"><img alt="Rating for Browser on a phone or tablet" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/web-phone.svg"></picture></a></td>
-<td></td>
+<td nowrap>Cloud Phone<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Cloud%20Phone&amp;place=Cloud%20Phone"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone-dark.svg"><img alt="Rating for Cloud Phone" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/cloud-phone.svg"></picture></a></td>
 </tr>
 <tr>
 <td rowspan="3"><b>🎮 የጌም ሞተሮች</b></td>
@@ -552,6 +630,20 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Overlay%20in%20OBS&amp;place=Overlay%20in%20OBS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs-dark.svg"><img alt="Rating for Overlay in OBS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/obs.svg"></picture></a></td>
 </tr>
 <tr>
+<td rowspan="1"><b>📺 ቴሌቪዥኖች</b></td>
+<td nowrap>Android TV ወይም Google TV<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Android%20TV%20or%20Google%20TV&amp;place=Android%20TV%20or%20Google%20TV"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv-dark.svg"><img alt="Rating for Android TV or Google TV" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/tv.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td rowspan="1"><b>📖 ኢ-ሪደሮች</b></td>
+<td nowrap>reMarkable ወይም Kobo<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20reMarkable%20or%20Kobo&amp;place=reMarkable%20or%20Kobo"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader-dark.svg"><img alt="Rating for reMarkable or Kobo" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td rowspan="1"><b>⌚ ሰዓቶችና መኪናዎች</b></td>
 <td nowrap>የWear OS ሰዓት<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Wear%20OS%20watch&amp;place=Wear%20OS%20watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear-dark.svg"><img alt="Rating for Wear OS watch" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear.svg"></picture></a></td>
@@ -569,22 +661,31 @@ cargo add ruin --features window,im,widgets
 <td></td>
 </tr>
 <tr>
+<td rowspan="1"><b>👓 ስማርት መነጽሮች</b></td>
+<td nowrap>Meta Ray-Ban Display<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Meta%20Ray-Ban%20Display&amp;place=Meta%20Ray-Ban%20Display"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display-dark.svg"><img alt="Rating for Meta Ray-Ban Display" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ray-ban-display.svg"></picture></a></td>
+<td nowrap>Even Realities G2<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Even%20Realities%20G2&amp;place=Even%20Realities%20G2"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2-dark.svg"><img alt="Rating for Even Realities G2" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/even-g2.svg"></picture></a></td>
+<td></td>
+</tr>
+<tr>
 <td rowspan="2"><b>👾 የእጅ ኮንሶሎች</b></td>
+<td nowrap>Nintendo DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%20DS&amp;place=Nintendo%20DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds-dark.svg"><img alt="Rating for Nintendo DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds.svg"></picture></a></td>
 <td nowrap>Nintendo 3DS<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
 <td nowrap>PS Vita<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
-<td nowrap>Sony PSP<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 <td nowrap>Linux የሚያስኬድ ሬትሮ የእጅ ኮንሶል<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
 <td></td>
-<td></td>
 </tr>
 <tr>
-<td rowspan="3"><b>🕹️ ትናንሽ ነገሮች</b></td>
+<td rowspan="4"><b>🕹️ ትናንሽ ነገሮች</b></td>
 <td nowrap>የተከተተ የLinux መሣሪያ<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -593,12 +694,20 @@ cargo add ruin --features window,im,widgets
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Game%20Boy%20Advance&amp;place=Game%20Boy%20Advance"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba-dark.svg"><img alt="Rating for Game Boy Advance" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Analogue Pocket<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Analogue%20Pocket&amp;place=Analogue%20Pocket"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket-dark.svg"><img alt="Rating for Analogue Pocket" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket.svg"></picture></a></td>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
+</tr>
+<tr>
+<td nowrap>Flipper Zero<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 <td nowrap>TI-89<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
+<td nowrap>NumWorks<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20NumWorks&amp;place=NumWorks"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks-dark.svg"><img alt="Rating for NumWorks" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks.svg"></picture></a></td>
 </tr>
 <tr>
 <td nowrap>Pebble<br>
