@@ -13,6 +13,8 @@ publish = false
 ruin = { workspace = true, features = ["threads", "inspect", "math"] }
 # Reads and writes the Lottie suite's reference images.
 png.workspace = true
+# What a browser reads the tests' files with, which aren't all UTF-8.
+encoding_rs = "0.8.42"
 
 [lints]
 workspace = true

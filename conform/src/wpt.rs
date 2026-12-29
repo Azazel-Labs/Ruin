@@ -15,13 +15,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use encoding_rs::Encoding;
 use ruin::dom::json;
 use ruin::paint::cpu::{Image, Renderer};
 use ruin::style::Origin;
 use ruin::style::values::Color;
 use ruin::{Document, FaceInfo, Severity};
 
-use crate::VIEWPORT;
+use crate::{VIEWPORT, encoding};
 
 /// The commit of web-platform-tests that `wpt/passing.txt` is for.
 const REVISION: &str = include_str!("../wpt/revision.txt");
@@ -323,19 +324,8 @@ fn needs(html: &str) -> Option<&'static str> {
     }
 }
 
-fn read(root: &Path, path: &str) -> Result<String, String> {
-    let bytes = std::fs::read(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
-    let utf16 = |of: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = bytes[2..].as_chunks().0.iter().map(|&c| of(c)).collect();
-        String::from_utf16_lossy(&units)
-    };
-    Ok(match bytes {
-        _ if bytes.starts_with(&[0xff, 0xfe]) => utf16(u16::from_le_bytes),
-        _ if bytes.starts_with(&[0xfe, 0xff]) => utf16(u16::from_be_bytes),
-        _ => String::from_utf8_lossy(&bytes)
-            .trim_start_matches('\u{feff}')
-            .to_string(),
-    })
+fn read(root: &Path, path: &str) -> Result<(String, &'static Encoding), String> {
+    encoding::page(&root.join(path)).map_err(|e| format!("{path}: {e}"))
 }
 
 fn is_xhtml(path: &str) -> bool {
@@ -503,7 +493,7 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
         if !take(&path) {
             continue;
         }
-        let Ok(html) = read(root, &path) else { continue };
+        let Ok((html, _)) = read(root, &path) else { continue };
         let references = references(&path, &html);
         let mut leave = |why| *left.entry(why).or_default() += 1;
         if references.is_empty() {
@@ -529,7 +519,7 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
         let why = needs(&html).or_else(|| {
             references
                 .iter()
-                .find_map(|r| read(root, &r.path).ok().and_then(|h| needs(&h)))
+                .find_map(|r| read(root, &r.path).ok().and_then(|(h, _)| needs(&h)))
         });
         if let Some(why) = why {
             leave(why);
@@ -560,7 +550,7 @@ struct Drawn {
 
 /// Draws a page, and tells `how` if asked.
 fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, String> {
-    let mut html = read(root, path)?;
+    let (mut html, encoding) = read(root, path)?;
     if is_xhtml(path) {
         html = html_of_xhtml(&html);
     }
@@ -572,10 +562,13 @@ fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, Stri
     doc.load_links_with(|href| {
         // Every page has Ahem already.
         let css = match href.ends_with("fonts/ahem.css") {
-            true => Vec::new(),
-            false => file(href)?,
+            true => String::new(),
+            false => {
+                let at = resolve(path, href).ok_or("not in the tests")?;
+                encoding::sheet(&root.join(at), encoding::of_link(&html, href, encoding))?
+            }
         };
-        Ok((href.to_string(), String::from_utf8_lossy(&css).into_owned()))
+        Ok((href.to_string(), css))
     });
     doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
     doc.load_images_with(file);

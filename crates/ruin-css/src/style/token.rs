@@ -150,6 +150,14 @@ pub fn tokenize(text: &str) -> Vec<Token<'_>> {
     out
 }
 
+/// [`tokenize`], for a whole style sheet: what marks a file as Unicode, which many editors on Windows write at its start,
+/// isn't part of its first rule.
+pub(crate) fn tokenize_sheet(text: &str) -> Vec<Token<'_>> {
+    let mut out = Vec::with_capacity(text.len() / 3);
+    tokenize_from(text, if text.starts_with('\u{feff}') { 3 } else { 0 }, &mut out);
+    out
+}
+
 /// An empty token list with `spare`'s memory, for text of any lifetime; [`spare_tokens`] gives the memory back.
 pub fn reuse_tokens<'a>(spare: &mut Vec<Token<'static>>) -> Vec<Token<'a>> {
     let mut v = std::mem::take(spare);
@@ -166,8 +174,12 @@ pub fn spare_tokens(mut v: Vec<Token<'_>>) -> Vec<Token<'static>> {
 
 /// [`tokenize`], appending to `out`.
 pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
+    tokenize_from(text, 0, out);
+}
+
+/// [`tokenize_into`], of `text` from byte `i`.
+fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
     let b = text.as_bytes();
-    let mut i = 0;
     while i < b.len() {
         let start = i;
         let c = b[i];

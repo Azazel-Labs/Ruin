@@ -234,7 +234,7 @@ impl Document {
     /// beside it, if it did.
     pub fn open(path: impl AsRef<Path>) -> std::io::Result<Document> {
         let path = path.as_ref();
-        let html = std::fs::read_to_string(path)?;
+        let html = text_file(path)?;
         let mut cooked = path.as_os_str().to_owned();
         cooked.push(".cooked");
         // One of another build of Ruin is as good as none.
@@ -793,7 +793,7 @@ impl Document {
         let mut linked = Vec::new();
         self.load_links_with(|href| {
             let file: PathBuf = dir.join(href);
-            let css = std::fs::read_to_string(&file).map_err(|e| e.to_string());
+            let css = text_file(&file).map_err(|e| e.to_string());
             let name = file.display().to_string();
             linked.push(file);
             css.map(|css| (name, css))
@@ -1069,4 +1069,21 @@ fn animation_image(src: &str, file: &str) -> String {
         Some(k) => format!("{}{file}", &src[..=k]),
         None => file.to_string(),
     }
+}
+
+/// The text of a page's or a style sheet's file. It's UTF-8, or the UTF-16 that some of Windows' own programs write, whose
+/// first two bytes say so; what marks the start of either isn't part of the text.
+fn text_file(path: &Path) -> std::io::Result<String> {
+    let mut bytes = std::fs::read(path)?;
+    let wide = |of: fn([u8; 2]) -> u16, bytes: &[u8]| {
+        let units: Vec<u16> = bytes[2..].as_chunks().0.iter().map(|&two| of(two)).collect();
+        String::from_utf16(&units).map_err(std::io::Error::other)
+    };
+    match &bytes[..] {
+        [0xff, 0xfe, ..] => return wide(u16::from_le_bytes, &bytes),
+        [0xfe, 0xff, ..] => return wide(u16::from_be_bytes, &bytes),
+        [0xef, 0xbb, 0xbf, ..] => drop(bytes.drain(..3)),
+        _ => {}
+    }
+    String::from_utf8(bytes).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "it isn't text in UTF-8"))
 }

@@ -13,6 +13,7 @@
 
 mod ahem;
 mod compatibility;
+mod encoding;
 pub mod lottie;
 pub mod wpt;
 

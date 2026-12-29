@@ -29,7 +29,7 @@ use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 use crate::style::animation::Keyframes;
 use crate::style::props::{self, Decl, DeclError};
 use crate::style::selector::{self, Selector};
-use crate::style::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into};
+use crate::style::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into, tokenize_sheet};
 
 /// Where a sheet comes from; author sheets win over the user-agent sheet whatever the specificity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -188,7 +188,7 @@ fn parse_any_sheet(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
-    let toks = nesting::flatten(tokenize(text), source, base, diags);
+    let toks = nesting::flatten(tokenize_sheet(text), source, base, diags);
     let container_units = crate::style::values::has_container_units(&toks);
     // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size list.
     let mut decls = Vec::new();
@@ -265,7 +265,7 @@ fn parse_any_sheet(
                     continue;
                 }
                 // A sheet's encoding, and only at its start: it's text by the time it's here.
-                if lower == "charset" && span.start == 0 {
+                if lower == "charset" && i == 0 {
                     i = end;
                     continue;
                 }
