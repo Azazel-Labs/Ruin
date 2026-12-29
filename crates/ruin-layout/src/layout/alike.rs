@@ -27,6 +27,10 @@ impl Builder<'_> {
             return None;
         }
         let block = self.styles.get(owner)?;
+        // Its first line is as its width has it (see `FirstLine`).
+        if block.text_spacing().indent_fraction != 0.0 {
+            return None;
+        }
         let at = |s: &ComputedStyle| std::ptr::from_ref(s) as usize;
         let inline = match &self.tree.node(node).kind {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.

@@ -765,7 +765,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("text-wrap-style", "text", "auto | balance | pretty | stable"),
     inh("tab-size", "text", "<number [0,∞]> | <length [0,∞]>"),
     // Percentages aren't: a leaf's runs are built before its block's width is known.
-    inh("text-indent", "text", "<length> && each-line?"),
+    inh("text-indent", "text", "<length-percentage> && each-line?"),
     // `auto` is `manual`: there are no hyphenation dictionaries.
     inh("hyphens", "text", "none | manual | auto"),
     inh("hyphenate-character", "text", "auto | <string>"),

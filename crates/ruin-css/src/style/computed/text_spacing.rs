@@ -153,6 +153,8 @@ pub struct TextSpacing {
     /// `text-indent` in pixels, and whether it's `each-line` (after each forced break too).
     pub indent: f32,
     pub indent_each_line: bool,
+    /// What more of the block's width `text-indent` is, as a fraction: its percentage.
+    pub indent_fraction: f32,
     pub align_last: TextAlignLast,
     pub justify: TextJustify,
     pub wrap_style: TextWrapStyle,
@@ -174,6 +176,7 @@ impl Default for TextSpacing {
             tab_size: TabSize::Spaces(8.0),
             indent: 0.0,
             indent_each_line: false,
+            indent_fraction: 0.0,
             align_last: TextAlignLast::Auto,
             justify: TextJustify::Auto,
             wrap_style: TextWrapStyle::Auto,
