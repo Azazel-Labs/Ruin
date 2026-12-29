@@ -1507,7 +1507,8 @@ void ruin_image_free(RuinImage *image);
 // page writes it, and is valid until the next call on the document, which may be the one that hands the file over
 // (`ruin_document_load_file`) or says that there is none (`ruin_document_file_failed`). Each file is named until
 // one of those is called for it, style sheets first, as they and animations name more files. `RUIN_FILE_NONE` when no
-// file is left. A change to the page can make it name others: ask again after one that adds markup.
+// file is left. A file written into the page, in a `data:` address, isn't named: Ruin reads it itself. A change to the page
+// can make it name others: ask again after one that adds markup.
 //
 // Safety:
 // `doc` is null or a live document; `out` is null or writable.

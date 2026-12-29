@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::cook::Cooked;
 use crate::document::Document;
+use crate::document::data_address::{self, data_address};
 use crate::paint::image::Image;
 
 /// The files a page names, which are its style sheets, animations, images and fonts, for a host that reads files in
@@ -170,14 +171,18 @@ impl PageFiles {
             (Kind::Font, doc.wanted_fonts()),
         ];
         let mut wanted: Vec<String> = Vec::new();
+        let mut written: Vec<String> = Vec::new();
         for (kind, srcs) in named {
             for src in srcs {
                 if self.asked.iter().any(|a| a.kind == kind && a.src == src) {
                     continue;
                 }
-                let path = beside(&self.page, &src);
-                if !wanted.contains(&path) {
-                    wanted.push(path.clone());
+                let (path, list) = match data_address::is(&src) {
+                    true => (src.clone(), &mut written),
+                    false => (beside(&self.page, &src), &mut wanted),
+                };
+                if !list.contains(&path) {
+                    list.push(path.clone());
                 }
                 self.asked.push(Asked {
                     kind,
@@ -185,6 +190,21 @@ impl PageFiles {
                     path,
                     answered: false,
                 });
+            }
+        }
+        // What's written into the page is read here, and may name files in turn.
+        for address in &written {
+            match data_address(address) {
+                Some(Ok(bytes)) => self.give(doc, address, Ok(&bytes)),
+                Some(Err(why)) => self.give(doc, address, Err(why)),
+                None => {}
+            }
+        }
+        if !written.is_empty() {
+            for path in self.wanted(doc) {
+                if !wanted.contains(&path) {
+                    wanted.push(path);
+                }
             }
         }
         wanted
@@ -287,6 +307,8 @@ impl PageFiles {
         };
         match self.read.iter_mut().find(|r| r.path == path) {
             Some(read) => read.was = was,
+            // No file to watch.
+            None if data_address::is(path) => {}
             None => self.read.push(Read {
                 path: path.to_owned(),
                 was,

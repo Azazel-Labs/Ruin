@@ -61,6 +61,10 @@ pub use crate::style::{ComputedStyle, Origin, Styles, spec_json};
 pub use crate::text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
 pub use classes::{ClassError, ClassId};
 pub use cues::{Cue, CueKind};
+pub use data_address::data_address;
+#[cfg(feature = "browser")]
+pub(crate) use data_address::percent_decoded;
+use data_address::short;
 pub use density::{DensitySource, InputDistances, ScreenDensity, edid_size_mm};
 pub use domain::FocusDomain;
 pub use drag::{Drag, DragData, DragItem, DragKind, DragSource};
@@ -122,6 +126,7 @@ mod cook;
 pub(crate) mod copied;
 mod cues;
 mod curve;
+mod data_address;
 mod define;
 mod deltas;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};

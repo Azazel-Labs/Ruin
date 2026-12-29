@@ -15,6 +15,8 @@
 
 use std::collections::HashSet;
 
+use ruin::document::data_address;
+
 use crate::document::{RuinDocument, byte_slice};
 use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RuinStatus, RuinStr, keep, utf8, with, with_status};
 
@@ -46,7 +48,8 @@ impl Refused {
 /// page writes it, and is valid until the next call on the document, which may be the one that hands the file over
 /// ([`ruin_document_load_file`]) or says that there is none ([`ruin_document_file_failed`]). Each file is named until
 /// one of those is called for it, style sheets first, as they and animations name more files. [`RUIN_FILE_NONE`] when no
-/// file is left. A change to the page can make it name others: ask again after one that adds markup.
+/// file is left. A file written into the page, in a `data:` address, isn't named: Ruin reads it itself. A change to the page
+/// can make it name others: ask again after one that adds markup.
 ///
 /// # Safety
 ///
@@ -58,16 +61,39 @@ pub unsafe extern "C" fn ruin_document_wanted_file(doc: *mut RuinDocument, out: 
     unsafe {
         with(doc, RUIN_FILE_NONE, |d| {
             let out = out.as_mut().ok_or_else(|| Fail::null("out"))?;
-            let (page, refused) = (&d.doc, &d.refused);
-            let wanted = refused
-                .first(RUIN_FILE_STYLESHEET, page.wanted_stylesheets())
-                .or_else(|| refused.first(RUIN_FILE_ANIMATION, page.wanted_animations()))
-                .or_else(|| refused.first(RUIN_FILE_IMAGE, page.wanted_images()))
-                .or_else(|| refused.first(RUIN_FILE_FONT, page.wanted_fonts()));
-            let (kind, name) = wanted.unwrap_or_default();
+            let (kind, name) = next(d).unwrap_or_default();
             *out = keep(&mut d.out, &name);
             Ok(kind)
         })
+    }
+}
+
+/// The next file that `d` wants from its host. One written into the page, in a `data:` address, is read here instead.
+fn next(d: &mut RuinDocument) -> Option<(u32, String)> {
+    loop {
+        let (page, refused) = (&d.doc, &d.refused);
+        let (kind, name) = refused
+            .first(RUIN_FILE_STYLESHEET, page.wanted_stylesheets())
+            .or_else(|| refused.first(RUIN_FILE_ANIMATION, page.wanted_animations()))
+            .or_else(|| refused.first(RUIN_FILE_IMAGE, page.wanted_images()))
+            .or_else(|| refused.first(RUIN_FILE_FONT, page.wanted_fonts()))?;
+        let Some(bytes) = data_address(&name) else {
+            return Some((kind, name));
+        };
+        if let Err(why) = bytes.and_then(|bytes| load(d, kind, &name, &bytes)) {
+            refuse(d, kind, name, &why);
+        }
+    }
+}
+
+/// Loads the file that the page of `d` names as `name`, of a `kind` there is.
+fn load(d: &mut RuinDocument, kind: u32, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let text = || std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned());
+    match kind {
+        RUIN_FILE_STYLESHEET => text().map(|css| d.doc.load_stylesheet(name, css)),
+        RUIN_FILE_ANIMATION => text().and_then(|json| d.doc.load_animation(name, json)),
+        RUIN_FILE_IMAGE => d.doc.load_image(name, bytes).map_err(|e| e.to_string()),
+        _ => d.doc.load_font(name, bytes),
     }
 }
 
@@ -96,15 +122,10 @@ pub unsafe extern "C" fn ruin_document_load_file(
             // Copied, as it may be the document's own string.
             let name = utf8(name, "name")?.to_owned();
             let bytes = byte_slice(bytes, len, "bytes")?;
-            let text = || std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned());
-            let loaded = match kind {
-                RUIN_FILE_STYLESHEET => text().map(|css| d.doc.load_stylesheet(&name, css)),
-                RUIN_FILE_ANIMATION => text().and_then(|json| d.doc.load_animation(&name, json)),
-                RUIN_FILE_IMAGE => d.doc.load_image(&name, bytes).map_err(|e| e.to_string()),
-                RUIN_FILE_FONT => d.doc.load_font(&name, bytes),
-                _ => return Err(unknown(kind)),
-            };
-            loaded.map_err(|why| {
+            if !(RUIN_FILE_STYLESHEET..=RUIN_FILE_FONT).contains(&kind) {
+                return Err(unknown(kind));
+            }
+            load(d, kind, &name, bytes).map_err(|why| {
                 let message = format!("{name}: {why}");
                 refuse(d, kind, name, &why);
                 Fail::new(RUIN_ERROR_FORMAT, message)

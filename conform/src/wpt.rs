@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
-use ruin::components::browser::url;
+use ruin::document::data_address;
 use ruin::dom::json;
 use ruin::paint::cpu::{Image, Renderer};
 use ruin::style::Origin;
@@ -281,7 +281,7 @@ fn tags<'a>(html: &'a str, name: &'a str) -> impl Iterator<Item = &'a str> {
                 rest = comment.split_once("-->").map_or("", |(_, r)| r);
                 continue;
             }
-            let end = rest.find('>').unwrap_or(rest.len());
+            let end = tag_end(rest).unwrap_or(rest.len());
             let tag = &rest[..end];
             let after = &rest[end..];
             rest = match tag.get(..5).is_some_and(|n| n.eq_ignore_ascii_case("style")) {
@@ -322,7 +322,7 @@ fn resolve(base: &str, href: &str) -> Option<String> {
 
 /// The file that a `data:` address is itself, or why it can't be read; none for other addresses.
 fn in_address(href: &str) -> Option<Result<Vec<u8>, String>> {
-    url::data(href.trim().split('#').next().unwrap_or_default())
+    data_address(href.trim())
 }
 
 /// An address with each `%` and two hexadecimal digits as the byte they stand for, as the name of a file has it.
@@ -456,7 +456,7 @@ fn html_of_xhtml(xml: &str) -> String {
 /// Where the tag that `html` starts with ends, past any `>` in a quoted value.
 fn tag_end(html: &str) -> Option<usize> {
     let mut quote = None;
-    html.char_indices().find_map(|(i, c)| {
+    let end = html.char_indices().find_map(|(i, c)| {
         match (quote, c) {
             (Some(q), c) if q == c => quote = None,
             (None, '"' | '\'') => quote = Some(c),
@@ -464,7 +464,9 @@ fn tag_end(html: &str) -> Option<usize> {
             _ => {}
         }
         None
-    })
+    });
+    // A quote that's never closed is a letter like any other.
+    end.or_else(|| html.find('>'))
 }
 
 /// The text of an XML element that holds nothing else: without its comments, its entities read, and its CDATA as it is.
@@ -1280,6 +1282,8 @@ mod tests {
             "<!DOCTYPE html>\n<!-- a > b --><title>t</title><style>p > b {}</style >\n<body><p>x</p>"
         );
         assert_eq!(with_body("<head></head>x"), "<head></head><body>x");
+        let page = "<link title='w > max' rel=x><meta content=\"it's a > b\">";
+        assert_eq!(with_body(&format!("{page}<p>x")), format!("{page}<body><p>x"));
         assert_eq!(with_body("<BODY class=a>x"), "<BODY class=a>x");
         assert_eq!(with_body("<meta content='a > b'>x"), "<meta content='a > b'><body>x");
         // And its root and head, after the doctype and what's said before it.
