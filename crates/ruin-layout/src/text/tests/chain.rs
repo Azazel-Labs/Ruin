@@ -28,13 +28,12 @@ fn drawn_in(e: &mut TextEngine, text: &str, font: FontId) -> Vec<(usize, u16)> {
 }
 
 fn adjusted(metric: AdjustMetric, value: f32) -> FontDetails {
-    FontDetails {
-        size_adjust: Some(FontSizeAdjust {
-            metric,
-            value: Some(value),
-        }),
-        ..FontDetails::default()
-    }
+    let mut details = FontDetails::default();
+    details.size_adjust = Some(FontSizeAdjust {
+        metric,
+        value: Some(value),
+    });
+    details
 }
 
 #[test]
