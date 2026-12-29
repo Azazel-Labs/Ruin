@@ -15,7 +15,7 @@ fn all_expands_each_supported_longhand_once_and_rejects_ordinary_values() {
     assert!(!names.contains(&"all"));
     for property in props::PROPERTIES
         .iter()
-        .filter(|p| p.status == Status::Supported && p.name != "direction")
+        .filter(|p| p.status == Status::Supported && !matches!(p.name, "direction" | "unicode-bidi"))
     {
         for decl in props::parse(property.name, &tokenize("initial")).unwrap() {
             // A flow-relative longhand is reset through the physical sides it writes.

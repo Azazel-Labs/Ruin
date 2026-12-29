@@ -485,7 +485,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
-  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
+  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`
   (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
@@ -1005,7 +1005,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   inherited or initial value, with a warning; an invalid rule is dropped with an error. Hosts register them too
   (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>` and
   `<transform-function>`/`<transform-list>` syntaxes aren't supported yet (an error says so). Every supported
-  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction
+  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction, `unicode-bidi`
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative

@@ -737,6 +737,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("text-justify", "text", "auto | none | inter-word | inter-character"),
     inh("direction", "text", "ltr | rtl"),
+    p(
+        "unicode-bidi",
+        "text",
+        "normal | embed | isolate | bidi-override | isolate-override | plaintext",
+    ),
     inh(
         "writing-mode",
         "text",

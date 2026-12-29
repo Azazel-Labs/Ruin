@@ -181,6 +181,7 @@ impl Decl {
             Self::LineHeight(..) => "line-height",
             Self::TextAlign(..) | Self::TextAlignHeading => "text-align",
             Self::Direction(..) => "direction",
+            Self::UnicodeBidi(..) => "unicode-bidi",
             Self::WritingMode(..) => "writing-mode",
             Self::TextOrientation(..) => "text-orientation",
             Self::TextCombine(..) => "text-combine-upright",

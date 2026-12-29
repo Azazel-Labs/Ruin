@@ -27,6 +27,7 @@ rayon-core = { workspace = true, optional = true }
 glyphux-gpu.workspace = true
 brotli-decompressor.workspace = true
 bytemuck.workspace = true
+unicode-bidi.workspace = true
 
 [lints]
 workspace = true

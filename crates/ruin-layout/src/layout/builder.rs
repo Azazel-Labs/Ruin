@@ -783,13 +783,19 @@ impl Builder<'_> {
         } else {
             self.leaf_trim(owner, run, choice.font)
         };
+        // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
+        let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
+            reads_from_right(&read.content.text)
+        } else {
+            style.used_direction() == TextDirection::Rtl
+        };
         let c = LeafContent {
             content: read.content,
             wrap: read.wrap && !token,
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
             // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
-            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
+            align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style, rtl)),
             wrap_style: spacing::wrap_style(style),
             metrics: crate::text::LineMetrics {
                 // Each run has its own, or its fonts' for `normal`.
@@ -797,7 +803,7 @@ impl Builder<'_> {
                 strut: Some(strut),
                 trim,
             },
-            base_rtl: style.used_direction() == TextDirection::Rtl,
+            base_rtl: rtl,
             max_lines: style.line_clamp,
             fit: text_fit(style),
             floats: read.floats,
@@ -827,6 +833,17 @@ impl Builder<'_> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
+        // An inline element around a block has its text in blocks of its own.
+        // DEBT(until a field's caret knows of letters it can't be between): one in a field does nothing.
+        let around = if style.unicode_bidi == UnicodeBidi::Normal || self.replaced.is_field_text(self.tree, owner) {
+            None
+        } else {
+            let of = if style.display.is_inline() { embed } else { block_embed };
+            of(style.unicode_bidi, style.used_direction() == TextDirection::Rtl)
+        };
+        if let Some(e) = around {
+            b.embed(e);
+        }
         let mut next = Some(run.0);
         while let Some(n) = next {
             next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
@@ -864,7 +881,7 @@ impl Builder<'_> {
         {
             last.spacing.ends_at_break = last.edges[1] == 0.0;
         }
-        let blank = b.text.is_empty();
+        let blank = b.is_blank();
         c.text.clear();
         c.text.push_str(&b.text);
         c.run_styles.clear();
@@ -1084,7 +1101,17 @@ impl Builder<'_> {
                     let parent_style = self.styles.get(around).expect("parent style");
                     let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align.within(self.own_align(style, parent_style, true));
+                    // An image and the like that has a `unicode-bidi` goes as a letter of its `direction` does.
+                    let embed = (style.unicode_bidi != UnicodeBidi::Normal && style.display.is_inline())
+                        .then(|| embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl))
+                        .flatten();
+                    if let Some(e) = embed {
+                        b.embed(e);
+                    }
                     b.inline_box(node, s);
+                    if embed.is_some() {
+                        b.end_embed();
+                    }
                     return;
                 }
                 let (start, outer) = (b.text.len(), b.align);
@@ -1100,6 +1127,17 @@ impl Builder<'_> {
                     node,
                     range: start..start,
                 });
+                let embed = embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl);
+                if let Some(e) = embed {
+                    b.embed(e);
+                    // The element's edges go with its text.
+                    if before != 0.0 || after != 0.0 {
+                        let mut s = self.run_style(self.styling(node), own);
+                        s.0.align = b.align;
+                        b.begin(s);
+                        b.open();
+                    }
+                }
                 if before != 0.0 {
                     b.edge(false, before);
                 }
@@ -1128,7 +1166,11 @@ impl Builder<'_> {
                     b.edge(true, after);
                 }
                 b.align = outer;
+                let start = b.spans[span].range.start.max(start);
                 b.spans[span].range = start.min(b.text.len())..b.text.len();
+                if embed.is_some() {
+                    b.end_embed();
+                }
             }
             NodeKind::Document => {}
         }

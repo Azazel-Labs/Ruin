@@ -122,6 +122,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         line_height,
         text_align,
         direction,
+        unicode_bidi,
         writing_mode,
         text_orientation,
         text_combine,
@@ -292,6 +293,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *line_height == b.line_height
         && *text_align == b.text_align
         && *direction == b.direction
+        && *unicode_bidi == b.unicode_bidi
         && *writing_mode == b.writing_mode
         && *text_orientation == b.text_orientation
         && *text_combine == b.text_combine

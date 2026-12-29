@@ -34,7 +34,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
 - **Forms:** `::file-selector-button`
-- **Writing modes:** `unicode-bidi`
 - **Namespaces:** `@namespace`
 - **Syntax:** `@charset`
 - **Viewport:** `zoom`
@@ -274,11 +273,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:high-value`: selector
 - `:low-value`: selector
 - `:optimal-value`: selector
-
-### Writing modes (2, 1 everywhere, 0 most, 0 half)
-
-- `unicode-bidi`: property, **everywhere**
-- `glyph-orientation-vertical`: property
 
 ### Namespaces (1, 1 everywhere, 0 most, 0 half)
 
@@ -731,6 +725,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `marker-side`: property
 
+### Writing modes (1, 0 everywhere, 0 most, 0 half)
+
+- `glyph-orientation-vertical`: property
+
 ## Known differences to close
 
 - **appearance.** Has auto and Ruin's own host(<name>), a look the app draws. none is a warning: a control keeps Ruin's look until the page styles it, property by property.
@@ -741,7 +739,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Generated list-item counters.** Nested generated list items increment the shared list-item counter in tree order, following CSS Lists. Chrome 158 implicit pseudo increments and nested marker counter() values differ. Geometry comparisons remain independent of this explicitly recorded text difference.
 - **Cascade layers.** Layers and revert-layer are implemented. Layer identifiers support CSS escapes; active @supports and @media groups participate. Conditional layer order updates on resize. Container groups and shadow-tree encapsulation remain unsupported; rejected groups are diagnosed and do not establish layer order.
 - **Font and container units.** ex/ch/cap/ic are measured from the font, except in media queries; ch and ic are heights where their characters stand upright in a vertical line. Container units read the nearest query container from the last layout; small, large and dynamic viewport variants use the same host viewport.
-- **Writing direction.** direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. unicode-bidi, dir=auto, inline bidi markup, direction-aware ellipsis/editing and vertical writing remain incomplete.
+- **Writing direction.** direction sets the containing block's paragraph base for Unicode bidi reordering, mirrors boxes and resolves start/end alignment. Physical left/right text alignment stays physical. dir=auto, inline bidi markup (bdo, bdi, dir on an inline element), direction-aware ellipsis/editing and vertical writing remain incomplete.
 - **Word breaking.** word-break: auto-phrase and manual aren't read, and Thai, Lao, Khmer and Burmese break only at spaces, for want of dictionaries.
 - **Selector arguments.** :is(), :where(), :not(), and the strict of S filters in :nth-child()/:nth-last-child() accept complex-selector lists, including descendant/child/sibling combinators, with a shared nesting limit of 32. :nth-of-type()/:nth-last-of-type() do not accept of S. Pseudo-elements inside arguments and column combinators remain unsupported; :has() is listed separately. Filter keywords are ASCII-insensitive and pseudo-elements are rejected per Selectors 4; Chrome 158 differs on uppercase OF and of ::before.
 - **Select and menu type-ahead.** Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.

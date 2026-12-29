@@ -19,6 +19,7 @@ use crate::style::{CascadeInput, HighlightKind, HighlightStyle, Styles};
 use crate::document::characters::word_at;
 use crate::document::focus::User;
 use crate::document::letters::{self, caret, letters, nearest};
+use crate::document::text_range::said;
 use crate::document::{Document, NodeId};
 
 #[cfg(test)]
@@ -513,7 +514,7 @@ impl Document {
                 let from = (run.range.start as u32).max(range.start) as usize;
                 let to = (run.range.end as u32).min(range.end) as usize;
                 if from < to {
-                    out.push_str(&t.content.text[from..to]);
+                    out.push_str(&said(t, styles, from..to));
                 }
             }
         }

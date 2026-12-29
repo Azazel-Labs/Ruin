@@ -1,14 +1,15 @@
 //! Stretches of a page's text, named by the document's own text nodes: found by what they say, and placed in what's
 //! laid out, whose white space is collapsed and whose letters `text-transform` may have changed.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::SetError;
 use crate::dom::{NodeId, NodeKind, Tree};
 use crate::hash::FastMap;
-use crate::layout::{LayoutResult, Rect, TextLayout};
+use crate::layout::{LayoutResult, Rect, TextLayout, is_control};
 use crate::style::Styles;
-use crate::style::computed::{Display, Visibility};
+use crate::style::computed::{Display, UnicodeBidi, Visibility};
 use crate::style::lists::Position as ListPosition;
 
 use crate::document::{Document, Frame};
@@ -18,6 +19,17 @@ mod tests;
 
 /// The character an inline box takes in the text it's in.
 const OBJECT: char = '\u{fffc}';
+
+/// Bytes `range` of what `t` says, without the controls that `unicode-bidi` lays out around an element's text.
+pub(crate) fn said<'a>(t: &'a TextLayout, styles: &Styles, range: Range<usize>) -> Cow<'a, str> {
+    let text = &t.content.text[range];
+    let ordered = |n: NodeId| styles.get(n).is_some_and(|s| s.unicode_bidi != UnicodeBidi::Normal);
+    if text.contains(is_control) && (ordered(t.owner) || t.content.spans.iter().any(|s| ordered(s.node))) {
+        Cow::Owned(text.replace(is_control, ""))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
 
 /// A place in a document's text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -209,6 +221,8 @@ impl Cursor<'_> {
                         self.at = 0;
                     }
                     Some(OBJECT) if c != OBJECT => self.at += OBJECT.len_utf8(),
+                    // One `unicode-bidi` put there.
+                    Some(l) if is_control(l) && c != l => self.at += l.len_utf8(),
                     Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
                     // A line break's, or a space the document doesn't have.
                     Some(l) if l.is_whitespace() => self.at += l.len_utf8(),
@@ -461,7 +475,7 @@ impl Folded {
                 continue;
             }
             // What isn't drawn (a soft hyphen, and what stands for one that doesn't break) isn't looked for.
-            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') {
+            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') || is_control(c) {
                 continue;
             }
             for l in c.to_lowercase() {
@@ -733,7 +747,7 @@ impl Document {
             }
             last = Some(i);
             goes_on = self.starts_next(t.owner);
-            out.push_str(&t.content.text[r]);
+            out.push_str(&said(t, &frame.styles, r));
         }
         out
     }

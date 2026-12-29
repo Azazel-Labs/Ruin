@@ -359,6 +359,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             }
         }
         Decl::Direction(v) => s.direction = *v,
+        Decl::UnicodeBidi(v) => s.unicode_bidi = *v,
         Decl::WritingMode(v) => s.writing_mode = *v,
         Decl::TextOrientation(v) => s.text_orientation = *v,
         Decl::TextCombine(v) => s.text_combine = *v,
