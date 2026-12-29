@@ -237,8 +237,33 @@ Lit nothing()
     out_3.color = (0.0).xxxx;
     out_3.light = float4(0.0, 1.0, 0.0, 0.0);
     Lit _e24 = out_3;
-    const Lit lit_ = _e24;
-    return lit_;
+    const Lit lit_1 = _e24;
+    return lit_1;
+}
+
+float3 lit_(Lit in_4)
+{
+    float spec_1 = 0.0;
+    bool local_13 = (bool)0;
+
+    float3 n_3 = normalize(in_4.normal);
+    float3 l = normalize(in_4.light.xyz);
+    float4 _e8 = cam.eye;
+    float3 v_5 = normalize((_e8.xyz - in_4.world));
+    float diffuse = max(dot(n_3, l), 0.0);
+    float3 h = (l + v_5);
+    if (diffuse > 0.0) {
+        local_13 = (dot(h, h) > 0.0);
+    } else {
+        local_13 = false;
+    }
+    bool _e27 = local_13;
+    if (_e27) {
+        spec_1 = ((SHINE * (1.0 - in_4.light.w)) * pow(max(dot(n_3, normalize(h)), 0.0), SHININESS));
+    }
+    float k_1 = (AMBIENT + (0.7 * diffuse));
+    float _e48 = spec_1;
+    return clamp(((in_4.color.xyz * k_1) + (_e48).xxx), (0.0).xxx, (1.0).xxx);
 }
 
 Flat no_flat()
@@ -309,7 +334,7 @@ float2 left(float2 d)
     return float2(-(d.y), d.x);
 }
 
-Flat flat(FlatIn in_4, bool hidden)
+Flat flat(FlatIn in_5, bool hidden)
 {
     float4 color_4 = (float4)0;
     Placing shape = (Placing)0;
@@ -349,23 +374,23 @@ Flat flat(FlatIn in_4, bool hidden)
     float at_1 = (float)0;
     bool local_28 = (bool)0;
 
-    uint flags_3 = in_4.words.x;
+    uint flags_3 = in_5.words.x;
     uint mode = (flags_3 & 15u);
-    uint _e7 = in_4.words.y;
+    uint _e7 = in_5.words.y;
     color_4 = (float4(_e7 & 0xFF, _e7 >> 8 & 0xFF, _e7 >> 16 & 0xFF, _e7 >> 24) / 255.0);
     if (hidden) {
-        if (in_4.dash_side_hidden.w <= 0.0) {
+        if (in_5.dash_side_hidden.w <= 0.0) {
             const Flat _e14 = no_flat();
             const Flat flat_2 = _e14;
             return flat_2;
         }
         float _e16 = color_4.w;
-        color_4.w = (_e16 * in_4.dash_side_hidden.w);
+        color_4.w = (_e16 * in_5.dash_side_hidden.w);
     }
     float _e21 = color_4.w;
     float _e25 = cam.at.w;
     color_4.w = (_e21 * _e25);
-    bool world_7 = (in_4.u_unit.w == 0.0);
+    bool world_7 = (in_5.u_unit.w == 0.0);
     if (world_7) {
         local_14 = ((flags_3 & FACING) == 0u);
     } else {
@@ -385,10 +410,10 @@ Flat flat(FlatIn in_4, bool hidden)
     }
     bool _e52 = local_16;
     shape.local = _e52;
-    const float3 _e55 = put(in_4.a_s.xyz);
+    const float3 _e55 = put(in_5.a_s.xyz);
     a_1 = _e55;
-    u_1 = in_4.u_unit.xyz;
-    v_4 = in_4.v_width.xyz;
+    u_1 = in_5.u_unit.xyz;
+    v_4 = in_5.v_width.xyz;
     if ((flags_3 & FACING) != 0u) {
         float4 _e69 = cam.right;
         u_1 = _e69.xyz;
@@ -413,7 +438,7 @@ Flat flat(FlatIn in_4, bool hidden)
     }
     float3 _e92 = a_1;
     const float3 _e93 = to_view(_e92);
-    const float _e95 = units(in_4.a_s.w, in_4.u_unit.w, _e93.z);
+    const float _e95 = units(in_5.a_s.w, in_5.u_unit.w, _e93.z);
     s_1 = _e95;
     if (mode == OUTLINE) {
         local_18 = world_7;
@@ -428,7 +453,7 @@ Flat flat(FlatIn in_4, bool hidden)
     }
     bool _e110 = shape.local;
     if (_e110) {
-        shape.a = in_4.a_s.xyz;
+        shape.a = in_5.a_s.xyz;
     } else {
         float3 _e115 = a_1;
         shape.a = _e115;
@@ -439,10 +464,10 @@ Flat flat(FlatIn in_4, bool hidden)
     shape.u = _e119;
     float3 _e121 = v_4;
     shape.v = _e121;
-    const float3 _e124 = put(in_4.mid.xyz);
+    const float3 _e124 = put(in_5.mid.xyz);
     const float3 _e125 = to_view(_e124);
     float zm = _e125.z;
-    float3 c_4 = in_4.c_unit.xyz;
+    float3 c_4 = in_5.c_unit.xyz;
     float near = cam.eye.w;
     const Flat _e133 = no_flat();
     out_5 = _e133;
@@ -467,11 +492,11 @@ Flat flat(FlatIn in_4, bool hidden)
             float3 _e164 = v_4;
             float3 _e169 = u_1;
             float3 _e170 = v_4;
-            float3 n_3 = normalize((((_e160 * in_4.other_at.x) + (_e164 * in_4.other_at.y)) + (cross(_e169, _e170) * in_4.other_at.z)));
-            const float3 _e178 = spin(n_3);
+            float3 n_4 = normalize((((_e160 * in_5.other_at.x) + (_e164 * in_5.other_at.y)) + (cross(_e169, _e170) * in_5.other_at.z)));
+            const float3 _e178 = spin(n_4);
             bool _e180 = shape.local;
-            out_5.normal = (_e180 ? _e178 : n_3);
-            out_5.light = in_4.beyond_total.xyz;
+            out_5.normal = (_e180 ? _e178 : n_4);
+            out_5.light = in_5.beyond_total.xyz;
         }
         Flat _e185 = out_5;
         const Flat flat_3 = _e185;
@@ -499,9 +524,9 @@ Flat flat(FlatIn in_4, bool hidden)
         float3 _e207 = qb;
         const float2 _e208 = to_image(_e207);
         float2 d_2 = (_e206 - _e208);
-        float l = length(d_2);
-        const float _e215 = pixels(in_4.a_s.w, in_4.u_unit.w, zm);
-        if (!(!((l > 0.0)))) {
+        float l_1 = length(d_2);
+        const float _e215 = pixels(in_5.a_s.w, in_5.u_unit.w, zm);
+        if (!(!((l_1 > 0.0)))) {
             local_20 = !((_e215 > 0.0));
         } else {
             local_20 = true;
@@ -512,7 +537,7 @@ Flat flat(FlatIn in_4, bool hidden)
             const Flat flat_5 = _e227;
             return flat_5;
         }
-        float2 way_1 = (d_2 / (l).xx);
+        float2 way_1 = (d_2 / (l_1).xx);
         const float2 _e234 = left(way_1);
         float2 p_3 = ((_e206 - ((way_1 * _e215) * c_4.x)) + ((_e234 * _e215) * c_4.y));
         const float4 _e242 = image_clip(p_3, _e189.z, _e189.z);
@@ -573,12 +598,12 @@ Flat flat(FlatIn in_4, bool hidden)
     Placing _e324 = shape;
     const float3 _e325 = placed(_e324, c_4);
     Placing _e326 = shape;
-    const float3 _e329 = placed(_e326, in_4.other_at.xyz);
+    const float3 _e329 = placed(_e326, in_5.other_at.xyz);
     if ((flags_3 & EDGE) != 0u) {
         float4 _e339 = cam.eye;
         float3 m = (((_e325 + _e329) * 0.5) - _e339.xyz);
-        const float3 _e344 = facing(in_4.beyond_total.xyz);
-        const float3 _e347 = facing(in_4.second_normal.xyz);
+        const float3 _e344 = facing(in_5.beyond_total.xyz);
+        const float3 _e347 = facing(in_5.second_normal.xyz);
         if (dot(_e344, _e344) > 0.0) {
             local_21 = (dot(_e344, m) < 0.0);
         } else {
@@ -623,7 +648,7 @@ Flat flat(FlatIn in_4, bool hidden)
     }
     bool second = ((flags_3 & SECOND) != 0u);
     joined = ((flags_3 & (second ? JOIN_SECOND : JOIN_FIRST)) != 0u);
-    along = in_4.other_at.w;
+    along = in_5.other_at.w;
     float _e409 = qp.z;
     if (_e409 < lim) {
         float _e412 = qp.z;
@@ -633,7 +658,7 @@ Flat flat(FlatIn in_4, bool hidden)
         float3 _e420 = qp;
         float3 _e421 = qo;
         qp = lerp(_e420, _e421, t);
-        float to_other = (length((in_4.other_at.xyz - c_4)) * (second ? -1.0 : 1.0));
+        float to_other = (length((in_5.other_at.xyz - c_4)) * (second ? -1.0 : 1.0));
         float _e431 = along;
         along = (_e431 + (t * to_other));
         cut = true;
@@ -653,9 +678,9 @@ Flat flat(FlatIn in_4, bool hidden)
     const float2 _e452 = to_image(_e451);
     float3 _e453 = qo;
     const float2 _e454 = to_image(_e453);
-    const float _e459 = pixels(in_4.v_width.w, in_4.c_unit.w, zm);
+    const float _e459 = pixels(in_5.v_width.w, in_5.c_unit.w, zm);
     float _e466 = cam.forward.w;
-    float hw = (max(_e459, (asfloat(in_4.words.w) * _e466)) * 0.5);
+    float hw = (max(_e459, (asfloat(in_5.words.w) * _e466)) * 0.5);
     if (!((hw > 0.0))) {
         const Flat _e474 = no_flat();
         const Flat flat_10 = _e474;
@@ -673,14 +698,14 @@ Flat flat(FlatIn in_4, bool hidden)
     float2 _e487 = dir;
     float2 _e488 = dir;
     float2 way_2 = (second ? -(_e488) : _e487);
-    float side = in_4.dash_side_hidden.z;
+    float side = in_5.dash_side_hidden.z;
     const float2 _e493 = left(way_2);
     offset = ((_e493 * side) * hw);
     uint cap = ((flags_3 >> CAP_SHIFT) & 3u);
     bool _e503 = joined;
     if (_e503) {
         Placing _e504 = shape;
-        const float3 _e507 = placed(_e504, in_4.beyond_total.xyz);
+        const float3 _e507 = placed(_e504, in_5.beyond_total.xyz);
         const float3 _e508 = to_view(_e507);
         if (_e508.z >= lim) {
             const float2 _e511 = to_image(_e508);
@@ -695,9 +720,9 @@ Flat flat(FlatIn in_4, bool hidden)
             if (_e526) {
                 const float2 _e529 = left((nb / (lb).xx));
                 float2 m_1 = normalize((_e493 + _e529));
-                float k_1 = dot(m_1, _e493);
-                if (k_1 > 0.25) {
-                    offset = (((m_1 * side) * hw) / (k_1).xx);
+                float k_2 = dot(m_1, _e493);
+                if (k_2 > 0.25) {
+                    offset = (((m_1 * side) * hw) / (k_2).xx);
                 } else {
                     ext = hw;
                 }
@@ -738,9 +763,9 @@ Flat flat(FlatIn in_4, bool hidden)
     const float4 _e573 = image_clip(corner_1, _e560, (_e571 ? _e563 : _e562));
     out_5.position = _e573;
     if ((flags_3 & DASHED) != 0u) {
-        const float _e585 = units(in_4.dash_side_hidden.x, float((in_4.words.z & 3u)), zm);
+        const float _e585 = units(in_5.dash_side_hidden.x, float((in_5.words.z & 3u)), zm);
         on = _e585;
-        const float _e596 = units(in_4.dash_side_hidden.y, float(((in_4.words.z >> 2u) & 3u)), zm);
+        const float _e596 = units(in_5.dash_side_hidden.y, float(((in_5.words.z >> 2u) & 3u)), zm);
         off = _e596;
         float _e598 = on;
         float _e599 = off;
@@ -757,7 +782,7 @@ Flat flat(FlatIn in_4, bool hidden)
         bool _e616 = local_28;
         if (_e616) {
             float _e619 = s_1;
-            float total = (in_4.beyond_total.w * _e619);
+            float total = (in_5.beyond_total.w * _e619);
             float _e621 = period;
             float _e627 = period;
             float fit = ((total / max(round((total / _e621)), 1.0)) / _e627);
@@ -808,9 +833,9 @@ VertexOutput_vs_round vs_round(float4 v : LOC0, float4 a_r : LOC1, float4 b_unit
     bool _e43 = local;
     if (_e43) {
         const Lit _e44 = nothing();
-        const Lit lit_1 = _e44;
-        const VertexOutput_vs_round lit_1_ = { lit_1.normal, lit_1.world, lit_1.color, lit_1.light, lit_1.position };
-        return lit_1_;
+        const Lit lit_2 = _e44;
+        const VertexOutput_vs_round lit_2_ = { lit_2.normal, lit_2.world, lit_2.color, lit_2.light, lit_2.position };
+        return lit_2_;
     }
     float3 ab = (world_8 ? (b_unit.xyz - a_r.xyz) : (_e8 - _e6));
     float4 _e52 = cam.eye;
@@ -837,22 +862,22 @@ VertexOutput_vs_round vs_round(float4 v : LOC0, float4 a_r : LOC1, float4 b_unit
     float3 y = cross(_e93, _e94);
     float3 _e96 = x;
     float3 _e102 = z;
-    float3 n_4 = (((_e96 * v.x) + (y * v.y)) + (_e102 * v.z));
-    const float3 _e112 = way((n_4 * _e27));
-    float3 p_4 = (((v.w > 0.5) ? _e8 : _e6) + (world_8 ? _e112 : (n_4 * _e27)));
+    float3 n_5 = (((_e96 * v.x) + (y * v.y)) + (_e102 * v.z));
+    const float3 _e112 = way((n_5 * _e27));
+    float3 p_4 = (((v.w > 0.5) ? _e8 : _e6) + (world_8 ? _e112 : (n_5 * _e27)));
     const float3 _e117 = to_view(p_4);
     const float4 _e118 = to_clip(_e117);
     out_.position = _e118;
-    const float3 _e120 = spin(n_4);
-    out_.normal = (world_8 ? _e120 : n_4);
+    const float3 _e120 = spin(n_5);
+    out_.normal = (world_8 ? _e120 : n_5);
     out_.world = p_4;
     float _e129 = cam.at.w;
     out_.color = float4(color.xyz, (color.w * _e129));
     out_.light = light;
     Lit _e133 = out_;
-    const Lit lit_2 = _e133;
-    const VertexOutput_vs_round lit_2_ = { lit_2.normal, lit_2.world, lit_2.color, lit_2.light, lit_2.position };
-    return lit_2_;
+    const Lit lit_3 = _e133;
+    const VertexOutput_vs_round lit_3_ = { lit_3.normal, lit_3.world, lit_3.color, lit_3.light, lit_3.position };
+    return lit_3_;
 }
 
 VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 center_taper : LOC2, float4 across : LOC3, float4 up : LOC4, float4 deep : LOC5, float4 color_1 : LOC6, float4 light_1 : LOC7)
@@ -867,10 +892,10 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
     float3 c_5 = center_taper.xyz;
     float taper = center_taper.w;
     float3 u_2 = across.xyz;
-    float3 v_5 = up.xyz;
+    float3 v_6 = up.xyz;
     float3 w = deep.xyz;
     if (!((dot(u_2, u_2) == 0.0))) {
-        local_1 = (dot(v_5, v_5) == 0.0);
+        local_1 = (dot(v_6, v_6) == 0.0);
     } else {
         local_1 = true;
     }
@@ -883,9 +908,9 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
     bool _e31 = local_2;
     if (_e31) {
         const Lit _e32 = nothing();
-        const Lit lit_3 = _e32;
-        const VertexOutput_vs_block lit_3_ = { lit_3.normal, lit_3.world, lit_3.color, lit_3.light, lit_3.position };
-        return lit_3_;
+        const Lit lit_4 = _e32;
+        const VertexOutput_vs_block lit_4_ = { lit_4.normal, lit_4.world, lit_4.color, lit_4.light, lit_4.position };
+        return lit_4_;
     }
     uint2 loop_bound = uint2(4294967295u, 4294967295u);
     bool loop_init = true;
@@ -910,42 +935,42 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
             uint _e54 = k;
             float sz = (((_e54 & 4u) != 0u) ? 1.0 : -1.0);
             float x_2 = ((sy > 0.0) ? (sx * (1.0 - taper)) : sx);
-            const float3 _e74 = put((((c_5 + (u_2 * x_2)) + (v_5 * sy)) + (w * sz)));
+            const float3 _e74 = put((((c_5 + (u_2 * x_2)) + (v_6 * sy)) + (w * sz)));
             const float3 _e75 = to_view(_e74);
             float _e80 = cam.eye.w;
             if (_e75.z < _e80) {
                 const Lit _e82 = nothing();
-                const Lit lit_4 = _e82;
-                const VertexOutput_vs_block lit_4_ = { lit_4.normal, lit_4.world, lit_4.color, lit_4.light, lit_4.position };
-                return lit_4_;
+                const Lit lit_5 = _e82;
+                const VertexOutput_vs_block lit_5_ = { lit_5.normal, lit_5.world, lit_5.color, lit_5.light, lit_5.position };
+                return lit_5_;
             }
         }
     }
     float x_3 = ((corner.y > 0.0) ? (corner.x * (1.0 - taper)) : corner.x);
-    const float3 _e103 = put((((c_5 + (u_2 * x_3)) + (v_5 * corner.y)) + (w * corner.z)));
+    const float3 _e103 = put((((c_5 + (u_2 * x_3)) + (v_6 * corner.y)) + (w * corner.z)));
     float ny = ((face.x != 0.0) ? (taper * 0.5) : face.y);
-    n = normalize(((((u_2 / (dot(u_2, u_2)).xxx) * face.x) + ((v_5 / (dot(v_5, v_5)).xxx) * ny)) + ((w / (dot(w, w)).xxx) * face.z)));
+    n = normalize(((((u_2 / (dot(u_2, u_2)).xxx) * face.x) + ((v_6 / (dot(v_6, v_6)).xxx) * ny)) + ((w / (dot(w, w)).xxx) * face.z)));
     if (face.y != 0.0) {
         local_3 = (face.x == 0.0);
     } else {
         local_3 = false;
     }
     bool _e146 = local_3;
-    float3 side_1 = (((u_2 * ((face.x != 0.0) ? corner.x : 0.0)) + (v_5 * (_e146 ? corner.y : 0.0))) + (w * ((face.z != 0.0) ? corner.z : 0.0)));
+    float3 side_1 = (((u_2 * ((face.x != 0.0) ? corner.x : 0.0)) + (v_6 * (_e146 ? corner.y : 0.0))) + (w * ((face.z != 0.0) ? corner.z : 0.0)));
     float3 _e159 = n;
     if (dot(_e159, side_1) < 0.0) {
         float3 _e163 = n;
         n = -(_e163);
     }
-    const float3 _e179 = put((((c_5 + (u_2 * (face.x * (1.0 - (taper * 0.5))))) + (v_5 * face.y)) + (w * face.z)));
+    const float3 _e179 = put((((c_5 + (u_2 * (face.x * (1.0 - (taper * 0.5))))) + (v_6 * face.y)) + (w * face.z)));
     float3 _e180 = n;
     const float3 _e181 = facing(_e180);
     float4 _e184 = cam.eye;
     if (dot(_e181, (_e179 - _e184.xyz)) >= 0.0) {
         const Lit _e190 = nothing();
-        const Lit lit_5 = _e190;
-        const VertexOutput_vs_block lit_5_ = { lit_5.normal, lit_5.world, lit_5.color, lit_5.light, lit_5.position };
-        return lit_5_;
+        const Lit lit_6 = _e190;
+        const VertexOutput_vs_block lit_6_ = { lit_6.normal, lit_6.world, lit_6.color, lit_6.light, lit_6.position };
+        return lit_6_;
     }
     const float3 _e193 = to_view(_e103);
     const float4 _e194 = to_clip(_e193);
@@ -958,9 +983,9 @@ VertexOutput_vs_block vs_block(float3 corner : LOC0, float3 face : LOC1, float4 
     out_1.color = float4(color_1.xyz, (color_1.w * _e205));
     out_1.light = light_1;
     Lit _e209 = out_1;
-    const Lit lit_6 = _e209;
-    const VertexOutput_vs_block lit_6_ = { lit_6.normal, lit_6.world, lit_6.color, lit_6.light, lit_6.position };
-    return lit_6_;
+    const Lit lit_7 = _e209;
+    const VertexOutput_vs_block lit_7_ = { lit_7.normal, lit_7.world, lit_7.color, lit_7.light, lit_7.position };
+    return lit_7_;
 }
 
 VertexOutput_vs_mesh vs_mesh(float3 at : LOC0, float4 color_2 : LOC1, float4 normal : LOC2, float4 light_2 : LOC3)
@@ -978,39 +1003,23 @@ VertexOutput_vs_mesh vs_mesh(float3 at : LOC0, float4 color_2 : LOC1, float4 nor
     out_2.color = float4(color_2.xyz, (color_2.w * _e19));
     out_2.light = light_2;
     Lit _e23 = out_2;
-    const Lit lit_7 = _e23;
-    const VertexOutput_vs_mesh lit_7_ = { lit_7.normal, lit_7.world, lit_7.color, lit_7.light, lit_7.position };
-    return lit_7_;
+    const Lit lit_8 = _e23;
+    const VertexOutput_vs_mesh lit_8_ = { lit_8.normal, lit_8.world, lit_8.color, lit_8.light, lit_8.position };
+    return lit_8_;
 }
 
 float4 fs_lit(FragmentInput_fs_lit fragmentinput_fs_lit) : SV_Target0
 {
     Lit in_ = { float4(fragmentinput_fs_lit.position_3.xyz, 1.0 / fragmentinput_fs_lit.position_3.w), fragmentinput_fs_lit.normal_4, fragmentinput_fs_lit.world_3, fragmentinput_fs_lit.color_8, fragmentinput_fs_lit.light_6 };
-    float spec = 0.0;
-    bool local_4 = (bool)0;
+    float3 rgb = (float3)0;
 
-    if (dot(in_.light.xyz, in_.light.xyz) < 0.01) {
-        return float4((in_.color.xyz * in_.color.w), in_.color.w);
+    rgb = in_.color.xyz;
+    if (dot(in_.light.xyz, in_.light.xyz) >= 0.01) {
+        const float3 _e11 = lit_(in_);
+        rgb = _e11;
     }
-    float3 n_5 = normalize(in_.normal);
-    float3 l_1 = normalize(in_.light.xyz);
-    float4 _e23 = cam.eye;
-    float3 v_6 = normalize((_e23.xyz - in_.world));
-    float diffuse = max(dot(n_5, l_1), 0.0);
-    float3 h = (l_1 + v_6);
-    if (diffuse > 0.0) {
-        local_4 = (dot(h, h) > 0.0);
-    } else {
-        local_4 = false;
-    }
-    bool _e42 = local_4;
-    if (_e42) {
-        spec = ((SHINE * (1.0 - in_.light.w)) * pow(max(dot(n_5, normalize(h)), 0.0), SHININESS));
-    }
-    float k_2 = (AMBIENT + (0.7 * diffuse));
-    float _e63 = spec;
-    float3 rgb = clamp(((in_.color.xyz * k_2) + (_e63).xxx), (0.0).xxx, (1.0).xxx);
-    return float4((rgb * in_.color.w), in_.color.w);
+    float3 _e12 = rgb;
+    return float4((_e12 * in_.color.w), in_.color.w);
 }
 
 VertexOutput_vs_flat vs_flat(FlatIn in_1)
@@ -1033,8 +1042,9 @@ float4 fs_flat(FragmentInput_fs_flat fragmentinput_fs_flat) : SV_Target0
 {
     Flat in_3 = { float4(fragmentinput_fs_flat.position_6.xyz, 1.0 / fragmentinput_fs_flat.position_6.w), fragmentinput_fs_flat.color_11, fragmentinput_fs_flat.normal_7, fragmentinput_fs_flat.world_6, fragmentinput_fs_flat.light_9, fragmentinput_fs_flat.seg_2, fragmentinput_fs_flat.dash_2, fragmentinput_fs_flat.flags_2 };
     float4 color_3 = (float4)0;
+    bool local_4 = (bool)0;
+    float spec = 0.0;
     bool local_5 = (bool)0;
-    float spec_1 = 0.0;
     bool local_6 = (bool)0;
     bool local_7 = (bool)0;
     bool local_8 = (bool)0;
@@ -1042,7 +1052,6 @@ float4 fs_flat(FragmentInput_fs_flat fragmentinput_fs_flat) : SV_Target0
     bool local_10 = (bool)0;
     bool local_11 = (bool)0;
     bool local_12 = (bool)0;
-    bool local_13 = (bool)0;
 
     uint mode_1 = (in_3.flags & 15u);
     color_3 = in_3.color;
@@ -1050,11 +1059,11 @@ float4 fs_flat(FragmentInput_fs_flat fragmentinput_fs_flat) : SV_Target0
         float3 n_6 = normalize(in_3.normal);
         if ((in_3.flags & CULL_BACK) != 0u) {
             float4 _e20 = cam.eye;
-            local_5 = (dot(n_6, (in_3.world - _e20.xyz)) > 0.0);
+            local_4 = (dot(n_6, (in_3.world - _e20.xyz)) > 0.0);
         } else {
-            local_5 = false;
+            local_4 = false;
         }
-        bool _e27 = local_5;
+        bool _e27 = local_4;
         if (_e27) {
             discard;
         }
@@ -1064,32 +1073,32 @@ float4 fs_flat(FragmentInput_fs_flat fragmentinput_fs_flat) : SV_Target0
         float diffuse_1 = max(dot(n_6, l_2), 0.0);
         float3 h_1 = (l_2 + v_7);
         if ((in_3.flags & MATTE) == 0u) {
-            local_6 = (diffuse_1 > 0.0);
+            local_5 = (diffuse_1 > 0.0);
+        } else {
+            local_5 = false;
+        }
+        bool _e52 = local_5;
+        if (_e52) {
+            local_6 = (dot(h_1, h_1) > 0.0);
         } else {
             local_6 = false;
         }
-        bool _e52 = local_6;
-        if (_e52) {
-            local_7 = (dot(h_1, h_1) > 0.0);
-        } else {
-            local_7 = false;
-        }
-        bool _e59 = local_7;
+        bool _e59 = local_6;
         if (_e59) {
-            spec_1 = (SHINE * pow(max(dot(n_6, normalize(h_1)), 0.0), SHININESS));
+            spec = (SHINE * pow(max(dot(n_6, normalize(h_1)), 0.0), SHININESS));
         }
         float k_3 = (AMBIENT + (0.7 * diffuse_1));
         float4 _e72 = color_3;
-        float _e75 = spec_1;
+        float _e75 = spec;
         float _e84 = color_3.w;
         color_3 = float4(clamp(((_e72.xyz * k_3) + (_e75).xxx), (0.0).xxx, (1.0).xxx), _e84);
     }
     if (!((mode_1 == LINE))) {
-        local_8 = (mode_1 == OUTLINE);
+        local_7 = (mode_1 == OUTLINE);
     } else {
-        local_8 = true;
+        local_7 = true;
     }
-    bool _e94 = local_8;
+    bool _e94 = local_7;
     if (_e94) {
         uint cap_1 = ((in_3.flags >> CAP_SHIFT) & 3u);
         if (cap_1 == 1u) {
@@ -1097,43 +1106,43 @@ float4 fs_flat(FragmentInput_fs_flat fragmentinput_fs_flat) : SV_Target0
             float across_1 = (in_3.seg.w * in_3.seg.z);
             float hw2_ = (in_3.seg.z * in_3.seg.z);
             if ((in_3.flags & JOIN_FIRST) == 0u) {
-                local_9 = (t_1 < 0.0);
+                local_8 = (t_1 < 0.0);
+            } else {
+                local_8 = false;
+            }
+            bool _e124 = local_8;
+            if (_e124) {
+                local_9 = (((t_1 * t_1) + (across_1 * across_1)) > hw2_);
             } else {
                 local_9 = false;
             }
-            bool _e124 = local_9;
-            if (_e124) {
-                local_10 = (((t_1 * t_1) + (across_1 * across_1)) > hw2_);
-            } else {
-                local_10 = false;
-            }
-            bool _e132 = local_10;
+            bool _e132 = local_9;
             if (_e132) {
                 discard;
             }
             float past = (t_1 - in_3.seg.y);
             if ((in_3.flags & JOIN_SECOND) == 0u) {
-                local_11 = (past > 0.0);
+                local_10 = (past > 0.0);
+            } else {
+                local_10 = false;
+            }
+            bool _e146 = local_10;
+            if (_e146) {
+                local_11 = (((past * past) + (across_1 * across_1)) > hw2_);
             } else {
                 local_11 = false;
             }
-            bool _e146 = local_11;
-            if (_e146) {
-                local_12 = (((past * past) + (across_1 * across_1)) > hw2_);
-            } else {
-                local_12 = false;
-            }
-            bool _e154 = local_12;
+            bool _e154 = local_11;
             if (_e154) {
                 discard;
             }
         }
         if ((in_3.flags & DASHED) != 0u) {
-            local_13 = (in_3.dash.z > 0.0);
+            local_12 = (in_3.dash.z > 0.0);
         } else {
-            local_13 = false;
+            local_12 = false;
         }
-        bool _e167 = local_13;
+        bool _e167 = local_12;
         if (_e167) {
             float m_2 = (in_3.dash.x - (floor((in_3.dash.x / in_3.dash.z)) * in_3.dash.z));
             if (m_2 > in_3.dash.y) {

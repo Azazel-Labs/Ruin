@@ -54,7 +54,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **CI runs the smoke test; the whole suite runs on each release, and nightly.** `cargo test -p ruin --features wgpu,im,bind --test gpu_smoke`
   opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
-  gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
+  gets a tile there, one that shows red when the feature breaks. On a Windows PC without a graphics driver, run
+  `python scripts/warp.py` once, or the GPU half is skipped. `nightly.yml` runs `cargo test --workspace` on Linux
   and Windows (x86-64 and ARM) and macOS (Apple's chips and Intel's) and renders every example; run it by hand before a
   release that touches much.
 - **Ruin compiles for the platforms CI can't run it on.** CI's `platforms` job checks Ruin and its C API, without the
@@ -73,8 +74,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   box focused in the tap's own event.
 - **Screen readers read the web build.** `scripts/web-access.mjs`, in the same job, looks for the page Ruin draws in Chrome's
   own accessibility tree, and does what a reader does. A role, state or action new to the tree gets a line in it.
-- The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
-  through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
+- The workspace lints forbid `unsafe`. `ruin` denies it, and only two places allow it, item by item: `ruin::screen` (a
+  display's own report of its size, through Windows) and `ruin::gpu::stand_in` (the one call that loads a newer WARP, by its
+  full path alone); `ruin-capi` is the C boundary. Each block says why it's sound.
   `ruin-precompiled`, optional and tiny, has the one other: the call that hands wgpu a shader its own build script
   compiled, which wgpu can't check. It does that and nothing else, takes no compiled code from a caller, and allows only
   the wgpu releases it has been tested with: let a new one in once `cargo test -p ruin --features precompiled-linear

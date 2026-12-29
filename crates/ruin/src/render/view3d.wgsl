@@ -231,9 +231,16 @@ fn vs_mesh(
 // Lit as both renderers light: ambient, Lambert and a Blinn highlight, on the color's sRGB values; premultiplied.
 @fragment
 fn fs_lit(in: Lit) -> @location(0) vec4f {
-    if dot(in.light.xyz, in.light.xyz) < 0.01 {
-        return vec4f(in.color.rgb * in.color.a, in.color.a);
+    // One return, at the end: WARP 1.0.21 to 1.0.23 drops the device where a shader FXC compiled returns inside an `if`
+    // and depth is tested.
+    var rgb = in.color.rgb;
+    if dot(in.light.xyz, in.light.xyz) >= 0.01 {
+        rgb = lit(in);
     }
+    return vec4f(rgb * in.color.a, in.color.a);
+}
+
+fn lit(in: Lit) -> vec3f {
     let n = normalize(in.normal);
     let l = normalize(in.light.xyz);
     let v = normalize(cam.eye.xyz - in.world);
@@ -244,8 +251,7 @@ fn fs_lit(in: Lit) -> @location(0) vec4f {
         spec = SHINE * (1.0 - in.light.w) * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
     }
     let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
-    let rgb = clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
-    return vec4f(rgb * in.color.a, in.color.a);
+    return clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
 }
 
 // Flat shapes (paint/view3d/flat.rs): fills, lines, arrow heads, text and translucent solids, each vertex a point

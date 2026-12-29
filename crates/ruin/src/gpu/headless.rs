@@ -12,8 +12,11 @@ static SHARED: OnceLock<Option<(wgpu::Device, wgpu::Queue, u32)>> = OnceLock::ne
 /// [`Renderer::set_gpu_timing`](crate::gpu::Renderer::set_gpu_timing). With `RUIN_NO_STORAGE_BUFFERS` set, it's one whose
 /// shaders read none, as in WebGL 2, to test what's drawn there.
 ///
-/// Direct3D's software one, WARP, is only taken by name, as its shader compiler crashes on most pages. So on a Windows PC
-/// without a graphics driver this is `None`: draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
+/// The software one that's in Windows, WARP, is only taken by name, as its shader compiler crashes on most pages. So on a
+/// Windows PC without a graphics driver this is `None`: draw with
+/// [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there. Microsoft's newer WARP is taken: put `d3d10warp.dll`
+/// of the NuGet package `Microsoft.Direct3D.WARP`, 1.0.23 or newer, in a folder `WARP` beside the program, or its full path
+/// in the environment variable `RUIN_WARP`.
 ///
 /// It's one device for the whole process, opened on the first call: renderers on it compile the paint shader
 /// once between them, however many are made and dropped, which saves many seconds each on software Direct3D.
@@ -54,6 +57,8 @@ pub fn headless_renderer_blended(
 
 /// The instance Ruin opens a GPU with when it makes the device itself.
 pub(crate) fn instance() -> wgpu::Instance {
+    #[cfg(windows)]
+    super::stand_in::load_shipped_warp();
     let desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
     // As it makes a device, wgpu 31.0.1 tries out indirect command buffers, and Apple's simulators stop the app for
     // that. With this flag it doesn't, but it doesn't take the simulator's GPU either, so the CPU draws there. This goes
@@ -106,11 +111,13 @@ fn open() -> Option<(wgpu::Device, wgpu::Queue, u32)> {
         Err(_) => {
             let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
             let info = adapter.get_info();
-            if super::stand_in::is_warp(&info) {
+            if super::stand_in::crashes(&info) {
                 eprintln!(
-                    "ruin: the only GPU adapter, {}, is the CPU standing in for one, and its shader compiler crashes on most \
-                     pages: not using it",
-                    info.name
+                    "ruin: the only GPU adapter, {} {}, is the CPU standing in for one, and its shader compiler crashes on \
+                     most pages: not using it. Microsoft's newer WARP draws them ({})",
+                    info.name,
+                    info.driver,
+                    super::stand_in::HOW
                 );
                 return None;
             }

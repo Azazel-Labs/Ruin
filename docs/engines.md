@@ -129,7 +129,8 @@ a pipeline of each with the same vertex function and bindings, and draw a pass i
 On a Windows PC without a graphics driver, Direct3D's only adapter is WARP ("Microsoft Basic Render Driver"), the CPU
 standing in for a GPU, whose shader compiler crashes on the paint shader and takes your program with it. Ruin's C API never
 sees your device, so it can't tell you: look for `DXGI_ADAPTER_FLAG_SOFTWARE` in the adapter's `DXGI_ADAPTER_DESC1`, and
-draw with `ruin_document_render_cpu` there.
+draw with `ruin_document_render_cpu` there. The WARP in Microsoft's NuGet package `Microsoft.Direct3D.WARP`, from 1.0.23,
+compiles it: an engine that ships that one, and loads it by its full path before Direct3D starts, can draw on it.
 
 For optional mixed-image batching, resolve `ruin_core_image_sources` into a backend-owned table indexed by
 global instance index, use `ruin_core_pass_items_batched`, and write the selected image slot to the reserved

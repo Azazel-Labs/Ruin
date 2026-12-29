@@ -207,6 +207,32 @@ mod tests {
         }
     }
 
+    /// What tests depth returns once, at its end: WARP 1.0.21 to 1.0.23 drops the device at a shader FXC compiled that
+    /// returns inside an `if` there.
+    #[test]
+    fn the_3d_shader_returns_at_its_end() {
+        fn returns_inside(block: &naga::Block) -> bool {
+            block.iter().any(|s| match s {
+                naga::Statement::Block(b) => holds_return(b),
+                naga::Statement::If { accept, reject, .. } => holds_return(accept) || holds_return(reject),
+                naga::Statement::Switch { cases, .. } => cases.iter().any(|c| holds_return(&c.body)),
+                naga::Statement::Loop { body, continuing, .. } => holds_return(body) || holds_return(continuing),
+                _ => false,
+            })
+        }
+        fn holds_return(block: &naga::Block) -> bool {
+            block.iter().any(|s| matches!(s, naga::Statement::Return { .. })) || returns_inside(block)
+        }
+        let module = naga::front::wgsl::parse_str(crate::render::shaders::VIEW3D.wgsl).unwrap();
+        for entry in module
+            .entry_points
+            .iter()
+            .filter(|e| e.stage == naga::ShaderStage::Fragment)
+        {
+            assert!(!returns_inside(&entry.function.body), "{}", entry.name);
+        }
+    }
+
     /// The list of shaders names every entry point their WGSL has for Ruin's renderer, each at its stage, in both
     /// blends: one left out would never be compiled ahead.
     #[test]
