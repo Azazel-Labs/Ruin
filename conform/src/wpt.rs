@@ -60,8 +60,9 @@ fn table(font: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
     Some((record, at as usize))
 }
 
-/// `font` with every glyph as wide as any other, five eighths of an em (10 pixels at 16), and none moved for the one
-/// beside it: tests put columns of `monospace` text against boxes sized in `ch`. A mark that takes no room still
+/// `font` with every glyph as wide as any other, nine sixteenths of an em (9 pixels at 16, about as wide as
+/// Consolas), and none moved for the one beside it: tests put columns of `monospace` text against boxes sized in `ch`,
+/// and lines of it in a window it has to fit. A mark that takes no room still
 /// takes none.
 fn monospaced(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
@@ -71,7 +72,7 @@ fn monospaced(font: &[u8]) -> Vec<u8> {
     };
     // Kerning, under a name nothing reads.
     let kerning = at(b"GPOS");
-    let wide = u16_at(&font, head.1 + 18) / 8 * 5;
+    let wide = u16_at(&font, head.1 + 18) / 16 * 9;
     for i in 0..usize::from(u16_at(&font, hhea.1 + 34)) {
         let advance = hmtx.1 + i * 4;
         if u16_at(&font, advance) != 0 {
@@ -1172,7 +1173,7 @@ mod tests {
         let frame = doc.frame(VIEWPORT);
         for id in ["a", "b"] {
             let node = doc.element_by_id(id).unwrap();
-            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 70.0, "{id}");
+            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 63.0, "{id}");
         }
     }
 
