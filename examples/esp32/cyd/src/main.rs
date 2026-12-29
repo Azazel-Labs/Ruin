@@ -6,7 +6,7 @@ extern crate alloc;
 
 use embedded_hal::spi::SpiBus;
 use esp_hal::clock::CpuClock;
-use esp_hal::gpio::{Level, Output, OutputConfig, Pin};
+use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pin, Pull};
 use esp_hal::spi::Mode;
 use esp_hal::spi::master::{Config as SpiConfig, Spi};
 use esp_hal::time::{Instant, Rate};
@@ -68,14 +68,32 @@ impl Display {
         wait(120_000);
         self.send(0x11, NOTHING);
         wait(120_000);
-        // On its side, blue first in the panel; two bytes a pixel; then on.
-        self.send(0x36, [[0x28]]);
+        // Two bytes a pixel; then on.
         self.send(0x3a, [[0x55]]);
-        // Some of these boards have a panel that shows each color as its opposite, unless it's told to turn them round.
-        if !self.is_ili9341() {
-            self.send(0x21, NOTHING);
-        }
+        self.look(0);
         self.send(0x29, NOTHING);
+    }
+
+    /// One of four ways to show the page, as these boards don't all have the same display: turned halfway round, and with
+    /// each color as its opposite. The ILI9341 and the ST7789 count their rows from different ends.
+    fn look(&mut self, way: u8) {
+        let ili = self.is_ili9341();
+        let turned = way & 2 != 0;
+        // On its side, blue first in the panel.
+        self.send(
+            0x36,
+            [[match (ili, turned) {
+                (true, false) => 0x28,
+                (true, true) => 0xe8,
+                (false, false) => 0x68,
+                (false, true) => 0xa8,
+            }]],
+        );
+        self.send(if ili == (way & 1 != 0) { 0x21 } else { 0x20 }, NOTHING);
+        println!(
+            "way {way}: ILI9341 {ili}, turned {turned}, opposite colors {}",
+            ili == (way & 1 != 0)
+        );
     }
 
     /// Asks the display which it is, slowly, as it answers slower than it listens.
@@ -136,7 +154,7 @@ impl Touch {
     }
 
     /// Where a finger is: what was measured, and that on the page.
-    fn finger(&mut self) -> Option<([i32; 2], [i32; 2])> {
+    fn finger(&mut self, turned: bool) -> Option<([i32; 2], [i32; 2])> {
         self.select.set_low();
         let pressed = |t: &mut Touch| t.measure(0xb1) + 4095 - t.measure(0xc1) > 400;
         let before = pressed(self);
@@ -147,7 +165,9 @@ impl Touch {
         self.measure(0xd0);
         self.select.set_high();
         let on = |n: usize, size: i32| ((raw[n] - EDGES[n][0]) * size / (EDGES[n][1] - EDGES[n][0])).clamp(0, size - 1);
-        (before && after).then(|| (raw, [on(0, W), on(1, H)]))
+        let at = [on(0, W), on(1, H)];
+        let at = if turned { [W - 1 - at[0], H - 1 - at[1]] } else { at };
+        (before && after).then_some((raw, at))
     }
 }
 
@@ -192,6 +212,7 @@ fn main() -> ! {
             .with_miso(p.GPIO39),
         select: Output::new(p.GPIO33, Level::High, output),
     };
+    let boot = Input::new(p.GPIO0, InputConfig::default().with_pull(Pull::Up));
     display.start();
 
     let began = micros();
@@ -199,9 +220,18 @@ fn main() -> ! {
     println!("page laid out in {} us", micros() - began);
     let mut strip = [0u16; W as usize * ROWS];
     let (mut frames, mut touched) = (0u32, false);
+    let (mut way, mut was_down) = (0u8, false);
     loop {
+        // The button named BOOT goes on to the next way.
+        let down = boot.is_low();
+        if down && !was_down {
+            way = (way + 1) % 4;
+            display.look(way);
+            app.draw_all(&mut strip, |area, part| display.show(area, part));
+        }
+        was_down = down;
         let began = micros();
-        let finger = touch.finger();
+        let finger = touch.finger(way & 2 != 0);
         let read = micros();
         app.update((read / 1000) as u32, finger.map(|f| f.1));
         let updated = micros();
