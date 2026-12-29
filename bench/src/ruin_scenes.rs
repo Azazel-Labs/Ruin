@@ -246,6 +246,7 @@ impl Ruin {
         MIRROR.with_borrow_mut(|(of, ..)| *of = 0);
         if let Some(g) = &mut self.gpu {
             g.renderer = Some(g.renderer());
+            crate::renderer_made();
         }
         // The host submits the frame and starts the next.
         let host = self
