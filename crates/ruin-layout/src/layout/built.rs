@@ -104,6 +104,7 @@ impl Built {
             viewport_boxes,
             marked,
             inline: InlineBuilder::default(),
+            alikes: Vec::new(),
             dead: 0,
             splice_kids,
             splice_parents,
@@ -257,13 +258,13 @@ impl Built {
             replaced,
             math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
+            alikes: std::mem::take(&mut self.alikes),
             built: self,
             kids: built_kids,
             like: [None; LIKE],
             untrimmed: None,
             trim_looks: 0,
             anonymous: None,
-            alikes: Vec::new(),
             first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
@@ -383,6 +384,8 @@ impl Built {
         // A new box named as another is, whose order between them a splice can't keep.
         ok &= !b.built.boxes.take_anchor_clash();
         b.built.inline = std::mem::take(&mut b.scratch);
+        b.alikes.clear();
+        b.built.alikes = std::mem::take(&mut b.alikes);
         let mut built = std::mem::take(&mut b.kids);
         built.clear();
         self.splice_built = built;
@@ -667,13 +670,13 @@ impl Built {
             replaced: self.replaced(atoms),
             math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
+            alikes: std::mem::take(&mut self.alikes),
             built: self,
             kids: Vec::new(),
             like: [None; LIKE],
             untrimmed: None,
             trim_looks: 0,
             anonymous: None,
-            alikes: Vec::new(),
             first_line: None,
         };
         for &l in &dirty {
@@ -693,6 +696,8 @@ impl Built {
             }
         }
         b.built.inline = std::mem::take(&mut b.scratch);
+        b.alikes.clear();
+        b.built.alikes = std::mem::take(&mut b.alikes);
         // A leaf whose new content answers what it was asked as the old did moves nothing; the rest are measured
         // again, with the boxes holding them. Either way, what it's asked is kept from now on.
         for &l in &dirty {

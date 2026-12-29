@@ -88,6 +88,9 @@ pub struct RuleIndex {
     parts: Vec<Entry>,
     /// Those in `@-ruin-exit-style`, matched only for one that's leaving.
     exiting: Vec<Entry>,
+    /// What the elements they're for have one of, and whether one of them says nothing of the kind.
+    exit_keys: Vec<SubjectKey>,
+    exits_any: bool,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -156,6 +159,8 @@ impl Default for RuleIndex {
             highlights: Vec::new(),
             parts: Vec::new(),
             exiting: Vec::new(),
+            exit_keys: Vec::new(),
+            exits_any: false,
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -256,9 +261,16 @@ impl RuleIndex {
         self.scroll_queries
     }
 
-    /// Whether a rule in effect is in `@-ruin-exit-style`.
-    pub fn has_exits(&self) -> bool {
-        !self.exiting.is_empty()
+    /// Whether a rule in effect in `@-ruin-exit-style` may be for `element`, by its tag, id, classes and attributes:
+    /// told for each element that's taken out, which mostly have none.
+    pub fn may_exit(&self, element: &crate::dom::Element) -> bool {
+        self.exits_any
+            || self.exit_keys.iter().any(|key| match *key {
+                SubjectKey::Id(id) => element.id == Some(id),
+                SubjectKey::Class(c) => element.classes.contains(&c),
+                SubjectKey::Tag(t) => element.tag == t,
+                SubjectKey::Attr(a) => element.attr(a).is_some(),
+            })
     }
 
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
@@ -370,6 +382,7 @@ impl RuleIndex {
                     }
                     if rule.moment == Moment::Exit {
                         index.exiting.push(e);
+                        index.exits_any |= !sel.subject().candidate_keys(&mut index.exit_keys);
                         continue;
                     }
                     if let Some(kind) = HighlightKind::of(sel) {
@@ -1091,7 +1104,7 @@ pub fn exit_style(
     node: NodeId,
     diags: &mut Vec<Diagnostic>,
 ) -> Option<ComputedStyle> {
-    if input.index.exiting.is_empty() || styles.get(node).is_none() {
+    if !input.tree.element(node).is_some_and(|e| input.index.may_exit(e)) || styles.get(node).is_none() {
         return None;
     }
     let document = styles.document();

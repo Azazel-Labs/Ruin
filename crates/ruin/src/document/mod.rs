@@ -178,6 +178,7 @@ mod open;
 mod overlays;
 mod pads;
 mod page_files;
+mod pass;
 mod playback;
 mod players;
 mod preferences;

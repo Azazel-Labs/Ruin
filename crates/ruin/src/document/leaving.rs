@@ -47,7 +47,8 @@ impl Document {
     /// What `node`, still in the page, leaves behind as it's taken out: `None` when it goes at once, as it does without
     /// a rule in `@-ruin-exit-style` for it, a transition or animation to go by, or a box that's drawn.
     pub(crate) fn leaves(&mut self, node: NodeId) -> Option<Leaves> {
-        if !self.index.as_ref().is_some_and(RuleIndex::has_exits) {
+        let element = self.tree.element(node)?;
+        if !self.index.as_ref().is_some_and(|index| index.may_exit(element)) {
             return None;
         }
         if self.leaving.iter().any(|l| l.node == node) || self.tag_name(node)?.starts_with("ruin-") {
