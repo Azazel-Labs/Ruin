@@ -1126,7 +1126,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
 - **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
-  empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
+  empty boxes (`no-glyph`; `--words translations/` looks through [translation files](localization.md#letters-the-games-fonts-dont-have) too), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
   (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
   `{{name}}` in an attribute, where only `data-attr-…` fills a value in (`braces-in-attribute`), and JavaScript, a
   `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names

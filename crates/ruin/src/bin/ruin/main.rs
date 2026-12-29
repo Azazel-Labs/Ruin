@@ -24,6 +24,7 @@ mod deck_tests;
 mod gpu_time;
 mod help;
 mod inspect;
+mod letters;
 #[cfg(test)]
 mod level_editor_tests;
 #[cfg(test)]
@@ -71,6 +72,8 @@ struct Args {
     deck: bool,
     /// `--pseudo`: in a made-up language, as long as a translation may be; `ruin check` warns of what it finds then.
     pseudo: bool,
+    /// `ruin check --words`: the translations whose letters the page's fonts must have.
+    words: Vec<PathBuf>,
     gpu: bool,
     overdraw: bool,
     browser: bool,
@@ -205,6 +208,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         access: false,
         deck: false,
         pseudo: false,
+        words: Vec::new(),
         gpu: false,
         overdraw: false,
         browser: false,
@@ -394,6 +398,13 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--access" => args.access = true,
             "--deck" => args.deck = true,
             "--pseudo" => args.pseudo = true,
+            "--words" if args.command == "check" => {
+                args.words.push(
+                    it.next()
+                        .ok_or("--words needs a translation file, or a folder of them")?
+                        .into(),
+                );
+            }
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
             "--browser" => args.browser = true,
@@ -763,6 +774,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
         doc.update(args.viewport);
         diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
     }
+    diagnostics.extend(letters::lints(doc, &args.words)?);
     // Last, as it leaves the page in the made-up language.
     if args.pseudo && args.command == "check" {
         diagnostics.extend(doc.translation_lints(args.viewport));

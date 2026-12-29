@@ -72,6 +72,20 @@ model.translate(|asked| Some(asked.pseudo()));
 
 From Rust, `Document::translation_lints` has the warnings and `Document::show_pseudo` the page.
 
+## Letters the game's fonts don't have
+
+```
+ruin check menu.html --words translations/
+```
+
+A letter that no font has is an empty box on the player's screen, and nobody sees it who doesn't play in that language. `--words`
+takes a translation file, or a folder of them, and looks for each of its letters in the fonts that the page loads and the one
+built into Ruin. It says how many are missing from each file, which ones, and where the first is. Files can be gettext's `.po`, of which only the
+translations count, or JSON, Fluent, CSV, XLIFF and others, of which every letter does, in UTF-8 or UTF-16. With `--system-fonts`, the fonts of
+the computer it runs on count too: right for a game that uses those, but the player's computer may have others.
+
+A game that adds its fonts from code asks `Document::letter_lints` with each file's text, once they're added.
+
 ## Ruin's own words
 
 Ruin puts some words on a page by itself: Copy and Paste in the menu over selected text, Done on the on-screen keyboard's
