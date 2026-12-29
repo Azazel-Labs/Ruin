@@ -729,6 +729,10 @@ impl Document {
         if matches!(tag, "html" | "body") {
             return None;
         }
+        // One with an image in its place is one, when the page says what it shows.
+        if self.content_alt(node).is_some_and(|alt| !alt.is_empty()) {
+            return Some(Role::Image);
+        }
         let kept = focusable
             || [
                 "aria-label",

@@ -164,10 +164,9 @@ pub(crate) struct Open {
 impl Builder<'_> {
     /// Whether `node`, among inline content, is an inline element split around a block in it.
     pub(crate) fn is_split(&self, node: NodeId) -> bool {
-        self.styles
-            .get(node)
-            .is_some_and(|s| s.display.is_inline() && self.replaced.joins_runs(self.tree, node, s) && !beside_lines(s))
-            && self.holds(node) == Among::Blocks
+        self.styles.get(node).is_some_and(|s| {
+            s.display.is_inline() && self.replaced.joins_runs(self.tree, self.styles, node, s) && !beside_lines(s)
+        }) && self.holds(node) == Among::Blocks
     }
 
     /// What `run` comes to after `step`.
@@ -238,7 +237,8 @@ impl Builder<'_> {
                 base.get_or_insert(self.kids.len().saturating_sub(1));
             } else if is_text
                 || self.stray_part(child)
-                || child_style.is_some_and(|s| beside_lines(s) || self.replaced.joins_runs(self.tree, child, s))
+                || child_style
+                    .is_some_and(|s| beside_lines(s) || self.replaced.joins_runs(self.tree, self.styles, child, s))
             {
                 *run = Some(Run::and_in(run.take(), child));
                 if self.clears(child, child_style) {

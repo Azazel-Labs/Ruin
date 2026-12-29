@@ -234,7 +234,7 @@ impl Collect<'_> {
             && style.effect.is_none()
             && style.backdrop_filter.is_empty()
             && !media.playing.contains_key(&b.node)
-            && !media.images.contains_key(&b.node)
+            && !media.shows_image(b.node, style)
             && !media.views.contains_key(&b.node)
             && (self.may_be_hollow)(b.node, style);
         out.push(ScenePlane {

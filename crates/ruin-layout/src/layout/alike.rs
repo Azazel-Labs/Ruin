@@ -123,7 +123,7 @@ impl Builder<'_> {
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = lifted_out(style);
-            info.clamps = style.clamped_to().is_some();
+            info.laid = Laid::of(style);
             info.text_box_trim = style.text_box.trim;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();

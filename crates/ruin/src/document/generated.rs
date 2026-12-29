@@ -13,6 +13,7 @@ use crate::dom::Element;
 use crate::hash::{FastMap, FastSet};
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
+use children::Among;
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
@@ -201,19 +202,32 @@ impl Sync<'_, '_> {
             context,
             media,
         } = self;
-        let old_image = have
-            .and_then(|n| tree.node(n).first_child())
-            .and_then(|n| styles.get(n));
-        let image = want.and_then(|s| children::image(s, media, old_image));
-        let want = want.filter(|s| image.is_some() || matches!(s.content, Content::Parts(_)));
+        let mut images = Vec::new();
+        let marker = want.and_then(|s| Some((s, s.marker_image.as_deref()?)));
+        if let Some((s, image)) = marker {
+            images.extend(children::image(
+                s,
+                image,
+                Among::Markers,
+                media,
+                children::old(tree, styles, have, 0),
+            ));
+        }
+        let drawn = !images.is_empty();
+        let want = want.filter(|s| drawn || matches!(s.content, Content::Parts(_)));
         let text = want.map(|s| {
-            if image.is_some() {
-                return " ".to_string();
+            if drawn {
+                return format!("{IMAGE} ");
             }
-            context
+            // It's an image itself, and holds nothing.
+            if s.content.replacement().is_some() {
+                return String::new();
+            }
+            let text = context
                 .text(origin, part)
                 .map(str::to_owned)
-                .unwrap_or_else(|| content_text(tree, atoms, origin, &s.content))
+                .unwrap_or_else(|| content_text(tree, atoms, origin, &s.content));
+            children::with_images(tree, styles, (have, s), text, media, &mut images)
         });
         // Keep the generated element's identity when its text changes, so its animation keeps playing.
         if let (Some(n), Some(text)) = (have, &text) {
@@ -236,7 +250,7 @@ impl Sync<'_, '_> {
                 });
             }
             if tag != GROUP {
-                children::sync(tree, atoms, styles, n, text, image.as_ref(), changed);
+                children::sync(tree, atoms, styles, n, text, &images, changed);
             }
             return Some(n);
         }
@@ -257,7 +271,7 @@ impl Sync<'_, '_> {
         if let (Some(style), Some(text)) = (want, text) {
             let e = tree.create(NodeKind::Element(Element::new(atoms.intern(tag))), Span::default());
             if tag != GROUP {
-                children::sync(tree, atoms, styles, e, &text, image.as_ref(), changed);
+                children::sync(tree, atoms, styles, e, &text, &images, changed);
             }
             place(tree, e);
             styles.set_own(e, style);
@@ -275,7 +289,16 @@ impl Sync<'_, '_> {
     }
 }
 
-/// The text `content` shows for element `owner`: its strings, and the attributes it names (nothing for one the
+/// Where one of its images goes in a generated box's text. (A string in a sheet can't have this character, and an
+/// attribute's is left out.)
+const IMAGE: char = '\0';
+
+/// Adds an attribute's value to a generated box's text.
+fn push_attribute(out: &mut String, value: &str) {
+    out.extend(value.split(IMAGE));
+}
+
+/// The text `content` shows for element `owner`, with [`IMAGE`] for each image: its strings, and the attributes it names (nothing for one the
 /// element doesn't have).
 fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) -> String {
     let Content::Parts(parts) = content else {
@@ -298,6 +321,12 @@ pub(crate) fn alt_text(
     if let Some(text) = context.alternative(owner, part) {
         return Some(text.to_owned());
     }
+    said_instead(tree, atoms, owner, content)
+}
+
+/// What `content`, of `owner` or a box of its, has a screen reader say in place of what's shown, if it gives that. (A
+/// counter in it says nothing.)
+pub(crate) fn said_instead(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) -> Option<String> {
     let Content::Parts(parts) = content else { return None };
     let at = parts.iter().position(|p| *p == ContentPart::Alt)?;
     Some(parts_text(tree, atoms, owner, &parts[at + 1..]))
@@ -308,13 +337,14 @@ fn parts_text(tree: &Tree, atoms: &Atoms, owner: NodeId, parts: &[ContentPart]) 
     for part in parts {
         match part {
             ContentPart::Text(s) => out.push_str(s),
+            ContentPart::Image(_) => out.push(IMAGE),
             // Resolved in document order (see `context`).
             ContentPart::Quote(_) | ContentPart::Counter(_) | ContentPart::Alt => {}
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)
                     && let Some(v) = tree.element(owner).and_then(|e| e.attr(a))
                 {
-                    out.push_str(&v.value);
+                    push_attribute(&mut out, &v.value);
                 }
             }
         }

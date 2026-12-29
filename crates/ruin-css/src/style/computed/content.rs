@@ -1,10 +1,8 @@
-//! `content`, and the styles of the boxes it makes, which an element's own style keeps.
+//! `content`, and the styles of the boxes an element generates with it.
 
-use std::sync::Arc;
+use super::*;
 
-use super::{ComputedStyle, WebBars};
-
-/// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
+/// A part of `content`: a string, an attribute lookup, an image, a quotation instruction, or a counter reference.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContentPart {
     /// The `/` in `"→" / "Next"`: the parts after it aren't shown, but what a screen reader says in place of those
@@ -13,6 +11,8 @@ pub enum ContentPart {
     Quote(crate::style::quotes::Quote),
     Counter(crate::style::counters::Reference),
     Text(Arc<str>),
+    /// An image file, a gradient or an `image-set()`, on its line as an `img` would be.
+    Image(Arc<BgImage>),
     /// `attr(name)`: the attribute's value, or nothing without one.
     Attr(Arc<str>),
 }
@@ -25,6 +25,50 @@ pub enum Content {
     None,
     /// Its parts, one after the other (`""` is none, an empty box).
     Parts(Arc<[ContentPart]>),
+}
+
+impl Content {
+    /// What's shown: the parts before the `/`, after which is what a screen reader says instead.
+    pub fn shown(&self) -> &[ContentPart] {
+        match self {
+            Content::Parts(parts) => {
+                let end = parts.iter().position(|p| *p == ContentPart::Alt).unwrap_or(parts.len());
+                &parts[..end]
+            }
+            _ => &[],
+        }
+    }
+
+    /// The images among what's shown, in order.
+    pub fn images(&self) -> impl Iterator<Item = &Arc<BgImage>> {
+        self.shown().iter().filter_map(|p| match p {
+            ContentPart::Image(image) => Some(image),
+            _ => None,
+        })
+    }
+
+    /// The image that an element or a generated box is replaced with, as if it were an `img`: what `content` shows is
+    /// that alone. (A list of parts does nothing to an element, and is what a generated box holds.)
+    #[inline]
+    pub fn replacement(&self) -> Option<&Arc<BgImage>> {
+        let Content::Parts(parts) = self else { return None };
+        match &**parts {
+            [ContentPart::Image(image)] | [ContentPart::Image(image), ContentPart::Alt, ..] => Some(image),
+            _ => None,
+        }
+    }
+
+    /// The same, of an image alone, for a box that holds it rather than one it's in the place of.
+    pub(crate) fn held(&self) -> Content {
+        match self {
+            Content::Parts(parts) => {
+                let (image, rest) = parts.split_at(1);
+                let empty = ContentPart::Text("".into());
+                Content::Parts(image.iter().chain([&empty]).chain(rest).cloned().collect())
+            }
+            c => c.clone(),
+        }
+    }
 }
 
 /// Generated `::before`, `::after`, `::marker`, `::backdrop`, `::first-letter` and `::first-line` styles. A

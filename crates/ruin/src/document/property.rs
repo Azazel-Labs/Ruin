@@ -172,6 +172,7 @@ impl Restyle<'_> {
                 self.media,
             );
         }
+        size_content(styles, self.media);
         styles.transition_from.truncate(from);
     }
 }

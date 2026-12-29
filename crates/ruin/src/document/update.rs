@@ -289,6 +289,7 @@ impl Document {
         } else {
             self.generated_context.clear();
         }
+        size_content(&mut frame.styles, &self.media);
         leaving::start(
             &mut self.leaving,
             &self.tree,
@@ -471,8 +472,7 @@ impl Document {
         if !self.media.images.is_empty() {
             for c in changes.iter().filter(|c| c.layout) {
                 if let Some(image) = self.media.images.get(&c.node) {
-                    let size = natural_size(&frame.styles, c.node, image);
-                    frame.styles.natural_sizes.insert(c.node, size);
+                    set_natural_size(&mut frame.styles, c.node, image);
                 }
             }
         }
@@ -1098,10 +1098,10 @@ impl Document {
                 self.media.tracks.retain(|t| self.tree.get(t.node).is_some());
                 self.media.ramps.retain(|r| self.tree.get(r.node).is_some());
             }
-            let sizes: Vec<_> = (self.media.images.iter())
-                .map(|(&n, image)| (n, natural_size(&styles, n, image)))
-                .collect();
-            styles.natural_sizes.extend(sizes);
+            for (&n, image) in &self.media.images {
+                set_natural_size(&mut styles, n, image);
+            }
+            size_content(&mut styles, &self.media);
             if live {
                 self.scrolled.clear();
                 self.translated.clear();

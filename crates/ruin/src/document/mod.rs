@@ -531,6 +531,47 @@ fn natural_size(styles: &Styles, node: NodeId, sprite: &crate::paint::Sprite) ->
     crate::style::NaturalSize::of(w, h)
 }
 
+/// Has layout size the `img` at `node` by the image it shows, unless its `content` has another in its place.
+fn set_natural_size(styles: &mut Styles, node: NodeId, sprite: &crate::paint::Sprite) {
+    if content_image(styles, node).is_none() {
+        let size = natural_size(styles, node, sprite);
+        styles.natural_sizes.insert(node, size);
+    }
+}
+
+/// The image in the place of `node`, if its `content` is one alone.
+fn content_image(styles: &Styles, node: NodeId) -> Option<&Arc<crate::style::values::BgImage>> {
+    styles.get(node)?.content.replacement()
+}
+
+/// Has layout size what was styled with an image in its place, since it was last asked, by that image: as nothing when
+/// its file isn't loaded, and without a size of its own when it has none, as a gradient.
+fn size_content(styles: &mut Styles, media: &Media) {
+    let nothing = crate::style::NaturalSize::of(0.0, 0.0);
+    let mut nodes = std::mem::take(&mut styles.replaced);
+    for node in nodes.drain(..) {
+        let Some(image) = content_image(styles, node) else {
+            continue;
+        };
+        let size = match image.picture() {
+            Some((src, density)) => {
+                let sprite = (styles.get(node)).and_then(|s| media.sprite(src, s.image_orientation));
+                Some(sprite.map_or(nothing, |s| s.natural().at(density)))
+            }
+            None => matches!(**image, crate::style::values::BgImage::Set(_)).then_some(nothing),
+        };
+        match size {
+            Some(size) => {
+                styles.natural_sizes.insert(node, size);
+            }
+            None => {
+                styles.natural_sizes.remove(&node);
+            }
+        }
+    }
+    styles.replaced = nodes;
+}
+
 /// [`Document::scroll_range`] in a layout.
 fn scroll_range_in(styles: &Styles, layout: &LayoutResult, node: NodeId) -> Option<(f32, f32)> {
     Extent::new(node).measure(styles, layout, extent::Keep::Nothing)

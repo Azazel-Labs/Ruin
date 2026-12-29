@@ -153,6 +153,11 @@ i { display: block; }
 #sizes span { position: absolute; left: 6px; top: 8px; font: 40px/normal smoke-sized; color: #00aa00; }
 #sizes i { position: absolute; right: 6px; bottom: 8px; font: 40px inter; font-size-adjust: 0.75; width: 1ex; height: 1ex; background: #00aa00; }
 #pseudo::before { content: ""; display: block; width: 20px; height: 20px; background: #00aa00; }
+/* An image in the place of an element, and alone and among text in generated boxes. What each would be without is red. */
+#shown b { display: block; width: 112px; height: 40px; image-rendering: pixelated; content: url(pair.png); }
+#shown b i { width: 112px; height: 40px; background: #f00; }
+#shown::before { content: url(pair.png); display: block; position: absolute; top: 40px; width: 112px; height: 40px; image-rendering: pixelated; }
+#shown::after { content: "" linear-gradient(#00aa00, #00aa00); position: absolute; top: 80px; width: 112px; height: 16px; overflow: clip; background: #f00; line-height: 0; }
 #pseudo::after { content: counter(smoke) "."; counter-increment: smoke 5; }
 #list ol { margin: 0; padding-left: 30px; }
 #fit span { display: block; width: 80px; text-fit: shrink; font-size: 40px; white-space: nowrap; }
@@ -346,6 +351,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="axes" data-color="35 48 #00aa00; 89 48 #00aa00"><span class="set">I</span><span class="made">I</span></div>
 <div class="t" id="sizes" data-ink><span data-size="* 80">I</span><i data-size="30 30"></i></div>
 <div class="t" id="pseudo" data-color="10 10 #00aa00"></div>
+<div class="t" id="shown" data-color="20 60 #00aa00; 90 60 #0000ff; 20 90 #00aa00"><b data-size="112 40" data-color="20 20 #00aa00; 90 20 #0000ff"><i></i></b></div>
 <div class="t" id="list"><ol><li>one</li><li>two</li></ol><ul><li data-ink>three</li></ul></div>
 <div class="t" id="fit"><span data-size="80 *" data-ink>Shrunk to fit</span></div>
 <div class="t" id="vertical"><div style="writing-mode: vertical-rl; width: 112px; height: 96px">

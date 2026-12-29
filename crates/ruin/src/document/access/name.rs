@@ -100,6 +100,10 @@ impl Document {
     }
 
     fn collect_text(&self, owned: &Owned, node: NodeId, how: Reading, out: &mut String) {
+        if let Some(alt) = self.content_alt(node) {
+            push_words(out, &alt);
+            return;
+        }
         for c in owned.children(self, node) {
             self.collect_child(owned, c, how, out);
         }
@@ -167,10 +171,20 @@ impl Document {
         self.attr(node, "aria-label").map(collapse).filter(|s| !s.is_empty())
     }
 
+    /// What the page says for the image it puts in the place of element `node`: `content: url(logo.svg) / "Acme"`.
+    pub(crate) fn content_alt(&self, node: NodeId) -> Option<String> {
+        let content = &self.current.as_ref()?.0.styles.get(node)?.content;
+        content.replacement()?;
+        crate::document::generated::said_instead(&self.tree, &self.atoms, node, content).map(|t| collapse(&t))
+    }
+
     /// The name HTML gives `node` itself: an `img`'s `alt`, a field's `<label>`s, a button input's `value`, a
     /// `fieldset`'s `legend`, a `figure`'s `figcaption`, a `math`'s `alttext` or what it says.
     fn host_name(&self, owned: &Owned, node: NodeId, how: Reading) -> Option<String> {
         let tag = self.tag_name(node)?;
+        if let Some(alt) = self.content_alt(node) {
+            return Some(alt).filter(|s| !s.is_empty());
+        }
         let kind = self.attr(node, "type").unwrap_or("").to_ascii_lowercase();
         let named = match tag {
             // A button's picture says which button it is, unless the page does (or `alt=""` says to leave it out).

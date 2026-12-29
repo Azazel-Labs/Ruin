@@ -201,7 +201,7 @@ impl Sprite {
     }
 
     /// What it says of its size, in its own pixels.
-    pub(crate) fn natural(&self) -> NaturalSize {
+    pub fn natural(&self) -> NaturalSize {
         match &self.picture {
             Some(p) => p.natural,
             None => NaturalSize::of(self.region[2] as f32, self.region[3] as f32),
@@ -404,6 +404,12 @@ impl Media {
             || self.playing.contains_key(&node)
             || self.views.contains_key(&node)
             || self.leaving.contains_key(&node)
+    }
+
+    /// Whether element `node`, styled `style`, shows an image in its content box: an `img`'s, or its `content`'s.
+    #[inline]
+    pub(crate) fn shows_image(&self, node: NodeId, style: &ComputedStyle) -> bool {
+        style.content.replacement().is_some() || (!self.images.is_empty() && self.images.contains_key(&node))
     }
 
     /// Whether the host moves a box, or it follows its anchor, or is on its way to where it's laid out.
@@ -775,7 +781,7 @@ pub(crate) fn attach_tracks(
             .chain(
                 // SVG and Lottie content has its own geometry and viewport clips. Only an
                 // img's content follows the CSS content edge, as image_content constructs it.
-                bc.filter(|_| t.property.radius_corner().is_some() && media.images.contains_key(&t.node))
+                bc.filter(|_| t.property.radius_corner().is_some() && media.shows_image(t.node, style))
                     .into_iter()
                     .map(|bc| bc.content().range()),
             )

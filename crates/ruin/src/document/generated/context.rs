@@ -346,7 +346,7 @@ fn alternative<K>(part: &Part, at: K, counters: &mut super::counters::Counters, 
                 out.push_str((part.attributes.iter().find(|(n, _)| n == name)).map_or("", |(_, v)| v));
             }
             ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level)),
-            ContentPart::Quote(_) | ContentPart::Alt => {}
+            ContentPart::Quote(_) | ContentPart::Image(_) | ContentPart::Alt => {}
         }
     }
     Some((at, out))
@@ -370,7 +370,12 @@ fn render(
             }
             ContentPart::Attr(name) => {
                 if emit && let Some((_, value)) = part.attributes.iter().find(|(n, _)| n == name) {
-                    out.push_str(value)
+                    super::push_attribute(&mut out, value);
+                }
+            }
+            ContentPart::Image(_) => {
+                if emit {
+                    out.push(super::IMAGE);
                 }
             }
             ContentPart::Alt => break,

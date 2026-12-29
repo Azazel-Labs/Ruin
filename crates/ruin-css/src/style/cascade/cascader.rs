@@ -986,6 +986,13 @@ impl<'a> Cascader<'a> {
         // (The user agent's `::marker` rule matches every element, and only a list item has a marker.)
         let marker = 1 << PseudoElement::Marker as u32;
         if style.display.is_list_item() || marker_group || kinds_matched & !(1 | marker) != 0 {
+            const INSIDE: [PseudoElement; 4] = [
+                PseudoElement::Before,
+                PseudoElement::After,
+                PseudoElement::FirstLetter,
+                PseudoElement::FirstLine,
+            ];
+            let replaced = style.content.replacement().is_some();
             let mut generate = |kinds: [u32; 2], parent: &ComputedStyle, role: Role| {
                 let (kind, marker) = (kinds[0], role == Role::Marker);
                 if role == Role::Box && !kinds.into_iter().any(has) {
@@ -994,6 +1001,10 @@ impl<'a> Cascader<'a> {
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
                 // cascading it for each was a second cascade per element.
                 if marker && !parent.display.is_list_item() {
+                    return None;
+                }
+                // An image in the element's place has nothing in it.
+                if replaced && INSIDE.iter().any(|p| *p as u32 == kind) {
                     return None;
                 }
                 // Only what's over the page has a backdrop.
@@ -1022,6 +1033,8 @@ impl<'a> Cascader<'a> {
                         .flatten();
                     let content = match &pseudo.content {
                         Content::Normal => parent.list_style_type.content(),
+                        // A marker is never an image itself: it holds one, with an empty text to say that.
+                        c if c.replacement().is_some() => c.held(),
                         c => c.clone(),
                     };
                     // Marker boxes apply text properties, not arbitrary box layout/paint or counter operations.
@@ -1216,7 +1229,7 @@ impl<'a> Cascader<'a> {
             && inline_checks::plain_inline(&style, parent_style)
             && tree
                 .element(node)
-                .is_some_and(|e| !self.replaced.contains(&Some(e.tag)))
+                .is_some_and(|e| !self.replaced.contains(&Some(e.tag)) && style.content.replacement().is_none())
         {
             inline_checks::check(&style, |declares, code, message, help| {
                 let declared = decls().rfind(|(_, d, _, _)| match &d.decl {

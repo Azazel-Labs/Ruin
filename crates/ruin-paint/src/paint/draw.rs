@@ -349,24 +349,47 @@ impl<'a> Builder<'a> {
         self.cmds.push(Cmd::PopClip);
     }
 
-    /// An `img` element's image, sized and placed in its content box by `object-fit` and `object-position`, and
+    /// An `img` element's image, or that of any box's `content`, sized and placed in its content box by `object-fit` and `object-position`, and
     /// clipped to it, rounded as the padding edge's corners continue inward.
     pub(crate) fn image_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        if self.media.images.is_empty() || style.visibility != Visibility::Visible {
+        if !self.media.shows_image(b.node, style) || style.visibility != Visibility::Visible {
             return;
         }
-        let Some(sprite) = self.media.images.get(&b.node) else {
-            return;
+        // The image with its own pixels for each CSS pixel, or a gradient.
+        let shown = match style.content.replacement().map(|i| &**i) {
+            Some(BgImage::Gradient(g)) => Err(g),
+            Some(image) => {
+                let Some((src, density)) = image.picture() else { return };
+                let Some(sprite) = self.media.upright_sprite(src) else {
+                    return;
+                };
+                Ok((sprite, Some(density)))
+            }
+            None => Ok((self.media.images[&b.node].clone(), None)),
         };
-        let sprite = sprite.clone().oriented(style.image_orientation);
         let ctx = self.ctx(style);
         let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
         let content = shape.inset(b.border).inset(b.padding);
         let c = content.rect;
-        let (iw, ih) = sprite.natural_size();
         if !(c.w > 0.0 && c.h > 0.0) {
             return;
         }
+        let (sprite, density) = match shown {
+            Ok((sprite, density)) => (sprite.oriented(style.image_orientation), density),
+            // It has no size of its own, so it fills the box however it's to fit.
+            Err(g) => {
+                self.cmds.push(Cmd::Fill {
+                    joins: [false; 4],
+                    shape: content,
+                    paint: gradient(g, c, style.color, &ctx, None),
+                });
+                return;
+            }
+        };
+        let (iw, ih) = match density {
+            Some(density) => sprite.size_at(density, (c.w, c.h)).unwrap_or((c.w, c.h)),
+            None => sprite.natural_size(),
+        };
         let (contain, cover) = ((c.w / iw).min(c.h / ih), (c.w / iw).max(c.h / ih));
         let (w, h) = match style.object_fit {
             ObjectFit::Fill => (c.w, c.h),
@@ -649,7 +672,7 @@ impl<'a> Builder<'a> {
             && self.table_mark(node).is_none()
             && !style.has_gap_rules()
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
-            && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
+            && !self.media.shows_image(node, style)
             && (self.media.views.is_empty() || !self.media.views.contains_key(&node))
             && !self.has_tracks(node)
     }

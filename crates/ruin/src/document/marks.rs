@@ -119,6 +119,7 @@ impl Document {
             || off.layout.box_of(node).is_some_and(|b| b.border != control.border);
         let drawn = is.host_look.is_some()
             || m.background_image.is_some()
+            || [is, m].iter().any(|s| s.content.replacement().is_some())
             || m.border_image.is_some()
             || !m.box_shadow.is_empty()
             || [node, mark]

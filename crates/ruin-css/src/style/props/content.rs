@@ -54,6 +54,10 @@ pub(super) fn parse(i: &mut Input<'_, '_>) -> Result<Content, Option<DeclError>>
                         crate::style::token::name_eq(f, "counters"),
                     )?));
                 }
+                // A screen reader has no use for one.
+                _ if !parts.contains(&ContentPart::Alt) => {
+                    parts.push(ContentPart::Image(image_set::image(i)?.ok_or(None)?.into()));
+                }
                 _ => return Err(None),
             }
         }
@@ -62,4 +66,20 @@ pub(super) fn parse(i: &mut Input<'_, '_>) -> Result<Content, Option<DeclError>>
         }
         Content::Parts(parts.into())
     })
+}
+
+/// `content` as an element computes it: its images as a screen of `density` shows them, their lengths in pixels.
+pub(super) fn computed(content: &Content, density: f32, ctx: &LengthCtx) -> Content {
+    match content {
+        Content::Parts(parts) if parts.iter().any(|p| matches!(p, ContentPart::Image(_))) => Content::Parts(
+            parts
+                .iter()
+                .map(|p| match p {
+                    ContentPart::Image(image) => ContentPart::Image(Arc::new(lists::computed(image, density, ctx))),
+                    p => p.clone(),
+                })
+                .collect(),
+        ),
+        c => c.clone(),
+    }
 }
