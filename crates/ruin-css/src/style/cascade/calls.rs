@@ -38,6 +38,16 @@ const DEPTH: u32 = 48;
 const STEPS: u32 = 4096;
 const LENGTH: usize = 1 << 16;
 
+/// How many bytes of text one value may be worked out from, counting what's read again each time: long functions and
+/// custom properties that many tests or calls ask for. It's 1 KB for each of [`STEPS`], and 64 of the longest values.
+const READ: usize = 1 << 22;
+
+#[cfg(test)]
+thread_local! {
+    /// How many bytes were read on this thread.
+    pub(super) static ALL_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 type Custom = [(Arc<str>, Arc<str>)];
 
 /// What calls on an element are worked out with.
@@ -187,6 +197,8 @@ pub(crate) struct Resolver<'a, 's, 't> {
     known: Vec<(Arc<str>, Option<String>)>,
     depth: u32,
     steps: u32,
+    /// How many bytes were read (see [`READ`]).
+    read: usize,
     pub(crate) failure: Option<Failure>,
     /// An attribute that what's being put in place now was worked out with, whether it gave it or chose it.
     told: Option<String>,
@@ -279,7 +291,7 @@ pub(crate) fn customs(
     );
     r.drawn = false;
     for &name in &names {
-        r.steps = 0;
+        (r.steps, r.read) = (0, 0);
         r.failure = None;
         r.siblings.start(name);
         r.own_property(name);
@@ -331,6 +343,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             known: Vec::new(),
             depth: 0,
             steps: 0,
+            read: 0,
             failure: None,
             told: None,
             drawn: true,
@@ -349,6 +362,25 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
 
     fn fail(&mut self, failure: Failure) {
         self.failure.get_or_insert(failure);
+    }
+
+    /// Counts `text` as read, before it is. `false` when it's more than one value may be worked out from.
+    fn reads(&mut self, text: &str) -> bool {
+        if self.spent() {
+            return false;
+        }
+        self.read += text.len();
+        #[cfg(test)]
+        ALL_READ.set(ALL_READ.get() + text.len());
+        if self.spent() {
+            self.failure = Some(Failure::TooLong);
+        }
+        !self.spent()
+    }
+
+    /// Whether the value has taken all the reading it may.
+    fn spent(&self) -> bool {
+        self.read > READ
     }
 
     /// Goes back to `failure`, that from before something that may come to nothing and isn't needed. Too much work
@@ -386,6 +418,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
 
     /// `text` with its `var()`s, `inherit()`s, `if()`s and calls replaced, as frame `frame` has them.
     fn substitute(&mut self, text: &str, frame: usize) -> Option<String> {
+        if !self.reads(text) {
+            return None;
+        }
         if !calls(text) && !super::contains_var(text) {
             return Some(text.to_owned());
         }
@@ -563,7 +598,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                 why = Failure::Attribute(name.clone(), None);
                 if let Some(value) = self.siblings.attribute(&name) {
                     let read_as = r.read_as.unwrap_or(As::Text);
-                    if let Some(found) = self.read(&name, value, &read_as, frame) {
+                    if self.reads(value)
+                        && let Some(found) = self.attribute_as(&name, value, &read_as, frame)
+                    {
                         self.told = Some(name);
                         return Some(found);
                     }
@@ -583,7 +620,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
     }
 
     /// Attribute `name`'s `value` as CSS, or `None` when it isn't what `read_as` wants.
-    fn read(&mut self, name: &str, value: &str, read_as: &As, frame: usize) -> Option<String> {
+    fn attribute_as(&mut self, name: &str, value: &str, read_as: &As, frame: usize) -> Option<String> {
         match read_as {
             // It could go round nowhere, but the standard's tests have a reference back to an attribute be a cycle.
             As::Text => self.guarded(Guard::Attribute(name.to_owned()), |_| Some(string(value))),
@@ -603,7 +640,12 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
     }
 
     /// `--name` where `frame` is: its own variable, or that of the nearest function that called it, or the element's.
-    fn lookup(&mut self, name: &str, mut frame: usize) -> Option<String> {
+    fn lookup(&mut self, name: &str, frame: usize) -> Option<String> {
+        let found = self.nearest(name, frame)?;
+        self.reads(&found).then_some(found)
+    }
+
+    fn nearest(&mut self, name: &str, mut frame: usize) -> Option<String> {
         while frame > 0 {
             if let Some(v) = self.frames[frame - 1].variables.iter().rposition(|v| v.name == name) {
                 let found = self.variable(frame, v);
@@ -636,9 +678,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             return self.lookup(name, caller);
         }
         self.own = true;
-        let found = self.parent(name);
-        self.hear(found.as_deref());
-        found
+        let found = self.parent(name)?;
+        self.hear(Some(&found));
+        self.reads(&found).then_some(found)
     }
 
     fn parent(&self, name: &str) -> Option<String> {
@@ -757,6 +799,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         let text = text.trim();
         if *syntax == Syntax::Universal {
             return Some(text.to_owned());
+        }
+        if !self.reads(text) {
+            return None;
         }
         let text = self.siblings.replace(text).unwrap_or_else(|| text.to_owned());
         let text = if functions::reads_environment(&text) {
@@ -926,6 +971,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             };
             // A test of what isn't there doesn't hold, and that's no failure.
             self.forgive(failure);
+            if self.spent() {
+                return None;
+            }
             if holds {
                 return self.substitute(span_text(text, trim(&toks[colon + 1..b])), frame);
             }
@@ -1114,6 +1162,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             (None, None) => return true,
             _ => return false,
         };
+        if !self.reads(&found) || !self.reads(&value) {
+            return false;
+        }
         if *syntax == Syntax::Universal {
             return found == value || same_tokens(&found, &value);
         }
@@ -1135,6 +1186,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
 
     /// `text` as a value of `syntax`, relative lengths in pixels.
     fn compute(&mut self, text: &str, syntax: &Syntax) -> Option<Value> {
+        if !self.reads(text) {
+            return None;
+        }
         let text = self.siblings.replace(text).unwrap_or_else(|| text.to_owned());
         match syntax.compute(&text, None) {
             Ok(v) => Some(v),

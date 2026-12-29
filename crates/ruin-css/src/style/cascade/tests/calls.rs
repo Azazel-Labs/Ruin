@@ -54,6 +54,69 @@ fn doubling_and_deep_calls_end() {
     assert!(d.diags.iter().any(|d| d.code == "value-too-long"), "{:?}", d.diags);
 }
 
+/// Text that's long and asked for many times, whatever asks: each value reads a bounded amount of it, and says so when it
+/// would take more.
+#[test]
+fn long_text_isnt_read_again_and_again() {
+    let long = "x ".repeat(30_000);
+    let times = |n: usize, what: &str| what.repeat(n);
+    let tests = |n: usize, test: &str| format!("if({} else: 5px)", times(n, &format!("style({test}): 1px; ")));
+    for (what, value) in [
+        ("a call", tests(1000, "--b: --b()")),
+        ("a call beside another value", tests(1000, "--p: y --b()")),
+        ("a call as a number", tests(1000, "--b() > 1")),
+        ("a property", tests(1000, "--p: y")),
+        ("a property as a number", tests(1000, "--p > 1")),
+        ("a property and what it starts as", tests(1000, "--t: initial")),
+        ("the parent's", tests(1000, "--none: inherit(--p)")),
+        ("an attribute", tests(1000, "--none: attr(title)")),
+        ("a typed function", tests(1000, "--none: --t()")),
+        (
+            "an argument",
+            format!("calc({} 5px)", times(1000, "--first(1px, --b()) + ")),
+        ),
+        (
+            "a fallback",
+            format!("calc({} 5px)", times(1000, "0px * var(--none, --one()) + ")),
+        ),
+    ] {
+        super::super::calls::ALL_READ.set(0);
+        let d = doc(
+            &format!("<div><p id='a' title='{long}'></p></div>"),
+            &format!(
+                "@function --b() {{ result: {long} }}
+                 @function --t() returns <length> {{ result: {long} }}
+                 @function --first(--x, --y) {{ result: var(--x) }}
+                 @function --one() {{ --unused: {long}; result: 1 }}
+                 @property --t {{ syntax: '*'; inherits: true; initial-value: {long} }}
+                 div {{ --p: {long} }} #a {{ --t: y {long}; width: 3px; width: {value} }}"
+            ),
+        );
+        let read = super::super::calls::ALL_READ.get();
+        assert!(read < 9 << 20, "{what}: {read} bytes");
+        assert!(
+            d.diags.iter().any(|d| d.code == "value-too-long"),
+            "{what}: {:?}",
+            d.diags
+        );
+        assert!(
+            matches!(d.by_id("a").width, Size::Auto),
+            "{what}: {:?}",
+            d.by_id("a").width
+        );
+    }
+    // A few times is fine.
+    let d = doc(
+        "<p id='a'></p>",
+        &format!(
+            "@function --b() {{ result: {long} }} #a {{ --c: --b(); width: {} }}",
+            tests(3, "--c: y --b()").replace("5px", "if(style(--c: --b()): 5px)")
+        ),
+    );
+    assert_eq!(width(&d, "a"), 5.0);
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+}
+
 /// Elements with the same rules share styles, but not where a value is of their parents.
 #[test]
 fn inherit_isnt_shared_between_parents() {

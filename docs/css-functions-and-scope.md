@@ -43,7 +43,8 @@ All of the functions work in `@keyframes` too, with the values of the element th
 - **A call is worked out once, where it's written.** After an element's custom properties are cascaded, none has a call
   left in it, only `var()`. So children inherit the value, not the call, and reading a variable stays as cheap as it was.
 - **There are limits,** since a function can make text that doubles at each call: 48 calls deep, 4,096 steps and 64 KB
-  for one value. Past them the value is invalid and a diagnostic says so.
+  for one value, and 4 MB of text read to work it out, counting a long function or custom property each time it's asked
+  for. Past them the value is invalid and a diagnostic says so.
 - **A scope is a selector and a list of roots.** As the sheet is read, `img` in a scope becomes `:where(:scope) img`,
   as nesting is flattened, and matching tries it against each root the element is in. An element's roots are found
   once and remembered while a page is styled. A page with no `@scope` skips all of it. The rules that alike elements may
