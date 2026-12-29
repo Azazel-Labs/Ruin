@@ -91,12 +91,10 @@ fn a_view_records_draws_and_picks() {
                 RUIN_OK
             );
             assert_eq!(ruin_view3d_round(doc, dot), RUIN_OK);
-            let mut changed = false;
-            assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
-            changed
+            ruin_view3d_end(doc)
         };
-        assert!(frame(doc), "the first frame draws");
-        assert!(!frame(doc), "the same frame again changes nothing");
+        assert_eq!(frame(doc), RUIN_CHANGED, "the first frame draws");
+        assert_eq!(frame(doc), RUIN_UNCHANGED, "the same frame again changes nothing");
         ruin_document_update(doc, 400, 400, 2.0);
         // The box's middle, in target pixels (scale 2), is where the origin is seen.
         let mut pick = 0;
@@ -122,10 +120,10 @@ fn a_view_records_draws_and_picks() {
             RUIN_ERROR_NULL
         );
         // Pinned, a label goes where its point is seen.
-        assert_eq!(ruin_view3d_pin(doc, p, a, v(0.0, 0.0, 0.0), 0.0, 0.0), RUIN_OK);
+        assert_eq!(ruin_view3d_pin(doc, p, a, v(0.0, 0.0, 0.0), 0.0, 0.0), RUIN_CHANGED);
         ruin_document_update(doc, 400, 400, 2.0);
-        assert_eq!(ruin_view3d_unpin(doc, p), RUIN_OK);
-        assert_eq!(ruin_view3d_remove(doc, a), RUIN_OK);
+        assert_eq!(ruin_view3d_unpin(doc, p), RUIN_CHANGED);
+        assert_eq!(ruin_view3d_remove(doc, a), RUIN_CHANGED);
         ruin_document_update(doc, 400, 400, 2.0);
         assert_eq!(ruin_view3d_pick(doc, a, 200.0, 100.0, &mut pick), RUIN_OK);
         assert_eq!(pick, 0);
@@ -200,9 +198,7 @@ fn spheres_and_capsules_are_lit_and_picked() {
             ruin_view3d_block(doc, flat, v(0.0, 1.0, 1.0), flat, flat, 0.0),
             RUIN_ERROR_RANGE
         );
-        let mut changed = false;
-        assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
-        assert!(changed);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         ruin_document_update(doc, 400, 400, 2.0);
         // The view is 200 by 100 at scale 2; a unit at the origin's depth is 100 / (2 tan 30°) / 10 css pixels.
         let unit = 50.0 / 30f32.to_radians().tan() / 10.0;
@@ -268,9 +264,7 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
             len: 1,
         };
         assert_eq!(ruin_view3d_text(doc, zero, bad, px(20.0), zero, zero), RUIN_ERROR_UTF8);
-        let mut changed = false;
-        assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
-        assert!(changed);
+        assert_eq!(ruin_view3d_end(doc), RUIN_CHANGED);
         ruin_document_update(doc, 400, 400, 1.0);
         let mut pick = 0;
         // Between the letters, a little over the baseline through the view's middle.
@@ -336,7 +330,11 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             ..Default::default()
         };
         let mut c = RuinCamera::default();
-        assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_ERROR_STATE, "not a view yet");
+        assert_eq!(
+            (ruin_view3d_fit(doc, a, ball), ruin_last_status()),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_STATE),
+            "not a view yet"
+        );
         assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_ERROR_STATE);
         let camera = RuinCamera {
             eye: v(0.0, 0.0, 1.0),
@@ -347,7 +345,7 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
-        assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_CHANGED);
         let is = |x: f32, z: f32| {
             let mut c = RuinCamera::default();
             assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_OK);
@@ -355,13 +353,13 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
         };
         // Touching the top and bottom: 2 / sin 30° off.
         is(5.0, 4.0);
-        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d { zoom: 2.0, ..ball }), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d { zoom: 2.0, ..ball }), RUIN_CHANGED);
         is(5.0, 2.0);
         // Two points 6 apart up and down: 3 / tan 30° off.
         let ends = [v(1.0, -3.0, 0.0), v(1.0, 3.0, 0.0)];
         assert_eq!(
             ruin_view3d_fit_points(doc, a, ends.as_ptr(), ends.len(), RuinFit3d::default()),
-            RUIN_OK
+            RUIN_CHANGED
         );
         is(1.0, 3.0 * 3f32.sqrt());
         let shape = RuinShape3d {
@@ -376,27 +374,39 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             node,
             ..Default::default()
         };
-        assert_eq!(ruin_view3d_fit(doc, a, keep), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, keep), RUIN_CHANGED);
         assert_eq!(
-            ruin_view3d_fit(doc, a, RuinFit3d { node: 99, ..keep }),
-            RUIN_ERROR_RANGE
+            (
+                ruin_view3d_fit(doc, a, RuinFit3d { node: 99, ..keep }),
+                ruin_last_status()
+            ),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_RANGE)
         );
-        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d { kind: 9, ..keep }), RUIN_ERROR_RANGE);
         assert_eq!(
-            ruin_view3d_fit(doc, a, RuinFit3d { zoom: -1.0, ..keep }),
-            RUIN_ERROR_RANGE
+            (
+                ruin_view3d_fit(doc, a, RuinFit3d { kind: 9, ..keep }),
+                ruin_last_status()
+            ),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_RANGE)
+        );
+        assert_eq!(
+            (
+                ruin_view3d_fit(doc, a, RuinFit3d { zoom: -1.0, ..keep }),
+                ruin_last_status()
+            ),
+            (RUIN_CHANGE_FAILED, RUIN_ERROR_RANGE)
         );
         let scene = RuinFit3d {
             kind: RUIN_FIT3D_SCENE,
             ..Default::default()
         };
-        assert_eq!(ruin_view3d_fit(doc, a, scene), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, scene), RUIN_CHANGED);
         ruin_document_update(doc, 400, 400, 1.0);
         assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_OK);
         // A ball of 1, and half its outline's pixel.
         assert!(c.eye.z > 2.0 && c.eye.z < 2.1, "{c:?}");
         // Let go, the camera stays.
-        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d::default()), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d::default()), RUIN_CHANGED);
         is(c.eye.x, c.eye.z);
         ruin_document_free(doc);
     }
@@ -431,8 +441,8 @@ fn a_view_takes_samples_and_its_labels_make_room() {
         assert_eq!(ruin_view3d_set_samples(doc, a, 0), RUIN_CHANGED);
         assert_eq!(ruin_document_set_samples3d(doc, 300), RUIN_CHANGED);
         for (label, rank) in [(l, 1), (m, 2)] {
-            assert_eq!(ruin_view3d_pin(doc, label, a, v(0.0, 0.0, 0.0), 0.5, 0.5), RUIN_OK);
-            assert_eq!(ruin_view3d_rank_pin(doc, label, rank, 2.0), RUIN_OK);
+            assert_eq!(ruin_view3d_pin(doc, label, a, v(0.0, 0.0, 0.0), 0.5, 0.5), RUIN_CHANGED);
+            assert_eq!(ruin_view3d_rank_pin(doc, label, rank, 2.0), RUIN_CHANGED);
         }
         let crowded = |label| {
             for _ in 0..2 {
@@ -441,7 +451,7 @@ fn a_view_takes_samples_and_its_labels_make_room() {
             ruin_document_has_custom_state(doc, label, RuinStr::of("crowded"))
         };
         assert!(crowded(l) && !crowded(m));
-        assert_eq!(ruin_view3d_unrank_pin(doc, m), RUIN_OK);
+        assert_eq!(ruin_view3d_unrank_pin(doc, m), RUIN_CHANGED);
         assert!(!crowded(l));
         // The middle of the view, in target pixels.
         assert_eq!(ruin_view3d_ray(doc, a, 200.0, 100.0, &mut from, &mut way), RUIN_OK);

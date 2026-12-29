@@ -167,7 +167,7 @@ impl Default for GizmoColors {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Handle {
     id: u64,
-    part: u8,
+    part: u32,
 }
 
 /// What of a handle takes the pointer, as it was drawn on the screen.

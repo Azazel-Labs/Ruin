@@ -40,6 +40,10 @@ fn ok(status: RuinStatus) {
     assert_eq!(status, RUIN_OK, "a call to Ruin failed");
 }
 
+fn set(change: RuinChange) {
+    assert_ne!(change, RUIN_CHANGE_FAILED, "a call to Ruin that sets something failed");
+}
+
 struct Village {
     doc: *mut RuinDocument,
     stage: RuinNode,
@@ -177,7 +181,7 @@ impl Village {
                 SQUARE,
                 SQUARE,
             ));
-            ok(ruin_view3d_end(doc, null_mut()));
+            set(ruin_view3d_end(doc));
         }
     }
 }
@@ -192,7 +196,7 @@ unsafe fn look(doc: *mut RuinDocument, stage: RuinNode, yaw: f32) {
         height: 0.0,
     };
     // SAFETY: the caller's document is live.
-    unsafe { ok(ruin_view3d_set_camera(doc, stage, camera)) }
+    unsafe { set(ruin_view3d_set_camera(doc, stage, camera)) }
 }
 
 /// A frame of the document in both cores: `gpu`'s drawn by the backend, `cpu`'s pixels as they come. They must be alike.
@@ -254,7 +258,7 @@ fn main() {
     unsafe {
         let village = Village::new();
         let (doc, cores) = (village.doc, (ruin_core_new(8192), ruin_core_new(8192)));
-        ok(ruin_core_set_draws_3d(cores.0, true));
+        set(ruin_core_set_draws_3d(cores.0, true));
         village.draw(1.0);
         let mut frame = |name: &str| frame(name, doc, cores, &mut backend, out.as_deref());
         let first = frame("first");

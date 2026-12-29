@@ -503,7 +503,7 @@ impl crate::samples::App for VoxelsDemo {
         self.at[0] = mix(self.at[0], self.at[1], k);
         self.zoom[0] += (self.zoom[1] - self.zoom[0]) * k;
         let size = doc.element_rect(stage).map_or([1280.0, 720.0], |r| [r.w, r.h]);
-        doc.set_camera(stage, self.camera(size));
+        doc.set_camera3d(stage, self.camera(size));
 
         let turns = self.press.as_ref().is_some_and(|p| p.turns);
         let at = match &self.press {

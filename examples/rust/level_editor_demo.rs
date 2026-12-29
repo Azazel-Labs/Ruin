@@ -240,7 +240,7 @@ impl LevelEditorDemo {
     fn look(&self, doc: &mut Document) {
         if let Some(stage) = self.stage {
             let camera = Camera::orbit([0.0, 0.9, -0.8], self.yaw, self.pitch, self.distance);
-            doc.set_camera(stage, camera.fov_deg(40.0));
+            doc.set_camera3d(stage, camera.fov_deg(40.0));
         }
     }
 
@@ -370,7 +370,7 @@ impl LevelEditorDemo {
             let color = hex(0xffd23f).with_alpha(if last { 0.95 } else { 0.5 });
             d.stroke(Stroke::px(1.5).color(color));
             let [lo, hi] = things[k].model.bounds();
-            let put = ruin::view3d::model::Placement::from(things[k].now.at);
+            let put = things[k].now.at;
             let corner = |i: usize| put.put([0, 1, 2].map(|a| if i >> a & 1 == 1 { hi[a] } else { lo[a] }));
             for i in 0..8 {
                 for a in 0..3 {

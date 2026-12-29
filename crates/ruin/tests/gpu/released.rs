@@ -96,7 +96,7 @@ fn leaving_a_page_lets_go_of_what_it_needed() {
     let v = doc.element_by_id("v").unwrap();
     frames(&mut gpu, &mut doc, &target, 30, |doc, i| {
         let yaw = i as f32 * 6.0;
-        doc.set_camera(v, Camera::orbit([0.0; 3], yaw, 35.0, 22.0).fov_deg(40.0));
+        doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, 35.0, 22.0).fov_deg(40.0));
         doc.draw3d(v, crate::views3d::radar);
     });
     let busy = gpu.renderer.gpu_memory();
@@ -125,7 +125,7 @@ fn a_3d_view_drawn_again_into_old_textures_shows_the_new_frame() {
     let mut kept = gpu.renderer.sibling();
     let mut last = None;
     for i in 0..8 {
-        doc.set_camera(v, Camera::orbit([0.0; 3], i as f32 * 20.0, 35.0, 22.0).fov_deg(40.0));
+        doc.set_camera3d(v, Camera::orbit([0.0; 3], i as f32 * 20.0, 35.0, 22.0).fov_deg(40.0));
         doc.draw3d(v, crate::views3d::radar);
         let frame = doc.frame(VIEW);
         kept.prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());

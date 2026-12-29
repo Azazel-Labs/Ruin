@@ -1616,7 +1616,7 @@ redrawn alone (it's copied), a box in a scene whose children change, and a windo
 scene (its children would go in among a plane's copies) still build the list again (`Fallback::Space3d`). Hit
 testing takes the scene the index keeps and tries its pieces from the front.
 
-**3D views are one image on the page.** `Document::set_camera` makes an element's content box a 3D view
+**3D views are one image on the page.** `Document::set_camera3d` makes an element's content box a 3D view
 (`Media::views`, a `ruin::paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
 what it draws, repainting the box only when the shapes or the camera changed. Each shape becomes geometry in the
 scene's own units, made once and kept by a hash of the shape (`view3d::piece`): an opaque filled sphere or capsule
@@ -1644,7 +1644,7 @@ generation-checked handles, each a group or a shape in its own space, its values
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
 when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A camera that keeps something in view
-(`Document::fit_camera`, `Document::fits`) is placed from the camera the app set, the box's size and what's kept: each
+(`Document::fit_camera3d`, `Document::fits`) is placed from the camera the app set, the box's size and what's kept: each
 edge of the view is a plane every point kept must be inside, and with the camera's turn fixed the nearest eye is
 the root of a convex function made of straight pieces, found by Newton's method (`view3d::fit`). It's placed when the
 app changes any of them and before the first pass of an update, in the last layout, and again after the passes in

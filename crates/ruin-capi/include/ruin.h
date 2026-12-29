@@ -7271,19 +7271,19 @@ RuinChange ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera c
 // Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
 // of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
 // fills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.
-// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns
-// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.
+// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view fails with
+// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, with `RUIN_ERROR_RANGE`.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
+RuinChange ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
 
 // Has 3D view `node`'s camera keep `count` points in view, as `ruin_view3d_fit` does, with `fit`'s margin,
 // steadiness and zoom (its other fields aren't read).
 //
 // Safety:
 // `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
-RuinStatus ruin_view3d_fit_points(
+RuinChange ruin_view3d_fit_points(
     RuinDocument *doc,
     RuinNode node,
     const RuinVec3 *points,
@@ -7330,7 +7330,8 @@ RuinStatus ruin_view3d_polyline(RuinDocument *doc, const RuinVec3 *points, size_
 // `doc` is null or live.
 RuinStatus ruin_view3d_round(RuinDocument *doc, RuinRound3d round);
 
-// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.
+// Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along. Its lines aren't seen
+// through what stands on it, unless `ruin_view3d_hidden_lines` says so.
 //
 // Safety:
 // `doc` is null or live.
@@ -7358,8 +7359,9 @@ RuinStatus ruin_view3d_light(RuinDocument *doc, RuinVec3 toward);
 RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d radius);
 
 // Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
-// a filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight
-// and 0 leaves them out. It starts at `RUIN_HIDDEN_LINES` each frame. Not a number returns `RUIN_ERROR_RANGE`.
+// a solid: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight and 0 leaves them out.
+// It starts at `RUIN_HIDDEN_LINES` each frame for all but a grid's, which start at 0: a floor's lines aren't seen
+// through what stands on it. Not a number returns `RUIN_ERROR_RANGE`.
 //
 // Safety:
 // `doc` is null or live.
@@ -7421,18 +7423,18 @@ RuinStatus ruin_view3d_block(
 // `doc` is null or live.
 RuinStatus ruin_view3d_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, RuinLength3d head);
 
-// Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. Writes whether
-// that changed anything to `out_changed`, if it's non-null.
-//
-// Safety:
-// `doc` is null or live; `out_changed` is null or writable.
-RuinStatus ruin_view3d_end(RuinDocument *doc, bool *out_changed);
-
-// Makes `node` a plain box again, drawing nothing of a 3D view.
+// Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. A frame recorded the same as
+// the last is `RUIN_UNCHANGED`, and repaints nothing.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
+RuinChange ruin_view3d_end(RuinDocument *doc);
+
+// Makes `node` a plain box again, drawing nothing of a 3D view. One that wasn't a view is `RUIN_UNCHANGED`.
+//
+// Safety:
+// `doc` is null or live.
+RuinChange ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 
 // Writes to `out_pick` the pick id of the shape of 3D view `node` under point (`x`, `y`) (in target pixels, as
 // input is), the last drawn of those with one; 0 when there's none there.
@@ -7472,7 +7474,7 @@ RuinChange ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_pin(
+RuinChange ruin_view3d_pin(
     RuinDocument *doc,
     RuinNode label,
     RuinNode view,
@@ -7486,19 +7488,19 @@ RuinStatus ruin_view3d_pin(
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
+RuinChange ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
 
 // Takes `label`'s rank away (`ruin_view3d_rank_pin`): it's shown whatever is under it.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
+RuinChange ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
 
-// Unpins `label`, putting it back where it's laid out.
+// Unpins `label`, putting it back where it's laid out. One that wasn't pinned is `RUIN_UNCHANGED`.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
+RuinChange ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 
 // scenes3d ------------------------------------------------------------------------------------------------------------
 //
@@ -7696,7 +7698,7 @@ RuinChange ruin_scene_set_material(RuinDocument *doc, RuinNode view, RuinText ma
 //
 // Safety:
 // `doc` is null or live; `material` is readable.
-RuinStatus ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, RuinText material);
+RuinChange ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, RuinText material);
 
 // Names node `node` of 3D view `view`'s scene `name` (an empty string takes its name away).
 //
@@ -7745,7 +7747,7 @@ RuinStatus ruin_scene_states(RuinDocument *doc, RuinNode view, uint64_t node, ui
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_scene_pin(
+RuinChange ruin_scene_pin(
     RuinDocument *doc,
     RuinNode label,
     RuinNode view,
@@ -7755,11 +7757,11 @@ RuinStatus ruin_scene_pin(
     float anchor_y);
 
 // Takes the scene away from 3D view `view`: it draws only what's recorded between `ruin_view3d_begin` and
-// `ruin_view3d_end` again.
+// `ruin_view3d_end` again. A view that had none is `RUIN_UNCHANGED`.
 //
 // Safety:
 // `doc` is null or live.
-RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
+RuinChange ruin_scene_clear(RuinDocument *doc, RuinNode view);
 
 // models3d ------------------------------------------------------------------------------------------------------------
 //
@@ -7777,7 +7779,7 @@ RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
 //     // Each frame:
 //     ruin_view3d_begin(doc, view);
 //     ruin_view3d_model(doc, tile, where, 1.0f);
-//     ruin_view3d_end(doc, NULL);
+//     ruin_view3d_end(doc);
 //
 // Neither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what
 // already draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.
@@ -8070,7 +8072,7 @@ RuinModel3d *ruin_voxels_model(RuinVoxels *voxels);
 //     ruin_view3d_segment(doc, a, b);                   // the host's own shapes go among them
 //     RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
 //     if (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_before to what crate is now */ }
-//     ruin_gizmos_end(gizmos, NULL);                    // instead of ruin_view3d_end
+//     ruin_gizmos_end(gizmos);                          // instead of ruin_view3d_end
 //
 // What's hovered is told from the handles drawn the frame before, so draw them each frame, whatever the pointer does: a
 // handle that isn't drawn in a frame loses its drag, its value left as it is. Points and transforms are Ruin's, right-handed
@@ -8203,16 +8205,20 @@ typedef struct RuinTransformGizmo {
     bool grid;
 } RuinTransformGizmo;
 
-// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.
+// How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the
+// amount dragged beside it.
 //
 // `size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or
-// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or
-// degrees round a ring (0 for no steps), and with `grid` to multiples of it.
+// dragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what
+// turns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.
+// `readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).
 typedef struct RuinHandleStyle {
     uint32_t shape;
     uint32_t steps_when;
     float size;
     float step;
+    float turn_step;
+    float readout;
     uint32_t color;
     uint32_t hot;
     bool grid;
@@ -8255,12 +8261,12 @@ RuinStatus ruin_document_gizmo_input(RuinDocument *doc, RuinNode node, uint32_t 
 // `gizmos` and `doc` are null or live; `input` is null or readable.
 RuinStatus ruin_gizmos_begin(RuinGizmos *gizmos, RuinDocument *doc, RuinNode node, const RuinGizmoInput *input);
 
-// Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. Writes whether that changed
-// anything to `out_changed`, if it's non-null.
+// Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. A frame drawn the same as
+// the last is `RUIN_UNCHANGED`, and repaints nothing.
 //
 // Safety:
-// `gizmos` is null or live, and nothing else uses the document it draws in; `out_changed` is null or writable.
-RuinStatus ruin_gizmos_end(RuinGizmos *gizmos, bool *out_changed);
+// `gizmos` is null or live, and nothing else uses the document it draws in.
+RuinChange ruin_gizmos_end(RuinGizmos *gizmos);
 
 // Draws a gizmo that moves, turns or scales `count` transforms together, and changes them while it's dragged. `id` is the
 // host's own, another for each gizmo drawn in the view and the same from frame to frame. The last transform is the one

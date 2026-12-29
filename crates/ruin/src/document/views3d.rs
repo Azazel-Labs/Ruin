@@ -27,7 +27,7 @@ pub(crate) struct Pin {
     pub anchor: (f32, f32),
 }
 
-/// How a pinned label makes room among the others: see [`Document::rank_pin`].
+/// How a pinned label makes room among the others: see [`Document::rank_pin3d`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PinRank {
     pub rank: i32,
@@ -70,8 +70,8 @@ impl Document {
     /// it is. CSS sizes, clips, transforms and fades the box as any other; what's drawn in it comes from
     /// [`Document::draw3d`]. Nothing is restyled or laid out: the next update repaints the box alone. Fails
     /// for a node that isn't an element. In a view that keeps something in view
-    /// ([`Document::fit_camera`]), `camera` is the way to look at it: the distance is worked out.
-    pub fn set_camera(&mut self, node: NodeId, camera: Camera) -> Change {
+    /// ([`Document::fit_camera3d`]), `camera` is the way to look at it: the distance is worked out.
+    pub fn set_camera3d(&mut self, node: NodeId, camera: Camera) -> Change {
         if self.tree.element(node).is_none() {
             return Change::Failed(self.why_not(node));
         }
@@ -96,11 +96,11 @@ impl Document {
     }
 
     /// Keeps what `fit` names in 3D view `node`: all it draws ([`Fit::scene`]), a node of its scene
-    /// ([`Fit::node`]), a ball, a box, points or any shape. The camera set with [`Document::set_camera`] gives the
+    /// ([`Fit::node`]), a ball, a box, points or any shape. The camera set with [`Document::set_camera3d`] gives the
     /// way it looks (its turn, field of view and `up`); how far off it is and where it's aimed are worked out so
     /// what's kept fills the box, whole, inside a margin, and again whenever the box's size, what's kept or the
     /// way it looks changes. [`Document::view3d`] has the camera as it was placed: at once in a view already laid
-    /// out, else at the next update. Returns whether that changed what it keeps; false when `node` isn't a 3D view.
+    /// out, else at the next update. Fails when `node` isn't a 3D view.
     ///
     /// ```
     /// use ruin::document::view3d::{Camera, Color, Fit, World};
@@ -109,8 +109,8 @@ impl Document {
     /// let mut doc = Document::from_html("model", "<div id='stage' style='width:300px;height:200px'></div>");
     /// let stage = doc.element_by_id("stage").unwrap();
     /// // From 30° round and 20° up; any distance will do.
-    /// doc.set_camera(stage, Camera::orbit([0.0; 3], 30.0, 20.0, 1.0));
-    /// doc.fit_camera(stage, Fit::scene());
+    /// doc.set_camera3d(stage, Camera::orbit([0.0; 3], 30.0, 20.0, 1.0));
+    /// doc.fit_camera3d(stage, Fit::scene());
     /// doc.draw3d(stage, |d| {
     ///     d.no_stroke().fill(Color::WHITE);
     ///     d.sphere([-40.0, 0.0, 0.0], World(5.0));
@@ -120,12 +120,12 @@ impl Document {
     /// let (x, _) = doc.project3d(stage, [-40.0, 0.0, 0.0]).unwrap();
     /// assert!(x > 0.0);
     /// ```
-    pub fn fit_camera(&mut self, node: NodeId, fit: Fit) -> bool {
+    pub fn fit_camera3d(&mut self, node: NodeId, fit: Fit) -> Change {
         let Some(camera) = self.media.views.get(&node).map(|v| v.camera) else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         match self.fits.get_mut(&node) {
-            Some(f) if f.fit == fit => return false,
+            Some(f) if f.fit == fit => return Change::Unchanged,
             Some(f) => {
                 f.fit = fit;
                 f.placed = None;
@@ -140,17 +140,17 @@ impl Document {
             }
         }
         self.fit_view(node);
-        true
+        Change::Changed
     }
 
-    /// Leaves 3D view `node`'s camera where it is from here on, for [`Document::set_camera`] to place. Returns
-    /// whether it was keeping something in view ([`Document::fit_camera`]).
-    pub fn unfit_camera(&mut self, node: NodeId) -> bool {
-        self.fits.remove(&node).is_some()
+    /// Leaves 3D view `node`'s camera where it is from here on, for [`Document::set_camera3d`] to place.
+    /// [`Change::Unchanged`] when it wasn't keeping anything in view ([`Document::fit_camera3d`]).
+    pub fn unfit_camera3d(&mut self, node: NodeId) -> Change {
+        Change::when(self.fits.remove(&node).is_some())
     }
 
-    /// What 3D view `node`'s camera keeps in view, if anything ([`Document::fit_camera`]).
-    pub fn camera_fit(&self, node: NodeId) -> Option<&Fit> {
+    /// What 3D view `node`'s camera keeps in view, if anything ([`Document::fit_camera3d`]).
+    pub fn camera_fit3d(&self, node: NodeId) -> Option<&Fit> {
         self.fits.get(&node).map(|f| &f.fit)
     }
 
@@ -259,8 +259,8 @@ impl Document {
     }
 
     /// Records what 3D view `node` draws: what `f` adds replaces what it drew before. A frame that draws the same
-    /// as the last repaints nothing. Returns whether it changed; false, with `f` not called, when `node` isn't
-    /// a 3D view yet ([`Document::set_camera`] makes it one). In a view with a scene ([`Document::scene3d_mut`]),
+    /// as the last repaints nothing, and is [`Change::Unchanged`]. Fails, with `f` not called, when `node` isn't
+    /// a 3D view yet ([`Document::set_camera3d`] makes it one). In a view with a scene ([`Document::scene3d_mut`]),
     /// what `f` adds is drawn over the scene.
     ///
     /// ```
@@ -269,7 +269,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html("radar", "<div id='radar' style='width:200px;height:200px'></div>");
     /// let radar = doc.element_by_id("radar").unwrap();
-    /// doc.set_camera(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 1200.0));
+    /// doc.set_camera3d(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 1200.0));
     /// doc.draw3d(radar, |d| {
     ///     d.stroke(Stroke::px(1.5).color(Color::from_hex(0x3dd6c6)).dash(Px(5.0), Px(5.0)));
     ///     for km in 1..=3 {
@@ -278,9 +278,9 @@ impl Document {
     ///     d.pick(7).fill(Color::WHITE).disc([80.0, 40.0, 0.0], Px(5.0)).facing_camera();
     /// });
     /// ```
-    pub fn draw3d(&mut self, node: NodeId, f: impl FnOnce(&mut Draw3d<'_>)) -> bool {
+    pub fn draw3d(&mut self, node: NodeId, f: impl FnOnce(&mut Draw3d<'_>)) -> Change {
         let Some(view) = self.media.views.get_mut(&node) else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         let mut next = View3d::new(view.camera);
         // A view that's being drawn elsewhere too keeps its room.
@@ -288,7 +288,7 @@ impl Document {
             *next.shapes_mut() = view.room();
         }
         next.add_with(Some(self.letters3d(node)), f);
-        self.set_shapes3d(node, next.into_shapes()).changed()
+        self.set_shapes3d(node, next.into_shapes())
     }
 
     /// What [`Document::set_shapes3d`] gives a view: the shapes it draws, or, for a view with a scene, the
@@ -337,15 +337,16 @@ impl Document {
         Change::when(self.set_shapes_or_overlay(node, shapes))
     }
 
-    /// Stops element `node` being a 3D view: its content box draws nothing again. Returns whether it was one.
-    pub fn remove_view3d(&mut self, node: NodeId) -> bool {
+    /// Stops element `node` being a 3D view: its content box draws nothing again. [`Change::Unchanged`] when it
+    /// wasn't one.
+    pub fn remove_view3d(&mut self, node: NodeId) -> Change {
         self.scenes.remove(&node);
         self.fits.remove(&node);
         if self.media.views.remove(&node).is_none() {
-            return false;
+            return Change::Unchanged;
         }
         self.repainted.push(node);
-        true
+        Change::Changed
     }
 
     /// What 3D view `node` draws: its camera and its shapes.
@@ -360,7 +361,7 @@ impl Document {
         crate::paint::view3d::key_of(node)
     }
 
-    /// The elements that are 3D views ([`Document::set_camera`]), in no particular order.
+    /// The elements that are 3D views ([`Document::set_camera3d`]), in no particular order.
     pub fn views3d(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.media.views.keys().copied()
     }
@@ -443,10 +444,10 @@ impl Document {
     /// follows the scene as the camera turns. The label should be an absolutely positioned child of the view,
     /// with no transforms of its own. A point the camera can't see (behind its near plane) puts the label just
     /// off the view's top left corner, where `overflow: clip` on the view hides it, as it does labels whose points
-    /// are seen outside the box. Returns whether the pin changed.
-    pub fn pin3d(&mut self, label: NodeId, view: NodeId, point: Vec3, anchor: (f32, f32)) -> bool {
-        if self.tree.element(label).is_none() || self.tree.element(view).is_none() {
-            return false;
+    /// are seen outside the box. Fails when `label` or `view` isn't an element.
+    pub fn pin3d(&mut self, label: NodeId, view: NodeId, point: Vec3, anchor: (f32, f32)) -> Change {
+        if let Some(why) = self.no_pin(label, view) {
+            return Change::Failed(why);
         }
         let pin = Pin {
             view,
@@ -454,7 +455,7 @@ impl Document {
             point,
             anchor,
         };
-        self.pins.insert(label, pin) != Some(pin)
+        Change::when(self.pins.insert(label, pin) != Some(pin))
     }
 
     /// Has pinned label `label` make room for the others pinned in its view, as the names on a map do: it's
@@ -468,31 +469,38 @@ impl Document {
     /// ```
     ///
     /// Labels without a rank take no part, and nor do ones that aren't laid out (`display: none`) or are out of the
-    /// view. `None` takes the rank away. Returns whether that changed anything.
-    pub fn rank_pin(&mut self, label: NodeId, rank: Option<i32>, room: f32) -> bool {
+    /// view. `None` takes the rank away. Fails when `label` isn't an element.
+    pub fn rank_pin3d(&mut self, label: NodeId, rank: Option<i32>, room: f32) -> Change {
         if self.tree.element(label).is_none() {
-            return false;
+            return Change::Failed(self.why_not(label));
         }
         let rank = rank.map(|rank| PinRank {
             rank,
             room: if room.is_finite() { room } else { 0.0 },
         });
-        match rank {
+        Change::when(match rank {
             Some(r) => self.pin_ranks.insert(label, r) != Some(r),
             None => {
                 self.set_custom_state(label, CROWDED, false);
                 self.pin_ranks.remove(&label).is_some()
             }
-        }
+        })
     }
 
     /// Pins element `label` to scene node `node` of 3D view `view`, as [`Document::pin3d`] pins one to a point:
     /// to `point` in the node's own space, so it follows the node as the node and its groups move. While the
-    /// node isn't in the scene, the label is hidden as one whose point is behind the camera is. Returns whether
-    /// the pin changed.
-    pub fn pin3d_to(&mut self, label: NodeId, view: NodeId, node: SceneNode, point: Vec3, anchor: (f32, f32)) -> bool {
-        if self.tree.element(label).is_none() || self.tree.element(view).is_none() {
-            return false;
+    /// node isn't in the scene, the label is hidden as one whose point is behind the camera is. Fails when
+    /// `label` or `view` isn't an element.
+    pub fn pin3d_to(
+        &mut self,
+        label: NodeId,
+        view: NodeId,
+        node: SceneNode,
+        point: Vec3,
+        anchor: (f32, f32),
+    ) -> Change {
+        if let Some(why) = self.no_pin(label, view) {
+            return Change::Failed(why);
         }
         let pin = Pin {
             view,
@@ -500,16 +508,25 @@ impl Document {
             point,
             anchor,
         };
-        self.pins.insert(label, pin) != Some(pin)
+        Change::when(self.pins.insert(label, pin) != Some(pin))
     }
 
-    /// Unpins `label` ([`Document::pin3d`]), putting it back where it's laid out. Returns whether it was pinned.
-    pub fn unpin3d(&mut self, label: NodeId) -> bool {
+    /// Unpins `label` ([`Document::pin3d`]), putting it back where it's laid out. [`Change::Unchanged`] when it
+    /// wasn't pinned.
+    pub fn unpin3d(&mut self, label: NodeId) -> Change {
         if self.pins.remove(&label).is_none() {
-            return false;
+            return Change::Unchanged;
         }
         self.set_offset(label, None);
-        true
+        Change::Changed
+    }
+
+    /// Why `label` can't be pinned in `view`, if it can't.
+    fn no_pin(&self, label: NodeId, view: NodeId) -> Option<crate::SetError> {
+        [label, view]
+            .into_iter()
+            .find(|&n| self.tree.element(n).is_none())
+            .map(|n| self.why_not(n))
     }
 
     /// Moves each pinned label where its point is seen; returns whether any moved.

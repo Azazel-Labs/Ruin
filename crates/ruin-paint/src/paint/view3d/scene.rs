@@ -389,6 +389,11 @@ impl Transform {
         }
     }
 
+    /// Where point `p` of what it places goes: scaled, turned, then moved.
+    pub fn put(&self, p: Vec3) -> Vec3 {
+        record::Affine::of(self).point(p)
+    }
+
     /// Whether every value is finite and the quaternion isn't zero.
     pub fn valid(&self) -> bool {
         let q = self.rotate;
@@ -737,13 +742,14 @@ impl Scene {
         self.node(node)?.material.as_deref()
     }
 
-    /// Makes `node` use material `name` (one not made yet sets nothing until it is), or none.
-    pub fn use_material(&mut self, node: SceneNode, name: Option<&str>) -> bool {
-        let Some(n) = self.node_mut(node) else { return false };
+    /// Makes `node` use material `name` (one not made yet sets nothing until it is), or none. Fails when the scene
+    /// has no `node`.
+    pub fn use_material(&mut self, node: SceneNode, name: Option<&str>) -> Change {
+        let Some(n) = self.node_mut(node) else {
+            return Change::Failed(SetError::Gone);
+        };
         let name: Option<Arc<str>> = name.map(Into::into);
-        let changed = n.material != name;
-        n.material = name;
-        changed
+        Change::set(&mut n.material, name)
     }
 
     /// `node`'s own values.

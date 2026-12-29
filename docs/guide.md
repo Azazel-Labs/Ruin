@@ -2149,7 +2149,7 @@ use ruin::view3d::{Camera, Color, Px, Stroke, World};
 
 let radar = doc.element_by_id("radar").unwrap();
 // Looking at the origin from 30° round and 40° up, 80 units away, y up.
-doc.set_camera(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
+doc.set_camera3d(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
 doc.draw3d(radar, |d| {
     d.stroke(Stroke::px(1.0).color(Color::from_hex(0x4fe0cf)).dash(Px(6.0), Px(5.0)));
     for km in [10.0, 20.0, 30.0] {
@@ -2179,17 +2179,17 @@ its bottom, for the straight-on views of an editor or a plan. `Camera::orbit([0.
 looks straight down; with a pitch of 0 it looks from the front, and with a yaw of 90 as well, from the right. Shapes, picking, gizmos and fitting
 work alike through either kind; what a wheel changes is the height, not the distance.
 
-A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera` then says only
+A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera3d` then says only
 which way to look, and any distance will do:
 
 ```rust
 use ruin::view3d::{Camera, Fit, Px};
 
-doc.set_camera(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
-doc.fit_camera(stage, Fit::scene());                                   // all that's drawn in it
-doc.fit_camera(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
-doc.fit_camera(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
-doc.fit_camera(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
+doc.set_camera3d(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
+doc.fit_camera3d(stage, Fit::scene());                                   // all that's drawn in it
+doc.fit_camera3d(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
+doc.fit_camera3d(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
+doc.fit_camera3d(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
 ```
 
 `Fit::points`, `Fit::shape` and `Fit::shapes` take points and any of the scene shapes below, which needn't be drawn. What's
@@ -2199,7 +2199,7 @@ turns. Lines are fitted by their width, dots and labels by their size on screen.
 take less room than from its front, so a view that turns should be `.steady()`: it fits a ball round what's kept,
 and the camera stays the same distance off. An orthographic camera is given the height that shows it all. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
 near plane moves in step and never cuts what's kept. `view3d(node)` has the camera as it was placed, and
-`unfit_camera` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
+`unfit_camera3d` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
 name what matters instead.
 
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
@@ -2212,7 +2212,7 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
-Labels can make room for each other, as the names on a map do. `doc.rank_pin(label, Some(3), 4.0)` gives a pinned
+Labels can make room for each other, as the names on a map do. `doc.rank_pin3d(label, Some(3), 4.0)` gives a pinned
 label a rank and 4 pixels of room on every side: while it's over one with a higher rank it's `:state(crowded)`, and
 the page's CSS says what that does.
 
@@ -2332,9 +2332,10 @@ letters standing toward the second), as the radar's range labels are. A click an
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
 Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
-line, ring, arc or grid passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
+line, ring or arc passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
 side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
-out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines of spheres, capsules and blocks
+out and `.hidden(1.0)` draws them as if in sight. A grid's are left out unless told otherwise
+(`d.grid(…).hidden(0.3)`), as a floor isn't seen through what stands on it. Fills, text and the outlines of spheres, capsules and blocks
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 
@@ -2375,7 +2376,8 @@ drags a tenth as far. `transforms` takes a slice, to drag several at once about 
 value back, for Escape. While `gizmos.busy()` the pointer is a handle's, so it shouldn't also turn the camera or pick; a press
 that no handle took is the app's.
 
-These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size, colors and step):
+These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size and colors, the steps it moves and
+turns by, and how high the amount dragged is written beside it):
 
 | Call | Changes |
 |---|---|
@@ -2498,7 +2500,7 @@ picked by their `SceneEvent::Click`.
 
 A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
 name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
-node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera`, to
+node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera3d`, to
 draw anything: a `no-camera` warning says when it has none; with a `height` it's orthographic), and `hover:` and `active:` go before a property as
 they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
 its line:
@@ -3318,7 +3320,7 @@ if (edit.phase == RUIN_EDIT_ENDED) {                          // once a drag, no
     size_t count;
     push_undo(ruin_gizmos_before(gizmos, &count)[0], crate);
 }
-ruin_gizmos_end(gizmos, NULL);
+ruin_gizmos_end(gizmos);
 ```
 
 The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED` when this frame changed it, and

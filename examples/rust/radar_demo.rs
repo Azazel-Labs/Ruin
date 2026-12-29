@@ -1,4 +1,4 @@
-//! The radar's 3D: the scope and the axis gizmo are boxes of the page made 3D views (`Document::set_camera`), and
+//! The radar's 3D: the scope and the axis gizmo are boxes of the page made 3D views (`Document::set_camera3d`), and
 //! every frame this app draws into them (`Document::draw3d`): range rings and bearing ticks, the sweep and its
 //! trail, and each contact on a stalk over the ground with its heading. Lengths in `Px` stay the same on the
 //! screen at any distance (the dots, the arrowheads, dashes); `World` lengths are kilometers in the scene and
@@ -169,7 +169,7 @@ impl RadarDemo {
             last: 0.0,
         };
         for view in [demo.scope, demo.gizmo].into_iter().flatten() {
-            doc.set_camera(view, Camera::orbit([0.0; 3], demo.yaw, demo.pitch, 80.0));
+            doc.set_camera3d(view, Camera::orbit([0.0; 3], demo.yaw, demo.pitch, 80.0));
         }
         demo
     }
@@ -429,8 +429,8 @@ impl crate::samples::App for RadarDemo {
         // Closer when low, and far enough from above to see the whole scope.
         let distance = 64.0 + 32.0 * (self.pitch / 89.0).max(0.0).sqrt();
         let eye = Camera::orbit([0.0, 1.0, 0.0], self.yaw, self.pitch, distance);
-        doc.set_camera(scope, eye.fov_deg(38.0));
-        doc.set_camera(gizmo, Camera::orbit([0.0; 3], self.yaw, self.pitch, 5.2).fov_deg(30.0));
+        doc.set_camera3d(scope, eye.fov_deg(38.0));
+        doc.set_camera3d(gizmo, Camera::orbit([0.0; 3], self.yaw, self.pitch, 5.2).fov_deg(30.0));
         let hover = doc
             .pointer(User::FIRST)
             .and_then(|p| doc.pick3d(scope, p.x, p.y))

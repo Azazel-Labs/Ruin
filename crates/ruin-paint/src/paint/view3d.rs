@@ -37,9 +37,11 @@ use crate::paint::{Cmd, NodeId, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
-pub use model::{Mesh, Model3d, Placement};
+use model::Placement;
+pub use model::{Mesh, Model3d};
 use render3d::Frame3d;
 pub use render3d::Render3d;
+pub use scene::Transform;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
 pub use text::Letters;
@@ -174,7 +176,7 @@ pub struct Stroke {
     pub dash: Option<[Length; 2]>,
     pub cap: LineCap,
     pub join: LineJoin,
-    /// The share of its alpha it keeps where it passes behind a filled sphere or capsule: [`HIDDEN`] unless told
+    /// The share of its alpha it keeps where it passes behind a solid: [`HIDDEN`] unless told
     /// otherwise, 1 to draw it there as in sight and 0 to leave it out.
     pub hidden: f32,
     /// The least it's drawn wide, in pixels: a width in scene units shrinks with distance down to this
@@ -707,6 +709,15 @@ impl Added<'_> {
         (lb > 1e-6 * len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
     }
 
+    /// Draws the parts of the shape's lines behind solids with `share` of their alpha, as [`Stroke::hidden`] does for
+    /// every shape that follows.
+    pub fn hidden(mut self, share: f32) -> Self {
+        if let Some(stroke) = self.shape.as_mut().and_then(|s| s.stroke.as_mut()) {
+            *stroke = stroke.hidden(share);
+        }
+        self
+    }
+
     /// Narrows a block's top across it by `share` of its width, held to 0 to 1: 0 leaves it a box, 1 draws its
     /// top to a ridge along its depth, a gable roof.
     pub fn taper(mut self, share: f32) -> Self {
@@ -754,7 +765,7 @@ impl Added<'_> {
 
     /// Places a model by a scene node's transform, in place of where it was: scaled, turned by a quaternion, then moved,
     /// as an engine's own objects are. One that isn't finite leaves it where it was.
-    pub fn placed(mut self, by: scene::Transform) -> Self {
+    pub fn placed(mut self, by: Transform) -> Self {
         if let Some(p) = self.placement()
             && by.valid()
         {
@@ -935,9 +946,11 @@ impl<'a> Draw3d<'a> {
         }
     }
 
-    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`.
+    /// Grid lines `cells[0]` steps of `u` across and `cells[1]` steps of `v` from `origin`. A floor's lines aren't seen
+    /// through what stands on it, whatever the stroke says of other lines ([`Stroke::hidden`]): [`Added::hidden`] shows
+    /// them there.
     pub fn grid(&mut self, origin: Vec3, u: Vec3, v: Vec3, cells: [u16; 2]) -> Added<'_> {
-        self.add(Geometry::Grid { origin, u, v, cells })
+        self.add(Geometry::Grid { origin, u, v, cells }).hidden(0.0)
     }
 
     /// A line from `from` to `to` with a head at `to`, `head` long, facing the camera: a gizmo's axis.
@@ -982,17 +995,26 @@ impl<'a> Draw3d<'a> {
         })
     }
 
-    /// `mesh`'s triangles, their colors tinted by the fill, lit by the light where they have normals. An opaque one
-    /// hides what's behind it, as a block does. It has no stroke.
+    /// `mesh`'s triangles, their colors tinted by the fill (as they are with no fill), lit by the light where they have
+    /// normals. One with no colors of its own is the fill's color, and with no fill isn't drawn. An opaque one hides what's
+    /// behind it, as a block does. It has no stroke.
     pub fn mesh(&mut self, mesh: &Arc<Mesh>) -> Added<'_> {
-        if self.fill.is_none() {
+        let light = self.light;
+        // Its colors are what's seen: with no fill to tint them, they're as they are.
+        let before = self.fill;
+        if before.is_none() && !mesh.colored() {
             return Added { shape: None };
         }
-        let light = self.light;
+        self.fill = before.or(mesh.colored().then_some(Color::WHITE));
+        let shape = self.shapes.len();
         self.add(Geometry::Mesh {
             mesh: mesh.clone(),
             light,
-        })
+        });
+        self.fill = before;
+        Added {
+            shape: self.shapes.get_mut(shape),
+        }
     }
 
     /// `model`, in the colors it was recorded in: [`Added::at`], [`Added::turn`], [`Added::stretch`] and [`Added::fade`]
@@ -1022,7 +1044,8 @@ impl<'a> Draw3d<'a> {
         self.model(&model)
     }
 
-    /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on
+    /// `text` at `at`, an em `size` long: filled with the fill over an outline of the stroke, half its width showing
+    /// round the letters, so a dark one keeps a label readable over anything. Each line centered on
     /// `at`, the first's baseline through it. It faces the camera ([`Added::along`] lays it in a plane), so in
     /// `Px` it's a label the same size at any distance and in `World` a sign in the scene. Recorded without a
     /// text engine ([`View3d::add_with`]), it draws nothing.

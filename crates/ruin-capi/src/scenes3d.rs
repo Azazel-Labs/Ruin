@@ -271,10 +271,8 @@ pub unsafe extern "C" fn ruin_scene_load(
     unsafe {
         with_status(doc, |d| {
             let (name, markup) = (utf8(name, "name")?, utf8(markup, "markup")?);
-            let loaded = NodeId::from_bits(view).is_some_and(|n| d.doc.load_scene3d(n, name, markup));
-            loaded
-                .then_some(())
-                .ok_or_else(|| Fail::range("the view isn't an element"))
+            let n = NodeId::from_bits(view).filter(|n| !d.doc.load_scene3d(*n, name, markup).failed());
+            n.map(|_| ()).ok_or_else(|| Fail::range("the view isn't an element"))
         })
     }
 }
@@ -459,15 +457,14 @@ pub unsafe extern "C" fn ruin_scene_use_material(
     view: RuinNode,
     node: u64,
     material: RuinStr,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document and a readable string.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let material = text(material, "material")?;
             let scene = scene(d, view)?;
             let n = self::node(scene, node)?;
-            scene.use_material(n, material);
-            Ok(())
+            Ok(scene.use_material(n, material))
         })
     }
 }
@@ -624,32 +621,30 @@ pub unsafe extern "C" fn ruin_scene_pin(
     point: RuinVec3,
     anchor_x: f32,
     anchor_y: f32,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let l = d.node(label)?;
             let n = self::node(scene(d, view)?, node)?;
             let v: NodeId = d.node(view)?;
-            d.doc.pin3d_to(l, v, n, vec3(point), (anchor_x, anchor_y));
-            Ok(())
+            Ok(d.doc.pin3d_to(l, v, n, vec3(point), (anchor_x, anchor_y)))
         })
     }
 }
 
 /// Takes the scene away from 3D view `view`: it draws only what's recorded between `ruin_view3d_begin` and
-/// `ruin_view3d_end` again.
+/// `ruin_view3d_end` again. A view that had none is `RUIN_UNCHANGED`.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_scene_clear(doc: *mut RuinDocument, view: RuinNode) -> RuinStatus {
+pub unsafe extern "C" fn ruin_scene_clear(doc: *mut RuinDocument, view: RuinNode) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let v = d.node(view)?;
-            d.doc.remove_scene3d(v);
-            Ok(())
+            Ok(d.doc.remove_scene3d(v))
         })
     }
 }

@@ -188,7 +188,8 @@ struct Computed {
     dash: Option<[Length; 2]>,
     cap: LineCap,
     join: LineJoin,
-    hidden: f32,
+    /// `None` where nothing says: [`HIDDEN`], and 0 for a grid.
+    hidden: Option<f32>,
     /// Its opacity times its groups'.
     opacity: f32,
     visible: bool,
@@ -204,7 +205,7 @@ impl Computed {
         dash: None,
         cap: LineCap::Round,
         join: LineJoin::Round,
-        hidden: HIDDEN,
+        hidden: None,
         opacity: 1.0,
         visible: true,
         pickable: true,
@@ -255,7 +256,11 @@ impl Computed {
             dash: pick!(stroke_dasharray, parent.dash),
             cap: pick!(stroke_linecap, parent.cap),
             join: pick!(stroke_linejoin, parent.join),
-            hidden: pick!(hidden_line_opacity, parent.hidden),
+            hidden: layers
+                .iter()
+                .flatten()
+                .find_map(|s| s.hidden_line_opacity)
+                .or(parent.hidden),
             opacity: parent.opacity * opacity,
             visible: pick!(visible, parent.visible),
             pickable: pick!(pickable, parent.pickable),
@@ -348,7 +353,10 @@ impl Scene {
                 dash: values.dash,
                 cap: values.cap,
                 join: values.join,
-                hidden: values.hidden,
+                hidden: values.hidden.unwrap_or(match node.shape.kind {
+                    Kind::Geometry(Geometry::Grid { .. }) => 0.0,
+                    _ => HIDDEN,
+                }),
                 least_px: 0.0,
             });
             d.pick = values.pickable.then(|| self.handle(i).pick_id());

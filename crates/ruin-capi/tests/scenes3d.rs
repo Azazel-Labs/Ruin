@@ -63,7 +63,10 @@ fn a_scene_is_built_styled_picked_and_cleared() {
             ..Default::default()
         };
         assert_eq!(ruin_scene_add(doc, a, 0, &bad, &mut found), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_scene_pin(doc, t, a, node, v(0.0, 0.0, 0.0), 0.5, 1.0), RUIN_OK);
+        assert_eq!(
+            ruin_scene_pin(doc, t, a, node, v(0.0, 0.0, 0.0), 0.5, 1.0),
+            RUIN_CHANGED
+        );
         ruin_document_update(doc, 400, 400, 2.0);
         let mut picked = 0;
         assert_eq!(ruin_scene_pick(doc, a, 200.0, 100.0, &mut picked), RUIN_OK);
@@ -88,7 +91,7 @@ fn a_scene_is_built_styled_picked_and_cleared() {
         assert_eq!(ruin_scene_remove(doc, a, group), RUIN_OK);
         assert_eq!(set(node, "fill", "red"), RUIN_CHANGE_FAILED);
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
-        assert_eq!(ruin_scene_clear(doc, a), RUIN_OK);
+        assert_eq!(ruin_scene_clear(doc, a), RUIN_CHANGED);
         ruin_document_free(doc);
     }
 }

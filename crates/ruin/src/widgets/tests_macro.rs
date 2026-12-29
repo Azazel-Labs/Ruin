@@ -255,7 +255,7 @@ fn scene_nodes_take_handlers_their_clicks_and_presses_bubble_up_their_groups() {
     let root = doc.element_by_id("ui").unwrap();
     let view = doc.element_by_id("v").unwrap();
     let mut ui = Ui::mount(&mut doc, root).unwrap();
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
     let seen: Rc<RefCell<Vec<&str>>> = Rc::default();
     let over = Rc::new(Cell::new(false));
     let (s, s2, s3, o) = (seen.clone(), seen.clone(), seen.clone(), over.clone());

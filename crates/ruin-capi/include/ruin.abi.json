@@ -12599,13 +12599,13 @@
     {
      "kind": "function",
      "name": "ruin_view3d_fit",
-     "docs": "Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field\nof view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept\nfills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.\n`RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns\n`RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field\nof view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept\nfills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.\n`RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view fails with\n`RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, with `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "fit", "type": "RuinFit3d"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12625,7 +12625,7 @@
       {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
       {"name": "fit", "type": "RuinFit3d"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12701,7 +12701,7 @@
     {
      "kind": "function",
      "name": "ruin_view3d_grid",
-     "docs": "Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Adds a grid of `columns` by `rows` cells from `origin`, each cell `u` across and `v` along. Its lines aren't seen\nthrough what stands on it, unless `ruin_view3d_hidden_lines` says so.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "origin", "type": "RuinVec3"},
@@ -12736,7 +12736,7 @@
     {
      "kind": "function",
      "name": "ruin_view3d_hidden_lines",
-     "docs": "Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind\na filled sphere or capsule: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight\nand 0 leaves them out. It starts at `RUIN_HIDDEN_LINES` each frame. Not a number returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind\na solid: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight and 0 leaves them out.\nIt starts at `RUIN_HIDDEN_LINES` each frame for all but a grid's, which start at 0: a floor's lines aren't seen\nthrough what stands on it. Not a number returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "share", "type": "f32"}
@@ -12808,22 +12808,19 @@
     {
      "kind": "function",
      "name": "ruin_view3d_end",
-     "docs": "Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. Writes whether\nthat changed anything to `out_changed`, if it's non-null.\n\n# Safety\n`doc` is null or live; `out_changed` is null or writable.",
-     "params": [
-      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "out_changed", "type": {"pointer": "bool"}, "is": "value", "direction": "out", "null": "skipped"}
-     ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "docs": "Ends the frame `ruin_view3d_begin` started: what was added replaces what the view drew. A frame recorded the same as\nthe last is `RUIN_UNCHANGED`, and repaints nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_view3d_remove",
-     "docs": "Makes `node` a plain box again, drawing nothing of a 3D view.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Makes `node` a plain box again, drawing nothing of a 3D view. One that wasn't a view is `RUIN_UNCHANGED`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12885,7 +12882,7 @@
       {"name": "anchor_x", "type": "f32"},
       {"name": "anchor_y", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12897,7 +12894,7 @@
       {"name": "rank", "type": "i32"},
       {"name": "room", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -12907,17 +12904,17 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_view3d_unpin",
-     "docs": "Unpins `label`, putting it back where it's laid out.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Unpins `label`, putting it back where it's laid out. One that wasn't pinned is `RUIN_UNCHANGED`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "label", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "enum",
@@ -13254,7 +13251,7 @@
       {"name": "node", "type": "u64"},
       {"name": "material", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -13349,17 +13346,17 @@
       {"name": "anchor_x", "type": "f32"},
       {"name": "anchor_y", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_scene_clear",
-     "docs": "Takes the scene away from 3D view `view`: it draws only what's recorded between `ruin_view3d_begin` and\n`ruin_view3d_end` again.\n\n# Safety\n`doc` is null or live.",
+     "docs": "Takes the scene away from 3D view `view`: it draws only what's recorded between `ruin_view3d_begin` and\n`ruin_view3d_end` again. A view that had none is `RUIN_UNCHANGED`.\n\n# Safety\n`doc` is null or live.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "view", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "enum",
@@ -13401,7 +13398,7 @@
   },
   {
    "name": "models3d",
-   "docs": "Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which\nis cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model\n(`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in\nas many views and documents as want it.\n\n```c\nRuinMesh3d *hills = ruin_mesh3d_new(&data);\nruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended\nruin_view3d_style(doc, white);\nruin_view3d_mesh(doc, hills);\nRuinModel3d *tile = ruin_model3d_end(doc);\nruin_mesh3d_free(hills);                    // the model keeps what it draws\n// Each frame:\nruin_view3d_begin(doc, view);\nruin_view3d_model(doc, tile, where, 1.0f);\nruin_view3d_end(doc, NULL);\n```\n\nNeither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what\nalready draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.\n\nThe scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals\nand places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and\n(-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs\nno change.",
+   "docs": "Meshes and models: triangles, and drawings kept to draw again. A 3D view records its shapes afresh each frame, which\nis cheap for a gizmo and dear for a town. A mesh (`ruin_mesh3d_new`) is triangles handed over once, and a model\n(`ruin_model3d_begin`) is any shapes recorded once, drawn from then on for the cost of a line, wherever it's put, in\nas many views and documents as want it.\n\n```c\nRuinMesh3d *hills = ruin_mesh3d_new(&data);\nruin_model3d_begin(doc, view);              // the ruin_view3d_ shapes go to the model until it's ended\nruin_view3d_style(doc, white);\nruin_view3d_mesh(doc, hills);\nRuinModel3d *tile = ruin_model3d_end(doc);\nruin_mesh3d_free(hills);                    // the model keeps what it draws\n// Each frame:\nruin_view3d_begin(doc, view);\nruin_view3d_model(doc, tile, where, 1.0f);\nruin_view3d_end(doc);\n```\n\nNeither changes once it's made, so any thread may draw or free one, and freeing one doesn't take it out of what\nalready draws it. To make them on a loading thread, use a document of that thread's own: what it records draws in any.\n\nThe scene's axes are right-handed, y up. A left-handed, y-up engine (Unity) gives (x, y, -z) for its points, normals\nand places, and (-x, -y, z, w) for its quaternions. A left-handed, z-up one (Unreal) gives (y, z, -x) and\n(-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs\nno change.",
    "default_feature": "views3d",
    "items": [
     {
@@ -13806,7 +13803,7 @@
   },
   {
    "name": "gizmos3d",
-   "docs": "Gizmos: handles that a pointer hovers and drags in a 3D view, for a level editor's move, rotate and scale, a light's\nradius, a trigger's sides, a spline's points. They're drawn each frame: the host keeps its own values, and the call\nthat draws a handle also changes the value while it's dragged, and says how the drag stands.\n\n```c\nRuinGizmos *gizmos = ruin_gizmos_new();           // one for each viewport, kept\nRuinTransformGizmo tool = {0};                    // all zeros is a move gizmo as Ruin draws it\n// Each frame:\nRuinGizmoInput input;\nruin_document_gizmo_input(doc, view, 1, &input);  // or one the host fills in, from an input of its own\nruin_gizmos_begin(gizmos, doc, view, &input);     // instead of ruin_view3d_begin\nruin_view3d_segment(doc, a, b);                   // the host's own shapes go among them\nRuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);\nif (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_before to what crate is now */ }\nruin_gizmos_end(gizmos, NULL);                    // instead of ruin_view3d_end\n```\n\nWhat's hovered is told from the handles drawn the frame before, so draw them each frame, whatever the pointer does: a\nhandle that isn't drawn in a frame loses its drag, its value left as it is. Points and transforms are Ruin's, right-handed\nwith y up: an engine with other axes turns its own into them, and back when one changed.",
+   "docs": "Gizmos: handles that a pointer hovers and drags in a 3D view, for a level editor's move, rotate and scale, a light's\nradius, a trigger's sides, a spline's points. They're drawn each frame: the host keeps its own values, and the call\nthat draws a handle also changes the value while it's dragged, and says how the drag stands.\n\n```c\nRuinGizmos *gizmos = ruin_gizmos_new();           // one for each viewport, kept\nRuinTransformGizmo tool = {0};                    // all zeros is a move gizmo as Ruin draws it\n// Each frame:\nRuinGizmoInput input;\nruin_document_gizmo_input(doc, view, 1, &input);  // or one the host fills in, from an input of its own\nruin_gizmos_begin(gizmos, doc, view, &input);     // instead of ruin_view3d_begin\nruin_view3d_segment(doc, a, b);                   // the host's own shapes go among them\nRuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);\nif (edit.phase == RUIN_EDIT_ENDED) { /* one undo step: from ruin_gizmos_before to what crate is now */ }\nruin_gizmos_end(gizmos);                          // instead of ruin_view3d_end\n```\n\nWhat's hovered is told from the handles drawn the frame before, so draw them each frame, whatever the pointer does: a\nhandle that isn't drawn in a frame loses its drag, its value left as it is. Points and transforms are Ruin's, right-handed\nwith y up: an engine with other axes turns its own into them, and back when one changed.",
    "default_feature": "views3d",
    "items": [
     {
@@ -14013,17 +14010,19 @@
     {
      "kind": "struct",
      "name": "RuinHandleStyle",
-     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. It's dragged by `step` scene units, or\ndegrees round a ring (0 for no steps), and with `grid` to multiples of it.",
-     "size": {"64": 28, "32": 28},
+     "docs": "How a handle of the host's own looks and steps. All zeros is a dot as Ruin draws it, with no steps, that writes the\namount dragged beside it.\n\n`size` is how wide it is in pixels, however far off (0 for 10). `color` and `hot`, the color while it's hovered or\ndragged, are straight-alpha RGBA8 with red in the low byte, 0 for Ruin's own. What moves goes by `step` scene units, and what\nturns, as a ring does, by `turn_step` degrees, each 0 for no steps; with `grid` they go to multiples of the step.\n`readout` is how high the amount dragged is written beside it (0 for 13 pixels, under 0 for not at all).",
+     "size": {"64": 36, "32": 36},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "shape", "type": "u32", "values": "RuinHandleShape", "offset": {"64": 0, "32": 0}},
       {"name": "steps_when", "type": "u32", "values": "RuinStepsWhen", "offset": {"64": 4, "32": 4}},
       {"name": "size", "type": "f32", "offset": {"64": 8, "32": 8}},
       {"name": "step", "type": "f32", "offset": {"64": 12, "32": 12}},
-      {"name": "color", "type": "u32", "offset": {"64": 16, "32": 16}},
-      {"name": "hot", "type": "u32", "offset": {"64": 20, "32": 20}},
-      {"name": "grid", "type": "bool", "offset": {"64": 24, "32": 24}}
+      {"name": "turn_step", "type": "f32", "offset": {"64": 16, "32": 16}},
+      {"name": "readout", "type": "f32", "offset": {"64": 20, "32": 20}},
+      {"name": "color", "type": "u32", "offset": {"64": 24, "32": 24}},
+      {"name": "hot", "type": "u32", "offset": {"64": 28, "32": 28}},
+      {"name": "grid", "type": "bool", "offset": {"64": 32, "32": 32}}
      ]
     },
     {
@@ -14092,12 +14091,9 @@
     {
      "kind": "function",
      "name": "ruin_gizmos_end",
-     "docs": "Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. Writes whether that changed\nanything to `out_changed`, if it's non-null.\n\n# Safety\n`gizmos` is null or live, and nothing else uses the document it draws in; `out_changed` is null or writable.",
-     "params": [
-      {"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"},
-      {"name": "out_changed", "type": {"pointer": "bool"}, "is": "value", "direction": "out", "null": "skipped"}
-     ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "docs": "Ends the frame `ruin_gizmos_begin` started: what was drawn replaces what the view drew. A frame drawn the same as\nthe last is `RUIN_UNCHANGED`, and repaints nothing.\n\n# Safety\n`gizmos` is null or live, and nothing else uses the document it draws in.",
+     "params": [{"name": "gizmos", "type": {"pointer": "RuinGizmos"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",

@@ -1220,8 +1220,8 @@ struct RuinRound3d {
     RuinVec3 normal;
 };
 RuinChange ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
-RuinStatus ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
-RuinStatus ruin_view3d_fit_points(RuinDocument *doc, RuinNode node, const RuinVec3 *points, size_t count, RuinFit3d fit);
+RuinChange ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
+RuinChange ruin_view3d_fit_points(RuinDocument *doc, RuinNode node, const RuinVec3 *points, size_t count, RuinFit3d fit);
 RuinStatus ruin_view3d_camera(RuinDocument *doc, RuinNode node, RuinCamera *out_camera);
 RuinStatus ruin_view3d_begin(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_style(RuinDocument *doc, RuinStyle3d style);
@@ -1237,16 +1237,16 @@ RuinStatus ruin_view3d_text(RuinDocument *doc, RuinVec3 at, RuinStr text, RuinLe
 RuinStatus ruin_view3d_capsule(RuinDocument *doc, RuinVec3 a, RuinVec3 b, RuinLength3d radius);
 RuinStatus ruin_view3d_block(RuinDocument *doc, RuinVec3 center, RuinVec3 size, RuinVec3 across, RuinVec3 up, float taper);
 RuinStatus ruin_view3d_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, RuinLength3d head);
-RuinStatus ruin_view3d_end(RuinDocument *doc, bool *out_changed);
-RuinStatus ruin_view3d_remove(RuinDocument *doc, RuinNode node);
+RuinChange ruin_view3d_end(RuinDocument *doc);
+RuinChange ruin_view3d_remove(RuinDocument *doc, RuinNode node);
 RuinStatus ruin_view3d_pick(RuinDocument *doc, RuinNode node, float x, float y, uint64_t *out_pick);
 RuinStatus ruin_view3d_ray(RuinDocument *doc, RuinNode node, float x, float y, RuinVec3 *out_from, RuinVec3 *out_way);
 RuinChange ruin_view3d_set_samples(RuinDocument *doc, RuinNode node, uint32_t samples);
 RuinChange ruin_document_set_samples3d(RuinDocument *doc, uint32_t samples);
-RuinStatus ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, RuinVec3 point, float anchor_x, float anchor_y);
-RuinStatus ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
-RuinStatus ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
-RuinStatus ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
+RuinChange ruin_view3d_pin(RuinDocument *doc, RuinNode label, RuinNode view, RuinVec3 point, float anchor_x, float anchor_y);
+RuinChange ruin_view3d_rank_pin(RuinDocument *doc, RuinNode label, int32_t rank, float room);
+RuinChange ruin_view3d_unrank_pin(RuinDocument *doc, RuinNode label);
+RuinChange ruin_view3d_unpin(RuinDocument *doc, RuinNode label);
 
 struct RuinShape3d {
     uint32_t kind;
@@ -1280,15 +1280,15 @@ RuinStatus ruin_scene_move(RuinDocument *doc, RuinNode view, uint64_t node, uint
 RuinChange ruin_scene_set_transform(RuinDocument *doc, RuinNode view, uint64_t node, RuinTransform3d transform);
 RuinChange ruin_scene_set_property(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t layer, RuinStr name, RuinStr value);
 RuinChange ruin_scene_set_material(RuinDocument *doc, RuinNode view, RuinStr material, RuinStr name, RuinStr value);
-RuinStatus ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr material);
+RuinChange ruin_scene_use_material(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr material);
 RuinChange ruin_scene_set_name(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr name);
 RuinStatus ruin_scene_find(RuinDocument *doc, RuinNode view, RuinStr name, uint64_t *out_node);
 RuinChange ruin_scene_set_class(RuinDocument *doc, RuinNode view, uint64_t node, RuinStr name, bool on);
 RuinChange ruin_scene_set_light(RuinDocument *doc, RuinNode view, RuinVec3 toward);
 RuinStatus ruin_scene_pick(RuinDocument *doc, RuinNode view, float x, float y, uint64_t *out_node);
 RuinStatus ruin_scene_states(RuinDocument *doc, RuinNode view, uint64_t node, uint32_t *out_states);
-RuinStatus ruin_scene_pin(RuinDocument *doc, RuinNode label, RuinNode view, uint64_t node, RuinVec3 point, float anchor_x, float anchor_y);
-RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
+RuinChange ruin_scene_pin(RuinDocument *doc, RuinNode label, RuinNode view, uint64_t node, RuinVec3 point, float anchor_x, float anchor_y);
+RuinChange ruin_scene_clear(RuinDocument *doc, RuinNode view);
 
 struct RuinMeshData3d {
     const RuinVec3 *points;
@@ -1387,6 +1387,8 @@ struct RuinHandleStyle {
     uint32_t steps_when;
     float size;
     float step;
+    float turn_step;
+    float readout;
     uint32_t color;
     uint32_t hot;
     bool grid;
@@ -1402,7 +1404,7 @@ RuinGizmos *ruin_gizmos_new(void);
 void ruin_gizmos_free(RuinGizmos *gizmos);
 RuinStatus ruin_document_gizmo_input(RuinDocument *doc, RuinNode node, uint32_t user, RuinGizmoInput *out_input);
 RuinStatus ruin_gizmos_begin(RuinGizmos *gizmos, RuinDocument *doc, RuinNode node, const RuinGizmoInput *input);
-RuinStatus ruin_gizmos_end(RuinGizmos *gizmos, bool *out_changed);
+RuinChange ruin_gizmos_end(RuinGizmos *gizmos);
 RuinEdit ruin_gizmos_transforms(RuinGizmos *gizmos, uint64_t id, RuinTransform3d *values, size_t count, const RuinTransformGizmo *gizmo);
 const RuinTransform3d *ruin_gizmos_before(RuinGizmos *gizmos, size_t *count);
 RuinEdit ruin_gizmos_axis(RuinGizmos *gizmos, uint64_t id, RuinVec3 *value, RuinVec3 along, const RuinHandleStyle *style, RuinVec3 *out_before);
@@ -2524,7 +2526,7 @@ return {
         RuinGizmoInput = { 72, 72 },
         RuinGizmoColors = { 20, 20 },
         RuinTransformGizmo = { 76, 76 },
-        RuinHandleStyle = { 28, 28 },
+        RuinHandleStyle = { 36, 36 },
         RuinMarquee = { 20, 20 },
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },

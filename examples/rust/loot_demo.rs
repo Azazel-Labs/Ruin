@@ -1,5 +1,5 @@
 //! The loot screen's game: a vault seen from above at a slant, a box of the page made a 3D view
-//! (`Document::set_camera`) that this app draws into each frame (`Document::draw3d`): the floor, the hero, the
+//! (`Document::set_camera3d`) that this app draws into each frame (`Document::draw3d`): the floor, the hero, the
 //! packs of foes and what they dropped. The name over each item is a button of the page, made as the item drops
 //! (`Document::create_element`) and gone once it's picked up.
 //!
@@ -1013,7 +1013,7 @@ impl crate::samples::App for LootDemo {
         self.input(doc, time);
         self.play(doc, time, dt);
         self.follow(dt);
-        doc.set_camera(view, self.camera());
+        doc.set_camera3d(view, self.camera());
         let over = doc
             .pointer(User::FIRST)
             .filter(|_| doc.hovered(User::FIRST) == Some(view))

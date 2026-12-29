@@ -1,4 +1,4 @@
-//! The planet's 3D: the stage is a box of the page made a 3D view (`Document::set_camera`) showing a scene
+//! The planet's 3D: the stage is a box of the page made a 3D view (`Document::set_camera3d`) showing a scene
 //! (`Document::scene3d_mut`), built once with `scene!`: the planet and its moons as lit spheres, each moon a group holding its
 //! sphere and its name, and the lines: the planet's grid, its rings and the moons' orbits. Each frame the app only
 //! moves what moves: each moon's group along its orbit, and the group of meridians round the planet's axis; it
@@ -474,8 +474,8 @@ impl crate::samples::App for OrbitsDemo {
             self.yaw += DRIFT * dt;
         }
         self.share += (SHARES[self.mode] - self.share) * (1.0 - (-dt * 8.0).exp());
-        doc.set_camera(stage, self.camera());
-        doc.fit_camera(stage, Self::fit());
+        doc.set_camera3d(stage, self.camera());
+        doc.fit_camera3d(stage, Self::fit());
         let cam = doc.view3d(stage).map_or(self.camera(), |v| v.camera);
         let t = time as f32;
         if let Some(scene) = doc.scene3d_mut(stage) {
