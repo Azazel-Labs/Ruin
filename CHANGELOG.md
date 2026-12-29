@@ -1,5 +1,1352 @@
 # Changelog
 
+## 0.221.0
+
+**3D scenes in Unreal.** A page in Unreal can show a 3D scene, which the graphics card draws: a game puts it in an element with `SetElementScene`, and moves and changes it with `SetElementCamera`, `PlaceSceneNode` and `SetSceneProperty`. `SceneNodeAt` says what is under a point.
+
+**3D views in Unity are drawn by the graphics card.** The Unity package drew each one on the CPU, all of it again whenever the camera moved. Where the card can't, it still does.
+
+**Animated GIFs, WebPs and PNGs play**, in an `img`, a background, a border image or a list marker. They keep their
+files' timing and number of plays, and stand still while they're out of view. A page with nothing else to draw rests
+between their frames.
+
+**Animations start when they scroll into view.** `animation-trigger` and `timeline-trigger` play, pause, reverse or
+reset a keyframe animation as an element comes into view or a scroll container reaches a range, and then the animation
+runs by the clock like any other.
+
+**`cargo library` builds the C library to ship with a game.** Against the one from `cargo build --release -p ruin-capi`, a page opens in 7 to 11% less time and changes in 1 to 6% less, measured on Windows and Linux. Drawing it on the CPU takes as long. On Linux the library is also 7% smaller; on Windows it's as big. It takes about a minute longer to build. It takes `--features` as that does, and puts the library in the same place. The plugins for Unity and Lumina, and `cargo xtask wrappers`, build it that way now. The plugins for Unreal and Godot build a library of their own, which this doesn't change.
+
+**Carousels, tabs and menus need no code.** `::scroll-button()` gives a scroll container its buttons,
+`::scroll-marker` and `scroll-marker-group` its dots or tabs, and `scroll-target-group` lights up the link of what's
+scrolled to in a menu, with `:target-current` to style it. They work by mouse, touch, keyboard and gamepad, and screen
+readers read them. `scroll-initial-target` starts a scroll container at an item, and
+`overflow: hidden` leaves the buttons, markers and snapping alone to scroll one. The new sample
+`examples/carousels.html` is a game's season page made this way.
+
+**Many points, amounts and land in 3D views.** `Terrain` makes a relief map of a height map: in the sun with the shadows its hills
+throw, with height lines, water, sand, grass and snow, or in your own colors. `Shells` shows where most of a cloud of points is,
+`Spread` the ball that holds 95 in 100 of them, `Stream` the way a wind takes, as a tube in the colors of its speed, `Rulers` a box to
+read three amounts by, and `Towers` how much there is on each square of a level. `Mesh::tube` and `Mesh::shell` make a pipe of a line
+and a surface of an amount. All are in `ruin::view3d`, in C and in C#, and in the playground's Visualizers.
+
+**Long pages lay out and draw only what's near the view.** Give the sections of a long page, or the posts of a feed, `content-visibility: auto` and a guess at their height (`contain-intrinsic-size: 200px`), and what's in the others is left out of layout and drawing until it's scrolled near. Tab, focus, text selection (Ctrl+A too) and screen readers still reach it. On a page of 500 sections, 48 texts are laid out rather than 1,500, and 96 things drawn rather than 3,000. `content-visibility: hidden` leaves a box's content out until you show it again. A list of sections with no guess at their height is a warning, `no-size-guess`. See [Long pages](https://github.com/Azazel-Labs/Ruin/blob/main/docs/guide.md#long-pages) in the guide.
+
+**Unreal and Unity parse your pages when they package your game.** Ruin's plugins do it by themselves, as Godot's does: the
+game then opens a page without parsing its HTML and CSS, and the build's log says what's wrong with a page, with its file and
+line. In Unreal it's the pages in the folders your project packages ("Additional Non-Asset Directories to Package"), in Unity
+those of your `RuinPage` classes and in `StreamingAssets`. In the editor nothing changes, and a page that isn't the one that was
+cooked is parsed.
+
+**The C++ kit for Unreal opens a page without parsing it.** `Page->Cook()` gives a page as bytes to keep, which
+`FRuinPage::FromMemory(Html, Files, Cooked)` opens it from. Bytes that another version of Ruin made, or another page, aren't used:
+the page is parsed then.
+
+**Pages can be parsed when your game is built, not when it runs.** Godot's extension does it by itself when you export a game:
+opening a page then reads what it found instead of the page's HTML and CSS, and the export's log says what's wrong with a page,
+with its file and line. In Rust, `ruin::page!("menu.html")` puts a page in the program that way, and `ruin cook` (or
+`ruin::cook::folder` in a build script) does a folder of pages, for Bevy and apps of your own. In C and C# it's
+`ruin_document_cook` and `Document.Cook`. A page looks the same either way, and while you make it nothing changes: a page or a
+Ruin that's another than the one cooked is parsed.
+
+**Corners of any shape.** `corner-shape` cuts a box's rounded corners as a `squircle`, `bevel`, `scoop`, `notch` or any `superellipse()`, for one corner, a side or all four. Backgrounds, borders, shadows, outlines and clipped content follow the cut, and it transitions and animates. It's CSS Borders 4's ([the example](https://github.com/Azazel-Labs/Ruin/blob/main/examples/corner-shapes.html)).
+
+**C# has all of 3D views.** `Drawing3D` now has polylines, polygons, rings, arcs, discs, sectors, grids, arrows, text, light and the
+visualizers, and `View3D` has the orbit camera, fitting, projecting and pinned labels, which were only in `RuinNative` before.
+
+**`attr()` works in every property.** `width: attr(data-size px, 10px)` reads an attribute as a length, with a fallback; `number`, any unit and `type(<color>)` work too, and `@property` takes `<string>`. An attribute never gives a URL or chooses one, through variables and animations too, so a page can't tell what it says to a server.
+
+**Style sheets can define functions, pick values by conditions, and count from the parent.** `@function --pad(--n) { result: calc(var(--n) * 4px); }` names a value to reuse as `padding: --pad(3)`, `if(style(--tone: warm): orange; media(width < 600px): black; else: gray)` picks one where it's used, and `inherit(--depth, 0)` reads the parent's custom property.
+
+**Native dialogs and popovers.** `<dialog>` and `popover` open over the whole page, whatever clips, moves or fades what they're in: `Document::show_modal`, `show_dialog`, `close_dialog`, `show_popover`, `hide_popover` and `toggle_popover`, or a button with `popovertarget`, `commandfor` and `command`, or a `form method="dialog"`. They take the focus and give it back, a modal one keeps every user in it, Escape and a press outside close them as `closedby` and `popover` say, and CSS has `:modal`, `:popover-open`, `:open` and `::backdrop`.
+
+**A plugin for your engine, with a setup script.** Each release now has a download for Unreal, Unity, Godot, Bevy,
+macroquad and Lumina. Unpack it, run `setup.bat` or `setup.sh`, and give it your game's folder: it installs Rust if you
+need it, builds Ruin from source for your computer, and puts the plugin where the engine looks for it. For Unreal it takes
+an engine you build yourself, too. Run the next release's to update.
+
+**A sample for e-readers, the reMarkable and Kobo's newer ones:** a reading app whose pages turn in one refresh, with a
+flash only about every sixth page, and whose buttons answer in black and white at once
+([`examples/ereader`](examples/ereader/README.md)).
+
+**Input starts animations with no code.** `event-trigger: --claim click()` on a button plays any animation with
+`animation-trigger: --claim replay`, and `pointerenter() / pointerleave()` with `play-forwards play-backwards` turns one
+round halfway. Clicks, presses, hover, focus, typing and keys all work. `view()` triggers follow a page its host scrolls.
+The new sample `examples/triggers.html` is a reward screen made this way.
+
+**More of what everyday style sheets have.**
+- `field-sizing: content` makes a text field or a `<textarea>` as big as its text, growing as someone types, between its
+  `min-*` and `max-*` sizes.
+- `scrollbar-gutter: stable` keeps room for a classic scrollbar (`Document::set_scrollbar_width`) before there is one, so
+  nothing moves when it comes, and `stable both-edges` keeps the same on the other side.
+- `will-change` makes the stacking context and the containing block that the properties it names would. Ruin needs no
+  hint to draw them quickly.
+- The `grid` shorthand, as in `grid: auto-flow / 1fr 2fr`, and `overflow-inline` and `overflow-block`.
+
+**What's taken out of the page can leave by itself.** `@-ruin-exit-style { opacity: 0; transform: translateX(100%) }` in a rule
+with a transition says where an element goes when it's removed, as `@starting-style` says where it comes from. The
+element is gone at once, with nothing to wait for or clean up: a picture of it fades, moves, shrinks, blurs or plays keyframes
+where it was.
+
+**Variable fonts, all of their axes.** `font-variation-settings` sets any axis a font has, `font-width` (or
+`font-stretch`) picks a family's narrow or wide faces and sets a variable font's width, `font-style: oblique 10deg` leans
+one that can, and fonts with an optical size axis are drawn for the size of their text (`font-optical-sizing`).
+`@font-face` takes `font-width` and `font-variation-settings` too, and with no `font-weight` a variable font in it has all
+of its weights.
+
+**Bold for fonts that have none.** Bold text in a font with no bold face has its letters thickened, as browsers do;
+`font-synthesis: none` turns that and slanted italics off.
+
+**Color fonts in your colors.** `font-palette` draws emoji and other color letters in another of the font's palettes,
+`light` or `dark`, or in one of yours: `@font-palette-values --team { font-family: Bixa; override-colors: 0 #0af }`.
+
+**A font's other letters, by name.** `@font-feature-values Fira { @styleset { open-digits: 3 } }` names what a font has by
+number, for `font-variant-alternates: styleset(open-digits)`, and `font-feature-settings` works in `@font-face`.
+
+**Fonts that match each other in size.** `font-size-adjust` draws each font of a text at the size that makes its small
+letters (or capitals, or digits) as tall as the others', and `size-adjust` in `@font-face` sizes one font. With
+`ascent-override`, `descent-override` and `line-gap-override`, a font that stands in for another keeps the page's layout.
+
+**A way of your own to write Ruin.** Markup and immediate mode aren't the only ways any more: a game can add one, in Rust or
+over the C API. `ruin::reconcile` and `ruin_reconciler_*` take the whole page each time and change only what differs, so
+elements keep their focus, scroll offset and typed text. Mistakes are reported at the author's own line, and the page
+can be edited while it's open. The [guide](docs/front-ends.md) shows a small one in Rust, and Lua with HTML and CSS in
+it, as TSX has HTML in TypeScript.
+
+**Gizmos for level editors.** `Gizmos` draws handles in a 3D view that move, rotate and scale what you give it, each frame, in
+one call: `g.transform(id, &mut place, &gizmo)`. They work on one thing or several, in world or local axes, snap to steps or
+a grid, stay the same size on the screen, and say when a drag ends, for undo. There are handles for gizmos of your own too: a
+point along a line, on a plane or across the screen, an angle, a radius, a box's sides, and a rectangle to pick with. Each
+writes the amount dragged beside it.
+`Document::gizmo_input` gives them the page's pointer. A drag begins where the button went down and ends where it came up, even
+when the pointer went on before the frame. The playground's Level editor uses them all. C has them
+as `ruin_gizmos_*`, and C# as `Gizmos3D`.
+
+**In Godot, a C# class is its page.** Inherit `RuinPage`, and `{{gold}}` shows the class's `Gold`, `data-for="item in items"`
+goes through its `Items`, a list or a dictionary, and `data-on-activated="buy(item)"` calls its `Buy` with your own object. The page beside the
+class, `shop.html` for `Shop.cs`, is found by its name. There's nothing to register, generate or call when a value
+changes, and a wrong name is a warning that says what you may have meant. `this["pause"].Pressed` is a button by its id.
+[How it works](https://github.com/Azazel-Labs/Ruin/blob/main/examples/godot/README.md#your-class-is-the-page).
+
+**A GDScript that extends `RuinView` is its page:** `{{gold}}` shows its `gold`, `data-for="item in shop"` goes through its `shop`, and `data-on-activated="buy(item)"` calls its `buy`, with nothing to register and nothing to call when a value changes. For a script on another node, `$Hud.bind_object(self)`. `set_data` and the others work as before, and win ([how](https://github.com/Azazel-Labs/Ruin/blob/main/examples/godot/README.md#a-page-that-shows-the-games-values)).
+
+**A sample for Linux retro handhelds, such as Anbernic's:** a game launcher played with the handheld's own buttons, with
+five small games in it. It draws on the CPU straight into the kernel's framebuffer, so it needs no desktop and no GPU
+([`examples/handheld`](examples/handheld/README.md)).
+
+**Ruin draws apps for HarmonyOS.** With `Document::set_system_fonts` a page there has the phone's own font and emoji.
+[A shopping list](https://github.com/Azazel-Labs/Ruin/tree/main/examples/harmony) shows how to make one, with touch, the
+phone's keyboard and its dark mode, and `cargo xtask harmony` builds it without an account. It has run in an emulator of
+OpenHarmony, the open-source system under HarmonyOS, and on no real phone yet.
+
+**What's hidden can leave first.** `display` and `visibility` transition: with `transition: opacity 0.2s, display 0.2s
+allow-discrete`, a panel that a class gives `opacity: 0; display: none` fades and then is gone, with no timer to take it
+away. Shown again halfway, it turns back from where it is.
+
+**Style sheets can import others.** `@import "theme.css" layer(theme) supports(display: grid) (width > 600px);` works in a
+sheet, a `<style>` and a sheet a host sets, and in turn in what it imports. `Document::open`, `PageFiles`, the browser
+component and the C API's `ruin_document_wanted_file` read imported sheets with the page's own.
+
+**Gamepads and keys have names in C.** `ruin_document_pad_button` takes `RUIN_PAD_BUTTON_SOUTH` and the rest, and
+`ruin_document_pad_axis` takes `RUIN_PAD_AXIS_LEFT_X` and the rest, with the same numbers as before; C# and Lua have them
+too. The docs now say that a stick's y is positive down, so an engine with up positive sends `-y`. `ruin_key_code_glfw`,
+`ruin_key_code_sdl` and `ruin_key_code_win32` say where a key is (`"KeyC"`), which Ctrl+C needs on a layout whose letters
+aren't Latin. A key sent by a name no key has, such as `"enter"` or `"Return"`, is now one of the page's problems
+(`unknown-key`), with the right name.
+
+**Curves of every kind in 3D views.** `Spline::fit` makes a curve of points as you need it: through them, through them without
+overshooting where they're close (centripetal), past them with no jerk for a camera (a B-spline), or with an animation tool's tension,
+continuity and bias. `Spline::hermite` and `Spline::quadratic` take curves kept those ways, `Spline::thrown` is a throw's path, and
+`Spline::helix` a spring. All are splines, so they have the same handles and ribs. In C they're `ruin_spline3d_fit` and the like, and
+in C# `Curve.Fit`.
+
+**Boxes glide to where a change puts them.** `transition: -ruin-move 0.25s` on a list's rows is all it takes: sort, filter,
+insert or remove them, move one to another list, resize a panel or change a text, and each box is drawn from where it
+was, and as big as it was, to where it's laid out now. The page is laid out once, whatever moved.
+
+**Grids, flex boxes and columns draw lines in their gaps.** `column-rule` and `row-rule` (or `rule` for both) put a divider
+between items with no elements or borders of its own, and it moves as the gaps do:
+`.inventory { display: grid; gap: 12px; rule: 1px solid #ffffff30 }`. A list gives each gap its own line, `repeat()` fills
+one in, `rule-inset` stops lines short of the edges or joins them where they meet, and `rule-break` and
+`rule-visibility-items` say where they leave off around items that span and cells that are empty.
+- A page's lines go between up to 262,144 cells, empty ones too. A box past that has none, and `ruin check` says so
+  (`too-many-lines`).
+- `grid-gap`, `grid-row-gap` and `grid-column-gap`, the old names of `gap` and its longhands, are read too.
+
+**In Lumina, a page over the game takes two lines:** `RuinLumina::FRuinPage Page;` in your class, and
+`Page.Open(this, "Source/shop.html")`. `{{gold}}` is then the class's own `PROPERTY() Gold`, `buy(row)` calls its
+`FUNCTION() Buy`, and lists, maps, structs and objects work the same way, with nothing to register
+([how](https://github.com/Azazel-Labs/Ruin/blob/main/examples/lumina/README.md#your-class-is-the-page)).
+
+**Find, highlight and link to text on the page.** `Document::find_text` finds what a page says, and
+`Document::set_highlight` draws it as the page's `::highlight(found) { background-color: gold }` has it: a search, code in
+many colors or a log need no element for each piece, and nothing is laid out again.
+
+**Gradients that move.** `background-image` transitions and animates: a gradient's angle, center, size, stops and colors go smoothly to another's, and any other two images cross-fade, `none` included. Browsers switch gradients halfway instead.
+
+**Backgrounds, masks and border images that move.** `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size` and `border-image-source` transition and animate: a mask can wipe a box in, a pattern can scroll, and a border's gradient can turn, all with no layout.
+
+**Ask which button was pressed.** `Document::closest_id`, and `ruin_document_closest_id` in C, give the `id` of an
+element or of the nearest one around it that has one. An event names the deepest element under the pointer, such as the
+icon in a button, so programs had to climb up from it themselves. `Document::id` gives an element's own.
+
+**Ruin on the Nintendo 3DS.** [A game's inventory](examples/3ds/README.md) in HTML and CSS on both of the console's
+screens, by button and by touch, with real depth in the top one. It's the whole of Ruin, drawn on the CPU and shown by the
+console's graphics chip. An emulator plays it every night, and it hasn't run on the console itself yet.
+
+**Ruin on the Nintendo DS.** A toy xylophone in HTML and CSS, with a page on each of the console's screens: tap a tune into the touch screen with the stylus, and the bars above play it ([examples/nds](examples/nds/README.md)). It runs in an emulator, and hasn't run on a real DS yet. <!-- The illustrated notes: show the film with its sound, xylophone.mp4, as Nick asked. -->
+
+**One call keeps a page drawn on your own wgpu device.** `ruin::gpu::Renderer::update` updates the document, uploads
+what changed and says whether there's a new frame to draw. `Damage` and a scaled display list no longer need following
+by hand, and the guide's sample is the whole of it.
+
+**One scale from amounts to colors.** `ruin::view3d::show::ColorScale` turns a value into the color of metal that hot, from black through
+red, orange and yellow to white, so more is always brighter. It's what every visualizer colors by, gives a legend its round
+ticks and its CSS colors, and takes a `Ramp` of your own. C has it as `RuinColorScale`.
+
+**A camera to look round with.** `Orbit` turns round what it looks at, and `Document::orbit3d` moves it by the mouse, the wheel,
+two fingers and the keyboard, and says when a press was a click. It holds to the angles and distances you give it, can have no
+perspective, and turns smoothly to a side of the view cube. C has it as `ruin_document_orbit3d`.
+
+**3D views can be orthographic.** `Camera::orthographic(height)` draws what's far as big as what's near, for a level editor's top,
+front and side views, with shapes, picking, gizmos, fitting and a game's depth working through it as through any camera. In a
+scene file it's `<camera height="20">`, and in C `RuinCamera::height`.
+
+**A page as shapes.** `Document::shapes` lists each letter, box, border and vector path a page draws, with its element, its place and color at that moment of a transition, and the curves around it: [make solid letters, particles or splines of them](docs/guide.md#a-pages-shapes) that follow the page. It's in C (`ruin_document_shapes`), C# and Unity, Lua, Godot (`get_shapes`) and Unreal (`GetShapes`, for Blueprints too).
+
+**Plain elements and styles in immediate mode and C.** `Ui::element("ul", ..)` builds any tag with what's inside it, and `Ui::style("width: 40%")` gives the next widget a style that can change every frame, as `ruin::widgets` and `ui!` could already. In C they're `ruin_ui_element` and `ruin_ui_style`.
+
+**`mix-blend-mode: plus-lighter`** adds a layer to what's under it, for glows and for crossfades that don't dim halfway.
+
+**Ruin on the PS Vita.** [A game's "Where to?" screen](examples/vita/README.md) in HTML and CSS: a row of postcards to
+swipe, or to go through with the D-pad. It's the whole of Ruin, drawn on the CPU, with the pictures that slide and grow left
+to the console's graphics chip. An emulator plays it every night, and it hasn't run on the console itself yet.
+
+**Handles for the rarer things.** Beside moving, turning and scaling, `GizmoFrame` has handles for a spot light's angles, a camera's
+field of view and focus, a spline's tangents, a dial that counts whole turns, a joint's limits and a slice through a volume. C has
+them as `ruin_gizmos_*`, and C# on `Gizmos3D`.
+
+**Screen readers follow the caret in a text field.** In Ruin's window and in Bevy, a reader says each letter, word and line as the
+arrow keys move through a field, and what Shift selects. It can move the caret too. A host of your own has the text by
+lines and characters in `AccessNode::text`, and moves the caret with `AccessAction::Select`.
+
+**Screen readers know which language a page is in.** They're told the `lang` of the page and of each part that has another,
+in Ruin's window, on the web, in Bevy and Godot, and through the C API, so that a reader with several voices picks the one that
+speaks it.
+
+**Property rows in `ruin::widgets` and `ui!` do what immediate mode's do.** A row can have a tip, be turned off or say
+that several objects differ (`Prop::new("Speed").tip("..").enabled(..)`, or `prop("Speed", tip = "..")` in `ui!`).
+`prop_many` edits the same property of several objects, and `prop_list` and `prop_list_nodes` a list, whose items are
+added, removed, duplicated and dragged to another place.
+
+**In Rust, a struct is its page.** With `#[derive(Bind)]`, `{{gold}}` shows its field `gold` and `data-for="item in items"` goes
+through its `items`, a `Vec` or a map, and with `#[calls]` on its `impl`, `data-on-activated="buy(item)"` calls its `buy` with
+the item. There's nothing to register, and nothing to call when a value changes. `ruin::window::run_game` opens a window with
+the two, and in Bevy the struct is a component beside the page. It's the feature `derive`.
+[How it works](https://github.com/Azazel-Labs/Ruin/blob/main/docs/binding.md#rust).
+
+**Screen readers through the C API.** An engine can give its platform's screen reader Ruin's page:
+`ruin_document_access_update` says which nodes changed since the last frame, `ruin_document_access_nodes` has each
+one's role, name, value, states and place, its row and column in a table too, `ruin_document_access_announcements` has what
+the live regions say, `ruin_document_access_controls` says which nodes change which others, and
+`ruin_document_access_action` does what the reader asks. The C# and Lua bindings have them too.
+
+**Style a box by how it scrolls.** `container-type: scroll-state` and `@container scroll-state()` say whether there's more
+to scroll to (`scrollable: bottom`, for a hint at the edge), which way it last went (`scrolled: top`, for a header that comes
+back) and which item it's snapped to (`snapped: x`), with no code.
+
+**Selected text, placeholders and things that appear take the page's style.** `::selection` colors the text a user selects,
+on the page and in text fields (`::selection { color: #fff; background: #7a5cff }`), and `::placeholder` styles a field's
+placeholder. `@starting-style` says what an element transitions from when it first shows, so a toast or a menu fades or
+slides in with a transition alone: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }`.
+
+**Every setter says what it did, the same way everywhere: changed, unchanged or failed.** In Rust it returns `Change`:
+`doc.set_text(node, "3 left").changed()` says whether there's anything to do about it, and `Change::Failed(why)` says
+why it didn't work. A setter's answer can be ignored without a warning. In C it's `RuinChange`, and `ruin_last_error`
+has the reason.
+
+**Text wraps around shapes.** `shape-outside` has the lines beside a float go around a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient or an image, as far away as `shape-margin` says.
+
+**Sliders and pickers work without a mouse**, in immediate mode, `ruin::widgets`, `ui!` and C. Tab, or a gamepad's
+direction, goes to a slider: the arrow keys and the gamepad move it by a hundredth of its range, Page Up and Page Down
+by a tenth, and Home and End go to its ends. On a picker (`combo` and the like), Down, Up, Enter or typing opens it, the
+arrow keys, Home, End and typing go to an option, Enter chooses it, and Escape closes it with nothing changed. In a page
+written right to left, a slider fills from the right, and Left makes it more.
+
+**A page's letters as solid meshes.** `Outline::solid` gives a letter, an icon or a border thickness and a sloped edge, as triangles for a renderer to draw, for [buttons and words that stand in the world](docs/guide.md#a-pages-shapes). It's in C (`ruin_shape_outline_solid`), C# and Unity (`ShapeOutline.Solid`), Lua (`ruin.solid`) and Unreal (`MakeSolid`, for Blueprints too), and works on any thread.
+
+**More solids in 3D views, filled or as wires.** `wedge` draws what a guard sees or a turret reaches, and `Wedge::holds` says what's in
+it. `prism` pulls a floor's outline up into a room, `torus`, `ellipsoid`, `half_sphere` and `solid_arrow` are what they say, and
+`wire_mesh` draws any mesh as its edges, for colliders. They're in Rust, C and C#.
+
+**Ruin on the PSP.** [A night market](examples/psp/README.md) in HTML and CSS, gone through with the D-pad, L and R. It's the
+whole of Ruin, drawn on the CPU of a console from 2004. An emulator plays it every night, and it hasn't run on the console
+itself yet.
+
+**Widgets in the cells of `ruin::widgets`' tables.** `Ui::table_with`, and `table_with` in `ui!`, build a cell with any widgets, as immediate mode's and C's tables do. A cell's item is a `Var` that writes back to the app's rows, and only the rows in view are built. `table` stays, for cells of text.
+
+**Text that's zoomed or turned stays sharp from 20 pixels up**, where only text of 48 and up was drawn from distance fields
+(MSDF). That goes for the whole of an animation: a label that grows is sharp from its first frame. Still text looks and costs
+the same as before. An app can choose from what sizes, and how fine the fields are: `Document::set_text_fields`,
+`ruin_document_set_text_fields` in C and C#, `set_text_fields` in Godot and `SetTextFields` in Unreal.
+
+**The C API takes text one way: a `RuinStr`, a pointer and a length.** `RUIN_STR("health")` makes one of a literal
+without measuring it, and `ruin_str(s)` one of any C string. C++ needs neither: a literal, a `std::string` or a
+`std::string_view` goes in as it is. `examples/c/strings.c` and `examples/c/strings.cpp` show each.
+
+**Text can be set on an element with nothing in it.** `Document::set_text` and C's `ruin_document_set_text` put the
+text into an empty `<p id="gold"></p>`, where before Rust did nothing and C failed, so a page needed a placeholder in
+every element a program fills. An element that holds only other elements still takes none, and neither does an `img`,
+an `input` or a `select`. `Document::takes_text` asks which it is, and C's error says it.
+
+**A page can draw its own title bar.** `window-drag: move` in its CSS is what the window is dragged by, as in Chrome: a
+double click there maximizes it, and a right click opens the system's menu on Windows and Wayland. `app-region: drag`, the
+older name that Electron apps use, works too.
+
+**Toasts**: short messages in the page's corner that go away by themselves. The app keeps a `Toasts`, adds to it from
+anywhere with `toasts.show("Saved")`, and draws it with `ui.toasts(..)` in immediate mode, in `ruin::widgets` and in
+`ui!`. A toast can have a level, a time of its own, or stay until it's closed; the time stops while the pointer is over
+them or the focus is in them, and screen readers say each one.
+
+**Touch controls play as a gamepad in Unity and Unreal.** The `touch-control` elements of a page reach a Unity game through the Input System, and an Unreal game through Enhanced Input, with no code of the game's own.
+
+**A sample for Android TV and Google TV:** an app that shows what's on and plays it, used from the couch with a remote. The
+guide says what a TV needs of a page, from the size of its letters to what the Back button does
+([`examples/tv`](examples/tv/README.md)).
+
+**In Unity, a C# class is its page.** Inherit `RuinPage`, and `{{gold}}` shows the class's `gold`, `data-for="item in items"`
+goes through its `items`, a list or a dictionary, and `data-on-activated="buy(item)"` calls its `Buy` with your own object. The page beside the
+script, `shop.html` for `Shop.cs`, is found by its name, shows at once when it's saved, and goes into a build with the files
+it names. There's nothing to register, and nothing to call when a value changes. Any other C# app has the same with
+`Model.Of(doc, shop)`.
+[How it works](https://github.com/Azazel-Labs/Ruin/blob/main/examples/unity/README.md#your-class-is-the-page).
+
+**In Unreal, a page over the game takes one line:** `URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"))`,
+or with `ERuinPage::Menu` after it for one that takes the mouse and the gamepad. `{{gold}}` is then
+your class's own `UPROPERTY() Gold`, `buy(row)` calls its `UFUNCTION() Buy`, and arrays, maps, structs and objects work the
+same way, with nothing to register. A Blueprint's variables and events do too, and a page in the world has `Bind`
+([how](https://github.com/Azazel-Labs/Ruin/blob/main/examples/unreal/README.md#your-class-is-the-page)).
+
+**`ruin upgrade` moves a project to a newer Ruin.** It shows what it would change in your pages, style sheets and code where
+something has another name now, and `ruin upgrade --write` changes it. It touches only what it's sure of, and lists the rest
+with what to do there. In C it also mends the comparisons with `RUIN_OK` that this release would turn into their opposite.
+`ruin check` warns about old names in a page: [moving to a newer Ruin](docs/guide.md#moving-to-a-newer-ruin).
+
+**One page becomes another with a view transition.** Call `Document::start_view_transition`, change the page, and the page
+as it was fades into what it is, while each element with a `view-transition-name` travels to where the one with that name
+is now: a card's picture grows into its screen's. `::view-transition-group()` and the rest style it, as in a browser. The page
+takes input as what it has become from the first frame.
+
+**A game's walls can hide what a 3D view draws over them.** With wgpu, `Renderer::set_view3d_depth` lays a view over the game's
+scene and takes its depth buffer: lines and shapes behind a wall fade, by as much as you say, or go, and those drawn
+`on_top()` always show. It takes a depth of any size, multisampled or not. `Document::view3d_key` says which view is which.
+
+**Pictures of what can't be seen, in 3D views.** One call each draws a spot light's cone, a camera's frustum, a spline and the
+road on it, a turn dial, a joint's limits, a skeleton, a field of arrows, forces and contacts, ray casts and sweeps, a path over
+time with ghosts of where it was, sizes and angles, heat maps with contours and a probe, slices through a volume, a graph that
+follows an object, a ground that fades out and a view cube. They're in `ruin::view3d::show`, and the playground's Visualizers
+has them all. C has them as `ruin_view3d_*`, and C# on `Drawing3D`.
+
+**Ruin draws with WebGL 2 in browsers without WebGPU.** The web build picks WebGPU, then WebGL 2, then the CPU, so more
+phones, Macs and Linux computers draw with their graphics card. Build `ruin-web` a second time with its feature `webgl`,
+as `ruin_webgl`, and put it beside the first: only browsers that need it download it, in place of the first. It's about
+0.8 MB more for them, 6.0 MB compressed where the first is 5.2. On Windows, and where a browser draws WebGL in software,
+the CPU still draws, as that's quicker there.
+
+**A page in your own winit window takes two calls.** With the feature `winit`, `ruin::winit::WindowInput::input` gives a
+page each `WindowEvent`: the mouse, wheel, fingers, touchpad gestures, keys and what they type, and an input method's
+text. It says whether the page took it or it's the game's. `WindowInput::show` gives the window the page's cursor and
+turns the input method on at the caret. `key_name`, `code_name` and `mouse_button` translate winit's names by
+themselves. The feature adds only winit, which Ruin's own window already used.
+
+**Wire shapes and vectors.** `Draw3d` draws the edges of blocks, balls, rods, cylinders, cones and frustums (`wire_block` and the
+rest), for triggers and colliders. `cut_cone` and `cut_pyramid` are solids whose ends are different sizes, such as a plinth or a
+lamp shade, or whole cones, pyramids and cylinders. `ruin::view3d::math` has the small functions on points that go with them, such as `add`,
+`cross` and `distance`, and `Transform::way` and `degrees` say how something is turned.
+
+**`ui!` has every widget**: `split_h`, `split_v` and `pane`, `tree_view` and `tree_item`, `table`, `log`, `dock`,
+`tooltip`, `context_menu`, `combo_enum`, `combo_with` and `option`, and `prop_node`, which had to be built with calls
+to `Ui` beside the macro.
+
+**A page fits its window at once when the app maximizes it, on Windows with everything on one thread.** With
+`threads: false`, the page kept its old size until the next event, and missed a click that came first.
+
+**Vertical text is set as Japanese and Chinese typesetting has it.** In `writing-mode: vertical-rl` and `vertical-lr`, characters take the room down the line that the font gives them, and its own vertical forms: small kana and punctuation sit where they should, and brackets and long vowel marks are the ones drawn for vertical lines. Letters set `text-orientation: upright` no longer overlap, and `text-combine-upright: all` takes one character's room however many digits it combines.
+
+- Breaking: every call that changes a 3D view has `3d` in its name. `Document::set_camera` is `set_camera3d`, `fit_camera` is
+  `fit_camera3d`, `camera_fit` is `camera_fit3d`, `unfit_camera` is `unfit_camera3d`, and `rank_pin` is `rank_pin3d`.
+- Breaking: 3D setters that answered with a bool, or nothing, say `Change`: `Document::fit_camera3d`, `unfit_camera3d`,
+  `draw3d`, `remove_view3d`, `pin3d`, `pin3d_to`, `rank_pin3d`, `unpin3d`, `load_scene3d` and `remove_scene3d`, and
+  `Scene::use_material`. Write `.changed()` where you used the bool, and `.failed()` for a node that can't be a view.
+- Breaking: the same in C, where these return a `RuinChange`: `ruin_view3d_fit`, `ruin_view3d_fit_points`, `ruin_view3d_end`,
+  `ruin_view3d_remove`, `ruin_view3d_pin`, `ruin_view3d_rank_pin`, `ruin_view3d_unrank_pin`, `ruin_view3d_unpin`,
+  `ruin_scene_use_material`, `ruin_scene_pin`, `ruin_scene_clear` and `ruin_gizmos_end`. **Look for `== RUIN_OK` on each**: it
+  still compiles, and now means that the call failed. Write `!= RUIN_CHANGE_FAILED`. `ruin_view3d_end` and
+  `ruin_gizmos_end` no longer take `out_changed`: they return `RUIN_CHANGED` or `RUIN_UNCHANGED`.
+- Breaking: `Live` gains `Off`, for `aria-live="off"` and timers in a live region, and `AccessNode` gains `atomic` and
+  `relevant`. A `match` on `Live` needs an arm for `Off`, which announces nothing, and code that makes an `AccessNode`
+  needs the two fields (`None`). `AccessNode` also gains `text` (`None` but for a text field) and `language` (`None`
+  when nothing says), and `AccessAction` gains `Select`: a `match` on it needs an arm, which can do nothing.
+- Breaking: a bend is a `ruin::render::Bend` (`Bend::Y(40.0)`, `Bend::X` or `Bend::Dome`) and no longer a number of
+  degrees. `Document::curve` is `Document::host_bend`, and the `curve` of `WorldView`, `WorldPanel` and Bevy's
+  `RuinPanel` is `bend`: write `view.bend = doc.host_bend().unwrap_or_default()`. `Decl::HostBend`,
+  `AnimatedValue::HostBend` and the `host_bend` of `ComputedStyle` and `AnimatedValues` hold one too. In C,
+  `ruin_document_curve` also says which way, and `RuinWorldView` and `RuinWorldPanel` gain `bend`, after `curve`: 0,
+  `RUIN_BEND_Y`, is what they did before. `RUIN_ABI_VERSION` is 26.
+- Breaking: in Rust, these take an enum where they took a bool. `Document::focus_next` takes `Toward::Next` or
+  `Toward::Previous` (`true` was back); `Document::commit_text` takes `Submit`; `Document::register_property` takes
+  `Inherits`; `Document::open_keyboard` takes `KeyboardFocus`; `Ui::option` and `Ui::tool` take `Selected`, and
+  `Ui::tree_item` takes `Selected` and `TreeNode`; `Fx::polyline`, `Fx::polyline_widths` and `PathBuilder::polyline`
+  take `Polyline`, as do `Polylines::push_run` and `Polylines::end`; `PathBuilder::arc_to` takes `ArcSize` and
+  `ArcTurn`; `Image::from_blocks` takes `Alpha`; `write_hex` takes `Hex`; `TextEngine::choose` takes `FontStyle`;
+  `Playback::frame`, `Playback::moving`, `Playback::from_now` and `Animation::frame_at` take `Repeat`, and a playing
+  Lottie's `Playing::looping` is `Playing::repeat`: compare it with `Repeat::Loop`; `Viewer::pick` takes `PickBy`;
+  `PerfOverlay::sync`, `FrameRecorder::record` and `FrameReport::of` take `CostSource`;
+  `PerfOverlay::step_rebuilt`, `FrameRecorder::step_rebuilt`, `Reflector::next_section` and
+  `InspectorPanel::next_section` take `Toward` (`true` was forward); `InspectorPanel::sync` takes `PageUpdate`.
+- Breaking: `Modifiers::new(shift, ctrl, alt, meta)` is gone. Write `Modifiers::SHIFT | Modifiers::CTRL`, or
+  `Modifiers::NONE.with_shift(shift)`. `Document::key_down`, `menu::key`, `select_click` and `DragSpec::scrub` take
+  the `Modifiers` that are held, in place of a bool for each.
+- Breaking: `PageFrame::new`, for the inspector and for a remote one, takes the scale alone; a frame is a changed one
+  until `.with_changed(false)`.
+- Breaking: `Picture::from_list` leaves out `uniform`; set the picture's own field where you passed `true`.
+- Breaking: `TextInputHints::default_autocorrect` takes the mode alone: a password's field is never corrected.
+- Breaking: what draws for Ruin takes enums too: `DrawnIn` in `placement_of`, `projection_layers` and `Scene::drawn`;
+  `MaskBy` in `mask_value`, which leaves an inverted mask to its caller; `EmojiAt` in `emoji_at`; `ImageFilter` in
+  `level_sampling`; `FilterPart` in `filter_geometry_track`; `Ray` in `winding`; and `edge_crossing` takes
+  `Some(control point)` for a curve and `None` for a line.
+- Breaking: in C, `ruin_document_key` and `ruin_document_pad_button` take `RUIN_PRESS_DOWN`, `RUIN_PRESS_HELD` or
+  `RUIN_PRESS_UP`; `ruin_document_add_font` and `ruin_browser_add_font` take a `RuinFontStyle`;
+  `ruin_document_commit_text` a `RuinSubmit`; `ruin_document_register_property` a `RuinInherits`;
+  `ruin_document_set_screen_kind` a `RuinScreenShape`; `ruin_document_record_frame` a `RuinFrameKind`;
+  `ruin_ui_option`, `ruin_ui_tool` and `ruin_ui_tree_item` a `RuinSelected`, and the last a `RuinTreeNode` too;
+  `ruin_fx_polyline` and `ruin_view3d_polyline` a `RuinPolyline`. Each has 0 and 1 for what `false` and `true` were,
+  so a bool you still pass does what it did. `ruin_document_key` has one press for what were `down` and `repeat`.
+  `ruin_document_claim_look(doc, name, false)` is `ruin_document_release_look(doc, name)`, and
+  `ruin_document_open_inspector` is `ruin_document_show_inspector`.
+- Breaking: `PseudoElement`, `Pseudo`, `Decl`, `ContentPart` and `Overflow` gain the variants that scroll buttons, markers and
+  animation triggers need. A `match` on one needs an arm for them, or `_`. The parts of a `content` after
+  `ContentPart::Alt` are its alternative text, not shown,
+  and `Overflow::Held` is a `hidden` that its style scrolls, which clips as `Hidden` does.
+- Breaking: `Generated`, `ScrollSnap`, `Animations`, `Timing`, `Timelines` and `Selector` gain fields. Where you write one
+  out, add them: empty lists, `None`, or the type's `Default` leave everything as it was.
+- Breaking: `ClipPathValue::Shape` holds the box its shape is in beside the shape, and `ClipPathValue::Box` is a box
+  alone; `BasicShape::Polygon` has `round`, how round its corners are, and `ShapeRadius` has `ClosestCorner` and
+  `FarthestCorner`. A shape in Rust that named no box is in `GeometryBox::Border`, and a polygon with sharp corners
+  has `round: Length::ZERO`. A basic shape on an svg element is in its stroke's bounds, as the standard has it, and
+  not its fill's: write `fill-box` after the shape for those.
+- Breaking: in Rust, `ComputedStyle` gains `skipping`, `None` for a style you build yourself, and `Splice` gains
+  `turned`, `&[]` when no box's content is left out or put back. `Decl` has `ContentVisibility`, `ContainIntrinsic`
+  and `OverflowAnchor`, which a `match` on every declaration needs arms for.
+- Breaking: `Animatable` gains `CornerTopLeftShape` and the other three corners', `AnimatedValue` gains `CornerShape`, and `AnimatedValues` gains `corner_shape`. A `match` on every one needs an arm for them: a renderer that reads tracks can ignore them, as the display list already has their values.
+- Breaking: in ruin-css, `ComputedStyle` gains `corner_shape` and `Decl` gains `CornerShape`. Code that builds a `ComputedStyle` field by field names it too (`None`), and a `match` on every `Decl` needs another arm.
+- Breaking: in Rust, `StyleSheet` gains `functions`, `scopes` and `owner`, `Rule` gains `scope`, `Pseudo` gains
+  `ScopeRoot`, which `:scope` is parsed to, `CssWide` gains `RevertRule`, `Component` and `Item` in `style::property`
+  gain `String`, and `Track` there gains `told`. Code that builds a sheet or a rule by its fields names the new ones
+  (`Vec::new()` or `None`), and a `match` on every variant of these enums needs an arm.
+- Breaking: `Timelines` gains the field `events`, the event triggers an element names, and `Decl` the variants
+  `EventTriggerName` and `EventTriggerSource`. Where you write a `Timelines` out, add `EventTriggers::default()`, and
+  where you match on a `Decl`, an arm for them, or `_`.
+- Breaking: in Rust, an `Event` is made with `Event::new(user, node, kind)`, not `Event { user, node, kind }`, and a
+  pattern that takes one apart ends in `..`. A later release can then add to what an event says without breaking your
+  code.
+- Breaking: a page keeps its events from the start, so `Document::events`, `Document::animation_events` and
+  `Document::transition_events`, and `ruin_document_event` and the rest in C, have them without
+  `set_event_log(true)`. A call that turns the log on does nothing now and can go; in C it answers `RUIN_UNCHANGED`. An
+  animation or transition that starts with the page's first update reports its start. `set_event_log(false)` keeps none,
+  on a page whose events nobody reads.
+  `Document::is_animating` counts an animation that an `!important` style hides, as it has events to come.
+- Breaking: `ruin_document_event` takes the size of your event too, so an event can gain fields in a later release
+  without breaking the programs built before it. Write `ruin_document_event(doc, i, &e, sizeof e)`.
+- Breaking: `Size` has a `Size::TwoRows`, the height of a `<textarea>` that's given none, `ComputedStyle` a
+  `will_change`, a `scrollbar_gutter` and a `field_fits`, and `Decl` a declaration for each. A `match` on `Size` or
+  `Decl` needs arms for them, or a `_`: `TwoRows` is `Size::TWO_ROWS`, or `auto` where `field_fits` is set.
+- Breaking: an element with a `perspective`, or `transform-style: preserve-3d`, holds the absolute and fixed boxes in
+  it, as the standard says. A page whose `body` has a `perspective` and whose parts are absolute needs `height: 100vh`
+  on its `body`: without it the body is only as high as what's in its flow, and `inset: 0` or `bottom: 0` are measured
+  from that.
+- Breaking: `ComputedStyle::font_feature_settings` moved: read `style.font_details().features`. `FontStyle` has
+  `Oblique`, with its angle, so a `match` on it needs an arm for that, or a `_`, and it's no longer `Eq`. In
+  `FontFaceRule`, `style` takes the place of `italic`, `width` and `variations` are new, and `weight` is `None` when a
+  rule doesn't give one. `Decl` has `FontDetail`, which a `match` on every one of them needs an arm for.
+- Breaking: `ruin::layout::font_features` takes the text engine and the font too, as a font's `@font-face` rule has a
+  say in its features. `Decl::FontVariantAlternates` has the names as well, `FontFaceRule` has `features` (give it
+  `None` where you make one), and `StyleSheet` has `font_values`.
+- Breaking: `FontFaceRule` has `metrics`, for `size-adjust` and the metric overrides: give it `FaceMetrics::default()`
+  where you make one.
+- Breaking: `PseudoElement` gains `ControlPart`, for a selector that ends in a form control's part, such as
+  `::checkmark`. A `match` on every one needs an arm for it. The rule is the part's element's own, as with
+  `Placeholder`.
+- Breaking: in Godot, a handler and a function get your own values back: an int is an int, no longer a float, and
+  `buy(item)` gets the Dictionary that you gave `set_data`, no longer a copy. So `shop.erase(item)` and
+  `names[item.id]` work. `get_data` returns your own Array or Dictionary too: call `duplicate()` where you change it
+  and mean a copy. In a function that divides, `gold / 2` is now a whole number when `gold` is an int: write `gold /
+  2.0`.
+- Breaking: `TransitionProperty` gains `Display` and `Visibility`: code that matches on every one needs an arm for
+  them. `transition: all` now takes in `visibility`, as in browsers: what turns `hidden` is visible until the end
+  (name the properties you mean to leave it out). `ComputedStyle` has `own` in place of `font_size_base`, which is a
+  method: `style.font_size_base()`. `AnimatedValues` gains `shown` and `Styles` gains `leaving`: `Shown::of(style)`
+  and `false` where one is built by its fields.
+- Breaking: `Decl::Bend`, `AnimatedValue::Bend`, `Animatable::Bend` and the `bend` of `ComputedStyle` and
+  `AnimatedValues` are `HostBend` and `host_bend`, as the property they're for is `-ruin-host-bend` now. In a page,
+  write `-ruin-host-bend` where you had `-ruin-bend`. The old name still works in this release and goes in the next
+  breaking one: `ruin check` points it out and `ruin upgrade` changes it.
+- Breaking: `BgImage` has a `BgImage::Set`, for `image-set()`, and `Root` a `density`. A `match` on `BgImage` needs an
+  arm for it, or a `_`: `BgImage::picture` gives the file a computed image draws and its density. A `Root` made by
+  hand can end in `..Root::default()`.
+- Breaking: `ruin::image::Error::Unsupported` and `Malformed` hold a `Cow<'static, str>`, where they held a `&'static
+  str`, so that they can say what's wrong with the very file. Code that makes one adds `.into()`:
+  `Error::Malformed("no pixels".into())`.
+- Breaking: an address in a linked sheet is from where that sheet is, as the web has it, not from the page. A page
+  that links `ui/main.css` and has `url(ui/dot.png)` in it needs `url(dot.png)` there now, and `ruin check` says so
+  where the file isn't found. Sheets beside their page, `<style>` blocks and `Document::set_stylesheet` are as they
+  were. `Document::load_links_with` and `Document::wanted_stylesheets` also ask for the sheets that sheets import, so
+  ask again after each until there are none. `StyleSheet` has new fields, `address` and `imports`.
+- Breaking: two things in 3D views look different. The outline of text (`Draw3d::text` with a stroke) is behind its
+  letters, as a map's labels have it, so it no longer eats into them. It reaches as far out as it did; write
+  `.no_fill()` before the text for letters that are lines alone. And the lines of a `Draw3d::grid` aren't seen through
+  what stands on it. Write `.hidden(0.3)` on the grid for how it was, or `ruin_view3d_hidden_lines(doc,
+  RUIN_HIDDEN_LINES)` before it in C.
+- Breaking: `Animatable` gains `Place` and `AnimatedValue` gains `Place`, a transition of `-ruin-move`. Code that
+  matches on every one needs an arm for it: it needs nothing drawn, as paint has moved the box already.
+- Breaking: `Columns` has no `rule_width`, `rule_style` and `rule_color`, and `ColumnDecl` no `RuleWidth`, `RuleStyle`
+  and `RuleColor`: a line can be in any box's gaps now, and each gap can have its own. Read
+  `ComputedStyle::gap_rules()`, and match `Decl::Rule`. `LayoutResult::column_rules` is gone: the display list has the
+  lines, as borders.
+- Breaking: `window::Options` gains `app_id`. Code that writes out every field needs it, or `..Options::default()`.
+- Breaking: `ruin::paint::edges::covers` takes the path's transform after the path and its style after that, as a stroke too long for a mask is covered from its edges now. Pass the `transform` and `style` of the `Cmd::Path` you ask about.
+- Breaking: `PseudoElement` gains `Highlight`, `TargetText`, `SpellingError` and `GrammarError`. A `match` on it needs an
+  arm for each; none of them is ever a box.
+- Breaking: `paint::Highlight` has a `style`, a `HighlightStyle`, in place of `color`, `ink` and `field`: its
+  `background`, `ink`, `lines` and `shadow` are what's drawn. List only the text that shows it, as the painter no longer
+  looks at `user-select`.
+- Breaking: `SelectionColors` is now `HighlightStyle`, and `selection_colors` is `highlight_styles`, which takes which
+  kind of highlight is asked for with each element.
+- Breaking: a `Draw3d::mesh` with a color at each corner draws in them when nothing is said about its fill. It took a
+  fill of white to see them, and without one the mesh wasn't drawn at all. If you hid such a mesh by giving it no
+  fill, leave it out instead.
+- Breaking: `Animatable` and `AnimatedValue` gain members for backgrounds, masks and border images that animate (`BackgroundImage`, `BackgroundPositionX`, `BackgroundPositionY`, `BackgroundSize`, `MaskImage`, `MaskPosition`, `MaskSize`, `BorderImageSource`; `Images`, `SoleImage`, `Positions`, `Sizes`), and `AnimatedValues` gains the fields they start from, `background_image` among them. A `match` on every one needs an arm for them: a renderer that reads tracks can ignore them, as the display list already has their values.
+- Breaking: `GradientKind::Linear` has another field, `keyword`, which says its direction was written as sides (`to left`). Code that makes one adds `keyword: false`.
+- Breaking: in C and C#, `near` in `RuinCamera` and `RuinWorldView` is `near_plane`, and `far` in `RuinVoxelHit3d` is
+  `distance`. Windows' headers define `near` and `far` as nothing, so a program that included `windows.h` before
+  `ruin.h` didn't compile, or, in C with MinGW's gcc, went on with structs that were too small. Rust's names are as
+  before.
+- Breaking: `Shape3d` gains the field `on_top`, and can gain more without breaking again: it can't be built with a
+  literal outside Ruin any more. Record shapes with `View3d::record` or `View3d::add` and take them with
+  `into_shapes`.
+- Breaking: for a renderer of your own: `Pieces::new` takes an iterator of shapes, where it took a slice. Give it
+  `shapes.iter()`.
+- Breaking: a model drawn in a 3D view is placed by the same `Transform` as a node of a scene:
+  `draw.model(&house).placed(Transform::default().rotate([0.0, 1.0, 0.0], 30.0).at([4.0, 0.0, 0.0]))`. `Placement` was
+  a second type for the same thing. Its opacity is now said beside it, with `.fade(0.5)`.
+- Breaking: `Camera` gains the field `height`, and `RuinCamera` in C gains one too. Code that writes out every field
+  needs it: `None` in Rust, 0 in C, for the perspective camera it was. `Camera::look_at` and `Camera::orbit` are as
+  before.
+- Breaking: for a renderer of your own: `Frame3d` gains the field `range`, how deep an orthographic camera sees, and 0
+  for a perspective one.
+- Breaking: the C library built with `--no-default-features` (`ruin-capi`) leaves out the functions of immediate mode,
+  values in markup, 3D views and your own GPU drawing too. Add `--features api` for all the functions in `ruin.h`, or
+  name the ones you use of `im`, `bind`, `views3d` and `gpu`. A build with the default features is as it was.
+- Breaking: in the Unreal plugin, what a bool didn't explain is an enum. `URuinPanelComponent::PointerButton` and
+  `KeyInput`, `URuinControlComponent::PointerButton`, `URuinPointerComponent::Press` and `URuinViewBase::KeyOrPadInput`
+  take an `ERuinPress` (Down, Up or Held); `URuinControlComponent::PointerMove` takes an `ERuinAim`, and
+  `URuinViewBase::SetImageTexture` an `ERuinAlpha`. In C++
+  the old calls still compile, with a warning that says what to write. In a Blueprint, set the new pin of these nodes
+  again, as the checkbox it was doesn't carry over.
+- Breaking: in the Unreal plugin, `URuinViewBase::SetTextFields` returns an `ERuinChange` (Changed, Unchanged or Failed). A size
+  less than 0, or an `Em` that isn't from 16 to 256, fails and changes nothing, where it was brought into range before.
+- Breaking: in the Unreal kit of the C API, `FRuinPage::Key` and `FRuinPage::PointerButton` take `FRuinPage::EPress`,
+  `FRuinPage::CommitField` takes `FRuinPage::ESubmit`, and `FRuinPage::SetGamepad` is `GamepadConnected` and
+  `GamepadDisconnected`. The old calls still compile, with a warning.
+- Breaking: in Unity, `RuinPanel.PointerButton` takes `RuinPress`, `RuinKeys.Name` the `EventModifiers` that are held,
+  and `SetImageTexture` and `RuinTextures.Set` a `RuinAlpha`; `RuinTextures.Set` takes a `RuinFirstRow` too. The old calls
+  still compile, with a warning, unless they name the argument `topRowFirst:` and leave out `transparent`: write
+  `firstRow: RuinFirstRow.Top`.
+- Breaking: in Godot, `set_image_texture` takes `RuinView.TRANSPARENT` or `RuinView.OPAQUE`, and in C# `RuinAlpha`. A
+  `true` still works in GDScript, and in C# with a warning. `RuinPanel3D.press()` needs no argument, and `release()` lets
+  go; `press(true)` and `press(false)` do what they did.
+- Breaking: in C, `ruin_document_checked`, `ruin_document_is_valid`, `ruin_document_option_selected`,
+  `ruin_document_is_open` and `ruin_document_indeterminate` answer with a `bool`. They returned -1 for an element they
+  don't fit, which `if (ruin_document_checked(doc, node))` took for a yes. That's `false` now, and `ruin_last_error`
+  says why. **Take out a comparison with -1:** C still compiles it, and it's never true now.
+- Breaking: `Recording`'s field `frames` is private now, as a recording has more than its reports. Read them with
+  `Recording::frames()`, and make a recording of reports alone with `Recording::new(reports)`. Files have a new
+  version: an older Ruin can't open a recording this one saves, and this one still opens the old files.
+- Breaking: in `ruin::widgets`, `Ui::prop`, `Ui::prop_or`, `Ui::prop_when` and `Ui::prop_node` take `impl Into<Prop>`
+  where they took a `&str`. A `&str`, a `&String` or a `String` still goes there as it is. A name of another type,
+  such as `&Box<str>`, needs `&*name`.
+- Breaking: `Container` gains `scroll`, `QueryContainer` gains `state`, and `Decl::ContainerType` a second value, whether the
+  box answers scroll-state queries. Where you make or match one, add `false`, and `ScrollState::default()` for the state.
+- Breaking: `PseudoElement` gains `Selection` and `Placeholder`. A `match` on it needs an arm for each; neither is ever a
+  box of its own.
+- Breaking: `paint::Highlight` gains `ink`, the color of the text it covers (`None` keeps the text's own), and `field`,
+  whether it's in a text field (`false` for text on the page). Code that makes one sets both.
+- Breaking: `sheet::Rule` gains `starting`, whether the rule is in `@starting-style`. Code that makes a `Rule` sets it to
+  `false`.
+- Breaking: in C, the functions that set something return `RuinChange`, not `RuinStatus` or `bool`:
+  `RUIN_CHANGE_FAILED` is 0, `RUIN_CHANGED` 1 and `RUIN_UNCHANGED` 2. **Look for `== RUIN_OK` and `!= RUIN_OK` on a
+  `ruin_..._set_...` call: C still compiles them, and they now mean the opposite**, as `RUIN_OK` is 0 too. Write `if
+  (ruin_document_set_text(doc, node, text) == RUIN_CHANGE_FAILED)`, or `if (!ruin_document_set_text(…))`.
+  `ruin_document_focus`, `ruin_document_scroll_to` and `ruin_document_select_option` return it as well. A `bool` that
+  said "changed" is `== RUIN_CHANGED` now. `ruin_core_set_blocks` is `ruin_core_set_reads_blocks`.
+- Breaking: in Rust, every public `set_...` method returns `Change`. They're in `Document`, `Scene`, `View3d`,
+  `Renderer`, `Surface`, `RenderCore`, `AppFrame`, `Browser`, `VirtualList`, `DockLayout`, `PlayingWith`,
+  `PerfOverlay`, `FrameRecorder`, `EventTrace`, `Reflector`, `PageInspector`, `InspectorPanel`, `InspectorInput`,
+  `Device`, `Animation`, `TextEngine`, `Layouter`, `Tree`, the terminal's `Frame` and `Painter`, and `cast::Host`,
+  with `set_flavor`. So do `Document::focus`, `Document::scroll_to`, `Document::select_option` and
+  `VirtualList::scroll_to_item`. Where one returned `bool`, add `.changed()`. Where one returned a `Result`, add
+  `.result()` for `?`, or match `Change::Failed(e)` in place of `Err(e)`; `unwrap` and `expect` are there too. Where a
+  closure or a `match` arm ended in a setter that returned nothing, end it in `;`, or write `_ = doc.set_time(t)`.
+- Breaking: `Document::set_animation` returns `Change<String>`, and `Document::animation_warnings` has the warnings
+  that were in its `Ok`. `AppFrame::set_cursor_grab`, which returns the grab it got, is `AppFrame::grab_cursor`.
+- Breaking: these are named as setters now: `PerfOverlay::show` is `set_shown`, `Reflector::record_frames` and
+  `InspectorPanel::record_frames` are `set_recording`, `Model::accept_late_names` is `set_accepts_late_names`,
+  `DockLayout::hide_tab_action` is `set_tab_action_hidden`, `RemoteInspector::outline_on_device` is
+  `set_outlined_on_device`, and `RenderCore::set_blocks` is `set_reads_blocks`.
+- Breaking: `BasicShape` has a `BasicShape::Shape`, for `shape()`, and `Decl` a `Decl::FloatShape`. A `match` on every
+  one of either needs an arm for it, or a `_`: `ShapePath::resolve` gives a shape's path data in a box of a size.
+- Breaking: `Decl` gains `Spatial` and `SpatialNavigationContain`, so a `match` on every one needs an arm for each,
+  and `ComputedStyle` gains `spatial`. Code that names every field gives it `Spatial::default()`.
+- Breaking: `DisplayList` and `Media` gain `text_fields`, which text is drawn from distance fields. Written out in
+  full, they need it: `TextFields::default()` is what a page has. `Xf` gains `motion` and `keeps_pixels`: make one
+  with `Xf::new`. `Xf::draws_from_fields` takes the list's text fields, and `cpu::field_corner` takes the place of the
+  letter's origin, which a renderer of your own that draws text as Ruin does gets from `cpu::field_at`.
+- Breaking: `TextRun` and `TextSpacing` have a `language`, which the text's nearest `lang` sets. If you make either
+  yourself, add `language: Language::UNKNOWN`. `TextSpacing::chinese_or_japanese` is now
+  `language.chinese_or_japanese()`, and `Spacing::ChineseOrJapanese` is `Spacing::Language`.
+- Breaking: every function of the C API that took text as a `const char *`, with or without a length, takes a
+  `RuinStr`: `ruin_document_set_text(doc, node, "3 left", 6)` is `ruin_document_set_text(doc, node, RUIN_STR("3
+  left"))`, and `ruin_document_element(doc, name)` is `ruin_document_element(doc, ruin_str(name))`. A compiler finds
+  each one. For no text, where a function takes that, pass `ruin_str(NULL)`. In C++, leave out the length and pass the
+  text itself.
+- Breaking: the text in `RuinEvent`, `RuinTransitionEvent`, `RuinAnimationEvent`, `RuinDragItem`, `RuinAttr` and
+  `RuinShape3d` is a `RuinStr` too: `event.name.ptr` and `event.name.len`, for `event.name` and `event.name_len`.
+  `ruin_str_is(event.name, "click")` compares one.
+- Breaking: `RunStyle` keeps only `synthetic_italic`. Its `node` is `TextLayout::node_of(style)` now, or
+  `TextLayout::nodes()` for all of a text's, as texts that differ only in whose they are share one record. What else
+  it had, a run's `font`, `letter_spacing`, `line_height`, `align`, `spaces`, `features`, `language` and `spacing`, is
+  in the `TextRun` beside it, but for `align`, which is gone: `TextRun::vertical_align` says where the run sits.
+  `TextLayout::upright` is an `Uprights`, which reads as a slice and is made from a `Vec` with `into()`.
+- Breaking: in C, `RUIN_VALUE_STRING` is `RUIN_VALUE_TEXT`: the kind of a `RuinModelValue` whose value is in its
+  `text`. It's the same number, so only the name changes, in C# and Lua too.
+- Breaking: in Rust, the types that grow with CSS and with what a screen reader is told can gain parts without
+  breaking your code again. A `match` on a `Decl`, `Pseudo`, `PseudoElement`, `CssWide`, `TransitionProperty`, `Live`
+  or `AccessAction` needs a `_` arm now; `Live::ALL` and `PseudoElement::ALL` list them all, for a test that you
+  handle each. `ComputedStyle`, `TextDecor`, `Timelines`, `Generated`, `ScrollSnap`, `TextSpacing`, `Columns`,
+  `Media`, `Frame3d`, `StyleSheet`, `Rule`, `FontFaceRule`, `FontDetails`, `AnimatedValues`, `Own`, `InlineText` and
+  `AccessNode` can't be built with a literal outside Ruin, and a pattern that takes one apart ends in `..`. Where you
+  built a style, start from `ComputedStyle::initial()` and set the fields you want. `Own` is no longer `Copy`: clone
+  it.
+- Breaking: `RunSpacing` gains `standing`, how a run's characters stand in vertical lines. Code that names every field
+  adds `standing: Default::default()`. `Upright::scale` squeezes a glyph of combined text across alone, where it
+  scaled it both ways.
+- Breaking: `BlendMode` gains `PlusLighter`, `Decl` gains `ViewTransitionName` and `ViewTransitionClass`, and
+  `Fallback` gains `ViewTransition`: code that matches on every one needs an arm for it. A renderer's `PlusLighter` is
+  the sum of what's drawn and what's under it, clamped. `ComputedStyle` and `Media` gain `view_transition`, `Media`
+  gains `leaving`, and `Rule` has `moment` in place of `starting`: what builds one by its fields gives them `None`, an
+  empty map or `Moment::Always` (`Moment::Starting` for `true`). `Position` gains `Held`, for boxes of Ruin's own that
+  are out of the flow: lay it out as `Absolute`, always in its parent.
+- Breaking: `SHADERS` in `ruin::render::shaders` has 8 shader sets, where it had 7: the new one is for 3D views over a
+  game's own scene. Code that writes its length out, as in `[ShaderSet; 7]`, needs the new one, or `SHADERS.len()`.
+- Breaking: a release build of `ruin-web` with `--no-default-features`, as an app of your own has it, leaves out the
+  inspector (Alt+Shift+W) and the perf overlay, so it's about 0.3 MB less to download. Add `--features inspector` to
+  keep them. The playground and debug builds still have them.
+- A game can read its pages aloud where no screen reader does, such as on a console: a `Narrator` follows a player
+  through a page and gives lines of text for the game's own voice to say, as a screen reader would say them. It has
+  what the focus comes to, what the player changes, the letters they type and what the page announces. C has
+  `ruin_narrator_new`, `ruin_narrator_update` and the rest, and C# a `Narrator`
+  ([how](https://github.com/Azazel-Labs/Ruin/blob/main/docs/engines.md#a-voice-of-the-games-own)).
+- A sample for the Analogue Pocket: a game's menu in HTML and CSS at 320 by 240, on openfpgaOS
+  ([examples/pocket](examples/pocket/README.md)). It runs in an emulator, and hasn't run on a real one yet.
+- `Document::next_frame_at` says when a page next changes by itself, so an app can sleep until then:
+  `ruin_document_next_frame_at` in C, `NextFrameAt` in C#, and `next_frame_at` in Lua and Python.
+- `aria-owns` puts elements in the accessibility tree under the element they belong to, wherever they are on the page.
+- `aria-atomic` and `aria-relevant` are read, and screen readers on the desktop hear which live regions to read whole.
+- `Announcer` says what a page's live regions announce (`aria-live`, `role="status"`, `alert` and `log`), for a game or
+  an engine that speaks with a voice of its own.
+- A page bends its panel three ways: `-ruin-host-bend: y 40deg` brings its sides toward the reader, as before, `x
+  40deg` its top and bottom, and `dome 40deg` all of it, as the inside of a ball. Less than 0 bulges it out. They work
+  in Rust, C, Bevy, Godot, Unity, Unreal and Lumina, and the pointer finds what's under it on each: [bent
+  panels](docs/world.md). In C, `ruin_world_place` says where a point of a page is on its panel.
+- A call says what it means: `doc.focus_next(user, Toward::Previous)`, not `doc.focus_next(user, true)`. Functions
+  that took a bool that only their documentation explained take an enum, in Rust and in C. From a bool you have, most
+  of them come with `when`: `ui.tool("Play", Selected::when(playing))`. `Modifiers` has `SHIFT`, `CTRL`, `ALT`, `META`
+  and `ALT_GRAPH`, joined with `|`.
+- Markup can bind one CSS property: `data-style-width="health + '%'"`, in every language. The property and its unit
+  are read once, and a number that changes goes to the style as it is, with no CSS parsed again. `Model::uses` lists
+  the names a page's markup reads and calls, and as what, for a host that finds them by itself.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) speaks 16 more languages in its subtitles and
+  labels, from Arabic to Vietnamese. It starts in your browser's, and the player has a menu to change it. The voice is
+  still English.
+- The film about Ruin shows how far it is while it loads, in 17 languages, and starts sooner: the browser compiles it
+  as it arrives.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) has a new narrator.
+- [The film about Ruin](https://azazel-labs.github.io/Ruin/film/) goes in a new order, with seven steps, and says
+  where you are in them. New in it: buttons made of a picture cut in nine, GIFs, how Ruin goes from the CPU to the GPU
+  and back when a GPU fails, and the same button in four more parallel universes: React Native, Unreal's widgets, the
+  browser and Dear ImGui. It's twenty-nine minutes now.
+- The film about Ruin starts after about 4 MB on the website instead of 18: its voice and pictures arrive as it plays,
+  and it waits and says so where they're late. The film as one file that needs no other is there too, to keep or send.
+- C has lists in property grids: `ruin_ui_prop_list` says what the user asked for, and `ruin_list_edit_apply` does it
+  to an array.
+- C has tooltips: `ruin_ui_tooltip` after a widget, with what the widget answered.
+- In C, `ruin_model_call_origin` says which list, row and field an argument of a handler is from. Markup reads a field
+  of a field, `{{entry.value.price}}`.
+- Ruin compiles for 32-bit chips that have no 64-bit atomics, such as the Nintendo 3DS's.
+- `clip-path` takes the box its shape is in, or a box alone: `circle(50%) content-box`, `padding-box`. `margin-box`,
+  `border-box`, `half-border-box`, `fill-box`, `stroke-box` and `view-box` work too, a box alone clips to its rounded
+  corners, a circle or an ellipse can reach its `closest-corner` or `farthest-corner`, and `polygon(round 10px, ...)`
+  rounds a polygon's corners.
+- A sample for Cloud Phone, which gives cheap phones with buttons apps from a browser on a server: a till for a market
+  stall, worked by the number keys ([examples/cloud-phone](examples/cloud-phone/README.md)). Ruin runs there as
+  WebAssembly, and `ruin::cast` makes its page the browser's own. The sample has run in Chrome set up like the phone,
+  and not on Cloud Phone yet.
+- `ruin::test::Drawing` tests a renderer of your own: it compares what it drew with Ruin's CPU renderer by the rule
+  Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the difference.
+  `ruin::test::PAGES` has pages that are hard to draw right, with changes to make to them. In C it's
+  `ruin_image_compare`, in C# `Drawing.Compare`.
+- A guide for studios that bring Ruin to a console, [docs/consoles.md](docs/consoles.md): what the library needs of a
+  platform, and the smallest program to run there first, `examples/c/first.c`. No console has been tested.
+- Ruin's own style sheet is built in already parsed, so opening the first page costs less.
+- `@counter-style` takes `pad`: `pad: 3 "0"` numbers a list 001, 002, 003.
+- A call that comes to nothing says why: no such function, a missing argument, a value of the wrong type, or a cycle.
+- They work in `@keyframes` too, with each element's own values: `to { rotate: random(-10deg, 10deg) }`.
+- `@container` in a function's body asks how big the container around the element is.
+- `random(10px, 50px)` in a style sheet is a number for each element that stays the same from then on, with steps, and
+  names to share one by. `random-item(auto, red, green, blue)` picks one of a list in the same way.
+- `revert-rule` as a property's value takes it back to what the element's other rules say, as if this rule didn't set
+  it.
+- `@scope (.card) to (.content) { img { ... } }` limits rules to a part of the page: what's inside a card, down to its
+  content. Of rules as specific as each other, the nearest card's win, so a light card inside a dark one looks right
+  whichever is written first.
+- The C API opens and closes dialogs and popovers: `ruin_document_show_modal`, `ruin_document_show_dialog`,
+  `ruin_document_close_dialog`, `ruin_document_show_popover`, `ruin_document_hide_popover` and
+  `ruin_document_toggle_popover`. Its event log says when one opens or closes, by a button or Escape too.
+- The engine integrations in `examples/` take Ruin from crates.io, so a copy of one in a game or an engine of your own
+  builds without a checkout of Ruin around it. The Unreal plugin gets Ferreal from GitHub, with no checkout of that
+  either.
+- An event says which modifier keys were held when it happened, for a Ctrl or Shift click read once the keys may be up
+  again: `Event::mods` in Rust, `RuinEvent.mods` in C.
+- A C event has the `id` of the element it happened in, so `ruin_str_is(e.id, "buy")` says which button was pressed, even
+  for a press on the picture in it.
+- `fieldset` and `legend` are block containers, named to screen readers as before. They have no border until a page
+  gives them one.
+- `::first-letter` styles the letter a block's text starts with, and the punctuation around it. With `float: left` it's a drop cap, the lines beside it going around it.
+- `::first-line` styles a block's first line of text, wherever it breaks: its font, color, background, spacing,
+  decoration lines and case. It goes beside floats and with a `::first-letter` drop cap.
+- A sample for the Flipper Zero: a dice game in HTML and CSS, on its 128 by 64 screen
+  ([examples/flipper](examples/flipper/README.md)). It runs in an emulator, and hasn't run on a real Flipper yet.
+- The parts of form controls have the standard's names: `::checkmark`, `::picker-icon` and `::picker(select)`, as in
+  Chrome and Safari, and `::-ruin-slider-track`, `::-ruin-slider-fill` and `::-ruin-slider-thumb`, which are only
+  proposed for CSS and so have a prefix. A switch's knob is its `::-ruin-slider-thumb`. A state and `::before` or
+  `::after` may follow one: `select::picker(select):hover`, `select::picker-icon::before`. The elements' own names,
+  such as `ruin-check`, still work in this release and go in the next breaking one: `ruin check` points them out and
+  `ruin upgrade` changes them.
+- `FrameCapture::steps` lists a captured frame in the order it paints, a step for each thing drawn, with its element,
+  where it draws and what it costs, and `FrameCapture::replay_step` draws the page as it stood after any of them.
+  Captures saved before have them too.
+- The overdraw heat map, in the inspector, `ruin render --overdraw` and `Overdraw::heat_map`, has the colors of metal
+  getting hotter: black, deep red, orange, yellow, then white where a pixel is shaded 32 times or more. Each doubling
+  is evenly brighter, so more always looks like more. The inspector's track of steps is colored by cost the same way,
+  and both have a scale with numbers.
+- A page bends the panel it's on with `-ruin-host-bend: y 40deg`, which was `-ruin-bend` in 0.220. It's the panel that
+  bends, not an element, and a proposal for CSS has `bend()` for elements.
+- `image-set()` gives a background, a border image or a list marker a picture for each density of screen, sharp on a
+  phone and small on an old monitor: `background-image: image-set("logo.png" 1x, "logo-2x.png" 2x)`. The picture
+  changes as a window moves to another screen and stays the same size. An option can say its `type("image/webp")`, and
+  those of a type that Ruin doesn't read are left out.
+- Pictures can be ICO files too, and DDS and KTX2 files whose blocks are BC6H, ETC2, EAC, ASTC or PVRTC, which are decoded as they load. A KTX2 may be compressed with Zstandard or zlib, and have had its blocks rearranged by mipple to be smaller. [pixelsmelt](https://github.com/Azazel-Labs/pixelsmelt) reads all of Ruin's image files now. An app that depends on it as well and turns on its `tiff` or `psd` feature has those kinds in Ruin.
+- A picture file that's cut short shows the part it has, as in browsers, where it showed nothing.
+- A picture that can't be read says more about why: that it's an AVIF, say.
+- In Unity, Unreal and Godot, Chinese, Japanese and Korean can be typed in a page's text fields: the system's input
+  method composes in the field, with its candidates by the caret.
+- A C++ game can use Ruin without Rust or this repository. `cargo xtask kit` puts together the header, the shaders,
+  CMake rules and samples, and `cargo xtask package` makes the other half: the library for one platform, with a
+  manifest. The rules stop the build, and say why, when a package is missing, is for something else, or was made from
+  another Ruin. A licensed studio packages its own library for a console the same way
+  ([docs/consoles.md](docs/consoles.md)).
+- `ruin::gpu::is_cpu_adapter` says whether a wgpu adapter is a CPU standing in for a GPU, such as WARP on Windows or
+  lavapipe on Linux, where Ruin's CPU renderer is the better choice.
+- In the integration kit's plugin for Unreal, the one in C++ alone, `Page->Bind(this)` has a page show your class's
+  `UPROPERTY`s and call its `UFUNCTION`s, or a Blueprint's, by their names
+  ([docs/consoles.md](docs/consoles.md#in-unreal-engine)). The kit has `ruin_by_name.hpp` too, which does the same for
+  any engine in C++ that knows its classes' members.
+- A text's `lang` picks the shapes its font has for that language, such as Urdu's own 4, 6 and 7, and text in Urdu
+  uses an installed Nastaliq font. With system fonts on, macOS, iOS, Android and Linux now have fallback fonts for
+  many more scripts, among them Bengali, Tamil and Amharic's.
+- A page's letters are drawn on several threads the first time it's shown, where there are enough of them, so a page
+  full of text shows sooner. They're the same letters, pixel for pixel. The threads are rayon's by default, as for
+  layout; give a renderer your engine's own with `RenderCore::set_jobs` or `gpu::Renderer::set_jobs`. In C, a page's
+  letters are drawn on the threads its document was given.
+- `ruin check` and `Document::lints` warn about more of what goes wrong without a word: characters no font has, a rule for `body` on a page without one, a class that's a letter off from a rule's, `{{name}}` in an attribute, which only text fills in, JavaScript that Ruin doesn't run, and style sheets, images, animations and fonts that a page made from text was never given.
+- In C, `ruin_document_check` and `ruin_document_problem` read a page's problems one by one, each with its severity, kind, file, line, column and fix, for a host that shows them its own way. It also warns when a page asks for values, as in `{{gold}}`, and no model was bound to it, which `ruin::bind::unbound` says in Rust.
+- Ruin runs on Linux phones, with Phosh and Plasma Mobile: in the phone's look, with its own keyboard, and with an
+  icon among its apps through the new `window::Options::app_id`. The sample is a garden's diary
+  ([examples/linux-phone](examples/linux-phone/README.md)). It runs on virtual phones, and hasn't run on a real one
+  yet.
+- A C++ engine that knows its classes' members can bind a page to an object by name too, with `ruin_by_name.hpp`.
+- In Lumina, a menu has `OnBack`, for Escape, B and Start, and `Focus`, for where the arrow keys and the d-pad start,
+  and pictures of buttons (`<img src="pad:south">`) follow what the player uses, in a HUD too. A second page opens
+  without compiling Ruin's shaders again. The new sample, a small game with a HUD and a pause menu with settings,
+  shows them: [A HUD and a
+  menu](https://github.com/Azazel-Labs/Ruin/blob/main/examples/lumina/README.md#a-hud-and-a-menu).
+- `Document::set_text_marks` marks what a spelling or grammar checker found, which `::spelling-error` and
+  `::grammar-error` style: a wavy line unless the page says otherwise.
+- `Document::follow_fragment` goes where a link leads, to the element it names or the text it quotes
+  (`#:~:text=quick,fox`), which `::target-text` styles. The browser component does so too.
+- `::selection` takes `text-decoration` and `text-shadow` besides its colors.
+- `Document::text_rects`, `range_text` and `scroll_text_into_view` say where a range of text is and what it says, and
+  scroll to it.
+- C and C++ have all of these: `ruin_document_find_text`, `ruin_document_set_highlight`, `ruin_document_follow_fragment` and
+  the rest.
+- Modal windows, in every way of writing Ruin: `ui.modal("Quit?", &mut open, |ui| ..)` in `ruin::im`, `Ui::modal` in
+  `ruin::widgets`, `modal("Quit?", open) { .. }` in `ui!`, and `ruin_ui_modal` in C. The page under one waits, the
+  focus stays in it and goes back after, and Escape or its button closes it.
+- `-ruin-spatial-navigation-contain: contain` has the arrow keys, the d-pad and the stick look inside a panel for
+  somewhere to go before anything nearer outside it, and leave once nothing inside lies that way. It's
+  `spatial-navigation-contain` from the CSS Spatial Navigation draft, with a prefix as no browser has it. `navscope`
+  still never lets the focus out.
+- On a Windows PC without a graphics driver, the GPU renderer can draw on the newer WARP that Microsoft ships apart
+  from Windows, which doesn't crash on Ruin's shaders as the one in Windows does. Put `d3d10warp.dll` of the NuGet
+  package `Microsoft.Direct3D.WARP`, 1.0.23 or newer, in a folder `WARP` beside your program, or its full path in the
+  environment variable `RUIN_WARP`: `ruin::gpu::headless_device`, `ruin render --gpu` and the playground then use it.
+  Ruin's CPU renderer still draws on such a PC by itself, without any extra file.
+- A sample for NumWorks graphing calculators: what grade you need on the final, in HTML and CSS
+  ([examples/numworks](examples/numworks/README.md)). It runs in NumWorks' own simulator, and hasn't run on a real
+  calculator yet.
+- `Draw3d::on_top` draws the shapes after it over a 3D view's scene, whatever is in front of them, for a gizmo inside
+  what it moves. A click takes them first.
+- A C or C++ game can hand a page all its files from memory: `ruin_document_wanted_file` names each style sheet,
+  animation, image and font the page still wants, `ruin_document_load_file` gives it one, and
+  `ruin_document_file_failed` says that the game hasn't got it, which the page's diagnostics then show. Rust gains the
+  same for style sheets, one at a time: `Document::load_stylesheet` and `stylesheet_failed`.
+- `ruin::PageFiles` opens a page with everything it links to from a game's own files, an archive say, and says when one of them changed, so the page can open again as you edit it. A host that reads files in its own time asks it what the page waits for and gives each as it comes.
+- In Godot and Unreal, a page on screen opens again when you save it, its style sheet or a picture of it, with what the player did on it. Godot tells the game with `page_loaded`, Unreal with `OnReloaded`. Games that players have never look.
+- In Unreal, a page, its style sheets, pictures and fonts can be in a packaged game's `.pak`.
+- An app in another language says which of Ruin's features it needs in a `ruin.toml`, and `cargo xtask wrappers ruin.toml` builds the C library with those and writes the C header, C# and Lua that go with it: what's left out isn't declared either. See [docs/wrappers.md](docs/wrappers.md).
+- The C library can leave out immediate mode (`im`), values in markup (`bind`), 3D views (`views3d`) and drawing with your own GPU code (`gpu`), each a feature that's on by default.
+- C#: a page follows a view model with `Model.Follow(page, viewModel)`: its properties, collections and commands are there for the markup, and what's typed goes back into it. [examples/csharp](examples/csharp/README.md) is an app that does it.
+- `ruin.abi.json` says which feature a function can be left out with, in `default_feature`.
+- Pages in Unreal, Unity, Godot, Bevy and the browser hear what the player set in their system, as they do in Ruin's
+  own window: less motion (`prefers-reduced-motion`), more contrast (`prefers-contrast`), the text size and the accent
+  color. Each integration has a switch to turn it off. In an engine of your own, call
+  `ruin_document_follow_user_settings`, or `Document::follow_user_settings` with the new feature `settings`, before
+  each update. `Document::set_user_settings` takes them from a host that asks the system itself.
+- A sample for the Raspberry Pi Pico: a tea timer in HTML and CSS on a plug-on screen with four buttons, in 76 KB
+  ([examples/pico](examples/pico/README.md)). It runs in an emulator, and hasn't run on a real Pico yet.
+- The inspector goes from a recording to a fix: **Record to fix**, in its **Draw** section and in the playground's
+  toolbar, records the page while you use it, then names the slowest moment, what you did just before it, and what to
+  change, with the CSS line it's on. **Try it** makes the change on the page and says what it saves. From code it's
+  `InspectorPanel::record_to_fix`, then `stop_recording_to_fix`.
+- Any frame of a recording opens as a capture does: `FrameRecorder::capture` gives what it drew, step by step, and for
+  which elements, after the page has moved on. The recorder keeps the drawings in at most 32 MB
+  (`FrameRecorder::set_drawing_limit`), the slowest frames' longest, and `FrameRecorder::has_drawing` says which it
+  has. A saved recording doesn't hold them yet.
+- A saved recording now keeps what its frames drew. Open the file on any machine and each frame can be watched as it
+  draws, taken apart, and checked for what to fix, as if it was just recorded. `ruin capture recording.ruincap --frame
+  212` opens one from the command line, and `Recording::capture` from code.
+- A handler or function called from markup in C and C# can be given a whole record, `buy(item)`: it comes as the
+  list's name and the row. `ruin_model_find_uses` lists the names a page reads and calls.
+- In Bevy, screen readers read a page with `bevy_ruin`, through Bevy's own support for them.
+- In Godot 4.5 and newer, screen readers read a page in the sample's `RuinView`, through Godot's own support for them.
+- In Unity 6000.3 and newer, screen readers read a page that `RuinOverlay` shows, through Unity's own support for
+  them.
+- The Unreal plugin's pages are in Unreal's own support for screen readers: NVDA and JAWS on Windows, VoiceOver on
+  iOS. A game turns that on with `Accessibility.Enable`.
+- Screen readers read pages drawn on the web: the playground and sites exported from it keep elements for them over
+  the canvas, made of the page's accessibility tree, and what a screen reader does there happens in the page. Your own
+  renderer on the web can do the same with `AccessMirror`.
+- What's in a scroll container's view stays where it is when what's above it changes size or is added to, as in a
+  browser. Before, it moved down the view. Set `overflow-anchor: none` on a scroll container for it to stay at its
+  offset, or on an element to keep it from being what stays. A list that builds only the rows in view, between two
+  spacers it sizes itself, needs that too; one made with immediate mode's `ui.space` doesn't. A host that scrolls its
+  own view of the page asks `Document::take_page_shift` how much further to scroll it after each update. Ruin's
+  window, the terminal and the web build do.
+- `Document::set_style(element, "width", Some("40%"))` changes one CSS property of an element and leaves the rest of
+  its `style` alone. It's `ruin_document_set_style` in C and Lua, `SetStyle` in C#, `set_style` in Bevy and macroquad,
+  and `SetElementStyle` in Unreal. The same value again does nothing, and a misspelled property is an error that says
+  what you may have meant.
+- `clip-path`, `offset-path` and `shape-outside` take `shape()`, `xywh()` and `rect()`: `shape()` is a path in lengths
+  and percentages, and mixes with another, or with a `path()`, in transitions and keyframes.
+- Screen readers now hear both: a slider's name, value and range, and a picker's choice, whether it's open, and its
+  options. They can move the slider and open the picker too.
+- A sample for smart glasses, Meta Ray-Ban Display and the Even Realities G2: a guide to five constellations in thin
+  lines of light, one page in HTML and CSS for both ([examples/glasses](examples/glasses/README.md)). It runs in
+  Chrome at the glasses' size and in Even's simulator, and hasn't run on real ones yet.
+- On a page in a 3D world, `:root { -ruin-spatial: page }` is all it takes for `translate: 0 0 24px` to stand
+  something off the panel, where it took a `perspective` and a `transform-style: preserve-3d` on everything between.
+  It's `spatial` from the CSS Spatial Layout draft, with a prefix as no browser has it.
+- Names of Ruin's own that a proposal for CSS has too follow the proposal, with `-ruin-` in front until browsers ship
+  it: `:-ruin-drag` (was `:dragging`), `:-ruin-drop` and `:-ruin-drop(active)` (were `:drop` and `:drop(active)`), and
+  `display: -ruin-layout(<name>)` (was `layout(<name>)`). The old names still work in this release and go in the next
+  breaking one: `ruin check` points them out and `ruin upgrade` changes them.
+- The [list of what Ruin adds to CSS](https://azazel-labs.github.io/Ruin/conform/#additions) names the closest
+  proposal for each addition, how far along it is, and how Ruin's differs.
+- A sample for the Stream Deck: one page in HTML and CSS behind all fifteen keys, for someone who's about to go live
+  ([examples/streamdeck](examples/streamdeck/README.md)). It runs with a virtual Stream Deck, and hasn't run on a real
+  one yet.
+- The inspector's Draw section can take a captured frame apart: its parts stand in 3D as see-through sheets that you
+  turn, pull apart and lay flat, each in its own colors or in the color of what it costs, down to a single step.
+- A sample for the TI-89, a graphing calculator from 1998: a periodic table in HTML and CSS, which the calculator lays
+  out itself ([examples/calculator](examples/calculator/README.md)). It runs in an emulator, and hasn't run on a real
+  one yet.
+- `AppFrame::is_maximized` says whether the window is maximized, for a maximize button's icon.
+- `Document::window_drag_at`, and `ruin_document_window_drag_at` in C, say whether a press at a point moves the window, for
+  a host with a window of its own.
+- C has toasts too: keep a `RuinToasts` (`ruin_toasts_new`), add to it at any time with `ruin_toasts_show`, or with
+  `ruin_toasts_show_with` for a level or a time of its own, and draw it with `ruin_ui_toasts`.
+- [Fireflies](examples/unreal/README.md#fireflies), an Unreal sample whose menu is drawn by a swarm: the page is ordinary HTML and CSS, and each of 40,000 Niagara particles has a place on one of its letters, through hover, focus and sliders. [A short film](https://azazel-labs.github.io/Ruin/fireflies/) shows how.
+- An Unreal project can use Ruin in C++ alone, with no Rust and no Ferreal: the integration kit has a plugin,
+  `RuinKit`, that links the library from a package and draws on Unreal's GPU, and a sample menu for two players that
+  checks itself against Ruin's CPU renderer. A studio's own package for a console goes in the project's `RuinPackages`
+  folder, and nothing else changes ([docs/consoles.md](docs/consoles.md#in-unreal-engine)).
+- In Unreal, a panel in the world lets the pointer through where its page is see-through, to the page or the control
+  behind it, following `pointer-events`. `bTakesPointer = false` has the pointer pass a panel by altogether.
+- Unreal: a view's `SetStylesheet` adds a style sheet to its page while the game runs, or replaces the one it added before.
+  It says whether the page took all of it, and the log says what's wrong in it.
+- The inspector's **Draw** section plays a captured frame step by step: press **Capture frame**, then **Play**, and
+  watch the page being painted. Each step says what it paints, what part of the frame's painting work it is, and which
+  CSS it comes from. Click the picture to see everything that paints that point.
+- `ruin::gpu` draws on devices whose shaders read fewer than four storage buffers: ask for a device with
+  `ruin::gpu::wanted_limits(&adapter)`.
+- `Cargo.lock` gains `wgpu-core-deps-wasm`, a part of wgpu. Only a web build with the feature `webgl` compiles it.
+- A widget in `ui!` takes classes of the page's own after its arguments, `button("Save", class = "big", class:busy =
+  saving.get())`, and some an `icon`, `hints` or `hooks`. `ruin::widgets` has `Ui::class`, as immediate mode does, and
+  `Ui::class_when` for a class that comes and goes.
+- 3D views now draw on WARP 1.0.21 to 1.0.23, Microsoft's software renderer, with Direct3D's older shader compiler
+  (FXC), wgpu's default. Direct3D dropped the device there, as those versions fail at a shader that returns early
+  where depth is tested.
+- Text and filled polygons in 3D views are far fewer triangles. A small label's letters were cut across at every
+  height a curve had a point at, thousands of triangles made and sent to the GPU again each frame it moved; it's now a
+  few hundred.
+- A 3D view that changes each frame, as one with a handle being dragged does, sends its shapes to the GPU through
+  memory that Ruin keeps, rather than new memory for each write, which now and then held a frame up.
+- A page with a positioned box in it is itself again once a view transition ends or is skipped: what the transition
+  last drew stayed on it, faded into the page.
+- Opening a page does 5% less work: buttons that look alike share one worked-out style, and a label's widest word is
+  found without looking for every place a line could break.
+- Opening a page of many alike cards, rows or list items does less work: each label's font, spacing and line settings
+  are worked out once for all those styled alike.
+- An app from `cargo xtask android` takes a third less room on the phone, 17 MB for the sample where it was 25:
+  Android runs its library from the APK, where it unpacked a second copy. The APK itself grows from 8 to 17 MB, as the
+  library is in it uncompressed. An app of your own needs `android:extractNativeLibs="false"` in its manifest for it.
+- An animation no longer shows its other end for a frame just as it finishes, as it could on Apple's graphics chips: a
+  card that had shrunk back flashed in its grown shape.
+- Very large, heavy letters made of strokes that share corners, as many Arabic letters are, no longer have pale specks
+  inside.
+- A picture drawn on the CPU of a page with many `backdrop-filter: blur()` boxes no longer takes gigabytes of memory.
+- In a flex or grid row with `align-items: baseline`, text lines up with the text of a button, or of a flex box that
+  centers its own, when that is taller than its text. It sat too high.
+- A grid with `align-items: baseline` lines its items up by the lines they have at their columns' widths. They were
+  found before the columns had widths, so an item with a float, or text that wraps when it's narrow, could be lined up
+  by the wrong line.
+- A box's background no longer shows as a hairline around the outside of a border that hides it. Thin borders, borders
+  of uneven or missing sides, double and ridged ones, and those over an image did this at rounded corners and at
+  positions between pixels. An inner shadow no longer leaves such a line along the border's inner edge.
+- Broken fonts are read with more care: a letter made of far too many parts, or drawn millions of pixels from its
+  place, is left empty.
+- Tables on a page in the `Browser` component are laid out as they are anywhere else in Ruin: columns as wide as
+  what's in them needs, with `colspan`, `rowspan` and the rest. Every cell of a row used to be as wide as the others,
+  whatever it held.
+- In [the film about Ruin](https://azazel-labs.github.io/Ruin/film/), the letters of the Arabic word join with no gaps
+  between them.
+- The button film's player keeps its letters sharper until the GPU takes over, and its picture gets its full size back
+  after a slow moment instead of staying small until the page is loaded again.
+- Opening a page of buttons does 6% less work: a button alone on its line is placed without laying that line out as
+  text.
+- Opening and resizing a page of many buttons does less work: a line of nothing but a button is no longer drawn as
+  text, and lines alike share how their text is set.
+- A page can call a method with its optional argument in one place and without it in another, `{{money(n)}}` and
+  `{{money(n, '!')}}`, and a C# or C++ class can have two methods of one name. Only one of the calls worked before, and the
+  other showed its braces. In C, `ruin_model_function` and `ruin_model_handler` can name one for each number of arguments.
+- A call with the wrong number of arguments no longer takes the right calls of the same method with it, in C#, Rust and C++.
+- Changing many short texts at once, such as a table of live numbers, takes less work.
+- Opening a page with no touch controls or drop targets no longer looks at every element for mistakes in them.
+- HTML's form attributes that Ruin leaves to the app (`pattern`, `action`, `method`, `novalidate`, `autocomplete`) say what
+  to do instead.
+- The error for `var(--n)px` quotes what the page wrote and says to write `calc(var(--n) * 1px)`.
+- An svg `clipPath`, the shapes in it and a `use` there move by their CSS `transform`, and not by the attribute alone.
+- SVG groups in each other that each have a basic shape or a box as their `clip-path` draw as quickly as those with
+  `url()`, however many shapes are in them.
+- Elements and attributes that code makes are checked as markup's are: a tag, attribute, role, input type or keyboard hint Ruin doesn't know, given to `Document::create_element`, `Document::set_attr` or their C calls, is in `Document::diagnostics` with the name you may have meant, until it's put right or gone. They used to be ignored. An attribute of your own needs a `data-` name for it, as in markup.
+- What's wrong with an element code made, its inline style too, is reported at the line of code that made it, when `Document::set_site` or `ruin_document_set_site` said which that is, and `Document::written_at` gives that line. It used to be reported at the start of the page's markup.
+- An attribute given twice to `Document::create_element` keeps its first value, as in markup.
+- The lines between a scroll container's columns (`column-rule`) scroll with the columns, and one 1px wide is drawn sharp,
+  on a whole pixel: it could be a blur over two.
+- A page of many elements keeps less memory: its list of drawing commands gives back the room its first drawing
+  guessed for and didn't use, 0.26 MB of 1,500 cards'.
+- Text that a console's or a phone's own keyboard hands over (`Document::commit_text`, `ruin_document_commit_text`)
+  reaches the values and handlers a page is bound to, as typed text does. So does text from `Document::paste`. Both
+  are in `Document::events`, set off `event-trigger: input()`, and count as the user's for `:user-invalid`.
+- Boxes turned in 3D count what they really shade in `ruin capture`, the inspector's **Frame** section, the overdraw
+  map and `RenderCore::frame_stats`: their quads were placed as if they were flat, mostly in the page's corner or
+  nowhere, so a page of 3D cards looked nearly free.
+- The CPU renderer draws gradients, scaled images, shadows and blurs several pixels at a time, on every processor and
+  with the same pixels as before.
+- In C# and Unity, a method that a page asks about each row of a list makes less garbage: 24 bytes a call for a whole number
+  under 1,024, where it made 152.
+- C#: with `Model.Of`, a method that's given an item of a list gets the item itself too when the list was empty at first.
+- C#: with `Model.Of`, a page that names a field of a list's numbers or texts says so, instead of ending in an exception.
+- C#: a row of a followed list that changes on another thread while the page is being shown its last change is shown
+  too.
+- Escape closes a color picker after a drag in its square or strips, in immediate mode, `ruin::widgets`, `ui!` and C:
+  it did only while one of the picker's fields had the focus. The focus goes back to the color's button.
+- `perspective` and `transform-style: preserve-3d` hold the absolute and fixed boxes in them, as `transform` does. A
+  box that comes to hold fixed boxes, as when it gets a `filter`, has them laid out again where it was faded already.
+  `grid-auto-flow: dense column` is read as `column dense` is, and `grid-template` refuses named areas with `/ none`,
+  which isn't CSS.
+- A grid with nothing in it is as big as the rows and columns it's given, so a list doesn't jump when its first item
+  comes.
+- An element that leaves with `@-ruin-exit-style` sends no animation or transition events for the picture that stays
+  behind, whose node an app doesn't know.
+- A faded 3D model shows its near side alone, whichever of its shapes that is. Before, a wall could show through a
+  tree in front of it on the graphics card, and a tree through a wall in front of it on the CPU. Ruin's own renderers
+  and every engine's draw it alike.
+- Blurs draw in a fraction of the time on the CPU: empty pixels and those that don't show cost nothing, and one that
+  reaches far takes the same work however far. A small box with `filter: blur(200px)` took seconds, and a shadow
+  blurred by a million pixels could hang a program.
+- A page whose background shows between many small panels takes fewer draw calls: the background is cut into pieces
+  only where each piece leaves out at least 4,096 pixels. The dashboard example takes 23 in place of 54, for 1% more
+  pixels.
+- A letter takes less work to draw the first time a page uses it.
+- A text field someone clicks or taps matches `:focus-visible`, as in browsers, so a page's own ring shows there too
+  and not only when they reach the field with Tab.
+- Text whose weight a family doesn't have is drawn in the face CSS says is nearest: light text looks for a lighter
+  face first, and bold text for a bolder one. A page that brings an `Inter` of its own is drawn in that one, italics
+  too, rather than in Ruin's.
+- Letters set apart with `letter-spacing` no longer join into ligatures, as CSS asks, and characters without width,
+  such as a zero-width space, add no spacing of their own.
+- A character that a font lacks comes from the next family in `font-family` that has it, as in a browser, where it
+  came from Ruin's own font before; and where it does come from that one, it's bold or italic when the text is. `ex`
+  and `cap` are the heights a font says it has, rather than those of its `x` and `H`.
+- `font-style: oblique` slants a family's upright letters rather than drawing its italics, as CSS has it now; `italic`
+  still draws them. Of two `@font-face` rules for the same face the later one counts, and a page's own over one the
+  app added.
+- What `ch` and `ic` are of a font is worked out once, not again for each element styled in it.
+- With `system_fonts`, an installed font is in memory once. A font file with several names was read once for each, as
+  Android's Roboto is, three times 2.3 MB, and each document and overlay of a program read files of its own.
+- A page with a frosted panel (`backdrop-filter`) or an effect draws fewer pixels: what opaque boxes hide is left out
+  there too, where one such panel used to have the whole page drawn. With a frosted bar over them, pages such as a
+  store or a settings screen draw 20 to 40% fewer. On an RTX 2080 Ti the newspaper example takes a quarter less GPU
+  time.
+- A function that a page calls in your class, `data-if="can_buy(item.price)"`, is asked again each frame, so a button whose price didn't change follows the gold that `CanBuy` reads. Before, it kept its first answer until an argument was different. That's so in Unity, C#, Godot's C#, Unreal, Lumina and C++. A `static` one is still asked only about new arguments: use one for what's slow to work out.
+- With `#[calls]` in Rust, a method that takes `&self` can say what's shown, `fn can_buy(&self, price: u32) -> bool`. Before, a page could only show what a function without `self` returned, or a method with no arguments.
+- In GDScript, a press reaches the item that was drawn even if your list has changed since: `buy(row)` gets the row
+  it's in now, and nothing is called for an item that's gone. `set_data` takes typed dictionaries, `Dictionary[String,
+  int]`.
+- Godot: a page saved as something other than UTF-8 while the game runs keeps the page on screen with its data, and
+  says so once.
+- A radial gradient that follows the pointer under a transition no longer gets slower the longer it moves.
+- Opening and resizing a page of cards in a grid does less work: a grid whose items plainly fit their columns no
+  longer lays each one out again to find how narrow it can be.
+- On a live page, a `position: fixed` or `absolute` box in one of a set size is no longer drawn twice when a box between them starts to hold it, as one does that gets a `transform`.
+- Holding the d-pad or the stick on a slider now tells the game of each step. The knob moved on, but a bound value
+  stopped after the first.
+- A page keeps less memory for each of its elements, lines and paragraphs: one of 6,000 texts holds 3% less.
+- A page with a 3D view or a video that's updated again and again without being drawn, such as one behind a loading
+  screen, no longer takes more GPU memory with each update until it's next drawn.
+- Resizing a page of many boxes that hide little of it does less work: Ruin looks for what they hide less often while
+  it finds little, and draws the page whole.
+- Resizing a page does less work to find what opaque boxes hide: it looks at a card's texts together, not one at a
+  time.
+- An `<html>` or `<body>` with `display: none` no longer fills the page with its background color.
+- Resizing a page of many opaque boxes does 14% less work: telling which of them hide what's under them looks once at
+  a card, not at each part of it.
+- Colors in between a BC1 to BC5 block's two are rounded to the nearest when the CPU decodes them, as Direct3D asks of
+  GPUs, and so are pictures of 16 bits a channel. Both were up to one step of 255 too dark.
+- `text-indent` indents a block's first line when a float or an absolutely positioned box comes before its text.
+- A program whose pages have no italic text keeps 0.3 MB less memory: the built-in italic font isn't copied until a
+  text is drawn in it.
+- A `<label>` with two fields in it, or two labels that each hold the other's field, no longer ends the app when a
+  screen reader or `ruin check --access` reads the page. Each field's name has the other's value in it, as in
+  browsers.
+- Adding a row of labels to a list takes a little less work: how narrow a label may get is found in one short pass
+  over its letters.
+- Shadows of very large letters, very wide shadows and very wide text strokes are drawn in little memory, on the CPU
+  and the GPU.
+- In `ruin::widgets`, a tree view's row that's added later under another, by a list or a condition that changes, is
+  indented under it. It was drawn at the left edge until its parent was closed and opened again.
+- In Ruin's own window, every page is told when the user asked their system for less motion (Windows, macOS and Linux)
+  or more contrast (macOS and Linux), so `@media (prefers-reduced-motion: reduce)` and `@media (prefers-contrast:
+  more)` work without the native style. What an app sets itself stays, and light or dark is still up to a page with
+  the native style.
+- Drawing a letter for the first time makes about half as many small memory allocations, so a page opens with fewer.
+- A positioned box is drawn over an absolutely positioned or fixed one before it that's placed against a box further
+  out, such as a glass bar over a light behind it, both in `body`, as in browsers. The light was drawn over the bar.
+- On a Linux touch screen, a password field brings up the keyboard on the screen, a second tap brings back a keyboard that was put away, and the page scrolls so that the keyboard doesn't cover the field.
+- On Linux, touching the page takes away the highlight of what the mouse pointer happened to lie on.
+- On Wayland, a window that changes size no longer shows its last picture stretched for a frame or two.
+- Text set on an empty element shows after a list item was added to something hidden, such as a closed menu, and
+  `Document::frame` drew the page in between: it had no room and was drawn over what's below.
+- Scrolling, long lists and feeds that rows are added to take up to a fifth less work each frame: looking for what's
+  hidden under opaque boxes costs little on a page with few of them, and a row that only a list moves is placed
+  directly.
+- A box that starts or stops clipping or scrolling on a live page (`overflow`, `scrollbar-gutter`) has the size a
+  fresh page gives it, also with an `aspect-ratio`, a `max-width` or in a table.
+- A live page no longer panics, hangs or draws text in the wrong place when elements are removed or moved: a button
+  beside a block, a box's `::before`, a block inside a `span`, or an element moved out of a box that is then removed.
+- An SVG `clip-path` longer than 2048 pixels clips to its whole shape, and a very wide stroke on a long path is drawn
+  to its end. Both were cut off after 2048 pixels, as a clip still is with more than about 130 edges side by side.
+- A long, flat SVG shape, such as a wave across the bottom of a 4K screen, is drawn whole. One more than 2048 pixels
+  long was cut off there when it was too low to be drawn another way.
+- A long word set in a grid's text widens its column after the page was resized too.
+- In Lua, a press reaches the item that was drawn even if your list has changed since: `buy(item)` gets that table,
+  `buy(row)` the place it has now, and nothing is called for an item that's gone.
+- A page with many big GIF, WebP or PNG animations stays quick: together they draw at most 1920 by 1080 pixels 24
+  times a second, and play slower past that. A file of more than 4096 by 2048 pixels shows its first frame.
+- A paragraph with thousands of inline elements that have padding, borders or margins is laid out several times
+  sooner.
+- Expressions in a page's bindings take less work to run: the names they read are looked up once, when the page is
+  bound, not each time. In a list whose rows all change each frame, a condition that reads five values takes about a
+  fifth less.
+- For screen readers, a label, table cell or heading with a password field in it is named by its other words, and such a field is one for passwords whatever `role` it's given.
+- The background of an inline element in another one with a background shows over it, rather than under it.
+- `random()`s in each other work, up to 32 deep, where a value with more than about five was left out. An infinite
+  limit or step comes out as the web's standards tests have it.
+- A page with thousands of different letters drawn big or in a 3D scene, as a Chinese one can have, shows them all.
+  Past about 2,300 Chinese letters at once, the rest were left out; now all of that page's are drawn a little softer
+  instead. The first frame of such a page is slow, as its letters are made twice: seconds for thousands of them.
+- In a 3D view drawn on the CPU, a surface of many small triangles no longer has single pixels missing where they
+  meet.
+- A 3D view given a number that's endless, far too big or not a number leaves out what it can't draw, in `wire_mesh`,
+  `Terrain::model`, `slice`, `ground` and the handles of a light cone too, where these could stop the app or never
+  come back.
+- A frame of a page many buttons are on allocates less: looking for what they hide keeps its lists.
+- A program with one GPU renderer takes about 2 MB less memory: Ruin's parsed shaders are kept only once a second
+  renderer asks for them.
+- A field or checkbox that shows part of something, `data-value="settings.volume"`, looked as though typing in it
+  changed the value. It never did, and Ruin now tells you, with the line.
+- Pages open faster: a box styled like the one before it, with no columns, shape, ruby or anchor of its own, isn't
+  looked through for them again, and a page with no animations isn't searched for them.
+- The guide, the engines' and samples' pages and `ruin spec` say what Ruin does today: wrong limits, names of
+  functions that are gone and features called planned that have shipped are corrected. `ruin spec` also lists
+  `@position-try`, `light-dark()`, `contrast-color()` and `alpha()`.
+- The overdraw map counts a big blur where it is on the page: a blur of 4px or more is drawn shrunk, and its shrunk
+  passes were counted nearer the page's top left corner, where nothing had been drawn that often. Each now counts its
+  part of a fragment for the page's pixels it covers. The same goes for the draws of a pixel, and their quads, in
+  `ruin capture` and the inspector's **Frame** section.
+- A component listed in `ui!`'s `use [..]` is the app's own even when Ruin has a widget of that name, so none of the
+  new widgets' names (`pane`, `table`, `log`, `tooltip` and the rest) takes the place of one an app has already.
+- Adding to a page restyles only what's new again: since view transitions came, every page matched all of a new
+  element's neighbors again too.
+- A table with a column in percentages, in another table, gets its width afresh when a box around them becomes a grid
+  or flex container, or gets or loses a width of its own.
+- A window draws the page on the CPU where the only graphics driver is an OpenGL one without storage buffers in vertex
+  shaders, as Arm's are on phones without Vulkan. Making Ruin's shaders fails there, which would end the app as it
+  opens. It hasn't been tried on such a phone yet.
+- Texts and buttons with padding or a border are measured with less work, so an immediate-mode page of numbers that
+  change updates faster.
+- Pages open faster: a box with no more than a background and a border, and a line of text in one style, are drawn by
+  a short path that looks a style through once rather than for every element that has it.
+- Resizing a page of cards that stack a few texts and buttons takes less work: such a flex column is laid out by a
+  short way of its own, as plain rows are.
+- A list whose rows are plain flex rows (a label and a number, say) updates with less work: such a row is laid out by
+  a short way of its own.
+- Reading a page's boxes back out of its layout takes less work, which a list that gets a new row in immediate mode
+  does each time.
+- The web playground says how much of Ruin is still to download, and Safari and Firefox download about a quarter less.
+- In Rust, an item with a field that's NaN is given to the method a press calls, as any other is. It was taken for one that
+  was gone.
+- In C#, `look(item.inner)` where the item has none calls the method with `null`, as `look(item)` does for an item that's
+  `null`. It wasn't called, and the problem said it "was given """.
+- Finding what's under the pointer takes about a third of the work on a page of many boxes: those it's nowhere near
+  are passed over without looking into them.
+- Ruin's vertex shader compiles in 30 to 50% less time with Windows' older Direct3D compiler (FXC), which Unity uses
+  on Direct3D 11: Unity's took 38 seconds rather than 54 in that compiler by itself, and 62 rather than 89 for a page
+  in the world. It works out transitions, animated corners and fades in one place rather than six.
+- A frame where nothing changed takes less time: a page asks once, at the start, whether there's anything to do.
+- A screen reader can choose an option of a `select`: pressing one closed the list and chose nothing.
+- Recording frames in the inspector, and the perf overlay's costs, take much less time for a page that's drawn on the
+  CPU or on another thread: each count drew every letter on the page again, which took 111 ms a frame on the heaviest
+  example page. A host of its own counts them the same way with `PerfOverlay::count_costs`.
+- Recording frames in the inspector no longer counts what each one's drawing cost as it happens, which could itself
+  make a page slow. A frame's costs are counted when you go to it. `FrameReport::of_capture` counts them from a
+  capture in code.
+- A record is true in a condition, so `data-if="enemy"` shows its element while there is one. It was always hidden. A
+  C# `float` of 0.1 shows as `0.1` in a view model's page, not `0.10000000149011612`.
+- A page that opens again as its file is saved hovers what's under the mouse at once, in every engine and the window,
+  and not only once the mouse moves.
+- `ruin render --scale 2` and `ruin record --scale 2` tell the page so: `@media (min-resolution: 2dppx)` applies and
+  `image-set()` gives its `2x` picture.
+- Resizing a page and switching its theme take less work: a box with no more than a background and a border is drawn
+  again by the short way that opening a page has.
+- A frame of a window's resize no longer works out again which boxes there are and what order they're drawn in: when
+  only the room changed, only their places and sizes are read.
+- A mouse that rests hovers what the page brings under it: when a layout or a scroll moves things, `:hover` follows
+  at that update, where it waited for the mouse to move.
+- Changing the look of many elements with a `transition` takes less work: only the properties a `transition` names are
+  compared, where all that can animate were.
+- Fields of right-to-left text put the caret, clicks and selections where the letters are, Left and Right go the way
+  they point, and long text scrolls. A right-to-left line that's cut short ends in its `…` at the left. Letter spacing
+  and lines that break inside a word no longer pull joined Arabic letters apart.
+- A page of thousands of elements keeps less memory: the lists it's drawn from keep at most 64 KB each of empty room
+  to grow into, where they kept an eighth of their size.
+- A page with a button or another inline box on most of its lines takes less memory: its lists of boxes no longer
+  double to fit those lines, lines alike share their layout, and each text takes less room.
+- Taking a row out of a list does less work: only an element that a rule in `@-ruin-exit-style` could be for is looked
+  up.
+- In `ruin::widgets` and `ui!`, a list's row that holds an `if` or another list straight in it, not in an element of
+  the row's own, keeps them where they were written when the list changes. They were drawn above what comes before
+  them.
+- Opening and restyling a page do less work to find each element's CSS rules: elements with the same tag and classes
+  share it.
+- On Direct3D 12, `ruin::gpu::Renderer::new` and `with_blend` say so before they wait for FXC, the old shader compiler
+  Windows has, which can take minutes: the message names the feature `precompiled` and `Renderer::new_in_background`,
+  which avoid the wait.
+- A scene file read into a 3D view that has no camera is a warning, `no-camera`, that says how to give it one. It drew
+  nothing, and said nothing.
+- Screen readers are told of changes they could miss: a name that comes from a hidden label that is removed, a heading
+  whose own name stays while its text changes, a language that starts to differ from what is around it, and
+  `aria-controls` once the element it names is there. A long chain of `aria-owns` ends at 128 levels.
+- A desktop screen reader hears of an `aria-label` or other attribute that changes while nothing on the page is drawn
+  again. `Document::access_revision` tells a host of its own when to build the tree again.
+- A sheet with rules for `::-webkit-scrollbar` and its parts is told once, not at every rule, that `scrollbar-width`
+  and `scrollbar-color` are what to write, as a warning rather than an error, and not at all when it has one of those
+  too.
+- A program with Ruin's GPU renderer takes about 3 MB less memory at the most, as it starts: the vertex and the
+  fragment half of the shader are read one after the other.
+- A program with the GPU renderer keeps 0.8 MB less memory: the shaders it was handed keep no empty room.
+- A shadow that reaches far past the page, as one that dims all around a box does, is drawn around a box with a
+  `corner-shape` too, at little cost.
+- A page of animated pictures, such as spinners, takes about 5% less work a frame: where each shape's edges are is
+  found four numbers at a time.
+- A box as wide as its content (a float, `width: fit-content`, an absolute one, an item that isn't stretched) takes
+  all the room there is when its text wraps, as in a browser, where it was as wide as its longest line. Text in one
+  that sits in the middle may start further left: `text-align: center` centers its lines.
+- A few bytes that claim to be a large bitmap (`.bmp`) of less than 8 bits a pixel are refused before any memory is taken for them. Up to eight times too much was allowed.
+- Ruin with no features builds one crate fewer: `twox-hash`, which worked out a checksum that nothing compared.
+- Hovering over buttons that fade, on a page of many, takes less work each frame: what they hide isn't looked for
+  again for each one.
+- The C library is about 0.5 MB smaller on Windows and 0.3 MB on Linux: what its functions do when a call fails is in
+  it once, not again in each of them.
+- A program that draws with Ruin's GPU renderer is about 0.9 MB smaller, as it carries the text of Ruin's shaders once
+  instead of six times.
+- A page with an `@starting-style` or `@-ruin-exit-style` rule opens and changes with less work: an element that no
+  such rule is for no longer has all of its rules matched twice.
+- Drawn on the CPU, a 3D view's lines and edges that fall exactly on the middles of pixels, as a grid's do seen
+  straight on, are where a graphics card puts them. They were a pixel to the right.
+- `Document::set_style` on an element whose `style` attribute has a parenthesis or a string that's never closed sets
+  the property, instead of adding it again each time without effect.
+- A shape or group in an inline SVG whose animation ended is drawn where it should be as soon as the clock is set
+  back, as by a seek bar. It was drawn one update late.
+- Items lined up by their baselines line up with the first line of a text that sits beside a float, and stay lined up
+  when the float goes away or moves.
+- A debug build no longer stops at text placed billions of pixels off the page, in any direction.
+- A page's first drawing makes its big letters' distance fields on several threads, and each in less time: about a
+  fifth less for Latin letters, and half for Chinese ones.
+- A page keeps less memory for each of its texts, and buttons of one size that are alone on their lines share theirs,
+  so a page of cards opens with less work.
+- Text beside many floats with a `shape-outside`, one under another, is laid out sooner.
+- Switching a theme on a page of thousands of elements takes less work: finding a style to share touches little
+  memory, and what's animated or glides is asked of the page's few styles rather than of every element.
+- Switching a theme, or restyling much of a page in its colors, takes less work: the texts it draws again aren't
+  sorted from scratch, and what's opaque isn't looked for again when only colors changed.
+- A thin `-webkit-text-stroke` around large text is as dark as it should be, and takes no memory of its own; hairlines
+  in large letters are no longer pale in places.
+- Opening a page does 3% less work: what its touch controls might have wrong is looked for only on elements that have
+  one.
+- Unity's sample of a page in the world has its floor and parcels in a built game, where they were pink.
+- In Unity on Vulkan, Ruin's shaders compile in seconds rather than minutes the first time a project shows a page.
+- A Unity game built for Direct3D 11 has all of the shader that draws pages in the world. Windows' old shader compiler
+  gave up on most of it, and Unity called the build a success without it. The build takes about seven minutes for that
+  shader, the first time.
+- A `z-index` on an `inline-block` that isn't positioned no longer draws it over the rest of its page: it counts only
+  on positioned boxes and on flex and grid items.
+- Unreal: a panel that was just destroyed no longer takes the pointer from the one that stands there now. It did until
+  Unreal collected it, for as long as a minute.
+- In Unreal, `GetData` has what the player just did in a control bound to the value, instead of what it was at the
+  last frame.
+- In Unreal, `GetShapes` no longer works out each element's CSS again to name it, which development builds did for
+  every element in every frame.
+- Reading a style sheet takes fewer allocations: a value's brackets are matched without any, about 900 fewer as a page
+  of Ruin's components opens.
+- `text-overflow: ellipsis` works in vertical text: a line is cut where it ends down the page, not by how wide its box
+  is, the letters after the ellipsis are hidden, and with `text-orientation: upright` the ellipsis stands as they do.
+- Vertical text that keeps changing between Latin letters and Chinese or Japanese is laid out in a time that grows
+  with its length, not with its square, and `font-feature-settings` and `font-variant` hold where they're set after a
+  line break in the same text, with Glyphux 0.24.3.
+- `ch` and `ic` are measured down the line where a `0` or a `水` stands upright in it, so `5ch` is as long as five upright digits.
+- Changing only `writing-mode`, `text-orientation` or `text-combine-upright` lays the text out again.
+- A page that starts a view transition before the last is over, again and again, no longer draws more for each one.
+- Text with a very wide `-webkit-text-stroke` is ready to draw on the GPU sooner: each letter's outline is worked out once, and no more of them than there's room for.
+- On a Windows PC without a graphics driver, `ruin playground`, `ruin render --gpu` and programs that use
+  `ruin::gpu::headless_device` or `headless_renderer` no longer crash. Direct3D offers WARP there, the CPU standing in
+  for a GPU, whose shader compiler can't take Ruin's shaders: the playground now draws on the CPU, and the two
+  functions return `None` unless `WGPU_ADAPTER_NAME` names it (`"basic render"`). A `ruin::gpu::Renderer` made on WARP
+  says on standard error to use the CPU renderer instead.
+- A damaged WOFF2 file is refused where the standard says so, and `missing-font` says why: one that isn't as long as
+  it says, whose parts overlap or have something between them, or whose `loca` or `hmtx` table can't be right. Ruin
+  used to draw with what it could read of it.
+- A `display: block` button whose label wraps gets wider again when its page does, in a flex or grid item with a set
+  height.
+- In immediate mode and C, a press on the text or widgets in a table's cell now chooses its row, as a press beside them
+  did.
+- `ruin::widgets`' property grid now says "No properties match" when its search finds none, and lights the whole divider
+  while the pointer rests on it, as immediate mode's does.
+- In immediate mode and C, the button beside a property grid's search now has a name for screen readers, and a row
+  changed from its default has the class `modified`, for style sheets to use.
+- A map or a drawing with many vector shapes no longer stutters as it starts to zoom: each shape is prepared once for
+  the zoom rather than up to four times in three frames, and on several threads. The world map sample's slowest frame
+  takes about a third as long, and opening a zone in it less than a third of the renderer's time.
+- Costs more, on purpose: `starting up (the middle scene), peak` (memory) goes from 4,264,234 to 6,842,010, +60.5%.
+  Shaders compile on several threads at once since 0.184, so a window opens sooner and holds more for that moment;
+  0.180 compiled one after another. This is the first mark for it, measured apart from what a scene itself takes.
+- Costs more, on purpose: `ruin_web_bg.wasm` (web) goes from 13,004,838 to 13,962,080, +7.4%. 0.220 added 0.7 MB.
+  0.221 adds 0.2 MB more: about 0.5 MB of CSS, 0.3 MB that decodes pictures, 0.15 MB for pages cooked ahead and 0.1 MB
+  for screen readers, less the inspector and a second copy of the shaders.
+- Costs more, on purpose: `libruin_capi.so` (library) goes from 16,611,912 to 20,056,272, +20.7%. The C API has 720
+  functions, where 0.220.1 had 517, and about half of the new ones are for 3D views. It's counted as `cargo library`
+  builds it now, as a game ships it.
+- Costs more, on purpose: `idle (ruin), held` (memory) goes from 18,281,870 to 19,551,691, +6.9%. Each card's button
+  sits on a line of text, as the web's standards say (0.9 MB), and a page keeps lists of what's hidden behind others,
+  so as not to draw it (0.3 MB).
+- Costs more, on purpose: `spinners (ruin), held` (memory) goes from 1,444,557 to 1,594,484, +10.4%. Every page holds
+  about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and
+  Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `spinners (ruin), peak` (memory) goes from 1,425,301 to 1,638,335, +14.9%. Every page holds
+  about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and
+  Ruin's own style sheet, which has more rules. While a frame is made it has up to 0.06 MB more than that, which isn't
+  explained.
+- Costs more, on purpose: `spinners (ruin-im), held` (memory) goes from 2,061,975 to 2,232,289, +8.3%. Every page
+  holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did,
+  and Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `spinners (ruin-im), peak` (memory) goes from 2,087,116 to 2,298,426, +10.1%. Every page
+  holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did,
+  and Ruin's own style sheet, which has more rules. While a frame is made it has up to 0.06 MB more than that, which
+  isn't explained.
+- Costs more, on purpose: `long-list (ruin), held` (memory) goes from 1,788,640 to 1,928,041, +7.8%. Every page holds
+  about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and
+  Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `long-list (ruin), peak` (memory) goes from 1,767,912 to 1,933,625, +9.4%. Every page holds
+  about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and
+  Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `long-list (ruin-im), held` (memory) goes from 2,561,024 to 2,699,326, +5.4%. Every page
+  holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did,
+  and Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `long-list (ruin-im), peak` (memory) goes from 2,575,528 to 2,719,102, +5.6%. Every page
+  holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did,
+  and Ruin's own style sheet, which has more rules.
+- Costs more, on purpose: `feed (ruin), held` (memory) goes from 1,760,615 to 1,900,573, +7.9%. Every page holds about
+  0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's
+  own style sheet, which has more rules.
+- Costs more, on purpose: `feed (ruin), peak` (memory) goes from 1,740,087 to 1,906,601, +9.6%. Every page holds about
+  0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's
+  own style sheet, which has more rules.
+- Costs more, on purpose: `feed (ruin)` may be slower than in 0.170.0. A frame runs 6% more instructions than
+  0.170.0's: about half of them write changed boxes to the graphics card's records, and the rest measure the new row's
+  text and ask whether newer features, such as scroll anchoring and transition events, have anything to do. 11% and
+  13% slower than 0.170.0 on two machines, and 17% and 24% faster than 0.220.1. Held to 0.220.1 until 0.221 is out,
+  whose own time is then the mark.
+- Costs more, on purpose: `long-list (ruin)` may be slower than in 0.170.0. A frame runs 9% more instructions than
+  0.170.0's, to measure the changed rows' text, ask whether newer features have anything to do and write the graphics
+  card's records. 8% and 14% slower than 0.170.0 on two machines, and 21% and 22% faster than 0.220.1. Held to 0.220.1
+  until 0.221 is out, whose own time is then the mark.
+- Costs more, on purpose: `long-list (ruin-im)` may be slower than in 0.180.0. Not explained: a frame runs 4% fewer
+  instructions than 0.180.0's. 2% and 11% slower than 0.180.0 on two machines, and 18% and 14% faster than 0.220.1.
+  Held to 0.220.1 until 0.221 is out, whose own time is then the mark.
+- Costs more, on purpose: `scrolling (ruin-im)` may be slower than in 0.180.0. Not explained: a frame runs 4% fewer
+  instructions than 0.180.0's. As fast as 0.180.0 on one machine and 11% slower on another, and 18% and 13% faster
+  than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.
+
 ## 0.220.1
 
 - The API docs are on [docs.rs](https://docs.rs/ruin) again. Those of 0.219.0 and 0.220.0 couldn't be built there.
