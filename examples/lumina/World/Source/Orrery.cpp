@@ -358,7 +358,7 @@ namespace Lumina
     {
         CInputSubsystem* Input = GetWorld()->GetInput();
         const SWorldRay Ray = GetWorld()->GetCamera()->ScreenToWorldRay(Input->GetMousePosition());
-        const RuinWorldPanel At = { { kPageWidth, kPageHeight }, kPanelWidth, Curve };
+        const RuinWorldPanel At = { { kPageWidth, kPageHeight }, kPanelWidth, Curve, Bend };
         float Point[2];
         if (!RuinLumina::PanelPoint(FTransform(kPanelPlace).GetMatrix(), At, Ray, Point))
         {
@@ -439,7 +439,7 @@ namespace Lumina
         Check(ruin_document_set_time(Page, Time), "set the time");
         ruin_document_update(Page, uint32(kPageWidth), uint32(kPageHeight), 1.0f);
         CheckStatus(ruin_core_update(Core, Page), "read the page");
-        ruin_document_curve(Page, &Curve);
+        ruin_document_curve(Page, &Curve, &Bend);
     }
 
     void COrrery::DrawPage(FRenderContext& Context)
@@ -447,6 +447,7 @@ namespace Lumina
         FTransform Place(kPanelPlace);
         RuinWorldView View = RuinLumina::PanelView(Context, Place.GetMatrix(), kPanelWidth, kPageWidth, kPageHeight);
         View.curve = Curve;
+        View.bend = Bend;
         View.brightness = 1.4f;
         Panel->DrawInWorld(Context, Core, Page, View);
     }

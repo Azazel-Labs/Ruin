@@ -2,7 +2,7 @@
 
 use bevy::math::Affine3A;
 use bevy::prelude::*;
-use ruin::render::{WorldPanel, WorldPointer};
+use ruin::render::{Bend, WorldPanel, WorldPointer};
 
 use crate::page::RuinPage;
 
@@ -12,14 +12,14 @@ use crate::page::RuinPage;
 ///
 /// ```no_run
 /// # use bevy::prelude::*;
-/// # use bevy_ruin::{RuinPage, RuinPanel};
+/// # use bevy_ruin::{Bend, RuinPage, RuinPanel};
 /// # fn setup(mut commands: Commands, assets: Res<AssetServer>) {
 /// commands.spawn((
 ///     RuinPage::load(assets.load("shop.html")),
 ///     RuinPanel {
 ///         size: Vec2::new(1280.0, 720.0),
 ///         width: 1.8,
-///         curve: 40.0,
+///         bend: Bend::Y(40.0),
 ///         ..default()
 ///     },
 ///     Transform::from_xyz(0.0, 1.5, 0.0),
@@ -34,11 +34,11 @@ use crate::page::RuinPage;
 pub struct RuinPanel {
     /// The size the page is laid out at, in CSS pixels.
     pub size: Vec2,
-    /// How wide the panel is, along its curve, before the entity's scale. Its height follows from the page's size.
+    /// How wide the panel is, along its bend, before the entity's scale. Its height follows from the page's size.
     pub width: f32,
-    /// How far it goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page with a
-    /// curve of its own (`:root { -ruin-host-bend: y 40deg }`) is bent as it says.
-    pub curve: f32,
+    /// How it goes around whoever reads it: side to side, top to bottom or as a dome, by an angle in degrees that's less than
+    /// 0 to bulge toward them. A page with a bend of its own (`:root { -ruin-host-bend: y 40deg }`) is bent as it says.
+    pub bend: Bend,
     /// Pixels to a CSS pixel in what's drawn into textures first: blurs, masks and faded groups. All the rest is as sharp as
     /// the screen.
     pub resolution: f32,
@@ -63,7 +63,7 @@ impl Default for RuinPanel {
         RuinPanel {
             size: Vec2::new(1280.0, 720.0),
             width: 1.2,
-            curve: 0.0,
+            bend: Bend::FLAT,
             resolution: 1.5,
             brightness: 1.0,
             opacity: 1.0,
@@ -83,20 +83,20 @@ impl RuinPanel {
         real(self.size.x) && real(self.size.y) && real(self.width) && real(self.resolution)
     }
 
-    pub(crate) fn shape(&self, curve: f32) -> WorldPanel {
+    pub(crate) fn shape(&self, bend: Bend) -> WorldPanel {
         WorldPanel {
             page: self.size.to_array(),
             width: self.width,
-            curve,
+            bend,
         }
     }
 }
 
 impl RuinPage {
-    /// How `panel`, which this page is on, is bent now, in degrees: as the page says, or else as the panel does.
-    pub fn curve_on(&mut self, panel: &RuinPanel) -> f32 {
-        let own = self.doc_mut().and_then(|doc| doc.curve());
-        own.unwrap_or(panel.curve)
+    /// How `panel`, which this page is on, is bent now: as the page says, or else as the panel does.
+    pub fn bend_on(&mut self, panel: &RuinPanel) -> Bend {
+        let own = self.doc_mut().and_then(|doc| doc.host_bend());
+        own.unwrap_or(panel.bend)
     }
 
     /// Where `ray` meets the front of this page on `panel`, which stands at `at`: the point of the page, in CSS pixels, and
@@ -105,7 +105,7 @@ impl RuinPage {
     /// The mouse and touches find panels by themselves. This is for a crosshair or a hand: give the page what you find with
     /// `page.doc_mut()?.input(User::FIRST, Input::PointerMove(Pointer::mouse(point.x, point.y)))`.
     pub fn trace(&mut self, panel: &RuinPanel, at: &GlobalTransform, ray: Ray3d) -> Option<(Vec2, f32)> {
-        let shape = panel.shape(self.curve_on(panel));
+        let shape = panel.shape(self.bend_on(panel));
         let back = at.affine().inverse();
         // How far along is the same there, as the direction isn't made one long.
         let from = back.transform_point3(ray.origin);
@@ -116,7 +116,7 @@ impl RuinPage {
 
     /// Where a point of this page, in CSS pixels, is in the world, on `panel`, which stands at `at`.
     pub fn point_in_world(&mut self, panel: &RuinPanel, at: &GlobalTransform, point: Vec2) -> Vec3 {
-        let shape = panel.shape(self.curve_on(panel));
+        let shape = panel.shape(self.bend_on(panel));
         at.transform_point(shape.place(point.to_array()).0.into())
     }
 }
@@ -170,7 +170,7 @@ impl Standing {
 mod tests {
     use super::*;
 
-    fn standing(curve: f32) -> Standing {
+    fn standing(bend: Bend) -> Standing {
         let panel = RuinPanel {
             size: Vec2::new(800.0, 400.0),
             width: 2.0,
@@ -183,20 +183,26 @@ mod tests {
         let clip_from_view = bevy::math::proj::perspective_infinite_reverse(1.0, 1.5, 0.1);
         Standing {
             clip_from_local: clip_from_local(clip_from_view, &camera.into(), &at.into()),
-            shape: panel.shape(curve),
+            shape: panel.shape(bend),
             distance: 2.5,
         }
     }
 
     #[test]
     fn the_mouse_is_on_the_point_that_is_drawn_there() {
-        for curve in [0.0, 70.0, -70.0] {
-            let s = standing(curve);
+        for bend in [
+            Bend::FLAT,
+            Bend::Y(70.0),
+            Bend::Y(-70.0),
+            Bend::X(70.0),
+            Bend::Dome(-70.0),
+        ] {
+            let s = standing(bend);
             for point in [Vec2::new(5.0, 5.0), Vec2::new(400.0, 200.0), Vec2::new(700.0, 390.0)] {
                 let at = s.seen(point);
-                assert!(s.hits(at), "{point} bent {curve}");
+                assert!(s.hits(at), "{point} bent {bend:?}");
                 let found = s.follow(at);
-                assert!(found.distance(point) < 0.2, "{found} for {point} bent {curve}");
+                assert!(found.distance(point) < 0.2, "{found} for {point} bent {bend:?}");
             }
         }
     }

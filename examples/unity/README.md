@@ -208,6 +208,7 @@ distance, what's in front hides it, and what the page lifts with `translateZ` st
 | `page`, `pageSize` | The page, and the size it's laid out at, in CSS pixels. |
 | `width` | How wide the panel is, along its curve. Its height follows from `pageSize`. |
 | `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-host-bend` comes first. |
+| `bend` | Which way it goes: `SideToSide`, `TopToBottom`, or both ways as a `Dome`. |
 | `resolution` | Pixels to a CSS pixel in its blurs, masks and faded groups. The rest needs none. |
 | `brightness` | How bright its white is. Over 1, bright parts glow through the camera's bloom. |
 | `opacity` | How much of it shows. |

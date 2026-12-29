@@ -8,6 +8,7 @@
 pub mod address;
 pub mod anchor;
 pub mod animation;
+pub mod bend;
 pub mod border_image;
 mod calc;
 pub mod cascade;
@@ -47,6 +48,7 @@ pub mod transition;
 pub mod values;
 pub mod view_transition;
 
+pub use bend::Bend;
 #[doc(hidden)]
 pub use cascade::Player;
 pub use cascade::{
@@ -535,7 +537,7 @@ mod tests {
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
-    // 1528: `-ruin-host-bend`, an angle about y or none.
+    // 1528: `-ruin-host-bend`, an angle and what it goes about, or none.
     // 1536: the table properties that are inherited, in one group.
     // 1544: the one-byte `will-change`, `scrollbar-gutter` and `field-sizing` take one more 8-byte step.
     // 1552: the shape lines wrap around beside a float, in one group.

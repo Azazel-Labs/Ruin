@@ -16,7 +16,7 @@
 //! Moving the camera or the panel changes the record alone: nothing of the page is uploaded again. docs/world.md has the
 //! whole of it.
 
-use ruin::render::{SceneDepth, WORLD_ROWS, WORLD_VERTICES, WorldPanel, WorldPointer, WorldView};
+use ruin::render::{Bend, SceneDepth, WORLD_ROWS, WORLD_VERTICES, WorldPanel, WorldPointer, WorldView};
 
 use crate::document::RuinDocument;
 use crate::ffi::{Fail, RuinChange, RuinStr, guard, put, with, with_change};
@@ -27,6 +27,23 @@ use crate::render::{RuinCore, runs_of};
 pub const RUIN_WORLD_FLOATS: u32 = 56;
 /// The vertices of an instance in a world: a triangle strip around what it draws and the hollow it leaves.
 pub const RUIN_WORLD_VERTICES: u32 = 10;
+
+/// A panel bends side to side, about its upright axis.
+pub const RUIN_BEND_Y: u32 = 0;
+/// It bends top to bottom, about the axis that goes across.
+pub const RUIN_BEND_X: u32 = 1;
+/// It bends both ways, as part of a ball.
+pub const RUIN_BEND_DOME: u32 = 2;
+
+/// The bend that `degrees` one of the `RUIN_BEND_` ways is.
+fn bend_of(way: u32, degrees: f32) -> Result<Bend, Fail> {
+    Ok(match way {
+        RUIN_BEND_Y => Bend::Y(degrees),
+        RUIN_BEND_X => Bend::X(degrees),
+        RUIN_BEND_DOME => Bend::Dome(degrees),
+        _ => return Err(Fail::range(format!("{way} is no RUIN_BEND_ constant"))),
+    })
+}
 
 const _: () = assert!(RUIN_WORLD_FLOATS as usize == WORLD_ROWS * 4 && RUIN_WORLD_VERTICES == WORLD_VERTICES);
 
@@ -50,6 +67,8 @@ pub struct RuinWorldView {
     pub scale: f32,
     /// How far around its reader the panel goes, in degrees ([`ruin_document_curve`]): 0 is flat.
     pub curve: f32,
+    /// Which way it goes around: a `RUIN_BEND_` constant.
+    pub bend: u32,
     /// Where the view is in the depth texture, in its texels: x, y, width, height.
     pub depth_view: [f32; 4],
     /// What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`.
@@ -102,24 +121,31 @@ pub unsafe extern "C" fn ruin_document_in_world(doc: *mut RuinDocument) -> bool 
     unsafe { with(doc, false, |d| Ok(d.doc.in_world())) }
 }
 
-/// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-host-bend` has it
-/// now, transitions included: false, writing nothing, when it leaves that to the app.
+/// Writes how far around its reader the page wants its panel to go to `degrees`, and which way to `bend` (a `RUIN_BEND_`
+/// constant), as its `:root`'s `-ruin-host-bend` has it now, transitions included: false, writing nothing, when it leaves
+/// that to the app.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `degrees` is null or writable.
+/// `doc` is null or a live document; `degrees` and `bend` are null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(degrees), required(degrees))]
-pub unsafe extern "C" fn ruin_document_curve(doc: *mut RuinDocument, degrees: *mut f32) -> bool {
+#[cfg_attr(abi, out(degrees, bend), required(degrees, bend))]
+pub unsafe extern "C" fn ruin_document_curve(doc: *mut RuinDocument, degrees: *mut f32, bend: *mut u32) -> bool {
     // SAFETY: the caller promises a live handle and writable output where non-null.
     unsafe {
         with(doc, false, |d| {
-            let out = degrees.as_mut().ok_or_else(|| Fail::null("degrees"))?;
-            let curve = d.doc.curve();
-            if let Some(c) = curve {
-                *out = c;
+            let degrees = degrees.as_mut().ok_or_else(|| Fail::null("degrees"))?;
+            let way = bend.as_mut().ok_or_else(|| Fail::null("bend"))?;
+            let bend = d.doc.host_bend();
+            if let Some(bend) = bend {
+                *degrees = bend.degrees();
+                *way = match bend {
+                    Bend::X(_) => RUIN_BEND_X,
+                    Bend::Dome(_) => RUIN_BEND_DOME,
+                    _ => RUIN_BEND_Y,
+                };
             }
-            Ok(curve.is_some())
+            Ok(bend.is_some())
         })
     }
 }
@@ -167,7 +193,7 @@ pub unsafe extern "C" fn ruin_world_record(view: *const RuinWorldView, out: *mut
             view: v.view,
             page: v.page,
             scale: v.scale,
-            curve: v.curve,
+            bend: bend_of(v.bend, v.curve)?,
             near: v.near,
             depth: SceneDepth {
                 view: v.depth_view,
@@ -283,6 +309,54 @@ pub struct RuinWorldPanel {
     pub width: f32,
     /// How far around its reader it goes, in degrees, as in [`RuinWorldView`]: 0 is flat.
     pub curve: f32,
+    /// Which way it goes around: a `RUIN_BEND_` constant.
+    pub bend: u32,
+}
+
+impl RuinWorldPanel {
+    fn panel(&self) -> Result<WorldPanel, Fail> {
+        Ok(WorldPanel {
+            page: self.page,
+            width: self.width,
+            bend: bend_of(self.bend, self.curve)?,
+        })
+    }
+}
+
+/// Finds where a point of a page, in CSS pixels, is on its panel, for something of the scene's that goes there: writes its
+/// place to `at` and the way the page faces there, a unit long, to `faces`, if that isn't null. False, writing nothing, for a
+/// null `panel`, `point` or `at`.
+///
+/// # Safety
+///
+/// `panel` is null or points to a panel, `point` is null or points to two floats, and `at` and `faces` are null or point to
+/// three writable floats each.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, out(at, faces), required(panel, point, at), count(point = 2, at = 3, faces = 3))]
+pub unsafe extern "C" fn ruin_world_place(
+    panel: *const RuinWorldPanel,
+    point: *const f32,
+    at: *mut f32,
+    faces: *mut f32,
+) -> bool {
+    guard(false, || {
+        // SAFETY: the caller promises a readable panel and two floats where they aren't null.
+        let (panel, point) = unsafe {
+            (
+                panel.as_ref().ok_or_else(|| Fail::null("panel"))?,
+                point.cast::<[f32; 2]>().as_ref().ok_or_else(|| Fail::null("point"))?,
+            )
+        };
+        // SAFETY: the caller promises room for three floats at each, where they aren't null.
+        let (at, faces) = unsafe { (at.cast::<[f32; 3]>().as_mut(), faces.cast::<[f32; 3]>().as_mut()) };
+        let at = at.ok_or_else(|| Fail::null("at"))?;
+        let (there, facing) = panel.panel()?.place(*point);
+        *at = there;
+        if let Some(faces) = faces {
+            *faces = facing;
+        }
+        Ok(true)
+    })
 }
 
 /// Finds the point of a page that a ray meets, from a mouse, a crosshair or a hand: writes it to `point` in CSS pixels,
@@ -320,12 +394,7 @@ pub unsafe extern "C" fn ruin_world_trace(
         // SAFETY: the caller promises room for two floats and for one, where they aren't null.
         let (point, distance) = unsafe { (point.cast::<[f32; 2]>().as_mut(), distance.as_mut()) };
         let point = point.ok_or_else(|| Fail::null("point"))?;
-        let panel = WorldPanel {
-            page: p.page,
-            width: p.width,
-            curve: p.curve,
-        };
-        let Some((at, far)) = panel.trace(*from, *along) else {
+        let Some((at, far)) = p.panel()?.trace(*from, *along) else {
             return Ok(false);
         };
         *point = at;

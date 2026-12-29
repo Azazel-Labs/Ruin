@@ -23,6 +23,17 @@ class UMaterialInstanceDynamic;
 class URuinControlComponent;
 class URuinView;
 struct FRuinPanelSeen;
+struct FRuinPanelShape;
+
+/** Which way a panel goes around whoever reads it. */
+UENUM(BlueprintType)
+enum class ERuinBend : uint8
+{
+	SideToSide,
+	TopToBottom,
+	/** Both ways, as part of a ball: the longer of its sides goes as far as Curve says, half of the ball at most. */
+	Dome,
+};
 
 UCLASS(ClassGroup = (Ruin), meta = (BlueprintSpawnableComponent, DisplayName = "Ruin Panel"))
 class RUINUNREAL_API URuinPanelComponent : public UMeshComponent
@@ -47,16 +58,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ruin", meta = (ClampMin = 0.1, ClampMax = 8))
 	float Resolution = 1.5f;
 
-	/** How wide the panel is, in cm, along its curve. Its height follows from PageSize. */
+	/** How wide the panel is, in cm, along its bend. Its height follows from PageSize. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ruin", meta = (ClampMin = 0.1))
 	float Width = 120;
 
 	/**
 	 * How far the panel goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page that
-	 * has a curve of its own, `:root { -ruin-host-bend: y 40deg }`, is bent as it says, and can animate it: GetCurve has it.
+	 * has a bend of its own, `:root { -ruin-host-bend: y 40deg }`, is bent as it says, and can animate it: GetCurve has it.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ruin", meta = (ClampMin = -350, ClampMax = 350))
 	float Curve = 0;
+
+	/** Which way it goes around. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ruin")
+	ERuinBend Bend = ERuinBend::SideToSide;
 
 	/** The page's light, as a multiple of its colors: over 1, bright parts glow through the camera's bloom. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hologram", meta = (ClampMin = 0))
@@ -138,6 +153,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	float GetCurve() const { return PageCurve.Get(Curve); }
 
+	/** Which way it's bent now: as its page says, or else Bend. */
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	ERuinBend GetBend() const { return PageCurve ? PageBend : Bend; }
+
 	/**
 	 * Where a ray meets the panel: the point of the page, in CSS pixels, and how far along the ray it is. It meets only the
 	 * front. What's between isn't looked at: URuinPointerComponent does that.
@@ -203,8 +222,8 @@ protected:
 	virtual void OnRegister() override;
 
 private:
-	/** A point of the panel, from (-0.5, -0.5) at the page's top left to (0.5, 0.5), and which way it faces. */
-	FVector Place(double U, double V, FVector* OutNormal = nullptr) const;
+	/** The surface its page is on now. */
+	FRuinPanelShape Shape() const;
 	void SetMaterialValues();
 	friend class FRuinWorldExtension;
 	/** Which views the renderer found it in, for what draws it into them. */
@@ -224,8 +243,9 @@ private:
 	static uint32 GamepadInputs;
 	FString Opened;
 	double Clock = 0;
-	/** The page's own curve, when it has one. */
+	/** The page's own curve, when it has one, and which way that goes. */
 	TOptional<float> PageCurve;
+	ERuinBend PageBend = ERuinBend::SideToSide;
 	FVector2D PointerAt = FVector2D::ZeroVector;
 	bool bPointer = false;
 	bool bPressed = false;

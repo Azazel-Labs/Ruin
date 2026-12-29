@@ -39,9 +39,21 @@ page. Give a `body` that has one the page's height (`height: 100vh`), or it's on
 A `filter`, an `opacity` under 1, a clip path or a mask flattens what's in its element, as CSS says. When a layer needs
 one and has layers of its own, put it on an element beside them, not around them.
 
-**A curved panel.** `:root { -ruin-host-bend: y 40deg }` bends the panel around its reader, and less than 0 bulges it toward
-them. It transitions and animates, so a page can unroll as it opens. `auto`, where it starts, leaves the curve to the
-game. `Document::curve` has it. Layers curve too, each at its own distance.
+**A bent panel.** `:root { -ruin-host-bend: y 40deg }` bends the panel around its reader, and less than 0 bulges it toward
+them. There are three ways to bend it:
+
+- `y`, about the upright axis: its sides come toward the reader, as a curved monitor's do. It's the one to read text on.
+- `x`, about the axis from side to side: its top and bottom come toward the reader, as a dashboard's or a drum's do.
+- `dome`, both ways, as part of a ball: the inside of a helmet, or a globe with less than 0. The longer side goes as far
+  around as the angle says, 180 degrees at most.
+
+`y` and `x` only roll the page up, so all on it keeps its size. No flat page fits a ball: on a dome, distances from the
+middle hold, and what's across from it gets narrower toward the edges, by a tenth where the page is 45 degrees around
+from its middle and by a third at 90. So keep what has to be read near the middle.
+
+It transitions and animates, so a page can unroll as it opens, from flat to any of them. From one way to another it
+changes halfway, so go through `y 0deg`. `auto`, where it starts, leaves the bend to the game. `Document::host_bend` has
+it. Layers bend too, each at its own distance.
 
 **Things behind the page.** A `backdrop-filter` blurs the scene behind the panel, and a `mix-blend-mode` blends with it.
 
@@ -56,7 +68,7 @@ let pipelines = WorldPipelines::new(&renderer, wgpu::TextureFormat::Rgba16Float)
 renderer.prepare(&device, &queue, &list, doc.engine_mut());
 let depth = SceneDepth::reversed([0.0, 0.0, width, height], near);
 let mut view = WorldView::new(panel_to_clip, [0.0, 0.0, width, height], page_size, depth);
-view.curve = doc.curve().unwrap_or(0.0);
+view.bend = doc.host_bend().unwrap_or_default();
 renderer.render_in_world(&mut encoder, &pipelines, WorldScene { color: &hdr, depth: &depth_view }, &view);
 ```
 
@@ -99,9 +111,9 @@ A panel is the page's root pass, drawn with a different shader into a different 
 ## How it's drawn
 
 There's no bent or tilted mesh. The vertex stage places each box of the page where the panel stands, a little roomier
-than it is. Then each pixel looks for itself: its ray from the camera meets the layer's plane, or for a curved panel the
-cylinder that the layer lies on, and the page is drawn there as on the flat plane that touches it. So a letter's edge is
-worked out for the screen's own pixels, on a curve as off it. When the camera moves, one small uniform changes, and none
+than it is. Then each pixel looks for itself: its ray from the camera meets the layer's plane, or for a bent panel the
+cylinder or ball that the layer lies on, and the page is drawn there as on the flat plane that touches it. So a letter's edge is
+worked out for the screen's own pixels, on a bend as off it. When the camera moves, one small uniform changes, and none
 of the page is sent again.
 
 An emoji is a picture, drawn once at 256 pixels to the em and kept with each smaller size of it. A pixel reads the sizes
@@ -125,7 +137,7 @@ in comparison: one as sharp would have to grow as the screen did.
   it's clicked.
 - The CPU renderer draws the page flat.
 - A saved capture of a page doesn't say that it was in a world.
-- A curve is the whole panel's, about its upright axis. To bend one card or dial by itself there's a proposal for CSS,
+- A bend is the whole panel's. To bend one card or dial by itself there's a proposal for CSS,
   [`bend()`](https://github.com/w3c/csswg-drafts/issues/6293), that Ruin would follow rather than make up a name. It's
   still being discussed. The shader would meet the ray with the element's own cylinder, in the element's own space, so
   the element's letters would bend with it.

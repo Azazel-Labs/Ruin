@@ -220,6 +220,7 @@ any distance, what's in front hides it, and what the page lifts with `translateZ
 | `page_size` | The size the page is laid out at. |
 | `width` | How wide the panel is, along its curve. Its height follows from `page_size`. |
 | `curve` | How far it goes around its reader, in degrees; less than 0 bulges toward them. The page's own `-ruin-host-bend` comes first. |
+| `bend` | Which way it goes: side to side, top to bottom, or both ways as a dome. |
 | `resolution` | Pixels to one of `page_size` in its blurs, masks and faded groups. The rest needs none. |
 | `brightness` | How bright its white is. Over 1, bright parts glow with the environment's glow. |
 | `opacity` | How much of it shows. |

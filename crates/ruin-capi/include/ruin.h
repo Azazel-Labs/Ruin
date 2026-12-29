@@ -9336,6 +9336,15 @@ RuinStr ruin_view3d_shader_hlsl(void);
 // The vertices of an instance in a world: a triangle strip around what it draws and the hollow it leaves.
 #define RUIN_WORLD_VERTICES 10u
 
+// A panel bends side to side, about its upright axis.
+#define RUIN_BEND_Y 0u
+
+// It bends top to bottom, about the axis that goes across.
+#define RUIN_BEND_X 1u
+
+// It bends both ways, as part of a ball.
+#define RUIN_BEND_DOME 2u
+
 // A page's panel as a camera sees it, for `ruin_world_record`. The panel's own space is the page's pixels from its
 // middle: x right, y down, and z out of the page toward its reader. Zeros mean none of a thing, so start from
 // `ruin_world_view`.
@@ -9352,6 +9361,8 @@ typedef struct RuinWorldView {
     float scale;
     // How far around its reader the panel goes, in degrees (`ruin_document_curve`): 0 is flat.
     float curve;
+    // Which way it goes around: a `RUIN_BEND_` constant.
+    uint32_t bend;
     // Where the view is in the depth texture, in its texels: x, y, width, height.
     float depth_view[4];
     // What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`.
@@ -9394,12 +9405,13 @@ RuinChange ruin_document_set_in_world(RuinDocument *doc, bool in_world);
 // `doc` is null or a live document.
 bool ruin_document_in_world(RuinDocument *doc);
 
-// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-host-bend` has it
-// now, transitions included: false, writing nothing, when it leaves that to the app.
+// Writes how far around its reader the page wants its panel to go to `degrees`, and which way to `bend` (a `RUIN_BEND_`
+// constant), as its `:root`'s `-ruin-host-bend` has it now, transitions included: false, writing nothing, when it leaves
+// that to the app.
 //
 // Safety:
-// `doc` is null or a live document; `degrees` is null or writable.
-bool ruin_document_curve(RuinDocument *doc, float *degrees);
+// `doc` is null or a live document; `degrees` and `bend` are null or writable.
+bool ruin_document_curve(RuinDocument *doc, float *degrees, uint32_t *bend);
 
 // A flat page of `width` by `height` pixels, as bright as the scene's white and hidden by what stands in front of it. The
 // rest of it says where it is: `panel_to_clip`, `view`, and the depth's three.
@@ -9459,7 +9471,18 @@ typedef struct RuinWorldPanel {
     float width;
     // How far around its reader it goes, in degrees, as in `RuinWorldView`: 0 is flat.
     float curve;
+    // Which way it goes around: a `RUIN_BEND_` constant.
+    uint32_t bend;
 } RuinWorldPanel;
+
+// Finds where a point of a page, in CSS pixels, is on its panel, for something of the scene's that goes there: writes its
+// place to `at` and the way the page faces there, a unit long, to `faces`, if that isn't null. False, writing nothing, for a
+// null `panel`, `point` or `at`.
+//
+// Safety:
+// `panel` is null or points to a panel, `point` is null or points to two floats, and `at` and `faces` are null or point to
+// three writable floats each.
+bool ruin_world_place(const RuinWorldPanel *panel, const float *point, float *at, float *faces);
 
 // Finds the point of a page that a ray meets, from a mouse, a crosshair or a hand: writes it to `point` in CSS pixels,
 // for `ruin_document_pointer_move` and

@@ -7,7 +7,7 @@ use godot::classes::node::InternalMode;
 use godot::classes::notify::Node3DNotification;
 use godot::classes::{INode3D, Node3D};
 use godot::prelude::*;
-use ruin::render::{SceneDepth, WorldPanel, WorldPointer, WorldView};
+use ruin::render::{Bend, SceneDepth, WorldPanel, WorldPointer, WorldView};
 use ruin::{Button, Input, Pointer};
 
 use crate::gpu::world::Scene;
@@ -27,13 +27,16 @@ pub struct RuinPanel3D {
     /// The size the page is laid out at, in the pixels of a RuinView's `zoom`.
     #[export]
     page_size: Vector2,
-    /// How wide the panel is, along its curve, before the node's scale. Its height follows from the page's size.
+    /// How wide the panel is, along its bend, before the node's scale. Its height follows from the page's size.
     #[export]
     width: f32,
     /// How far it goes around whoever reads it, in degrees: 0 is flat, and less than 0 bulges toward them. A page with a
-    /// curve of its own (`:root { -ruin-host-bend: y 40deg }`) is bent as it says.
+    /// bend of its own (`:root { -ruin-host-bend: y 40deg }`) is bent as it says.
     #[export]
     curve: f32,
+    /// Which way `curve` goes: side to side, top to bottom, or both ways as part of a ball.
+    #[export(enum = (SideToSide = 0, TopToBottom = 1, Dome = 2))]
+    bend: i32,
     /// Pixels to one of `page_size` in what's drawn into textures first: blurs, masks and faded groups. All the rest is as
     /// sharp as the screen.
     #[export]
@@ -88,6 +91,7 @@ impl INode3D for RuinPanel3D {
             page_size: Vector2::new(1280.0, 720.0),
             width: 1.2,
             curve: 0.0,
+            bend: 0,
             resolution: 1.5,
             brightness: 1.0,
             opacity: 1.0,
@@ -216,6 +220,15 @@ impl RuinPanel3D {
         (size, real(self.resolution, 1.0).clamp(0.05, 16.0))
     }
 
+    /// How it's bent when its page doesn't say.
+    fn bend(&self) -> Bend {
+        match self.bend {
+            1 => Bend::X(self.curve),
+            2 => Bend::Dome(self.curve),
+            _ => Bend::Y(self.curve),
+        }
+    }
+
     fn place(&self) -> Transform3D {
         // Godot has it that asking changes the node.
         let mut node: Gd<Node3D> = (*self.base()).clone();
@@ -226,13 +239,13 @@ impl RuinPanel3D {
     fn shape(&mut self) -> WorldPanel {
         let own = self.view.as_mut().and_then(|view| {
             let mut view = view.bind_mut();
-            view.open.as_mut().and_then(|page| page.doc.curve())
+            view.open.as_mut().and_then(|page| page.doc.host_bend())
         });
         let (size, _) = self.layout();
         WorldPanel {
             page: [size.x, size.y],
             width: self.width,
-            curve: own.unwrap_or(self.curve),
+            bend: own.unwrap_or(self.bend()),
         }
     }
 
@@ -278,11 +291,11 @@ impl RuinPanel3D {
         let Some(page) = view.open.as_mut() else {
             return false;
         };
-        let curve = page.doc.curve().unwrap_or(self.curve);
+        let bend = page.doc.host_bend().unwrap_or(self.bend());
         page.draw_in_world(scene, |size, scale| {
             let mut to = camera.view(self.place(), self.width, size);
             to.scale = scale;
-            to.curve = curve;
+            to.bend = bend;
             to.brightness *= self.brightness;
             to.opacity = self.opacity.min(1.0);
             to.ghost = self.ghost;

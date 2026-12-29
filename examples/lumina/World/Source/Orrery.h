@@ -94,6 +94,7 @@ namespace Lumina
         uint64                DayText = 0;
         uint64                SaysText = 0;
         float                 Curve = 0.0f;
+        uint32                Bend = RUIN_BEND_Y;
         bool                  bOverPage = false;
     };
 }

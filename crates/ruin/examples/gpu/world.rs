@@ -3,12 +3,13 @@
 //!
 //! `cargo run -p ruin --features wgpu --example gpu_world` writes `world.png` to the current directory. After `--` it takes
 //! a page of your own (`--page shop.html --css 1280x760`), `--size 3840x2160`, `--far 2` for how many meters away the
-//! camera is, `--turn 30` for how far to the side, in degrees, `--behind 0.3` to see the page from behind too, `--scan-lines 0.3`, and `--time`, which says how
+//! camera is, `--turn 30` for how far to the side, in degrees, and `--rise 1` for how much higher, in meters, `--bend y:50`, `x:50` or
+//! `dome:50` for another bend than the page has, `--behind 0.3` to see the page from behind too, `--scan-lines 0.3`, and `--time`, which says how
 //! long the GPU takes over the page.
 
 use ruin::document::{Document, Viewport};
 use ruin::gpu::{Renderer, WorldPipelines, WorldScene, headless_device, wgpu};
-use ruin::render::{SceneDepth, WorldView};
+use ruin::render::{Bend, SceneDepth, WorldView};
 
 const PAGE: &str = r#"<html><head><style>
 :root { -ruin-host-bend: y 50deg }
@@ -96,9 +97,9 @@ struct Camera {
 
 impl Camera {
     /// From `far` meters away, `degrees` to the side of the panel's middle.
-    fn new(degrees: f32, far: f32, size: [f32; 2]) -> Camera {
+    fn new(degrees: f32, far: f32, rise: f32, size: [f32; 2]) -> Camera {
         let (sin, cos) = degrees.to_radians().sin_cos();
-        let (at, eye) = ([0.0, 1.55, 0.0], [far * sin, 1.65, far * cos]);
+        let (at, eye) = ([0.0, 1.55, 0.0], [far * sin, 1.65 + rise, far * cos]);
         let ahead = unit([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
         let right = unit(cross(ahead, [0.0, 1.0, 0.0]));
         let tall = 0.42;
@@ -205,10 +206,26 @@ fn main() {
         color.create_view(&Default::default()),
         depth.create_view(&Default::default()),
     );
-    let camera = Camera::new(turn, number("--far", 2.1), [width as f32, height as f32]);
+    let camera = Camera::new(
+        turn,
+        number("--far", 2.1),
+        number("--rise", 0.0),
+        [width as f32, height as f32],
+    );
     let port = [0.0, 0.0, width as f32, height as f32];
+    let bend = match after("--bend").and_then(|b| b.split_once(':')) {
+        Some((way, degrees)) => {
+            let degrees = degrees.parse().expect("degrees");
+            Some(match way {
+                "x" => Bend::X(degrees),
+                "dome" => Bend::Dome(degrees),
+                _ => Bend::Y(degrees),
+            })
+        }
+        None => doc.host_bend(),
+    };
     let view = WorldView {
-        curve: doc.curve().unwrap_or(0.0),
+        bend: bend.unwrap_or_default(),
         near: NEAR,
         ghost: 0.3,
         behind: number("--behind", 0.0),

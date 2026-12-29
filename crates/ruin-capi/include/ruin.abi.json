@@ -15945,10 +15945,31 @@
      "docs": "The vertices of an instance in a world: a triangle strip around what it draws and the hollow it leaves."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_BEND_Y",
+     "type": "u32",
+     "value": 0,
+     "docs": "A panel bends side to side, about its upright axis."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BEND_X",
+     "type": "u32",
+     "value": 1,
+     "docs": "It bends top to bottom, about the axis that goes across."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BEND_DOME",
+     "type": "u32",
+     "value": 2,
+     "docs": "It bends both ways, as part of a ball."
+    },
+    {
      "kind": "struct",
      "name": "RuinWorldView",
      "docs": "A page's panel as a camera sees it, for `ruin_world_record`. The panel's own space is the page's pixels from its\nmiddle: x right, y down, and z out of the page toward its reader. Zeros mean none of a thing, so start from\n`ruin_world_view`.",
-     "size": {"64": 180, "32": 180},
+     "size": {"64": 184, "32": 184},
      "align": {"64": 4, "32": 4},
      "fields": [
       {
@@ -15977,81 +15998,87 @@
        "docs": "How far around its reader the panel goes, in degrees (`ruin_document_curve`): 0 is flat."
       },
       {
+       "name": "bend",
+       "type": "u32",
+       "offset": {"64": 96, "32": 96},
+       "docs": "Which way it goes around: a `RUIN_BEND_` constant."
+      },
+      {
        "name": "depth_view",
        "type": {"array": "f32", "length": 4},
-       "offset": {"64": 96, "32": 96},
+       "offset": {"64": 100, "32": 100},
        "docs": "Where the view is in the depth texture, in its texels: x, y, width, height."
       },
       {
        "name": "depth_decode",
        "type": {"array": "f32", "length": 2},
-       "offset": {"64": 112, "32": 112},
+       "offset": {"64": 116, "32": 116},
        "docs": "What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`."
       },
       {
        "name": "near",
        "type": "f32",
-       "offset": {"64": 120, "32": 120},
+       "offset": {"64": 124, "32": 124},
        "docs": "The distance to the camera's near plane."
       },
       {
        "name": "brightness",
        "type": "f32",
-       "offset": {"64": 124, "32": 124},
+       "offset": {"64": 128, "32": 128},
        "docs": "How bright the page's white is in the scene's light."
       },
       {
        "name": "opacity",
        "type": "f32",
-       "offset": {"64": 128, "32": 128},
+       "offset": {"64": 132, "32": 132},
        "docs": "How much of the page shows, from 0 to 1."
       },
       {
        "name": "ghost",
        "type": "f32",
-       "offset": {"64": 132, "32": 132},
+       "offset": {"64": 136, "32": 136},
        "docs": "How much of its text still shows when something stands in front of it, from 0 to 1."
       },
       {
        "name": "fade",
        "type": "f32",
-       "offset": {"64": 136, "32": 136},
+       "offset": {"64": 140, "32": 140},
        "docs": "The distance over which the page fades where it meets what's behind it."
       },
       {
        "name": "scan_lines",
        "type": "f32",
-       "offset": {"64": 140, "32": 140},
+       "offset": {"64": 144, "32": 144},
        "docs": "How dark scan lines are drawn over it, from 0 to 1."
       },
       {
        "name": "time",
        "type": "f32",
-       "offset": {"64": 144, "32": 144},
+       "offset": {"64": 148, "32": 148},
        "docs": "The time in seconds that a band goes down it by, with scan lines."
       },
       {
        "name": "behind",
        "type": "f32",
-       "offset": {"64": 148, "32": 148},
+       "offset": {"64": 152, "32": 152},
        "docs": "How much of the page shows from behind, where it's mirrored."
       },
       {
        "name": "pointer",
        "type": {"array": "f32", "length": 2},
-       "offset": {"64": 152, "32": 152},
+       "offset": {"64": 156, "32": 156},
        "docs": "Where the pointer is on the page, in CSS pixels."
       },
       {
        "name": "pointer_color",
        "type": {"array": "f32", "length": 4},
-       "offset": {"64": 160, "32": 160},
+       "offset": {"64": 164, "32": 164},
        "docs": "Its mark's color in linear light, not premultiplied: transparent for no mark."
       },
       {
        "name": "pointer_pressed",
        "type": "u32",
-       "offset": {"64": 176, "32": 176},
+       "offset": {"64": 180, "32": 180},
        "docs": "1 while it's pressed, which closes the mark's ring."
       }
      ]
@@ -16076,10 +16103,11 @@
     {
      "kind": "function",
      "name": "ruin_document_curve",
-     "docs": "Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-host-bend` has it\nnow, transitions included: false, writing nothing, when it leaves that to the app.\n\n# Safety\n\n`doc` is null or a live document; `degrees` is null or writable.",
+     "docs": "Writes how far around its reader the page wants its panel to go to `degrees`, and which way to `bend` (a `RUIN_BEND_`\nconstant), as its `:root`'s `-ruin-host-bend` has it now, transitions included: false, writing nothing, when it leaves\nthat to the app.\n\n# Safety\n\n`doc` is null or a live document; `degrees` and `bend` are null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {"name": "degrees", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"}
+      {"name": "degrees", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"},
+      {"name": "bend", "type": {"pointer": "u32"}, "is": "value", "direction": "out", "null": "refused"}
      ],
      "returns": {"type": "bool", "failure": false}
     },
@@ -16154,7 +16182,7 @@
      "kind": "struct",
      "name": "RuinWorldPanel",
      "docs": "Where a page's panel is in a scene, for `ruin_world_trace`: in the space of what it's attached to, whose origin is\nthe page's middle, with x to the page's right, y up and z toward its reader.",
-     "size": {"64": 16, "32": 16},
+     "size": {"64": 20, "32": 20},
      "align": {"64": 4, "32": 4},
      "fields": [
       {
@@ -16174,8 +16202,46 @@
        "type": "f32",
        "offset": {"64": 12, "32": 12},
        "docs": "How far around its reader it goes, in degrees, as in `RuinWorldView`: 0 is flat."
+      },
+      {
+       "name": "bend",
+       "type": "u32",
+       "offset": {"64": 16, "32": 16},
+       "docs": "Which way it goes around: a `RUIN_BEND_` constant."
       }
      ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_world_place",
+     "docs": "Finds where a point of a page, in CSS pixels, is on its panel, for something of the scene's that goes there: writes its\nplace to `at` and the way the page faces there, a unit long, to `faces`, if that isn't null. False, writing nothing, for a\nnull `panel`, `point` or `at`.\n\n# Safety\n\n`panel` is null or points to a panel, `point` is null or points to two floats, and `at` and `faces` are null or point to\nthree writable floats each.",
+     "params": [
+      {
+       "name": "panel",
+       "type": {"pointer": "RuinWorldPanel", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {
+       "name": "point",
+       "type": {"pointer": "f32", "const": true},
+       "is": "array",
+       "count": "2",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "at", "type": {"pointer": "f32"}, "is": "array", "count": "3", "direction": "out", "null": "empty"},
+      {
+       "name": "faces",
+       "type": {"pointer": "f32"},
+       "is": "array",
+       "count": "3",
+       "direction": "out",
+       "null": "skipped"
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
     },
     {
      "kind": "function",

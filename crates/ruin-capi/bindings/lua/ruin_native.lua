@@ -1641,6 +1641,7 @@ struct RuinWorldView {
     float page[2];
     float scale;
     float curve;
+    uint32_t bend;
     float depth_view[4];
     float depth_decode[2];
     float near;
@@ -1659,16 +1660,18 @@ struct RuinWorldPanel {
     float page[2];
     float width;
     float curve;
+    uint32_t bend;
 };
 RuinChange ruin_document_set_in_world(RuinDocument *doc, bool in_world);
 bool ruin_document_in_world(RuinDocument *doc);
-bool ruin_document_curve(RuinDocument *doc, float *degrees);
+bool ruin_document_curve(RuinDocument *doc, float *degrees, uint32_t *bend);
 RuinWorldView ruin_world_view(float width, float height);
 bool ruin_world_record(const RuinWorldView *view, float *out);
 bool ruin_core_backdrop_in_world(RuinCore *core, uint32_t backdrop, uint32_t *pass, uint32_t *transform);
 bool ruin_core_in_world(RuinCore *core);
 const RuinRun *ruin_core_world_runs(RuinCore *core, uint32_t first, uint32_t end, size_t *count);
 RuinStr ruin_world_shader_hlsl(void);
+bool ruin_world_place(const RuinWorldPanel *panel, const float *point, float *at, float *faces);
 bool ruin_world_trace(const RuinWorldPanel *panel, const float *from, const float *along, float *point, float *distance);
 
 struct RuinShape {
@@ -2436,6 +2439,9 @@ return {
     RUIN_PIPELINE3D_HIDDEN = 7,
     RUIN_WORLD_FLOATS = 56,
     RUIN_WORLD_VERTICES = 10,
+    RUIN_BEND_Y = 0,
+    RUIN_BEND_X = 1,
+    RUIN_BEND_DOME = 2,
     RUIN_SHAPE_LETTER = 0,
     RUIN_SHAPE_BOX = 1,
     RUIN_SHAPE_BORDER = 2,
@@ -2565,8 +2571,8 @@ return {
         RuinPass3d = { 32, 32 },
         RuinCall3d = { 48, 48 },
         RuinBufferWrite3d = { 40, 32 },
-        RuinWorldView = { 180, 180 },
-        RuinWorldPanel = { 16, 16 },
+        RuinWorldView = { 184, 184 },
+        RuinWorldPanel = { 20, 20 },
         RuinShape = { 80, 80 },
         RuinContour = { 12, 12 },
         RuinShapePoint = { 8, 8 },

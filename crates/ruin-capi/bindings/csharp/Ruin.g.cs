@@ -3968,6 +3968,11 @@ namespace Ruin
         public float curve;
 
         /// <summary>
+        /// Which way it goes around: a `RUIN_BEND_` constant.
+        /// </summary>
+        public uint bend;
+
+        /// <summary>
         /// Where the view is in the depth texture, in its texels: x, y, width, height.
         /// </summary>
         public fixed float depth_view[4];
@@ -4054,6 +4059,11 @@ namespace Ruin
         /// How far around its reader it goes, in degrees, as in `RuinWorldView`: 0 is flat.
         /// </summary>
         public float curve;
+
+        /// <summary>
+        /// Which way it goes around: a `RUIN_BEND_` constant.
+        /// </summary>
+        public uint bend;
     }
 
     // shapes ------------------------------------------------------------------------------------------------------
@@ -14464,6 +14474,21 @@ namespace Ruin
         public const uint RUIN_WORLD_VERTICES = 10;
 
         /// <summary>
+        /// A panel bends side to side, about its upright axis.
+        /// </summary>
+        public const uint RUIN_BEND_Y = 0;
+
+        /// <summary>
+        /// It bends top to bottom, about the axis that goes across.
+        /// </summary>
+        public const uint RUIN_BEND_X = 1;
+
+        /// <summary>
+        /// It bends both ways, as part of a ball.
+        /// </summary>
+        public const uint RUIN_BEND_DOME = 2;
+
+        /// <summary>
         /// Tells the document whether it's drawn straight into a 3D scene, before its next update. Everything 3D on it then
         /// stands as far off the panel as it says, seen by the scene's camera and not by the page's own `perspective`.
         ///
@@ -14485,15 +14510,16 @@ namespace Ruin
         public static extern bool ruin_document_in_world(RuinDocument* doc);
 
         /// <summary>
-        /// Writes how far around its reader the page wants its panel to go to `degrees`, as its `:root`'s `-ruin-host-bend` has it
-        /// now, transitions included: false, writing nothing, when it leaves that to the app.
+        /// Writes how far around its reader the page wants its panel to go to `degrees`, and which way to `bend` (a `RUIN_BEND_`
+        /// constant), as its `:root`'s `-ruin-host-bend` has it now, transitions included: false, writing nothing, when it leaves
+        /// that to the app.
         ///
         /// Safety:
-        /// `doc` is null or a live document; `degrees` is null or writable.
+        /// `doc` is null or a live document; `degrees` and `bend` are null or writable.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
-        public static extern bool ruin_document_curve(RuinDocument* doc, float* degrees);
+        public static extern bool ruin_document_curve(RuinDocument* doc, float* degrees, uint* bend);
 
         /// <summary>
         /// A flat page of `width` by `height` pixels, as bright as the scene's white and hidden by what stands in front of it. The
@@ -14564,6 +14590,19 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_world_shader_hlsl();
+
+        /// <summary>
+        /// Finds where a point of a page, in CSS pixels, is on its panel, for something of the scene's that goes there: writes its
+        /// place to `at` and the way the page faces there, a unit long, to `faces`, if that isn't null. False, writing nothing, for a
+        /// null `panel`, `point` or `at`.
+        ///
+        /// Safety:
+        /// `panel` is null or points to a panel, `point` is null or points to two floats, and `at` and `faces` are null or point to
+        /// three writable floats each.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_world_place(RuinWorldPanel* panel, float* point, float* at, float* faces);
 
         /// <summary>
         /// Finds the point of a page that a ray meets, from a mouse, a crosshair or a hand: writes it to `point` in CSS pixels,

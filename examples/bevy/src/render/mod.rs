@@ -325,10 +325,10 @@ fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Loc
         seen.push((entity, false));
         let page = pages.entry((entity, false)).or_default();
         page.take(&mut live.drawn, live.place, order);
-        page.panel = (on.zip(live.bent)).map(|((panel, at, layers), curve)| Panel {
+        page.panel = (on.zip(live.bent)).map(|((panel, at, layers), bend)| Panel {
             panel: *panel,
             at: *at,
-            curve,
+            bend,
             time: (live.doc.time() % 1000.0) as f32,
             layers: layers.cloned().unwrap_or_default(),
             camera,

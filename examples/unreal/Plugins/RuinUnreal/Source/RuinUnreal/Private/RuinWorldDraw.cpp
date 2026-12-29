@@ -15,6 +15,7 @@
 #include "Ferreal/RuinView.h"
 #include "RuinPanelComponent.h"
 #include "RuinPanelSeen.h"
+#include "RuinPanelShape.h"
 #include "RuinRenderer.h"
 
 DECLARE_GPU_STAT(RuinWorld);
@@ -59,7 +60,7 @@ public:
 			const double Cm = It->Width / Size.X;
 			const FMatrix ToLocal(FPlane(0, -Cm, 0, 0), FPlane(0, 0, -Cm, 0), FPlane(Cm, 0, 0, 0), FPlane(0, 0, 0, 1));
 			const float Css = (float)It->PageSize.X / Size.X;
-			const float Angle = FMath::DegreesToRadians(It->GetCurve());
+			const FRuinPanelShape Bent = It->Shape();
 			const double Time = It->GetWorld()->GetTimeSeconds();
 			// As the hologram material has it.
 			const double Jump = FMath::Frac(FMath::Sin(FMath::Frac(FMath::Floor(Time * 30) * 12.9898 / UE_TWO_PI) * UE_TWO_PI) * 43758.5453);
@@ -69,11 +70,11 @@ public:
 			const float Ring = It->bPointer && It->bShowPointer ? (It->bPressed ? 7 : 11) / Css : 0;
 			const FLinearColor Color = It->PointerColor;
 			Now.Add({ Renderer, It->Seen, ToLocal * It->GetComponentTransform().ToMatrixWithScale(), It->Bounds,
-				FMath::Abs(Angle) < 1e-3f ? 0.f : Size.X / Angle, Css,
+				(float)(Bent.Radius / Cm), Css,
 				// Over so little that a page can lie on a surface: each thing on it fades by itself, so bright shows through dark.
 				FVector4f(It->Brightness, It->Opacity, It->Ghost, 0.2f),
 				FVector4f(It->ScanLines, (float)Flicker, (float)FMath::Fmod(Time, 1000.0 / 0.11), It->Behind),
-				FVector4f(It->PointerAt.X / Css, It->PointerAt.Y / Css, Ring, 0),
+				FVector4f(It->PointerAt.X / Css, It->PointerAt.Y / Css, Ring, Bent.Radius == 0 ? 0 : (float)Bent.Bend),
 				FVector4f(Color.R * Color.A, Color.G * Color.A, Color.B * Color.A, Color.A), It->Page });
 		}
 		ENQUEUE_RENDER_COMMAND(RuinWorldPanels)([Self = StaticCastSharedRef<FRuinWorldExtension>(AsShared()), Now = MoveTemp(Now)](FRHICommandListImmediate&) mutable
@@ -163,6 +164,12 @@ private:
 			World.Css = Panel.Css;
 			World.Mark = Panel.Mark;
 			World.MarkColor = Panel.MarkColor;
+			if (World.Mark.W == (float)ERuinBend::TopToBottom)
+			{
+				// The shader bends about y alone: the space it bends this one in has x and y in each other's places.
+				for (FVector3f* Way : { &World.Eye, &World.Ray, &World.RayX, &World.RayY }) { Swap(Way->X, Way->Y); }
+				for (int32 C = 0; C < 4; ++C) { Swap(World.PanelToClip.M[0][C], World.PanelToClip.M[1][C]); }
+			}
 			// From behind a flat one there's nothing to draw when it doesn't show there.
 			if (World.Radius == 0 && World.Eye.Z <= 0 && Panel.Wear.W <= 0) { continue; }
 			FRuinSurface Surface;

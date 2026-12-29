@@ -716,14 +716,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let v = if i.eat_ident("auto") {
                 None
             } else {
-                // The axis and the angle in either order, as in `rotate`. A page bends about its upright axis only.
-                let named = i.eat_ident("y");
-                // A panel that goes all the way around meets itself.
-                let angle = i.angle().filter(|a| a.abs() < 360.0).ok_or(None)?;
-                if !named && !i.eat_ident("y") {
+                // The way and the angle in either order, as in `rotate`.
+                let way = crate::style::Bend::named(i);
+                let angle = i.angle().ok_or(None)?;
+                let bend = way.or_else(|| crate::style::Bend::named(i)).ok_or(None)?(angle);
+                if angle.abs() > bend.most() {
                     return Err(None);
                 }
-                Some(angle)
+                Some(bend)
             };
             push(out, Decl::HostBend(v));
         }

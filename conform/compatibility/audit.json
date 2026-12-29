@@ -2035,13 +2035,13 @@
     {
       "kind": "property",
       "name": "-ruin-host-bend",
-      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or y and an angle, less than 0 to bulge toward the reader. Transitions and animates. A page in a window ignores it. Its name in 0.220, -ruin-bend, still works.",
+      "note": "On :root, how far around its reader the panel goes that an app shows the page on in a 3D scene: auto (the app's own choice), or an angle and which way: y (its sides come closer), x (its top and bottom do) or dome (all of them, as part of a ball, 180 degrees at most). Less than 0 bulges toward the reader. Transitions and animates. A page in a window ignores it. Its name in 0.220, -ruin-bend, still works.",
       "evidence": "crates/ruin/src/document/tests/curve.rs",
       "proposal": {
         "name": "CSS bend(), csswg-drafts issue 6293",
         "href": "https://github.com/w3c/csswg-drafts/issues/6293",
         "stage": "An open issue since 2021 with no specification text.",
-        "differs": "The proposal is a set of transform functions for any element. Ruin's is a property for the panel the page is on, not an element: it bends about its upright axis, by the angle that WebXR's cylinder layers have."
+        "differs": "The proposal is a set of transform functions for any element. Ruin's is a property for the panel the page is on, not an element: about y or x it bends by the angle that WebXR's cylinder layers have, and dome is Ruin's own."
       }
     },
     {

@@ -160,7 +160,7 @@ stands off it ([how](../../docs/world.md)):
 Handle = World->AddRenderCallback(ERenderStage::AfterTranslucency, [this](FRenderContext& Context)
 {
     RuinWorldView View = PanelView(Context, Place, WidthInMeters, PageWidth, PageHeight);
-    ruin_document_curve(Page, &View.curve);
+    ruin_document_curve(Page, &View.curve, &View.bend);
     Panel.DrawInWorld(Context, Core, Page, View);
 });
 ```

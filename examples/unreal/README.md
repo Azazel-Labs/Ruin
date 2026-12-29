@@ -186,7 +186,8 @@ Panel->Ghost = 0.2;                      // how much of its text shows through w
 ```
 
 The page can bend its panel itself, over `Curve`, and animate it: `:root { -ruin-host-bend: y 40deg; transition: -ruin-host-bend .5s }`.
-`GetCurve()` says how it's bent now.
+`GetCurve()` says how far it's bent now. Side to side is one way: `Bend`, and `x` or `dome` in place of the `y`, has it go top to
+bottom, or both ways as part of a ball; `GetBend()` says which.
 
 It faces along its X axis.
 
