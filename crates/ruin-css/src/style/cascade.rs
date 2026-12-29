@@ -550,6 +550,8 @@ struct Scratch {
     matched_ids: FastMap<Box<[(u32, u32)]>, u32>,
     /// What elements of the same tag and classes may match.
     kinds: kinds::Kinds,
+    /// The room for an element's declarations, which it holds none of between elements.
+    declared: Vec<Declared<'static>>,
     resolved: Vec<rollback::ScopedDecl>,
     /// An element's inline declarations, and the lists parsing them reuses.
     inline: Vec<Declaration>,

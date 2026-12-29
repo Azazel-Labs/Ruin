@@ -1,7 +1,7 @@
 //! Cascading declarations into a computed style, and substituting var().
 
 use super::functions::Against;
-use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
+use super::rollback::{ScopedDecl, prioritize, rollback};
 use super::*;
 use crate::style::computed::FontSizeAdjust;
 use crate::style::told;
@@ -9,10 +9,31 @@ use calls::Around;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
-pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn cascade_into<'d>(
     style: &mut ComputedStyle,
     parent: &ComputedStyle,
-    matched: impl Fn() -> I,
+    matched: impl Iterator<Item = Declared<'d>>,
+    root: Root,
+    viewport: (f32, f32),
+    work: &mut Work<'_, '_, '_>,
+) {
+    let mut list = emptied(std::mem::take(work.declared));
+    list.extend(matched);
+    cascade(style, parent, &list, root, viewport, work);
+    *work.declared = emptied(list);
+}
+
+/// The room `list` has, for declarations of another cascade.
+fn emptied<'b>(mut list: Vec<Declared<'_>>) -> Vec<Declared<'b>> {
+    list.clear();
+    list.into_iter().map(|_| unreachable!("it was cleared")).collect()
+}
+
+/// [`cascade_into`] of declarations that are in a list, so that this is compiled once and not for each way they're found.
+fn cascade(
+    style: &mut ComputedStyle,
+    parent: &ComputedStyle,
+    matched: &[Declared<'_>],
     root: Root,
     viewport: (f32, f32),
     work: &mut Work<'_, '_, '_>,
@@ -33,7 +54,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         viewport,
     };
     let samples = work.samples.take();
-    let declares = matched().any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)));
+    let declares = matched
+        .iter()
+        .any(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)));
     let fix = !registry.is_empty() && {
         match &work.fixing {
             Some((set, fix)) if Arc::ptr_eq(set, &style.custom) => *fix,
@@ -63,9 +86,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         let declarations = &mut *work.resolved;
         declarations.clear();
         declarations.extend(
-            matched()
+            matched
+                .iter()
                 .filter(|(_, d, _, _)| matches!(d.decl, Decl::Custom(..) | Decl::CustomWide(..)))
-                .map(|(_, d, _, scope)| ScopedDecl {
+                .map(|&(_, d, _, scope)| ScopedDecl {
                     #[cfg(feature = "inspect")]
                     trace: work.trace.as_mut().map(|t| t.record(d, &d.decl, scope)),
                     decl: d.decl.clone(),
@@ -105,9 +129,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 _ => {}
             }
         }
-        calls::customs(custom, declarations, around, &matched, work.ctx);
+        calls::customs(custom, declarations, around, matched, work.ctx);
         if !registry.is_empty() {
-            registered::fix(custom, parent, registry, declarations, &matched, work.ctx, &mut late);
+            registered::fix(custom, parent, registry, declarations, matched, work.ctx, &mut late);
         }
         if let Some(samples) = samples {
             registered::sample(custom, samples, declarations, &mut late);
@@ -117,7 +141,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     }
     let ctx = &mut *work.ctx;
     // The element's color scheme next: `light-dark()` in everything else chooses by it.
-    if matched().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
+    if matched.iter().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
         let resolved = &mut *work.resolved;
         resolved.clear();
         let against = Against {
@@ -125,7 +149,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
             dark: false,
             accent: environment.accent,
         };
-        for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
+        for &(src, d, _, scope) in matched.iter().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {
                 Decl::Pending { name, value } => {
                     resolve_var(name, value, style, Around { against, ..around }, src, d, ctx)
@@ -150,7 +174,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     // Substitute `var()`s, `env()`s and `light-dark()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
     resolved.clear();
-    for (src, d, kept, scope) in matched() {
+    for &(src, d, kept, scope) in matched {
         match &d.decl {
             Decl::Pending { name, value } => {
                 let key = (
@@ -319,7 +343,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         style.sample_shown(samples);
     }
     // Registered values in relative lengths are the element's: its children inherit them in pixels.
-    registered::finish(style, parent, late, root, viewport, &matched, work);
+    registered::finish(style, parent, late, root, viewport, matched, work);
 }
 
 /// A declaration using `var()`, `env()`, `light-dark()`, `sibling-index()` or `sibling-count()`, substituted and

@@ -179,6 +179,7 @@ impl Cascader<'_> {
             matched,
             vars,
             resolved,
+            declared,
             customs,
             custom,
             fixing,
@@ -208,6 +209,7 @@ impl Cascader<'_> {
             animation_reverts: false,
             vars,
             resolved,
+            declared,
             customs,
             custom,
             registry: &self.index.properties,
@@ -220,7 +222,7 @@ impl Cascader<'_> {
             fonts: &mut None,
             ctx: &mut ctx,
         };
-        cascade_into(&mut style, own, decls, *root, self.viewport, &mut work);
+        cascade_into(&mut style, own, decls(), *root, self.viewport, &mut work);
         // Which it says: a value that's to be inherited is the highlight's of the element outside.
         let sets = |name: &str| {
             let last = work.resolved.iter().rfind(|d| d.decl.longhand_name() == name);

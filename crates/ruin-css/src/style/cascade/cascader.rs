@@ -814,6 +814,7 @@ impl<'a> Cascader<'a> {
             presentation,
             vars,
             resolved,
+            declared,
             customs,
             custom,
             fixing,
@@ -919,6 +920,7 @@ impl<'a> Cascader<'a> {
             animation_reverts: self.animation_reverts,
             vars,
             resolved,
+            declared,
             customs,
             custom,
             registry: &self.index.properties,
@@ -931,7 +933,7 @@ impl<'a> Cascader<'a> {
             fonts: &mut self.fonts,
             ctx: &mut ctx,
         };
-        cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        cascade_into(&mut style, parent_style, decls(), style_root, self.viewport, &mut work);
         if let Some(was) = was {
             let was = &slab[was.0 as usize];
             if style.leaves_from(was) {
@@ -997,7 +999,7 @@ impl<'a> Cascader<'a> {
                 cascade_into(
                     &mut pseudo,
                     parent,
-                    || decls_in(kinds),
+                    decls_in(kinds),
                     style_root,
                     self.viewport,
                     &mut work,
@@ -1289,6 +1291,9 @@ pub(crate) struct Resolved {
     pub(crate) reads_environment: bool,
 }
 
+/// A declaration that applies to an element: its sheet, whether it lives in one, and where it is in the cascade.
+pub(crate) type Declared<'d> = (SourceId, &'d Declaration, bool, Scope);
+
 /// What cascading reuses from element to element.
 pub(crate) struct Work<'a, 'c, 'f> {
     #[cfg(feature = "inspect")]
@@ -1297,6 +1302,8 @@ pub(crate) struct Work<'a, 'c, 'f> {
     /// `var()` declarations resolved so far, by the declaration's and the custom properties' addresses:
     /// elements that inherit the same custom properties share the work of substituting and parsing.
     pub(crate) vars: &'a mut FastMap<VarKey, Resolved>,
+    /// See [`Scratch`].
+    pub(crate) declared: &'a mut Vec<Declared<'static>>,
     /// The element's declarations with `var()`s substituted, in cascade order.
     pub(crate) resolved: &'a mut Vec<rollback::ScopedDecl>,
     /// See [`Scratch`].

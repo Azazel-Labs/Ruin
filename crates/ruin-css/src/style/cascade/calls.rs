@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use super::functions::{self, Against};
 use super::resolve::push_apart;
-use super::rollback::{Scope, ScopedDecl};
-use super::{Ctx, Declaration};
+use super::rollback::ScopedDecl;
+use super::{Ctx, Declared};
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::calc::tree::Siblings;
 use crate::style::computed::ComputedStyle;
@@ -245,11 +245,11 @@ pub(crate) fn value(
 
 /// Works out the calls in the custom properties an element declares, `declared`, in place in `custom`, its set so
 /// far, reporting what's wrong with them.
-pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn customs(
     custom: &mut Vec<(Arc<str>, Arc<str>)>,
     declared: &[ScopedDecl],
     around: Around<'_>,
-    matched: &impl Fn() -> I,
+    matched: &[Declared<'_>],
     ctx: &mut Ctx<'_>,
 ) {
     let names: Vec<&Arc<str>> = declared
@@ -310,10 +310,10 @@ pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
         if matches!(failure, Failure::Undefined(_)) {
             continue;
         }
-        let at = matched()
-            .filter(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == name))
-            .last();
-        if let Some((src, d, _, _)) = at {
+        let at = matched
+            .iter()
+            .rfind(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == name));
+        if let Some(&(src, d, _, _)) = at {
             ctx.report(failure.diagnostic(&name, around.functions, src, d.span));
         }
     }

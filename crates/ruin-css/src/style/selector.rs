@@ -1242,7 +1242,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             return false;
         }
     }
-    c.languages.iter().all(|language| language.matches(tree, node, ma))
+    // Asked first, as almost no selector has one, and this runs for each that may match.
+    (c.languages.is_empty() || c.languages.iter().all(|language| language.matches(tree, node, ma)))
         && c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
         && c.filtered_nth.iter().all(|nth| nth.matches(tree, node, ma, key))
         && c.has.iter().all(|has| has.matches(tree, node, ma))

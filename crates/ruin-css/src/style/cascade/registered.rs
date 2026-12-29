@@ -1,7 +1,7 @@
 //! Registered custom properties in the cascade: initial values where nothing sets them, no inheritance for
 //! those that don't inherit, and declared values computed against their syntax (invalid ones reported).
 
-use super::rollback::{Scope, ScopedDecl};
+use super::rollback::ScopedDecl;
 use super::*;
 use crate::style::property::{Invalid, Registration, Registry, Sample};
 use crate::style::told;
@@ -45,16 +45,11 @@ fn fallback(r: &Registration, parent: &ComputedStyle) -> Option<Arc<str>> {
 }
 
 /// Reports `r`'s declared value `text` that doesn't compute against its syntax.
-fn report<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
-    r: &Registration,
-    text: Option<&str>,
-    matched: &impl Fn() -> I,
-    ctx: &mut Ctx<'_>,
-) {
-    let declared = matched()
-        .filter(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == r.name))
-        .last();
-    let Some((src, d, _, _)) = declared else { return };
+fn report(r: &Registration, text: Option<&str>, matched: &[Declared<'_>], ctx: &mut Ctx<'_>) {
+    let declared = matched
+        .iter()
+        .rfind(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == r.name));
+    let Some(&(src, d, _, _)) = declared else { return };
     let to = if r.inherits { "inherited" } else { "initial" };
     let message = match text.map(told::bare) {
         Some(text) => format!(
@@ -76,12 +71,12 @@ fn report<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
 
 /// Fixes up an element's custom properties `custom` (inherited, then its declarations `declared` applied) for
 /// the registered ones in `registry`.
-pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn fix(
     custom: &mut Vec<(Arc<str>, Arc<str>)>,
     parent: &ComputedStyle,
     registry: &Registry,
     declared: &[ScopedDecl],
-    matched: &impl Fn() -> I,
+    matched: &[Declared<'_>],
     ctx: &mut Ctx<'_>,
     late: &mut Late,
 ) {
@@ -179,13 +174,13 @@ pub(crate) fn sample(
 
 /// Finishes the element's registered properties once its other values are computed: relative lengths in
 /// pixels, and what it had before samples kept.
-pub(crate) fn finish<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn finish(
     style: &mut ComputedStyle,
     parent: &ComputedStyle,
     late: Late,
     root: Root,
     viewport: (f32, f32),
-    matched: &impl Fn() -> I,
+    matched: &[Declared<'_>],
     work: &mut Work<'_, '_, '_>,
 ) {
     let Late { relative, base } = late;
