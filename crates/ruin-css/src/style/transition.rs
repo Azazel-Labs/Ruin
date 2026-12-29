@@ -1061,6 +1061,7 @@ impl Track {
 /// The values of an element's animatable properties, as [`AnimatedValue`]s of them: what a transition starts
 /// from when they change.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AnimatedValues {
     pub color: Color,
     pub text_fill_color: Color,
