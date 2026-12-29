@@ -5,13 +5,15 @@ mod find;
 mod install;
 mod list;
 mod openharmony;
+mod platforms;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use find::{Found, env, home};
 pub(crate) use find::{Places, exe};
-use list::{File, Newest, PLATFORMS, Platform, TOOLS, Tool, Version, Way, tool};
+use list::{File, Newest, TOOLS, Tool, Version, Way, tool};
+use platforms::{PLATFORMS, Platform};
 
 use crate::{get, newer};
 
