@@ -1571,8 +1571,9 @@ these sizes, 96 help only very light fonts, and 128 are worse for small text, wh
 0.3 to 1.2 milliseconds to make where a mask takes 2 to 8 microseconds, so a page's are made ahead on several threads, as
 its masks are (`ruin::render`'s `letters.rs`). That's why still text waits until 48 pixels, though at its real size it
 looks the same from 18: opening a page of 250 Chinese characters would take 82 milliseconds more on four ARM cores, 310
-on one thread, and 16 MB of atlas. A transform that only moves leaves text still. What a transition scales or turns is
-drawn one way for as long as it runs, by the most it scales to (`cpu::Motion`): the GPU moves what it was given and can't
+on one thread, and 16 MB of atlas. A transform that only moves leaves text still, and so does one that turns it by
+quarters or mirrors it onto whole pixels, as vertical text's does: a mask's texels are pixels there too. What a
+transition scales or turns is drawn one way for as long as it runs, by the most it scales to (`cpu::Motion`): the GPU moves what it was given and can't
 change it halfway. A patch that would have text drawn the other way builds again (`ruin::render`'s `shown.rs`).
 
 **3D transforms in perspective draw directly.** A `Cmd::PushProjection` is a transform record like a

@@ -6,7 +6,7 @@ use super::*;
 /// What may become of a transform while the text inside stays drawn as a build would: from masks or from fields.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TextLimits {
-    /// Whether it must stay one that only moves, or one that doesn't.
+    /// Whether it must stay one that only moves, one that only turns or mirrors whole pixels, or neither.
     pub(crate) by_shape: bool,
     /// How much the transition that moves it may scale it at most, from and to ([`Motion::most`]).
     pub(crate) motion: [f32; 2],
@@ -30,9 +30,15 @@ impl XfInfo {
 
     /// Whether the text inside is as a build would draw it with `xf`, what a patch makes of it.
     pub(crate) fn holds_text(&self, xf: &Xf) -> bool {
+        !self.text.by_shape || (self.xf.motion.reshapes && xf.motion.reshapes) || shape(&self.xf) == shape(xf)
+    }
+
+    /// Whether the text inside is as a build would draw it when this one, which only moves from `outer` and is drawn from its
+    /// record ([`XfInfo::relative`]), becomes `local`.
+    pub(crate) fn holds_text_moved(&self, outer: &Xf, local: &vector::Transform) -> bool {
         !self.text.by_shape
-            || (self.xf.motion.reshapes && xf.motion.reshapes)
-            || vector::is_translation(&self.xf.fwd) == vector::is_translation(&xf.fwd)
+            || shape(outer) != [false, true]
+            || vector::keeps_pixels(&self.local) == vector::keeps_pixels(local)
     }
 
     /// Whether it is with another transition moving it, that scales or turns it if it `reshapes` and scales it by `most`.
@@ -42,14 +48,25 @@ impl XfInfo {
     }
 }
 
+/// What of `xf` says how text inside is drawn: whether it only moves, and whether it keeps to whole pixels otherwise.
+fn shape(xf: &Xf) -> [bool; 2] {
+    let moves = xf.moves_only();
+    [moves, !moves && xf.keeps_pixels]
+}
+
 impl Build {
     /// [`Xf::shows_text`] of the open transform, without composing one that only moves from its parent's.
     #[inline]
     pub(crate) fn shows_text(&self) -> Option<Shown> {
         let i = &self.xf_info[self.xform as usize];
         match i.relative {
-            true if vector::is_translation(&i.local) => self.xf_info[i.parent as usize].xf.shows_text(),
-            true => self.xf().shows_text(),
+            true => {
+                let outer = &self.xf_info[i.parent as usize].xf;
+                match vector::is_translation(&i.local) && shape(outer) != [false, true] {
+                    true => outer.shows_text(),
+                    false => self.xf().shows_text(),
+                }
+            }
             false => i.xf.shows_text(),
         }
     }

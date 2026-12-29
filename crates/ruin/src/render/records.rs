@@ -481,6 +481,7 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
         scale: outer.scale,
         persp: None,
         motion: outer.motion,
+        keeps_pixels: outer.keeps_pixels && vector::keeps_pixels(local),
     }
 }
 

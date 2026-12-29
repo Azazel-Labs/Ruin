@@ -871,8 +871,12 @@ impl RenderCore {
                             deep_from = deep_from.min(k);
                         }
                     }
+                    // Text inside one drawn from its record may come to be drawn otherwise.
+                    let holds_text = b.xf_info.get(k).is_none_or(|info| {
+                        !info.relative || info.holds_text_moved(&b.xf_info[info.parent as usize].xf, t)
+                    });
                     match b.xf_info.get_mut(k) {
-                        Some(info) if info.moving != motion.is_some() => {
+                        Some(info) if info.moving != motion.is_some() || !holds_text => {
                             (ok, why) = (false, RenderFallback::TransformChanged);
                             break;
                         }

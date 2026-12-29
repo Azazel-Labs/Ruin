@@ -54,6 +54,17 @@ pub fn is_translation(t: &Transform) -> bool {
     t[0] == 1.0 && t[1] == 0.0 && t[2] == 0.0 && t[3] == 1.0
 }
 
+/// Whether `t` takes whole pixels to whole pixels: it moves them by a whole number of them, and at most turns them by
+/// quarters or mirrors them. Give or take rounding, as `rotate(180deg)`'s sine isn't quite 0: up to a 256th of a pixel,
+/// which covers no pixel a 255th more or less.
+pub fn keeps_pixels(t: &Transform) -> bool {
+    let near = |v: f32, to: f32| (v - to).abs() < 1e-5;
+    let [a, b, c, d, e, f] = t.map(f32::abs);
+    let whole = |v: f32| (v - v.round()).abs() <= 1.0 / 256.0;
+    let (along, across) = (near(a, 1.0) && near(d, 1.0), near(b, 1.0) && near(c, 1.0));
+    ((along && near(b, 0.0) && near(c, 0.0)) || (across && near(a, 0.0) && near(d, 0.0))) && whole(e) && whole(f)
+}
+
 /// The bounds of the rectangle `x0, y0, x1, y1` through `t`.
 pub fn bounds(t: &Transform, r: [f32; 4]) -> [f32; 4] {
     let ps = [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].map(|p| apply(t, p));

@@ -19,6 +19,9 @@ pub struct Xf {
     pub persp: Option<Persp>,
     /// What transitions make of it while they run.
     pub motion: Motion,
+    /// Whether it and each one around it takes whole pixels to whole pixels ([`vector::keeps_pixels`]), and none is moved
+    /// by a transition.
+    pub keeps_pixels: bool,
 }
 
 /// A transform seen in perspective, both ways: `inv` takes device points back to local ones, `fwd` is it inverted
@@ -42,6 +45,7 @@ const FLAT: Xf = Xf {
         most: 0.0,
         reshapes: false,
     },
+    keeps_pixels: false,
 };
 
 /// How much `m` scales lengths, the same all round or on average.
@@ -59,6 +63,7 @@ impl Xf {
             most: 1.0,
             reshapes: false,
         },
+        keeps_pixels: true,
     };
 
     pub fn new(fwd: Transform) -> Xf {
@@ -75,6 +80,7 @@ impl Xf {
                 most: scale,
                 reshapes: false,
             },
+            keeps_pixels: vector::keeps_pixels(&fwd),
         }
     }
 
@@ -103,6 +109,7 @@ impl Xf {
             scale: 1.0,
             persp: Some(Persp { fwd, inv, depth }),
             motion: Xf::IDENTITY.motion,
+            keeps_pixels: false,
         }
     }
 
@@ -113,6 +120,7 @@ impl Xf {
             None => {
                 let mut xf = Xf::new(vector::concat(&self.fwd, t));
                 xf.motion.reshapes = self.motion.reshapes;
+                xf.keeps_pixels = self.keeps_pixels && vector::keeps_pixels(t);
                 if self.motion.most != self.scale {
                     xf.motion.most = self.motion.most * plane_scale(t);
                 }

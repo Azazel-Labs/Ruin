@@ -894,9 +894,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   fits both its box's width and height.
   Text of 48 device pixels to the em and up, and text a transform or a transition scales or turns from 20 up, as big as
   it gets, is drawn from each glyph's multi-channel distance field (MSDF), 64 texels to the em: one field per glyph
-  serves every size, so text stays sharp as it's zoomed and turned, without a mask per size. Other text is drawn from
-  coverage masks, cached for each size. `Document::set_text_fields` (`ruin_document_set_text_fields` in C and C#,
-  `set_text_fields` in Godot, `SetTextFields` in Unreal) changes all three numbers: `from`, `zoomed_from` and `em`.
+  serves every size, so text stays sharp as it's zoomed and turned, without a mask per size. Other text, vertical text
+  on whole pixels too, is drawn from coverage masks, cached for each size. `Document::set_text_fields`
+  (`ruin_document_set_text_fields` in C and C#, `set_text_fields` in Godot, `SetTextFields` in Unreal) changes all three numbers: `from`, `zoomed_from` and `em`.
   `from: 20.0` draws still text from fields as soon, which looks the same: a field takes about 40 times the memory of one
   size's mask and some hundred times as long to make, so a page with much text takes longer to open, by a tenth of a
   second for 250 Chinese characters on four slow cores. `from: 0.0` draws all text from them.

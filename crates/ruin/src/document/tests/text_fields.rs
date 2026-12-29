@@ -67,3 +67,43 @@ fn fields_there_cannot_be_are_refused() {
     assert_eq!(set(&mut doc, 0.0, 16.0), Change::Changed);
     assert_eq!(set(&mut doc, f32::INFINITY, 256.0), Change::Changed);
 }
+
+/// Ahem's letters are squares. Where their sides are on pixels' sides, each pixel is covered whole or not at all, as by a
+/// box, in vertical text and mirrored or turned text too.
+#[test]
+fn square_letters_turned_or_mirrored_cover_whole_pixels() {
+    for (size, style) in [
+        (20, "writing-mode: vertical-rl"),
+        (20, "writing-mode: vertical-lr"),
+        (20, "writing-mode: sideways-lr"),
+        (30, "writing-mode: vertical-rl"),
+        (40, "writing-mode: vertical-lr"),
+        (20, "width: 200px; transform: scaleX(-1)"),
+        (
+            20,
+            "margin: 80px 8px; width: 200px; height: 100px; transform: rotate(90deg)",
+        ),
+    ] {
+        let html = format!("<style>p {{ margin: 8px; font: {size}px/1 Ahem; {style} }}</style><p>XX XXX<br>X X</p>");
+        let mut doc = Document::from_html("squares", &html);
+        doc.add_font(
+            "Ahem",
+            include_bytes!("../../../../../conform/fonts/Ahem.ttf").to_vec(),
+            FaceInfo::default(),
+        );
+        step(&mut doc, |_| {});
+        let list = list(&doc);
+        let image = crate::paint::cpu::render(&list, doc.engine_mut());
+        let mut seen = std::collections::BTreeMap::new();
+        for p in image.pixels.as_chunks::<4>().0 {
+            *seen.entry(p[3]).or_insert(0) += 1;
+        }
+        let covered = seen.remove(&255);
+        seen.remove(&0);
+        assert_eq!(
+            (covered, seen),
+            (Some(7 * size * size), Default::default()),
+            "{size} pixels, {style}"
+        );
+    }
+}
