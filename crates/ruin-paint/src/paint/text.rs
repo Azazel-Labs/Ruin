@@ -843,8 +843,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The left and right edges text `t`'s lines end at, in its paragraph, when its container clips it and asks for an
-    /// ellipsis and a line runs past its end, or when a `line-clamp` cut lines after its last: the container's
-    /// content edges. None otherwise.
+    /// ellipsis and a line runs past its end: the container's content edges. None otherwise.
     pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<[f32; 2]> {
         if !self.may_cut(t) {
             return None;
@@ -864,7 +863,7 @@ impl<'a> Builder<'a> {
         };
         let (limits, rtl) = ([left, right], self.ends_left(t));
         let over = |l: &Line| past(l, t.shift(l), limits, rtl);
-        (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limits)
+        t.paragraph.lines.iter().any(over).then_some(limits)
     }
 
     /// Whether the lines of text `t`'s container end at its left.
@@ -874,15 +873,9 @@ impl<'a> Builder<'a> {
             .is_some_and(|s| s.direction == crate::style::computed::TextDirection::Rtl)
     }
 
-    /// Whether text `t`'s lines may be cut short with an ellipsis: when its container clips it and asks for
-    /// one, or a `line-clamp` cut lines after its last.
-    pub(crate) fn may_cut(&self, t: &TextLayout) -> bool {
-        t.paragraph.clamped || self.ellipsizes(t)
-    }
-
     /// Whether text `t`'s container clips it and asks for an ellipsis, so that each line running past its end
     /// is cut short.
-    fn ellipsizes(&self, t: &TextLayout) -> bool {
+    pub(crate) fn may_cut(&self, t: &TextLayout) -> bool {
         self.styles.get(t.owner).is_some_and(|s| {
             let along = if t.turn().is_some() { s.overflow_y } else { s.overflow_x };
             s.text_overflow == TextOverflow::Ellipsis && along != Overflow::Visible
@@ -896,20 +889,15 @@ impl<'a> Builder<'a> {
         let Some(limits) = self.cut_limit(t) else {
             return;
         };
-        let ends_left = self.ends_left(t);
+        let rtl = self.ends_left(t);
         let p = &t.paragraph;
-        let each = self.ellipsizes(t);
         // Where glyphs are on their line, wherever `position: relative` moves them.
         let own = |g: &crate::text::Glyph| g.x - t.moved(g.cluster as usize).0;
         for (n, line) in p.lines.iter().enumerate() {
             let shift = t.shift(line);
-            // A clamped paragraph's last line always ends in one, after its last letter if there's room.
-            let clamp = p.clamped && n + 1 == p.lines.len();
-            if !clamp && (!each || !past(line, shift, limits, ends_left)) {
+            if !past(line, shift, limits, rtl) {
                 continue;
             }
-            // A clamp's goes where the line's own text ends, which may differ from its container's.
-            let rtl = if clamp { line.rtl } else { ends_left };
             let [left, right] = limits;
             let glyphs = &p.glyphs[line.glyphs.clone()];
             let over = if rtl {

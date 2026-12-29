@@ -588,6 +588,7 @@ impl Built {
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
                         || info.floated != lifted_out(style)
+                        || info.clamps != style.clamped_to().is_some()
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
@@ -1247,10 +1248,40 @@ impl boxes::Measure for Measurer<'_> {
             .map_or(crate::flow::Point::ZERO, |(leaf, _)| leaf.float_moved(width, i))
     }
 
+    fn cuts(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+        float: bool,
+    ) -> bool {
+        let Some((leaf, engine)) = self.sized(kind, boxes) else {
+            return false;
+        };
+        leaf.cuts(engine, width, bands, i, float)
+    }
+
     fn clear_bands(&mut self, kind: Kind) {
         if let Some((leaf, _)) = self.of(kind) {
             let other = leaf.set_bands(&[]);
             self.rebanded |= other;
+        }
+    }
+
+    fn clamp(&mut self, kind: Kind, lines: Option<u16>, cut: bool) {
+        if let Some((leaf, _)) = self.of(kind) {
+            self.rebanded |= leaf.clamp(lines, cut);
+        }
+    }
+
+    fn bottoms(&mut self, kind: Kind, width: f32, bands: &[crate::text::Band], out: &mut Vec<f32>) {
+        out.clear();
+        if let Some((leaf, engine)) = self.of(kind) {
+            let params = leaf.params(Some(width + 1e-3), crate::text::TextAlign::Left);
+            let p = leaf.laid(engine, &params, bands);
+            out.extend(p.lines.iter().map(|l| l.top + l.height));
         }
     }
 

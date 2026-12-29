@@ -191,7 +191,7 @@ impl Decl {
             Self::OverflowWrap(..) => "overflow-wrap",
             Self::WordBreak(..) => "word-break",
             Self::TextOverflow(..) => "text-overflow",
-            Self::LineClamp(..) => "line-clamp",
+            Self::Clamp(c) => c.name(),
             Self::TextFit(..) => "text-fit",
             Self::TextTransform(..) => "text-transform",
             Self::LetterSpacing(..) => "letter-spacing",
@@ -327,7 +327,6 @@ pub(crate) fn canonical(name: &str) -> &str {
         "font-stretch" => "font-width",
         "word-wrap" => "overflow-wrap",
         "-ruin-bend" => "-ruin-host-bend",
-        "-webkit-line-clamp" => "line-clamp",
         other => other,
     }
 }

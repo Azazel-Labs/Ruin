@@ -22,11 +22,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     pub dummy: core::marker::PhantomData<S>,
     /// What layout strategy should be used?
     pub display: Display,
-    /// Whether a child is display:table or not. This affects children of block layouts.
-    pub item_is_table: bool,
-    /// Is it a replaced element like an image or video? Implies `is_compressible_replaced`.
-    /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
-    pub item_is_replaced: bool,
+    /// What it is to the box that lays it out
+    pub item: ItemKind,
     /// Is its width a form control's own, standing in for `auto` (see
     /// [`CoreStyle::stretches_auto_width`])?
     pub item_stretches_auto_width: bool,
@@ -49,6 +46,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     /// The size size containment takes the box's content for, in the axes it's contained in (CSS
     /// `contain-intrinsic-size`)
     pub contain_intrinsic: Size<f32>,
+    /// What its content is clamped to (CSS `continue`)
+    pub clamp: Option<crate::flow::Clamp>,
 
     // Position properties
     /// What should the `position` value of this struct use as a base offset?
@@ -162,8 +161,7 @@ impl<S: CheapCloneStr> Style<S> {
     pub const DEFAULT: Style<S> = Style {
         dummy: core::marker::PhantomData,
         display: Display::DEFAULT,
-        item_is_table: false,
-        item_is_replaced: false,
+        item: ItemKind::Plain,
         item_stretches_auto_width: false,
         item_is_natural_size: false,
         line_baseline: LineBaseline::Content,
@@ -176,6 +174,7 @@ impl<S: CheapCloneStr> Style<S> {
         scrollbars: Scrollbars::NONE,
         contain: Contain::NONE,
         contain_intrinsic: Size::ZERO,
+        clamp: None,
         position: Position::Static,
         inset: Rect::auto(),
         margin: Rect::zero(),
@@ -247,11 +246,11 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn is_compressible_replaced(&self) -> bool {
-        self.item_is_replaced
+        matches!(self.item, ItemKind::Compressible | ItemKind::Replaced)
     }
     #[inline(always)]
     fn is_replaced(&self) -> bool {
-        self.item_is_replaced
+        self.item == ItemKind::Replaced
     }
     #[inline(always)]
     fn is_natural_size(&self) -> bool {
@@ -354,7 +353,7 @@ impl<S: CheapCloneStr> OofItemStyle for Style<S> {
     }
     #[inline(always)]
     fn is_table(&self) -> bool {
-        self.item_is_table
+        self.item == ItemKind::Table
     }
     #[inline(always)]
     fn grid_row(&self) -> Line<GridPlacement<S>> {
@@ -507,6 +506,11 @@ impl<S: CheapCloneStr> BlockContainerStyle for Style<S> {
     fn justify_items(&self) -> AlignItems {
         self.justify_items
     }
+
+    #[inline(always)]
+    fn clamp(&self) -> Option<crate::flow::Clamp> {
+        self.clamp
+    }
 }
 
 impl<T: BlockContainerStyle> BlockContainerStyle for &'_ T {
@@ -524,12 +528,17 @@ impl<T: BlockContainerStyle> BlockContainerStyle for &'_ T {
     fn justify_items(&self) -> AlignItems {
         (*self).justify_items()
     }
+
+    #[inline(always)]
+    fn clamp(&self) -> Option<crate::flow::Clamp> {
+        (*self).clamp()
+    }
 }
 
 impl<S: CheapCloneStr> BlockItemStyle for Style<S> {
     #[inline(always)]
     fn is_table(&self) -> bool {
-        self.item_is_table
+        self.item == ItemKind::Table
     }
 
     #[inline(always)]

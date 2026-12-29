@@ -79,6 +79,8 @@ bdo, bdo[dir] { unicode-bidi: isolate-override }
 html, body, div, section, header, footer, nav, main, aside, article, form, fieldset, legend,
 address, blockquote, figure, figcaption, dl, dt, dd, dialog,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
+fieldset { display: flow-root }
+fieldset, input, textarea { continue: normal !important }
 body { margin: 8px }
 html { view-transition-name: root }
 q::before { content: open-quote }
@@ -581,6 +583,6 @@ mod tests {
         assert!(j.contains("\"status\":\"planned M"));
         assert!(j.contains("\":hover\""));
         assert!(j.contains("\"name\":\"table-layout\""));
-        assert!(j.contains("{\"name\":\"-webkit-box-orient\",\"instead\":"));
+        assert!(j.contains("{\"name\":\"box-decoration-break\",\"instead\":"));
     }
 }

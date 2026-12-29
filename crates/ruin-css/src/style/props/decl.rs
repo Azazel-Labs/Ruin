@@ -244,7 +244,7 @@ pub enum Decl {
     OverflowWrap(OverflowWrap),
     WordBreak(WordBreak),
     TextOverflow(TextOverflow),
-    LineClamp(Option<u16>),
+    Clamp(ClampDecl),
     TextFit(TextFit),
     TextTransform(TextTransform),
     /// `normal` is 0.

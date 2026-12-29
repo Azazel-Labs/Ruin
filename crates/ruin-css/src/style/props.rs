@@ -3,6 +3,7 @@
 mod appearance;
 mod apply;
 mod backgrounds;
+mod clamp;
 mod color_adjust;
 mod content;
 mod counters;
@@ -46,6 +47,7 @@ pub(crate) use wide::inspect_longhand;
 pub(crate) use wide::{inherits, longhands, may_overlap};
 
 pub use apply::*;
+pub use clamp::ClampDecl;
 pub(crate) use color_adjust::user_agent;
 pub use color_adjust::{AccentTarget, ColorAdjustDecl};
 pub use decl::*;

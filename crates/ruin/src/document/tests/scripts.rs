@@ -95,9 +95,13 @@ fn a_line_read_from_the_right_is_cut_at_its_left() {
     for id in ["a", "c"] {
         let cut = drawn(&doc, id);
         assert!(cut.len() < whole.len(), "{id}");
-        let ellipsis = *cut.last().unwrap();
-        assert!((0.0..60.0).contains(&ellipsis), "{id}: {ellipsis}");
-        assert!(cut[..cut.len() - 1].iter().all(|&x| x > ellipsis), "{id}: {cut:?}");
+        // A clamp's is laid out with its line, whose glyphs are from the left; the other is drawn after its line.
+        let (ellipsis, rest) = match id {
+            "c" => cut.split_first().unwrap(),
+            _ => cut.split_last().unwrap(),
+        };
+        assert!((0.0..60.0).contains(ellipsis), "{id}: {ellipsis}");
+        assert!(rest.iter().all(|x| x > ellipsis), "{id}: {cut:?}");
     }
     assert_eq!(
         drawn(&doc, "d").len(),

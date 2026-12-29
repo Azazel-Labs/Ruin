@@ -122,12 +122,14 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         },
         Decl::Display(v) => {
             s.display = *v;
+            s.line_clamp.set_boxed(false);
             if s.layout_name().is_some() {
                 s.set_layout_name(None);
             }
         }
         Decl::DisplayLayout(name) => {
             s.display = Display::Layout;
+            s.line_clamp.set_boxed(false);
             s.set_layout_name(Some(name.clone()));
         }
         Decl::Position(v) => s.position = *v,
@@ -369,7 +371,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::OverflowWrap(v) => s.overflow_wrap = *v,
         Decl::WordBreak(v) => s.word_break = *v,
         Decl::TextOverflow(v) => s.text_overflow = *v,
-        Decl::LineClamp(v) => s.line_clamp = *v,
+        Decl::Clamp(c) => c.apply(s),
         Decl::TextFit(v) => s.text_fit = *v,
         Decl::TextTransform(v) => s.text_transform = *v,
         // Computed to pixels where it's declared, so descendants with another font size inherit those pixels;

@@ -137,7 +137,7 @@ impl TextEngine {
         let bits = (
             (width.map_or(u32::MAX, f32::to_bits) as u64
                 | (params.break_words as u64) << 32
-                | u64::from(params.max_lines.unwrap_or(0)) << 40
+                | u64::from(params.max_lines.map_or(0, |m| m.wrapping_add(1))) << 40
                 | u64::from(params.wrap) << 56
                 | (params.wrap_style as u64) << 57) as u128
                 | u128::from(fit) << 64,
@@ -597,8 +597,8 @@ impl TextEngine {
                 self.box_fit(text, &ids, &mut spans, &style, fallback, params, fit, width, out)
             }
             _ => {
-                let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, params.wrap_style, out);
-                clamp_lines(out, params.max_lines);
+                let how = (params.wrap_style, params.max_lines);
+                let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, how, out);
                 let fitted = match (params.fit, params.width) {
                     (Some(fit), Some(width)) if self.bands.is_empty() => fit_lines(out, text, width, fit),
                     _ => [1.0; 2],

@@ -127,6 +127,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
         "white-space" => &["white-space-collapse", "text-wrap-mode"],
         "text-wrap" => &["text-wrap-mode", "text-wrap-style"],
+        "line-clamp" | "-webkit-line-clamp" => clamp::LONGHANDS,
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
@@ -421,6 +422,7 @@ pub(super) fn apply(
     match name {
         "display" => {
             copy!(display);
+            s.line_clamp.set_boxed(p.line_clamp.boxed());
             if s.layout_name() != p.layout_name() {
                 s.set_layout_name(p.layout_name().cloned());
             }
@@ -615,7 +617,6 @@ pub(super) fn apply(
         "overflow-wrap" | "word-wrap" => copy!(overflow_wrap),
         "word-break" => copy!(word_break),
         "text-overflow" => copy!(text_overflow),
-        "line-clamp" | "-webkit-line-clamp" => copy!(line_clamp),
         "text-fit" => copy!(text_fit),
         "text-transform" => copy!(text_transform),
         "font-kerning" => copy!(font_kerning),
@@ -873,6 +874,7 @@ pub(super) fn apply(
                 s.border_image = None;
             }
         }
+        _ if clamp::copy(name, s, p) => {}
         _ if text_spacing::copy(name, s, p) => {}
         _ if font_details::copy(s, name, p) => {}
         _ if rules::copy(s, name, p, |l| value!(l)) => {}

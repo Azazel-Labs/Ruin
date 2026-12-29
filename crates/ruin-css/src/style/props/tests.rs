@@ -138,6 +138,9 @@ fn every_supported_property_parses_something() {
         ("offset-rotate", "reverse 10deg"),
         ("offset", "path('M0 0 H10') 50% auto"),
         ("text-overflow", "ellipsis"),
+        ("block-ellipsis", "ellipsis"),
+        ("continue", "collapse"),
+        ("-webkit-box-orient", "vertical"),
         ("background-repeat", "no-repeat"),
         ("background-clip", "text"),
         ("background-origin", "content-box"),
@@ -975,7 +978,7 @@ fn explains_what_it_refuses() {
         })
     );
     assert!(matches!(
-        parse_str("-webkit-box-orient", "vertical"),
+        parse_str("box-decoration-break", "clone"),
         Err(DeclError::Unsupported { .. })
     ));
     assert!(matches!(

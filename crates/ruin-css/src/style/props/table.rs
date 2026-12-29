@@ -80,7 +80,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | -ruin-layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | -ruin-layout(<custom-ident>) | -webkit-box | -webkit-inline-box",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -776,8 +776,20 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("word-break", "text", "normal | keep-all | break-all | break-word"),
     inh("text-shadow", "text", "none | [<color>? <x> <y> <blur>?]#"),
     p("text-overflow", "text", "clip | ellipsis"),
-    p("line-clamp", "text", "none | <integer [1,∞]>"),
+    p(
+        "line-clamp",
+        "text",
+        "none | [<'max-lines'> || <'block-ellipsis'>] -webkit-legacy?",
+    ),
+    p("max-lines", "text", "<integer [1,∞]> || auto"),
+    inh("block-ellipsis", "text", "no-ellipsis | ellipsis | <string>"),
+    p("continue", "text", "normal | collapse | -webkit-legacy"),
     p("-webkit-line-clamp", "text", "none | <integer [1,∞]>"),
+    p(
+        "-webkit-box-orient",
+        "flex",
+        "horizontal | vertical | inline-axis | block-axis",
+    ),
     inh(
         "text-fit",
         "text",
@@ -1185,17 +1197,11 @@ pub const PROPERTIES: &[PropSpec] = &[
 ];
 
 /// Properties Ruin deliberately leaves out, and what to use instead.
-pub const UNSUPPORTED: &[(&str, &str)] = &[
-    (
-        "-webkit-box-orient",
-        "legacy box layout isn't supported; line-clamp works on a block without it",
-    ),
-    (
-        "box-decoration-break",
-        "an inline element's lines are sliced, each fragment drawing its background in its own box; clone \
+pub const UNSUPPORTED: &[(&str, &str)] = &[(
+    "box-decoration-break",
+    "an inline element's lines are sliced, each fragment drawing its background in its own box; clone \
          would need line layout to give every fragment its own border and padding",
-    ),
-];
+)];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
     // Built once: a sheet looks up every declaration's name.

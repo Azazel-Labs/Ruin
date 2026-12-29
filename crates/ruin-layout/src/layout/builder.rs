@@ -833,7 +833,8 @@ impl Builder<'_> {
             .filter(|_| style.display.inner() == Display::Math)
             .and_then(|names| names.tag(self.tree.element(owner)?))
             .filter(|t| t.holds_text());
-        let read = self.read(owner, run, token)?;
+        let mut read = self.read(owner, run, token)?;
+        let ending = self.ending(owner, style, &mut read.content);
         let token = cfg!(feature = "math") && token.is_some();
         let choice = self.engine.choose_for(style);
         let strut = self.strut(style, choice.font);
@@ -853,6 +854,9 @@ impl Builder<'_> {
             // breaker has them.
             rare.sides = None;
         }
+        if ending.is_some() {
+            rare.get_or_insert_default().ending = ending;
+        }
         let c = LeafContent {
             content: read.content,
             wrap: read.wrap && !token,
@@ -868,7 +872,7 @@ impl Builder<'_> {
                 trim,
             },
             base_rtl: rtl,
-            max_lines: style.line_clamp,
+            max_lines: style.clamped_to().and_then(|c| c.lines),
             rare,
         };
         let same = |r: &Rare| r.sides.is_none() && r.moves.is_none();
@@ -1083,11 +1087,14 @@ impl Builder<'_> {
             leaf.wrap_style,
         );
         let (fit, floats, outdented) = (leaf.fit(), leaf.floats().cloned(), leaf.outdented());
-        let rare = (fit.is_some() || floats.is_some() || outdented).then(|| {
+        let ending = leaf.rare.as_ref().and_then(|r| r.ending.clone());
+        let any = fit.is_some() || floats.is_some() || outdented || ending.is_some();
+        let rare = any.then(|| {
             Box::new(Rare {
                 fit,
                 floats,
                 outdented,
+                ending,
                 ..Rare::default()
             })
         });
@@ -1139,6 +1146,7 @@ impl Builder<'_> {
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
             info.floated = lifted_out(style);
+            info.clamps = style.clamped_to().is_some();
         }
         // What's in an inline box is its own, not the text's, as is a replaced element's, and a table's part.
         if style.display == Display::None

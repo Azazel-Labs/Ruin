@@ -29,6 +29,7 @@ use crate::style::computed::{FontDetails, Language};
 mod bytes;
 mod cells;
 mod chain;
+mod ellipsis;
 mod emoji;
 mod features;
 mod field;
@@ -51,6 +52,7 @@ mod words;
 
 use bytes::{BuiltIn, FontBytes};
 pub use cells::{CellChar, cells_of};
+pub(crate) use ellipsis::clip;
 pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, FieldColumn, FieldRows, GlyphField, Shown, TextFields, ZOOMED_FIELD_FROM,
@@ -298,7 +300,7 @@ pub struct ParagraphParams {
     pub align: TextAlign,
     /// Default run line height and the containing block's minimum baseline extents.
     pub metrics: LineMetrics,
-    /// The most lines to keep (CSS `line-clamp`, at least 1): those after are dropped, and the paragraph is
+    /// The most lines to keep (CSS `line-clamp`): those after are dropped, and the paragraph is
     /// [`Paragraph::clamped`]. `None` keeps them all.
     pub max_lines: Option<u16>,
     /// How its lines are scaled to fit [`ParagraphParams::width`] once broken (CSS `text-fit`); `None`, or with
@@ -798,24 +800,24 @@ fn fill_paragraph(laid: &Paragraphs, pick: impl Fn(usize, usize) -> FontId, out:
     laid.lines.iter().any(|l| l.rtl)
 }
 
-/// Drops the lines of `p` after its first `max` (at least 1), with their glyphs, so it's as tall as those it
+/// Drops the lines of `p` after its first `max`, with their glyphs, so it's as tall as those it
 /// keeps, and marks it [`Paragraph::clamped`] if any went. Its content width stays all its lines': as in
 /// browsers, the lines a clamp hides still size the box.
 fn clamp_lines(p: &mut Paragraph, max: Option<u16>) {
     p.clamped = false;
-    let Some(max) = max.map(|m| usize::from(m.max(1))) else {
+    let Some(max) = max.map(usize::from) else {
         return;
     };
     if p.lines.len() <= max {
         return;
     }
     let mut lines: Vec<Line> = p.lines.iter().take(max).cloned().collect();
-    let last = lines.last().expect("at least one line").clone();
+    let height = lines.last().map_or(0.0, |l| l.top + l.height);
     let end = lines.iter().map(|l| l.glyphs.end).max().unwrap_or(0);
     p.glyphs.truncate(end);
     p.lines.clear();
     p.lines.extend(lines.drain(..));
-    p.height = last.top + last.height;
+    p.height = height;
     p.clamped = true;
 }
 

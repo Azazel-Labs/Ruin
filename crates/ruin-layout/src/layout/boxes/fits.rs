@@ -56,7 +56,7 @@ impl<M: Measure> View<'_, M> {
                 || style.position.is_out_of_flow()
                 || style.min_size.width != unlimited
                 || style.max_size.width != unlimited
-                || style.item_is_replaced
+                || style.item == crate::flow::ItemKind::Replaced
                 || style
                     .contain
                     .intersects(Contain::INLINE_SIZE.union(Contain::BLOCK_SIZE))

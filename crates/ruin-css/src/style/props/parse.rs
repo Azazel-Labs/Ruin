@@ -101,9 +101,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?),
             );
         }
-        "display" => match lists::layout(i)? {
-            Some(name) => push(out, Decl::DisplayLayout(name)),
-            None => push(out, Decl::Display(lists::display(i)?)),
+        "display" => match (lists::layout(i)?, clamp::legacy_box(i)) {
+            (Some(name), _) => push(out, Decl::DisplayLayout(name)),
+            (_, Some(d)) => push(out, d),
+            _ => push(out, Decl::Display(lists::display(i)?)),
         },
         "list-style" => lists::shorthand(i, out)?,
         "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?)),
@@ -1341,14 +1342,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::TextFit(TextFit { mode, lines, limit }));
         }
-        "line-clamp" | "-webkit-line-clamp" => {
-            let clamp = if i.eat_ident("none") {
-                None
-            } else {
-                let n = i.integer().filter(|v| *v >= 1).ok_or(None)?;
-                Some(n.min(i32::from(u16::MAX)) as u16)
-            };
-            push(out, Decl::LineClamp(clamp));
+        "line-clamp" | "-webkit-line-clamp" | "max-lines" | "block-ellipsis" | "continue" | "-webkit-box-orient" => {
+            clamp::parse(name, i, out)?;
         }
         "text-overflow" => {
             if matches!(i.peek(), Some(Tok::Str(_))) {

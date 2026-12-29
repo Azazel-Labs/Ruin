@@ -42,6 +42,22 @@ impl core::fmt::Display for Display {
     }
 }
 
+/// What a box is to the one that lays it out, where that isn't in its other styles.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum ItemKind {
+    /// Like most
+    #[default]
+    Plain,
+    /// A table, which a block container doesn't stretch
+    Table,
+    /// A form control with a size of its own, which can be compressed as a replaced element can but isn't one:
+    /// <https://drafts.csswg.org/css-sizing-3/#compressible>
+    Compressible,
+    /// A replaced element, like an image or a video:
+    /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
+    Replaced,
+}
+
 /// An abstracted version of the CSS `display` property where any value other than "none" is represented by "normal"
 /// See: <https://www.w3.org/TR/css-display-3/#box-generation>
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]

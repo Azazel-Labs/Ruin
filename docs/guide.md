@@ -290,10 +290,11 @@ card.css:4:3: error[unknown-property]: `colr` isn't a property Ruin knows
   4 |   colr: #333;
     |   ^^^^
   help: did you mean `color`?
-card.css:5:3: warning[unsupported-property]: `-webkit-box-orient` isn't supported and is ignored
-  5 |   -webkit-box-orient: vertical;
-    |   ^^^^^^^^^^^^^^^^^^
-  help: legacy box layout isn't supported; line-clamp works on a block without it
+card.css:5:3: warning[unsupported-property]: `box-decoration-break` isn't supported and is ignored
+  5 |   box-decoration-break: clone;
+    |   ^^^^^^^^^^^^^^^^^^^^
+  help: an inline element's lines are sliced, each fragment drawing its background in its own box; clone would need
+        line layout to give every fragment its own border and padding
 card.css:9:3: warning[unknown-animation]: no `@keyframes` is named `pulse`, so nothing animates
   9 |   animation: pulse 2s infinite;
     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -943,8 +944,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `text-shadow`, any number, offset and blurred, each
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
-  container in `…`, and `line-clamp` (or `-webkit-line-clamp`) keeps a block's first lines, the last ending in
-  `…` when more were cut. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
+  container in `…`. `line-clamp: 3` keeps a block's first three lines, those of the blocks inside it counted too, and the
+  last ends in `…` when more were cut; `line-clamp: auto` keeps what fits in the block's `height` or `max-height`, and
+  `line-clamp: 3 " (more)"` ends in words of your own. What's cut isn't there: it takes no room and can't be tabbed to.
+  Its longhands are `max-lines`, `block-ellipsis` and `continue`, and `-webkit-line-clamp` works with or without the
+  `display: -webkit-box` and `-webkit-box-orient: vertical` that go with it elsewhere. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
   optional limit) scales broken lines to fill their width: a title as large as its box, a translated label just
   small enough for its button. Ruin's own `text-fit: shrink box` wraps a paragraph again at the one size that
   fits both its box's width and height.

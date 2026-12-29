@@ -334,6 +334,12 @@ pub trait LayoutBlockContainer: LayoutPartialTree {
         true
     }
 
+    /// Leaves `node_id` out, with all that's in it, as it comes after where its container's content is clamped (see
+    /// [`BlockContainerStyle::clamp`](crate::flow::BlockContainerStyle::clamp)): it isn't laid out. Or has it back.
+    fn suppress(&mut self, node_id: NodeId, suppressed: bool) {
+        let _ = (node_id, suppressed);
+    }
+
     /// What lines keep clear of beside floated child `node_id`, when it isn't all of the child's margin box
     /// (`margin_box` big, `margin`, `border` and `padding` in from its edges): CSS's `shape-outside`.
     /// `container_width` is what percentages of the containing block's width are of.

@@ -9,8 +9,7 @@ fn defaults_match() {
     let old_defaults: Style<DefaultCheapStr> = Style {
         dummy: core::marker::PhantomData,
         display: Default::default(),
-        item_is_table: false,
-        item_is_replaced: false,
+        item: Default::default(),
         item_stretches_auto_width: false,
         item_is_natural_size: false,
         line_baseline: Default::default(),
@@ -20,6 +19,7 @@ fn defaults_match() {
         scrollbars: Default::default(),
         contain: Default::default(),
         contain_intrinsic: Size::ZERO,
+        clamp: None,
         position: Default::default(),
         flex_direction: Default::default(),
         flex_wrap: Default::default(),
@@ -140,11 +140,11 @@ fn style_sizes() {
     assert_type_size::<GridTemplateComponent<String>>(56);
     assert_type_size::<GridPlacement<String>>(32);
     assert_type_size::<Line<GridPlacement<String>>>(64);
-    assert_type_size::<Style<String>>(576);
+    assert_type_size::<Style<String>>(584);
 
     // String-type dependent (Arc<str>)
     assert_type_size::<GridTemplateComponent<Arc<str>>>(56);
     assert_type_size::<GridPlacement<Arc<str>>>(24);
     assert_type_size::<Line<GridPlacement<Arc<str>>>>(48);
-    assert_type_size::<Style<Arc<str>>>(544);
+    assert_type_size::<Style<Arc<str>>>(552);
 }

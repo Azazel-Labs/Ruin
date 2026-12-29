@@ -234,7 +234,8 @@ fn box_cmds(cmds: &mut Vec<Cmd>, style: &ComputedStyle, rect: Rect, ctx: &Length
             BgBox::PaddingBox => within.rect,
             BgBox::ContentBox => content().rect,
         };
-        let Some((tile_rect, tile)) = Tiling::of_layer(style, k, &still, area).place(area, ctx, Default::default()) else {
+        let Some((tile_rect, tile)) = Tiling::of_layer(style, k, &still, area).place(area, ctx, Default::default())
+        else {
             continue;
         };
         // One that fills all that shows of it has no tile.

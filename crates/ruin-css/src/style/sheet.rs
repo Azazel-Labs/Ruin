@@ -1302,7 +1302,7 @@ mod tests {
 
     #[test]
     fn keeps_going_past_mistakes() {
-        let css = "@media (x) { a { color: red } }\na { colr: red; width: banana; -webkit-box-orient: vertical; color: blue !important }\np || q { color: red }\nb { margin: 0 }";
+        let css = "@media (x) { a { color: red } }\na { colr: red; width: banana; box-decoration-break: clone; color: blue !important }\np || q { color: red }\nb { margin: 0 }";
         let (s, d) = sheet(css);
         assert_eq!(
             codes(&d),

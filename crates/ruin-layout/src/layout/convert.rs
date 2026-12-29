@@ -492,7 +492,7 @@ pub(crate) fn style_to_flow(
             Display::None => crate::flow::Display::None,
             // A multi-column box holds a formatting context of its own (see `View::multicol_layout`), and so does one
             // whose lines are clamped.
-            Display::Block if s.is_multicol() || s.line_clamp.is_some() => crate::flow::Display::FlowRoot,
+            Display::Block if s.is_multicol() || s.clamped_to().is_some() => crate::flow::Display::FlowRoot,
             Display::Block | Display::Inline => crate::flow::Display::Block,
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
             // `View::inline_layout`), or a flex or grid container's when it's their item.
@@ -526,7 +526,10 @@ pub(crate) fn style_to_flow(
             | Display::TableCaption
             | Display::RubyText => unreachable!("inner display strips what a box is outside"),
         },
-        item_is_table: s.display.inner() == Display::Table,
+        item: match s.display.inner() {
+            Display::Table => crate::flow::ItemKind::Table,
+            _ => crate::flow::ItemKind::Plain,
+        },
         text_align: split::legacy_align(s),
         direction: match s.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
@@ -658,7 +661,7 @@ pub(crate) fn style_to_flow(
             if s.will_change.position() {
                 c |= crate::flow::Contain::HOLDS_ABSOLUTE;
             }
-            if s.line_clamp.is_some() {
+            if s.clamped_to().is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;
             }
             if s.overlay.is_on() {
@@ -666,6 +669,7 @@ pub(crate) fn style_to_flow(
             }
             c
         },
+        clamp: s.clamped_to().and_then(|c| crate::flow::Clamp::new(c.lines, c.height)),
         contain_intrinsic: match &s.skipping {
             Some(k) => {
                 let mut px = |i: usize| match k.intrinsic[i].length.map(|v| l.of(v)) {

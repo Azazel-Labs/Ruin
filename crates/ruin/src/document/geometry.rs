@@ -254,7 +254,7 @@ impl Document {
         let own = layout.box_index(node);
         let boxed = own.map(|i| layout.boxes[i].rect);
         // An inline element split around a block has that one's box, and its text.
-        if boxed.is_some() && !own.is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Split))) {
+        if boxed.is_some() && !own.is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Split { .. }))) {
             return boxed;
         }
         let mut found = boxed;

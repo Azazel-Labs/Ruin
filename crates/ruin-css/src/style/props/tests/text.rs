@@ -284,24 +284,150 @@ fn text_fit_parses() {
     }
 }
 
+fn clamped(n: Option<u16>, auto: bool, end: BlockEllipsis, after: Continue) -> Vec<Decl> {
+    vec![
+        Decl::Clamp(ClampDecl::MaxLines(n, auto)),
+        Decl::Spacing(Spacing::BlockEllipsis(end)),
+        Decl::Clamp(ClampDecl::Continue(after)),
+    ]
+}
+
 #[test]
 fn line_clamp_parses() {
-    for name in ["line-clamp", "-webkit-line-clamp"] {
-        assert_eq!(parse_str(name, "3").unwrap(), [Decl::LineClamp(Some(3))]);
-        assert_eq!(parse_str(name, "none").unwrap(), [Decl::LineClamp(None)]);
-        for bad in ["0", "-1", "1.5", "2px"] {
-            assert!(parse_str(name, bad).is_err(), "{name}: {bad}");
-        }
+    use BlockEllipsis::{Ellipsis, No, Text};
+    use Continue::{Collapse, Legacy, Normal};
+    let etc = || Text(" etc. ".into());
+    for (value, want) in [
+        ("none", clamped(None, false, No, Normal)),
+        ("6", clamped(Some(6), false, Ellipsis, Collapse)),
+        ("auto", clamped(None, true, Ellipsis, Collapse)),
+        ("ellipsis", clamped(None, false, Ellipsis, Collapse)),
+        ("' etc. '", clamped(None, false, etc(), Collapse)),
+        ("no-ellipsis 10", clamped(Some(10), false, No, Collapse)),
+        ("' etc. ' 12 auto", clamped(Some(12), true, etc(), Collapse)),
+        ("ellipsis auto 3", clamped(Some(3), true, Ellipsis, Collapse)),
+        ("1 -webkit-legacy", clamped(Some(1), false, Ellipsis, Legacy)),
+        ("no-ellipsis -webkit-legacy", clamped(None, false, No, Legacy)),
+    ] {
+        assert_eq!(parse_str("line-clamp", value).unwrap(), want, "{value}");
     }
-    // The legacy box the prefixed clamp came with says what to use instead.
+    for bad in [
+        "0",
+        "-5",
+        "1.5",
+        "2px",
+        "none 2",
+        "3 none",
+        "-webkit-legacy",
+        "0 -webkit-legacy",
+        "-webkit-legacy 1",
+        "1 2",
+        "ellipsis 'x'",
+    ] {
+        assert!(parse_str("line-clamp", bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_prefixed_clamp_parses() {
+    let parse = |v| parse_str("-webkit-line-clamp", v);
+    assert_eq!(
+        parse("3").unwrap(),
+        clamped(Some(3), false, BlockEllipsis::Ellipsis, Continue::Legacy)
+    );
+    assert_eq!(
+        parse("none").unwrap(),
+        clamped(None, false, BlockEllipsis::No, Continue::Normal)
+    );
+    for bad in [
+        "auto",
+        "0",
+        "-5",
+        "none '~'",
+        "1 no-ellipsis",
+        "1 '~'",
+        "1 -webkit-legacy",
+    ] {
+        assert!(parse(bad).is_err(), "{bad}");
+    }
+    // The legacy box it came with.
+    let clamp = |d| [Decl::Clamp(d)];
+    for (name, value, want) in [
+        ("display", "-webkit-box", ClampDecl::LegacyBox(false)),
+        ("display", "-webkit-inline-box", ClampDecl::LegacyBox(true)),
+        ("-webkit-box-orient", "vertical", ClampDecl::LegacyOrient(true)),
+        ("-webkit-box-orient", "inline-axis", ClampDecl::LegacyOrient(false)),
+    ] {
+        assert_eq!(parse_str(name, value).unwrap(), clamp(want), "{name}: {value}");
+    }
+}
+
+#[test]
+fn line_clamps_longhands_parse() {
+    let one = |name, value| parse_str(name, value).unwrap().remove(0);
+    assert_eq!(one("max-lines", "auto"), Decl::Clamp(ClampDecl::MaxLines(None, true)));
+    assert_eq!(
+        one("max-lines", "auto 8"),
+        Decl::Clamp(ClampDecl::MaxLines(Some(8), true))
+    );
+    assert_eq!(
+        one("continue", "collapse"),
+        Decl::Clamp(ClampDecl::Continue(Continue::Collapse))
+    );
+    assert_eq!(
+        one("block-ellipsis", "'a\\a b'"),
+        Decl::Spacing(Spacing::BlockEllipsis(BlockEllipsis::Text("a b".into())))
+    );
+    for (name, bad) in [
+        ("max-lines", "none"),
+        ("max-lines", "auto auto"),
+        ("max-lines", "3 4"),
+        ("block-ellipsis", "none"),
+        ("block-ellipsis", "'a' 'b'"),
+        ("block-ellipsis", "'a' no-ellipsis"),
+        ("continue", "auto"),
+        ("continue", "normal collapse"),
+    ] {
+        assert!(parse_str(name, bad).is_err(), "{name}: {bad}");
+    }
     assert!(matches!(
-        parse_str("display", "-webkit-box"),
+        parse_str("continue", "discard"),
         Err(DeclError::UnsupportedValue { .. })
     ));
-    assert!(matches!(
-        parse_str("-webkit-box-orient", "vertical"),
-        Err(DeclError::Unsupported { .. })
-    ));
+}
+
+/// The legacy box is a block where it's clamped, and a flex container where it isn't.
+#[test]
+fn a_legacy_box_is_a_block_where_its_clamped() {
+    let shown = |css: &[(&str, &str)]| {
+        let parent = ComputedStyle::initial();
+        let mut s = ComputedStyle::inherit(&parent);
+        for (name, value) in css {
+            for d in parse_str(name, value).unwrap() {
+                apply(&mut s, &d, &parent, Root::default(), (800.0, 600.0));
+            }
+        }
+        s.finish_legacy_box();
+        (s.display, s.flex_direction, s.line_clamp.to().and_then(|c| c.lines))
+    };
+    let (row, column) = (FlexDirection::Row, FlexDirection::Column);
+    let clamp = ("-webkit-line-clamp", "3");
+    let upright = ("-webkit-box-orient", "vertical");
+    let boxed = ("display", "-webkit-box");
+    assert_eq!(shown(&[boxed, upright, clamp]), (Display::FlowRoot, row, Some(3)));
+    let inline = ("display", "-webkit-inline-box");
+    assert_eq!(shown(&[clamp, upright, inline]), (Display::InlineBlock, row, Some(3)));
+    assert_eq!(shown(&[boxed, clamp]), (Display::Flex, row, None));
+    assert_eq!(shown(&[boxed, upright]), (Display::Flex, column, None));
+    let back = ("flex-direction", "row-reverse");
+    assert_eq!(shown(&[back, boxed]), (Display::Flex, FlexDirection::RowReverse, None));
+    assert_eq!(
+        shown(&[boxed, back, upright]),
+        (Display::Flex, FlexDirection::ColumnReverse, None)
+    );
+    // Another display takes its place, and there it clamps without it.
+    let block = ("display", "block");
+    assert_eq!(shown(&[boxed, clamp, block]), (Display::Block, row, Some(3)));
 }
 
 #[test]

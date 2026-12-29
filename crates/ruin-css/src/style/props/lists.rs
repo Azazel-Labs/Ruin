@@ -13,12 +13,6 @@ pub(crate) fn display_named(s: &str) -> Option<Display> {
 pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError>> {
     let first = i.ident().ok_or(None)?;
     let first = lowercase(first);
-    if matches!(first.as_ref(), "-webkit-box" | "-webkit-inline-box") {
-        return Err(Some(DeclError::UnsupportedValue {
-            reason: "legacy box layout isn't supported; line-clamp works on a block without it, and display: flex \
-                     lays out the rest",
-        }));
-    }
     if i.at_end() {
         let simple = match first.as_ref() {
             "none" => Some(Display::None),

@@ -966,6 +966,7 @@ impl<'a> Cascader<'a> {
         self.index.font_rules.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
+        style.finish_legacy_box();
         // The kinds of rule that match, a bit for each, so that asking for one doesn't go through them all.
         let kinds_matched = matched.iter().fold(0_u32, |m, &(_, r)| m | 1 << (r >> KIND_SHIFT));
         let has = |kind: u32| kinds_matched & 1 << kind != 0;
@@ -1051,6 +1052,7 @@ impl<'a> Cascader<'a> {
                 self.index.font_rules.compute(&mut pseudo);
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
+                pseudo.finish_legacy_box();
                 // A group scrolls to its current marker.
                 pseudo.hold_overflow(role == Role::Group);
                 pseudo.set_layout_item_of(parent);

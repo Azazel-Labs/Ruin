@@ -3,9 +3,9 @@
 //! they're parsed, each where it was written, so nothing past here knows of the old ones.
 //!
 //! Most are in the Compatibility Standard (<https://compat.spec.whatwg.org/#css-properties>), the old flexible box's
-//! too; `-webkit-user-select`, `-webkit-margin-start` and its like are in no standard. The old box differs from that
-//! standard in one place, where the standard says itself that it doesn't work for the web: with a `line-clamp`,
-//! `display: -webkit-box` is what [CSS Overflow](https://drafts.csswg.org/css-overflow-4/#webkit-line-clamp) says, a block.
+//! too; `-webkit-user-select`, `-webkit-margin-start` and its like are in no standard. `display: -webkit-box` and
+//! `-webkit-box-orient` stay as they are: every page may write them
+//! ([CSS Overflow](https://drafts.csswg.org/css-overflow-4/#webkit-line-clamp) says what they are with a clamp).
 
 use crate::style::props;
 use crate::style::token::{Tok, Token, lowercase};
@@ -43,7 +43,7 @@ fn standard_name(name: &str) -> Option<&'static str> {
         "box-pack" => "justify-content",
         "box-flex" => "flex-grow",
         "box-ordinal-group" => "order",
-        "box-orient" | "box-direction" => "flex-direction",
+        "box-direction" => "flex-direction",
         // One Ruin leaves out has a reason to give, by its standard name.
         _ => match props::spec(rest) {
             Some(spec) => spec.name,
@@ -57,16 +57,12 @@ fn standard_name(name: &str) -> Option<&'static str> {
 enum Value {
     /// Nothing old.
     Plain,
-    Display {
-        clamped: bool,
-    },
+    Display,
     /// Properties, as a `transition` names them.
     Names,
     Align,
     Pack,
-    Direction {
-        reverse: bool,
-    },
+    Direction,
     Composite,
     /// A `-webkit-box-ordinal-group`, which counts from 1 where `order` does from 0.
     Group,
@@ -74,15 +70,14 @@ enum Value {
 
 impl Value {
     /// Of the property `name`, lowercase, as it's written.
-    fn of(name: &str, block: Block) -> Value {
+    fn of(name: &str) -> Value {
         match name {
-            "display" => Value::Display { clamped: block.clamped },
+            "display" => Value::Display,
             "transition" | "transition-property" | "will-change" => Value::Names,
             "-webkit-transition" | "-webkit-transition-property" => Value::Names,
             "-webkit-box-align" => Value::Align,
             "-webkit-box-pack" => Value::Pack,
-            "-webkit-box-orient" => Value::Direction { reverse: block.reverse },
-            "-webkit-box-direction" => Value::Direction { reverse: false },
+            "-webkit-box-direction" => Value::Direction,
             "-webkit-mask-composite" => Value::Composite,
             "-webkit-box-ordinal-group" => Value::Group,
             _ => Value::Plain,
@@ -92,64 +87,21 @@ impl Value {
     /// The standard's word for `word`, lowercase, where it's another.
     fn word(self, word: &str) -> Option<&'static str> {
         Some(match (self, word) {
-            (Value::Display { clamped: true }, "-webkit-box") => "flow-root",
-            (Value::Display { clamped: true }, "-webkit-inline-box") => "inline-block",
-            (Value::Display { .. }, "-webkit-box" | "-webkit-flex") => "flex",
-            (Value::Display { .. }, "-webkit-inline-box" | "-webkit-inline-flex") => "inline-flex",
+            (Value::Display, "-webkit-flex") => "flex",
+            (Value::Display, "-webkit-inline-flex") => "inline-flex",
             (Value::Names, _) => return standard_name(word),
             (Value::Align | Value::Pack, "start") => "flex-start",
             (Value::Align | Value::Pack, "end") => "flex-end",
             (Value::Pack, "justify") => "space-between",
-            (Value::Direction { reverse: false }, "horizontal" | "inline-axis" | "normal") => "row",
-            (Value::Direction { reverse: true }, "horizontal" | "inline-axis") => "row-reverse",
-            (Value::Direction { reverse: false }, "vertical" | "block-axis") => "column",
-            (Value::Direction { reverse: true }, "vertical" | "block-axis") => "column-reverse",
-            (Value::Direction { .. }, "reverse") => "row-reverse",
+            (Value::Direction, "normal") => "row",
+            // With a vertical `-webkit-box-orient`, the computed style makes it `column-reverse`.
+            (Value::Direction, "reverse") => "row-reverse",
             (Value::Composite, "source-over") => "add",
             (Value::Composite, "source-in") => "intersect",
             (Value::Composite, "source-out") => "subtract",
             (Value::Composite, "xor") => "exclude",
             _ => return None,
         })
-    }
-}
-
-/// What the declarations of a block say together, for those of the old box, which was one with `line-clamp` or not
-/// and had its direction in two properties.
-#[derive(Clone, Copy, Default)]
-struct Block {
-    clamped: bool,
-    oriented: bool,
-    reverse: bool,
-}
-
-impl Block {
-    /// Of the declarations at the start of `toks`, up to a brace.
-    fn read(toks: &[Token<'_>]) -> Block {
-        let mut block = Block::default();
-        let mut starts = true;
-        for (i, t) in toks.iter().enumerate() {
-            match t.tok {
-                Tok::LBrace | Tok::RBrace => break,
-                Tok::Semicolon => starts = true,
-                Tok::Whitespace => {}
-                Tok::Ident(name) if starts => {
-                    starts = false;
-                    let Some(value) = value(&toks[i + 1..]) else { continue };
-                    let is = |words: &[&str]| matches!(value, Tok::Ident(v) if words.contains(&lowercase(v).as_str()));
-                    match lowercase(name).as_str() {
-                        "line-clamp" | "-webkit-line-clamp" => {
-                            block.clamped = !is(&["none", "initial", "inherit", "unset", "revert", "revert-layer"]);
-                        }
-                        "-webkit-box-orient" => block.oriented = true,
-                        "-webkit-box-direction" => block.reverse = is(&["reverse"]),
-                        _ => {}
-                    }
-                }
-                _ => starts = false,
-            }
-        }
-        block
     }
 }
 
@@ -188,18 +140,13 @@ pub(super) fn standard(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
         return toks;
     }
     let mut out = Vec::with_capacity(toks.len());
-    // Where the block being read starts, and what it says together once something asked.
-    let (mut from, mut block) = (0, None);
     let (mut starts, mut depth) = (true, 0u32);
     let mut reading = Value::Plain;
     let mut i = 0;
     while i < toks.len() {
         let mut t = toks[i];
         match t.tok {
-            Tok::LBrace | Tok::RBrace => {
-                (from, block, depth) = (i + 1, None, 0);
-                (starts, reading) = (true, Value::Plain);
-            }
+            Tok::LBrace | Tok::RBrace => (starts, depth, reading) = (true, 0, Value::Plain),
             Tok::Semicolon => (starts, reading) = (true, Value::Plain),
             Tok::Whitespace => {}
             // A test of `@supports` is a declaration in parentheses.
@@ -221,31 +168,20 @@ pub(super) fn standard(toks: Vec<Token<'_>>) -> Vec<Token<'_>> {
                 starts = false;
                 let name = lowercase(n);
                 if let Some(first) = value(&toks[i + 1..]) {
-                    let together = match depth {
-                        0 if name.starts_with("-webkit-box-") || name == "display" => {
-                            *block.get_or_insert_with(|| Block::read(&toks[from..]))
-                        }
-                        _ => Block::default(),
-                    };
-                    // Which way the box's contents go is said once, where its axis is.
-                    let said = match name.as_str() {
-                        "-webkit-box-orient" => together.clamped,
-                        "-webkit-box-direction" => {
-                            together.clamped
-                                || together.oriented
-                                || matches!(first, Tok::Ident(v) if lowercase(v) == "normal")
-                        }
+                    // The usual direction of the old box would undo a `flex-direction` of another rule.
+                    let idle = match name.as_str() {
+                        "-webkit-box-direction" => matches!(first, Tok::Ident(v) if lowercase(v) == "normal"),
                         n => IDLE.contains(&n),
                     };
                     // One in parentheses is asked for: the answer is that Ruin hasn't got it.
-                    if said
+                    if idle
                         && depth == 0
                         && let Some(n) = end(&toks[i..])
                     {
                         i += n;
                         continue;
                     }
-                    reading = Value::of(&name, together);
+                    reading = Value::of(&name);
                     if let Some(name) = standard_name(&name) {
                         t.tok = Tok::Ident(name);
                     }
@@ -344,7 +280,7 @@ mod tests {
             ),
             // The standard's own.
             ("-webkit-text-stroke: 1px red", "-webkit-text-stroke: 1px red"),
-            ("-webkit-line-clamp: 2", "line-clamp: 2"),
+            ("-webkit-line-clamp: 2", "-webkit-line-clamp: 2"),
             ("--x: -webkit-transform", "--x: -webkit-transform"),
         ] {
             block(old, new);
@@ -356,12 +292,11 @@ mod tests {
     }
 
     #[test]
-    fn the_old_box_is_a_flex_box_and_a_block_where_its_lines_are_clamped() {
+    fn the_old_boxs_properties_are_a_flex_boxs() {
         for (old, new) in [
-            ("display: -webkit-box; display: flex", "display: flex; display: flex"),
             (
-                "display: -webkit-inline-flex; display: -webkit-inline-box",
-                "display: inline-flex; display: inline-flex",
+                "display: -webkit-flex; display: -webkit-inline-flex",
+                "display: flex; display: inline-flex",
             ),
             (
                 "-webkit-box-pack: justify; -webkit-box-align: end; -webkit-box-align: center",
@@ -373,29 +308,20 @@ mod tests {
             ),
             (
                 "-webkit-box-orient: vertical; -webkit-box-direction: normal; flex-direction: column",
-                "flex-direction: column; flex-direction: column",
+                "-webkit-box-orient: vertical; flex-direction: column",
             ),
             (
                 "-webkit-box-direction: reverse; -webkit-box-orient: vertical",
-                "flex-direction: column-reverse",
+                "flex-direction: row-reverse; -webkit-box-orient: vertical",
             ),
-            ("-webkit-box-direction: reverse", "flex-direction: row-reverse"),
+            // The standard's own, with a clamp.
             (
                 "display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden",
-                "display: flow-root; line-clamp: 3; overflow: hidden",
-            ),
-            (
-                "display: -webkit-box; -webkit-line-clamp: none",
-                "display: flex; line-clamp: none",
+                "display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden",
             ),
         ] {
             block(old, new);
         }
-        // Each block is by itself.
-        same(
-            "a { -webkit-line-clamp: 2 } b { display: -webkit-box }",
-            "a { line-clamp: 2 } b { display: flex }",
-        );
     }
 
     #[test]
@@ -437,7 +363,8 @@ mod tests {
             "-webkit-transform: none",
             "-webkit-user-select: none",
             "-webkit-tap-highlight-color: red",
-            "display: -webkit-box",
+            "display: -webkit-flex",
+            "-webkit-box-pack: justify",
         ] {
             let (sheet, told) = read(&format!("a {{ {css} }}"), false);
             assert_eq!(told.len(), 1, "{css}: {told:?}");
