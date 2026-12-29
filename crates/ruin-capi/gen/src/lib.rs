@@ -33,6 +33,7 @@ mod json;
 mod lua;
 mod notes;
 pub mod shaders;
+mod swift;
 mod toml;
 
 use std::collections::{BTreeSet, HashSet};
@@ -123,6 +124,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let element = csharp::element(&abi, None)?;
     let lua = lua::bindings(&abi, None)?;
     let cpp = cpp::element(&abi, None)?;
+    let swift = swift::element(&abi, None)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
@@ -135,6 +137,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
         (crate_dir.join("bindings").join("csharp").join("Element.g.cs"), element),
         (crate_dir.join("bindings").join("lua").join("ruin_native.lua"), lua),
+        (crate_dir.join("bindings").join("swift").join(swift::FILE), swift),
     ])
 }
 

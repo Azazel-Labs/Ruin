@@ -4,7 +4,7 @@ Ruin has a C API, and almost every language can call C. What a language needs is
 functions, with their structs and constants, in its own words. Don't type them out, and don't parse the header. They're all in one JSON
 file, [`ruin.abi.json`](../crates/ruin-capi/include/ruin.abi.json), made for a program to read.
 
-Ruin's own bindings for [C#](csharp.md) and [Lua](lua.md) are written from that file and nothing else, so it has what a
+Ruin's own bindings for [C#](csharp.md), [Lua](lua.md) and [Swift](swift.md) are written from that file and nothing else, so it has what a
 wrapper needs.
 
 For an app rather than an engine, there may be less to do. [`ruin-app`](../crates/ruin-app) is a small API of pages, values
@@ -183,7 +183,7 @@ enough to generate it:
 
 The type itself holds the document and the number. Keep these in the part you write by hand:
 
-- **An element that isn't there says what was looked for.** Keep the id with the number that `ruin_document_element_by_id`
+- **An element that isn't there says what was looked for.** Keep the id with the number that `ruin_document_element`
   gave, and name it when the element is used, not when it's looked up.
 - **A failure can look like an answer.** `ruin_document_checked` returns `false` for both. Call `ruin_clear_last_error` before
   such a getter and look at `ruin_last_status` after it.
@@ -197,6 +197,7 @@ takes, what it gives, and how it says that it failed. Each language's part only 
 | C# | [`csharp/element.rs`](../crates/ruin-capi/gen/src/csharp/element.rs) | [`Element.cs`](../crates/ruin-capi/bindings/csharp/Element.cs) |
 | Lua | [`lua/element.rs`](../crates/ruin-capi/gen/src/lua/element.rs) | [`ruin.lua`](../crates/ruin-capi/bindings/lua/ruin.lua) |
 | C++ | [`cpp.rs`](../crates/ruin-capi/gen/src/cpp.rs) | [`cpp.hpp`](../crates/ruin-capi/gen/src/cpp.hpp), which goes into the same header |
+| Swift | [`swift.rs`](../crates/ruin-capi/gen/src/swift.rs) | [`swift.swift`](../crates/ruin-capi/gen/src/swift.swift), which goes into the same file |
 
 ## Rules that hold everywhere
 

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		52554E000000000000000001 /* page.html in Resources */ = {isa = PBXBuildFile; fileRef = 52554E000000000000000002 /* page.html */; };
+		52554E000000000000000020 /* RuinElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52554E00000000000000001F /* RuinElement.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,7 @@
 		52554E000000000000000007 /* WatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		52554E000000000000000002 /* page.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = page.html; path = ../wear/page.html; sourceTree = "<group>"; };
 		52554E000000000000000008 /* build-ruin.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "build-ruin.sh"; sourceTree = "<group>"; };
+		52554E00000000000000001F /* RuinElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RuinElement.swift; path = "../../crates/ruin-capi/bindings/swift/Sources/Ruin/RuinElement.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,6 +47,7 @@
 			isa = PBXGroup;
 			children = (
 				52554E000000000000000009 /* App */,
+				52554E00000000000000001F /* RuinElement.swift */,
 				52554E000000000000000002 /* page.html */,
 				52554E000000000000000008 /* build-ruin.sh */,
 				52554E00000000000000000A /* Tests */,
@@ -184,6 +187,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				52554E000000000000000020 /* RuinElement.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

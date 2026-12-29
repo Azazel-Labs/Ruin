@@ -3,7 +3,8 @@
     python scripts/wrappers.py FOLDER [--skip-missing]
 
 It writes them to FOLDER, without building the library: the header as C99 and C++11, the C# with everything there is for
-the features, and the Lua. It needs gcc and g++, dotnet and luajit; --skip-missing leaves out what isn't installed.
+the features, the Lua, and the Swift where there's a swiftc. It needs gcc and g++, dotnet and luajit; --skip-missing leaves
+out what isn't installed.
 """
 
 import pathlib
@@ -44,7 +45,7 @@ def main() -> None:
         extras = [e for e, needs in EXTRAS.items() if needs in features or "api" in features]
         quoted = lambda names: ", ".join(f'"{n}"' for n in names)
         config = folder / "ruin.toml"
-        config.write_text(f"features = [{quoted(features)}]\n\n[csharp]\nextras = [{quoted(extras)}]\n\n[lua]\n")
+        config.write_text(f"features = [{quoted(features)}]\n\n[csharp]\nextras = [{quoted(extras)}]\n\n[lua]\n\n[swift]\n")
         run("cargo", "xtask", "wrappers", config, "--no-library", cwd=ROOT)
         run("cargo", "xtask", "wrappers", config, "--check", cwd=ROOT)
         made = folder / "ruin"
@@ -58,6 +59,9 @@ def main() -> None:
             run("dotnet", "build", made / "csharp", "--nologo", "-v", "q", "-warnaserror")
         if tools["luajit"]:
             run("luajit", "-e", 'package.path = "?.lua"; assert(require("ruin_native").RUIN_ABI_VERSION)', cwd=made / "lua")
+        if shutil.which("swiftc"):
+            sources = made / "swift" / "Sources"
+            run("swiftc", "-typecheck", "-warnings-as-errors", "-I", sources / "CRuin", sources / "Ruin" / "RuinElement.swift")
     print("every choice of features stands by itself")
 
 

@@ -3608,8 +3608,8 @@ No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error
 `ruin_abi_version()` against `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
-committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)) and Lua
-([lua.md](lua.md)), and a description of it in JSON to make a wrapper for any other language from
+committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)), Lua
+([lua.md](lua.md)) and Swift ([swift.md](swift.md)), and a description of it in JSON to make a wrapper for any other language from
 ([other-languages.md](other-languages.md)).
 
 ## Conformance

@@ -15,7 +15,7 @@ final class RuinPage: ObservableObject {
     private var touching = false
 
     init(html: String) {
-        guard let doc = Self.with(html, { ruin_document_from_html($0) }) else {
+        guard let doc = html.withCString({ ruin_document_from_html(RuinStr(ptr: $0, len: html.utf8.count)) }) else {
             fatalError("Ruin can't read the page")
         }
         self.doc = doc
@@ -27,7 +27,7 @@ final class RuinPage: ObservableObject {
     }
 
     /// The page at `size` points, as it is now. `change` changes it first, from what was pressed.
-    func picture(_ size: CGSize, scale: Double, dimmed: Bool, change: (RuinPage, [RuinNode]) -> Void) -> CGImage? {
+    func picture(_ size: CGSize, scale: Double, dimmed: Bool, change: (RuinPage, [RuinElement]) -> Void) -> CGImage? {
         self.scale = scale
         ruin_document_set_time(doc, Self.now)
         ruin_document_set_screen_kind(doc, dimmed ? RUIN_UPDATE_SLOW : RUIN_UPDATE_FAST, RUIN_SCREEN_SHAPE_RECT)
@@ -79,62 +79,25 @@ final class RuinPage: ObservableObject {
 
     /// The crown, which scrolls the element with this `id` by so many points.
     func scroll(_ id: String, by points: Double) {
-        guard let node = element(id) else { return }
-        var x: Float = 0, y: Float = 0
-        ruin_document_scroll_offset(doc, node, &x, &y)
-        ruin_document_scroll_to(doc, node, x, y + Float(points * scale))
+        guard let element = element(id) else { return }
+        let at = element.scrollOffset
+        element.scrollTo(x: at.x, y: at.y + Float(points * scale))
         heard += 1
     }
 
     /// The buttons pressed since the last picture.
-    private var pressed: [RuinNode] {
+    private var pressed: [RuinElement] {
         (0..<ruin_document_event_count(doc)).compactMap { index in
             var event = RuinEvent()
             guard ruin_document_event(doc, index, &event, MemoryLayout<RuinEvent>.size), event.kind == RUIN_EVENT_ACTIVATED else { return nil }
-            return event.node
+            return RuinElement(doc, node: event.node)
         }
     }
 
-    // What an app changes a page with. A node is an element or a text; there's none where the page hasn't one.
-
-    func element(_ id: String) -> RuinNode? {
-        some(Self.with(id) { ruin_document_element(doc, $0) })
+    /// The element with this `id`, to change the page with.
+    func element(_ id: String) -> RuinElement? {
+        RuinElement(doc, id: id)
     }
 
-    func children(_ node: RuinNode) -> [RuinNode] {
-        Array(sequence(first: ruin_document_first_child(doc, node)) { ruin_document_next_sibling(self.doc, $0) }
-            .prefix { $0 != noNode })
-    }
-
-    func id(_ node: RuinNode) -> String {
-        let id = Self.with("id") { ruin_document_attr(doc, node, $0) }
-        guard let start = id.ptr else { return "" }
-        return String(decoding: UnsafeRawBufferPointer(start: start, count: id.len), as: UTF8.self)
-    }
-
-    func set(_ node: RuinNode?, text: String) {
-        if let node { _ = Self.with(text) { ruin_document_set_text(doc, node, $0) } }
-    }
-
-    func set(_ node: RuinNode?, style: String) {
-        guard let node else { return }
-        _ = Self.with("style") { name in Self.with(style) { ruin_document_set_attr(doc, node, name, $0) } }
-    }
-
-    func set(_ node: RuinNode, class name: String, _ on: Bool) {
-        _ = Self.with(name) { ruin_document_set_class(doc, node, $0, on) }
-    }
-
-    /// Text as Ruin takes it, for as long as `use` runs.
-    private static func with<T>(_ text: String, _ use: (RuinStr) -> T) -> T {
-        text.withCString { use(RuinStr(ptr: $0, len: text.utf8.count)) }
-    }
-
-    private func some(_ node: RuinNode) -> RuinNode? {
-        node == noNode ? nil : node
-    }
-
-    /// The header's `RUIN_NO_NODE`.
-    private let noNode: RuinNode = 0
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 }

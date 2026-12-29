@@ -44,6 +44,7 @@ It writes a folder, `ruin`, beside the file:
 | `ruin.abi.json` | The same as data, to make [a wrapper for another language](other-languages.md) of |
 | `csharp/` | With `[csharp]`: the declarations, `Ruin.cs` and what goes with the features, the extras, and `Ruin.csproj` |
 | `lua/` | With `[lua]`: the declarations, and with `bind`, [`ruin.lua`](lua.md) |
+| `swift/` | With `[swift]`: [a Swift package](swift.md) of the C API and an element of a page |
 
 All of `ruin.toml` can be left out:
 
@@ -51,7 +52,7 @@ All of `ruin.toml` can be left out:
 |---|---|---|
 | `features` | What the library has | The default ones: all below but `browser`, `emoji`, `inspector` and `tracy` |
 | `to` | The folder to write, from the file's own | `ruin` |
-| `[csharp]`, `[lua]` | A language to write wrappers for | Only the header and `ruin.abi.json` |
+| `[csharp]`, `[lua]`, `[swift]` | A language to write wrappers for | Only the header and `ruin.abi.json` |
 | `extras` | In a language's table, its [extras](#extras) | None |
 
 A C# project refers to the one it wrote, which puts the library beside the program too:

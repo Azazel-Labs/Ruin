@@ -21,9 +21,9 @@ final class Clock {
     private var shown: Int?
 
     /// Takes in what was pressed, and shows the time.
-    func change(_ page: RuinPage, pressed: [RuinNode]) {
+    func change(_ page: RuinPage, pressed: [RuinElement]) {
         for button in pressed {
-            let id = page.id(button)
+            guard let id = button.id else { continue }
             if id == "face" {
                 hours24.toggle()
             } else {
@@ -43,24 +43,24 @@ final class Clock {
 
     private func show(_ now: Date, on page: RuinPage) {
         let here = Local(now, in: .current)
-        page.set(page.element("day"), text: here.format("EEE d MMM"))
-        page.set(page.element("time"), text: time(here))
+        page.element("day")?.text = here.format("EEE d MMM")
+        page.element("time")?.text = time(here)
         var face = ""
         for (id, name, zone) in Self.cities {
             guard let zone = TimeZone(identifier: zone), let button = page.element(id) else { continue }
             let there = Local(now, in: zone)
-            let parts = page.children(button)
-            page.set(parts[1], text: "\(there.day(from: here)), \(there.apart(from: here))")
-            page.set(parts[2], text: time(there))
+            let parts = button.children
+            parts[1].text = "\(there.day(from: here)), \(there.apart(from: here))"
+            parts[2].text = time(there)
             for sky in Self.skies {
-                page.set(button, class: sky, sky == there.sky)
+                button.setClass(sky, on: sky == there.sky)
             }
-            page.set(button, class: "on", id == pinned)
+            button.setClass("on", on: id == pinned)
             if id == pinned {
                 face = "\(name) \(time(there))"
             }
         }
-        page.set(page.element("pinned"), text: face)
+        page.element("pinned")?.text = face
     }
 
     private func time(_ local: Local) -> String {

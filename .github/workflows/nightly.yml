@@ -533,6 +533,25 @@ jobs:
       - name: Check Ruin with the browser component's web fetcher
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
 
+  # The Swift package over the C API, with the Swift that GitHub's Linux machines have.
+  swift:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo build -p ruin-capi --locked
+      - name: Test an element of a page in Swift
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
+        run: swift test --package-path crates/ruin-capi/bindings/swift -Xlinker "-L$LD_LIBRARY_PATH"
+
   # Ruin for a program that builds without Rust: the integration kit and a package for each system, used in a folder where
   # neither Rust nor this repository is (docs/consoles.md). The job `mac` does it for Macs.
   kit:
@@ -1801,7 +1820,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, mac, intel, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
+    needs: [changed, test, mac, intel, unoptimized, software, playdate, arm32, musl, library, swift, kit, installer, handheld,
       linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, numworks,
       flipper, standard, package, ios, wear, car, harmony, tv, godot, engines]
     if: >-

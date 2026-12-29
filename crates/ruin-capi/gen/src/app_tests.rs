@@ -27,7 +27,7 @@ fn file<'a>(files: &'a [(String, String)], name: &str) -> &'a str {
 
 #[test]
 fn an_app_gets_what_its_features_have_and_no_more() {
-    let files = files("features = [\"bind\", \"math\"]\n[csharp]\nextras = [\"mvvm\"]\n[lua]\n");
+    let files = files("features = [\"bind\", \"math\"]\n[csharp]\nextras = [\"mvvm\"]\n[lua]\n[swift]\n");
     let names: Vec<_> = files.iter().map(|(f, _)| f.as_str()).collect();
     assert_eq!(
         names,
@@ -46,6 +46,9 @@ fn an_app_gets_what_its_features_have_and_no_more() {
             "csharp/Ruin.csproj",
             "lua/ruin_native.lua",
             "lua/ruin.lua",
+            "swift/Sources/Ruin/RuinElement.swift",
+            "swift/Package.swift",
+            "swift/Sources/CRuin/module.modulemap",
         ]
     );
     let header = crate::functions(file(&files, "include/ruin.h"));
@@ -148,8 +151,8 @@ fn a_mistake_says_what_to_write() {
         ),
         ("to = \"\"", "line 1: to is a folder"),
         (
-            "[swift]",
-            "line 1: there are no wrappers for swift, only csharp and lua",
+            "[kotlin]",
+            "line 1: there are no wrappers for kotlin, only csharp, lua and swift",
         ),
         ("[python]", "crates/ruin-app/bindings/python"),
         (

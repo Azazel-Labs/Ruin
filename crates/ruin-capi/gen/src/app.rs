@@ -12,7 +12,7 @@ use std::process::Command;
 
 use crate::features::Features;
 use crate::toml::{self, Table, Value};
-use crate::{Module, abi, cpp, csharp, lua};
+use crate::{Module, abi, cpp, csharp, lua, swift};
 
 /// A language there are wrappers for.
 struct Language {
@@ -44,7 +44,7 @@ const fn part(file: &'static str, needs: Option<&'static str>) -> Part {
     }
 }
 
-const LANGUAGES: [Language; 2] = [
+const LANGUAGES: [Language; 3] = [
     Language {
         key: "csharp",
         name: "C#",
@@ -81,6 +81,13 @@ const LANGUAGES: [Language; 2] = [
         made: &["ruin_native.lua"],
         parts: &[part("ruin.lua", Some("bind"))],
     },
+    Language {
+        key: "swift",
+        name: "Swift",
+        comment: "//",
+        made: &[swift::FILE],
+        parts: &[],
+    },
 ];
 
 /// The C# project that's written beside the C# files, for the app's own to refer to.
@@ -103,6 +110,31 @@ const PROJECT: &str = r#"<Project Sdk="Microsoft.NET.Sdk">
   </ItemGroup>
 </Project>
 "#;
+
+/// The Swift package that's written around the Swift, for the app's own to refer to. Its first line has to be this one.
+const PACKAGE: &str = r#"// swift-tools-version: 5.10
+// Ruin for Swift. {made}
+import PackageDescription
+
+let package = Package(
+    name: "Ruin",
+    products: [.library(name: "Ruin", targets: ["Ruin"])],
+    targets: [
+        .systemLibrary(name: "CRuin"),
+        .target(name: "Ruin", dependencies: ["CRuin"]),
+    ]
+)
+"#;
+
+/// What makes the C API a module for Swift.
+const MODULE: &str = "\
+// {made}
+module CRuin [system] {
+    header \"../../../include/ruin.h\"
+    link \"ruin_capi\"
+    export *
+}
+";
 
 const USAGE: &str = "\
 cargo xtask wrappers FILE [--check | --no-library]
@@ -169,10 +201,11 @@ impl App {
                 ));
             }
             let known: Vec<_> = LANGUAGES.iter().map(|l| l.key).collect();
+            let (last, others) = known.split_last().expect("there are some");
             return Err(format!(
                 "line {line}: there are no wrappers for {}, only {}",
                 table.name,
-                known.join(" and ")
+                format_args!("{} and {last}", others.join(", "))
             ));
         };
         let mut extras = Vec::new();
@@ -253,6 +286,7 @@ impl App {
                 let text = match *file {
                     "Ruin.g.cs" => csharp::bindings(&api, Some(&made))?,
                     "Element.g.cs" => csharp::element(&api, Some(&made))?,
+                    swift::FILE => swift::element(&api, Some(&made))?,
                     _ => lua::bindings(&api, Some(&made))?,
                 };
                 files.push((format!("{folder}/{file}"), text));
@@ -265,6 +299,13 @@ impl App {
                     language.comment
                 );
                 files.push((format!("{folder}/{part}"), copied + &text.replace("\r\n", "\n")));
+            }
+            if folder == "swift" {
+                files.push(("swift/Package.swift".to_owned(), PACKAGE.replace("{made}", &made)));
+                files.push((
+                    "swift/Sources/CRuin/module.modulemap".to_owned(),
+                    MODULE.replace("{made}", &made),
+                ));
             }
             if folder == "csharp" {
                 let mut compiled = String::new();
@@ -288,6 +329,8 @@ fn ever_written() -> Vec<String> {
         "include/ruin_element.hpp".to_owned(),
         "ruin.abi.json".to_owned(),
         "csharp/Ruin.csproj".to_owned(),
+        "swift/Package.swift".to_owned(),
+        "swift/Sources/CRuin/module.modulemap".to_owned(),
     ];
     for l in &LANGUAGES {
         all.extend(l.made.iter().map(|f| format!("{}/{f}", l.key)));
