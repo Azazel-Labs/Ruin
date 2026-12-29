@@ -7,6 +7,11 @@ use crate::style::computed::ShapeOutside;
 use crate::style::props::ShapeDecl;
 use crate::style::read_sheet_in;
 
+/// The text of a file that has to be one.
+pub(crate) fn as_text(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".to_owned())
+}
+
 impl Document {
     /// An empty page: an `<html>` with an empty `<body>` ([`Document::body`]), for an app that builds all its UI
     /// from code, such as an immediate-mode one, with no markup to start from.
@@ -284,7 +289,11 @@ impl Document {
     /// keeps its files somewhere other than a directory.
     pub fn load_animations_with(&mut self, mut read: impl FnMut(&str) -> Result<String, String>) {
         for (src, span) in self.animation_sites() {
-            match read(&src).and_then(|json| self.set_animation(&src, &json).result()) {
+            let json = match data_address(&src) {
+                Some(bytes) => bytes.and_then(as_text),
+                None => read(&src),
+            };
+            match json.and_then(|json| self.set_animation(&src, &json).result()) {
                 Ok(_) => {
                     let warnings = self.animation_warnings(&src).to_vec();
                     self.unsupported(&src, span, &warnings);
@@ -328,7 +337,7 @@ impl Document {
             "missing-animation",
             self.page,
             span,
-            format!("can't load the animation `{src}`: {why}"),
+            format!("can't load the animation `{}`: {why}", short(src)),
         ));
     }
 
@@ -405,12 +414,12 @@ impl Document {
 
     /// Loads the images of `img` elements whose `src` isn't loaded yet, as [`Document::load_images`] does, from
     /// `read`, which returns an image file's bytes from its `src` or why it can't: for a host that keeps its files
-    /// somewhere other than a directory.
+    /// somewhere other than a directory. It isn't asked for one written into the page, in a `data:` address.
     pub fn load_images_with(&mut self, mut read: impl FnMut(&str) -> Result<Vec<u8>, String>) {
         for (src, source, span) in self.image_sites() {
             let bytes = match pads::pictures::is_address(&src) {
                 true => Err("only an `img` shows a button's picture".to_string()),
-                false => read(&src),
+                false => data_address(&src).unwrap_or_else(|| read(&src)),
             };
             let result = bytes.and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
             if let Err(e) = result {
@@ -432,7 +441,7 @@ impl Document {
             "missing-image",
             source,
             span,
-            format!("can't load the image `{src}`: {why}"),
+            format!("can't load the image `{}`: {why}", short(src)),
         );
         let d = match self.moved_file_help(source, src) {
             Some(help) => d.with_help(help),
@@ -451,7 +460,7 @@ impl Document {
     /// The images [`Document::load_images_with`] would read now: those `img` elements' `src` and the sheets'
     /// and inline styles' `url()` name that aren't loaded yet, each once, without the `#xywh=` fragments. For a
     /// host that reads them in its own time and hands each to [`Document::load_image`] as it comes, or says why it
-    /// can't with [`Document::image_failed`].
+    /// can't with [`Document::image_failed`]. It has to read `data:` addresses, with [`data_address`].
     pub fn wanted_images(&self) -> Vec<String> {
         self.image_sites().into_iter().map(|(src, ..)| src).collect()
     }
@@ -572,10 +581,13 @@ impl Document {
                     src,
                     false,
                     "svg-image",
-                    format!("the SVG image `{src}` has what Ruin doesn't draw: {w}"),
+                    format!("the SVG image `{}` has what Ruin doesn't draw: {w}", short(src)),
                 );
             }
-            let message = format!("a border image doesn't draw the SVG file `{src}` yet; use a PNG, or a gradient");
+            let message = format!(
+                "a border image doesn't draw the SVG file `{}` yet; use a PNG, or a gradient",
+                short(src)
+            );
             self.warn_where_named(src, true, "svg-image", message);
             self.set_picture(src, Arc::new(picture));
             return Ok(());
@@ -583,7 +595,8 @@ impl Document {
         let image = image::Image::decode(bytes)?;
         if image.is_animated() && image.animation().is_none() {
             let message = format!(
-                "`{src}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 2048 pixels"
+                "`{}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 2048 pixels",
+                short(src)
             );
             self.warn_where_named(src, false, "animated-image", message);
         }
@@ -605,6 +618,10 @@ impl Document {
         }
         for (source, span) in sites {
             let d = Diagnostic::warning(code, source, span, message.clone());
+            let d = match data_address::help(src).filter(|_| message.ends_with("(unclosed-tag)")) {
+                Some(help) => d.with_help(help),
+                None => d,
+            };
             if !self.parse_diagnostics.contains(&d) {
                 self.parse_diagnostics.push(d);
             }
@@ -846,6 +863,10 @@ impl Document {
     /// would write it for one that another sheet names. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
     /// there from the start, and aren't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
+        let mut read = |href: &str| match data_address(href) {
+            Some(bytes) => bytes.and_then(as_text).map(|css| (href.to_owned(), css)),
+            None => read(href),
+        };
         while !self.pending_links.is_empty() || !self.imports.waiting.is_empty() {
             self.load_wanted(&mut read);
         }
@@ -906,7 +927,7 @@ impl Document {
                 "missing-stylesheet",
                 self.page,
                 link.span,
-                format!("can't read the style sheet `{}`: {e}", link.href),
+                format!("can't read the style sheet `{}`: {e}", short(&link.href)),
             )),
         }
     }

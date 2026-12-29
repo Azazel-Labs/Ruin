@@ -109,7 +109,7 @@ impl Loader {
         self.last_id += 1;
         let id = RequestId(self.last_id);
         self.wanted.insert(id, want);
-        match url::data(&url) {
+        match crate::document::data_address(&url) {
             Some(data) => self.ready.push_back((id, data.map(Response::new))),
             None => self.outbox.push_back(Request { id, url, kind }),
         }

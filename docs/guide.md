@@ -856,7 +856,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
   `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
-  `animation_failed` do the same for Lottie files). On the GPU, icons
+  `animation_failed` do the same for Lottie files). A file can be written into the page itself, as in
+  `url("data:image/svg+xml,%3Csvg ...%3E")` or `data:image/png;base64,...`: style sheets, animations and fonts too. Ruin reads
+  it without asking for a file; a host that goes by `wanted_images` reads it with `ruin::document::data_address`. A `#`
+  ends such an address, so a color in it is written `%23f00`. On the GPU, icons
   (64 pixels or less a side) share a texture, and every other image has its own, of the mip level it's drawn at alone, freed when
   the page no longer draws it. A few drawn lately are kept, within a budget (`RenderCore::set_image_budget`, 256 MiB to begin
   with); a page that draws more than that at once has its biggest images at half their size. BC1 to BC5 and BC7 images stay

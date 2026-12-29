@@ -7569,7 +7569,6 @@ css/css-contain/quote-scoping-empty-style-boundaries.html
 css/css-content/attr-case-sensitivity-001.html
 css/css-content/attr-chained-pseudo-001.html
 css/css-content/element-replacement-alt.html
-css/css-content/element-replacement-display-contents.html
 css/css-content/element-replacement-display-none.html
 css/css-content/quotes-001.html
 css/css-content/quotes-002.html
@@ -11050,6 +11049,7 @@ css/css-pseudo/marker-content-003b.html
 css/css-pseudo/marker-content-004.html
 css/css-pseudo/marker-content-005.html
 css/css-pseudo/marker-content-006.html
+css/css-pseudo/marker-content-008.tentative.html
 css/css-pseudo/marker-content-010.html
 css/css-pseudo/marker-content-015.html
 css/css-pseudo/marker-content-016.html
@@ -11723,6 +11723,7 @@ css/css-text-decor/text-decoration-inset-025.html
 css/css-text-decor/text-decoration-inset-bidi-seam.html
 css/css-text-decor/text-decoration-inset-not-inherited.html
 css/css-text-decor/text-decoration-inset-one-value.html
+css/css-text-decor/text-decoration-inset-orthogonal-block-001.html
 css/css-text-decor/text-decoration-inset-percentage-equivalence.html
 css/css-text-decor/text-decoration-inset-percentage-negative-layer.html
 css/css-text-decor/text-decoration-inset-percentage-negative-multiline.html
@@ -12106,6 +12107,7 @@ css/css-text/tab-size/tab-size-integer-004.html
 css/css-text/tab-size/tab-size-length-001.html
 css/css-text/tab-size/tab-size-length-002.html
 css/css-text/tab-size/tab-size-percent-001.html
+css/css-text/tab-size/tab-size-spacing-001.html
 css/css-text/tab-size/tab-size-spacing-002.html
 css/css-text/tab-size/tab-size-spacing-003.html
 css/css-text/text-align/text-align-006.html

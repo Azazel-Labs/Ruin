@@ -53,7 +53,9 @@ impl Document {
                 break;
             }
             for src in wanted {
-                let result = read(&src).and_then(|bytes| self.load_font(&src, &bytes));
+                let result = data_address(&src)
+                    .unwrap_or_else(|| read(&src))
+                    .and_then(|bytes| self.load_font(&src, &bytes));
                 if let Err(e) = result {
                     self.font_failed(&src, e);
                 }
@@ -125,7 +127,7 @@ impl Document {
                 .iter()
                 .filter_map(|s| match s {
                     FontSource::Url(u) => match files.get(&**u) {
-                        Some(Err(e)) => Some(format!("`{u}`: {e}")),
+                        Some(Err(e)) => Some(format!("`{}`: {e}", short(u))),
                         _ => None,
                     },
                     FontSource::Local(_) => None,

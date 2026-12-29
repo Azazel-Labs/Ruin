@@ -48,6 +48,7 @@ mod counters;
 mod curve;
 mod custom_elements;
 mod custom_layouts;
+mod data_addresses;
 mod decor;
 mod decor_splice;
 mod decoration_thickness;

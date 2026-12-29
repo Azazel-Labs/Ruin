@@ -2399,7 +2399,7 @@
     {
      "kind": "function",
      "name": "ruin_document_wanted_file",
-     "docs": "The next file the page names that it hasn't been given yet, one of the `RUIN_FILE_*`: its name goes to `out`, as the\npage writes it, and is valid until the next call on the document, which may be the one that hands the file over\n(`ruin_document_load_file`) or says that there is none (`ruin_document_file_failed`). Each file is named until\none of those is called for it, style sheets first, as they and animations name more files. `RUIN_FILE_NONE` when no\nfile is left. A change to the page can make it name others: ask again after one that adds markup.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "docs": "The next file the page names that it hasn't been given yet, one of the `RUIN_FILE_*`: its name goes to `out`, as the\npage writes it, and is valid until the next call on the document, which may be the one that hands the file over\n(`ruin_document_load_file`) or says that there is none (`ruin_document_file_failed`). Each file is named until\none of those is called for it, style sheets first, as they and animations name more files. `RUIN_FILE_NONE` when no\nfile is left. A file written into the page, in a `data:` address, isn't named: Ruin reads it itself. A change to the page\ncan make it name others: ask again after one that adds markup.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {

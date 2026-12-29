@@ -83,69 +83,9 @@ pub fn file_path(url: &str) -> Option<std::path::PathBuf> {
     Some(path.into())
 }
 
-/// The bytes a `data:` address holds (`data:image/png;base64,iVBOR...`, `data:text/css,p%7Bcolor:red%7D`), or why
-/// they can't be read: `None` for another scheme.
-pub fn data(url: &str) -> Option<Result<Vec<u8>, String>> {
-    let rest = url
-        .get(..5)
-        .filter(|s| s.eq_ignore_ascii_case("data:"))
-        .map(|_| &url[5..])?;
-    let Some((kind, payload)) = rest.split_once(',') else {
-        return Some(Err("a `data:` address has a `,` before its data".into()));
-    };
-    let payload = decode_bytes(payload);
-    if !kind.trim_end().to_ascii_lowercase().ends_with(";base64") {
-        return Some(Ok(payload));
-    }
-    Some(base64(&payload))
-}
-
-/// Base64 (with `+` and `/`, or `-` and `_`), whitespace and padding skipped.
-fn base64(text: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut bits, mut n) = (0u32, 0);
-    for &c in text {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' | b' ' | b'\t' | b'\n' | b'\r' => continue,
-            _ => return Err(format!("`{}` isn't base64", c as char)),
-        };
-        bits = bits << 6 | u32::from(v);
-        n += 6;
-        if n >= 8 {
-            n -= 8;
-            out.push((bits >> n) as u8);
-        }
-    }
-    Ok(out)
-}
-
 /// `text` with its `%XX` escapes decoded; a `%` not followed by two hex digits is kept.
 fn decode(text: &str) -> String {
-    String::from_utf8_lossy(&decode_bytes(text)).into_owned()
-}
-
-fn decode_bytes(text: &str) -> Vec<u8> {
-    let b = text.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let hex = |c: u8| (c as char).to_digit(16);
-        if b[i] == b'%'
-            && let (Some(h), Some(l)) = (b.get(i + 1).and_then(|&c| hex(c)), b.get(i + 2).and_then(|&c| hex(c)))
-        {
-            out.push((h * 16 + l) as u8);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    out
+    String::from_utf8_lossy(&crate::document::percent_decoded(text)).into_owned()
 }
 
 /// An address's parts, as RFC 3986 splits them.
@@ -326,13 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn data_addresses() {
-        assert_eq!(data("data:text/plain,a%20b"), Some(Ok(b"a b".to_vec())));
-        assert_eq!(data("DATA:;base64,aGk/Pz4+"), Some(Ok(b"hi??>>".to_vec())));
-        assert_eq!(data("data:x;base64,aGk"), Some(Ok(b"hi".to_vec())));
-        assert!(matches!(data("data:x;base64,a*"), Some(Err(_))));
-        assert!(matches!(data("data:nocomma"), Some(Err(_))));
-        assert_eq!(data("https://x.org"), None);
+    fn data_addresses_stay_as_they_are() {
         let svg = "data:image/svg+xml,%3csvg/../a%3e";
         assert_eq!(resolve("https://x.org/a/b", svg), svg);
     }

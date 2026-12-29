@@ -49,6 +49,23 @@ unsafe fn give(doc: *mut RuinDocument, files: &[(&str, &[u8])]) -> Vec<(u32, Str
     }
 }
 
+/// What's written into the page is read without the host, and what that names in turn is asked for.
+#[test]
+fn a_file_written_into_the_page_is_not_asked_for() {
+    // SAFETY: the handle is live and strings are copied before the next call.
+    unsafe {
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<link rel='stylesheet' href='data:text/css,@import%20url(https://x.org/a.css);body%7Bcolor:red%7D'>\
+              <body><img src='data:image/png;base64,AAAA'><img src='flag.png'></body>",
+        ));
+        let asked: Vec<_> = give(doc, &[]).into_iter().map(|(_, name, _)| name).collect();
+        assert_eq!(asked, ["https://x.org/a.css", "flag.png"]);
+        let found = text(ruin_document_diagnostics(doc));
+        assert_eq!(found.matches("missing-image").count(), 2, "{found}");
+        ruin_document_free(doc);
+    }
+}
+
 #[test]
 fn a_page_is_given_its_files_from_memory_and_names_those_it_cant_have() {
     // SAFETY: handles are live and strings are copied before the next call.
