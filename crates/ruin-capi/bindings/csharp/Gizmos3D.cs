@@ -211,6 +211,79 @@ namespace Ruin
             return touches;
         }
 
+
+        /// <summary>A spot light's cone, with handles on its reach and its angles. <paramref name="before"/> is what the drag began from.</summary>
+        public RuinEdit LightCone(
+            ulong id, ref RuinLightCone3d light, out RuinLightCone3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinLightCone3d* v = &light, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_light_cone(Raw, id, v, &style, b), "ruin_gizmos_light_cone");
+            }
+        }
+
+        /// <summary>What a camera sees, with handles on its far and focus planes and its field of view. <paramref name="before"/> is what the drag began from.</summary>
+        public RuinEdit Frustum(
+            ulong id, ref RuinFrustum3d seen, out RuinFrustum3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinFrustum3d* v = &seen, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_frustum(Raw, id, v, &style, b), "ruin_gizmos_frustum");
+            }
+        }
+
+        /// <summary>A dial, with a handle on its hand. <paramref name="before"/> is what the drag began from.</summary>
+        public RuinEdit Dial(
+            ulong id, ref RuinDial3d dial, out RuinDial3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinDial3d* v = &dial, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_dial(Raw, id, v, &style, b), "ruin_gizmos_dial");
+            }
+        }
+
+        /// <summary>
+        /// How far a joint may turn, with a handle on each limit, and with <paramref name="pose"/>, where its bone is.
+        /// <paramref name="before"/> is what the drag began from.
+        /// </summary>
+        public RuinEdit Joint(
+            ulong id, ref RuinJoint3d joint, RuinJointPose3d? pose, out RuinJoint3d before, RuinHandleStyle style = default)
+        {
+            RuinJointPose3d now = pose.GetValueOrDefault();
+            fixed (RuinJoint3d* v = &joint, b = &before)
+            {
+                return Check(
+                    RuinNative.ruin_gizmos_joint(Raw, id, v, pose.HasValue ? &now : null, &style, b),
+                    "ruin_gizmos_joint");
+            }
+        }
+
+        /// <summary>A cut through a space, with a handle that moves it. <paramref name="before"/> is what the drag began from.</summary>
+        public RuinEdit Slice(
+            ulong id, ref RuinSlice3d slice, out RuinSlice3d before, RuinHandleStyle style = default)
+        {
+            fixed (RuinSlice3d* v = &slice, b = &before)
+            {
+                return Check(RuinNative.ruin_gizmos_slice(Raw, id, v, &style, b), "ruin_gizmos_slice");
+            }
+        }
+
+        /// <summary>
+        /// A curve's knots and their tangents, each dragged on the plane with normal <paramref name="on"/>, or across the screen
+        /// without one. Draw the curve itself with <see cref="Drawing3D.Spline"/>.
+        /// </summary>
+        public RuinEdit Spline(
+            ulong id, Span<RuinKnot3d> knots, bool closed = false, RuinVec3 on = default, RuinHandleStyle style = default)
+        {
+            fixed (RuinKnot3d* k = knots)
+            {
+                return Check(
+                    RuinNative.ruin_gizmos_spline(
+                        Raw, id, k, (nuint)knots.Length, Curve.Ends(closed), on, &style, null),
+                    "ruin_gizmos_spline");
+            }
+        }
+
         RuinEdit Check(RuinEdit edit, string call)
         {
             GC.KeepAlive(this);

@@ -56,6 +56,8 @@ static unsafe partial class Program
         Run("the render core prepares passes", Core);
         Run("a 3D view draws models and meshes", Models);
         Run("gizmos move what they're given", Dragging);
+        Run("a 3D view shows what can't be seen", Showing);
+        Run("a camera turns round what it looks at", Orbiting);
         Run("voxels are dug where a click lands", Digging);
         Run("the Unity sample's page checks clean", UnityPage);
         Run("Unity's readers find what's worth a stop", ReaderFinds);
@@ -719,6 +721,18 @@ input { width: 200px; }
         Check(gizmos.Cancel(), "called off");
         Frame(150, true, radius: true);
         Check(reach == 4, $"put back to {reach}");
+        var lamp = new RuinLightCone3d { way = new RuinVec3(1, 0, 0), range = 4, angle_deg = 120 };
+        void Lamp(float x, bool down)
+        {
+            (input.x, input.y, input.down) = (x, 100, down ? (byte)1 : (byte)0);
+            gizmos.Draw(view, input, d => gizmos.LightCone(3, ref lamp, out _));
+        }
+        Lamp(150, false);
+        Lamp(140, false);
+        Lamp(140, true);
+        Lamp(160, true);
+        Lamp(160, false);
+        Check(Math.Abs(lamp.range - 6) < 0.01f, $"the light reaches {lamp.range}");
         var there = Axes.Flip(Axes.FromUnity(1, 2, 3, 0.5f, 0.5f, 0.5f, 0.5f, 1, 1, 1));
         Check(there.translate.z == 3 && there.rotate[0] == 0.5f && there.rotate[2] == 0.5f, "Unity's axes and back");
         try
@@ -729,6 +743,134 @@ input { width: 200px; }
         catch (RuinException e)
         {
             Check(e.Status == RuinStatus.ErrorState, e.Message);
+        }
+    }
+
+    static void Showing()
+    {
+        using var doc = Document.FromHtml(Stage);
+        // A scene unit is 10 pixels where the origin is, in the middle.
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), default, 90));
+        var heat = new ColorScale(0, 100);
+        uint cold = heat.Of(0), hot = heat.Of(100);
+        uint Light(uint c) => (c & 0xff) + (c >> 8 & 0xff) + (c >> 16 & 0xff);
+        Check(Light(cold) < Light(heat.Of(50)) && Light(heat.Of(50)) < Light(hot), $"hotter is brighter: {cold:x} to {hot:x}");
+        Check(heat.Ticks(5).Length > 2 && heat.Ticks(5)[0] == 0, "a scale's ticks");
+        heat.Colors = new[] { 0xff000000u, 0xff0000ffu };
+        Check(heat.Of(100) == 0xff0000ff, "an app's own colors");
+        heat.Colors = null;
+
+        using var trail = new Trail3D(5);
+        for (int i = 0; i <= 10; i++)
+        {
+            trail.Add(i * 0.1f, RuinTransform3d.At(new RuinVec3(i - 5, 0, 0)));
+        }
+        Check(trail.At(0.25f, out var then) && Math.Abs(then.translate.x + 2.5f) < 0.01f, $"it was at {then.translate}");
+        RuinKnot3d[] road = { new RuinKnot3d(new RuinVec3(-5, 0, 0), new RuinVec3(3, 0, 0)), new RuinKnot3d(new RuinVec3(5, 0, 0), new RuinVec3(3, 0, 0)) };
+        Check(Math.Abs(Curve.At(road, 0.5f, out var way).x) < 0.01f && way.x > 0.99f, "halfway along a curve");
+
+        RuinVec3 V(float x, float y, float z) => new RuinVec3(x, y, z);
+        RuinVec3[] corners = { V(-5, -5, 0), V(5, -5, 0), V(0, 5, 0) };
+        using var mesh = new Mesh3D(corners, new uint[] { 0, 1, 2 });
+        var speed = ColorScale.Lines(0, 10);
+        var lamp = new RuinLightCone3d { at = V(0, 4, 0), way = V(0, -1, 0), range = 8, angle_deg = 50, inner_deg = 20 };
+        var seen = new RuinFrustum3d { camera = View3D.LookAt(V(-4, 0, 0), default, 40, 1), aspect = 1.5f, far = 8 };
+        var dial = new RuinDial3d { center = default, axis = V(0, 0, 1), zero = V(1, 0, 0), radius = 4, turn_deg = 120 };
+        var hip = new RuinJoint3d(default, V(0, -1, 0), V(1, 0, 0), 4, 30, 50);
+        var cut = new RuinSlice3d { min = V(-4, -4, -4), max = V(4, 4, 4), axis = 2, at = 0 };
+        var shapes = new (string, Action<Drawing3D>)[]
+        {
+            ("a wire block", d => d.WireBlock(RuinTransform3d.At(default), V(4, 4, 4))),
+            ("a wire sphere", d => d.WireSphere(default, 4)),
+            ("a wire capsule", d => d.WireCapsule(V(-3, 0, 0), V(3, 0, 0), 2)),
+            ("a wire cylinder", d => d.WireCylinder(V(-3, 0, 0), V(3, 0, 0), 2)),
+            ("a wire cone", d => d.WireCone(V(-3, 0, 0), V(3, 0, 0), 2)),
+            ("a polyline", d => d.Polyline(corners)),
+            ("a polygon", d => { d.Fill(0xffffffff); d.Polygon(corners); }),
+            ("a ring", d => d.Ring(default, RuinLength3d.World(4), V(0, 0, 1))),
+            ("an arrow", d => d.Arrow(V(-3, 0, 0), V(3, 0, 0), RuinLength3d.Px(10))),
+            ("a label", d => { d.Fill(0xffffffff); d.Label(default, "hello"); }),
+            ("a light's cone", d => d.LightCone(lamp)),
+            ("a camera's view", d => d.Frustum(seen)),
+            ("a dial", d => d.Dial(dial)),
+            ("a joint", d => d.Joint(hip, new RuinJointPose3d { way = V(0.2f, -1, 0) })),
+            ("a skeleton", d => d.Skeleton(corners, new[] { -1, 0, 1 })),
+            ("axes", d => d.Axes(RuinTransform3d.At(default), 3)),
+            ("a field", d => d.Field(new[] { new RuinSample3d(default, V(4, 0, 0)) }, speed, 3)),
+            ("a force", d => d.Force(default, V(0, 5, 0), speed, 1)),
+            ("a contact", d => d.Contact(default, V(0, 1, 0), 5, speed, 1)),
+            ("a ray", d => d.Cast(V(-4, 0, 0), V(4, 0, 0), new RuinSample3d(default, V(-1, 0, 0)))),
+            ("a sweep", d => d.Sweep(V(-4, 0, 0), V(4, 0, 0), 1, 0.5f)),
+            ("a measure", d => d.Measure(V(-3, 0, 0), V(3, 0, 0), "6 m")),
+            ("an angle", d => d.MeasureAngle(V(3, 0, 0), default, V(0, 3, 0), 2)),
+            ("a probe", d => d.Probe(default, V(0, 1, 0), 3, "42")),
+            ("the ground", d => d.Ground(V(0, -1, 0), 1)),
+            ("a slice", d => d.Slice(cut, heat, at => at.x * 10 + 50)),
+            ("contours", d => d.Contours(mesh, new float[] { 0, 10, 5 }, new float[] { 3, 6 })),
+            ("a curve", d => d.Spline(road)),
+            ("ribs", d => d.Ribs(road, 2, 1)),
+            ("a trail", d => d.Trail(trail, 0.2f, speed)),
+        };
+        foreach (var (name, shape) in shapes)
+        {
+            view.Draw(d => { });
+            doc.Update(200, 200, 1);
+            Check(view.Draw(d => { d.Stroke(0xffffffff, RuinLength3d.Px(1)); shape(d); }), $"{name} draws nothing");
+        }
+        try
+        {
+            view.Draw(d => d.Slice(cut, heat, at => throw new InvalidOperationException("no such place")));
+            throw new Exception("what a callback threw was lost");
+        }
+        catch (InvalidOperationException e)
+        {
+            Check(e.Message == "no such place", e.Message);
+        }
+
+        // Behind a wall, and over it.
+        void Wall(bool over) => view.Draw(d =>
+        {
+            d.Fill(0xffffffff, 1);
+            d.Block(V(0, 0, 2), V(8, 8, 1));
+            d.OnTop(over);
+            d.Fill(0xffffffff, 2);
+            d.Sphere(default, RuinLength3d.World(2));
+        });
+        Wall(false);
+        doc.Update(200, 200, 1);
+        ulong behind = view.Pick(100, 100);
+        Wall(true);
+        doc.Update(200, 200, 1);
+        Check(behind == 1 && view.Pick(100, 100) == 2, $"picked {behind}, then {view.Pick(100, 100)}");
+        Check(view.Project(V(2, 1, 0), out float x, out float y) && Math.Abs(x - 120) < 0.1f && Math.Abs(y - 90) < 0.1f, $"it's at {x}, {y}");
+        Check(!view.Project(V(0, 0, 20), out _, out _), "what's behind the camera isn't on the page");
+    }
+
+    static void Orbiting()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var orbit = new RuinOrbit3d(default, 0, 0, 10);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), default));
+        doc.Update(200, 200, 1);
+        Check(!view.Orbit(ref orbit).Clicked, "nobody clicked");
+        Check(Math.Abs(view.Camera.eye.z - 10) < 0.01f, $"it looks from {view.Camera.eye}");
+        var top = new RuinVec3(0, 1, 0);
+        Check(orbit.LookFrom(top, float.PositiveInfinity) && !orbit.LookFrom(top, 1), "at the top");
+        view.Orbit(ref orbit);
+        Check(view.Camera.eye.y > 9.9f, $"it looks down from {view.Camera.eye}");
+        view.LeaveOrbit();
+        var cube = new RuinGizmoInput { camera = ViewCube.Camera(view.Camera), width = 100, height = 100, x = 50, y = 50, over = 1 };
+        Check(ViewCube.Side(cube, out var side) && side.y == 1, $"the cube's top is in its middle, not {side}");
+        cube.x = 1;
+        Check(!ViewCube.Side(cube, out _), "beside the cube");
+        try
+        {
+            orbit.LookFrom(default, 1);
+            throw new Exception("a side of no direction was looked from");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.Message);
         }
     }
 
