@@ -35,7 +35,13 @@ class Screen:
     """What's on the screen: its size and its pixels, four bytes each."""
 
     def __init__(self, name, folder):
-        raw = adb("exec-out", "screencap")
+        # Nothing comes for a moment while the screen turns itself down.
+        for _ in range(10):
+            if raw := adb("exec-out", "screencap"):
+                break
+            time.sleep(1)
+        else:
+            sys.exit(f"The emulator gives no picture of its screen for {name}")
         self.width, self.height = struct.unpack_from("<II", raw)
         self.pixels = raw[len(raw) - self.width * self.height * 4 :]
         with open(os.path.join(folder, f"{name}.png"), "wb") as file:
