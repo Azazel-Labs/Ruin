@@ -574,11 +574,21 @@ impl RenderCore {
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
+        // Most patches change only boxes and text: whether there's more is noted on the way, so that what looks for
+        // transforms, and for paths, needn't go over every command again to find none.
+        let (mut transforms, mut paths) = (false, 0usize);
         for r in ranges {
             let mut end = r.end;
-            for i in r.clone() {
-                if let Some(Cmd::PushClipPath(_)) = list.cmds.get(i) {
-                    end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
+            for (i, cmd) in (r.start..).zip(list.cmds.get(r.clone()).unwrap_or_default()) {
+                match cmd {
+                    Cmd::PushClipPath(_) => {
+                        end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
+                        // Those inside it are drawn again too, however many they are.
+                        paths = usize::MAX;
+                    }
+                    Cmd::PushTransform(_) => transforms = true,
+                    Cmd::Path { .. } => paths = paths.saturating_add(1),
+                    _ => {}
                 }
             }
             match visit.last_mut() {
@@ -630,7 +640,7 @@ impl RenderCore {
         if needed as u64 > self.capacity(Buffer::Colds) {
             return Err(RenderFallback::TrackRoom);
         }
-        if let Some(why) = self.outgrows_transform(list, ranges, Some) {
+        if transforms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
             return Err(why);
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
@@ -720,7 +730,10 @@ impl RenderCore {
         // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
         let mut moves = std::mem::take(&mut self.patch_moves);
         moves.clear();
-        b.programs_of(list, &visit, &self.records, &self.atlas.letters.jobs);
+        if paths > programs::FEW {
+            b.programs_of(list, &visit, &self.records, &self.atlas.letters.jobs);
+        }
+        let backdrops = !self.backdrops_through.is_empty();
         // The command being patched: the one that fell back, when one did.
         let mut at = None;
         for i in visit.iter().flat_map(|r| r.clone()) {
@@ -731,7 +744,7 @@ impl RenderCore {
             };
             // A backdrop moved with a box that was resized (a hover card filled for another place) keeps its passes
             // while they hold its clip's new shape.
-            if self.reshape_backdrop(list, i, &mut b.clips, &mut clip_writes) {
+            if backdrops && self.reshape_backdrop(list, i, &mut b.clips, &mut clip_writes) {
                 continue;
             }
             match cmd {

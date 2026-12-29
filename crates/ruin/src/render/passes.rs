@@ -759,9 +759,6 @@ impl RenderCore {
         clips: &mut [ClipRecord],
         written: &mut Vec<usize>,
     ) -> bool {
-        if self.backdrops_through.is_empty() {
-            return false;
-        }
         let at = match list.cmds[i] {
             Cmd::PushClip(_) => i + 1,
             Cmd::Backdrop { .. } => i,

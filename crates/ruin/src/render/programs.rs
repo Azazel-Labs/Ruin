@@ -15,7 +15,7 @@ use crate::paint::vector::{Path, PathStyle, Transform};
 
 /// How many programs an update makes before it looks ahead for more: fewer (a page that changed a little) aren't worth
 /// the look.
-const FEW: usize = 8;
+pub(crate) const FEW: usize = 8;
 
 /// The fewest programs a thread is given: about as long as starting it takes, several times over.
 const A_THREAD: usize = 8;

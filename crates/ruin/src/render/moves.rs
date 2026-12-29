@@ -232,8 +232,12 @@ impl RenderCore {
     ) -> Option<RenderFallback> {
         // Each one's command, the command it was, its record, and how it changed.
         let mut moves = Vec::new();
-        for i in ranges.iter().flat_map(|r| r.clone()) {
-            let Some(Cmd::PushTransform(t)) = list.cmds.get(i) else {
+        let changed = |r: &Range<usize>| {
+            let cmds = list.cmds.get(r.clone()).unwrap_or_default();
+            (r.start..).zip(cmds)
+        };
+        for (i, cmd) in ranges.iter().flat_map(changed) {
+            let Cmd::PushTransform(t) = cmd else {
                 continue;
             };
             let Some((j, rec)) = was(i).and_then(|j| Some((j, self.records.get(j)?))) else {
