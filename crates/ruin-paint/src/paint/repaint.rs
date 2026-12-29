@@ -79,6 +79,7 @@ pub fn patch(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
