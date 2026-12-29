@@ -15,10 +15,24 @@ const LINGERS: f64 = 2.5;
 /// How much of the player's bottom the bar takes, in CSS pixels.
 const BAR: f32 = 66.0;
 
+/// How long the film stands still before it says why, in seconds.
+const PATIENCE: f64 = 0.35;
+
 /// What a viewer asked for that's the host's to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
     FullScreen,
+}
+
+/// What keeps the film from getting the files it needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Trouble {
+    #[default]
+    None,
+    /// The connection is lost, or too poor. It's tried again and again.
+    Connection,
+    /// The website has another version of the film now, without them.
+    Replaced,
 }
 
 /// Where the film is, and what the viewer set.
@@ -45,6 +59,12 @@ pub struct Controls {
     spent: bool,
     /// The language the film and its controls are in: where it is in [`LANGS`].
     lang: usize,
+    /// The language that was chosen, whose fonts aren't here yet.
+    coming: Option<usize>,
+    /// The film stands still for something that isn't here, since then on the page's clock.
+    waits: Option<f64>,
+    /// Fetching it failed: how often it says so.
+    trouble: Trouble,
     /// The menu of languages is open, with this one next for the keys.
     menu: Option<usize>,
     size: (f32, f32),
@@ -64,6 +84,8 @@ struct Shown {
     words: &'static str,
     /// Which of [`film::parts`] the film is in.
     part: Option<usize>,
+    /// Why the film stands still.
+    wait: Option<&'static str>,
 }
 
 /// `seconds` as a clock has it: `2:05`.
@@ -74,7 +96,8 @@ fn clock(seconds: f64) -> String {
 
 /// Whether language `lang` is written with letters Inter hasn't, so that a font of its own is packed.
 fn own_font(lang: usize) -> bool {
-    film::file(&format!("words/{}.ttf", LANGS[lang].0)).is_ok()
+    let name = format!("words/{}.ttf", LANGS[lang].0);
+    film::FILES.iter().any(|f| f.0 == name)
 }
 
 impl Controls {
@@ -132,6 +155,9 @@ impl Controls {
             clock: 0.0,
             spent: false,
             lang: 0,
+            coming: None,
+            waits: None,
+            trouble: Trouble::None,
             menu: None,
             size: film::SIZE,
             safe: Safe::default(),
@@ -148,9 +174,14 @@ impl Controls {
         controls
     }
 
-    /// Puts the film and the controls in language `lang` of [`LANGS`].
+    /// Puts the film and the controls in language `lang` of [`LANGS`], once its fonts are here.
     pub fn set_lang(&mut self, lang: usize) {
+        self.coming = None;
         if self.lang == lang || lang >= LANGS.len() {
+            return;
+        }
+        if film::missing(None, lang).next().is_some() {
+            self.coming = Some(lang);
             return;
         }
         self.class(&format!("language-{}", self.lang), "on", false);
@@ -160,6 +191,40 @@ impl Controls {
 
     pub fn lang(&self) -> usize {
         self.lang
+    }
+
+    /// The language that was chosen last, which the film may not be in yet.
+    pub fn wanted(&self) -> usize {
+        self.coming.unwrap_or(self.lang)
+    }
+
+    /// Whether the page moves less, as the viewer asked their system.
+    pub fn set_calm(&mut self, calm: bool) {
+        let mut preferences = self.doc.media_preferences();
+        preferences.reduced_motion = calm;
+        self.doc.set_media_preferences(preferences);
+    }
+
+    /// The film stands still, or goes on.
+    pub fn wait(&mut self, waits: bool, trouble: Trouble) {
+        self.waits = waits.then(|| self.waits.unwrap_or(self.clock));
+        self.trouble = trouble;
+    }
+
+    /// Whether the film stands still for something that isn't here.
+    pub fn waits(&self) -> bool {
+        self.waits.is_some()
+    }
+
+    /// Why the film stands still, or the language that was chosen isn't there, once that takes a while.
+    pub fn why(&self) -> Option<&'static str> {
+        let long = self.waits.is_some_and(|since| self.clock - since > PATIENCE);
+        let english = match self.trouble {
+            Trouble::None => "Loading the film",
+            Trouble::Connection => "Waiting for the connection",
+            Trouble::Replaced => "There’s a newer film. Load the page again.",
+        };
+        (long || self.coming.is_some() && self.trouble != Trouble::None).then(|| self.said(english))
     }
 
     /// What the page says for `english`, in the controls' language.
@@ -279,7 +344,10 @@ impl Controls {
     /// Moves the film on by `passed` seconds, if it's playing.
     pub fn advance(&mut self, passed: f64) {
         self.clock += passed;
-        if self.state.playing && self.seeking.is_none() {
+        if let Some(lang) = self.coming {
+            self.set_lang(lang);
+        }
+        if self.state.playing && self.seeking.is_none() && self.waits.is_none() {
             self.state.time += passed;
             if self.state.time >= film::length() {
                 self.state.time = film::length();
@@ -531,6 +599,8 @@ impl Controls {
         let (side, under) = if small { (6.0, 6.0) } else { (14.0, 10.0) };
         // The bar is over the panel's foot.
         let foot = if small { 56.0 } else { BAR } + safe.bottom;
+        // In the middle of the film, over the panel.
+        self.style("wait", &format!("height: {:.2}px", film.bottom()));
         self.style(
             "panel",
             &format!("top: {:.2}px; padding-bottom: {foot}px", film.bottom()),
@@ -570,6 +640,7 @@ impl Controls {
                 ""
             },
             part: film::parts().take_while(|&s| s <= scene).count().checked_sub(1),
+            wait: self.why(),
         };
         let was = self.shown.replace(now.clone());
         let changed = |f: &dyn Fn(&Shown) -> bool| was.as_ref().is_none_or(|w| f(w) != f(&now));
@@ -604,6 +675,13 @@ impl Controls {
                 }
             }
         }
+        if was.as_ref().map(|w| w.wait) != Some(now.wait) {
+            self.class("wait", "gone", now.wait.is_none());
+            if let Some(why) = now.wait {
+                self.text("why", why);
+                self.class("ring", "gone", self.trouble == Trouble::Replaced);
+            }
+        }
         if captions {
             self.class("captions-icon", "off", !now.state.captions);
         }
@@ -627,6 +705,12 @@ impl Controls {
 
     pub fn image(&self) -> &ruin::Image {
         self.picture.image()
+    }
+
+    /// Whether an element shows.
+    #[cfg(test)]
+    pub(crate) fn shows(&self, id: &str) -> bool {
+        self.doc.drawn_rect(self.node(id)).is_some()
     }
 
     /// The middle of an element, for the tests to press.

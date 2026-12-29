@@ -3,6 +3,7 @@
 include!(concat!(env!("OUT_DIR"), "/voice.rs"));
 
 use crate::film::{SCENES, start};
+use crate::store::Source;
 
 /// What the film's other sounds are turned down to while the narrator speaks: 9 dB less.
 pub const UNDER: f32 = 0.355;
@@ -14,7 +15,7 @@ const RATE: f64 = 8000.0;
 pub struct Line {
     pub at: f64,
     pub seconds: f64,
-    pub mp3: &'static [u8],
+    pub mp3: Source,
 }
 
 impl Line {
@@ -26,18 +27,24 @@ impl Line {
 
 /// Every line, in the order they're said.
 pub fn lines() -> Vec<Line> {
-    let line = |&(scene, at, mp3): &(&str, f64, &'static [u8])| {
+    let line = |&(scene, at, size, mp3): &(&str, f64, usize, Source)| {
         let scene = SCENES
             .iter()
             .position(|s| s.0 == scene)
             .expect("a line's scene is in the film");
         Line {
             at: start(scene) + at,
-            seconds: mp3.len() as f64 / RATE,
+            seconds: size as f64 / RATE,
             mp3,
         }
     };
     LINES.iter().map(line).collect()
+}
+
+/// The line said at `time` that isn't here yet.
+pub fn missing(lines: &[Line], time: f64) -> bool {
+    let line = lines.get(from(lines, time));
+    line.is_some_and(|l| l.at <= time && l.mp3.missing().is_some())
 }
 
 /// The line that's said at `time`, or else the next one: past the last, how many there are.

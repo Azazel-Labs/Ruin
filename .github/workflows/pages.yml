@@ -5,7 +5,7 @@ name: Pages
 # visitor downloads one: one page kept between frames, drawn with the best the browser has, in a worker that owns the
 # canvas: the export writes ruin_host.js, which runs it, beside index.html) beside the browser's own drawing of the same
 # markup, the web standards report at conform/,
-# the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
+# the film about how Ruin works at film/ (its page, and one file that needs no other), the one about Unreal's fireflies at fireflies/,
 # the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
 # the Cloud Phone example at cloud-phone/, where that service opens it,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
@@ -81,10 +81,12 @@ jobs:
       # Nor one whose taps, swipes, clicks or typing don't work.
       - name: Check that the playground takes input
         run: node scripts/web-input.mjs --site site
-      # The film about how Ruin works, in one file with its player and sounds (examples/film/player).
+      # The film about how Ruin works, with its player and sounds (examples/film/player): the page, which fetches the voice
+      # and pictures from film/files/ as it goes, and the whole film in one file, to keep or send.
       - name: Pack the film
         run: |
-          node examples/film/player/pack.mjs site/film/index.html
+          FILM_STREAMED=1 node examples/film/player/pack.mjs site/film/index.html
+          node examples/film/player/pack.mjs site/film/the-secret-life-of-a-button.html
           cp examples/film/player/poster.jpg site/film/poster.jpg
           python3 scripts/menu.py site film/index.html
       - name: Check that the film plays
@@ -92,7 +94,8 @@ jobs:
           node examples/film/player/check.mjs site/film/index.html --cpu
           node examples/film/player/check.mjs site/film/index.html --cpu --phone
           node examples/film/player/check.mjs site/film/index.html --cpu --tall
-      # The film as a video, to share where the player can't run: film/the-secret-life-of-a-button.mp4. It's 50 MB, so it's
+          node examples/film/player/check.mjs site/film/the-secret-life-of-a-button.html --cpu
+      # The film as a video, to share where the player can't run: film/the-secret-life-of-a-button.mp4. It's 100 MB, so it's
       # kept in a reference of its own, one commit that a new video replaces, which a clone doesn't download.
       - name: Add the film's video
         run: |

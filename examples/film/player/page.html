@@ -26,6 +26,8 @@
     :root { --site-menu: 0px !important; }
     #site-menu { display: none !important; }
   }
+  /* What the player says to someone who can't see it. */
+  #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* What a phone's camera or an app's own bar covers. */
   #safe { position: fixed; visibility: hidden; pointer-events: none;
     inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
@@ -83,7 +85,7 @@ const loading = (() => {
     return Object.keys(words).find((l) => l.toLowerCase() === own || base !== "zh" && l.split("-")[0] === own);
   };
   const language = [...wanted, ...navigator.languages].map(code).find((l) => l) ?? "en";
-  const [title, arriving, readying] = words[language];
+  const [title, arriving, readying, waiting] = words[language];
   const box = document.getElementById("loading"), bar = box.querySelector("progress"), share = document.getElementById("share");
   const doing = document.getElementById("doing");
   const percent = new Intl.NumberFormat(language, { style: "percent" });
@@ -101,11 +103,14 @@ const loading = (() => {
       share.textContent = "";
       doing.textContent = readying;
     },
+    // A font for this language doesn't arrive.
+    waits() { doing.textContent = waiting; },
     done() { box.remove(); },
   };
 })();
 </script>
 <div id="trouble" hidden></div>
+<div id="said" role="status"></div>
 <div id="safe"></div>
 <audio id="quiet" loop></audio>
 <video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
@@ -127,8 +132,30 @@ const unpack = (script) => {
   }
   return packed;
 };
-// The film's parts, one after another as they arrive.
-const film_parts = (() => {
+// The film and the player, as one file beside the page: its name, its size and how it's packed, the smaller first. In a
+// page that needs no other file there's none, and it comes in parts, further down.
+const film_file = /*FILE*/;
+// The film as it arrives.
+const film_parts = typeof DecompressionStream === "undefined" ? {
+  get stream() { throw new Error("no DecompressionStream"); },
+  here() { document.currentScript.previousElementSibling.remove(); },
+  end() {},
+} : film_file ? (() => {
+  const [name, size, kind] = film_file.find(([, , kind]) => { try { return !!new DecompressionStream(kind); } catch { return false; } });
+  let here = 0;
+  const stream = fetch(`files/${name}`).then((answer) => {
+    // The page is an older one than the film: a browser keeps it for some minutes.
+    if (answer.status === 404 && performance.getEntriesByType("navigation")[0]?.type !== "reload") location.reload();
+    if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+    return answer.body.pipeThrough(new TransformStream({
+      transform(part, on) {
+        loading.arrived(Math.min((here += part.length) / size, 1));
+        on.enqueue(part);
+      },
+    })).pipeThrough(new DecompressionStream(kind));
+  });
+  return { stream, end() {}, get broken() { return here < size; } };
+})() : (() => {
   const count = /*PARTS*/, unzip = new DecompressionStream("gzip"), into = unzip.writable.getWriter();
   let here = 0;
   return {
@@ -165,7 +192,7 @@ const silence = (seconds) => {
   const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
   try {
     // The browser compiles what's here while the rest arrives.
-    await wasm_bindgen({ module_or_path: new Response(film_parts.stream, { headers: { "Content-Type": "application/wasm" } }) });
+    await wasm_bindgen({ module_or_path: new Response(await film_parts.stream, { headers: { "Content-Type": "application/wasm" } }) });
     performance.mark("compiled");
     const video = await new Response(new Blob([unpack($("awake-video"))]).stream().pipeThrough(new DecompressionStream("gzip"))).blob();
     $("awake").src = URL.createObjectURL(new Blob([video], { type: "video/mp4" }));
@@ -278,11 +305,46 @@ const silence = (seconds) => {
   };
   speak();
 
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  calm.addEventListener("change", () => player.calm(calm.matches));
+  player.calm(calm.matches);
+
+  // The website's page fetches the voice, the pictures and the other languages' fonts a little ahead of the film, a few at
+  // a time. What fails is tried again, sooner at first and then every ten seconds, or when the connection is back.
+  const coming = new Set();
+  let failed = 0, again = 0;
+  const fetchAhead = () => {
+    if (performance.now() < again) return;
+    for (const name of player.wants()) {
+      if (coming.size >= 6) break;
+      if (coming.has(name)) continue;
+      coming.add(name);
+      fetch(`files/${name}`, { signal: AbortSignal.timeout(60_000) }).then(async (answer) => {
+        if (!answer.ok) throw Object.assign(new Error(answer.status), { gone: answer.status === 404 });
+        player.arrived(name, new Uint8Array(await answer.arrayBuffer()));
+        [failed, again] = [0, 0];
+        player.trouble(0);
+      }).catch((e) => {
+        again = performance.now() + Math.min(500 * 2 ** failed++, 10_000);
+        // One that fails now and then is no trouble.
+        if (e.gone || failed > 2) player.trouble(e.gone ? 2 : 1);
+        if ($("loading") && failed > 2) loading.waits();
+      }).finally(() => coming.delete(name));
+    }
+  };
+  addEventListener("online", () => { [failed, again] = [0, 0]; });
+  let looked = -Infinity, why = "";
+
   globalThis.player = player;
   let backdrop = "";
   const frame = (time) => {
     try {
       player.frame(time);
+      if (time - looked > 200) {
+        looked = time;
+        fetchAhead();
+      }
+      if (why !== (why = player.why())) $("said").textContent = why;
       if (!quiet.paused && !player.playing()) quiet.pause();
       if ((lock || !awake.paused) && !player.playing()) stayAwake();
       if (language !== (language = player.language())) {
@@ -300,7 +362,7 @@ const silence = (seconds) => {
       throw e;
     }
     // The cover is drawn: it takes the bar's place.
-    if ($("loading")) {
+    if ($("loading") && player.dressed()) {
       loading.done();
       performance.mark("drawn");
     }

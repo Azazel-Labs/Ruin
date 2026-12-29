@@ -73,7 +73,7 @@ pub fn css(part: &str, lang: usize) -> String {
         return out;
     }
     let css = FILES.iter().find(|f| f.0 == "words/words.css").expect("it's packed");
-    let css = std::str::from_utf8(css.1).expect("it's text");
+    let css = std::str::from_utf8(css.1.get().expect("it's packed")).expect("it's text");
     let code = LANGS[lang].0;
     for section in css.split("/* == ").skip(1) {
         let (what, rules) = section.split_once(" == */").expect("each part says what it's for");

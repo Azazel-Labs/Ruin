@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Opens the packed film straight from disk in headless Chrome and uses it: starts it with a click, pauses it, drags
+// Opens the packed film in headless Chrome, straight from disk or, where it has files beside it, from a server here, and uses it: starts it with a click, pauses it, drags
 // along the bar, and looks at every scene. Fails on an error, a scene that shows nothing, sound that isn't running, or
 // a request for any other file, and watches the bar it has while it arrives. Pages runs it before it publishes the film.
 //
@@ -41,6 +41,26 @@ const expect = (ok, what) => {
   console.log(`${ok ? "ok" : "WRONG"}: ${what}`);
   if (!ok) wrong.push(what);
 };
+// The page and what's beside it, as a website has them. `half` answers for the film itself, `holds` says which files wait
+// until it's gone, and `fails` which break off.
+const folder = path.dirname(file), streamed = !fs.readFileSync(file, "utf8").includes("const film_file = null;");
+const server = { url: "", half: null, holds: null, fails: null };
+const site = http.createServer(async (request, response) => {
+  const name = decodeURIComponent(request.url.slice(1)), film = streamed ? /^files\/film-/.test(name) : name === "";
+  const from = name === "" ? file : path.join(folder, name);
+  if (name !== "" && !/^files\/[\w.-]+$/.test(name) || !fs.existsSync(from)) return response.writeHead(404).end();
+  while (server.holds?.(name)) await sleep(20);
+  if (server.fails?.(name)) return response.destroy();
+  const bytes = fs.readFileSync(from);
+  response.writeHead(200, { "Content-Type": name === "" ? "text/html; charset=utf-8" : "application/octet-stream", ...(server.half ? {} : { "Content-Length": bytes.length }), "Cache-Control": "no-store" });
+  if (film && server.half) return server.half(response, bytes, streamed ? 0 : bytes.indexOf("film_parts.here();"));
+  response.end(bytes);
+});
+await new Promise((r) => site.listen(0, "127.0.0.1", r));
+server.url = `http://127.0.0.1:${site.address().port}/`;
+// The film as one file is opened straight from disk.
+const address = streamed ? server.url : pathToFileURL(file).href;
+
 let socket;
 try {
   const portFile = path.join(profile, "DevToolsActivePort");
@@ -52,7 +72,7 @@ try {
   const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  const pending = new Map(), asked = [], served = [];
+  const pending = new Map(), asked = [];
   let next = 0;
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
@@ -144,43 +164,38 @@ try {
   if (args.includes("--cpu")) {
     await call("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });" });
   }
-  // While it arrives: a server here sends the page as far as half of the film, waits, and then sends the rest or hangs up.
-  const page = fs.readFileSync(file), half = page.indexOf("film_parts.here();", page.indexOf("film_parts.here();") + page.length / 2) + 100;
+  // While it arrives: the server sends half of the film, waits, and then sends the rest or ends there.
   for (const whole of [true, false]) {
     let goOn;
-    const server = http.createServer((request, response) => {
-      if (request.url !== "/") return response.writeHead(404).end();
-      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...(whole ? { "Content-Length": page.length } : {}) });
-      response.write(page.subarray(0, half));
-      goOn = () => response.end(whole ? page.subarray(half) : "");
-    });
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    const url = `http://127.0.0.1:${server.address().port}/`;
-    served.push(url);
+    server.half = (response, bytes, from) => {
+      response.write(bytes.subarray(0, from + (bytes.length - from) / 2));
+      goOn = () => whole ? response.end(bytes.subarray(from + (bytes.length - from) / 2)) : streamed ? response.destroy() : response.end();
+    };
     if (whole) await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await call("Page.navigate", { url });
-    const part = () => evaluate("document.querySelector('#loading progress')?.value ?? 0");
+    await call("Page.navigate", { url: server.url });
     let far = 0;
-    for (let i = 0; i < 300 && (far = await part()) < 0.4; i++) await sleep(100);
+    for (let i = 0; i < 300 && (far = await evaluate("document.querySelector('#loading progress')?.value ?? 0")) < 0.45; i++) await sleep(100);
     if (whole) {
+      const shoot = async (name) => {
+        if (out) fs.writeFileSync(path.join(out, name), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      };
       expect(far >= 0.4 && far < 0.6, `a bar shows how much is here (${Math.round(far * 100)}%)`);
       expect(await evaluate("document.getElementById('doing').textContent === 'Loading the film' && !document.getElementById('loading').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().iterations === Infinity)"),
         "it says what it's doing, and nothing moves for whoever asks for that");
       await sleep(700);
-      if (out) fs.writeFileSync(path.join(out, "loading.png"), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      await shoot("loading.png");
       // The state after that: all here, and not compiled yet.
       expect(await evaluate("loading.arrived(1), document.querySelector('#loading progress:indeterminate') && document.getElementById('doing').textContent") === "Getting the film ready", "then that it's getting ready");
-      if (out) fs.writeFileSync(path.join(out, "readying.png"), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      await shoot("readying.png");
     }
     goOn();
+    server.half = null;
     const done = whole ? "!!globalThis.player?.frame && !document.getElementById('loading')" : "!document.getElementById('trouble').hidden";
     for (let i = 0; i < 300 && !(await evaluate(done)); i++) await sleep(100);
-    expect(await evaluate(done), whole ? "the cover takes the bar's place" : "a page that didn't arrive whole says so");
-    server.closeAllConnections();
-    server.close();
+    expect(await evaluate(done), whole ? "the cover takes the bar's place" : "a film that didn't arrive whole says so");
   }
   await call("Emulation.setEmulatedMedia", { features: [] });
-  await call("Page.navigate", { url: pathToFileURL(file).href });
+  await call("Page.navigate", { url: address });
   for (let i = 0; !(await evaluate("!!globalThis.player?.frame")); i++) {
     if (i > 300 || !(await evaluate("document.getElementById('trouble')?.hidden ?? true"))) {
       throw new Error(`the player didn't start: ${await evaluate("document.body.innerText")}`);
@@ -189,7 +204,7 @@ try {
   }
   await drawn();
   const [ready, first] = await evaluate("['compiled', 'drawn'].map((n) => performance.getEntriesByName(n)[0]?.startTime ?? 0)");
-  console.log(`from the disk it's compiled after ${(ready / 1000).toFixed(2)} s, and its first frame is there after ${(first / 1000).toFixed(2)}`);
+  console.log(`it's compiled after ${(ready / 1000).toFixed(2)} s, and its first frame is there after ${(first / 1000).toFixed(2)}`);
   const picture = async (name) => {
     if (out) fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from((await call("Page.captureScreenshot", { format: "png" })).data, "base64"));
   };
@@ -252,6 +267,32 @@ try {
   expect(await evaluate("lines") === said + 1, "the narrator goes on from the middle of a line");
   await evaluate("player.key(' ')");
 
+  // The voice and pictures that aren't here yet: the film stands still, says so, and goes on with them.
+  if (streamed) {
+    const play = (on) => evaluate(`void (player.playing() === ${on} || player.key(' '))`);
+    const until = async (what) => { for (let i = 0; i < 150 && !(await evaluate(what)); i++) await sleep(100); return evaluate(what); };
+    await until("player.wants().length === 0");
+    expect(asked.length > 10 && asked.length < 200, `what the film needs next is fetched ahead, and no more (${asked.length} files so far)`);
+    for (const [what, how, says] of [["slow", "holds", "Loading the film"], ["lost", "fails", "Waiting for the connection"]]) {
+      server[how] = (name) => name !== "";
+      // In the middle of a line that's far from what's been fetched.
+      const to = what === "slow" ? 400.6 : 1500.6;
+      const lines = await evaluate(`player.seek(${to}), lines`);
+      await play(true);
+      expect(await until(`player.why() === ${JSON.stringify(says)}`), `where the connection is ${what} it says "${says}"`);
+      expect(await until(`document.getElementById('said').textContent === ${JSON.stringify(says)}`), "to someone who can't see it, too");
+      await picture(what);
+      const time = await evaluate("player.time()");
+      await sleep(1000);
+      expect(await evaluate("player.time()") === time && await evaluate("lines") === lines, `the film stands still meanwhile (${time.toFixed(2)} s)`);
+      server[how] = null;
+      expect(await until(`player.time() > ${time + 0.5} && player.why() === ''`), "and goes on by itself");
+      expect(await until(`lines > ${lines}`), "with the narrator");
+      await play(false);
+    }
+    await until("player.wants().length === 0");
+  }
+
   for (let i = 0; i < 600 && args.includes("--gpu") && !(await evaluate("player.on_gpu()")); i++) await sleep(100);
   const gpu = await evaluate("player.on_gpu()");
   console.log(`the ${gpu ? "GPU" : "CPU"} draws it`);
@@ -262,6 +303,7 @@ try {
     const end = scenes[i + 1] ?? await evaluate("player.length()");
     const middle = start + (end - start) * 0.6;
     await evaluate(`player.seek(${middle})`);
+    for (let i = 0; i < 100 && (await drawn(), await evaluate("player.lacks()")); i++) await sleep(50);
     await drawn();
     const seen = await colors();
     if (seen < 8) expect(false, `scene ${i} shows something (${seen} colors)`);
@@ -295,12 +337,15 @@ try {
     expect(await evaluate("document.documentElement.lang") === "de", "its menu changes that");
     expect(await visit("") === "de", "and it opens in the language chosen last");
   }
-  const others = asked.filter((url) => ![pathToFileURL(file).href, ...served, ...served.map((s) => `${s}favicon.ico`)].includes(url.split("#")[0]));
+  const others = asked.map((url) => url.split("#")[0])
+    .filter((url) => url !== address && url !== server.url && url !== `${server.url}favicon.ico` && !(streamed && url.startsWith(`${server.url}files/`)));
   expect(!others.length, `it asks for no other file ${others.join(" ")}`);
 } catch (e) {
   wrong.push(e.message);
 } finally {
   socket?.close();
+  site.closeAllConnections();
+  site.close();
   const closed = new Promise((r) => browser.on("exit", r));
   browser.kill();
   await closed;

@@ -2,9 +2,10 @@
 
 [The secret life of a button](..) in a file you can send to someone, as Flash films once were: Ruin, the film's pages,
 its narrator, its sounds and a player with a seek bar, compiled to WebAssembly and packed into one HTML page of about
-18 MB. Open it from a disk or a web page. It asks for nothing else.
+20 MB. Open it from a disk or a web page. It asks for nothing else.
 
-[**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#12:00)
+[**Play it**](https://azazel-labs.github.io/Ruin/film/) · [from the middle](https://azazel-labs.github.io/Ruin/film/#12:00) ·
+[the one file, to keep](https://azazel-labs.github.io/Ruin/film/the-secret-life-of-a-button.html)
 
 Nothing in it is a video. Ruin lays out and draws each scene as you watch, so it's sharp at any size. The CPU draws at
 first, so it starts at once, and WebGPU takes over when its shaders are compiled. Without WebGPU the CPU goes on, in any
@@ -26,6 +27,15 @@ node examples/film/player/check.mjs film.html --phone  # and on a phone's screen
 
 The film is in the page in a hundred parts. While they arrive the page shows a bar, in plain HTML and the viewer's language,
 and the browser compiles what's here already.
+
+## On a website
+
+With `FILM_STREAMED=1`, `pack.mjs film/index.html` makes a page that starts after about 4 MB, with the rest beside it in
+`film/files/`: put both on the website. The page fetches the voice, the larger pictures and the fonts of the viewer's
+language two minutes before the film gets to them, and only those. Where one isn't here in time, as after a jump on a slow
+connection, the film stands still and says what it's waiting for, and goes on by itself. It never plays on without its voice.
+Each file is named after what's in it, so a browser keeps those that a newer film still has. The website's page is made this
+way, and `check.mjs` tries it on a slow connection and a lost one too.
 
 The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a change to the film needs none here.
 

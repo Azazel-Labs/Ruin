@@ -1,7 +1,8 @@
+use crate::controls::{Controls, Trouble};
 use crate::film::{self, Cue, Film, SCENES, SIZE};
 use crate::layout::{Layout, Safe};
 use crate::words::LANGS;
-use crate::{controls::Controls, sound, voice};
+use crate::{sound, voice};
 
 /// Every scene opens with nothing to complain of, from the files packed with it.
 #[test]
@@ -298,6 +299,32 @@ fn what_changed_is_drawn_again() {
     assert_eq!(show(&mut c, "sought"), 0);
 }
 
+/// The film stands still for what isn't here, says so once that takes a moment, and goes on from there.
+#[test]
+fn the_film_waits_and_says_why() {
+    let mut c = Controls::new(true);
+    c.lay_out((1280.0, 720.0));
+    c.seek(100.0);
+    c.state.playing = true;
+    let mut frame = |waits: bool, trouble: Trouble| {
+        c.wait(waits, trouble);
+        c.advance(0.1);
+        c.draw((1280.0, 720.0), 1.0);
+        ((c.state.time * 10.0).round() as u32, c.shows("wait"), c.why())
+    };
+    assert_eq!(frame(false, Trouble::None), (1001, false, None));
+    for _ in 0..3 {
+        assert_eq!(frame(true, Trouble::None), (1001, false, None));
+    }
+    frame(true, Trouble::None);
+    assert_eq!(frame(true, Trouble::None), (1001, true, Some("Loading the film")));
+    let lost = frame(true, Trouble::Connection);
+    assert_eq!(lost, (1001, true, Some("Waiting for the connection")));
+    assert_eq!(frame(false, Trouble::None), (1002, false, None));
+    let complaints = c.complaints();
+    assert!(complaints.is_empty(), "{complaints}");
+}
+
 /// The narrator says one line at a time, all of them in the film, and each is an MP3.
 #[test]
 fn the_narrator_says_a_line_at_a_time() {
@@ -311,7 +338,9 @@ fn the_narrator_says_a_line_at_a_time() {
         assert!(voice::under(&lines, line.at - 0.1) && voice::under(&lines, line.at));
         // An MP3 starts with its tags, or with eleven set bits.
         assert!(
-            line.mp3.starts_with(b"ID3") || line.mp3[0] == 0xff,
+            line.mp3
+                .get()
+                .is_none_or(|mp3| mp3.starts_with(b"ID3") || mp3[0] == 0xff),
             "line {i} isn't an MP3"
         );
     }

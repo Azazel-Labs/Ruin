@@ -6,7 +6,8 @@ use ruin::style::values::Color;
 use ruin::{AnimationEventKind, Damage, Document, Viewport};
 
 use crate::Picture;
-use crate::words::{page, translated};
+use crate::store::Source;
+use crate::words::{self, page, translated};
 
 include!(concat!(env!("OUT_DIR"), "/film.rs"));
 
@@ -175,9 +176,20 @@ pub fn backdrop(time: f64) -> &'static str {
 
 pub(crate) fn file(name: &str) -> Result<&'static [u8], String> {
     let found = FILES.iter().find(|f| f.0 == name);
-    found
-        .map(|f| f.1)
-        .ok_or_else(|| format!("{name} isn't packed with the film"))
+    let found = found.ok_or_else(|| format!("{name} isn't packed with the film"))?;
+    found.1.get().ok_or_else(|| format!("{name} isn't here yet"))
+}
+
+/// The files that scene `scene`, or the player where that's none, needs in language `lang` and that aren't here, by the
+/// names to fetch them by.
+pub fn missing(scene: Option<usize>, lang: usize) -> impl Iterator<Item = &'static str> {
+    let (part, html) = scene.map_or(("player", ""), |s| (SCENES[s].0, SCENES[s].2));
+    let mut css = None;
+    FILES.iter().filter_map(move |(name, source)| {
+        let missing = source.missing()?;
+        let css = css.get_or_insert_with(|| words::css(part, lang));
+        (html.contains(name) || css.contains(name)).then_some(missing)
+    })
 }
 
 /// Opens scene `scene` in language `lang` ([`crate::words`]) at its first frame.
@@ -280,11 +292,19 @@ impl Film {
         (view.width, view.height)
     }
 
-    /// Opens the scene after the one playing, once this one has got going. Returns whether it did.
+    /// Whether the scene at `time` can't be drawn, as files of its own aren't here.
+    pub fn lacks(&self, time: f64) -> bool {
+        let (scene, _) = at(time);
+        let open = [&self.now, &self.next].into_iter().flatten().any(|o| o.scene == scene);
+        !open && missing(Some(scene), self.lang).next().is_some()
+    }
+
+    /// Opens the scene after the one playing, once this one has got going and its files are here. Returns whether it did.
     pub fn look_ahead(&mut self) -> bool {
         let (scene, into) = at(self.time);
         let next = scene + 1;
-        if next >= SCENES.len() || into < AHEAD || self.next.as_ref().is_some_and(|o| o.scene == next) {
+        let there = self.next.as_ref().is_some_and(|o| o.scene == next);
+        if next >= SCENES.len() || into < AHEAD || there || missing(Some(next), self.lang).next().is_some() {
             return false;
         }
         self.next = Some(self.open(next));
