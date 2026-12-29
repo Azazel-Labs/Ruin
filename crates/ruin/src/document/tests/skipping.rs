@@ -360,6 +360,30 @@ fn boxes_moved_or_nested_are_shown_where_they_are_seen() {
     assert_eq!(seen(&doc), [false, true, true, false, true]);
 }
 
+/// What the last look saw is where it was until it's laid out in its new place, and that's no reason to stop.
+#[test]
+fn what_is_moved_out_of_a_scrolling_list_is_looked_at_where_it_goes() {
+    let posts: String = (1..=6)
+        .map(|i| format!("<div id=p{i} class=post>Post {i}<br>more</div>"))
+        .collect();
+    let page = format!(
+        "<style>.post {{ content-visibility: auto; contain-intrinsic-size: 40px }}
+        .list {{ overflow: auto; height: 60px }}</style>
+        <div id=done></div><p>Before <span id=line></span></p><div class=list>{posts}</div>"
+    );
+    for to in ["done", "line"] {
+        let mut doc = Document::from_html("moved.html", &page);
+        step(&mut doc, |_| {});
+        let (post, to) = (id(&doc, "p6"), id(&doc, to));
+        step(&mut doc, |d| d.move_node(post, to, None).unwrap());
+        step(&mut doc, |_| {});
+        // And back, to the start of the list, where it's seen.
+        let first = id(&doc, "p1");
+        let list = doc.tree().node(first).parent().unwrap();
+        step(&mut doc, |d| d.move_node(post, list, Some(first)).unwrap());
+    }
+}
+
 /// Whatever is done to a page, its live frame is what one made afresh would be.
 #[test]
 fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
@@ -390,7 +414,7 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
             s ^= s << 17;
             (s >> 20) as usize % n
         };
-        let page = long_page(60, AUTO).replace("<div id=list>", "<style>.off { content-visibility: hidden } .tall { padding: 30px } .none { display: none } .plain { content-visibility: visible } KIND</style><div id=list>").replace("KIND", kind);
+        let page = long_page(60, AUTO).replace("<div id=list>", "<div id=above></div><div id=other></div><style>#other { height: 60px; overflow: auto } .off { content-visibility: hidden } .tall { padding: 30px } .none { display: none } .plain { content-visibility: visible } KIND</style><div id=list>").replace("KIND", kind);
         let mut doc = Document::from_html("random.html", &page);
         step(&mut doc, |_| {});
         let list = id(&doc, "list");
@@ -402,7 +426,7 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
                     let sections: Vec<NodeId> = d.tree().children(list).collect();
                     let n = sections[roll(sections.len())];
                     let inside: Vec<NodeId> = d.tree().descendants(n).skip(1).collect();
-                    match roll(9) {
+                    match roll(11) {
                         0..=2 => {
                             let y = roll(4000) as f32;
                             let x = if kind.contains("vertical-rl") { -y } else { y };
@@ -431,6 +455,18 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
                         }
                         7 => {
                             d.insert_html(n, None, "<p>More</p>").unwrap();
+                        }
+                        // Out of the list, into another that scrolls or one that doesn't, or back from there.
+                        8 if sections.len() > 20 => {
+                            let to = id(d, ["above", "other"][roll(2)]);
+                            d.move_node(n, to, None).unwrap();
+                        }
+                        9 => {
+                            let from = id(d, ["above", "other"][roll(2)]);
+                            let away: Vec<NodeId> = d.tree().children(from).collect();
+                            if !away.is_empty() {
+                                d.move_node(away[roll(away.len())], list, Some(n)).unwrap();
+                            }
                         }
                         _ => {
                             let toward = if roll(2) == 0 { Toward::Previous } else { Toward::Next };
