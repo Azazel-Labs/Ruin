@@ -165,7 +165,7 @@ impl Parsed {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn source(&'static self, stage: Stage) -> wgpu::ShaderSource<'static> {
         use std::borrow::Cow;
-        let parse = || wgpu::naga::front::wgsl::parse_str(&self.stage(stage)).ok();
+        let parse = || wgpu::naga::front::wgsl::parse_str(&self.stage(stage)).ok().map(trimmed);
         let kept = match stage {
             Stage::Vertex => &self.vertex,
             Stage::Fragment => &self.fragment,
@@ -186,6 +186,14 @@ impl Parsed {
     pub(crate) fn source(&'static self, stage: Stage) -> wgpu::ShaderSource<'static> {
         wgpu::ShaderSource::Wgsl(self.stage(stage).into())
     }
+}
+
+/// `module` with no more room than it takes: the device keeps it for as long as its pipelines are there, and the parser
+/// leaves a third of it empty, as its lists double each time they're full.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::needless_pass_by_value, clippy::redundant_clone)] // The one parsed goes, for its copy.
+fn trimmed(module: wgpu::naga::Module) -> wgpu::naga::Module {
+    module.clone()
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
