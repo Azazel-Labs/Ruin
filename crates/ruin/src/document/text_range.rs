@@ -717,14 +717,18 @@ impl Document {
             for line in lines[first..].iter().take_while(|l| l.range.start < r.end) {
                 let shift = t.shift(line);
                 let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                // As tall as it takes for what `position: relative` moves off its line.
+                let (mut up, mut down) = (f32::INFINITY, f32::NEG_INFINITY);
                 for g in &t.paragraph.glyphs[line.glyphs.clone()] {
                     if r.contains(&(g.cluster as usize)) {
+                        let (_, dy) = t.moved(g.cluster as usize);
+                        (up, down) = (up.min(dy), down.max(dy));
                         x0 = x0.min(g.x + shift);
                         x1 = x1.max(g.x + shift + g.advance);
                     }
                 }
                 if x0 < x1 {
-                    let r = t.rect_to_page(Rect::new(x0, line.top, x1 - x0, line.height));
+                    let r = t.rect_to_page(Rect::new(x0, line.top + up, x1 - x0, line.height + down - up));
                     out.push(Rect::new(at.x + r.x, at.y + r.y, r.w, r.h));
                 }
             }

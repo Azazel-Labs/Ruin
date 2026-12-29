@@ -332,6 +332,7 @@ pub(crate) fn span_fragments<'a>(
 ) -> impl Iterator<Item = SpanFragment> + 'a {
     let glyphs = &t.paragraph.glyphs[line.glyphs.clone()];
     let shift = t.shift(line);
+    let (dx, dy) = t.moved_span(span);
     // One with a block in it has text before the block and after it.
     let [before, after] = t.content.cut(span);
     let span = &t.content.spans[span];
@@ -353,7 +354,7 @@ pub(crate) fn span_fragments<'a>(
             let mut x1 = f32::NEG_INFINITY;
             for g in &glyphs[piece.clone()] {
                 if span.range.contains(&(g.cluster as usize)) {
-                    let x = g.x + shift;
+                    let x = g.x + shift - t.moved(g.cluster as usize).0 + dx;
                     x0 = x0.min(x);
                     x1 = x1.max(x + g.advance);
                 }
@@ -372,7 +373,7 @@ pub(crate) fn span_fragments<'a>(
             }
             let rect = Rect::new(
                 at.0 + x0 - outer[3],
-                at.1 + line.baseline - edges.ascent * style.font_size - outer[0],
+                at.1 + line.baseline + dy - edges.ascent * style.font_size - outer[0],
                 x1 - x0 + outer[1] + outer[3],
                 (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
             );
@@ -392,6 +393,34 @@ pub(crate) fn span_fragments<'a>(
                 glyphs: line.glyphs.start + piece.start..line.glyphs.start + piece.end,
             });
         }
+    })
+}
+
+/// `glyphs` of text `t` by their lines and by what moves them off those (see [`TextLayout::moved`]): each line, by its
+/// place too, and those of its glyphs that go together, all of them in most text.
+pub(crate) fn moved_apart(
+    t: &TextLayout,
+    glyphs: Range<usize>,
+) -> impl Iterator<Item = (usize, &Line, Range<usize>)> + '_ {
+    let p = &t.paragraph;
+    let mut lines = p.lines.iter().enumerate();
+    let mut rest = 0..0;
+    let mut on = None;
+    std::iter::from_fn(move || {
+        while rest.is_empty() {
+            let (n, line) = lines.next()?;
+            rest = line.glyphs.start.max(glyphs.start)..line.glyphs.end.min(glyphs.end);
+            on = Some((n, line));
+        }
+        let (n, line) = on?;
+        let mut end = rest.end;
+        if t.is_moved() {
+            let by = |k: usize| t.moved(p.glyphs[k].cluster as usize);
+            let first = by(rest.start);
+            end = rest.clone().find(|&k| by(k) != first).unwrap_or(end);
+        }
+        let start = std::mem::replace(&mut rest.start, end);
+        Some((n, line, start..end))
     })
 }
 
@@ -925,6 +954,8 @@ impl<'a> Builder<'a> {
         let ends_left = self.ends_left(t);
         let p = &t.paragraph;
         let each = self.ellipsizes(t);
+        // Where glyphs are on their line, wherever `position: relative` moves them.
+        let own = |g: &crate::text::Glyph| g.x - t.moved(g.cluster as usize).0;
         for (n, line) in p.lines.iter().enumerate() {
             let shift = t.shift(line);
             // A clamped paragraph's last line always ends in one, after its last letter if there's room.
@@ -937,11 +968,11 @@ impl<'a> Builder<'a> {
             let [left, right] = limits;
             let glyphs = &p.glyphs[line.glyphs.clone()];
             let over = if rtl {
-                glyphs.iter().rev().find(|g| g.x + shift < left).or(glyphs.first())
+                glyphs.iter().rev().find(|g| own(g) + shift < left).or(glyphs.first())
             } else {
                 glyphs
                     .iter()
-                    .find(|g| g.x + shift + g.advance > right)
+                    .find(|g| own(g) + shift + g.advance > right)
                     .or(glyphs.last())
             };
             let Some(over) = over else {
@@ -988,28 +1019,31 @@ impl<'a> Builder<'a> {
                 let ink = line.x - 0.01;
                 let gone = glyphs
                     .iter()
-                    .rposition(|g| g.x + shift < left + width || g.x < ink)
+                    .rposition(|g| own(g) + shift < left + width || own(g) < ink)
                     .map_or(0, |i| i + 1);
-                let x = glyphs.get(gone).map_or(line.x + line.width, |g| g.x);
+                let x = glyphs.get(gone).map_or(line.x + line.width, own);
                 (from..from + gone, x + shift - width)
             } else {
                 let ink = line.x + line.width + 0.01;
                 let keep = glyphs
                     .iter()
-                    .position(|g| g.x + shift + g.advance > right - width || g.x + g.advance > ink)
+                    .position(|g| own(g) + shift + g.advance > right - width || own(g) + g.advance > ink)
                     .unwrap_or(glyphs.len());
-                let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance);
+                let x = keep
+                    .checked_sub(1)
+                    .map_or(line.x, |k| own(&glyphs[k]) + glyphs[k].advance);
                 (from + keep..to, x + shift)
             };
+            let y = over.y - t.moved(over.cluster as usize).1;
             let upright = of.zip(ellipsis.glyphs.first()).filter(|_| stands).map(|(r, e)| {
-                let central = self.engine.central_baseline(r.font, over.y, over.size);
+                let central = self.engine.central_baseline(r.font, y, over.size);
                 self.engine.stand_at(e, '\u{2026}', t.to_page(x, central))
             });
             self.cuts.push(Cut {
                 line: n,
                 hidden,
                 x,
-                y: over.y,
+                y,
                 style: over.style,
                 ellipsis,
                 upright,
@@ -1084,7 +1118,9 @@ impl<'a> Builder<'a> {
         };
         let vertical = self.vertical_typography(t);
         let mut drawn = Vec::new();
-        for (n, line) in p.lines.iter().enumerate() {
+        // What `position: relative` moves takes its lines along.
+        for (n, line, glyphs) in moved_apart(t, glyphs) {
+            let (dx, dy) = t.moved(p.glyphs[glyphs.start].cluster as usize);
             // What a cut leaves of the line is before what it hides, or after it.
             let shown = match cuts.iter().find(|c| c.line == n) {
                 Some(c) if c.hidden.start == line.glyphs.start && c.hidden.end < line.glyphs.end => {
@@ -1102,14 +1138,14 @@ impl<'a> Builder<'a> {
                 x0 = x0.min(g.x);
                 x1 = x1.max(g.x + g.advance);
             }
-            let (x0, x1) = (x0.max(line.x), x1.min(line.x + line.width));
+            let (x0, x1) = (x0.max(line.x + dx), x1.min(line.x + line.width + dx));
             if x0 >= x1 {
                 continue;
             }
             let shift = t.shift(line);
             for (kind, (d, h)) in lines.iter().zip(heights).enumerate() {
                 let Some(d) = d.as_deref() else { continue };
-                let top = (oy + line.baseline + text_decor::line_top(kind, d, h, &placing, vertical)).round();
+                let top = (oy + line.baseline + dy + text_decor::line_top(kind, d, h, &placing, vertical)).round();
                 if kind == 2 {
                     self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h), ox + x0 + shift);
                     continue;

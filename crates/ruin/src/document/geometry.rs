@@ -266,7 +266,8 @@ impl Document {
                     for g in &p.glyphs[line.glyphs.clone()] {
                         if span.range.contains(&(g.cluster as usize)) {
                             // Vertical text's glyphs are turned onto the page.
-                            let r = t.rect_to_page(Rect::new(g.x + shift, line.top, g.advance, line.height));
+                            let y = line.top + t.moved(g.cluster as usize).1;
+                            let r = t.rect_to_page(Rect::new(g.x + shift, y, g.advance, line.height));
                             let r = Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h);
                             found = Some(found.map_or(r, |f| {
                                 let (x, y) = (f.x.min(r.x), f.y.min(r.y));

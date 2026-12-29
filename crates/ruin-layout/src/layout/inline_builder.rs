@@ -43,6 +43,10 @@ pub(crate) struct InlineBuilder {
     pub(crate) sided: Vec<Sided>,
     /// The inline elements that don't both start and end in it.
     pub(crate) cuts: Vec<Cut>,
+    /// The inline elements that `position: relative` moves.
+    pub(crate) moves: Vec<Move>,
+    /// How the lines of the block it's in go, and whether they start at the right.
+    pub(crate) goes: (Frame, bool),
 }
 
 /// An inline element split around a block, by its place in [`InlineBuilder::spans`]: whether it started before the text, and
@@ -339,6 +343,7 @@ impl InlineBuilder {
         self.edges.clear();
         self.sided.clear();
         self.cuts.clear();
+        self.moves.clear();
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.

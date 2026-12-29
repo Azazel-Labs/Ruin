@@ -144,9 +144,9 @@ impl Run {
 
 /// An inline element whose text is being read.
 pub(crate) struct Open {
-    node: NodeId,
+    pub(crate) node: NodeId,
     /// Its place in the text's spans.
-    span: usize,
+    pub(crate) span: usize,
     start: usize,
     outer: RunAlign,
     embed: bool,
@@ -154,6 +154,8 @@ pub(crate) struct Open {
     after: f32,
     first_edge: usize,
     holds: bool,
+    /// How many floats and positioned boxes came before it.
+    pub(crate) floats: usize,
     /// Whether its start is in the text.
     starts: bool,
     rtl: bool,
@@ -422,6 +424,7 @@ impl Builder<'_> {
             after,
             first_edge,
             holds,
+            floats: b.floats.len(),
             starts,
             rtl,
         })
@@ -446,6 +449,10 @@ impl Builder<'_> {
                 last: (after != 0.0).then(|| b.edges.len() - 1),
                 rtl: o.rtl,
             });
+        }
+        // Text between blocks in it is in its box, which moves with it.
+        if o.starts || ends {
+            self.note_move(&o, b);
         }
         if o.embed {
             b.end_embed();

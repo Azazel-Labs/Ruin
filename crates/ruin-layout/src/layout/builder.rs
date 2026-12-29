@@ -628,7 +628,7 @@ impl Builder<'_> {
         &mut self,
         owner: NodeId,
         run: Run,
-        c: LeafContent,
+        mut c: LeafContent,
         style: Styled,
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
@@ -658,6 +658,7 @@ impl Builder<'_> {
             Styled::Like(like) => self.built.boxes.leaf_like(like, kind(leaf as u32)),
         };
         boxes::grow(&mut self.built.leaves);
+        let rare = Rare::of(&mut c, how);
         self.built.leaves.push(Leaf {
             owner,
             node: n,
@@ -670,7 +671,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            rare: Rare::of(c.fit, c.floats, c.held, c.sides, c.first, how),
+            rare,
             wrap_style: c.wrap_style,
             min_content: None,
             unwrapped: None,
@@ -819,9 +820,10 @@ impl Builder<'_> {
             // DEBT(until fitting lines says how far it scaled each): edges in text fitted to its box go where the line
             // breaker has them.
             sides: read.sides.filter(|_| fit.is_none()),
+            moves: read.moves,
             first: None,
         };
-        if let Some((key, _)) = alike.filter(|_| c.sides.is_none()) {
+        if let Some((key, _)) = alike.filter(|_| c.sides.is_none() && c.moves.is_none()) {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
@@ -844,6 +846,10 @@ impl Builder<'_> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
+        b.goes = (
+            Frame::of(style.writing_mode),
+            style.used_direction() == TextDirection::Rtl,
+        );
         // DEBT(until a field's caret knows of letters it can't be between): one in a field does nothing.
         let around = if style.unicode_bidi == UnicodeBidi::Normal || self.replaced.is_field_text(self.tree, owner) {
             None
@@ -888,6 +894,7 @@ impl Builder<'_> {
             style.used_direction() == TextDirection::Rtl
         };
         let sides = b.sides(style, first, rtl);
+        let moves = (!b.moves.is_empty()).then(|| b.moves.drain(..).collect());
         // The text wraps if any of it does, each run that doesn't staying on its line.
         let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;
         if !wrap {
@@ -929,6 +936,7 @@ impl Builder<'_> {
             floats,
             held,
             sides,
+            moves,
             rtl,
         })
     }
@@ -962,6 +970,7 @@ impl Builder<'_> {
         let old = &leaf.content;
         if leaf.first().is_some()
             || leaf.sides().is_some()
+            || leaf.moves().is_some()
             || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
@@ -1019,6 +1028,7 @@ impl Builder<'_> {
             floats,
             held: None,
             sides: None,
+            moves: None,
             first: None,
         })
     }
@@ -1267,6 +1277,8 @@ pub(crate) struct Read {
     pub(crate) held: Option<Arc<[u32]>>,
     /// See [`LeafContent::sides`].
     pub(crate) sides: Option<Arc<[Side]>>,
+    /// See [`LeafContent::moves`].
+    pub(crate) moves: Option<Arc<[Move]>>,
     /// Whether its lines start at the right.
     pub(crate) rtl: bool,
 }

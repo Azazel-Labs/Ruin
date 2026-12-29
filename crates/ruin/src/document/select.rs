@@ -238,7 +238,13 @@ fn mark_at(t: &TextLayout, at: u32, end: bool) -> Option<Rect> {
         .filter(|_| end)
         .or_else(|| caret(&letters, at as usize, usize::MAX))
         .unwrap_or(line.x);
-    let r = t.rect_to_page(Rect::new(x + shift, line.top, 0.0, line.height));
+    // Beside the letter it's before, or after, where `position: relative` moves that.
+    let (_, dy) = t.moved(
+        (at as usize)
+            .saturating_sub(usize::from(end))
+            .min(line.range.end.saturating_sub(1)),
+    );
+    let r = t.rect_to_page(Rect::new(x + shift, line.top + dy, 0.0, line.height));
     Some(Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h))
 }
 
@@ -246,6 +252,15 @@ fn mark_at(t: &TextLayout, at: u32, end: bool) -> Option<Rect> {
 fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
     let (x, y) = t.from_page(x, y);
     let p = &t.paragraph;
+    if t.is_moved() {
+        return p.lines.iter().any(|line| {
+            let shift = t.shift(line);
+            p.glyphs[line.glyphs.clone()].iter().any(|g| {
+                let top = line.top + t.moved(g.cluster as usize).1;
+                (top..top + line.height).contains(&y) && (g.x + shift..g.x + shift + g.advance).contains(&x)
+            })
+        });
+    }
     p.lines.iter().any(|line| {
         let shift = t.shift(line);
         let (x0, x1) = p.glyphs[line.glyphs.clone()]

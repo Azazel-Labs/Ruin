@@ -3,8 +3,8 @@
 //! one set is reported, at its declaration, rather than ignored.
 
 use super::*;
-use crate::style::computed::{BlendMode, ClipPathValue, Isolation, MaskValue, Position};
-use crate::style::values::{LengthAuto, Size};
+use crate::style::computed::{BlendMode, ClipPathValue, Isolation, MaskValue};
+use crate::style::values::Size;
 
 /// Whether `style` (its parent's `parent`) is a plain inline element: `display: inline`, not floated or
 /// positioned out of flow, in a parent whose content is laid out as text (not a flex or grid container, whose
@@ -67,13 +67,6 @@ const UNUSED: &[Unused] = &[
         declares: |d| matches!(d, Decl::AspectRatio(Some(_))),
         code: APPLY,
         message: "`aspect-ratio` doesn't apply to an inline element",
-        help: BOXED,
-    },
-    Unused {
-        set: |s| s.position == Position::Relative && s.inset.iter().any(|i| matches!(i, LengthAuto::Length(_))),
-        declares: |d| matches!(d, Decl::Inset(_, LengthAuto::Length(_))),
-        code: "unsupported-value",
-        message: "an inline element isn't moved by its `position: relative` insets",
         help: BOXED,
     },
     Unused {

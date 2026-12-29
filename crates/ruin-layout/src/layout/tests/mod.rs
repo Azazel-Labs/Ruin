@@ -20,6 +20,7 @@ mod inline_boxes;
 mod inline_edges;
 mod lanes;
 mod leaves;
+mod moves;
 mod multicol;
 mod nested;
 mod nowrap;

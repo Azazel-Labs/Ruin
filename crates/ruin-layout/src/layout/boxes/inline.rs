@@ -285,7 +285,12 @@ impl<M: Measure> View<'_, M> {
                 }
             }
             drop(positioned);
-            for (k, layout, mut found) in floated {
+            let first = self.node(n).len - count as u32;
+            for (k, mut layout, mut found) in floated {
+                // Moved by the inline elements it's in, which the text beside it doesn't go by.
+                let by = self.measure.moved_by(kind, width, (layout.order - first) as usize);
+                layout.location.x += by.x;
+                layout.location.y += by.y;
                 self.set_unrounded_layout(k, &layout);
                 found.translate(layout.location);
                 output.oof_candidates.append(&mut found);
@@ -401,6 +406,8 @@ impl<M: Measure> View<'_, M> {
                 Some(line) => (line.x, line.top, line.rtl),
                 None => (0.0, 0.0, false),
             };
+            let by = self.measure.moved_by(kind, width, i);
+            let (x, y) = (x + by.x, y + by.y);
             let edge = if rtl {
                 AxisStaticEdge::End
             } else {

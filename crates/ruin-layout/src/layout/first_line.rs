@@ -247,6 +247,9 @@ impl Leaf {
         if let Some(sides) = self.sides() {
             p = visual::place(p, &content.text, &content.runs, self.base_rtl, sides);
         }
+        if let Some(moves) = self.moves() {
+            p = moves::place(p, moves, moves::room(params));
+        }
         if keep {
             self.content = content;
         }

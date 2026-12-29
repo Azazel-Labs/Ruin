@@ -140,6 +140,7 @@ mod recolor;
 mod reconcile;
 mod redraw;
 mod registered;
+mod relative_text;
 mod reloading;
 mod resting_pointer;
 mod restyle;

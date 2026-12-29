@@ -1784,8 +1784,14 @@ text's drawing pushes a `PushOpacity` around each stretch belonging to a fading 
 elements are, recorded in the paint index (`TextRun::Fade`) so a patch rewrites them and a transition or keyframes
 on the element tie to each. Boxes it holds (an inline-block, an image) fold the fading ancestors' opacity into
 their own layer command; an animated one ties its track there, scaled by any other opacity folded in. What an
-inline element can't use (transforms, sizes, filters, clip paths, masks, isolation, relative insets) is a
+inline element can't use (transforms, sizes, filters, clip paths, masks, isolation) is a
 `ruin check` warning at its declaration.
+
+**Text that `position: relative` moves is moved in its paragraph** (`layout/moves.rs`). Lines are broken, sized and
+aligned as if it stayed. Then the leaf hands out a copy with the glyphs of each such inline element moved, so that
+whatever goes by the glyphs has them where they're drawn, and the text keeps how far each was moved
+(`TextLayout::moved`) for what goes by the lines instead: fragments, decoration lines, highlights, carets and hits.
+A paragraph in which nothing moves is shared as ever and keeps nothing more.
 
 **Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
 to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
@@ -3604,8 +3610,11 @@ differences, not a claim of complete browser compatibility. The
   An inline element always fades per draw: `isolation: isolate` doesn't group it (`ruin check` says so), and
   its overlapping fragments, shadows and text show through one another. When opacity animates on more than one
   of an inline box's fading inline ancestors at once, or on the box itself too, the box follows only one track.
-  Relative insets don't move inline elements, and filters, clip paths and masks aren't drawn on them (each a
-  `ruin check` warning).
+  Filters, clip paths and masks aren't drawn on inline elements (each a `ruin check` warning).
+- **Relative insets of inline elements:** a percentage across the lines (`top` or `bottom`, in text across the page) is
+  `auto`, where browsers take a share of the containing block's height when it's a definite one. The moved text is
+  drawn, and found by a pointer, with its paragraph, so what comes after the paragraph is over it, where browsers put
+  positioned text over all that isn't.
 - **Blend modes:** a blended element mixes with what the nearest layer below it holds (an isolated or masked
   ancestor, a filter's pass) or the page, where browsers mix it with the nearest stacking context: a `z-index`
   or a transform makes a stacking context but no layer, so it doesn't isolate what's blended in it. Give such an

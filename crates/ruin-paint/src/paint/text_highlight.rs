@@ -75,15 +75,16 @@ impl Builder<'_> {
             let Some(color) = h.style.background.filter(|c| !c.is_transparent()) else {
                 continue;
             };
-            for (n, glyphs) in covered(p, h) {
-                let line = &p.lines[n];
+            let covered = covered(p, h);
+            for (_, line, glyphs) in covered.into_iter().flat_map(|(_, glyphs)| moved_apart(t, glyphs)) {
+                let (_, dy) = t.moved(p.glyphs[glyphs.start].cluster as usize);
                 let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
                 for g in &p.glyphs[glyphs] {
                     x0 = x0.min(g.x);
                     x1 = x1.max(g.x + g.advance);
                 }
                 if x0 < x1 {
-                    let rect = Rect::new(ox + x0 + t.shift(line), oy + line.top, x1 - x0, line.height);
+                    let rect = Rect::new(ox + x0 + t.shift(line), oy + line.top + dy, x1 - x0, line.height);
                     self.cmds.push(Cmd::Fill {
                         joins: [false; 4],
                         shape: RRect::new(rect, [0.0; 4]),
