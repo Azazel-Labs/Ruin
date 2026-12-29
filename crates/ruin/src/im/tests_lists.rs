@@ -80,7 +80,17 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     up(&mut doc, (r.x + r.w + 30.0, at.1));
     colors(&mut doc, &mut cx, &mut c, &mut tint);
     assert!(close(c, [0.0, 0.5, 0.5, 1.0]), "{c:?}");
+    // Escape closes it after a drag in it too, and the focus goes back to its button.
+    key(&mut doc, Key::Escape);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    assert!(!has_class(&doc, popup, "open"));
+    assert_eq!(doc.focused(User::FIRST), Some(swatch));
+    click_on(&mut doc, swatch);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
     // The opacity strip's middle.
+    let strips = with_class(&doc, popup, "ru-strip");
     click_on(&mut doc, strips[1]);
     colors(&mut doc, &mut cx, &mut c, &mut tint);
     assert!((c[3] - 0.5).abs() < 0.01, "{c:?}");
@@ -110,6 +120,7 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
         .collect();
     assert_eq!(shown, "#FF800080");
     // What the closed colors draw is what a fresh page with the same colors draws.
+    doc.focus(User::FIRST, None, FocusFrom::Keyboard);
     hover(&mut doc, (890.0, 590.0));
     for _ in 0..2 {
         colors(&mut doc, &mut cx, &mut c, &mut tint);

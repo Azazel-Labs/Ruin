@@ -733,12 +733,13 @@ pub const CONTROLS: &[Component] = &[
 ];
 
 /// A color: a button (its handle) showing a chip of the color (its fill) and its hex code (its value), and a popup
-/// (its body) holding the picker, shown with the class `open` on the popup.
+/// (its body) holding the picker, shown with the class `open` on the popup. The popup takes the focus itself where
+/// what's pressed in it doesn't, so that Escape is heard after a drag in the square.
 pub const COLOR: Component = Component {
     name: "color",
     markup: concat!(
         r#"<div class="ru-color"><button class="ru-swatch"><span class="ru-chip"><span class="ru-chip-fill"></span>"#,
-        r#"</span><span class="ru-value">_</span></button><div class="ru-popup ru-picker"></div>"#,
+        r#"</span><span class="ru-value">_</span></button><div class="ru-popup ru-picker" tabindex="-1"></div>"#,
         r#"<span class="ru-label">_</span></div>"#
     ),
     parts: Parts {

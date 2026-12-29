@@ -260,6 +260,8 @@ fn numbers() -> Vec<Row> {
                         Step::Click(".ru-swatch"),
                         Step::Drag(".ru-sv", 20.0, 10.0),
                         Step::Drag(".ru-strip:1", -20.0, 0.0),
+                        Step::Key(Key::Escape),
+                        Step::Click(".ru-swatch"),
                         Step::Click(".ru-swatch"),
                     ],
                 },
