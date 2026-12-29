@@ -1254,7 +1254,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-caps"
         | "font-variant-position"
         | "font-variant-east-asian"
-        | "font-variant-alternates" => font_features::parse(name, i, out)?,
+        | "font-variant-alternates"
+        | "font-variant-emoji" => font_features::parse(name, i, out)?,
+        "font-language-override" => out.push(Decl::FontLanguageOverride(font_features::language(i).ok_or(None)?)),
         "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
         "math-style" | "math-shift" | "math-depth" => math::parse(name, i, out)?,
         "text-box" | "text-box-trim" | "text-box-edge" => text_box::parse(name, i, out)?,

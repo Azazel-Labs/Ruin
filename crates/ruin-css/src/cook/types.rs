@@ -247,8 +247,8 @@ mod computed_decor {
 mod computed_font_features {
     use super::wire;
     use crate::style::computed::{
-        FontKerning, FontVariantAlternates, FontVariantCaps, FontVariantEastAsian, FontVariantLigatures,
-        FontVariantNumeric, FontVariantPosition,
+        FontKerning, FontVariantAlternates, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
+        FontVariantLigatures, FontVariantNumeric, FontVariantPosition,
     };
 
     wire! {
@@ -259,6 +259,7 @@ mod computed_font_features {
         struct FontVariantPosition(a)
         struct FontVariantEastAsian(a)
         struct FontVariantAlternates(a)
+        struct FontVariantEmoji(a)
     }
 }
 
@@ -582,7 +583,7 @@ mod font_face {
         enum FaceStyle { Auto, Normal, Italic, Oblique(a, b) }
         struct FaceMetrics { size, ascent, descent, line_gap }
         struct FontFaceRule {
-            media, layer, family, sources, weight, style, width, variations, features, metrics, ranges, display, source,
+            media, layer, family, sources, weight, style, width, variations, features, language, metrics, ranges, display, source,
             span,
         }
         enum FontSource { Url(a), Local(a) }
@@ -692,7 +693,7 @@ mod props_decl {
         enum Decl {
             Wide(a, b), Logical(a, b), FontFeatureSettings(a), FontKerning(a), FontVariantLigatures(a),
             FontVariantCaps(a), FontVariantPosition(a), FontVariantEastAsian(a), FontVariantAlternates(a, b),
-            FontVariantNumeric(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
+            FontVariantNumeric(a), FontVariantEmoji(a), FontLanguageOverride(a), Translate(a), Rotate(a), Scale(a), Display(a), DisplayLayout(a), Appearance(a),
             Position(a), ZIndex(a), Inset(a, b), Width(a), Height(a), MinWidth(a), MinHeight(a), MaxWidth(a),
             MaxHeight(a), AspectRatio(a), BoxSizing(a), Float(a), Clear(a), Contain(a), ContainerType(a, b),
             ContainerName(a), OverflowX(a), OverflowY(a), Margin(a, b), Padding(a, b), RowGap(a), ColumnGap(a),
@@ -886,11 +887,14 @@ mod sheet {
 
 mod transition {
     use super::wire;
-    use crate::style::transition::{Animatable, Easing, StepPosition, TransitionBehavior, TransitionProperty};
+    use crate::style::transition::{
+        Animatable, AnimatedFont, Easing, StepPosition, TransitionBehavior, TransitionProperty,
+    };
 
     wire! {
         enum Easing { CubicBezier(a), Steps(a, b), Linear(a) }
-        enum TransitionProperty { All, One(a), Many(a), Custom(a), FontSize, Display, Visibility, Other(a) }
+        enum TransitionProperty { All, One(a), Many(a), Custom(a), FontSize, Font(a), Display, Visibility, Other(a) }
+        enum AnimatedFont { Size, Weight, Style, Width, Variations }
         enum TransitionBehavior { Normal, AllowDiscrete }
         enum StepPosition { Start, End, None, Both }
         enum Animatable {

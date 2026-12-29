@@ -23,7 +23,10 @@ fn each_feature_property_reaches_html_and_svg_drawing() {
         ("font-feature-settings:'ss01'", &[(*b"ss01", 1)]),
         ("font-kerning:none", &[(*b"kern", 0)]),
         ("font-variant-ligatures:no-contextual", &[(*b"calt", 0)]),
-        ("font-variant-caps:all-small-caps", &[(*b"smcp", 1), (*b"c2sc", 1)]),
+        (
+            "font-variant-caps:all-small-caps;font-synthesis:none",
+            &[(*b"smcp", 1), (*b"c2sc", 1)],
+        ),
         ("font-variant-position:super", &[(*b"sups", 1)]),
         ("font-variant-numeric:slashed-zero", &[(*b"zero", 1)]),
         (
@@ -32,7 +35,7 @@ fn each_feature_property_reaches_html_and_svg_drawing() {
         ),
         ("font-variant-alternates:historical-forms", &[(*b"hist", 1)]),
         ("font-variant:sub tabular-nums", &[(*b"subs", 1), (*b"tnum", 1)]),
-        ("font:small-caps 24px sans-serif", &[(*b"smcp", 1)]),
+        ("font:small-caps 24px sans-serif;font-synthesis:none", &[(*b"smcp", 1)]),
     ];
     for &(css, settings) in cases {
         let html = format!(

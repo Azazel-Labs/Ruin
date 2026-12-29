@@ -2,7 +2,7 @@
 //! where words break (`overflow-wrap` and `word-break`), and the rarer text spacing, justification and
 //! hyphenation properties, kept together behind a pointer.
 
-use super::{ComputedStyle, Language};
+use super::{ComputedStyle, FontVariantEmoji, Language};
 use std::sync::{Arc, LazyLock};
 
 /// Where a word too wide for its line may break (CSS `overflow-wrap`): only between words (`Normal`), anywhere in it
@@ -165,6 +165,10 @@ pub struct TextSpacing {
     pub line_break: LineBreak,
     /// The text's language, by the nearest `lang`: not a property, but fonts and `line-break` ask.
     pub language: Language,
+    /// `font-language-override`: the OpenType language system fonts draw the text in, whatever its language.
+    pub language_override: Option<[u8; 4]>,
+    /// `font-variant-emoji`: how characters that are both text and emoji are drawn where the text doesn't say.
+    pub emoji: FontVariantEmoji,
 }
 
 impl Default for TextSpacing {
@@ -182,6 +186,8 @@ impl Default for TextSpacing {
             hyphenate_limit_chars: [None; 3],
             line_break: LineBreak::Auto,
             language: Language::UNKNOWN,
+            language_override: None,
+            emoji: FontVariantEmoji::default(),
         }
     }
 }

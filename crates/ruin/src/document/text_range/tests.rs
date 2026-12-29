@@ -57,6 +57,20 @@ fn hidden_and_generated_text_isnt_found() {
 }
 
 #[test]
+fn ranges_are_placed_through_letters_drawn_as_others() {
+    let doc = open(
+        "<p id=a style='font-variant-caps: small-caps'>stra\u{df}e weg</p>\
+         <p id=b style='font-variant-emoji: emoji'>a \u{2764} b \u{2600} c</p>",
+    );
+    let text = |id: &str, r: Range<usize>| doc.range_text(&TextRange::new(node(&doc, id), r));
+    assert_eq!(text("a", 0..7), "STRASSE");
+    assert_eq!(text("a", 8..11), "WEG");
+    assert_eq!(text("b", 0..5), "a \u{2764}\u{fe0f}");
+    assert_eq!(text("b", 6..7), "b", "after a character more than is written");
+    assert_eq!(text("b", 12..13), "c");
+}
+
+#[test]
 fn ranges_are_placed_through_collapsed_and_transformed_text() {
     let doc = open(
         "<p id=a>  Two   spaces</p><p id=b style='text-transform: uppercase'>stra\u{df}e weg</p>\

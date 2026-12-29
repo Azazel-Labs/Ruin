@@ -513,7 +513,7 @@ impl Document {
                 let from = (run.range.start as u32).max(range.start) as usize;
                 let to = (run.range.end as u32).min(range.end) as usize;
                 if from < to {
-                    out.push_str(&t.content.text[from..to]);
+                    t.content.push_written(from..to, &mut out);
                 }
             }
         }

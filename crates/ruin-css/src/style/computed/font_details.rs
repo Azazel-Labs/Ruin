@@ -119,9 +119,9 @@ pub struct FontSynthesis {
     /// Bold letters, by drawing the font's own thicker.
     pub weight: bool,
     pub style: StyleSynthesis,
-    /// Small capitals. Ruin doesn't make them: a font has its own, or its text stays as it is.
+    /// Small capitals, of the font's capitals.
     pub small_caps: bool,
-    /// Subscripts and superscripts. Ruin doesn't make them either.
+    /// Subscripts and superscripts. Ruin doesn't make them: a font has its own, or its text stays as it is.
     pub position: bool,
 }
 

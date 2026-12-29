@@ -2,7 +2,11 @@
 //! slant and size the text asks for.
 
 use super::*;
-use crate::style::computed::FontPalette;
+use crate::style::computed::{ComputedStyle, FontPalette};
+
+/// How big capitals made small are, of the text's size: about as tall as most fonts' lowercase letters, and what
+/// browsers have settled on.
+const SMALL_CAPS: f32 = 0.7;
 
 /// A font and what comes after it for the characters it lacks. Text whose list goes on otherwise has a font of its own,
 /// so that a [`FontId`] says all of it.
@@ -14,6 +18,8 @@ pub(super) struct Chain {
     families: Box<[Arc<str>]>,
     wanted: tuned::Wanted,
     details: Option<Arc<FontDetails>>,
+    /// Whether it's of capitals made small, as what comes after it is then.
+    small: bool,
     /// How many of `families` were looked in for a character, as text came to need them: installed ones are read then.
     /// One more is the built-in font.
     tried: usize,
@@ -51,6 +57,7 @@ impl TextEngine {
             families: rest.into(),
             wanted,
             details: details.cloned(),
+            small: false,
             tried: 0,
         });
         font
@@ -94,6 +101,7 @@ impl TextEngine {
                 let chain = &mut self.chains[k];
                 let (family, wanted) = (chain.families.get(chain.tried).cloned(), chain.wanted);
                 let details = chain.details.clone().unwrap_or_default();
+                let small = chain.small;
                 chain.tried += 1;
                 let face = match family {
                     Some(f) => self.face_of(f.trim(), wanted),
@@ -102,7 +110,10 @@ impl TextEngine {
                 let Some(face) = face else { continue };
                 let mut fonts = self.segments_of(font).to_vec();
                 for f in self.faces_alike(face) {
-                    let (found, _) = self.tuned(f, wanted, &details, None);
+                    let (mut found, _) = self.tuned(f, wanted, &details, None);
+                    if small {
+                        found = self.shrunk(found);
+                    }
                     if !fonts.contains(&found) {
                         missing.retain(|&c| !self.draws(found, c));
                         fonts.push(found);
@@ -111,6 +122,75 @@ impl TextEngine {
                 self.segments.insert(font, fonts.into());
             }
         }
+    }
+
+    /// The font of `font`'s capitals made small, on lines as tall as its own, for text of `style`, which `font` was chosen
+    /// for. What comes after it for the characters it lacks is as small. `None` in a terminal, whose letters have one size.
+    #[doc(hidden)]
+    pub fn small_caps(&mut self, style: &ComputedStyle, font: FontId) -> Option<FontId> {
+        if self.cells.is_some() {
+            return None;
+        }
+        let id = self.shrunk(font);
+        if self.small.contains(&id) {
+            return Some(id);
+        }
+        self.small.push(id);
+        let of = self.chain_of.get(&font).copied();
+        let base = of.map_or(font, |k| self.chains[k].base);
+        let alike: Vec<FontId> = self.segments_of(base).to_vec();
+        let alike: Vec<FontId> = alike.into_iter().map(|f| self.shrunk(f)).collect();
+        self.segments.insert(id, alike.into());
+        match self.chain_of.get(&id) {
+            Some(&k) => self.chains[k].tried = 0,
+            None => {
+                let base = self.shrunk(base);
+                let chain = match of.map(|k| &self.chains[k]) {
+                    Some(c) => Chain {
+                        font: id,
+                        base,
+                        families: c.families.clone(),
+                        wanted: c.wanted,
+                        details: c.details.clone(),
+                        small: true,
+                        tried: 0,
+                    },
+                    None => Chain {
+                        font: id,
+                        base,
+                        families: Box::default(),
+                        wanted: tuned::Wanted::by(style),
+                        details: style.font_details.clone(),
+                        small: true,
+                        tried: 0,
+                    },
+                };
+                self.chain_of.insert(id, self.chains.len());
+                self.chains.push(chain);
+            }
+        }
+        Some(id)
+    }
+
+    /// `font` as capitals made small are drawn in it: smaller, with the lines and underlines it has.
+    fn shrunk(&mut self, font: FontId) -> FontId {
+        if let Some(&id) = self.shrunk.get(&font) {
+            return id;
+        }
+        let (face, weight) = self.instance_of[font.0 as usize];
+        let made = self.glyphs.fonts()[font.0 as usize].clone();
+        let mut making = made.made();
+        making.scale *= SMALL_CAPS;
+        let id = self.make_instance(face, weight, making);
+        let metrics = self.fonts[font.0 as usize].metrics();
+        let small = self.fonts.pop().expect("just made").with_metrics(metrics);
+        self.fonts.push(small);
+        // Its text looks for what it lacks down its own list, which the short way through shaping doesn't.
+        self.own_way[id.0 as usize] = true;
+        let (drawn, scale) = self.drawn(font);
+        self.drawn.insert(id, (drawn, scale * SMALL_CAPS));
+        self.shrunk.insert(font, id);
+        id
     }
 
     /// The font `font` is drawn as, whatever comes after it.
@@ -135,12 +215,15 @@ impl TextEngine {
     /// `found`, a font for characters nothing in `font`'s list has, at the size and in the colors `font`'s text has it in
     /// (`font-size-adjust` and `font-palette`).
     pub(super) fn adjusted_like(&mut self, font: FontId, found: FontId) -> FontId {
-        let details = self
-            .chain_of
-            .get(&font)
-            .and_then(|&k| self.chains[k].details.as_ref())
-            .filter(|d| d.size_adjust.is_some() || d.palette != FontPalette::Normal);
-        let Some(details) = details else { return found };
+        let Some(&k) = self.chain_of.get(&font) else {
+            return found;
+        };
+        let small = self.chains[k].small;
+        let sized = |e: &mut Self, f: FontId| if small { e.shrunk(f) } else { f };
+        let adjusts = |d: &&Arc<FontDetails>| d.size_adjust.is_some() || d.palette != FontPalette::Normal;
+        let Some(details) = self.chains[k].details.as_ref().filter(adjusts) else {
+            return sized(self, found);
+        };
         let mut shared = FontDetails::default();
         shared.size_adjust = details.size_adjust;
         shared.palette = details.palette.clone();
@@ -150,7 +233,8 @@ impl TextEngine {
             weight,
             ..tuned::Wanted::REGULAR
         };
-        self.tuned(face, wanted, &shared, None).0
+        let found = self.tuned(face, wanted, &shared, None).0;
+        sized(self, found)
     }
 
     /// The characters of `text` that show and that neither `ids`, their families' other faces nor `last` has.

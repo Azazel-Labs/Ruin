@@ -334,25 +334,39 @@ impl Builder<'_> {
                     if end == start {
                         continue;
                     }
-                    let (a, b) = (start - seg.text, end - seg.text);
-                    let in_segment = s.runs.len() > seg.runs;
-                    match s.runs.last_mut() {
-                        Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
-                        _ => s.runs.push(TextRun {
-                            features: crate::layout::font_features(style, self.engine, choice.font),
-                            line_height: None,
-                            range: a..b,
-                            font: choice.font,
-                            size: style.font_size,
-                            style: index,
-                            letter_spacing: style.letter_spacing,
-                            language: style.text_spacing().language,
-                            inline_box: None,
-                            vertical_align: crate::text::VerticalAlign::default(),
-                            edges: [0.0; 2],
-                            spaces: Default::default(),
-                            spacing: Default::default(),
-                        }),
+                    let pieces = match crate::layout::small_caps_in(&s.text[start..], style, self.engine, choice.font) {
+                        Some((text, pieces)) => {
+                            s.text.truncate(start);
+                            s.text.push_str(&text);
+                            pieces
+                        }
+                        None => vec![(end - start, choice.font)],
+                    };
+                    let mut a = start - seg.text;
+                    for (end, font) in pieces {
+                        let b = start - seg.text + end;
+                        let in_segment = s.runs.len() > seg.runs;
+                        match s.runs.last_mut() {
+                            Some(r) if in_segment && r.style == index && r.font == font && r.range.end == a => {
+                                r.range.end = b;
+                            }
+                            _ => s.runs.push(TextRun {
+                                features: crate::layout::font_features(style, self.engine, choice.font),
+                                line_height: None,
+                                range: a..b,
+                                font,
+                                size: style.font_size,
+                                style: index,
+                                letter_spacing: style.letter_spacing,
+                                language: crate::layout::font_language(style, self.engine, choice.font),
+                                inline_box: None,
+                                vertical_align: crate::text::VerticalAlign::default(),
+                                edges: [0.0; 2],
+                                spaces: Default::default(),
+                                spacing: Default::default(),
+                            }),
+                        }
+                        a = b;
                     }
                 }
                 NodeKind::Element(e) if Some(e.tag) == tspan => {

@@ -20,6 +20,8 @@ pub const VISIBILITY: &str = "visibility";
 pub struct Own {
     /// Pixels: what a transition of `font-size` heads for.
     pub font_size: Option<f32>,
+    /// The same of its weight, slant, width and axes.
+    pub font_axes: Option<Arc<super::transition::FontAxes>>,
     /// `none` for one on its way out.
     pub display: Option<Display>,
     pub visibility: Option<Visibility>,

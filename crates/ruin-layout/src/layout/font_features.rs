@@ -1,5 +1,6 @@
 //! Resolve CSS feature precedence once when collecting HTML or SVG text runs.
 
+use super::small_caps;
 use crate::style::computed::*;
 use crate::text::{FontFeatures, FontId, TextEngine};
 
@@ -33,16 +34,7 @@ pub fn font_features(style: &ComputedStyle, engine: &TextEngine, font: FontId) -
             settings.extend(tags.iter().map(|&tag| (tag, u32::from(bits == 1))));
         }
     }
-    use FontVariantCaps as C;
-    let caps: &[[u8; 4]] = match style.font_variant_caps {
-        C::SMALL => &[*b"smcp"],
-        C::ALL_SMALL => &[*b"smcp", *b"c2sc"],
-        C::PETITE => &[*b"pcap"],
-        C::ALL_PETITE => &[*b"pcap", *b"c2pc"],
-        C::UNICASE => &[*b"unic"],
-        C::TITLING => &[*b"titl"],
-        _ => &[],
-    };
+    let (caps, _) = small_caps::of(style, face.capitals);
     settings.extend(caps.iter().map(|&tag| (tag, 1)));
     match style.font_variant_position {
         FontVariantPosition::SUB => settings.push((*b"subs", 1)),
@@ -77,4 +69,12 @@ pub fn font_features(style: &ComputedStyle, engine: &TextEngine, font: FontId) -
         settings.extend(explicit.iter().copied());
     }
     FontFeatures::new(settings)
+}
+
+/// The language text of `style` is drawn in by `font`, one of `engine`'s: the language system `font-language-override` names
+/// for the text, or for the font in its `@font-face` rule, or the text's own language.
+pub fn font_language(style: &ComputedStyle, engine: &TextEngine, font: FontId) -> Language {
+    let text = style.text_spacing();
+    let system = text.language_override.or_else(|| engine.features_of(font).language);
+    system.map_or(text.language, Language::system)
 }

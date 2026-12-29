@@ -36,7 +36,7 @@
         "font-variant-alternates"
       ],
       "status": "subset",
-      "note": "All implemented variant longhands reset together. Named alternates resolve for the first font of the text only. font-variant-emoji remains outside the subset.",
+      "note": "All implemented variant longhands reset together. Named alternates resolve for the first font of the text only.",
       "evidence": "crates/ruin-css/src/style/props/font_features.rs"
     },
     {
@@ -817,6 +817,7 @@
         "font-width",
         "font-variation-settings",
         "font-feature-settings",
+        "font-language-override",
         "size-adjust",
         "ascent-override",
         "descent-override",
@@ -841,8 +842,7 @@
     {
       "kind": "descriptor",
       "names": [
-        "font-named-instance",
-        "font-language-override"
+        "font-named-instance"
       ],
       "module": "descdef-font-face-",
       "status": "planned",

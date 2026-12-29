@@ -23,8 +23,9 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    FontVariantEmoji, GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign,
+    TextDirection, TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade,
+    stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -57,6 +58,7 @@ mod leaf;
 mod markers;
 mod sizing;
 mod skipping;
+mod small_caps;
 mod spacing;
 mod table;
 mod text_box;
@@ -81,12 +83,14 @@ pub use boxes::Anchored;
 use builder::*;
 use convert::*;
 use first_line::FirstLine;
-pub use font_features::font_features;
+pub use font_features::{font_features, font_language};
 pub use frame::Frame;
-use inline_builder::InlineBuilder;
+use inline_builder::{Case, InlineBuilder};
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+#[doc(hidden)]
+pub use small_caps::small_caps_in;
 pub use walk::*;
 
 pub use crate::dom::SmallString;
@@ -655,6 +659,20 @@ pub struct InlineText {
     /// Indexed by each run's and glyph's `style`.
     pub run_styles: Few<RunStyle>,
     pub spans: Vec<InlineSpan>,
+    /// Where `text` has other characters than its elements do, in order: capitals `text-transform` or small capitals made,
+    /// and what's added to draw emoji as `font-variant-emoji` says.
+    pub written: Box<[Written]>,
+}
+
+/// A character laid out as others (see [`InlineText::written`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Written {
+    /// Where what it's laid out as is in the text, in bytes.
+    pub at: u32,
+    pub len: u32,
+    /// The character as it's written.
+    pub character: char,
 }
 
 impl InlineText {
@@ -672,6 +690,25 @@ impl InlineText {
         matches!(&self.runs[..], [run] if run.inline_box.is_some() && run.range.len() == self.text.len())
             && self.run_styles.len() == 1
             && self.spans.is_empty()
+    }
+
+    /// Adds the bytes `range` of the text to `out` as they're written in its elements, for copying: before
+    /// `text-transform` and the like. A character laid out as several counts when any of them is in the range.
+    pub fn push_written(&self, range: Range<usize>, out: &mut String) {
+        let mut from = range.start;
+        let first = self.written.partition_point(|w| (w.at + w.len) as usize <= from);
+        for w in &self.written[first..] {
+            let at = w.at as usize;
+            if at >= range.end {
+                break;
+            }
+            out.push_str(&self.text[from.min(at)..at]);
+            out.push(w.character);
+            from = at + w.len as usize;
+        }
+        if from < range.end {
+            out.push_str(&self.text[from..range.end]);
+        }
     }
 }
 

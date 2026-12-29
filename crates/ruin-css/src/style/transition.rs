@@ -520,6 +520,8 @@ pub enum TransitionProperty {
     /// `font-size`: it changes the size every length in `em` is measured against, so it runs like a registered
     /// custom property: each frame's size is cascaded into the element, which is restyled and laid out again.
     FontSize,
+    /// Another font property, which runs the same way, or all of them for `font`.
+    Font(Arc<[AnimatedFont]>),
     /// `display`, with `allow-discrete`: what goes to `none` stays until the end (see [`crate::style::shown`]).
     Display,
     /// `visibility`: what goes to `hidden` is visible until the end.
@@ -547,8 +549,10 @@ impl TransitionBehavior {
 }
 
 mod easing;
+mod font;
 mod linear;
 pub use easing::{BISECTIONS, Easing, StepPosition};
+pub use font::{AnimatedFont, FontAxes};
 pub use linear::LinearEasing;
 
 /// `transition-property`, `-duration`, `-delay`, `-timing-function` and `-behavior`: each a list, the others' repeated to
@@ -643,14 +647,12 @@ impl Transitions {
 
     /// Whether the property list still covers a running `font-size` transition.
     pub fn covers_font_size(&self) -> bool {
-        self.property
-            .iter()
-            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::FontSize))
+        self.covers_font(AnimatedFont::Size)
     }
 
     /// How `font-size` transitions, if it does: as [`Transitions::of`].
     pub fn of_font_size(&self) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::FontSize))
+        self.of_font(AnimatedFont::Size)
     }
 
     /// Whether the property list still covers a running `display` transition.
@@ -1103,6 +1105,9 @@ pub struct AnimatedValues {
     /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`](crate::style::ComputedStyle::font_size_base)).
     pub font_size: f32,
     pub font_size_base: Option<f32>,
+    /// As the size: drawn, and without a running transition or animation of them.
+    pub font_axes: FontAxes,
+    pub font_axes_base: Option<FontAxes>,
     /// Whether it shows: its `display` and `visibility`.
     pub shown: crate::style::shown::Shown,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
@@ -1160,6 +1165,8 @@ impl AnimatedValues {
             custom_base: style.custom_base.clone(),
             font_size: style.font_size,
             font_size_base: style.font_size_base(),
+            font_axes: FontAxes::of(style),
+            font_axes_base: style.font_axes_base().cloned(),
             shown: crate::style::shown::Shown::of(style),
             layout: LayoutValues::of(style),
         }

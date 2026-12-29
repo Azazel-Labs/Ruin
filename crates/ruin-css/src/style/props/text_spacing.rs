@@ -88,6 +88,8 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
         "hyphenate-character" => |t, p| t.hyphenate_character = p.hyphenate_character,
         "hyphenate-limit-chars" => |t, p| t.hyphenate_limit_chars = p.hyphenate_limit_chars,
         "line-break" => |t, p| t.line_break = p.line_break,
+        "font-variant-emoji" => |t, p| t.emoji = p.emoji,
+        "font-language-override" => |t, p| t.language_override = p.language_override,
         _ => return false,
     };
     s.set_text_spacing(|t| copy(t, &p));

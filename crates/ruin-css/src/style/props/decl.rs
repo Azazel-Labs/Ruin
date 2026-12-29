@@ -69,6 +69,9 @@ pub enum Decl {
     /// The keyword, and the names in its functions.
     FontVariantAlternates(FontVariantAlternates, AlternateNames),
     FontVariantNumeric(FontVariantNumeric),
+    FontVariantEmoji(FontVariantEmoji),
+    /// `font-language-override`; `None` for `normal`.
+    FontLanguageOverride(Option<[u8; 4]>),
     /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
     Translate(Arc<[TransformFn]>),
     Rotate(Arc<[TransformFn]>),

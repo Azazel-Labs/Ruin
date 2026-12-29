@@ -281,9 +281,7 @@ impl Built {
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
-            || styles
-                .get(before.nodes().next()?)
-                .is_none_or(|s| s.text_transform != TextTransform::None)
+            || styles.get(before.nodes().next()?).is_none_or(small_caps::rewrites)
         {
             return None;
         }

@@ -29,8 +29,12 @@ pub(crate) struct FaceFeatures<'a> {
     pub family: &'a str,
     /// Its rule's `font-feature-settings`.
     pub settings: &'a [([u8; 4], u32)],
+    /// Its rule's `font-language-override`.
+    pub language: Option<[u8; 4]>,
     /// Whether it joins letters by itself.
     pub ligates: bool,
+    /// See [`tuned::FaceReach::capitals`].
+    pub capitals: u8,
 }
 
 impl TextEngine {
@@ -39,7 +43,9 @@ impl TextEngine {
         FaceFeatures {
             family: face.name(),
             settings: face.reach.features.as_deref().unwrap_or(&[]),
+            language: face.reach.language,
             ligates: face.reach.ligates,
+            capitals: face.reach.capitals,
         }
     }
 
@@ -164,6 +170,7 @@ impl TextEngine {
         self.marks.clear();
         self.free_entries.clear();
         self.emoji_fonts = None;
+        self.small.clear();
         self.restart_chains();
     }
 

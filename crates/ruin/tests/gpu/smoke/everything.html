@@ -726,9 +726,26 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }
 #emoji { font-size: 20px; line-height: 30px; padding: 4px; color: #f00; }
 #emoji span { display: inline-block; width: 20px; }
+#emoji .text { font-variant-emoji: text; color: #00aa00; }
 </style>
-<div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span></div>
+<div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span> <span class="text" data-ink>❤</span></div>
 <!-- emoji: end -->
+<!-- font controls: start (a font whose letters are boxes: a small capital made for it, half the width of its capital, and
+     its width halfway through an animation; and Romanian's comma, apart from its letter) -->
+<style>
+@font-face { font-family: smoke-axes; src: url(../../../fonts/axes/Axes.ttf); }
+@keyframes smoke-widen { from { font-width: 100% } to { font-width: 200% } }
+#smallcaps, #widen, #lang { padding: 4px; color: #00aa00; font: 40px/40px smoke-axes; font-optical-sizing: none; }
+#smallcaps span { font-variant-caps: small-caps; }
+#widen { animation: smoke-widen 1s linear -0.5s paused both; }
+#lang { font: 80px/72px inter; }
+#lang i { font-style: normal; font-language-override: "ROM"; }
+#smallcaps span, #widen span { display: inline-block; vertical-align: top; }
+</style>
+<div class="t" id="smallcaps"><span data-size="14 40" data-color="4 16 #00aa00; 4 9 #ffffff">a</span></div>
+<div class="t" id="widen"><span data-size="30 40" data-color="15 24 #00aa00; 26 24 #00aa00">a</span></div>
+<div class="t" id="lang" data-color="23 79 #00aa00; 32 79 #ffffff"><i>ş</i></div>
+<!-- font controls: end -->
 <!-- palettes and named letters: start (the font's rocket is red but for these) -->
 <style>
 @font-palette-values --smoke { font-family: smoke-emoji; override-colors: 2 #00aa00; }

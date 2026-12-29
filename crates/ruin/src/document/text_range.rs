@@ -194,6 +194,13 @@ impl Cursor<'_> {
             .get(self.at..)
     }
 
+    /// How many bytes letter `c` is laid out as here, when that's as others.
+    fn changed(&self, c: char) -> Option<usize> {
+        let written = &self.layout.texts[*self.texts.get(self.k)? as usize].content.written;
+        let i = written.binary_search_by_key(&(self.at as u32), |w| w.at).ok()?;
+        Some(written[i]).filter(|w| w.character == c).map(|w| w.len as usize)
+    }
+
     /// Matches `t`, text node `node`'s text from byte `skipped` on, adding what's laid out of it to `pieces`.
     fn text(&mut self, node: NodeId, t: &str, skipped: usize, pieces: &mut Vec<Piece>) {
         let first = pieces.len();
@@ -212,7 +219,7 @@ impl Cursor<'_> {
                     Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
                     // A line break's, or a space the document doesn't have.
                     Some(l) if l.is_whitespace() => self.at += l.len_utf8(),
-                    Some(l) => break drawn(c, l, rest),
+                    Some(l) => break self.changed(c).unwrap_or(l.len_utf8()),
                 }
             };
             if len == 0 {
@@ -234,21 +241,6 @@ impl Cursor<'_> {
             }
         }
     }
-}
-
-/// How many bytes of `rest`, which starts with `l`, letter `c` is drawn as: itself, itself in the other case (which
-/// may be several letters), or one that stands for it.
-fn drawn(c: char, l: char, rest: &str) -> usize {
-    if c == l {
-        return c.len_utf8();
-    }
-    let cased = |case: &mut dyn Iterator<Item = char>| {
-        let s: String = case.collect();
-        (rest.starts_with(&s)).then_some(s.len())
-    };
-    cased(&mut c.to_uppercase())
-        .or_else(|| cased(&mut c.to_lowercase()))
-        .unwrap_or(l.len_utf8())
 }
 
 /// The text node place `p` is in, and the byte there. The `end` of a stretch in an element is where a text node ends

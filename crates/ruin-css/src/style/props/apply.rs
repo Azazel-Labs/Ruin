@@ -288,6 +288,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::FontVariantEastAsian(v) => s.font_variant_east_asian = *v,
         Decl::FontVariantAlternates(v, names) => font_features::set_alternates(s, *v, names),
         Decl::FontVariantNumeric(v) => s.font_variant_numeric = *v,
+        Decl::FontVariantEmoji(v) => s.set_text_spacing(|t| t.emoji = *v),
+        Decl::FontLanguageOverride(v) => s.set_text_spacing(|t| t.language_override = *v),
         Decl::Translate(v) => s.set_individual_transform(|i| &mut i.translate, v.clone()),
         Decl::Rotate(v) => s.set_individual_transform(|i| &mut i.rotate, v.clone()),
         Decl::Scale(v) => s.set_individual_transform(|i| &mut i.scale, v.clone()),

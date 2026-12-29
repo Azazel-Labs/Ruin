@@ -1,6 +1,7 @@
 //! `@keyframes` rules.
 use super::*;
 use crate::style::animation::{Keyframe, Keyframes, pending_easing};
+use crate::style::transition::AnimatedFont;
 
 /// A `@keyframes` rule from the tokens after its at-keyword: its name, then a block of keyframes, each a list of
 /// offsets (`from`, `to`, percentages) and declarations. A declaration of a property Ruin doesn't animate is
@@ -113,8 +114,8 @@ pub(super) fn parse(
                 }
                 // Custom properties animate: registered ones by their syntax, the others flipping halfway.
                 Decl::Custom(..) => kept.push(d),
-                // `font-size` animates as a custom property does, its sizes restyling the element.
-                Decl::FontSize(_) => kept.push(d),
+                // The font's animate as a custom property does, restyling the element.
+                decl if AnimatedFont::of_decl(decl).is_some() => kept.push(d),
                 decl if crate::style::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
@@ -198,7 +199,7 @@ pub(super) fn animated_help() -> String {
         .map(|p| p.name())
         .collect();
     format!(
-        "Ruin animates {}, `font-size`, `-ruin-layout` (where its box is laid out, in a transition), `display` and `visibility` (in a transition too) and custom properties (`--name`, registered with @property to interpolate)",
+        "Ruin animates {}, `font-size`, `font-weight`, `font-style`, `font-width`, `font-variation-settings`, `-ruin-layout` (where its box is laid out, in a transition), `display` and `visibility` (in a transition too) and custom properties (`--name`, registered with @property to interpolate)",
         names.join(", ")
     )
 }

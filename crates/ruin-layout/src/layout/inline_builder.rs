@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// What an element's text is laid out as instead of the characters it has.
+#[derive(Clone, Copy)]
+pub(crate) struct Case {
+    pub(crate) transform: TextTransform,
+    /// The small capitals to make, and the font they're drawn in.
+    pub(crate) caps: Option<(small_caps::MadeCaps, FontId)>,
+    pub(crate) emoji: FontVariantEmoji,
+}
+
+impl Case {
+    /// Whether every character is laid out as itself.
+    fn is_as_written(&self) -> bool {
+        self.transform == TextTransform::None && self.caps.is_none() && self.emoji == FontVariantEmoji::default()
+    }
+}
+
 /// Collects the text of an inline run, collapsing whitespace the way `white-space` asks.
 #[derive(Default)]
 pub(crate) struct InlineBuilder {
@@ -10,6 +26,7 @@ pub(crate) struct InlineBuilder {
     pub(crate) starts: Vec<(usize, u32, f32)>,
     pub(crate) styles: Vec<InlineStyle>,
     pub(crate) spans: Vec<InlineSpan>,
+    pub(crate) written: Vec<Written>,
     /// Where its inline boxes are: the byte offset of each one's U+FFFC, in order.
     pub(crate) boxes: Vec<usize>,
     /// Its inline boxes' elements, in order, for the builder to make their boxes.
@@ -50,19 +67,32 @@ impl InlineBuilder {
         }
     }
 
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (InlineStyle, f32)) {
+    /// Appends text `t` of `style`, laid out as `case` has it.
+    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: Case, style: (InlineStyle, f32)) {
         // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
         let soft_hyphens = style.0.spacing.hyphen.is_some();
-        let letter = |b: &mut InlineBuilder, c: char| match c {
-            '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
-            c => case.push(c, &mut b.in_word, &mut b.text),
+        let as_written = case.is_as_written();
+        // Whether the letters before are made small, once any letter came.
+        let mut small = None;
+        let letter = |b: &mut InlineBuilder, c: char, rest: &str, small: &mut Option<bool>| match c {
+            '\u{ad}' if !soft_hyphens => b.change(c, |b| b.text.push('\u{34f}')),
+            c if as_written => TextTransform::None.push(c, &mut b.in_word, &mut b.text),
+            c => b.change(c, |b| b.cased(c, rest, case, &style, small)),
+        };
+        // A space is as big as the letters it's among only where all of them are small.
+        let space = |b: &mut InlineBuilder, small: &mut Option<bool>| {
+            if let Some((caps, font)) = case.caps {
+                b.sized(caps.small(' ') == Some(true), font, &style, small);
+            }
         };
         self.begin(style.clone());
         match ws.collapse {
             WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks | WhiteSpaceCollapse::Discard => {
-                for c in t.chars() {
+                let mut chars = t.chars();
+                while let Some(c) = chars.next() {
                     if c == '\n' && ws.collapse == WhiteSpaceCollapse::PreserveBreaks {
                         self.line_break(style.clone());
+                        small = None;
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
                         if ws.collapse != WhiteSpaceCollapse::Discard
@@ -70,13 +100,14 @@ impl InlineBuilder {
                             && !self.text.ends_with('\n')
                             && !self.collapsible_tail
                         {
+                            space(self, &mut small);
                             self.text.push(' ');
                             self.collapsible_tail = true;
                         } else if ws.wrap && self.collapsible_tail {
                             self.wrap_after_tail();
                         }
                     } else {
-                        letter(self, c);
+                        letter(self, c, chars.as_str(), &mut small);
                         self.collapsible_tail = false;
                     }
                 }
@@ -84,7 +115,8 @@ impl InlineBuilder {
             WhiteSpaceCollapse::Preserve | WhiteSpaceCollapse::BreakSpaces | WhiteSpaceCollapse::PreserveSpaces => {
                 // `preserve-spaces` keeps spaces, its tabs and newlines made spaces.
                 let spaces = ws.collapse == WhiteSpaceCollapse::PreserveSpaces;
-                for c in t.chars() {
+                let mut chars = t.chars();
+                while let Some(c) = chars.next() {
                     // Raw HTML newlines are normalized by the parser. A CR introduced by an entity or
                     // document edit is a space in CSS, not a newline and not discarded.
                     let c = if c == '\r' || spaces && matches!(c, '\n' | '\t') {
@@ -101,18 +133,63 @@ impl InlineBuilder {
                         // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
                             self.in_word = false;
+                            space(self, &mut small);
                             self.tabs.push(self.text.len());
                             self.text.push(' ');
                         }
                         c if c.is_whitespace() => {
                             self.in_word = false;
+                            space(self, &mut small);
                             self.text.push(c);
                         }
-                        c => letter(self, c),
+                        c => letter(self, c, chars.as_str(), &mut small),
                     }
                     self.collapsible_tail = false;
                 }
             }
+        }
+    }
+
+    /// Appends the character `c` of an element by `push`, noting what it's laid out as when that's something else.
+    fn change(&mut self, c: char, push: impl FnOnce(&mut InlineBuilder)) {
+        let at = self.text.len();
+        push(self);
+        if self.text[at..] != *c.encode_utf8(&mut [0; 4]) {
+            self.written.push(Written {
+                at: at as u32,
+                len: (self.text.len() - at) as u32,
+                character: c,
+            });
+        }
+    }
+
+    /// Appends letter `c`, with `rest` after it, as `case` has it: `small` says whether the letters before are made small.
+    fn cased(&mut self, c: char, rest: &str, case: Case, style: &(InlineStyle, f32), small: &mut Option<bool>) {
+        match case.caps {
+            None => case.transform.push(c, &mut self.in_word, &mut self.text),
+            Some((caps, font)) => {
+                let mut letters = String::new();
+                case.transform.push(c, &mut self.in_word, &mut letters);
+                for c in letters.chars() {
+                    let is_small = caps.small(c).or(*small).unwrap_or(false);
+                    self.sized(is_small, font, style, small);
+                    caps.push(c, is_small, &mut self.text);
+                }
+            }
+        }
+        if let Some(said) = crate::text::emoji_said(&self.text, rest, case.emoji) {
+            self.text.push(said);
+        }
+    }
+
+    /// Starts a run in `font`, of capitals made small, or in the font of `style`, unless the one there is so already.
+    fn sized(&mut self, is_small: bool, font: FontId, style: &(InlineStyle, f32), small: &mut Option<bool>) {
+        if small.replace(is_small) != Some(is_small) {
+            let (mut run, size) = style.clone();
+            if is_small {
+                run.font = font;
+            }
+            self.begin((run, size));
         }
     }
 
@@ -184,6 +261,7 @@ impl InlineBuilder {
         self.starts.clear();
         self.styles.clear();
         self.spans.clear();
+        self.written.clear();
         self.boxes.clear();
         self.objects.clear();
         self.floats.clear();

@@ -1,0 +1,58 @@
+# What Chrome draws in Axes.ttf with each font property and @font-face descriptor: ruin::document's tests draw every line
+# here and compare. `node scripts/measure-fonts.mjs` writes what's after `=>`; the rest is written by hand.
+#
+# [!]descriptors | style | text => width height | left top right bottom | ink
+#
+# The text is 100px in the font unless the style says otherwise: its box's size, then where its ink is from the box's top
+# left corner, and how much there is, in pixels. A line that starts with `!` is one Ruin draws otherwise: say why above it.
+
+ |  | a => 50 100 | 20 30 45 70 | 1000
+ | font-variant-caps:small-caps;font-optical-sizing:none | aA => 85 100 | 4 10 80 73 | 3575
+ | font-variant-caps:small-caps;font-synthesis:none;font-optical-sizing:none | aA => 100 100 | 5 10 95 70 | 4000
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | aA1 => 105 100 | 4 31 101 73 | 3526
+ | font-variant-caps:small-caps;font-optical-sizing:none | a1A => 135 100 | 4 10 130 73 | 5975
+ | font-variant-caps:small-caps;font-optical-sizing:none | 1A => 100 100 | 5 10 95 70 | 4800
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | 1A => 70 100 | 4 31 66 73 | 2350
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | 1 => 35 100 | 4 31 31 73 | 1175
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | A1 => 70 100 | 4 31 66 73 | 2350
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | A! => 70 100 | 4 31 66 73 | 2350
+ | font-variant-caps:small-caps;font-optical-sizing:none | a!A => 135 100 | 4 10 130 73 | 5975
+ | font-variant-caps:small-caps;font-optical-sizing:none | a a => 120 100 | 4 31 116 73 | 2350
+ | font-variant-caps:unicase;font-optical-sizing:none | aA => 85 100 | 5 30 81 73 | 2775
+ | font-variant-caps:petite-caps;font-optical-sizing:none | aA => 85 100 | 4 10 80 73 | 3575
+ | font-variant-caps:all-petite-caps;font-optical-sizing:none | aA => 70 100 | 4 31 66 73 | 2350
+ | font-variant-caps:titling-caps;font-optical-sizing:none | aA => 100 100 | 5 10 95 70 | 4000
+ | font-variant-caps:small-caps;font-optical-sizing:none | a => 35 100 | 4 31 31 73 | 1175
+ | font-variant-caps:small-caps;letter-spacing:10px;font-optical-sizing:none | aa => 90 100 | 4 31 76 73 | 2350
+ | font-variant-caps:all-small-caps;font-optical-sizing:none | A A => 105 100 | 4 31 101 73 | 2350
+ | font-variant-caps:small-caps;font-optical-sizing:none;text-transform:uppercase | aa => 100 100 | 5 10 95 70 | 4800
+ | font-variant-caps:small-caps;font-optical-sizing:none;text-transform:lowercase | AA => 70 100 | 4 31 66 73 | 2350
+# Chrome leaves the small capitals it makes out of `font-size-adjust`.
+!| font-variant-caps:small-caps;font-size-adjust:1;font-optical-sizing:none | aA => 135 200 | 4 20 125 150 | 10691
+ | font-variant-caps:small-caps | aA => 85 100 | 14 10 80 73 | 2234
+ | font-variant-caps:all-small-caps;font-size:20px;font-weight:700 | aA => 14 20 | 1 6 13 15 | 99
+ | font-variant-caps:unicase;font-optical-sizing:none | 1a A! => 190 100 | 4 30 186 73 | 5126
+ | font-variant-caps:small-caps;font-optical-sizing:none;line-height:1.5 | a => 35 150 | 4 56 31 98 | 1175
+ | font-size:20px;line-height:1 | <b style="font-size:60px;font-weight:400;font-variant:small-caps;font-optical-sizing:none">a</b> => 21.02 60 | 2 19 19 44 | 422
+ | font-size:20px | <b style="font-size:60px;font-weight:400;font-variant:small-caps;font-optical-sizing:none">a</b> => 21.02 60 | 2 19 19 44 | 422
+
+# The letters of a language, where the font has forms for it, as Inter has Romanian's comma below; `font-language-override`
+# names an OpenType language system instead.
+ | font-family:I | şţ => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I | <span lang='ro'>şţ</span> => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I | <span lang='RO-ro'>şţ</span> => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I | <span lang='mo'>şţ</span> => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I | <span lang='en'>şţ</span> => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I | <span lang='tr'>şţ</span> => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I | <span lang='ro'>şţ<span lang=''>ş</span></span> => 138.3 121 | 6 30 133 121 | 3460
+ | font-family:I | <span lang='ro'><span lang='en'>şţ</span></span> => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I;font-language-override:'ROM' | şţ => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I;font-language-override:'ROM ' | <span lang='en'>şţ</span> => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I;font-language-override:'rom' | şţ => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I;font-language-override:'ENG' | <span lang='ro'>şţ</span> => 85.5 121 | 6 30 85 117 | 2285
+ | font-family:I;font-language-override:normal | <span lang='ro'>şţ</span> => 85.5 121 | 6 30 83 121 | 2179
+ | font-family:I | <span lang='ca'>l·l</span> => 60.16 121 | 8 24 52 97 | 1408
+ | font-family:I | l·l => 77.25 121 | 8 24 69 97 | 1408
+# Chrome doesn't take the descriptor.
+!src:url(inter.ttf);font-language-override:'ROM' |  | şţ => 85.5 121 | 6 30 85 117 | 2285
+src:url(inter.ttf);font-language-override:'ROM' | font-language-override:'ENG' | şţ => 85.5 121 | 6 30 85 117 | 2285

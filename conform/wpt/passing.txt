@@ -7753,6 +7753,7 @@ css/css-flexbox/table-with-float-paint.html
 css/css-flexbox/table-with-infinite-max-intrinsic-width.html
 css/css-flexbox/webkit-box-vertical-writing-mode.html
 css/css-fonts/ascent-descent-override.html
+css/css-fonts/cluster-matching-canonical-equivalence-003.html
 css/css-fonts/colr-foreground-color-alpha-001.html
 css/css-fonts/colr-foreground-color-alpha-002.html
 css/css-fonts/first-available-font-003.html
@@ -7986,6 +7987,8 @@ css/css-fonts/size-adjust-02.html
 css/css-fonts/size-adjust-03.html
 css/css-fonts/size-adjust-text-decoration.tentative.html
 css/css-fonts/size-adjust.tentative.html
+css/css-fonts/small-caps-letter-spacing-001.html
+css/css-fonts/small-caps-letter-spacing-002.html
 css/css-fonts/standard-font-family-10.html
 css/css-fonts/standard-font-family-11.html
 css/css-fonts/standard-font-family-12.html

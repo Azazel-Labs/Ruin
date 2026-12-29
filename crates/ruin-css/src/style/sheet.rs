@@ -1310,7 +1310,7 @@ mod tests {
     /// CSS that's right but that Ruin doesn't support yet is a warning, never called unknown or taken for a typo.
     #[test]
     fn css_ruin_doesnt_support_yet_isnt_unknown() {
-        let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; font-language-override: 'SRB'; color: red }");
+        let (s, d) = sheet("a { zoom: 2; shape-rendering: auto; hanging-punctuation: first; color: red }");
         assert_eq!(codes(&d), ["unsupported-property"; 3]);
         assert!(d.iter().all(|d| d.severity == crate::dom::Severity::Warning), "{d:?}");
         assert!(
@@ -1318,7 +1318,7 @@ mod tests {
             "{d:?}"
         );
         assert_eq!(s.rules[0].declarations.len(), 1);
-        let (_, d) = sheet("a { font-langage-override: normal }");
+        let (_, d) = sheet("a { hanging-punctation: none }");
         assert_eq!(codes(&d), ["unknown-property"]);
         assert!(props::NOT_YET.is_sorted());
     }

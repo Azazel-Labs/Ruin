@@ -48,6 +48,7 @@ mod woff2;
 mod words;
 
 pub use cells::{CellChar, cells_of};
+pub(crate) use emoji::said as emoji_said;
 pub use features::FontFeatures;
 pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, FieldColumn, FieldRows, GlyphField, Shown, TextFields, ZOOMED_FIELD_FROM,
@@ -67,6 +68,7 @@ pub use standing::Standing;
 pub(crate) use standing::{Form, joins};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
+pub(crate) use tuned::CAPITALS;
 pub use woff2::font_file;
 pub use words::{breaks_as_one, one_word, widest_cluster, widest_word};
 
@@ -575,7 +577,12 @@ pub type Outline = Arc<[Vec<OutlineSegment>]>;
 
 /// `language` as the shaper has it.
 fn spoken(language: Language) -> Option<glyphux_gpu::shaping::harfrust::Language> {
-    glyphux_gpu::shaping::harfrust::Language::new(language.as_str())
+    use glyphux_gpu::shaping::harfrust::Language as Spoken;
+    match language.as_system() {
+        // How HarfBuzz is asked for a language system by its tag.
+        Some(tag) => Spoken::new(format!("x-hbot-{:08x}", u32::from_be_bytes(tag))),
+        None => Spoken::new(language.as_str()),
+    }
 }
 
 /// Lays out a single run of printable ASCII on one line straight into `out`, when `run`'s font has every
@@ -976,6 +983,10 @@ pub struct TextEngine {
     segments: FastMap<FontId, Arc<[FontId]>>,
     /// The fonts with more after them than the built-in, and which of `chains` each has.
     chains: Vec<chain::Chain>,
+    /// The fonts drawn as others are at the size of capitals made small, by those others (see [`TextEngine::small_caps`]),
+    /// and which of them have what comes after them.
+    shrunk: FastMap<FontId, FontId>,
+    small: Vec<FontId>,
     chain_of: FastMap<FontId, usize>,
     /// Whether a font, in `fonts`' order, is laid out only the general way: it draws only some characters, or
     /// shares its family's characters with others.
@@ -1311,6 +1322,8 @@ impl TextEngine {
             ranges: Vec::new(),
             segments: FastMap::default(),
             chains: Vec::new(),
+            shrunk: FastMap::default(),
+            small: Vec::new(),
             chain_of: FastMap::default(),
             own_way: Vec::new(),
             shaper: Shaper::new(),

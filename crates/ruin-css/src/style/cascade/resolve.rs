@@ -261,19 +261,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }
-    // A running transition or animation of the font size puts its size of the time in place of the element's
-    // own, before anything measured in `em` is resolved; an animation doesn't override `!important`.
-    if let Some(s) = samples.and_then(|s| s.iter().find(|s| &*s.name == "font-size"))
-        && (s.transition
-            || !resolved
-                .iter()
-                .any(|d| d.important && matches!(d.decl, Decl::FontSize(_) | Decl::Wide("font-size", _))))
-        && let Some(px) = s.value.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
-        && px.is_finite()
-    {
-        let own = Some(style.font_size).filter(|&own| own != px.max(0.0));
-        style.set_own(|o| o.font_size = own);
-        style.font_size = px.max(0.0);
+    // A running transition or animation of the font's size, or of what else chooses the font, puts its value of the
+    // time in place of the element's own, before anything measured in `em` is resolved.
+    if let Some(samples) = samples {
+        style.sample_font(samples, resolved.iter().filter(|d| d.important).map(|d| &d.decl));
     }
     if environment.screen.grid {
         // All text is in cells here, half an em wide: what `ch` is with no font measured.

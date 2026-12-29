@@ -3,7 +3,7 @@
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::computed::{FontFeatureSettings, FontVariations};
 use crate::style::props::font_details::{oblique, variations, width};
-use crate::style::props::font_features::settings;
+use crate::style::props::font_features::{language, settings};
 use crate::style::token::{Tok, Token, lowercase, name_value, tokenize, unescape};
 use crate::style::values::{Input, Length};
 use std::borrow::Cow;
@@ -31,6 +31,8 @@ pub struct FontFaceRule {
     pub variations: FontVariations,
     /// `font-feature-settings`: its OpenType features, unless the text says otherwise.
     pub features: FontFeatureSettings,
+    /// `font-language-override`: the OpenType language system its text is drawn in, unless the text says otherwise.
+    pub language: Option<[u8; 4]>,
     /// `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override`.
     pub metrics: FaceMetrics,
     /// `unicode-range`: the characters it draws, inclusive; every one when empty.
@@ -135,6 +137,7 @@ pub(crate) fn rule(
         width: None,
         variations: Arc::from([]),
         features: None,
+        language: None,
         metrics: FaceMetrics::default(),
         ranges: Arc::from([]),
         display: FontDisplay::Auto,
@@ -211,7 +214,20 @@ pub(crate) fn rule(
             "line-gap-override" => percentage_or_normal(value).map(|v| face.metrics.line_gap = v),
             "unicode-range" => ranges(value).map(|r| face.ranges = r.into()),
             "font-display" => display(value).map(|d| face.display = d),
-            "font-named-instance" | "font-language-override" => {
+            "font-language-override" => {
+                let toks = tokenize(value);
+                let mut i = Input::new(&toks);
+                match language(&mut i).filter(|_| i.at_end()) {
+                    Some(v) => {
+                        face.language = v;
+                        Ok(())
+                    }
+                    None => Err(format!(
+                        "`{value}` isn't `normal` or an OpenType language system's tag in quotes, such as \"SRB\""
+                    )),
+                }
+            }
+            "font-named-instance" => {
                 diags.push(
                     Diagnostic::warning(
                         "unsupported-font-descriptor",
@@ -221,7 +237,7 @@ pub(crate) fn rule(
                     )
                     .with_help(
                         "it takes font-family, src, font-weight, font-style, font-width, font-variation-settings, \
-                         font-feature-settings, size-adjust, ascent-override, descent-override, line-gap-override, unicode-range and font-display",
+                         font-feature-settings, font-language-override, size-adjust, ascent-override, descent-override, line-gap-override, unicode-range and font-display",
                     ),
                 );
                 Ok(())

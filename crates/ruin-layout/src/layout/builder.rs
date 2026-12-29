@@ -788,6 +788,7 @@ impl Builder<'_> {
         c.run_styles.extend(b.styles.iter().map(|s| s.kept(owner)));
         c.spans.clear();
         c.spans.extend_from_slice(&b.spans);
+        c.written = b.written.as_slice().into();
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
         // Which of its spans holds each positioned box, if one does.
         let span = |f: &(NodeId, u32, Option<NodeId>)| {
@@ -853,9 +854,11 @@ impl Builder<'_> {
         }
         let (run, style) = (old.runs[0].clone(), old.run_styles[0]);
         // Text drawn in another case, or with its spaces discarded, is made by reading it again.
-        if self.styles.get(style.node.unwrap_or(leaf.owner)).is_none_or(|s| {
-            s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
-        }) {
+        if self
+            .styles
+            .get(style.node.unwrap_or(leaf.owner))
+            .is_none_or(|s| small_caps::rewrites(s) || s.white_space.collapse == WhiteSpaceCollapse::Discard)
+        {
             return None;
         }
         let (wrap, words, align, metrics, base_rtl, max_lines, fit, wrap_style) = (
@@ -881,6 +884,7 @@ impl Builder<'_> {
         c.run_styles.clear();
         c.run_styles.push(style);
         c.spans.clear();
+        c.written = Box::default();
         #[cfg(test)]
         {
             self.built.retexted += 1;
@@ -955,13 +959,15 @@ impl Builder<'_> {
                 let style = self.styles.get(from).expect("parent style");
                 let mut s = self.run_style(from, style);
                 s.0.align = b.align;
-                let case = match self.first_line {
-                    // Where the first line's own case would make the text longer or shorter.
-                    Some(false) => self
-                        .styles
-                        .get(parent)
-                        .map_or(style.text_transform, |s| s.text_transform),
-                    _ => style.text_transform,
+                // Where the first line's own case would make the text longer or shorter, it has the others'.
+                let by = match self.first_line {
+                    Some(false) => self.styles.get(parent).unwrap_or(style),
+                    _ => style,
+                };
+                let case = Case {
+                    transform: by.text_transform,
+                    caps: small_caps::made(by, self.engine, s.0.font),
+                    emoji: by.text_spacing().emoji,
                 };
                 b.text(t, style.white_space, case, s);
             }
@@ -1070,7 +1076,7 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
-            language: style.text_spacing().language,
+            language: font_language(style, self.engine, choice.font),
             features: font_features(style, self.engine, choice.font),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,

@@ -32,7 +32,7 @@ impl Builder<'_> {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
                 let as_written = self.tree.letter_len(run.0) == 0
-                    && block.text_transform == TextTransform::None
+                    && !small_caps::rewrites(block)
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());
                 if !as_written {
@@ -69,6 +69,7 @@ impl Builder<'_> {
         c.runs.clone_from(&last.content.runs);
         c.run_styles.clone_from(&last.content.run_styles);
         c.spans.clear();
+        c.written = Box::default();
         c.text.clear();
         self.scratch.clear();
         match &self.tree.node(node).kind {

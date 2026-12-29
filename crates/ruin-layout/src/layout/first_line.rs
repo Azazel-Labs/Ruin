@@ -196,6 +196,9 @@ impl FirstLine {
         clip(&rest.runs, end..rest.text.len(), 0, styles, &mut c.runs);
         c.run_styles
             .extend(line.run_styles.iter().chain(rest.run_styles.iter()).cloned());
+        let before = line.written.iter().filter(|w| (w.at as usize) < end);
+        let after = rest.written.iter().filter(|w| w.at as usize >= end);
+        c.written = before.chain(after).copied().collect();
         // Behind the inline elements in it.
         c.spans.push(InlineSpan {
             node: self.node,

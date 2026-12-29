@@ -629,7 +629,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` transitions and animates too: each
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
-  inherit follow, and the page lays out again. `display` and `visibility` transition so that what's hidden can leave
+  inherit follow, and the page lays out again. So do `font-weight`, `font-style`, `font-width` and
+  `font-variation-settings`, in 64 steps each. `display` and `visibility` transition so that what's hidden can leave
   first: `.panel { transition: opacity 0.2s, display 0.2s allow-discrete }` with `.panel.off { opacity: 0; display: none }`
   fades the panel and has it gone when its `display` transition ends, styled, laid out and hit as it was until then;
   shown again on its way, it turns back. What's shown is shown at once, whatever the delay. Two displays that aren't
@@ -896,12 +897,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
   transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `font-width` (or `font-stretch`), `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
-  `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
-  `-alternates` longhands. These inherit and work in HTML and SVG;
-  explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
-  features: capitals and sub/superscripts are not synthesized. A font's stylistic sets and other alternates go by names
+  `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian`,
+  `-alternates` and `-emoji` longhands. These inherit and work in HTML and SVG;
+  explicit feature settings override the variants and kerning. Small capitals are made of a font's capitals where
+  it has none of its own, unless `font-synthesis` says not to; other features do nothing in a font without them. A font's stylistic sets and other alternates go by names
   the page gives them: `@font-feature-values Fira { @styleset { open-digits: 3 } }`, then
   `font-variant-alternates: styleset(open-digits)`. `font` resets these settings, including numeric variants.
+  `font-variant-emoji` says whether characters that can be either (❤, ☎, digits) are drawn as `text` or as `emoji`.
   `font-palette` draws a color font (emoji, say) in another of its palettes, `light` or `dark`, or in one of the page's:
   `@font-palette-values --team { font-family: Bixa; base-palette: 1; override-colors: 0 #0af, 2 navy }`, then
   `font-palette: --team`; `palette-mix()` mixes them.
@@ -973,7 +975,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
   font lacks (CJK, Hangul, Devanagari, Bengali, Tamil, Ethiopic, symbols) drawn from the platform's fallback fonts.
   Say a text's language with `lang`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
-  (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. Fonts the host adds
+  (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. `font-language-override: "SRB"`
+  takes another language's shapes, by its OpenType tag, for an element or in `@font-face`. Fonts the host adds
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.

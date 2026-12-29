@@ -128,24 +128,34 @@ fn equal_advance_feature_changes_repaint_and_restore_original_pixels() {
 }
 
 #[test]
-fn missing_caps_features_do_not_synthesize_outlines_or_change_text() {
-    // Inter has no smcp/c2sc/pcap/c2pc. Ruin documents feature-only caps, with no synthesis.
+fn small_capitals_a_font_lacks_are_made_of_its_capitals_unless_told_not_to() {
+    // Inter has no smcp/c2sc/pcap/c2pc.
     for within in [TextIn::Html, TextIn::Svg] {
-        let make = |css: &str| {
-            let html = fixture::html(css, "aA", within)
+        let drawn = |css: &str, text: &str| {
+            let html = fixture::html(css, text, within)
                 .replace("@font-face{font-family:'Ruin Features';src:url(features.ttf)}", "")
                 .replace("'Ruin Features'", "sans-serif");
-            Document::from_html("missing-features.html", &html)
+            let mut doc = Document::from_html("missing-features.html", &html);
+            let frame = doc.frame(viewport());
+            assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+            doc.render(&frame, 1.0).pixels
         };
-        let mut normal = make("");
-        let frame = normal.frame(viewport());
-        let expected = normal.render(&frame, 1.0).pixels;
-        for caps in ["small-caps", "all-small-caps", "petite-caps", "all-petite-caps"] {
-            let mut doc = make(&format!("font-variant-caps:{caps}"));
-            let actual = doc.frame(viewport());
-            assert!(doc.diagnostics().is_empty());
-            assert_eq!(glyphs(&actual), glyphs(&frame), "{caps}, {within:?}");
-            assert_eq!(doc.render(&actual, 1.0).pixels, expected, "{caps}, {within:?}");
+        let normal = drawn("", "aA");
+        let small = |t: &str| {
+            let tag = if matches!(within, TextIn::Svg) { "tspan" } else { "span" };
+            format!("<{tag} style=\"font-size: 0.7em\">{t}</{tag}>")
+        };
+        for (caps, made) in [
+            ("small-caps", format!("{}A", small("A"))),
+            ("all-small-caps", small("AA")),
+            ("petite-caps", format!("{}A", small("A"))),
+            ("all-petite-caps", small("AA")),
+            ("unicase", format!("a{}", small("A"))),
+        ] {
+            let css = format!("font-variant-caps:{caps}");
+            assert!(drawn(&css, "aA") == drawn("", &made), "{caps}, {within:?}");
+            let css = format!("{css};font-synthesis-small-caps:none");
+            assert!(drawn(&css, "aA") == normal, "{caps}, {within:?}");
         }
     }
 }

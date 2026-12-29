@@ -1,7 +1,7 @@
 //! The font feature longhands and font-variant shorthand.
 
 use super::*;
-use crate::style::computed::AlternateNames;
+use crate::style::computed::{AlternateNames, FontVariantEmoji};
 use crate::style::font_rules::Alternate;
 
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
@@ -114,6 +114,22 @@ pub(crate) fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Opt
     Ok(Some(settings.into()))
 }
 
+/// `font-language-override`, here and in `@font-face`: `normal` (the outer `Option` is for what isn't one), or an
+/// OpenType language system's tag, of up to four letters.
+pub(crate) fn language(i: &mut Input<'_, '_>) -> Option<Option<[u8; 4]>> {
+    if i.eat_ident("normal") {
+        return Some(None);
+    }
+    let Some(Tok::Str(name)) = i.next() else { return None };
+    let name = unescape(name);
+    let mut tag = [b' '; 4];
+    tag.get_mut(..name.len())?.copy_from_slice(name.as_bytes());
+    // Its letters come first, and spaces after them alone.
+    let letters = name.trim_end_matches(' ');
+    let named = !letters.is_empty() && letters.bytes().all(|b| (0x21..=0x7e).contains(&b));
+    named.then_some(Some(tag))
+}
+
 #[derive(Default)]
 struct Variants {
     ligatures: FontVariantLigatures,
@@ -123,6 +139,7 @@ struct Variants {
     east_asian: FontVariantEastAsian,
     alternates: FontVariantAlternates,
     names: AlternateNames,
+    emoji: FontVariantEmoji,
 }
 
 impl Variants {
@@ -145,6 +162,7 @@ impl Variants {
         take!("font-variant-position", position, FontVariantPosition);
         take!("font-variant-east-asian", east_asian, FontVariantEastAsian);
         take!("font-variant-alternates", alternates, FontVariantAlternates);
+        take!("font-variant-emoji", emoji, FontVariantEmoji);
         if matches!(name, "font-variant" | "font-variant-numeric")
             && let Some((k, &(_, value))) = FontVariantNumeric::KEYWORDS
                 .iter()
@@ -169,6 +187,7 @@ impl Variants {
             Decl::FontVariantNumeric(self.numeric),
             Decl::FontVariantEastAsian(self.east_asian),
             Decl::FontVariantAlternates(self.alternates, self.names),
+            Decl::FontVariantEmoji(self.emoji),
         ] {
             if name == "font-variant" || decl.longhand_name() == name {
                 out.push(decl);
@@ -186,4 +205,5 @@ pub(super) fn reset(caps: FontVariantCaps, out: &mut Vec<Decl>) {
     .push("font-variant", out);
     out.push(Decl::FontFeatureSettings(None));
     out.push(Decl::FontKerning(FontKerning::Auto));
+    out.push(Decl::FontLanguageOverride(None));
 }

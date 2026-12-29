@@ -54,6 +54,20 @@ impl Language {
         Language(out)
     }
 
+    /// An OpenType language system in a language's place, by its tag (`font-language-override`): fonts draw text as they do
+    /// for it, and it's no language otherwise.
+    pub fn system(tag: [u8; 4]) -> Language {
+        let mut out = [0; 8];
+        out[1..5].copy_from_slice(&tag);
+        Language(out)
+    }
+
+    /// The tag of the language system it is, if it's one.
+    pub fn as_system(&self) -> Option<[u8; 4]> {
+        let tag = [self.0[1], self.0[2], self.0[3], self.0[4]];
+        (self.0[0] == 0 && tag[0] != 0).then_some(tag)
+    }
+
     /// The tag, empty where the language isn't known.
     pub fn as_str(&self) -> &str {
         let n = self.0.iter().position(|&b| b == 0).unwrap_or(self.0.len());
@@ -99,6 +113,12 @@ mod tests {
             assert_eq!(Language::new(tag).as_str(), kept, "{tag:?}");
         }
         assert_eq!(Language::new("ur-PK").primary(), "ur");
+        let serbian = Language::system(*b"SRB ");
+        assert_eq!((serbian.as_system(), serbian.as_str()), (Some(*b"SRB "), ""));
+        assert_eq!(
+            [Language::UNKNOWN, Language::new("sr")].map(|l| l.as_system()),
+            [None; 2]
+        );
         assert!(Language::new("ja-JP").chinese_or_japanese() && !Language::new("jam").chinese_or_japanese());
     }
 }

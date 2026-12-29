@@ -154,7 +154,7 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
 fn bad_and_unsupported_font_face_descriptors_are_reported() {
     let (f, diags) = faces(
         "@font-face { font-family: a; src: url(a.ttf); font-weight: heavy; unicode-range: U+zz; color: red;
-            font-named-instance: auto; font-display: fast }",
+            font-named-instance: auto; font-language-override: SRB; font-display: fast }",
     );
     assert_eq!(f.len(), 1, "the rule stands with what's valid");
     let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
@@ -165,9 +165,13 @@ fn bad_and_unsupported_font_face_descriptors_are_reported() {
             "invalid-font-descriptor",
             "invalid-font-descriptor",
             "unsupported-font-descriptor",
+            "invalid-font-descriptor",
             "invalid-font-descriptor"
         ]
     );
+    let (f, diags) = faces("@font-face { font-family: a; src: url(a.ttf); font-language-override: 'SRB' }");
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(f[0].language, Some(*b"SRB "));
     assert_eq!(f[0].weight, None);
 }
 

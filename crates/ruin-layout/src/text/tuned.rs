@@ -64,6 +64,16 @@ impl Wanted {
         width: 100.0,
         true_italic: false,
     };
+
+    /// What text of `style` asks for.
+    pub(super) fn by(style: &ComputedStyle) -> Wanted {
+        Wanted {
+            weight: style.font_weight,
+            style: style.font_style,
+            width: style.font_details().width,
+            true_italic: style.font_details().synthesis.style == StyleSynthesis::ObliqueOnly,
+        }
+    }
 }
 
 /// What a face is picked for.
@@ -89,8 +99,12 @@ pub(crate) struct FaceReach {
     pub variations: FontVariations,
     /// Its features unless text says otherwise (`@font-face`'s `font-feature-settings`).
     pub features: FontFeatureSettings,
+    /// Its features unless text says otherwise are for this language system (`@font-face`'s `font-language-override`).
+    pub language: Option<[u8; 4]>,
     /// Whether it joins letters by itself (`liga` and `clig`).
     pub ligates: bool,
+    /// The kinds of capitals it has, each by its bit in [`CAPITALS`].
+    pub capitals: u8,
     /// How big it's drawn, and its lines' height (`size-adjust` and the metric overrides).
     pub metrics: FaceMetrics,
 }
@@ -104,6 +118,7 @@ impl FaceReach {
             .find(|a| &a.tag == b"wdth")
             .map_or((width, width), |a| (a.min, a.max));
         let weights = info.variable_weight.unwrap_or((info.weight, info.weight));
+        let (ligates, capitals) = substitutions(data, index);
         FaceReach {
             fits: Fits {
                 weights,
@@ -119,7 +134,9 @@ impl FaceReach {
             axes: axes.into(),
             variations: Arc::from([]),
             features: None,
-            ligates: ligates(data, index),
+            language: None,
+            ligates,
+            capitals,
             metrics: FaceMetrics::default(),
         }
     }
@@ -149,6 +166,7 @@ impl FaceReach {
             bold: weights.1 >= BOLD || reach.map_or(own.weight >= BOLD, |r| r.1 >= BOLD || rule.weight.is_none()),
             variations: rule.variations.clone(),
             features: rule.features.clone(),
+            language: rule.language,
             metrics: rule.metrics,
             ..FaceReach::of(data, 0, &own)
         };
@@ -202,12 +220,25 @@ impl FaceReach {
     }
 }
 
-/// Whether the font has ligatures that are on unless they're turned off.
-fn ligates(data: &[u8], index: u32) -> bool {
-    Font::from_bytes(data, index, FontScaling::EmNormalized).is_ok_and(|f| {
-        let features = f.face().tables().gsub.map(|t| t.features);
-        features.is_some_and(|f| f.into_iter().any(|f| matches!(&f.tag.to_bytes(), b"liga" | b"clig")))
-    })
+/// The features that turn letters into capitals of a kind.
+pub(crate) const CAPITALS: [[u8; 4]; 6] = [*b"smcp", *b"c2sc", *b"pcap", *b"c2pc", *b"unic", *b"titl"];
+
+/// Whether the font has ligatures that are on unless they're turned off, and which of [`CAPITALS`] it has, for any
+/// script.
+fn substitutions(data: &[u8], index: u32) -> (bool, u8) {
+    let (mut ligates, mut capitals) = (false, 0);
+    if let Ok(font) = Font::from_bytes(data, index, FontScaling::EmNormalized)
+        && let Some(features) = font.face().tables().gsub.map(|t| t.features)
+    {
+        for f in features {
+            let tag = f.tag.to_bytes();
+            ligates |= matches!(&tag, b"liga" | b"clig");
+            if let Some(k) = CAPITALS.iter().position(|t| *t == tag) {
+                capitals |= 1 << k;
+            }
+        }
+    }
+    (ligates, capitals)
 }
 
 /// How far the weights `lo` to `hi` are from `asked`, as CSS Fonts orders them: a face with a smaller one is nearer.
@@ -280,12 +311,7 @@ impl TextEngine {
     pub fn choose_for(&mut self, style: &ComputedStyle) -> FontChoice {
         self.choose_as(
             &style.font_family,
-            Wanted {
-                weight: style.font_weight,
-                style: style.font_style,
-                width: style.font_details().width,
-                true_italic: style.font_details().synthesis.style == StyleSynthesis::ObliqueOnly,
-            },
+            Wanted::by(style),
             style.font_details.as_ref(),
             Some(style.font_size),
         )

@@ -15,6 +15,8 @@ impl Decl {
             Self::FontVariantEastAsian(..) => "font-variant-east-asian",
             Self::FontVariantAlternates(..) => "font-variant-alternates",
             Self::FontVariantNumeric(..) => "font-variant-numeric",
+            Self::FontVariantEmoji(..) => "font-variant-emoji",
+            Self::FontLanguageOverride(..) => "font-language-override",
             Self::Translate(..) => "translate",
             Self::Rotate(..) => "rotate",
             Self::Scale(..) => "scale",

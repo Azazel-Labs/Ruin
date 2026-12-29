@@ -253,6 +253,8 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-variant-east-asian",
             "font-variant-alternates",
             "font-variant-numeric",
+            "font-variant-emoji",
+            "font-language-override",
         ],
         "font-variant" => &[
             "font-variant-ligatures",
@@ -261,6 +263,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-variant-east-asian",
             "font-variant-alternates",
             "font-variant-numeric",
+            "font-variant-emoji",
         ],
         "text-decoration" => &[
             "text-decoration-line",

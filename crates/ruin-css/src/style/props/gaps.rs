@@ -20,8 +20,6 @@ pub const NOT_YET: &[&str] = &[
     "fit-tolerance",
     "flood-color",
     "flood-opacity",
-    "font-language-override",
-    "font-variant-emoji",
     "frame-sizing",
     "glyph-orientation-vertical",
     "hanging-punctuation",

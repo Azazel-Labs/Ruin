@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 93% of the 552 at least half of them ship, and 68% of all 774.
+Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 93% of the 552 at least half of them ship, and 69% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -26,7 +26,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
-- **Fonts:** `font-display` (@font-face), `font-language-override`, `font-variant-emoji`
 - **CSS 2:** `:first`, `:left`, `:right`
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
@@ -34,6 +33,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
 - **Forms:** `::file-selector-button`
+- **Fonts:** `font-display` (@font-face)
 - **Writing modes:** `unicode-bidi`
 - **Namespaces:** `@namespace`
 - **Syntax:** `@charset`
@@ -173,20 +173,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
-### Fonts (11, 1 everywhere, 2 most, 0 half)
-
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-language-override`: property, **most** (not Safari)
-- `font-variant-emoji`: property, **most** (not Safari)
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-named-instance`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
-
 ### CSS 2 (3, 1 everywhere, 2 most, 0 half)
 
 - `:first`: selector, **everywhere**
@@ -270,6 +256,17 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:high-value`: selector
 - `:low-value`: selector
 - `:optimal-value`: selector
+
+### Fonts (8, 1 everywhere, 0 most, 0 half)
+
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-display`: descriptor in @font-feature-values
+- `font-named-instance`: descriptor in @font-face, planned
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Writing modes (2, 1 everywhere, 0 most, 0 half)
 
