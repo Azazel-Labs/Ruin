@@ -578,7 +578,8 @@ func play() -> void:
 
 	# A console's keyboard, on the page under the field: a click on a key types, and the field keeps the focus.
 	view.on_screen_keyboard = true
-	await frames()
+	# Long enough after the click above that the next isn't a double click, which would select what's typed.
+	await get_tree().create_timer(0.6).timeout
 	click(view.position + Vector2(150, 145))
 	await frames(3)
 	click(view.position + Vector2(300, 220))
