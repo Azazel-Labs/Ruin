@@ -163,24 +163,35 @@ pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
     }
 }
 
-/// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an
-/// eighth more to grow into. A list that keeps its length keeps its room.
+/// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping some
+/// more to grow into ([`with_spare`]). A list that keeps its length keeps its room.
 pub fn fit<T>(v: &mut Vec<T>) {
-    let room = room_kept(v);
+    let room = with_spare::<T>(v.len());
     if v.capacity() > room + room / 4 {
         v.shrink_to(room);
     }
 }
 
-/// [`fit`] for a list just guessed for, which gives back all but that eighth: it's done once, so a length that goes up
+/// [`fit`] for a list just guessed for, which gives back all but that: it's done once, so a length that goes up
 /// and down by a little can't have it give room back and take it again.
 pub fn fit_guess<T>(v: &mut Vec<T>) {
-    v.shrink_to(room_kept(v));
+    v.shrink_to(with_spare::<T>(v.len()));
 }
 
-/// The room a list of `v`'s length keeps.
-fn room_kept<T>(v: &[T]) -> usize {
-    v.len() + v.len() / 8 + 16
+/// Empties `v` with room for `want` items. When it has to grow, it grows by some more than that ([`with_spare`]), which
+/// [`fit`] keeps: a list that grows a little each frame (a feed's) grows its room now and then, not every frame (by
+/// doubling it, which `fit` would give back).
+pub fn room<T>(v: &mut Vec<T>, want: usize) {
+    v.clear();
+    if v.capacity() < want {
+        v.reserve_exact(with_spare::<T>(want));
+    }
+}
+
+/// The room for a list of `len` that's built again each time it changes, to grow into now and then rather than every
+/// time: an eighth more, but no more than 64 KB, which on a page of thousands of elements stays empty.
+pub fn with_spare<T>(len: usize) -> usize {
+    len + (len / 8 + 16).min((64 << 10) / size_of::<T>().max(1))
 }
 
 /// `a.map(f)` for the four sides or corners of a box, built in place: an array's `map` is a loop the compiler

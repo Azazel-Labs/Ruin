@@ -118,16 +118,6 @@ pub(crate) struct Build {
     pub(crate) sheet: Option<sheet::Sheet>,
 }
 
-/// Empties `v` with room for `want` items. When it has to grow, it grows by an eighth more than that, which
-/// [`fit`] keeps: a list that grows a little each frame (a feed's) grows its room now and then, not every frame
-/// (by doubling it, which `fit` would give back).
-pub(crate) fn room<T>(v: &mut Vec<T>, want: usize) {
-    v.clear();
-    if v.capacity() < want {
-        v.reserve_exact(want + want / 8);
-    }
-}
-
 /// A build's vectors, emptied, for the next build to fill without growing them again, and what it can reuse.
 #[derive(Default)]
 pub(crate) struct Spare {
@@ -307,13 +297,13 @@ impl Build {
         // build leaves unused given back after (see [`fit`]). Cold records likewise; spaced tiles carry one extra gap record.
         let instances = match prev.hot.len() {
             0 => 2 * list.cmds.len() + list.glyphs.len() + list.glyphs.len().div_ceil(4),
-            drawn => drawn + drawn / 8,
+            drawn => with_spare::<Hot>(drawn),
         };
         room(&mut hot, instances);
         room(&mut colors, instances);
         let cold = match colds.len() {
             0 => list.cmds.len() + 1,
-            made => (made + made / 8).min(list.cmds.len() + 1),
+            made => with_spare::<Cold>(made).min(list.cmds.len() + 1),
         };
         room(&mut colds, cold);
         colds.push(Cold::default());

@@ -141,16 +141,15 @@ pub fn rebuild(
     // The old list and where its texts are become the previous build's, and their emptied buffers this one's.
     let mut prev = std::mem::take(&mut index_now.prev);
     let mut cmds = std::mem::replace(&mut prev.cmds, std::mem::take(&mut list.cmds));
-    cmds.clear();
     // About as many commands as the last build made, or for a first, up to about two per box (its background and
     // border, or a group's push and pop) and one per text: room made once, not grown into by copying, and what a
     // first build leaves unused given back after (see [`fit`]).
     let made = prev.cmds.len();
-    cmds.reserve(if made > 0 {
-        made + made / 8
-    } else {
-        2 * layout.boxes.len() + layout.texts.len()
-    });
+    let want = match made {
+        0 => 2 * layout.boxes.len() + layout.texts.len(),
+        made => with_spare::<Cmd>(made),
+    };
+    room(&mut cmds, want);
     let mut glyphs = std::mem::replace(&mut prev.glyphs, std::mem::take(&mut list.glyphs));
     glyphs.clear();
     // About as many glyphs as the last build drew, or for a first, as many as the texts have: on a page that culls

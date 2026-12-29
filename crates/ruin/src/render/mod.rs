@@ -155,7 +155,7 @@ use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
 use crate::paint::{
     Brush, ClipPath, Cmd, Dash, DisplayList, DrawnIn, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice,
-    Spread, Stop, Tile, fit,
+    Spread, Stop, Tile, fit, room, with_spare,
 };
 use crate::style::computed::BlendMode;
 use crate::style::corner;
