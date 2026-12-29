@@ -4,7 +4,8 @@ A thermostat for a 320 by 240 touchscreen, written in HTML and CSS ([`page.html`
 chip with 400 KB of memory, no operating system and no floating point of its own. + and − change the temperature, and
 repeat when held, and the buttons below pick one. There's no sensor or heater: the room is made up. It runs every night in
 [Espressif's emulator](https://github.com/espressif/qemu) of the chip, and before a release in the
-[Wokwi](https://wokwi.com) simulator. It hasn't run on a real board yet, so how fast it is there isn't known.
+[Wokwi](https://wokwi.com) simulator. This one hasn't run on a real board yet, but the same thermostat has, on [an ESP32
+with a screen of its own](#an-esp32-with-a-screen-of-its-own).
 
 ![The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again](thermostat.webp)
 
@@ -34,6 +35,34 @@ cargo run --release
 The serial port says how long each frame takes. The layout is quick because `.temp` and `.now` have a width and a height
 of their own, so a new number can't move anything else.
 
+## An ESP32 with a screen of its own
+
+The ESP32-2432S028R, sold as the "cheap yellow display", has the first ESP32, a 320 by 240 display and a touch panel on one
+board, so there's nothing to wire. [`cyd`](cyd/src/main.rs) is the thermostat for it, and it runs on a real one. The chip's
+processor isn't one that Rust itself compiles for, so it needs Espressif's Rust, which
+[espup](https://github.com/esp-rs/espup) gets:
+
+```sh
+espup install --targets esp32
+cd examples/esp32/cyd
+cargo run --release
+```
+
+- **If the picture is upside down, or looks like a photo negative,** press the button named BOOT. Each press goes on to the
+  next of four ways to show it. Boards sold under this name have an ILI9341 display or an ST7789, whose rows start at the
+  other end. The program asks the display which it is, and has been tried with an ST7789 only.
+- **If the computer doesn't see the board,** try another cable: some only carry power. On boards with a USB-C port, one that
+  goes from USB-C to USB-C may give no power at all.
+- **If a finger lands beside the button,** the numbers to turn are `EDGES`. The serial port says what was measured.
+
+On the board that was tried, at 240 MHz and with the display's port at 40 MHz:
+
+| | Laying out | Drawing | Sending |
+|---|---|---|---|
+| The whole screen, at the start | 57 ms | 11 ms | 48 ms |
+| Pressing + or − | 2.6 ms | 3.3 ms | 6.4 ms |
+| The room's temperature changing | 2.4 ms | 0.7 ms | 1.0 ms |
+
 ## Checking it without a board
 
 The [nightly](../../.github/workflows/nightly.yml) does the first two of these, and all three before a release:
@@ -57,7 +86,7 @@ The animation above is `python3 wokwi.py --film`, then
 
 [`page.html`](page.html) can have [what small devices know](../small/README.md#a-page). What the thermostat does is Rust,
 in [`src/app.rs`](src/app.rs), and [`src/paint.rs`](src/paint.rs) draws it in 16-bit color, 16 rows at a time.
-[`board`](board/src/main.rs) connects them to the chip through [esp-hal](https://github.com/esp-rs/esp-hal), so there's no
+[`board`](board/src/main.rs) and [`cyd`](cyd/src/main.rs) connect them to the chip through [esp-hal](https://github.com/esp-rs/esp-hal), so there's no
 `unsafe` code here.
 
 This is a workspace of its own, so Ruin's crates never depend on it. It isn't made or endorsed by Espressif or Wokwi.

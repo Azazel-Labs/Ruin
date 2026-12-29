@@ -1053,6 +1053,20 @@ jobs:
           "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
             $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: esp-rs/xtensa-toolchain@v1.7.0
+        env:
+          # It asks GitHub which is the newest, and without this it's one of all who ask from the same address.
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          default: false
+          override: false
+          buildtargets: esp32
+          ldproxy: false
+      - name: Build it for the ESP32-2432S028R
+        working-directory: examples/esp32/cyd
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
       - name: Touch it in Espressif's QEMU
         run: |
           # Which it's linked to, though it opens no window here.

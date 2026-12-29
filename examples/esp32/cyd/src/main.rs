@@ -21,8 +21,9 @@ esp_bootloader_esp_idf::esp_app_desc!();
 /// The most memory the app may ask for, and the rows drawn at a time.
 const HEAP_SIZE: usize = 24 * 1024;
 const ROWS: usize = 16;
-/// What the touch panel measures at the page's left and right edges, and at its top and bottom ones.
-const EDGES: [[i32; 2]; 2] = [[200, 3700], [240, 3800]];
+/// What the touch panel measures at the page's left and right edges, and at its top and bottom ones: from pressing the
+/// buttons on a real one. The serial port says what each touch was measured as.
+const EDGES: [[i32; 2]; 2] = [[130, 4000], [250, 4000]];
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {

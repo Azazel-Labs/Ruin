@@ -388,7 +388,8 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Analogue Pocket:** the same way, at 320 by 240 in 16-bit color, on openfpgaOS. An emulator plays it every night, and it
   hasn't run on a real Pocket yet ([example](examples/pocket/README.md)).
 - **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 125 KB.
-  It runs in Espressif's emulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
+  It runs in Espressif's emulator every night, and on a real ESP32 board with a touchscreen of its own
+  ([example](examples/esp32/README.md)).
 - **Raspberry Pi Pico:** the same way, in 76 KB, on a plug-on screen with four buttons. An emulator of its chip runs it on
   every change, and it hasn't run on a real Pico yet ([example](examples/pico/README.md)).
 - **Flipper Zero:** a dice game on 128 by 64 pixels that are on or off, made the same way in 72 KB. An emulator plays it
