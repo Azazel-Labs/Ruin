@@ -86,16 +86,20 @@ fn ruins_own_sheets_are_cooked() {
                 "use `cargo xtask own-sheets`: a build without the feature `inspect` leaves out what the inspector needs"
             );
         }
-        let cooked = own_sheets().pieces();
+        let cooked = [&types()[..], &own_sheets().pieces()].concat();
         std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/src/cook/own.bin"), cooked).unwrap();
         return;
     }
-    let own = Cooked {
-        pieces: pieces(OWN, 0).expect(STALE),
-        bytes: Cow::Borrowed(OWN),
-        used: AtomicUsize::new(0),
-    };
-    assert!(own.is_own(), "{STALE}");
+    assert!(open_own(OWN).expect(STALE).is_own(), "{STALE}");
+}
+
+/// Ones cooked before a type of theirs changed aren't read as what they never were, in any build.
+#[test]
+fn own_sheets_of_other_types_are_left_alone() {
+    let mut old = OWN.to_vec();
+    old[3] ^= 1;
+    assert!(open_own(old.leak()).is_none());
+    assert!(open_own(&OWN[..10]).is_none());
 }
 
 #[test]

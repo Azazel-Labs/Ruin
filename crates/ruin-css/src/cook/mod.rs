@@ -38,7 +38,16 @@ const HEAD: usize = 8 + 16 + 8;
 const ENTRY: usize = 8 + 8 + 4 * 4;
 
 fn build() -> [u8; 16] {
-    u128::from_str_radix(BUILD, 16)
+    number(BUILD)
+}
+
+/// A hash of the lists of what a sheet is made of (`types.rs`), as [`OWN`] starts with.
+fn types() -> [u8; 16] {
+    number(env!("RUIN_CSS_TYPES"))
+}
+
+fn number(hex: &str) -> [u8; 16] {
+    u128::from_str_radix(hex, 16)
         .expect("build.rs writes a number")
         .to_le_bytes()
 }
@@ -277,7 +286,8 @@ fn pieces(rest: &[u8], from: usize) -> Option<Vec<Piece>> {
 #[cfg(any(test, debug_assertions))]
 const OWN_SHEETS: [&str; 2] = [USER_AGENT_CSS, GRID_CSS];
 
-/// [`OWN_SHEETS`] cooked, without a head: they're in the program with the code that reads them. This crate can't cook
+/// [`OWN_SHEETS`] cooked, after [`types`] in place of a head: they're in the program with the code that reads them. This
+/// crate can't cook
 /// anything while it's compiled, and compiling it twice so that it could would slow every build of Ruin, so the file is
 /// kept with its code. `cargo xtask own-sheets` makes it, and a test says when it's old.
 static OWN: &[u8] = include_bytes!("own.bin");
@@ -290,11 +300,7 @@ const STALE: &str = "Ruin's own style sheets aren't what `crates/ruin-css/src/co
 /// Ruin's own sheets cooked, for [`read_sheet_in`](crate::style::read_sheet_in).
 pub fn own() -> Option<&'static Cooked> {
     static READ: LazyLock<Option<Cooked>> = LazyLock::new(|| {
-        let own = Cooked {
-            pieces: pieces(OWN, 0)?,
-            bytes: Cow::Borrowed(OWN),
-            used: AtomicUsize::new(0),
-        };
+        let own = open_own(OWN)?;
         // While Ruin's parser is worked on it may be old, and the sheets are parsed. A build without these checks has no
         // time for that: the test is what keeps an old one off main.
         #[cfg(debug_assertions)]
@@ -304,6 +310,17 @@ pub fn own() -> Option<&'static Cooked> {
         Some(own)
     });
     READ.as_ref()
+}
+
+/// What [`OWN`] is, unless a build whose sheets are made of something else wrote it: its numbers would stand for other
+/// variants here, and be read as rules that nobody wrote.
+fn open_own(own: &'static [u8]) -> Option<Cooked> {
+    let rest = own.strip_prefix(&types())?;
+    Some(Cooked {
+        pieces: pieces(rest, own.len() - rest.len())?,
+        bytes: Cow::Borrowed(own),
+        used: AtomicUsize::new(0),
+    })
 }
 
 /// [`OWN_SHEETS`], cooked now.
