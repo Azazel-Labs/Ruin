@@ -321,11 +321,13 @@ pub fn rebuild(
     list.text_fields = media.text_fields;
     list.cmds = b.cmds;
     list.glyphs = b.glyphs;
-    fit(&mut list.cmds);
     if first {
-        fit(&mut list.glyphs);
-        fit(&mut index.text_runs);
-        fit(&mut index.node_texts);
+        fit_guess(&mut list.cmds);
+        fit_guess(&mut list.glyphs);
+        fit_guess(&mut index.text_runs);
+        fit_guess(&mut index.node_texts);
+    } else {
+        fit(&mut list.cmds);
     }
     // A new list: every command's tie is new.
     list.animated.clear();

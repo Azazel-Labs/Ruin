@@ -166,10 +166,21 @@ pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
 /// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an
 /// eighth more to grow into. A list that keeps its length keeps its room.
 pub fn fit<T>(v: &mut Vec<T>) {
-    let room = v.len() + v.len() / 8 + 16;
+    let room = room_kept(v);
     if v.capacity() > room + room / 4 {
         v.shrink_to(room);
     }
+}
+
+/// [`fit`] for a list just guessed for, which gives back all but that eighth: it's done once, so a length that goes up
+/// and down by a little can't have it give room back and take it again.
+pub fn fit_guess<T>(v: &mut Vec<T>) {
+    v.shrink_to(room_kept(v));
+}
+
+/// The room a list of `v`'s length keeps.
+fn room_kept<T>(v: &[T]) -> usize {
+    v.len() + v.len() / 8 + 16
 }
 
 /// `a.map(f)` for the four sides or corners of a box, built in place: an array's `map` is a loop the compiler
