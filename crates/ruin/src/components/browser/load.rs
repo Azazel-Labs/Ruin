@@ -286,7 +286,7 @@ impl Browser {
         let Some(mut page) = self.loader.page.take() else {
             return;
         };
-        let mut doc = Document::from_html(&page.url, html);
+        let mut doc = Document::from_web(&page.url, html);
         complete(&mut doc);
         doc.set_stylesheet_with_origin(BROWSER_CSS_NAME, BROWSER_CSS, Origin::UserAgent);
         if self.scripting.is_some() {

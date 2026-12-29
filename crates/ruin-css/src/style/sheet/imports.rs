@@ -60,6 +60,8 @@ pub struct Place {
     around: Option<Arc<Around>>,
     /// The last layer declared before the sheet's own.
     earlier: Option<Arc<Earlier>>,
+    /// See [`Place::on_web`].
+    web: bool,
 }
 
 /// About what a layer's name and a media query come to written out, in bytes.
@@ -163,6 +165,18 @@ impl Place {
         }
     }
 
+    /// The same place, on a page of the web's when `web`: one that the browser component shows, and that was written for
+    /// browsers. Its sheets, and those they import, may have rules that no standard has but such pages count on, such as
+    /// those for `::-webkit-scrollbar`. A page written for Ruin is told what to write instead.
+    pub fn on_web(self, web: bool) -> Place {
+        Place { web, ..self }
+    }
+
+    /// Whether the sheet's page is one of the web's ([`Place::on_web`]).
+    pub fn is_on_web(&self) -> bool {
+        self.web
+    }
+
     /// The sheet's address, which the addresses in it are from. `None` for the page's own, and for a sheet a host made.
     pub fn address(&self) -> Option<&Arc<str>> {
         self.address.as_ref()
@@ -236,16 +250,19 @@ impl Wire for Place {
             address,
             around,
             earlier,
+            web,
         } = self;
         address.write(w);
         write_chain(around.as_ref(), w);
         write_chain(earlier.as_ref(), w);
+        web.write(w);
     }
     fn read(r: &mut Reader<'_>) -> Option<Self> {
         Some(Place {
             address: <_>::read(r)?,
             around: read_chain(r)?,
             earlier: read_chain(r)?,
+            web: <_>::read(r)?,
         })
     }
 }
@@ -486,7 +503,7 @@ impl<'p> Imports<'p> {
             return;
         };
         let (path, rest) = self.layer(rest, text, span);
-        let (supported, rest) = supported(text, rest, atoms);
+        let (supported, rest) = supported(text, rest, atoms, self.place.web);
         let media = rest.first().zip(rest.last()).map(|(a, b)| {
             Arc::new(Condition {
                 query: QueryList::parse_reported(rest, source, at, diags),
@@ -522,6 +539,7 @@ impl<'p> Imports<'p> {
                     address: Some(address),
                     around,
                     earlier: self.earlier.clone(),
+                    web: self.place.web,
                 }),
             });
         }
@@ -559,14 +577,14 @@ impl<'p> Imports<'p> {
 }
 
 /// `supports(...)`, if it's next: whether Ruin does, and what's after it.
-fn supported<'t, 'a>(text: &str, toks: &'t [Token<'a>], atoms: &mut Atoms) -> (bool, &'t [Token<'a>]) {
+fn supported<'t, 'a>(text: &str, toks: &'t [Token<'a>], atoms: &mut Atoms, web: bool) -> (bool, &'t [Token<'a>]) {
     match toks.first().map(|t| t.tok) {
         Some(Tok::Function(f)) if lowercase(f) == "supports" => {}
         _ => return (true, toks),
     }
     match arguments(toks) {
         Some((inner, rest)) => {
-            let yes = supports::evaluate(text, inner, atoms);
+            let yes = supports::evaluate(text, inner, atoms, web);
             (
                 yes.unwrap_or_else(|| supports::supported_declaration(text, inner)),
                 rest,

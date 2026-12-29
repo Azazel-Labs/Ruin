@@ -255,7 +255,7 @@ fn scroll_in_place(
             };
             let start = bars.len();
             scrollbar_cmds(&mut bars, node, clip.rect, media, style);
-            if !same_bars(&list.cmds, at, bars.len() - start) {
+            if !same_bars(&list.cmds, at, &bars[start..]) {
                 index.work.bars = bars;
                 return Err(Fallback::ScrollbarsChanged);
             }
@@ -293,7 +293,7 @@ fn scroll_in_place(
         }
         if let Some(at) = bc.bars() {
             let mut end = at;
-            while let Some(Cmd::Fill { .. }) = list.cmds.get(end) {
+            while !matches!(list.cmds[end], Cmd::PopClip) {
                 let cmd = drawn.next().ok_or(Fallback::ScrollbarsChanged)?;
                 if list.cmds[end] != cmd {
                     list.cmds[end] = cmd;
@@ -310,12 +310,13 @@ fn scroll_in_place(
     Ok(changed)
 }
 
-/// Whether a scroll container's scrollbars, at `at` in `cmds`, are `n` commands long, as those that replace them
-/// are: fills, and the container's `PopClip` after them.
-pub(crate) fn same_bars(cmds: &[Cmd], at: usize, n: usize) -> bool {
-    cmds.get(at..at + n)
-        .is_some_and(|c| c.iter().all(|c| matches!(c, Cmd::Fill { .. })))
-        && matches!(cmds.get(at + n), Some(Cmd::PopClip))
+/// Whether a scroll container's scrollbars, at `at` in `cmds`, are as many commands as those that replace them, `new`,
+/// and of the same kinds, with the container's `PopClip` after them.
+pub(crate) fn same_bars(cmds: &[Cmd], at: usize, new: &[Cmd]) -> bool {
+    let kind = std::mem::discriminant::<Cmd>;
+    cmds.get(at..at + new.len())
+        .is_some_and(|old| old.iter().zip(new).all(|(old, new)| kind(old) == kind(new)))
+        && matches!(cmds.get(at + new.len()), Some(Cmd::PopClip))
 }
 
 /// Whether the nearest box `node` is in wasn't drawn, so nothing in it was. The boxes that keep it from being
@@ -679,7 +680,7 @@ pub(crate) fn patch_with(
             let at = b.cmds.len();
             scrollbar_cmds(&mut b.cmds, node, inner.padding_box(), b.media, style);
             let n = b.cmds.len() - at;
-            if !same_bars(&list.cmds, bars, n) {
+            if !same_bars(&list.cmds, bars, &b.cmds[at..]) {
                 return Err(Fallback::ScrollbarsChanged);
             }
             edits.push(Edit::new(bars..bars + n, at));

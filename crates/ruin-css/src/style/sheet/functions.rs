@@ -108,7 +108,7 @@ impl Reader<'_> {
                                 (media, Some(id))
                             })
                         }
-                        "supports" if block => match supports::evaluate(self.text, prelude, self.atoms) {
+                        "supports" if block => match supports::evaluate(self.text, prelude, self.atoms, false) {
                             Some(true) => Some((media, container)),
                             Some(false) => None,
                             None => {

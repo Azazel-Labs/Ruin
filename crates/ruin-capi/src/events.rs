@@ -320,7 +320,7 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
         // None of these animates: a placeholder and a control's parts are elements, which do themselves.
         Selection | TargetText | SpellingError | GrammarError | Highlight => RUIN_PSEUDO_NONE,
-        Placeholder | FirstLetter | FirstLine | ControlPart => RUIN_PSEUDO_NONE,
+        Placeholder | FirstLetter | FirstLine | ControlPart | Scrollbar => RUIN_PSEUDO_NONE,
         ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
         ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
         ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,
@@ -653,6 +653,7 @@ mod tests {
             Highlight,
             ScrollButtons,
             ControlPart,
+            Scrollbar,
         ];
         let of = |code: fn(u32) -> bool| {
             PseudoElement::ALL

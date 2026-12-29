@@ -1,5 +1,6 @@
 //! Scrollbars: where they are, and what draws them.
 
+use super::web_bars::{web_bar_cmds, web_scrollbar};
 use super::*;
 
 /// A scroll container's scrollbar along one axis, in the coordinates its box is drawn in: the lane along its
@@ -21,7 +22,8 @@ pub(crate) const MIN_THUMB: f32 = 24.0;
 /// The thumb's color when `scrollbar-color` is `auto`: a grey that shows on light and dark pages.
 pub(crate) const THUMB: Color = Color::rgba(0.47, 0.47, 0.47, 0.6);
 
-/// How thick a scroll container's scrollbars are, lane and all: none at `scrollbar-width: none`.
+/// How thick a scroll container's scrollbars are, lane and all: none at `scrollbar-width: none`. Those that a page of the
+/// web's styles are as thick as [`WebBars::thickness`](crate::style::computed::WebBars::thickness) says.
 pub fn scrollbar_thickness(style: &ComputedStyle) -> Option<f32> {
     match style.scrollbar_width {
         ScrollbarWidth::Auto => Some(12.0),
@@ -38,8 +40,14 @@ pub fn scrollbars(
     range: (f32, f32),
     style: &ComputedStyle,
 ) -> [Option<Scrollbar>; 2] {
-    let Some(t) = scrollbar_thickness(style) else {
-        return [None, None];
+    let web = style.web_bars();
+    // The vertical one's and the horizontal one's.
+    let thick = match web {
+        Some(bars) => [bars.thickness(true), bars.thickness(false)],
+        None => match scrollbar_thickness(style) {
+            Some(t) => [t; 2],
+            None => return [None, None],
+        },
     };
     let y = style.overflow_y.user_scrolls() && range.1 > 0.0;
     let x = style.overflow_x.user_scrolls() && range.0 > 0.0;
@@ -50,18 +58,35 @@ pub fn scrollbars(
             (range.0, offset.0)
         };
         // Where both are, neither goes into the corner.
-        scrollbar(vertical, padding, if x && y { t } else { 0.0 }, offset, range, t)
+        let (t, other) = if vertical {
+            (thick[0], thick[1])
+        } else {
+            (thick[1], thick[0])
+        };
+        let short = if x && y { other } else { 0.0 };
+        match web {
+            Some(bars) => {
+                let (lane, seen) = lane(vertical, padding, short, t);
+                web_scrollbar(bars, vertical, lane, seen, (offset, range))
+            }
+            None => scrollbar(vertical, padding, short, offset, range, t),
+        }
     };
     [y.then(|| bar(true)).flatten(), x.then(|| bar(false)).flatten()]
 }
 
-/// The scrollbar `t` thick along one edge of `view`, `short` of its end, of what's scrolled by `offset` of `range`.
-fn scrollbar(vertical: bool, view: Rect, short: f32, offset: f32, range: f32, t: f32) -> Option<Scrollbar> {
-    let (lane, seen) = if vertical {
+/// The lane `t` thick along one edge of `view`, `short` of its end, and how long the view is along it.
+fn lane(vertical: bool, view: Rect, short: f32, t: f32) -> (Rect, f32) {
+    if vertical {
         (Rect::new(view.x + view.w - t, view.y, t, view.h - short), view.h)
     } else {
         (Rect::new(view.x, view.y + view.h - t, view.w - short, t), view.w)
-    };
+    }
+}
+
+/// The scrollbar `t` thick along one edge of `view`, `short` of its end, of what's scrolled by `offset` of `range`.
+fn scrollbar(vertical: bool, view: Rect, short: f32, offset: f32, range: f32, t: f32) -> Option<Scrollbar> {
+    let (lane, seen) = lane(vertical, view, short, t);
     let i = SCROLLBAR_INSET;
     let along = if vertical { lane.h } else { lane.w } - 2.0 * i;
     if along <= 0.0 || t <= 2.0 * i {
@@ -114,6 +139,10 @@ pub(crate) fn scrollbar_cmds(cmds: &mut Vec<Cmd>, node: NodeId, padding: Rect, m
     }
     let range = media.scroll_range.get(&node).copied().unwrap_or_default();
     let bars = scrollbars(padding, media.scroll_offset(node), range, style);
+    if let Some(web) = style.web_bars() {
+        web_bar_cmds(cmds, node, padding, media, web, bars);
+        return;
+    }
     let shown = media.bars_shown.get(&node).copied().unwrap_or_default();
     for (bar, shown) in bars.into_iter().zip(shown) {
         if let Some(bar) = bar {

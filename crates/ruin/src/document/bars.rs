@@ -7,7 +7,8 @@
 
 use super::*;
 use crate::Change;
-use crate::paint::{PageBar, Scrollbar, ScrollbarLook, page_scrollbar, root_element};
+use crate::paint::{PageBar, Scrollbar, ScrollbarLook, WebBarUse, page_scrollbar, root_element, web_bar_part};
+use crate::style::computed::BarBox;
 
 /// How a system's scrollbars look, and when they come and go. Times are in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,6 +129,8 @@ pub(crate) struct Bars {
     live: Vec<Bar>,
     /// The scrollbar each user's mouse is over.
     over: Vec<(User, NodeId, bool)>,
+    /// What each user's mouse is over, or presses, of the scrollbars that a page of the web's styles.
+    web: Vec<(User, WebBarUse)>,
     /// When they were last brought up to date.
     time: f64,
     /// Whether the host has the page's own drawn.
@@ -217,6 +220,9 @@ impl Document {
         origin: Option<NodeId>,
         dragged: Option<(NodeId, bool)>,
     ) {
+        if self.imports.web {
+            self.mouse_near_web_bars(user, at, origin);
+        }
         if self.media.bars.is_none() && !self.bars.page {
             return;
         }
@@ -242,6 +248,58 @@ impl Document {
             if self.media.page_bar.is_some_and(|p| p.range > 0.0) {
                 self.use_page_bar();
             }
+        }
+    }
+
+    /// As [`Document::mouse_near_bars`], for the scrollbars that a page of the web's styles: what the mouse is over of one
+    /// is `:hover`. One that's pressed stays so until it's let go.
+    fn mouse_near_web_bars(&mut self, user: User, at: Option<(f32, f32)>, origin: Option<NodeId>) {
+        if at.is_some() && self.bars.web.iter().any(|(u, b)| *u == user && b.pressed) {
+            return;
+        }
+        let over = at.and_then(|at| {
+            let (node, bar) = self.bar_at(origin, at)?;
+            Some(WebBarUse {
+                node,
+                vertical: bar.vertical,
+                part: self.web_bar_part(node, &bar, at)?,
+                pressed: false,
+            })
+        });
+        self.use_web_bar(user, over);
+    }
+
+    /// The part at `at` of `bar`, a scrollbar of `node`'s that a page of the web's styles.
+    pub(crate) fn web_bar_part(&self, node: NodeId, bar: &Scrollbar, at: (f32, f32)) -> Option<BarBox> {
+        // The page's own is Ruin's.
+        if !self.imports.web || self.is_page(node) {
+            return None;
+        }
+        web_bar_part(self.current.as_ref()?.0.styles.get(node)?, bar, at)
+    }
+
+    /// `user`'s mouse is over `now`, or presses it, and nothing else of a styled scrollbar's.
+    pub(crate) fn use_web_bar(&mut self, user: User, now: Option<WebBarUse>) {
+        let was = self.bars.web.iter().position(|b| b.0 == user);
+        let was = was.map(|k| self.bars.web.swap_remove(k).1);
+        self.bars.web.extend(now.map(|now| (user, now)));
+        if was == now {
+            return;
+        }
+        self.media.web_bars.clear();
+        self.media.web_bars.extend(self.bars.web.iter().map(|b| b.1));
+        for bar in was.into_iter().chain(now) {
+            if self.media.scroll_range.contains_key(&bar.node) && !self.scrolled.contains(&bar.node) {
+                self.scrolled.push(bar.node);
+            }
+        }
+    }
+
+    /// `user` let go of the scrollbar it pressed, if it did.
+    pub(crate) fn release_web_bar(&mut self, user: User) {
+        let pressed = self.bars.web.iter().find(|(u, b)| *u == user && b.pressed);
+        if let Some(&(_, bar)) = pressed {
+            self.use_web_bar(user, Some(WebBarUse { pressed: false, ..bar }));
         }
     }
 

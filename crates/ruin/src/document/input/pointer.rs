@@ -12,7 +12,7 @@
 //! selection's handles: see [`crate::document::touch_select`].
 
 use crate::dom::USERS;
-use crate::style::computed::TouchAction;
+use crate::style::computed::{BarBox, TouchAction};
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
 use crate::document::focus::{ButtonTurn, KeyOutcome, User};
@@ -35,6 +35,8 @@ const CATCH: f32 = 100.0;
 const BOOST_TIME: f64 = 0.25;
 /// How much of a scroll container's view pressing its scrollbar's lane pages by.
 const PAGE: f32 = 0.875;
+/// How far the button at the end of a scrollbar scrolls, in CSS pixels, on a page of the web's that has any.
+const BUTTON: f32 = 40.0;
 /// How far back a drag's speed is measured, in seconds; and how far for one whose moves come further apart.
 const SPEED_WINDOW: f64 = 0.05;
 const SLOW_WINDOW: f64 = 0.1;
@@ -483,6 +485,26 @@ impl Document {
         } else {
             (at.0, bar.thumb.x, bar.thumb.w)
         };
+        if let Some(part) = self.web_bar_part(node, &bar, at) {
+            let user = self.input.pointers.tracks[i].user;
+            let pressed = crate::paint::WebBarUse {
+                node,
+                vertical: bar.vertical,
+                part,
+                pressed: true,
+            };
+            self.use_web_bar(user, Some(pressed));
+            let by = match part {
+                BarBox::StartButton => -BUTTON,
+                BarBox::EndButton => BUTTON,
+                _ => 0.0,
+            };
+            if by != 0.0 {
+                self.scroll_by(node, if bar.vertical { (0.0, by) } else { (by, 0.0) });
+                self.input.pointers.tracks[i].drag = Drag::Done;
+                return Response::over(true);
+            }
+        }
         if (start..start + len).contains(&p) {
             let t = &mut self.input.pointers.tracks[i];
             t.drag = Drag::Thumb(node, bar.vertical);
@@ -519,12 +541,13 @@ impl Document {
         let Some(&(rx, ry)) = self.media.scroll_range.get(&node) else {
             return;
         };
-        let (p, start, len, lane, range) = if vertical {
-            (at.1, bar.thumb.y, bar.thumb.h, bar.lane.h, ry)
+        let (p, start, range) = if vertical {
+            (at.1, bar.thumb.y, ry)
         } else {
-            (at.0, bar.thumb.x, bar.thumb.w, bar.lane.w, rx)
+            (at.0, bar.thumb.x, rx)
         };
-        let travel = lane - 2.0 * crate::paint::SCROLLBAR_INSET - len;
+        let style = self.current.as_ref().and_then(|(frame, _)| frame.styles.get(node));
+        let travel = style.map_or(0.0, |s| crate::paint::scrollbar_travel(s, &bar));
         if travel <= 0.0 {
             return;
         }
@@ -960,6 +983,7 @@ impl Document {
             self.scroll_snapped(node, at, SnapIntent::Nearest);
         }
         if p.kind != PointerKind::Touch {
+            self.release_web_bar(user);
             self.input.pointers.tracks[i].drag = Drag::None;
             self.users[u].pointer = Some((p.x, p.y));
             self.hover_pointer(user);

@@ -3376,8 +3376,18 @@ differences, not a claim of complete browser compatibility. The
   keeps that room on each axis (none with `scrollbar-width: none`, the same for `thin`), but `overflow: auto`
   takes none even once its content overflows, where a browser lays the box out again with the bar's room.
   `scrollbar-gutter: stable` keeps the room beside `auto` and `hidden` content whether or not it overflows. On the root
-  it does so inside the root's own box, not beside the viewport, whose bar is the host's. Browser-specific scrollbar
-  pseudo-elements are unsupported.
+  it does so inside the root's own box, not beside the viewport, whose bar is the host's.
+  `::-webkit-scrollbar` and its parts aren't in the standard, so a page of Ruin's ignores rules for them, with one
+  warning that names `scrollbar-width` and `scrollbar-color`.
+- **Rules for browsers alone:** the web pages the browser component shows count on some that no standard has, so there
+  they work. A document knows that it's one of the web's (`Place::on_web`), and what only those may have is parsed in
+  `ruin-css/src/style/selector/web.rs`; an ordinary page doesn't look there. So far that's `::-webkit-scrollbar`, with its
+  `-track`, `-track-piece`, `-thumb`, `-button` and `-corner`, and `:hover`, `:active`, `:vertical`, `:horizontal`, `:start`,
+  `:end`, `:increment` and `:decrement` on them. Their rules are matched for scroll containers alone. Sizes, margins, padding,
+  borders, colors, gradients, shadows and `display` apply; a picture, `opacity`, a transition or an `outline` doesn't, and is
+  reported. `scrollbar-width` and `scrollbar-color` win over them. As with Ruin's own, a styled bar lies over the
+  content of an `overflow: auto` box, where a browser makes room for it, and one with nothing to scroll isn't drawn. The page's
+  bars take the rules for `body` as well as those for `html`.
 - **Containing blocks in a line:** a `filter` or `backdrop-filter` on inline text, or a `will-change` that names one,
   doesn't hold the `position: fixed` boxes in it, as the standard has it do. Make it an `inline-block`.
 - **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:

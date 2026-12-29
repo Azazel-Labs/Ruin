@@ -1040,32 +1040,7 @@ impl<'a> Builder<'a> {
         styles: [BorderStyle; 4],
         always: bool,
     ) {
-        let [outer, inner] = rings(widths, colors, styles, always);
-        if let Some((widths, colors)) = outer {
-            self.cmds.push(Cmd::Border {
-                outer: shape,
-                widths,
-                colors: Rgba8::pack4(colors),
-                dash: map4(styles, |s| match s {
-                    BorderStyle::Dashed => Dash::Dashed,
-                    BorderStyle::Dotted => Dash::Dotted,
-                    _ => Dash::Solid,
-                }),
-            });
-        }
-        if let Some((inner, colors)) = inner {
-            let inset = map4([0, 1, 2, 3], |i| match styles[i] {
-                BorderStyle::Double => widths[i] * 2.0 / 3.0,
-                BorderStyle::Groove | BorderStyle::Ridge => widths[i] / 2.0,
-                _ => widths[i],
-            });
-            self.cmds.push(Cmd::Border {
-                outer: shape.inset(inset),
-                widths: inner,
-                colors: Rgba8::pack4(colors),
-                dash: [Dash::Solid; 4],
-            });
-        }
+        border_cmds(&mut self.cmds, shape, widths, colors, styles, always);
     }
 
     /// Where an outer shadow of the box `shape`, whose background fills `fill`, isn't drawn. CSS has it be the box, but
@@ -1239,6 +1214,43 @@ impl<'a> Builder<'a> {
             self.border(shape, border, colors, style.border_style, always);
         }
         self.cmds.len()
+    }
+}
+
+/// What [`Builder::border`] draws.
+pub(crate) fn border_cmds(
+    cmds: &mut Vec<Cmd>,
+    shape: RRect,
+    widths: [f32; 4],
+    colors: [Color; 4],
+    styles: [BorderStyle; 4],
+    always: bool,
+) {
+    let [outer, inner] = rings(widths, colors, styles, always);
+    if let Some((widths, colors)) = outer {
+        cmds.push(Cmd::Border {
+            outer: shape,
+            widths,
+            colors: Rgba8::pack4(colors),
+            dash: map4(styles, |s| match s {
+                BorderStyle::Dashed => Dash::Dashed,
+                BorderStyle::Dotted => Dash::Dotted,
+                _ => Dash::Solid,
+            }),
+        });
+    }
+    if let Some((inner, colors)) = inner {
+        let inset = map4([0, 1, 2, 3], |i| match styles[i] {
+            BorderStyle::Double => widths[i] * 2.0 / 3.0,
+            BorderStyle::Groove | BorderStyle::Ridge => widths[i] / 2.0,
+            _ => widths[i],
+        });
+        cmds.push(Cmd::Border {
+            outer: shape.inset(inset),
+            widths: inner,
+            colors: Rgba8::pack4(colors),
+            dash: [Dash::Solid; 4],
+        });
     }
 }
 

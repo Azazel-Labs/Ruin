@@ -36,7 +36,7 @@ pub(crate) struct Cascader<'a> {
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
     pub(crate) scratch: Scratch,
     /// See [`CascadeInput::fonts`].
-    fonts: Option<&'a mut MeasureFont<'a>>,
+    pub(super) fonts: Option<&'a mut MeasureFont<'a>>,
     animation_reverts: bool,
     #[cfg(feature = "inspect")]
     pub(super) trace: Option<inspect::Trace>,
@@ -1093,6 +1093,7 @@ impl<'a> Cascader<'a> {
                         scroll: None,
                         first_letter: None,
                         first_line: None,
+                        bars: None,
                     }));
                 }
             }
@@ -1113,6 +1114,7 @@ impl<'a> Cascader<'a> {
                     scroll: None,
                     first_letter,
                     first_line,
+                    bars: None,
                 }));
             }
             // A scroll container's buttons and marker group, and an element's marker in one, inherit from the
@@ -1241,6 +1243,16 @@ impl<'a> Cascader<'a> {
         }
         self.scratch.siblings = memo;
         self.scratch.inline = inline_decls;
+        // Whether the rules for scroll bars are the same for another isn't in what styles are shared by.
+        let bars = !self.index.scrollbars.is_empty()
+            && style.display != Display::None
+            && (style.overflow_x.user_scrolls() || style.overflow_y.user_scrolls());
+        let slot = slot.filter(|_| !bars);
+        if bars && let Some(bars) = self.web_bars(node, &style, styles, diags) {
+            let mut g = style.generated.as_deref().cloned().unwrap_or_default();
+            g.bars = Some(bars);
+            style.generated = Some(Arc::new(g));
+        }
         #[cfg(test)]
         {
             self.scratch.made += 1;

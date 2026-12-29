@@ -554,7 +554,7 @@ pub(crate) fn style_to_flow(
             }
             o
         },
-        scrollbar_width: 0.0,
+        scrollbars: crate::flow::Scrollbars::NONE,
         position: match s.position {
             Position::Static => crate::flow::Position::Static,
             Position::Relative => crate::flow::Position::Relative,

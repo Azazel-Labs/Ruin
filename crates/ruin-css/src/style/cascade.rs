@@ -12,6 +12,7 @@ pub use keyframes::Player;
 mod kinds;
 mod matching;
 mod siblings;
+mod web_bars;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]
 pub mod inspect;
@@ -84,6 +85,8 @@ pub struct RuleIndex {
     /// The rules for `::selection` and each other kind of highlight, matched for the elements that highlighted text is
     /// in ([`highlight_styles`]).
     highlights: Vec<(HighlightKind, Vec<Entry>)>,
+    /// The rules for the parts of scroll bars, on a page of the web's: matched for its scroll containers.
+    scrollbars: Vec<Entry>,
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
@@ -158,6 +161,7 @@ impl Default for RuleIndex {
             universal: Vec::new(),
             starting: Vec::new(),
             highlights: Vec::new(),
+            scrollbars: Vec::new(),
             parts: Vec::new(),
             exiting: Vec::new(),
             exit_keys: Vec::new(),
@@ -393,6 +397,10 @@ impl RuleIndex {
                         }
                         continue;
                     }
+                    if sel.element == PseudoElement::Scrollbar {
+                        index.scrollbars.push(e);
+                        continue;
+                    }
                     let s = sel.subject();
                     keys.clear();
                     let starts = rule.scope.and_then(|k| sheet.scopes[k as usize].start.as_deref());
@@ -420,6 +428,7 @@ impl RuleIndex {
         for (_, rules) in &mut index.highlights {
             rules.order_by_key(|e| e.key);
         }
+        index.scrollbars.order_by_key(|e| e.key);
         index
     }
 

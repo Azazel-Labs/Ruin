@@ -9,6 +9,9 @@
 //! [`Browser::diagnostics`] has every one, as the `ruin check` of a page written for Ruin would. It just isn't
 //! the page's reader's problem.
 //!
+//! Websites count on a few rules that no standard has. Its pages may style their scrollbars with
+//! `::-webkit-scrollbar` and its parts; on any other page Ruin ignores those, and says what to write instead.
+//!
 //! # Where pages come from
 //!
 //! Ruin fetches nothing itself: the browser asks for what it needs, as [`Request`]s, and the host answers them.

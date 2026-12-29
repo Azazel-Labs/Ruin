@@ -109,6 +109,7 @@ impl Frame {
         t.min_size = s.min_size.transpose();
         t.max_size = s.max_size.transpose();
         t.overflow = s.overflow.transpose();
+        t.scrollbars = s.scrollbars.transpose();
         t.aspect_ratio = s.aspect_ratio.map(|r| 1.0 / r);
         t
     }

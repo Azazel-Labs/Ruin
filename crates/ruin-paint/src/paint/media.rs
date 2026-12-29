@@ -98,6 +98,9 @@ pub struct Media {
     /// How much of the scrollbars that come and go shows, the vertical one's and the horizontal one's, by scroll
     /// container; by the root element for the page's own. Those missing don't show.
     pub bars_shown: FastMap<NodeId, [ScrollbarShown; 2]>,
+    /// What the mice are over, or press, of the scrollbars that a page of the web's styles
+    /// ([`ComputedStyle::web_bars`](crate::style::ComputedStyle::web_bars)).
+    pub web_bars: Vec<WebBarUse>,
     /// The page's own scrollbar, where the host scrolls its view of the page and has Ruin draw one.
     pub page_bar: Option<PageBar>,
     /// Boxes the host moves, by a translate before their `transform` (see [`element_transform`]).

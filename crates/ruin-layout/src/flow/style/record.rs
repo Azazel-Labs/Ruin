@@ -42,8 +42,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     // Overflow properties
     /// How children overflowing their container should affect layout
     pub overflow: Point<Overflow>,
-    /// How much space (in points) should be reserved for the scrollbars of `Overflow::Scroll` and `Overflow::Auto` nodes.
-    pub scrollbar_width: f32,
+    /// How much space should be reserved for the scrollbars of `Overflow::Scroll` nodes.
+    pub scrollbars: Scrollbars,
     /// The layout-affecting parts of the CSS `contain` property
     pub contain: Contain,
     /// The size size containment takes the box's content for, in the axes it's contained in (CSS
@@ -173,7 +173,7 @@ impl<S: CheapCloneStr> Style<S> {
             x: Overflow::Visible,
             y: Overflow::Visible,
         },
-        scrollbar_width: 0.0,
+        scrollbars: Scrollbars::NONE,
         contain: Contain::NONE,
         contain_intrinsic: Size::ZERO,
         position: Position::Static,
@@ -279,7 +279,11 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn scrollbar_width(&self) -> f32 {
-        self.scrollbar_width
+        self.scrollbars.width()
+    }
+    #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        self.scrollbars.height()
     }
     #[inline(always)]
     fn position(&self) -> Position {
@@ -410,6 +414,10 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     #[inline(always)]
     fn scrollbar_width(&self) -> f32 {
         (*self).scrollbar_width()
+    }
+    #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        (*self).scrollbar_height()
     }
     #[inline(always)]
     fn position(&self) -> Position {

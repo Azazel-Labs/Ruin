@@ -66,6 +66,7 @@ mod transform;
 pub mod vector;
 pub mod view3d;
 mod view_transition;
+mod web_bars;
 mod windows;
 
 pub use crate::dom::NodeId;
@@ -130,6 +131,7 @@ use tiling::{Moved, Tiling};
 pub use transform::*;
 #[doc(hidden)]
 pub use view_transition::{Fading, Snapshot, ViewPicture, ViewTransition};
+pub use web_bars::{WebBarUse, scrollbar_travel, web_bar_part};
 pub use windows::*;
 
 #[cfg(test)]

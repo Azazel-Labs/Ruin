@@ -296,6 +296,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         | PseudoElement::GrammarError
         | PseudoElement::Highlight
         | PseudoElement::Placeholder
+        | PseudoElement::Scrollbar
         | PseudoElement::ControlPart => return None,
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
