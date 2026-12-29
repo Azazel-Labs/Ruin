@@ -10,10 +10,10 @@
    "ruin-precompiled": 65711
   },
   "web": {
-   "ruin_web_bg.wasm": 13004838
+   "ruin_web_bg.wasm": 13962080
   },
   "library": {
-   "libruin_capi.so": 16611912
+   "libruin_capi.so": 20056272
   },
   "dependencies": {
    "document only": 48,
@@ -64,7 +64,7 @@
    "Feed (Ruin im), bytes": 13650
   },
   "memory": {
-   "idle (ruin), held": 18281870,
+   "idle (ruin), held": 19551691,
    "idle (ruin), peak": 19682967,
    "idle (ruin-im), held": 21778450,
    "idle (ruin-im), peak": 22689891,
@@ -84,20 +84,20 @@
    "resize (ruin), peak": 19266206,
    "resize (ruin-im), held": 24337510,
    "resize (ruin-im), peak": 23963589,
-   "spinners (ruin), held": 1444557,
-   "spinners (ruin), peak": 1425301,
-   "spinners (ruin-im), held": 2061975,
-   "spinners (ruin-im), peak": 2087116,
+   "spinners (ruin), held": 1594484,
+   "spinners (ruin), peak": 1638335,
+   "spinners (ruin-im), held": 2232289,
+   "spinners (ruin-im), peak": 2298426,
    "scrolling (ruin), held": 50690558,
    "scrolling (ruin), peak": 59614471,
    "scrolling (ruin-im), held": 3208721,
    "scrolling (ruin-im), peak": 3223280,
-   "long-list (ruin), held": 1788640,
-   "long-list (ruin), peak": 1767912,
-   "long-list (ruin-im), held": 2561024,
-   "long-list (ruin-im), peak": 2575528,
-   "feed (ruin), held": 1760615,
-   "feed (ruin), peak": 1740087,
+   "long-list (ruin), held": 1928041,
+   "long-list (ruin), peak": 1933625,
+   "long-list (ruin-im), held": 2699326,
+   "long-list (ruin-im), peak": 2719102,
+   "feed (ruin), held": 1900573,
+   "feed (ruin), peak": 1906601,
    "feed (ruin-im), held": 4720088,
    "feed (ruin-im), peak": 4904396,
    "starting up (the middle scene), peak": 6842010
@@ -150,16 +150,16 @@
    "release": "0.180.0"
   },
   "scrolling (ruin-im)": {
-   "release": "0.180.0"
+   "release": "0.220.1"
   },
   "long-list (ruin)": {
-   "release": "0.170.0"
+   "release": "0.220.1"
   },
   "long-list (ruin-im)": {
-   "release": "0.180.0"
+   "release": "0.220.1"
   },
   "feed (ruin)": {
-   "release": "0.170.0"
+   "release": "0.220.1"
   },
   "feed (ruin-im)": {
    "release": "0.180.0"
@@ -176,6 +176,210 @@
     "on": "2026-12-29",
     "said": "1-5 yes, all fine",
     "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA1qgWbMgvFGWHmvG4vzsn5P"
+   }
+  },
+  {
+   "what": "web: ruin_web_bg.wasm",
+   "from": 13004838,
+   "to": 13962080,
+   "why": "0.220 added 0.7 MB. 0.221 adds 0.2 MB more: about 0.5 MB of CSS, 0.3 MB that decodes pictures, 0.15 MB for pages cooked ahead and 0.1 MB for screen readers, less the inspector and a second copy of the shaders.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "I’m ok with the web version getting a bit fatter you can update hr baseline to its current size",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8YsLEhhtuX6tyzAC37cmx6"
+   }
+  },
+  {
+   "what": "library: libruin_capi.so",
+   "from": 16611912,
+   "to": 20056272,
+   "why": "The C API has 720 functions, where 0.220.1 had 517, and about half of the new ones are for 3D views. It's counted as `cargo library` builds it now, as a game ships it.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "1-5 yes, all fine",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA1qgWbMgvFGWHmvG4vzsn5P"
+   }
+  },
+  {
+   "what": "memory: idle (ruin), held",
+   "from": 18281870,
+   "to": 19551691,
+   "why": "Each card's button sits on a line of text, as the web's standards say (0.9 MB), and a page keeps lists of what's hidden behind others, so as not to draw it (0.3 MB).",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "1-5 yes, all fine",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA1qgWbMgvFGWHmvG4vzsn5P"
+   }
+  },
+  {
+   "what": "memory: spinners (ruin), held",
+   "from": 1444557,
+   "to": 1594484,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: spinners (ruin), peak",
+   "from": 1425301,
+   "to": 1638335,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules. While a frame is made it has up to 0.06 MB more than that, which isn't explained.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: spinners (ruin-im), held",
+   "from": 2061975,
+   "to": 2232289,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: spinners (ruin-im), peak",
+   "from": 2087116,
+   "to": 2298426,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules. While a frame is made it has up to 0.06 MB more than that, which isn't explained.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: long-list (ruin), held",
+   "from": 1788640,
+   "to": 1928041,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: long-list (ruin), peak",
+   "from": 1767912,
+   "to": 1933625,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: long-list (ruin-im), held",
+   "from": 2561024,
+   "to": 2699326,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: long-list (ruin-im), peak",
+   "from": 2575528,
+   "to": 2719102,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: feed (ruin), held",
+   "from": 1760615,
+   "to": 1900573,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "memory: feed (ruin), peak",
+   "from": 1740087,
+   "to": 1906601,
+   "why": "Every page holds about 0.15 MB more: mostly what the graphics library keeps of Ruin's shaders, which draw more than they did, and Ruin's own style sheet, which has more rules.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "speed: feed (ruin)",
+   "from": "0.170.0",
+   "to": "0.220.1",
+   "why": "A frame runs 6% more instructions than 0.170.0's: about half of them write changed boxes to the graphics card's records, and the rest measure the new row's text and ask whether newer features, such as scroll anchoring and transition events, have anything to do. 11% and 13% slower than 0.170.0 on two machines, and 17% and 24% faster than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "speed: long-list (ruin)",
+   "from": "0.170.0",
+   "to": "0.220.1",
+   "why": "A frame runs 9% more instructions than 0.170.0's, to measure the changed rows' text, ask whether newer features have anything to do and write the graphics card's records. 8% and 14% slower than 0.170.0 on two machines, and 21% and 22% faster than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "speed: long-list (ruin-im)",
+   "from": "0.180.0",
+   "to": "0.220.1",
+   "why": "Not explained: a frame runs 4% fewer instructions than 0.180.0's. 2% and 11% slower than 0.180.0 on two machines, and 18% and 14% faster than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "speed: scrolling (ruin-im)",
+   "from": "0.180.0",
+   "to": "0.220.1",
+   "why": "Not explained: a frame runs 4% fewer instructions than 0.180.0's. As fast as 0.180.0 on one machine and 11% slower on another, and 18% and 13% faster than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
    }
   }
  ]
