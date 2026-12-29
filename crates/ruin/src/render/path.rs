@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::stats::{clip_holds, moved_by};
 use super::*;
 use crate::paint::edges;
-use crate::paint::vector::{self, Path, PathStyle, Transform};
+use crate::paint::vector::{Path, PathStyle, Transform};
 
 /// The room a program is given past its length, as a share of it, for a patched path to be rewritten in place.
 const PROGRAM_SLACK: usize = 4;
@@ -58,9 +58,11 @@ impl Build {
             let [lo, hi] = edges::PROGRAM_SCALES;
             self.keep_scales(lo, hi);
         }
-        let Some(prog) = self.programs.get(path, transform, style, unit) else {
+        let cut = self.cut_of(path, transform, style, brush, &units, unit);
+        let Some(cut) = self.programs.get(cut) else {
             return false;
         };
+        let prog = &cut.program;
         if prog.is_empty() {
             // Always one instance, so a path that comes to draw something is patched in place.
             self.push_spare(1);
@@ -79,19 +81,12 @@ impl Build {
         let (at, room) = self.program(&prog.stops);
         inst.aux0[0] = at as f32;
         inst.aux0[1] = room as f32;
-        // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't carry the
-        // gradient, and the gradient is the same at a pixel in any piece.
-        let solid = matches!(brush, Brush::Solid(_));
-        // A straight line's fill is antialiased by the pixel along each axis: only through a transform that keeps its
-        // sides level and upright. One the clock scales may turn too.
-        let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
-        let level = tb == 0.0 && tc == 0.0 && xf.persp.is_none() && !matches!(units, edges::Units::Motion(_));
-        let Some(pieces) = program_pieces(&prog, unit, solid, solid && level) else {
+        let Some(pieces) = &cut.pieces else {
             self.push(inst, prog.bounds);
             return true;
         };
         let first = self.placed();
-        for piece in &pieces {
+        for piece in pieces {
             let [x0, y0, x1, y1] = piece.rect;
             let rect = [x0, y0, x1 - x0, y1 - y0];
             if let Some((r, joins)) = piece.line {

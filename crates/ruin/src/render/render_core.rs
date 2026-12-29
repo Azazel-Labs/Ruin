@@ -113,7 +113,7 @@ pub struct RenderCore {
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
     pub(crate) patch_clips: Vec<usize>,
-    /// The transforms a patch changed, likewise: each one's command, its record and how ([`moved_how`](super::patch)).
+    /// The transforms a patch changed, likewise: each one's command, its record and how ([`moved_how`]).
     pub(crate) patch_moves: Vec<(usize, usize, u8)>,
     /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
     /// or what's around it.
@@ -580,15 +580,8 @@ impl RenderCore {
             (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, &self.xf_cut, shift))
         };
         let (moved_by, seen_by) = (by_cmd(&self.xf_moved), by_cmd(&self.xf_seen));
-        // Where the zooms of those patches zoomed were going, for the patches after.
-        use crate::paint::edges::max_scale;
-        let mut trails: Vec<_> = self
-            .xf_info
-            .iter()
-            .filter(|x| x.trail[1] > 0.0 && x.cmd != NO_PUSH)
-            .map(|x| (x.cmd, [x.trail[0], x.trail[1], max_scale(&x.xf.fwd)]))
-            .collect();
-        trails.sort_unstable_by_key(|t| t.0);
+        // Where they were, and where the zooms were going, for the patches after.
+        let were = Was::all(&self.xf_info);
         let xforms_were = self.xf_info.len();
         let spare = Spare {
             prev: Prev {
@@ -598,7 +591,7 @@ impl RenderCore {
                 moved: std::mem::take(&mut self.xf_moved),
                 moved_by,
                 cuts: std::mem::take(&mut self.xf_cut),
-                trails,
+                were,
                 shift,
             },
             hot: std::mem::take(&mut self.back_hot),
@@ -721,6 +714,9 @@ impl RenderCore {
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
         self.filter_logs = filter_logs;
+        // Those this list changed count as ones a patch couldn't: a map drawn afresh as its zoom starts (a place opened
+        // lays its card out) is known to zoom at the next step.
+        let changed: Vec<u8> = xf_info.iter().map(|x| prev.changed(x)).collect();
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
         // A list with as many transforms likely has the same ones: those that changed are built loose again, as
         // are those of another list opened by the same commands.
@@ -739,6 +735,12 @@ impl RenderCore {
             Some(by) if renumbered(&by) => self.xf_seen = xf_info.iter().map(|x| by.get(x.cmd)).collect(),
             _ if self.xf_seen.len() > xf_info.len() => self.xf_seen.clear(),
             _ => {}
+        }
+        if changed.iter().any(|&how| how != 0) {
+            self.xf_seen.resize(xf_info.len(), 0);
+            for (seen, how) in self.xf_seen.iter_mut().zip(changed) {
+                *seen |= how;
+            }
         }
         self.build_scratch = Scratch {
             colds_written,
