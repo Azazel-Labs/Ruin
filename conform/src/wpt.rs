@@ -110,7 +110,27 @@ fn whole_font(font: &[u8]) -> Vec<u8> {
     // The Windows ones count down as well as up from the baseline.
     put(os2 + 74, em / 16 * 15);
     put(os2 + 76, em / 16 * 5);
+    whole_advances(&mut font);
     font
+}
+
+/// Makes every glyph of `font` a whole number of sixteenths of an em wide, whatever its weight and the glyph beside it.
+fn whole_advances(font: &mut [u8]) {
+    let at = |tag| table(font, tag);
+    let (Some(head), Some(hhea), Some(hmtx)) = (at(b"head"), at(b"hhea"), at(b"hmtx")) else {
+        return;
+    };
+    let varied = [at(b"GPOS"), at(b"HVAR")];
+    let sixteenth = u16_at(font, head.1 + 18) / 16;
+    for i in 0..usize::from(u16_at(font, hhea.1 + 34)) {
+        let advance = hmtx.1 + i * 4;
+        let wide = (u16_at(font, advance) + sixteenth / 2) / sixteenth * sixteenth;
+        font[advance..advance + 2].copy_from_slice(&wide.to_be_bytes());
+    }
+    // Under names nothing reads.
+    for (record, _) in varied.into_iter().flatten() {
+        font[record + 3] = b'_';
+    }
 }
 
 /// The fonts every page is drawn with.
