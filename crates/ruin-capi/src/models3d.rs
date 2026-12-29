@@ -41,6 +41,13 @@ pub struct RuinMesh3d {
     mesh: Arc<Mesh>,
 }
 
+impl RuinMesh3d {
+    /// `mesh` as a handle the caller frees.
+    pub(crate) fn boxed(mesh: Mesh) -> *mut RuinMesh3d {
+        Box::into_raw(Box::new(RuinMesh3d { mesh: Arc::new(mesh) }))
+    }
+}
+
 /// A drawing, kept to draw again. Any thread may use it, and several at once.
 #[cfg_attr(abi, thread(any))]
 pub struct RuinModel3d {
@@ -161,7 +168,7 @@ pub unsafe extern "C" fn ruin_mesh3d_new(data: *const RuinMeshData3d) -> *mut Ru
         if d.matte {
             mesh = mesh.matte();
         }
-        Ok(Box::into_raw(Box::new(RuinMesh3d { mesh: Arc::new(mesh) })))
+        Ok(RuinMesh3d::boxed(mesh))
     })
 }
 

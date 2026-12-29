@@ -192,6 +192,9 @@ pub mod gizmos3d;
 pub mod show3d;
 
 #[cfg(feature = "views3d")]
+pub mod charts3d;
+
+#[cfg(feature = "views3d")]
 pub mod handles3d;
 
 #[cfg(feature = "views3d")]

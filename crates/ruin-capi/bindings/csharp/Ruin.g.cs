@@ -3573,6 +3573,88 @@ namespace Ruin
     {
     }
 
+    // charts3d ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Which way a flow goes at a place, and how fast (`ruin_stream3d_mesh`). `data` is the host's own pointer, passed unchanged.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public unsafe delegate RuinVec3 RuinFlowAt3d(RuinVec3 at, void* data);
+
+    /// <summary>
+    /// How far a cloud of points spreads from its `middle`, and which way (`ruin_spread3d_of`): three directions, each as long as a
+    /// standard deviation that way and square to the others, the `longest` first.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSpread3d
+    {
+        public RuinVec3 middle;
+        public RuinVec3 longest;
+        public RuinVec3 second;
+        public RuinVec3 shortest;
+    }
+
+    /// <summary>
+    /// A box to measure by, from `min` to `max` in the scene, for amounts from `least` to `most` along x, y and z. `x_name` and the others
+    /// say what the amounts are, and may be empty. `ticks` is about how many numbers there are along each, 0 for 5.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinRulers3d
+    {
+        public RuinVec3 min;
+        public RuinVec3 max;
+        public RuinVec3 least;
+        public RuinVec3 most;
+        public RuinStr x_name;
+        public RuinStr y_name;
+        public RuinStr z_name;
+        public uint ticks;
+    }
+
+    /// <summary>
+    /// Land from a height map (`ruin_terrain3d_model`), read during the call. It goes from `min_x` and `min_z` to `max_x` and `max_z`, and
+    /// `heights` has `points_x` heights along x, then as many for the next row, `points_z` rows along z: 2 to 2048 each way.
+    ///
+    /// `sun` is the way to the sun, or all zeros for a low one. With `wet`, water stands `water` high in it. Its lines are `lines` apart in
+    /// height, each fourth of them stronger: 0 is a round step that makes some 14, and a negative one draws none.
+    ///
+    /// With no `colors` it's sand up to `sand`, grass over that, rock where it's steep and snow from `snow` up; the same for both goes by
+    /// its heights. One color is all of it, and one for each height is a map of its own (straight-alpha RGBA8, red in the low byte).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTerrain3d
+    {
+        public float min_x;
+        public float min_z;
+        public float max_x;
+        public float max_z;
+        public float* heights;
+        public uint points_x;
+        public uint points_z;
+        public RuinVec3 sun;
+        public float water;
+        public float lines;
+        public float sand;
+        public float snow;
+        public uint* colors;
+        public nuint color_count;
+        public byte wet;
+    }
+
+    /// <summary>
+    /// How much there is on each square of the ground: `squares_x` by `squares_z` of them (up to 512 each way) in the box from `min` to
+    /// `max`, their `amounts` row by row along x (`ruin_towers3d_count` counts points into them). The most reaches the box's top.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTowers3d
+    {
+        public RuinVec3 min;
+        public RuinVec3 max;
+        public float* amounts;
+        public uint squares_x;
+        public uint squares_z;
+    }
+
     // orbit3d -----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -14572,6 +14654,189 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_view_cube_side(RuinCamera camera, float width, float height, float x, float y, RuinVec3* out_way);
+
+        // charts3d ------------------------------------------------------------------------------------------------
+        //
+        // Pictures of many points, of amounts and of land, in a 3D view: where most shots land, a flow's way, a graph with rulers in
+        // space, a relief map, how much there is on each square of a level.
+        //
+        //     float shares[] = {0.5f, 0.8f, 0.95f};
+        //     RuinModel3d *where = ruin_shells3d_model(hits, HIT_COUNT, shares, 3, 0.0f, NULL);   // once
+        //     // Each frame, in ruin_view3d_begin:
+        //     ruin_view3d_model(doc, where, place, 1.0f);
+        //
+        // What takes long to work out is a mesh or a model, made once and drawn each frame (`ruin_view3d_mesh`, `ruin_view3d_model`). The
+        // rest is drawn like the other `ruin_view3d_` shapes.
+
+        /// <summary>
+        /// Makes a model of where most of `count` `points` are: a shell for each of `share_count` `shares`, from 0 to 1, that holds so many of
+        /// them, the innermost nearly solid and each round it easier to see through. Where shots land, players die, loot drops.
+        ///
+        /// `reach` is how far each point reaches in scene units: less follows them closer, more runs them together, and 0 goes by how many
+        /// there are and how far apart. `scale` has a color for how many points there are in a cubic unit; null goes from the outermost to the
+        /// innermost. Draw it with `ruin_view3d_model`, and free it with `ruin_model3d_free`. Null on a failure.
+        ///
+        /// Safety:
+        /// `points` and `shares` point to as many as their counts say, or are null when that's 0; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinModel3d* ruin_shells3d_model(RuinVec3* points, nuint count, float* shares, nuint share_count, float reach, RuinColorScale* scale);
+
+        /// <summary>
+        /// Makes a mesh of the surface in the box from `min` to `max` where `amount` is `level`: a cloud's edge, a magnet's field, the reach of
+        /// a sound. The box is cut into `cells_x`, `cells_y` and `cells_z` cells (1 to 256 each), and `amount` asked at each of their corners during the
+        /// call, with `data`; what's thinner than a cell is lost. It has normals, so it's lit. Free it with `ruin_mesh3d_free`. Null on a
+        /// failure.
+        ///
+        /// Safety:
+        /// `amount` is null or a function that may be called with `data`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinMesh3d* ruin_mesh3d_shell(RuinVec3 min, RuinVec3 max, uint cells_x, uint cells_y, uint cells_z, float level, IntPtr amount, void* data);
+
+        /// <summary>
+        /// Writes to `out_spread` how far `count` `points` spread from their middle, and which way. Returns false, and writes nothing, for fewer
+        /// than two.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0; `out_spread` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_spread3d_of(RuinVec3* points, nuint count, RuinSpread3d* out_spread);
+
+        /// <summary>
+        /// Whether `point` is in the ball that holds `share` of a cloud that spreads like `spread`, from 0 to 1: one of the 5 in 100 that aren't in
+        /// the ball of 0.95 may be worth a look.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_spread3d_holds(RuinSpread3d spread, RuinVec3 point, float share);
+
+        /// <summary>
+        /// Adds the ball that holds `share` of a cloud that spreads like `spread`, 0.95 for 95 in 100: a see-through one in the fill, with three
+        /// rings and its axes in the stroke. How a gun's shots scatter, how sure a tracker is.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_spread(RuinDocument* doc, RuinSpread3d spread, float share);
+
+        /// <summary>
+        /// Makes a mesh of a tube through `count` `points`, with round normals and closed ends: a pipe, a cable, a path. Each point has a radius
+        /// and a color of its own, or, past the end of either list, its last: one of each is the same all the way. With no colors it's in the
+        /// fill it's drawn with. Free it with `ruin_mesh3d_free`. Null on a failure.
+        ///
+        /// Safety:
+        /// `points`, `radii` and `colors` point to as many as their counts say, or are null when that's 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinMesh3d* ruin_mesh3d_tube(RuinVec3* points, nuint count, float* radii, nuint radius_count, uint* colors, nuint color_count);
+
+        /// <summary>
+        /// Makes a mesh of the way that something goes when `flow` carries it from `from`, until it leaves the box from `min` to `max` or is still: a tube
+        /// in the colors `scale` has for its speed. It's `radius` thick where it starts, thicker where it slows and thinner where it's faster.
+        /// `flow` is asked some 2 times a step during the call, with `data`, up to 2,400 steps. Free it with `ruin_mesh3d_free`. Null on a
+        /// failure.
+        ///
+        /// Safety:
+        /// `scale` is null or readable, its colors as it says; `flow` is null or a function that may be called with `data`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinMesh3d* ruin_stream3d_mesh(RuinVec3 from, RuinVec3 min, RuinVec3 max, float radius, RuinColorScale* scale, IntPtr flow, void* data);
+
+        /// <summary>
+        /// Sets the `least` and `most` of `rulers` to round amounts around `count` `points`, each of them three amounts, and leaves the rest of
+        /// it as it is.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0; `rulers` points to a readable and writable struct.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_rulers3d_fit(RuinVec3* points, nuint count, RuinRulers3d* rulers);
+
+        /// <summary>
+        /// Where three `amounts` are in the scene: the place to draw what they're of. Zeros for null rulers.
+        ///
+        /// Safety:
+        /// `rulers` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinVec3 ruin_rulers3d_at(RuinRulers3d* rulers, RuinVec3 amounts);
+
+        /// <summary>
+        /// Adds the box of `rulers` as the camera of the view that's being drawn sees it: its three far walls, with a line across them at each
+        /// number, and the numbers and names along its near edges, so that nothing's in front of what is in it. The lines are in the stroke, and
+        /// the letters in the fill. Names that aren't UTF-8 return `RUIN_ERROR_UTF8`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `rulers` is null or readable, and so are its names.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_rulers(RuinDocument* doc, RuinRulers3d* rulers);
+
+        /// <summary>
+        /// Adds where `count` `points`, each of them three amounts, are along two of `rulers` at a time: a dot for each on the three far walls,
+        /// `radius` scene units round, in the fill. They tell which of two is behind the other.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `rulers` is null or readable; `points` points to `count` readable points, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_shadows(RuinDocument* doc, RuinRulers3d* rulers, RuinVec3* points, nuint count, float radius);
+
+        /// <summary>
+        /// Makes a model of land from its heights, as a relief map: in the sun with the shadows its hills throw, dim in its hollows, with lines where
+        /// it's as high, and water. It takes tens of milliseconds for a few hundred heights each way, so make it when the land changes, on a
+        /// loading thread if you like. Draw it with `ruin_view3d_model`, and free it with `ruin_model3d_free`. Null on a failure.
+        ///
+        /// Safety:
+        /// `terrain` is null or readable, its heights and colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinModel3d* ruin_terrain3d_model(RuinTerrain3d* terrain);
+
+        /// <summary>
+        /// Counts how many of `count` `points` are over each of `squares_x` by `squares_z` squares of the box from `min` to `max`, whatever their height,
+        /// and writes that many numbers to `out_amounts`, row by row along x: a `RuinTowers3d`'s. More than 512 squares each way return
+        /// `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0; `out_amounts` is null or has room for `squares_x * squares_z` numbers.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_towers3d_count(RuinVec3* points, nuint count, RuinVec3 min, RuinVec3 max, uint squares_x, uint squares_z, float* out_amounts);
+
+        /// <summary>
+        /// Adds a tower on each square of `towers`, as high as how much there is on it, in the colors of `scale`, or, with null, from none to the
+        /// most: where players go, where frames are slow, what a level's parts cost.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `towers` is null or readable, its amounts as it says; `scale` is null or readable, its colors as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_towers(RuinDocument* doc, RuinTowers3d* towers, RuinColorScale* scale);
+
+        /// <summary>
+        /// The middle of the top of the tower on the square `x` along x and `z` along z: where its label goes. Zeros on a failure.
+        ///
+        /// Safety:
+        /// `towers` is null or readable, its amounts as it says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinVec3 ruin_towers3d_top(RuinTowers3d* towers, uint x, uint z);
+
+        /// <summary>
+        /// Writes to `out_x` and `out_z` the square whose tower the ray from `from` the way `way` meets first: the one under the pointer, with
+        /// `ruin_view3d_ray`. Returns false, and writes nothing, when it meets none.
+        ///
+        /// Safety:
+        /// `towers` is null or readable, its amounts as it says; `out_x` and `out_z` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_towers3d_hit(RuinTowers3d* towers, RuinVec3 from, RuinVec3 way, uint* out_x, uint* out_z);
 
         // handles3d -----------------------------------------------------------------------------------------------
         //
