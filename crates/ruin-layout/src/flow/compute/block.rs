@@ -807,10 +807,12 @@ fn compute_inner(
     // in-flow child's bottom margin only if the box's `min-height` is less than the box's
     // used height. When `min-height` determines the used height, the last child's bottom
     // margin no longer adjoins the box's bottom edge, so it stays inside the box instead of
-    // collapsing with the box's own bottom margin. (`max-height` has no such effect.)
+    // collapsing with the box's own bottom margin. When `max-height` cuts the box short of what's in it, that margin
+    // isn't at its bottom edge either.
     let height_constrained_by_min_height = matches!(min_size.height, Some(h) if h > 0.0 && h >= container_outer_height);
+    let cut_by_max_height = matches!(max_size.height, Some(h) if h < intrinsic_outer_height);
     let own_bottom_margin_collapses_with_children =
-        own_margins_collapse_with_children.end && !height_constrained_by_min_height;
+        own_margins_collapse_with_children.end && !height_constrained_by_min_height && !cut_by_max_height;
 
     // Apply `align-content` to in-flow non-floated items if requested. The per-item layouts were
     // held back in `item.final_layout` so that this step can shift `location.y` before tree commit.
