@@ -74,6 +74,7 @@ impl Places {
         let version = match tool.name {
             "java" => return java(&at.join("bin").join(exe("java"))),
             "mgba" => mgba(&at)?,
+            "openfpga-sdk" => openfpga(&at)?,
             "openharmony-sdk" => openharmony::sdk(&at)?,
             "playdate-sdk" => playdate(&at)?,
             // Its name has it.
@@ -223,6 +224,7 @@ impl Places {
             }
             "mgba"
             | "godot"
+            | "openfpga-sdk"
             | "linux-screen"
             | "linux-vm"
             | "openharmony-ability"
@@ -333,6 +335,13 @@ fn dotnet(program: &Path) -> Option<Found> {
 fn playdate(dir: &Path) -> Option<String> {
     let text = std::fs::read_to_string(dir.join("VERSION.txt")).ok()?;
     Some(text.trim().to_owned())
+}
+
+/// The version of openfpgaOS's SDK in `dir`, which its list of files has in its first line.
+fn openfpga(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("runtime").join("MANIFEST")).ok()?;
+    let (_, after) = text.lines().next()?.split_once("SDK ")?;
+    Some(number(after))
 }
 
 /// The version of mGBA whose library was built in `dir`: its list of changes starts with it.

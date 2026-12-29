@@ -1,5 +1,6 @@
 //! Draws the page in the display's colors, five bits of red, six of green and five of blue, a strip at a time. It uses
-//! whole numbers only, as the ESP32-C3 has no floating point of its own. The Raspberry Pi Pico's sample draws with it too.
+//! whole numbers only, as the ESP32-C3 has no floating point of its own. The Raspberry Pi Pico's and the Analogue Pocket's
+//! samples draw with it too.
 use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
 use ruin_small::{Area, Compiled, Page, St, lines};
 
@@ -27,13 +28,36 @@ fn put(p: &mut u16, color: Color, part: u8) {
     }
 }
 
-/// A box with rounded corners.
-fn shape(pixels: &mut [u16], strip: Area, Area([l, t, r, b]): Area, radius: i32, color: Color) {
-    let [x0, y0, x1, y1] = strip.0;
-    let wide = (x1 - x0) as usize;
+/// Pixels to draw in: `area` of the screen, in rows that start `wide` pixels from one another.
+pub struct Canvas<'a> {
+    pub pixels: &'a mut [u16],
+    pub wide: usize,
+    pub area: Area,
+}
+
+impl Canvas<'_> {
+    /// The pixels of a row, from one side of `clip` to the other.
+    fn row(&mut self, clip: Area, y: i32) -> &mut [u16] {
+        let ([l, t, _, _], [from, _, to, _]) = (self.area.0, clip.0);
+        &mut self.pixels[(y - t) as usize * self.wide + (from - l) as usize..][..(to - from) as usize]
+    }
+}
+
+/// The slice's own `fill` takes a RISC-V chip four instructions a pixel. This takes little more than one.
+fn fill(pixels: &mut [u16], color: u16) {
+    let (blocks, rest) = pixels.as_chunks_mut::<16>();
+    for block in blocks {
+        *block = [color; 16];
+    }
+    rest.fill(color);
+}
+
+/// A box with rounded corners, or the part of it in `clip`.
+pub fn shape(canvas: &mut Canvas, clip: Area, Area([l, t, r, b]): Area, radius: i32, color: Color) {
+    let [x0, y0, x1, y1] = clip.0;
     let corner = CORNERS[radius as usize];
     for y in t.max(y0)..b.min(y1) {
-        let row = &mut pixels[(y - y0) as usize * wide..][..wide];
+        let row = canvas.row(clip, y);
         // How many rows it is from the box's nearer edge.
         let down = (y - t).min(b - 1 - y);
         let inset = if down < radius { radius } else { 0 };
@@ -47,39 +71,38 @@ fn shape(pixels: &mut [u16], strip: Area, Area([l, t, r, b]): Area, radius: i32,
         }
         let (a, b) = ((l + inset).max(x0), (r - inset).min(x1));
         if a < b {
-            row[(a - x0) as usize..(b - x0) as usize].fill(color as u16);
+            fill(&mut row[(a - x0) as usize..(b - x0) as usize], color as u16);
         }
     }
 }
 
-fn rect(pixels: &mut [u16], strip: Area, area: Area, st: &St<Color>) {
+fn rect(canvas: &mut Canvas, clip: Area, area: Area, st: &St<Color>) {
     let [top, right, bottom, left] = st.border.map(i32::from);
     let (mut inside, mut radius) = (area, st.radius as i32);
     if st.border != [0; 4] {
-        shape(pixels, strip, area, radius, st.border_color);
+        shape(canvas, clip, area, radius, st.border_color);
         let [l, t, r, b] = area.0;
         inside = Area([l + left, t + top, r - right, b - bottom]);
         radius = (radius - left).max(0);
     }
     if st.bg != CLEAR {
-        shape(pixels, strip, inside, radius, st.bg);
+        shape(canvas, clip, inside, radius, st.bg);
     }
 }
 
 /// Draws the letter whose picture starts at `start`.
-fn letter(pixels: &mut [u16], strip: Area, start: usize, x: i32, base: i32, color: Color) {
+fn letter(canvas: &mut Canvas, clip: Area, start: usize, x: i32, base: i32, color: Color) {
     let [left, top, w, h] = [0, 1, 2, 3].map(|i| GLYPHS[start + i]);
     let (x, y) = (x + left as i8 as i32, base + top as i8 as i32);
     let (w, h, bytes) = (w as i32, h as i32, (w as usize).div_ceil(2));
-    let [x0, y0, x1, y1] = strip.0;
-    let wide = (x1 - x0) as usize;
+    let [x0, y0, x1, y1] = clip.0;
     let (from, to) = ((x0 - x).max(0), (x1 - x).min(w));
     if from >= to {
         return;
     }
     for i in (y0 - y).max(0)..(y1 - y).min(h) {
         let bits = &GLYPHS[start + 4 + i as usize * bytes..][..bytes];
-        let row = &mut pixels[(y + i - y0) as usize * wide..][..wide];
+        let row = canvas.row(clip, y + i);
         for j in from..to {
             let two = bits[j as usize / 2];
             let part = if j & 1 == 0 { two >> 4 } else { two & 15 };
@@ -88,19 +111,22 @@ fn letter(pixels: &mut [u16], strip: Area, start: usize, x: i32, base: i32, colo
     }
 }
 
-/// Draws what's in a strip of the screen.
-fn draw(page: &Page<Ui>, pixels: &mut [u16], strip: Area) {
+/// Draws what's in the canvas's area of the screen.
+pub fn draw(page: &Page<Ui>, canvas: &mut Canvas) {
     for i in 0..NODES.len() {
-        let area = page.area(i);
+        let (area, clip) = page.shown(i, canvas.area);
+        if clip.is_empty() {
+            continue;
+        }
         if let Some(st) = page.style(i) {
-            if (st.bg != CLEAR || st.border != [0; 4]) && !area.and(strip).is_empty() {
-                rect(pixels, strip, area, st);
+            if (st.bg != CLEAR || st.border != [0; 4]) && !area.and(clip).is_empty() {
+                rect(canvas, clip, area, st);
             }
             continue;
         }
         // Letters may reach a little past their line.
         let Area([l, t, r, b]) = area;
-        if Area([l - 4, t - 8, r + 4, b + 8]).and(strip).is_empty() {
+        if Area([l - 4, t - 8, r + 4, b + 8]).and(clip).is_empty() {
             continue;
         }
         let st = page.style(page.owner[i] as usize).unwrap();
@@ -109,7 +135,7 @@ fn draw(page: &Page<Ui>, pixels: &mut [u16], strip: Area) {
         let mut base = t + (line - ascent - descent) / 2 + ascent;
         lines::<Ui>(page.text(i), st, r - l, |text, _| {
             for (start, x) in face.place(text.chars().filter_map(|c| face.index(c))) {
-                letter(pixels, strip, start, l + x, base, st.color);
+                letter(canvas, clip, start, l + x, base, st.color);
             }
             base += line;
         });
@@ -125,7 +151,8 @@ pub fn strips(page: &Page<Ui>, area: Area, pixels: &mut [u16], show: &mut impl F
     while y < b {
         let strip = Area([l, y, r, (y + tall).min(b)]);
         let part = &mut pixels[..wide * (strip.0[3] - y) as usize];
-        draw(page, part, strip);
+        let (pixels, area) = (&mut *part, strip);
+        draw(page, &mut Canvas { pixels, wide, area });
         show(strip, part);
         y += tall;
     }

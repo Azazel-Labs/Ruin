@@ -94,6 +94,7 @@ GROUPS = {
         "embedded": "Embedded Linux device",
         "playdate": "Playdate",
         "gba": "Game Boy Advance",
+        "analogue-pocket": "Analogue Pocket",
         "esp32": "ESP32",
         "pico": "Raspberry Pi Pico",
         "flipper": "Flipper Zero",
@@ -111,7 +112,8 @@ OPTIONS = {option: place for place, option in PLACES.items()} | OLD_OPTIONS
 # nothing here has to change for it. Take a place out once one of us has tried it.
 UNTRIED = {"linux-console", "steam-deck", "stream-deck", "android", "ios", "linux-phone", "harmony", "tv", "ereader",
            "wear", "apple-watch", "car", "vr", "vision-pro", "ray-ban-display", "even-g2", "3ds", "vita", "psp", "handheld",
-           "cloud-phone", "embedded", "playdate", "gba", "esp32", "pico", "flipper", "ti89", "pebble", "epaper"}
+           "cloud-phone", "embedded", "playdate", "gba", "analogue-pocket", "esp32", "pico",
+           "flipper", "ti89", "pebble", "epaper"}
 STARS = {
     "5 stars: great": 5,
     "4 stars: good, with rough edges": 4,

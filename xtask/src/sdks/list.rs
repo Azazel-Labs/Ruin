@@ -254,6 +254,16 @@ pub(crate) const PLATFORMS: &[Platform] = &[
     platform("csharp", "The C# bindings", &[&["dotnet"]], NONE),
     platform("playdate", "Playdate", &[SMALL_CHIPS, &["playdate-sdk"]], NONE),
     platform("gba", "Game Boy Advance", &[SMALL_CHIPS, &["rust-for-gba"]], &["mgba"]),
+    platform(
+        "pocket",
+        "Analogue Pocket, on openfpgaOS",
+        &[&[
+            "riscv32imafc-unknown-none-elf",
+            "openfpga-sdk",
+            "riscv64-unknown-elf-gcc",
+        ]],
+        NONE,
+    ),
     platform("3ds", "Nintendo 3DS", &[&["rust-for-gba", "devkitarm"]], &["azahar"]),
     platform(
         "vita",
@@ -353,6 +363,10 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-apple-watchos", "Rust for Apple Watch"),
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
+    target(
+        "riscv32imafc-unknown-none-elf",
+        "Rust for the Analogue Pocket's openfpgaOS",
+    ),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
     target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
     target("armv7-unknown-linux-gnueabihf", "Rust for e-readers"),
@@ -823,6 +837,39 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 120,
         found_by: FoundBy::Folder("MGBA"),
         newest: Newest::LeadsTo("https://github.com/mgba-emu/mgba/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "openfpga-sdk",
+        title: "openfpgaOS's SDK, with its emulator of the Analogue Pocket",
+        version: Version::Is("1.0.0"),
+        // The next ones run the Pocket's memory faster than its pins are known to stand. GitHub has no checksum of a tag's
+        // archive: this is what it was when the sample was made.
+        how: How::Archive {
+            from: "https://github.com/openfpgaOS/openfpgaSDK/archive/refs/tags/",
+            files: &[file(
+                LINUX,
+                "",
+                11_828_046,
+                "sdk-v{v}.tar.gz",
+                "d4877fbb58b0e5dcf3423e9ac63474dd2d5e6f159d3271db98d0192fa8593038",
+            )],
+            program: "runtime/MANIFEST",
+        },
+        elsewhere: "Its emulator runs on Linux, and in WSL",
+        disk: 40,
+        found_by: FoundBy::Folder("OPENFPGA_SDK"),
+        newest: Newest::LeadsTo("https://github.com/openfpgaOS/openfpgaSDK/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "riscv64-unknown-elf-gcc",
+        title: "The C compiler for the Analogue Pocket's openfpgaOS",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install gcc-riscv64-unknown-elf, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/pocket/README.md",
         ..TOOL
     },
     Tool {

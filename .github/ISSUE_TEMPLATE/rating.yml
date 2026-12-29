@@ -63,6 +63,7 @@ body:
         - Embedded Linux device
         - Playdate
         - Game Boy Advance
+        - Analogue Pocket
         - ESP32
         - Raspberry Pi Pico
         - Flipper Zero
