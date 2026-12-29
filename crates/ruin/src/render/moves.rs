@@ -22,6 +22,9 @@ pub(crate) struct Prev {
     pub(crate) shift: isize,
 }
 
+/// A transform a changed list changed: its command, the command it was, its record, and how it changed ([`moved_how`]).
+pub(crate) type ChangedMove = (usize, usize, usize, u8);
+
 /// A transform of the last list's: the command that opened it, its [`XfInfo::trail`] and the scale it was at, and its
 /// own matrix.
 pub(crate) struct Was {
@@ -230,8 +233,26 @@ impl RenderCore {
         ranges: &[Range<usize>],
         was: impl Fn(usize) -> Option<usize>,
     ) -> Option<RenderFallback> {
-        // Each one's command, the command it was, its record, and how it changed.
-        let mut moves = Vec::new();
+        // Kept from frame to frame: every row of a list that scrolls is one, though none zooms.
+        let mut moves = std::mem::take(&mut self.changed_moves);
+        moves.clear();
+        let why = if self.any_zooms(list, ranges, was, &mut moves) {
+            self.outgrown(list, &mut moves)
+        } else {
+            None
+        };
+        self.changed_moves = moves;
+        why
+    }
+
+    /// Whether any transform in `ranges` zoomed, for [`Self::outgrows_transform`], with those that changed in `moves`.
+    fn any_zooms(
+        &self,
+        list: &DisplayList,
+        ranges: &[Range<usize>],
+        was: impl Fn(usize) -> Option<usize>,
+        moves: &mut Vec<ChangedMove>,
+    ) -> bool {
         let changed = |r: &Range<usize>| {
             let cmds = list.cmds.get(r.clone()).unwrap_or_default();
             (r.start..).zip(cmds)
@@ -244,18 +265,22 @@ impl RenderCore {
                 continue;
             };
             let k = rec.first as usize;
-            let info = self.xf_info.get(k)?;
+            let Some(info) = self.xf_info.get(k) else {
+                return false;
+            };
             // Where a transition has one is up to the clock: the patch sees to it.
             if motion_of(list, i).is_some() || info.moving || info.h.is_some() || info.sheet {
-                return None;
+                return false;
             }
             if info.local != *t {
                 moves.push((i, j, k, moved_how(&info.local, t)));
             }
         }
-        if !moves.iter().any(|m| m.3 & ZOOMED != 0) {
-            return None;
-        }
+        moves.iter().any(|m| m.3 & ZOOMED != 0)
+    }
+
+    /// Whether what `moves` holds outgrew what was made for it, for [`Self::outgrows_transform`].
+    fn outgrown(&mut self, list: &DisplayList, moves: &mut [ChangedMove]) -> Option<RenderFallback> {
         moves.sort_unstable_by_key(|m| m.2);
         let local = |k: usize| {
             let m = moves.binary_search_by_key(&k, |m| m.2).ok()?;
@@ -297,7 +322,7 @@ impl RenderCore {
             info.xf = xf;
         }
         let mut marks = Vec::new();
-        for &(i, j, k, how) in &moves {
+        for &(i, j, k, how) in moves.iter() {
             if let Cmd::PushTransform(t) = list.cmds[i] {
                 self.xf_info[k].local = t;
             }

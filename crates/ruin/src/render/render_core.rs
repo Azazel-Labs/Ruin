@@ -115,6 +115,8 @@ pub struct RenderCore {
     pub(crate) patch_clips: Vec<usize>,
     /// The transforms a patch changed, likewise: each one's command, its record and how ([`moved_how`]).
     pub(crate) patch_moves: Vec<(usize, usize, u8)>,
+    /// Those looked at before a patch or a splice, for one that outgrew what was made for it, likewise.
+    pub(crate) changed_moves: Vec<ChangedMove>,
     /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
     /// or what's around it.
     pub(crate) patch_reshaped: bool,
@@ -265,6 +267,7 @@ impl RenderCore {
             moved: Vec::new(),
             patch_clips: Vec::new(),
             patch_moves: Vec::new(),
+            changed_moves: Vec::new(),
             patch_reshaped: true,
             patch_opacity: true,
             #[cfg(test)]
