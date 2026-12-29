@@ -570,6 +570,7 @@ impl RenderCore {
             self.changing.clear();
         }
         self.atlas.images.crowded &= self.records.len() == list.cmds.len();
+        self.atlas.finer_fields();
         // The records before the last list's are replaced: their room is this one's. The last list's are what
         // glyph runs that only moved are moved from.
         // A list of another length, or with another number of transforms, has those of the last where the same
@@ -648,13 +649,14 @@ impl RenderCore {
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         // Icons that found no room grow the image atlas; at its limit, it starts again with only this list's fields, and
-        // icons have textures of their own. Pictures past their budget are drawn from smaller levels, and later, fewer
-        // may fit whole again: each changes the other's room, so not for ever.
+        // icons have textures of their own. Fields that don't all fit even so are made half as fine. Pictures past their
+        // budget are drawn from smaller levels, and later, fewer may fit whole again: each changes the other's room, so
+        // not for ever.
         let (mut images_cleared, mut fits) = (false, 0);
         loop {
             if built.images_full {
                 if !self.atlas.images.grow() {
-                    if images_cleared {
+                    if images_cleared && !self.atlas.coarser_fields() {
                         break;
                     }
                     self.atlas.images.clear();
@@ -973,6 +975,7 @@ impl RenderCore {
             self.atlas.clear();
         }
         self.atlas.fields.clear();
+        self.atlas.coarser = 0;
         self.atlas.emojis = Emojis::default();
         let images = &mut self.atlas.images;
         images.crowded = false;

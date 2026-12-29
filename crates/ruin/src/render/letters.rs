@@ -144,7 +144,7 @@ impl Atlas {
 
     /// Adds to the fields wanted those it has none of, of `glyphs`.
     fn want_fields(&mut self, engine: &mut dyn GlyphSource, font: FontId, glyphs: &[GlyphPos], style: [f32; 2]) {
-        let em = self.text_fields.em;
+        let em = self.field_em();
         for g in glyphs {
             let key = field_key(font, g.glyph, style);
             if self.fields.contains_key(&key) || !self.letters.wanted_keys.insert(key) {
@@ -243,7 +243,7 @@ impl Atlas {
                     if !*mask && *blur == 0.0 && fields {
                         // One in colors of its own is drawn in them.
                         if !engine.has_color(*font) {
-                            let (stroke, _) = crate::text::stroke_from(*stroke / *size, self.text_fields.em);
+                            let (stroke, _) = crate::text::stroke_from(*stroke / *size, self.field_em());
                             self.want_fields(engine, *font, glyphs, [*skew, stroke]);
                         }
                     } else {

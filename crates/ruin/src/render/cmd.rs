@@ -679,7 +679,7 @@ impl Build {
         glyphs: &[GlyphPos],
         color: u32,
     ) {
-        let (stroke_em, band) = crate::text::stroke_from(stroke_em, atlas.text_fields.em);
+        let (stroke_em, band) = crate::text::stroke_from(stroke_em, atlas.field_em());
         let seen = if self.xf_scale().1 {
             Seen::InPerspective
         } else {
