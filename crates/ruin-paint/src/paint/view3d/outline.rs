@@ -182,17 +182,22 @@ impl Mesh {
 /// where one that goes round meets itself they're a rounding apart.
 fn corners(points: &[Vec3]) -> (Vec<Vec3>, Vec<usize>) {
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-    for (k, v) in points.iter().flat_map(|p| p.iter().enumerate()) {
+    for (k, v) in points
+        .iter()
+        .flat_map(|p| p.iter().enumerate())
+        .filter(|v| v.1.is_finite())
+    {
         (low[k], high[k]) = (low[k].min(*v), high[k].max(*v));
     }
     let most = (0..3).map(|k| (high[k] - low[k]).max(high[k].abs()).max(low[k].abs()));
-    let near = most.fold(0.0, f32::max).max(f32::MIN_POSITIVE) * 2e-6;
+    let near = most.fold(0.0, f32::max).clamp(f32::MIN_POSITIVE, f32::MAX) * 2e-6;
     let mut places: Vec<Vec3> = Vec::new();
-    // By which of a grid's cells they're in. A point near a cell's side looks past it too.
+    // By which of a grid's cells they're in, 8 times `near` wide. A point near a cell's side looks past it too: an eighth of a cell
+    // off, as `near` added to the point itself can be past what a number holds.
     let mut cells: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
-    let cell = |p: Vec3, by: f32| [0, 1, 2].map(|k| ((p[k] + by) / (near * 8.0)).floor() as i64);
+    let cell = |p: Vec3, by: f32| p.map(|v| (v / (near * 8.0) + by).floor() as i64);
     let ids = points.iter().map(|p| {
-        let (a, b) = (cell(*p, -near), cell(*p, near));
+        let (a, b) = (cell(*p, -0.125), cell(*p, 0.125));
         let round = (a[0]..=b[0]).flat_map(|x| (a[1]..=b[1]).flat_map(move |y| (a[2]..=b[2]).map(move |z| [x, y, z])));
         let known = (round.filter_map(|c| cells.get(&c)).flatten().copied())
             .find(|i| (0..3).all(|k| (places[*i][k] - p[k]).abs() <= near));

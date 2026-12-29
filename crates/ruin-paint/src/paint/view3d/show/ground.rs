@@ -75,7 +75,8 @@ impl Draw3d<'_> {
     fn lines(&mut self, ground: &Ground, step: f32, line: Stroke, skip: Option<i64>) {
         let [x, y, z] = ground.around;
         // Which lines are nearest: they're drawn from there out, so they stay put as the middle moves.
-        let near = [x, z].map(|v| (v / step).round() as i64);
+        // Past a million million steps they're all in one place, and as many as an `i64` holds leave no room to count on from.
+        let near = [x, z].map(|v| (v / step).round().clamp(-1e12, 1e12) as i64);
         let far = (OUT as f32 + 0.5) * step;
         let axes = GizmoColors::default().axes;
         for (along, across) in [(0, 1), (1, 0)] {

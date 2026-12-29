@@ -137,7 +137,7 @@ impl GizmoFrame<'_, '_, '_> {
                 let (least, most) = if inner {
                     (LEAST_DEG, light.angle_deg.max(LEAST_DEG))
                 } else {
-                    (light.inner_deg.max(LEAST_DEG), 360.0)
+                    (light.inner_deg.clamp(LEAST_DEG, 360.0), 360.0)
                 };
                 let put = |l: &mut LightCone, v: f32| *(if inner { &mut l.inner_deg } else { &mut l.angle_deg }) = v;
                 edit = edited(&held, light, to.clamp(least, most), put).unwrap_or(edit);

@@ -302,8 +302,9 @@ impl Terrain {
             0.0
         };
         let mut lines = Vec::new();
-        if step > 0.0 && !mesh.points().is_empty() {
-            let from = self.water.map_or(lo, |w| w.max(lo));
+        let from = self.water.map_or(lo, |w| w.max(lo));
+        // None when it's all under water, however deep.
+        if step > 0.0 && from < hi && !mesh.points().is_empty() {
             let first = (from / step).floor() as i64 + 1;
             let last = (hi / step).floor() as i64;
             for i in first..=last {

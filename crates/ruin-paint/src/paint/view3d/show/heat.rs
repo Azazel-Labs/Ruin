@@ -207,7 +207,13 @@ impl Slice {
         let axis = self.axis.min(2);
         let [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
         let mut corner = lo;
-        corner[axis] = self.at.clamp(lo[axis].min(hi[axis]), lo[axis].max(hi[axis]));
+        let (least, most) = (lo[axis].min(hi[axis]), lo[axis].max(hi[axis]));
+        // Two that aren't numbers are nowhere, and `clamp` would panic.
+        corner[axis] = if least <= most {
+            self.at.clamp(least, most)
+        } else {
+            f32::NAN
+        };
         let side = |k: usize| {
             let mut s = [0.0; 3];
             s[k] = hi[k] - lo[k];
@@ -226,7 +232,8 @@ impl Draw3d<'_> {
         let [corner, u, v] = slice.sheet();
         let long = [u, v].map(math::length);
         let most = long[0].max(long[1]);
-        if !(most > 0.0 && most.is_finite()) || !corner.iter().all(|c| c.is_finite()) {
+        let there = (slice.bounds.iter().flatten()).chain(&corner).all(|c| c.is_finite());
+        if !(there && most > 0.0 && most.is_finite()) {
             return self;
         }
         let cells = long.map(|l| (CELLS * l / most).ceil() as usize);

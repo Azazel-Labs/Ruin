@@ -4,6 +4,7 @@
 mod editor;
 mod fit;
 mod kept;
+mod odd;
 mod orthographic;
 mod solids;
 
