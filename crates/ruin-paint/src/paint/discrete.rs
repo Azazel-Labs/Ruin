@@ -4,6 +4,7 @@ use super::*;
 use crate::style::navigation::NavigationTarget;
 use crate::style::transition::AnimatedValue;
 use std::cell::Cell;
+use std::cmp::Ordering;
 
 impl Media {
     /// The nearest live width track not hidden by an explicit declaration.
@@ -82,12 +83,23 @@ impl Running {
     /// Where `node`'s keys are, searched for once for the properties looked for after.
     #[inline]
     fn of_node(&self, node: NodeId) -> Range<usize> {
-        if let Some((n, start, end)) = self.last.get()
-            && n == node
-        {
-            return start as usize..end as usize;
+        // Boxes are mostly drawn in their elements' order, so the next one's keys often come right after.
+        let mut within = 0..self.keys.len();
+        if let Some((n, start, end)) = self.last.get() {
+            match n.cmp(&node) {
+                Ordering::Equal => return start as usize..end as usize,
+                Ordering::Less => within.start = end as usize,
+                Ordering::Greater => within.end = start as usize,
+            }
         }
-        let start = self.keys.partition_point(|&(n, _)| n < node);
+        let keys = &self.keys[within.clone()];
+        let next = keys.first().is_none_or(|&(n, _)| n >= node);
+        let start = within.start
+            + if next {
+                0
+            } else {
+                keys.partition_point(|&(n, _)| n < node)
+            };
         let end = start + self.keys[start..].iter().take_while(|&&(n, _)| n == node).count();
         self.last.set(Some((node, start as u32, end as u32)));
         start..end
@@ -184,6 +196,40 @@ impl Builder<'_> {
             self.media.text_stroke_width(self.tree, self.styles, node)
         } else {
             self.styles.get(node).map_or(0.0, |s| s.text_stroke_width)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_elements_animations_are_found_in_any_order() {
+        let mut tree = Tree::new();
+        let mut text = || tree.create(crate::dom::NodeKind::Text("a".into()), crate::dom::Span::default());
+        let nodes: Vec<NodeId> = (0..6).map(|_| text()).collect();
+        let animates = |n: usize| [1, 2, 4].contains(&n);
+        let keys = [
+            (nodes[1], Animatable::Color),
+            (nodes[2], Animatable::Color),
+            (nodes[2], Animatable::Opacity),
+            (nodes[4], Animatable::Opacity),
+        ];
+        for first in 0..6 {
+            for second in 0..6 {
+                for third in 0..6 {
+                    let running = Running {
+                        keys: keys.to_vec(),
+                        ..Default::default()
+                    };
+                    for n in [first, second, third] {
+                        let found = running.of_node(nodes[n]);
+                        assert!(keys[found.clone()].iter().all(|k| k.0 == nodes[n]));
+                        assert_eq!(found.len(), usize::from(animates(n)) + usize::from(n == 2));
+                    }
+                }
+            }
         }
     }
 }
