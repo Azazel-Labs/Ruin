@@ -252,6 +252,8 @@ typing, and recorded frame by frame.
 
 ## Write it your way
 
+New here? [Getting started](docs/start.md) has a whole program to copy for each of these.
+
 **HTML and CSS**, live-reloaded as you edit, with web-standard CSS where Ruin supports it:
 
 ```html
@@ -867,6 +869,9 @@ it.
 
 ## Learn more
 
+- [Getting started](docs/start.md): from an empty folder to a window with working UI, and which way of writing it to pick.
+- [API docs](https://docs.rs/ruin): every Rust type and method, with examples.
+- [All the docs](docs/README.md), by subject.
 - [Using Ruin](docs/guide.md): the Rust API, immediate mode, widgets, data binding, effects, embedding from C,
   and the development tools.
 - [Design](docs/design.md): the plan, the CSS subset and what differs from a browser today.

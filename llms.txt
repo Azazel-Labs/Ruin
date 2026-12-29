@@ -41,6 +41,7 @@ Ruin releases often, and its API still changes between versions. The links below
 
 The guide is long: fetch it once and search it by heading. The links to its parts name the heading.
 
+- [Getting started](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/start.md): a whole program to copy for each way of writing UI from Rust, and which to pick
 - [Guide](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md): everything about building with Ruin
 - [What it supports](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#what-it-supports): the markup, selectors and CSS, in words
 - [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
