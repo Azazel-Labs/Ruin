@@ -106,18 +106,6 @@ pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
         })
 }
 
-/// The properties of `node` that `tracks` animate, a bit for each ([`Animatable::bit`]).
-fn running(tracks: &[Track], node: NodeId) -> u128 {
-    if tracks.is_empty() {
-        return 0;
-    }
-    let at = tracks.partition_point(|t| t.node < node);
-    tracks[at..]
-        .iter()
-        .take_while(|t| t.node == node)
-        .fold(0, |k, t| k | t.property.bit())
-}
-
 /// Starts, turns and stops transitions after restyling. `from` is consumed, but for what waits for a layout
 /// ([`TransitionCtx::fresh`]); `repaint` receives changed targets.
 /// Transform lengths resolve against the previous layout. Returns whether any targets were added.
@@ -173,27 +161,12 @@ pub(crate) fn transition(
                 repaint,
             );
         }
-        // Only what its `transition` names can start, and only what runs can turn or stop: most elements have
-        // neither, and the others a few of all there are.
-        let runs = running(&media.tracks, node)
-            | added
-                .iter()
-                .rev()
-                .take_while(|t| t.node == node)
-                .fold(0, |k, t| k | t.property.bit());
-        let may = runs | style.transitions.as_ref().map_or(0, |t| t.named());
-        if may == 0 {
-            continue;
-        }
         let now = AnimatedValues::of(style);
         let ctx = style.length_ctx(styles.root, viewport);
         let sized = fresh.is_some() || layout.box_of(node).is_some();
         let size = size(node);
         let mut waits = false;
-        for p in Animatable::ALL {
-            if may & p.bit() == 0 || !p.applies_to(style) {
-                continue;
-            }
+        for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
             if late && p != Animatable::Transform {
                 continue;
             }

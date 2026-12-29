@@ -117,7 +117,7 @@ impl Running {
 /// Property `p`'s bit in [`Running::kinds`].
 #[inline]
 pub(crate) const fn kind(p: Animatable) -> u128 {
-    p.bit()
+    1 << p as u32
 }
 
 /// The bits of all of `properties` in [`Running::kinds`].
@@ -155,10 +155,9 @@ impl Builder<'_> {
 
     fn find_track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         // What paint draws at its value now isn't the renderers' to play ([`Builder::sampled`]).
-        let moving = self.running.kinds & corners::SHAPE_KINDS != 0;
         self.running
             .find(node, p)
-            .filter(|_| !samples_corners(|| self.styles.get(node), self.media, moving, node, p))
+            .filter(|_| !samples_corners(|| self.styles.get(node), self.media, node, p))
     }
 
     /// [`Media::animates`]: whether any track animates `node`.

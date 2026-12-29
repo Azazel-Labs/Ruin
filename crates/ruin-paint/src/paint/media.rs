@@ -562,7 +562,6 @@ pub(crate) fn attach_tracks(
             .take_while(move |&&(n, _)| n == node)
             .map(|&(_, t)| t as usize)
     };
-    let moving = any_shape_moves(media);
     for (k, t) in media.tracks.iter().enumerate() {
         if t.property.discrete()
             || matches!(
@@ -578,7 +577,7 @@ pub(crate) fn attach_tracks(
         }
         let Some(style) = styles.get(t.node) else { continue };
         // Drawn at its value now, and again as the clock moves.
-        if samples_corners(|| Some(style), media, moving, t.node, t.property) {
+        if samples_corners(|| Some(style), media, t.node, t.property) {
             continue;
         }
         let bc = layout
