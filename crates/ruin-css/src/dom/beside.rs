@@ -237,18 +237,22 @@ impl Tree {
     }
 
     /// What's rendered in element `id`, in order: its marker and `::before`, its children, each with the boxes
-    /// beside it, its `::after` and `::backdrop`, and what's on its way out of it.
+    /// beside it, its `::after` and `::backdrop`, and what's on its way out of it; and a `::first-letter` box before
+    /// what has the letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker, backdrop] = self.generated(id);
+        let [before, after, marker, backdrop, ..] = self.generated(id);
+        let letter = self.letter_in(id);
         Rendered {
             tree: self,
+            plain: letter.is_none() && !self.has_beside(),
             first: [marker, before],
             children: self.children(id),
             around: [None; 7],
             at: 7,
             last: [after, backdrop],
             leaving: self.leaving(id).iter(),
+            letter,
         }
     }
 
@@ -259,6 +263,7 @@ impl Tree {
             first: [None; 2],
             last: [None; 2],
             leaving: [].iter(),
+            letter: None,
             ..self.rendered(id)
         }
     }
@@ -272,7 +277,18 @@ impl Tree {
             return n.next_sibling();
         }
         let Some(p) = n.parent() else { return n.next_sibling() };
-        let [before, after, marker, backdrop] = self.generated(p);
+        let Some((letter, before)) = self.letter_in(p) else {
+            return self.next_in(id, p);
+        };
+        if letter == id {
+            return Some(before);
+        }
+        self.next_in(id, p).map(|n| if n == before { letter } else { n })
+    }
+
+    /// What's rendered after `id` in its parent `p`, but for a `::first-letter` box.
+    fn next_in(&self, id: NodeId, p: NodeId) -> Option<NodeId> {
+        let [before, after, marker, backdrop, ..] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
         // What's on its way out comes last.
         let leaving = self.leaving(p);
@@ -343,6 +359,8 @@ impl Tree {
 #[derive(Clone)]
 pub struct Rendered<'a> {
     tree: &'a Tree,
+    /// Whether nothing comes between the children: no boxes beside any, and no `::first-letter` box.
+    plain: bool,
     first: [Option<NodeId>; 2],
     children: Children<'a>,
     /// The boxes beside the last child, and itself, from `at` still to come.
@@ -351,6 +369,8 @@ pub struct Rendered<'a> {
     last: [Option<NodeId>; 2],
     /// What's on its way out of the element ([`Tree::leaving`]).
     leaving: std::slice::Iter<'a, NodeId>,
+    /// A `::first-letter` box still to come, and what it comes right before.
+    letter: Option<(NodeId, NodeId)>,
 }
 
 impl Iterator for Rendered<'_> {
@@ -358,6 +378,45 @@ impl Iterator for Rendered<'_> {
 
     #[inline]
     fn next(&mut self) -> Option<NodeId> {
+        if !self.plain {
+            return self.next_among();
+        }
+        if self.first != [None, None] {
+            return self.first[0].take().or_else(|| self.first[1].take());
+        }
+        self.children.next().or_else(|| self.next_last())
+    }
+}
+
+impl Rendered<'_> {
+    /// What's next once the children are done.
+    #[inline]
+    fn next_last(&mut self) -> Option<NodeId> {
+        let [after, backdrop] = &mut self.last;
+        after
+            .take()
+            .or_else(|| backdrop.take())
+            .or_else(|| self.leaving.next().copied())
+    }
+
+    /// What's next when more than the children may be.
+    #[inline(never)]
+    fn next_among(&mut self) -> Option<NodeId> {
+        let next = self.next_box()?;
+        let Some((letter, _)) = self.letter.filter(|&(_, before)| before == next) else {
+            return Some(next);
+        };
+        // The box, and then this again.
+        self.letter = None;
+        if self.at == 0 || self.around[self.at - 1] != Some(next) {
+            (self.around, self.at) = ([None; 7], 7);
+            self.around[6] = Some(next);
+        }
+        self.at -= 1;
+        Some(letter)
+    }
+
+    fn next_box(&mut self) -> Option<NodeId> {
         if self.first != [None, None] {
             return self.first[0].take().or_else(|| self.first[1].take());
         }
@@ -369,11 +428,7 @@ impl Iterator for Rendered<'_> {
                 }
             }
             let Some(child) = self.children.next() else {
-                let [after, backdrop] = &mut self.last;
-                return after
-                    .take()
-                    .or_else(|| backdrop.take())
-                    .or_else(|| self.leaving.next().copied());
+                return self.next_last();
             };
             let Some(b) = self.tree.beside(child) else {
                 return Some(child);
@@ -435,5 +490,54 @@ mod tests {
         t.remove(scroller);
         assert!([start, end, group].iter().all(|&n| t.get(n).is_none()) && !t.has_beside());
         assert_eq!(t.scroll_parts().count(), 0);
+    }
+
+    #[test]
+    fn a_first_letter_is_rendered_right_before_what_its_text_is_in() {
+        use crate::dom::{LETTER, Letter};
+        let mut t = Tree::new();
+        let r = t.root();
+        let [p, a, scroller, z, letter, start, group, quote, end] =
+            ["p", "a", "s", "z", "l", "<", "g", "q", "e"].map(|s| text(&mut t, s));
+        t.append(r, p);
+        for n in [a, scroller, z] {
+            t.append(p, n);
+        }
+        t.put_beside(scroller, 1, start);
+        t.put_beside(scroller, 4, group);
+        let of = |before| Letter {
+            owner: p,
+            before,
+            text: scroller,
+            len: 1,
+        };
+        t.set_first_letter(p, letter, of(scroller));
+        let all = [a, group, letter, scroller, start, z];
+        assert_eq!(t.rendered(p).collect::<Vec<_>>(), all);
+        let walked: Vec<_> = std::iter::successors(Some(a), |&n| t.next_rendered(n)).collect();
+        assert_eq!(walked, all);
+        assert_eq!(t.children_beside(p).collect::<Vec<_>>(), [a, group, scroller, start, z]);
+        // Before a child with no boxes, and before the element's own generated boxes.
+        t.remove(start);
+        t.remove(group);
+        t.set_generated(p, 0, quote);
+        t.set_generated(p, 1, end);
+        for (before, all) in [
+            (quote, [letter, quote, a, scroller, z, end]),
+            (a, [quote, letter, a, scroller, z, end]),
+            (z, [quote, a, scroller, letter, z, end]),
+            (end, [quote, a, scroller, z, letter, end]),
+        ] {
+            t.move_first_letter(p, of(before));
+            assert_eq!(t.rendered(p).collect::<Vec<_>>(), all);
+            let walked: Vec<_> = std::iter::successors(Some(all[0]), |&n| t.next_rendered(n)).collect();
+            assert_eq!(walked, all);
+        }
+        // Only the text it's from starts later, and only while the letter is there.
+        assert_eq!([t.letter_len(scroller), t.letter_len(a)], [1, 0]);
+        assert_eq!(t.generated(p)[LETTER], Some(letter));
+        t.remove(letter);
+        assert_eq!(t.letter_len(scroller), 0);
+        assert_eq!(t.rendered(p).collect::<Vec<_>>(), [quote, a, scroller, z, end]);
     }
 }

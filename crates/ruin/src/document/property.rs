@@ -147,7 +147,7 @@ impl Restyle<'_> {
         if !styles.generated.is_empty()
             || self.tree.has_generated()
             || self.tree.has_beside()
-            || !self.context.owners().is_empty()
+            || !self.context.is_idle()
         {
             let restyled: Vec<NodeId> = changes[before..].iter().map(|c| c.node).collect();
             let (changed, structural) = match update {

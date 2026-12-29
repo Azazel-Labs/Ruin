@@ -20,7 +20,8 @@ use explicit_grid::{AutoRepeatStrategy, compute_explicit_grid_size_in_axis, init
 use implicit_grid::compute_grid_size_estimate;
 use placement::{ItemPlacement, place_grid_items};
 use track_sizing::{
-    determine_if_item_crosses_flexible_or_intrinsic_tracks, resolve_item_track_indexes, track_sizing_algorithm,
+    determine_if_item_crosses_flexible_or_intrinsic_tracks, resolve_item_baselines, resolve_item_track_indexes,
+    track_sizing_algorithm,
 };
 use types::{CellOccupancyMatrix, GridAreasMap, GridTrack, NamedLineResolver};
 
@@ -463,7 +464,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                 .max_track_sizing_function
                 .definite_value(parent_size, |val, basis| tree.calc(val, basis))
         },
-        has_baseline_aligned_item,
     );
     let initial_column_sum = columns.iter().map(|track| track.base_size).sum::<f32>();
     inner_node_size.width = inner_node_size.width.or_else(|| initial_column_sum.into());
@@ -494,6 +494,12 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
 
     items.iter_mut().for_each(|item| item.grid_area_size_cache = None);
 
+    // Baseline-aligned items sit lower in their rows by how they line up at the widths they have now.
+    // TODO: Support baseline alignment in the vertical axis
+    if has_baseline_aligned_item {
+        resolve_item_baselines(tree, justify_content, &mut columns, &rows, &mut items, inner_node_size);
+    }
+
     // Run track sizing algorithm for Block axis
     track_sizing_algorithm(
         tree,
@@ -508,7 +514,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         &mut columns,
         &mut items,
         |track: &GridTrack, _, _| Some(track.base_size),
-        false, // TODO: Support baseline alignment in the vertical axis
     );
     let initial_row_sum = rows.iter().map(|track| track.base_size).sum::<f32>();
 
@@ -632,8 +637,10 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
             &mut rows,
             &mut items,
             |track: &GridTrack, _, _| Some(track.base_size),
-            has_baseline_aligned_item,
         );
+
+        let baselines_moved = has_baseline_aligned_item
+            && resolve_item_baselines(tree, justify_content, &mut columns, &rows, &mut items, inner_node_size);
 
         // The column widths may have changed, so the items' intrinsic height contributions need to be recomputed
         // (unless row sizing is being re-run anyway, in which case the caches have already been cleared).
@@ -665,7 +672,8 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
                         item.minimum_contribution_cache.height = None;
 
                         any_changed | has_changed
-                    });
+                    })
+                    | baselines_moved;
             rerun_row_sizing = intrinsic_row_contribution_changed;
         }
     }
@@ -685,7 +693,6 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
             &mut columns,
             &mut items,
             |track: &GridTrack, _, _| Some(track.base_size),
-            false, // TODO: Support baseline alignment in the vertical axis
         );
     }
 

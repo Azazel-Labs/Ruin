@@ -11,6 +11,8 @@ mod cost;
 mod draws;
 mod findings;
 mod pixel;
+#[cfg(any(feature = "reflector", test))]
+mod player;
 mod replay;
 mod report;
 mod steps;
@@ -19,6 +21,8 @@ pub use cost::*;
 pub use draws::*;
 pub use findings::*;
 pub use pixel::*;
+#[cfg(any(feature = "reflector", test))]
+pub(crate) use player::*;
 pub use replay::outline;
 pub use steps::*;
 

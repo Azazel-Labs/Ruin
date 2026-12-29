@@ -433,6 +433,19 @@ async function byMouse(p) {
     await p.press(PIN);
     await p.did("activated button#pin", "the click did something else");
   });
+  await p.check("Record to fix records the clicks on the page, then stops with the inspector open", async () => {
+    const says = (words, on) => p.until(`the button doesn't say "${words}"`, 5000,
+      `$("record").textContent === "${words}" && $("record").getAttribute("aria-pressed") === "${on}"`);
+    await p.evaluate(`$("record").click()`);
+    await says("Stop recording", true);
+    await p.press(PIN);
+    await p.did("activated button#pin", "the click didn't reach the page while it was recorded");
+    await p.evaluate(`$("record").click()`);
+    await says("Record to fix", false);
+    await p.until("the inspector isn't open", 5000, "inspectorOpen");
+    await p.evaluate(`$("inspect").click()`);
+    await p.until("the inspector didn't close", 5000, "!inspectorOpen");
+  });
 }
 
 // A long page whose rows are 150px tall, and guessed to be 100px until they're near the view.
@@ -459,6 +472,31 @@ async function farDown(p) {
       await p.press(middle);
       await p.did(`activated button#far${row - up}`, `the page jumped, ${up} rows up from row ${row}`);
     }
+  });
+}
+
+// A page that's taller for whoever wants less motion, or more contrast.
+const SETTINGS = `<style>
+  div { height: 2000px }
+  @media (prefers-reduced-motion: reduce) { div { height: 3000px } }
+  @media (prefers-contrast: more) { div { height: 4000px } }
+</style><div></div>`;
+
+async function userSettings(p) {
+  await p.check("a page hears what the user set in their system, as it opens and after", async () => {
+    const set = (name, value) => p.call("Emulation.setEmulatedMedia", { features: name ? [{ name, value }] : [] });
+    const tall = (height, why) => p.until(why, 10000, `Math.abs(view.scrollHeight - ${height}) < 100`);
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)}; syncRuin()`);
+    await tall(2000, "the page didn't load");
+    await set("prefers-reduced-motion", "reduce");
+    await tall(3000, "the page didn't hear of less motion");
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)} + "<p>"; syncRuin()`);
+    await sleep(500);
+    await tall(3000, "the next page didn't hear of less motion");
+    await set("prefers-contrast", "more");
+    await tall(4000, "the page didn't hear of more contrast");
+    await set();
+    await tall(2000, "the page didn't hear that it's as before");
   });
 }
 
@@ -582,6 +620,7 @@ try {
     ["a window", { phone: false }, byMouse],
     ["a window, without what screen readers read", { phone: false, query: "&no-access" }, byMouse],
     ["a window", { phone: false }, farDown],
+    ["a window", { phone: false }, userSettings],
     ["a window, with Ruin in the page", { phone: false, query: "&main-thread" }, farDown],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],

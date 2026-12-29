@@ -319,7 +319,7 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
         // None of them animates: a placeholder and a control's parts are elements, which do themselves.
-        Selection | Placeholder | ControlPart => RUIN_PSEUDO_NONE,
+        Selection | Placeholder | FirstLetter | FirstLine | ControlPart => RUIN_PSEUDO_NONE,
         ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
         ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
         ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,

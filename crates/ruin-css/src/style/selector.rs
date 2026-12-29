@@ -371,13 +371,17 @@ pub enum PseudoElement {
     ScrollButtonInlineStart = 15,
     ScrollButtonInlineEnd = 16,
     ScrollButtonBlockEnd = 17,
+    /// `::first-letter`: the letter a block's text starts with, and the punctuation around it.
+    FirstLetter = 18,
+    /// `::first-line`: a block's first line of text, wherever it breaks.
+    FirstLine = 19,
     /// `::scroll-button(*)`: the four of them.
-    ScrollButtons = 18,
+    ScrollButtons = 20,
     /// A part of a form control (`::checkmark`, `::picker(select)`, `::-ruin-slider-thumb`): an element in the control,
     /// which the selector ends in and styles as any other.
-    ControlPart = 19,
+    ControlPart = 21,
     /// `::backdrop`, under an element over the page (a modal dialog, a popover) and over all the rest.
-    Backdrop = 20,
+    Backdrop = 22,
 }
 
 impl PseudoElement {
@@ -607,7 +611,8 @@ fn parse_any(
                 _ => return Err(err(t.span, "`.` must be followed by a class name", None)),
             },
             Tok::Colon => {
-                // `::before` and `::after`, and their one-colon spellings from before there were two.
+                // `::before`, `::after`, `::first-letter` and `::first-line`, and their one-colon spellings from before
+                // there were two.
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
@@ -666,7 +671,7 @@ fn parse_any(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(meant.as_deref().unwrap_or(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::placeholder, ::selection, ::backdrop, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::first-line, ::placeholder, ::selection, ::backdrop, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
                         )),
                     ));
                 }
@@ -1258,6 +1263,12 @@ mod tests {
         let bare = sel("::AFTER", &mut a).unwrap();
         assert_eq!(bare[0].element, PseudoElement::After);
         assert_eq!(bare[0].subject(), &Compound::default());
+        for s in ["p::first-letter", "p:First-Letter"] {
+            assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLetter);
+        }
+        for s in ["p::first-line", "p:First-Line"] {
+            assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLine);
+        }
         assert_eq!(sel("p", &mut a).unwrap()[0].element, PseudoElement::None);
         assert_eq!(
             sel("p::Selection", &mut a).unwrap()[0].element,
@@ -1290,7 +1301,7 @@ mod tests {
         let mut a = Atoms::default();
         assert!(sel("a + > b", &mut a).is_err());
         assert!(
-            sel("p::first-letter", &mut a)
+            sel("p::made-up", &mut a)
                 .unwrap_err()
                 .message
                 .contains("isn't a pseudo-element")

@@ -7,6 +7,7 @@
 use crate::{Change, SetError};
 use std::num::NonZeroU32;
 
+use super::letter::{LETTER, Letter};
 use crate::dom::atom::{Atom, Atoms};
 use crate::dom::diag::{SourceId, Span};
 use crate::dom::site::{CodeSite, SiteId, Sites};
@@ -417,6 +418,8 @@ pub struct Tree {
     /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
     /// the rest ([`Tree::leaving`]).
     pub(super) leaving: FastMap<NodeId, Vec<NodeId>>,
+    /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
+    pub(super) letters: FastMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -432,7 +435,7 @@ pub struct Tree {
 }
 
 /// How many generated boxes an element can have: see [`Tree::generated`].
-pub const GENERATED: usize = 4;
+pub const GENERATED: usize = 6;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -460,6 +463,7 @@ impl Tree {
             generated: FastMap::default(),
             parts: super::beside::Parts::default(),
             leaving: FastMap::default(),
+            letters: FastMap::default(),
             states: FastMap::default(),
             top_layer: Vec::new(),
             defined: Vec::new(),
@@ -699,6 +703,9 @@ impl Tree {
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
+            if slots[LETTER].is_none() {
+                self.letters.remove(&parent);
+            }
             if *slots == [None; GENERATED] {
                 self.generated.remove(&parent);
             }
@@ -744,6 +751,7 @@ impl Tree {
                 && let Some(slots) = self.generated.remove(&n)
             {
                 stack.extend(slots.into_iter().flatten());
+                self.letters.remove(&n);
             }
             self.remove_parts(n);
             if !self.leaving.is_empty() {
@@ -915,7 +923,9 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after`, `::marker` and `::backdrop` (in slot order).
+    /// Element `owner`'s generated boxes: its `::before`, `::after`, `::marker` and `::backdrop`, and the
+    /// `::first-letter` box of the text in it (in slot order). Last, a node that's never rendered: its style is that of
+    /// the element's text in a `::first-line`.
     #[inline]
     pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; GENERATED] {
         if self.generated.is_empty() {

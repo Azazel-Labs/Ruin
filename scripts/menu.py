@@ -5,7 +5,7 @@
     python3 scripts/menu.py site index.html  # the menu on that page alone, for a check that uses the page before then
 
 The menu is MENU and STYLE below and nowhere else: each page gets a copy of it, so it shows with the page, and asks for no
-file. A page that's new on the site has it by itself. Running this twice changes nothing.
+file. A page that's new on the site has it by itself, unless it's in BARE. Running this twice changes nothing.
 
 The lists are made of the pages they link to, by what's in each one's head: its description, its picture (og:image) and,
 for the release notes, its dates (ruin:from and ruin:to, or the line that says when it was released). A folder in notes/ is
@@ -31,6 +31,8 @@ MENU = [
     ("Known shortcuts", "debt/", ()),
 ]
 FILMS = ("film", "fireflies")
+# Folders whose pages go without it: a whole app, for a phone's screen of 240 by 320 with no pointer.
+BARE = ("cloud-phone",)
 
 # One dark bar on every page, whatever the page's own colors. Under 760px it's a button that opens the list, with a second
 # button over the rest of the screen, so that a tap there closes the list and doesn't also press what's under it. The
@@ -89,6 +91,12 @@ def menu(page):
         f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0]}</b></button>\n'
         f'<ul id="site-menu-list" popover>\n{links}</ul>\n</nav>\n{END}\n'
     )
+
+
+def pages_of(site):
+    """Every page that has the menu, as paths from the site's top."""
+    pages = sorted(file.relative_to(site) for file in site.rglob("index.html"))
+    return [page.as_posix() for page in pages if page.parts[0] not in BARE]
 
 
 def add_menu(site, page):
@@ -237,8 +245,8 @@ CARDS  </ul>
 def broken(site):
     """The links in the pages' menus, and on the lists, that lead nowhere on the site."""
     out = []
-    for file in sorted(site.rglob("index.html")):
-        page = file.relative_to(site).as_posix()
+    for page in pages_of(site):
+        file = site / page
         text = file.read_bytes()
         if page not in ("notes/index.html", "films/index.html"):
             text = text[text.index(START.encode()) : text.index(END.encode())]
@@ -256,7 +264,7 @@ def main(site, *pages):
     if pages:
         return
     write_lists(site)
-    pages = sorted(file.relative_to(site).as_posix() for file in site.rglob("index.html"))
+    pages = pages_of(site)
     for page in pages:
         add_menu(site, page)
     if wrong := broken(site):

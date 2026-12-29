@@ -208,7 +208,13 @@ fn descriptor(name: &str, i: &mut Input<'_, '_>, out: &mut Descriptors) -> Resul
                 Some(merged.into())
             });
         }
-        "pad" => return Err("counter-style pad needs grapheme-aware counting and is not implemented"),
+        "pad" => {
+            // The two in either order.
+            let first = i.integer();
+            let filler = symbol(i).ok_or(bad)?;
+            let least = first.or_else(|| i.integer()).ok_or(bad)?;
+            d.pad = Some((u32::try_from(least).map_err(|_| bad)?, filler));
+        }
         "speak-as" => return Err("counter-style speech synthesis is not implemented"),
         _ => return Err("unknown counter-style descriptor; this declaration is ignored"),
     }

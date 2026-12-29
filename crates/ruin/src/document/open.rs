@@ -113,6 +113,9 @@ impl Document {
             media_screen: MediaScreen::default(),
             env_variables: EnvVariables::default(),
             accent: None,
+            told: user_settings::Told::default(),
+            #[cfg(feature = "settings")]
+            follows: None,
             platform: Platform::here(),
             sources,
             atoms,

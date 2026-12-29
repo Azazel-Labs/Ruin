@@ -319,6 +319,14 @@ impl<P: Compiled> Default for Page<P> {
     }
 }
 
+/// The layout keeps its lists for the next one, in statics, as a device's program mostly never ends. Where it does and the
+/// firmware goes on, such as on a Flipper Zero, they'd stay in its memory.
+impl<P: Compiled> Drop for Page<P> {
+    fn drop(&mut self) {
+        crate::flow::compute::flexbox::empty_pools();
+    }
+}
+
 impl<P: Compiled> Page<P> {
     pub fn new() -> Page<P> {
         let mut owner = alloc::vec![0; P::NODES.len()];

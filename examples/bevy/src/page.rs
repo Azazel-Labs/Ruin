@@ -39,6 +39,9 @@ pub struct RuinPage {
     pub visible: bool,
     /// Which input it takes.
     pub input: PageInput,
+    /// Whether it's told what the player set in their system: less motion (`prefers-reduced-motion`), more contrast, the
+    /// text size and the accent color. It is unless you turn it off, for a game that has settings of its own for them.
+    pub follow_user_settings: bool,
     asset: Option<Handle<RuinHtml>>,
     pictures: Pictures,
     /// A `Document` is `Send` but not `Sync`, so it's only ever reached through `&mut`.
@@ -152,6 +155,7 @@ impl RuinPage {
             order: 0,
             visible: true,
             input: PageInput::default(),
+            follow_user_settings: true,
             asset,
             pictures: Pictures::default(),
             live: SyncCell::new(doc.map(Live::new)),
@@ -473,6 +477,9 @@ pub(crate) fn update_pages(
             doc.set_media_resolution(resolution);
         }
         doc.set_time(time.elapsed_secs_f64());
+        if page.follow_user_settings {
+            doc.follow_user_settings();
+        }
         page.pictures.tell(doc, live.drawn.generation, images.as_deref());
         page.pictures.list(images.as_deref(), &mut live.drawn.images);
         let view = Viewport {

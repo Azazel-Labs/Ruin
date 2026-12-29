@@ -291,10 +291,10 @@ fn an_absolutely_positioned_box_in_a_line_leaves_its_block_as_wide_as_its_text()
     check(&p, &[("a", [0.0, 0.0, 100.0, 20.0]), ("b", [0.0, 40.0, 60.0, 40.0])]);
 }
 
-/// Shrunk to fit, a box is as narrow as its widest word, which may be wider than its room; a line breaks between two
+/// Shrunk to fit, a box whose text wraps takes its room, or its widest word when that is wider; a line breaks between two
 /// inline boxes, so each is a word of its own.
 #[test]
-fn a_box_shrinks_to_its_widest_word() {
+fn a_box_shrinks_to_its_room_or_its_widest_word() {
     let p = laid(
         r#"<div style="position:relative;width:50px">
 <div id="a" style="position:absolute">XX XXX</div>
@@ -309,8 +309,30 @@ fn a_box_shrinks_to_its_widest_word() {
         &p,
         &[
             ("a", [0.0, 0.0, 60.0, 40.0]),
-            ("b", [0.0, 60.0, 40.0, 20.0]),
-            ("c", [0.0, 100.0, 40.0, 20.0]),
+            ("b", [0.0, 60.0, 50.0, 20.0]),
+            ("c", [0.0, 100.0, 50.0, 20.0]),
+        ],
+    );
+}
+
+/// A box as wide as it's set to breaks its lines there, however wide its widest word is: a word that may break breaks, and
+/// one that may not reaches out of it with the rest on lines of their own.
+#[test]
+fn a_box_narrower_than_its_widest_word_breaks_lines_at_its_width() {
+    let p = laid(
+        r#"<div id="a" style="width:50px;overflow-wrap:break-word">XXXXXXXXXXXX</div>
+<div id="b" style="width:10px">XX XXXX X</div>
+<div style="width:50px"><div id="c" style="overflow-wrap:break-word;border:5px solid">XXXXXXXX</div></div>
+<div id="d" style="width:50px;padding:5px;overflow-wrap:break-word;overflow:hidden">XXXXXXXXXXXX</div>"#,
+        "",
+    );
+    check(
+        &p,
+        &[
+            ("a", [0.0, 0.0, 50.0, 120.0]),
+            ("b", [0.0, 120.0, 10.0, 60.0]),
+            ("c", [0.0, 180.0, 50.0, 90.0]),
+            ("d", [0.0, 270.0, 60.0, 130.0]),
         ],
     );
 }

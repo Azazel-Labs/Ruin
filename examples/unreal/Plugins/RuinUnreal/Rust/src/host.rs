@@ -46,6 +46,9 @@ impl ViewBase for Host {
     fn in_world(&self) -> bool {
         false
     }
+    fn follows_user_settings(&self) -> bool {
+        false
+    }
     fn reads_blocks(&self) -> bool {
         false
     }

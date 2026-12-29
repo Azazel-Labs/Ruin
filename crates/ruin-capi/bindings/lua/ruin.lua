@@ -646,8 +646,9 @@ end
 ---@field triangles integer[] three corners a triangle, counted from 1, counterclockwise seen from outside when y goes up
 
 --- An outline (`page:outline`) with thickness, as triangles for a mesh. Its front's edge slopes in by `bevel`, in the
---- outline's own units, and by less in corners too tight for that. It takes up to a few milliseconds: keep it by its
---- shape's `key`, or make it on a thread of its own, since it needs no page.
+--- outline's own units, and by less in corners too tight for that. It takes up to a few milliseconds for a hundred
+--- curves and longer for more: keep it by its shape's `key`, or make it on a thread of its own, since it needs no page. An
+--- outline with far more in it than a letter or an icon has no triangles.
 ---@param outline ruin.Outline
 ---@param bevel number
 ---@return ruin.Solid

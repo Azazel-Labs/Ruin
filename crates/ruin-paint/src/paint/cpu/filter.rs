@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::paint::filter::{
-    FilterStep, apply_matrix, apply_tritone, blur_reach, blur_weight, mul_matrix, scaled_filter_reach, shadow_matrix,
+    FilterStep, apply_matrix, apply_tritone, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix,
 };
 
 /// What a filter's layer set aside while it's open: the clips and fade around it, which its result composites
@@ -68,17 +68,36 @@ impl Raster {
         self.alpha = f.alpha;
         // Where what the steps so far made isn't transparent, inside the limit: they run only there, growing it as
         // far as they reach, and read transparent pixels everywhere else, as they would running everywhere.
-        let Some(area) = self.drawn.replace(f.drawn) else {
+        let (Some(area), Some(out)) = (self.drawn.replace(f.drawn), self.shown()) else {
             self.keep(top);
             return;
         };
         let memory = (std::mem::take(&mut top.px), top.written.get());
-        let ((cur, written), area, m) = self.run_steps(memory, area, &f.steps, f.scale);
-        self.drawn.set(Region::union(self.drawn.get(), Some(area)));
+        let ((cur, written), area, m) = self.run_steps(memory, area, out, &f.steps, f.scale);
+        self.drawn.set(spare::add(self.drawn.get(), area));
         self.composite(&cur, area, m);
         top.px = cur;
         top.written.set(written);
         self.keep(top);
+    }
+
+    /// Where what a filter's steps make shows: inside the clips and the limit, and on the page alone, but for what's in
+    /// another filter, which carries what's past the page's edges onto it, or in a projection. None when none of it does.
+    fn shown(&self) -> Option<Region> {
+        let mut shown = self.limit;
+        if !self.layers.iter().any(|l| l.filter.is_some() || l.projection.is_some()) {
+            shown = shown.meet(self.page)?;
+        }
+        let Some(clip) = self.clips.last() else {
+            return Some(shown);
+        };
+        let [x0, y0, x1, y1] = clip.bounds;
+        shown.meet(Region {
+            x0: x0.floor().max(0.0) as usize,
+            y0: y0.floor().max(0.0) as usize,
+            x1: x1.ceil().max(0.0) as usize,
+            y1: y1.ceil().max(0.0) as usize,
+        })
     }
 
     /// Draws what's under `rect` so far in this layer, run through `steps`, over itself in `rect` through the
@@ -114,7 +133,7 @@ impl Raster {
         };
         let (src, written) = self.new_layer();
         let src = copy_region(src, &self.layers.last().expect("base layer").px, w, read);
-        let (cur, _, m) = self.run_steps((src, spare::add(written, read)), read, steps, scale);
+        let (cur, _, m) = self.run_steps((src, spare::add(written, read)), read, out, steps, scale);
         self.composite(&cur.0, out, m);
         self.give(cur);
     }
@@ -144,27 +163,34 @@ impl Raster {
     }
 
     /// Runs `steps` (their lengths times `scale`) over `cur`, transparent outside `area`: what they made, where
-    /// it isn't transparent, and the matrix still to apply to it (as the GPU's composite does).
+    /// it isn't transparent in `out`, and the matrix still to apply to it (as the GPU's composite does). Each step works
+    /// out only what comes to show in `out`, so outside that a layer may hold what an earlier step made.
     fn run_steps(
         &mut self,
         (mut cur, mut written): spare::Memory,
         mut area: Region,
+        out: Region,
         steps: &[FilterStep],
         scale: f32,
     ) -> (spare::Memory, Region, Option<[f32; 16]>) {
         let (w, h, l, space) = (self.w, self.h, self.limit, self.space);
-        let within = |r: Region| Region {
-            x0: r.x0.max(l.x0),
-            y0: r.y0.max(l.y0),
-            x1: r.x1.min(l.x1),
-            y1: r.y1.min(l.y1),
+        // What of `r` the steps from `i` on carry into `out`.
+        let shows = |r: Region, i: usize| {
+            let near = out.grown(scaled_filter_reach(&steps[i..], scale), w, h);
+            near.meet(l).and_then(|n| n.meet(r)).unwrap_or(Region::NONE)
+        };
+        let grown = |r: Region, by: f32| match r.area() {
+            0 => r,
+            _ => r.grown(by, w, h),
         };
         let mut m: Option<[f32; 16]> = None;
-        for step in steps {
+        for (i, step) in steps.iter().enumerate() {
+            area = shows(area, i);
             match *step {
                 FilterStep::Blur(sigma) => {
-                    area = within(area.grown(blur_reach(sigma * scale) as f32, w, h));
-                    (cur, written) = self.blurred::<0>((cur, written), sigma * scale, area);
+                    let from = area;
+                    area = shows(grown(from, blur_reach(sigma * scale) as f32), i + 1);
+                    (cur, written) = self.blurred::<0>((cur, written), sigma * scale, from, area);
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
                 FilterStep::Tritone {
@@ -189,12 +215,12 @@ impl Raster {
                     let (source, rest) = self.new_layer();
                     let mut source = (copy_region(source, &cur, w, area), spare::add(rest, area));
                     let reach = blur_reach(sigma * scale) as f32;
-                    let blur_area = within(area.grown(reach, w, h));
+                    let blur_area = shows(grown(area, reach), i);
                     // The shadow's color is the source's alpha times its own unless a matrix before it mixes the
                     // source's color in: then only alpha is blurred, the rest left transparent.
                     source = match m {
-                        None => self.blurred::<3>(source, sigma * scale, blur_area),
-                        Some(_) => self.blurred::<0>(source, sigma * scale, blur_area),
+                        None => self.blurred::<3>(source, sigma * scale, area, blur_area),
+                        Some(_) => self.blurred::<0>(source, sigma * scale, area, blur_area),
                     };
                     let shadow = mul_matrix(
                         &shadow_matrix(color),
@@ -202,14 +228,15 @@ impl Raster {
                     );
                     // Moved by whole pixels, as the GPU moves it.
                     let [dx, dy] = offset.map(|v| (v * scale).round());
-                    area = within(area.grown(dx.abs().max(dy.abs()) + reach, w, h));
+                    area = shows(grown(area, dx.abs().max(dy.abs()) + reach), i + 1);
+                    let b = blur_area;
                     let (mut out, rest) = self.new_layer();
                     for y in area.y0..area.y1 {
                         let sy = y as f32 - dy;
                         for x in area.x0..area.x1 {
                             let sx = x as f32 - dx;
                             let mut d = [0.0; 4];
-                            if sx >= l.x0 as f32 && sy >= l.y0 as f32 && sx < l.x1 as f32 && sy < l.y1 as f32 {
+                            if sx >= b.x0 as f32 && sy >= b.y0 as f32 && sx < b.x1 as f32 && sy < b.y1 as f32 {
                                 let s = source.0[sy as usize * w + sx as usize];
                                 if s[3] > 0.0 {
                                     blend(&mut d, space.in_srgb(s, |s| apply_matrix(&shadow, s)), 1.0);
@@ -235,95 +262,7 @@ impl Raster {
         }
         ((cur, written), area, m)
     }
-
-    /// `px` blurred by `sigma` inside the limit, along x then y, reading transparent outside it (as the GPU's two
-    /// passes do), in a layer of its own; `px`'s memory is kept for the next. Only `area` is worked out: it holds
-    /// every pixel the blur makes that isn't transparent. Only channels from `FIRST` on are blurred; the rest
-    /// come out transparent.
-    fn blurred<const FIRST: usize>(&mut self, (px, written): spare::Memory, sigma: f32, area: Region) -> spare::Memory {
-        let r = blur_reach(sigma) as i32;
-        if r == 0 {
-            return (px, written);
-        }
-        let weights: Vec<f32> = (-r..=r).map(|i| blur_weight(i, sigma)).collect();
-        let total: f32 = weights.iter().sum();
-        let (w, l) = (self.w, self.limit);
-        if area.x0 >= area.x1 || area.y0 >= area.y1 {
-            return (px, written);
-        }
-        // Each pass writes every pixel of `area` it reads after, so `across` needn't be cleared first.
-        let (mut across, across_written) = self.scratch();
-        // Each pixel takes the taps inside the limit, in order; a column's are rows of `across` added a row at
-        // a time, which reads it in order. Rows outside `area` are transparent and add nothing, so a column takes
-        // only those inside it.
-        let taps = |at: usize, lo: usize, hi: usize| {
-            let first = (at as i32 - r).max(lo as i32);
-            let end = (at as i32 + r + 1).min(hi as i32);
-            let k = (first - (at as i32 - r)) as usize;
-            (first.max(0) as usize..end.max(first) as usize, k)
-        };
-        // Rows are blurred apart from one another, on the renderer's threads when there's enough to share: each
-        // row's sums are the same however they're split. A small blur (a badge's shadow) stays on this thread, as
-        // handing it out costs more than it saves.
-        let row = (area.x1 - area.x0) * weights.len();
-        let pool = self.jobs.clone().filter(|_| row * (area.y1 - area.y0) >= BLUR_SPLIT);
-        let jobs: &dyn crate::jobs::Jobs = match &pool {
-            Some(p) => &**p,
-            None => &crate::jobs::Serial,
-        };
-        let least = (BLUR_RUN / row).max(1);
-        let mut workers = vec![(); jobs.threads().max(1)];
-        let mut rows: Vec<&mut [[f32; 4]]> = across[area.y0 * w..area.y1 * w].chunks_mut(w).collect();
-        crate::jobs::split(jobs, &mut rows, &mut workers, least, |_, start, run| {
-            for (j, out) in run.iter_mut().enumerate() {
-                let y = area.y0 + start + j;
-                let row = &px[y * w..(y + 1) * w];
-                for x in area.x0..area.x1 {
-                    let (from, k) = taps(x, l.x0, l.x1);
-                    let mut acc = [0.0f32; 4];
-                    for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
-                        for c in FIRST..4 {
-                            acc[c] += wt * s[c];
-                        }
-                    }
-                    out[x] = acc.map(|v| v / total);
-                }
-            }
-        });
-        drop(rows);
-        let mut down = px;
-        let mut rows: Vec<&mut [[f32; 4]]> = down[area.y0 * w..area.y1 * w].chunks_mut(w).collect();
-        crate::jobs::split(jobs, &mut rows, &mut workers, least, |_, start, run| {
-            for (j, row) in run.iter_mut().enumerate() {
-                let (from, k) = taps(area.y0 + start + j, area.y0, area.y1);
-                let out = &mut row[area.x0..area.x1];
-                out.fill([0.0; 4]);
-                for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
-                    let src = &across[sy * w + area.x0..sy * w + area.x1];
-                    for (d, s) in out.iter_mut().zip(src) {
-                        for c in FIRST..4 {
-                            d[c] += wt * s[c];
-                        }
-                    }
-                }
-                for d in out {
-                    *d = d.map(|v| v / total);
-                }
-            }
-        });
-        drop(rows);
-        self.give((across, spare::add(across_written, area)));
-        (down, spare::add(written, area))
-    }
 }
-
-/// How many taps' sums a blur's pass takes, at the least, to be shared across threads: a card's shadow (heroes'
-/// at 1x, from 11 million) or a page's backdrop, not a small badge's (decoration's, all under 7 million), which
-/// waking the threads costs more than it saves.
-const BLUR_SPLIT: usize = 1 << 23;
-
-/// About how many taps' sums a thread is given of a shared blur's pass, at the least.
-const BLUR_RUN: usize = 1 << 20;
 
 /// `src`'s pixels inside `l` copied into `dst`.
 fn copy_region(mut dst: Vec<[f32; 4]>, src: &[[f32; 4]], w: usize, l: Region) -> Vec<[f32; 4]> {

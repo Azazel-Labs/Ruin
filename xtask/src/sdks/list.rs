@@ -182,6 +182,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         NONE,
     ),
     platform(
+        "cloud-phone",
+        "Cloud Phone, a browser on a server for phones with buttons",
+        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node", "chrome"]],
+        NONE,
+    ),
+    platform(
         "android",
         "Android phones and tablets",
         &[ANDROID, &["aarch64-linux-android"]],
@@ -210,6 +216,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         "Android Automotive, the Android built into cars",
         &[ANDROID, &["x86_64-linux-android"]],
         &["android-emulator", "android-car-image"],
+    ),
+    platform(
+        "tv",
+        "Android TV and Google TV",
+        &[ANDROID, &["x86_64-linux-android"]],
+        &["android-emulator", "android-tv-image"],
     ),
     platform(
         "ios",
@@ -263,6 +275,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["node"],
     ),
     platform(
+        "flipper",
+        "Flipper Zero",
+        &[&["thumbv7em-none-eabihf"]],
+        &["flipper-emulator"],
+    ),
+    platform(
         "calculator",
         "TI-89",
         &[SMALL_CHIPS, &["calculator-assembler"]],
@@ -300,6 +318,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
     ),
     platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
     platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
+    platform(
+        "glasses",
+        "Smart glasses: Meta Ray-Ban Display and the Even Realities G2",
+        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node"]],
+        &["chrome"],
+    ),
 ];
 
 pub(crate) const TOOLS: &[Tool] = &[
@@ -324,6 +348,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
+    target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
     Tool {
         name: "rust-src",
         title: "The source of Rust's library, to build it for small chips",
@@ -401,14 +426,14 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks and the Pico's emulator",
+        title: "Node.js, for the web checks, the Pico's emulator and the glasses",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
     },
     Tool {
         name: "chrome",
-        title: "Chrome, for the web checks",
+        title: "Chrome, for the web checks and the glasses'",
         by_hand: &[(
             "",
             "Install it from https://www.google.com/chrome/, or set CHROME to a Chromium you have",
@@ -594,6 +619,16 @@ pub(crate) const TOOLS: &[Tool] = &[
             ),
         ]),
         disk: 5800,
+        ..TOOL
+    },
+    Tool {
+        name: "android-tv-image",
+        title: "A Google TV with Android 16, for the emulator",
+        how: How::Android(&[
+            (X64, "system-images;android-36;google-tv;x86_64", 1_010_386_331),
+            (ARM64, "system-images;android-36;google-tv;arm64-v8a", 995_232_986),
+        ]),
+        disk: 8400,
         ..TOOL
     },
     Tool {
@@ -1212,6 +1247,16 @@ pub(crate) const TOOLS: &[Tool] = &[
                 "sudo apt-get install qemu-system-x86, or your system's name for it",
             ),
         ],
+        ..TOOL
+    },
+    Tool {
+        name: "flipper-emulator",
+        title: "FlipperEmu, the Flipper Zero emulator, built from its source",
+        by_hand: &[
+            (LINUX, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+            (MAC, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+        ],
+        elsewhere: "It runs on Linux and macOS, so run examples/flipper/emulator/get.sh in WSL",
         ..TOOL
     },
     Tool {

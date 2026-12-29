@@ -688,6 +688,30 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touched"><p id="touch-word" style="margin: 4px">Marmalade</p><i data-color="c #00aa00"></i></div>
 <!-- touch selection: end -->
+<!-- first letter: start -->
+<style>
+#first-letter { color: #f00; font: 16px/1 sans-serif; }
+#first-letter span { color: #222; }
+#first-letter::first-letter { float: left; padding-left: 10px; font-size: 48px; line-height: 48px; color: #0000ff;
+                              background: #00aa00; }
+</style>
+<div class="t" id="first-letter" data-color="4 4 #00aa00; 4 44 #00aa00; 4 60 #ffffff">I<span>t starts</span></div>
+<!-- first letter: end -->
+<!-- first line: start -->
+<style>
+#first-line { color: #222; font: 16px/20px inter; }
+#first-line::first-line { color: #00aa00; background: #00aa00; font-size: 40px; line-height: 48px; }
+</style>
+<div class="t" id="first-line" data-color="4 24 #00aa00; 60 24 #00aa00; 100 60 #ffffff">First line here</div>
+<!-- first line: end -->
+<!-- counter padding: start (as wide as 007) -->
+<style>
+@counter-style smoke-pad { system: extends decimal; pad: 3 '0'; }
+#counter-pad span { display: inline-block; font: 20px/40px inter; counter-reset: padded 7; }
+#counter-pad span::before { content: counter(padded, smoke-pad); }
+</style>
+<div class="t" id="counter-pad"><span data-size="36.16 40" data-ink></span></div>
+<!-- counter padding: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }

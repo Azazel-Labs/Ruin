@@ -15,8 +15,8 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [features]
 # What a desktop game wants. `--no-default-features` leaves all of it out: name what you keep. For a platform where Ruin may
-# start no threads and ask the system nothing about its screens, that's `--no-default-features --features api`.
-default = ["api", "math", "screen", "threads"]
+# start no threads and ask the system nothing about its screens or its user, that's `--no-default-features --features api`.
+default = ["api", "math", "screen", "settings", "threads"]
 # Everything ruin.h declares, but for what's experimental. These five add functions: a library without one of them doesn't
 # have its functions. `cargo xtask wrappers` makes a header and wrappers with only what a library has.
 api = ["bind", "components", "gpu", "im", "views3d"]
@@ -35,6 +35,9 @@ views3d = []
 math = ["ruin/math"]
 # `ruin_screen_density_for_window` measures a window's screen, on Windows. Without it, it says it doesn't know.
 screen = ["ruin/screen"]
+# `ruin_document_follow_user_settings` asks the system whether the user wants less motion, more contrast and so on. Without
+# it, it changes nothing.
+settings = ["ruin/settings"]
 # Big batches of work are split across rayon's global pool, as a Rust user of Ruin gets them. Without it, a document works
 # on the thread that updates it, unless it's given the engine's own workers (`ruin_jobs_new`).
 threads = ["ruin/threads"]

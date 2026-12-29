@@ -15,7 +15,9 @@ is timed on the CPU the way an app would run it:
 Every library uploads the same way, on the same device: written into a wgpu staging belt with the copies into
 its GPU buffers recorded, as their wgpu renderers do, and submitted after the timed frame
 ([`src/upload.rs`](src/upload.rs)). The immediate mode libraries upload their whole frame, as they must; Ruin
-uploads what changed. Without a GPU adapter no library uploads, and the run says so.
+uploads what changed. Without a GPU adapter no library uploads, and the run says so. A software driver makes the
+copies on threads of its own while the next frame is timed, so on Linux the workflow keeps the bench to a thread of
+each of two cores ([`history/two-cores.sh`](history/two-cores.sh)): sharing a core, short frames took twice as long.
 
 This is a workspace of its own, so these libraries never become dependencies of Ruin's crates.
 

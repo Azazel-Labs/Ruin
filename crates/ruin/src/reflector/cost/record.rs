@@ -32,12 +32,21 @@ struct Bar {
 
 /// What a button of the recorder's asks.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Ask {
+pub(crate) enum Ask {
     Record,
     Save,
     Step(isize),
     Rebuilt(bool),
     Live,
+}
+
+/// The recorder's controls, for the Draw section to have too.
+#[derive(Clone)]
+pub(crate) struct Reel {
+    pub ask: Var<Option<Ask>>,
+    pub recording: Var<bool>,
+    /// The recorded frame shown, by the page's update it was; `None` for the live frame.
+    pub pinned: Var<Option<u64>>,
 }
 
 /// What the section is to show after the recorder's controls were taken in.
@@ -60,6 +69,8 @@ pub(crate) struct RecordView {
     any: Var<bool>,
     status: Var<String>,
     bars: Var<Vec<Bar>>,
+    /// How many times the status and the strip were brought up to date.
+    reads: u64,
     /// Frames recorded since the status was last brought up to date.
     since: usize,
     /// Whether the frames are from a file: their element ids name another page's.
@@ -116,6 +127,7 @@ impl RecordView {
             any,
             status,
             bars,
+            reads: 0,
             since: 0,
             opened: false,
             saves: Saves::default(),
@@ -124,6 +136,19 @@ impl RecordView {
 
     pub(crate) fn recorder(&self) -> &FrameRecorder {
         &self.recorder
+    }
+
+    pub(crate) fn reel(&self) -> Reel {
+        Reel {
+            ask: self.ask.clone(),
+            recording: self.recording.clone(),
+            pinned: self.pinned.clone(),
+        }
+    }
+
+    /// A number that changes when the recorder has something new to show.
+    pub(crate) fn reads(&self) -> u64 {
+        self.reads
     }
 
     /// Whether `page`'s last update is one to record.
@@ -254,6 +279,7 @@ impl RecordView {
     /// Brings the status and the strip up to date with the frames recorded.
     fn read(&mut self) {
         self.since = 0;
+        self.reads += 1;
         let frames = self.recorder.frames();
         let on = self.recorder.is_recording();
         if self.recording.peek() != on {

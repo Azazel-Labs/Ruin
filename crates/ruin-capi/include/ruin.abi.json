@@ -3792,6 +3792,13 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_follow_user_settings",
+     "docs": "Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast\n(`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark\n(`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the\nsystem once a second, for all the documents that call it.\n\nWindows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its\nsettings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system\nyourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those\nto something else than the system says stays. A game with settings of its own for all of this needn't call it.\n\n# Safety\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_media_preferences",
      "docs": "Reads the document's host preferences. On error returns defaults and sets the thread's last status.\nLive reload through `ruin_document_keep_state_from` carries these preferences to the replacement document.\n\n# Safety\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
@@ -16012,7 +16019,7 @@
   },
   {
    "name": "shapes",
-   "docs": "## A page's shapes\n\nWhat a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its\nplace and its color at that moment of a transition, and the curves around it. An engine makes something else of them\nthan a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,\nafter `ruin_document_update`:\n\n```c\nsize_t count;\nconst RuinShape *shapes = ruin_document_shapes(doc, &count);\nfor (size_t i = 0; i < count; i++) {\n    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.\n    Mesh *mesh = find_mesh(shapes[i].key);\n    RuinShapeOutline outline;\n    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)\n        mesh = make_mesh(shapes[i].key, &outline);\n    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);\n}\n```\n\nFor a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the\noutline and call it on a thread that no frame waits for, and show the letter once it's there.",
+   "docs": "## A page's shapes\n\nWhat a page draws, as shapes rather than pixels: each letter, box, border and vector path, with its element, its\nplace and its color at that moment of a transition, and the curves around it. An engine makes something else of them\nthan a picture: solid letters, particles that each have a place on a word, a spline to string beads on. Once a frame,\nafter `ruin_document_update`:\n\n```c\nsize_t count;\nconst RuinShape *shapes = ruin_document_shapes(doc, &count);\nfor (size_t i = 0; i < count; i++) {\n    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.\n    Mesh *mesh = find_mesh(shapes[i].key);\n    RuinShapeOutline outline;\n    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)\n        mesh = make_mesh(shapes[i].key, &outline);\n    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);\n}\n```\n\nFor a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds for a hundred\ncurves and longer for more, so copy the outline and call it on a thread that no frame waits for, and show the letter once\nit's there.",
    "items": [
     {
      "kind": "constant",
@@ -16255,7 +16262,7 @@
     {
      "kind": "function",
      "name": "ruin_shape_outline_solid",
-     "docs": "Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in\nby `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0\nleaves it square. A line with a width (`stroke`) is as wide as that.\n\nIt needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame\nwaits for, and keep them by their shape's `key`.\n\n# Safety\n\n`outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.",
+     "docs": "Makes a solid thing of an outline, at `out`: its front, its back and the sides between them. The front's edge slopes in\nby `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0\nleaves it square. A line with a width (`stroke`) is as wide as that.\n\nIt needs no document, and any thread may call it. It takes up to a few milliseconds for a hundred curves and longer for\nmore, so make them on a thread that no frame waits for, and keep them by their shape's `key`. An outline with far more in\nit than a letter or an icon, such as a line that crosses itself thousands of times, is too much: `corner_count` and\n`index_count` are then 0, as for one with nothing to fill.\n\n# Safety\n\n`outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.",
      "params": [
       {
        "name": "outline",

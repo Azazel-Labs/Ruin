@@ -47,7 +47,8 @@ namespace Ruin
         /// <summary>
         /// It with thickness, as triangles for a mesh: a front whose edge slopes in by <paramref name="bevel"/> (in the outline's own
         /// units, and by less in corners too tight for that), a back, and the sides between them. Any thread may call it. It
-        /// takes up to a few milliseconds, so do it on one that no frame waits for.
+        /// takes up to a few milliseconds for a hundred curves and longer for more, so do it on one that no frame waits for.
+        /// An outline with far more in it than a letter or an icon has no triangles.
         /// </summary>
         public unsafe ShapeSolid Solid(float bevel)
         {
@@ -329,6 +330,14 @@ namespace Ruin
         }
 
         double time;
+
+        /// <summary>
+        /// Tells the page what the player set in their system: less motion (<c>prefers-reduced-motion</c>), more contrast
+        /// (<c>prefers-contrast</c>), the text size (<c>env(preferred-text-scale)</c>) and the accent color. Call it each
+        /// frame, before the update: it asks the system once a second. What the game sets to something else stays.
+        /// </summary>
+        public void FollowUserSettings() =>
+            RuinException.Check(Keep(RuinNative.ruin_document_follow_user_settings(Raw)), "ruin_document_follow_user_settings");
 
         /// <summary>
         /// Brings the frame up to date for a target <paramref name="width"/> by <paramref name="height"/> pixels at

@@ -74,6 +74,7 @@ mod exact;
 mod fallback;
 mod filter;
 mod filter_animation;
+pub(crate) mod heat;
 mod host_animation;
 mod image_batches;
 mod letters;

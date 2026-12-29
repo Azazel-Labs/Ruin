@@ -32,6 +32,13 @@ impl<T> Pool<T> {
             self.0.borrow_mut().push(vec);
         }
     }
+
+    /// Lets go of every spare vector. A thread's pools go with it, but a small device's are there for good
+    /// (`examples/small`), and one that runs a program inside its firmware wants the memory back.
+    #[allow(dead_code)]
+    pub(crate) fn empty(&self) {
+        self.0.take();
+    }
 }
 
 /// Gives `vec` back to `pool`, unless the thread is shutting down and its pools are gone.
@@ -114,5 +121,7 @@ mod tests {
         let ptr = c.as_ptr();
         drop(c);
         assert_eq!(Scratch::take(&NUMBERS).as_ptr(), ptr);
+        NUMBERS.with(Pool::empty);
+        assert_eq!(Scratch::take(&NUMBERS).capacity(), 0, "all let go of");
     }
 }

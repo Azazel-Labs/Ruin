@@ -23,10 +23,16 @@ cd examples/gba
 agb, the crate that starts the program, uses features Rust hasn't finished. CI builds with Rust 1.100.0, so if a newer one
 can't, run `RUSTUP_TOOLCHAIN=1.100.0 ./build.sh` after installing that and its `rust-src` and `llvm-tools`.
 
-Open `out/lantern-bay.gba` in mGBA. Select shows how long each frame takes. On Windows, run the scripts in Git Bash.
+Open `out/lantern-bay.gba` in mGBA. Select shows the longest frame since you last pressed a button, once the menu is still:
+a picture is late if it's over 16.74 ms. On Windows, run the scripts in Git Bash.
 
 A real console looks for Nintendo's logo at the start of a cartridge and won't start one without it. It isn't in this one:
-that part is empty, which mGBA doesn't mind.
+that part is empty, which mGBA doesn't mind. agb's own tool makes a cartridge that has it:
+
+```sh
+cargo install agb-gbafix
+agb-gbafix target/armv4t-none-eabi/release/lantern-bay -o out/console.gba -t "LANTERN BAY"
+```
 
 ## Checking it
 
@@ -34,7 +40,7 @@ that part is empty, which mGBA doesn't mind.
 |---|---|
 | `cargo test` | Presses buttons at random for 20,000 frames in a pretend console, and checks that drawing and laying out only what changed match doing all of it, that nothing is ever drawn where it shows, and that the page looks like Ruin's own picture of it. |
 | `./mgba.sh` | Fetches mGBA's source and builds its library. |
-| `./play.sh` | Plays the cartridge in mGBA with no window, presses the buttons in [`tests/steps.txt`](tests/steps.txt), and compares every picture with the pretend console's. It says how long each frame took, and fails when one is late. |
+| `./play.sh` | Plays the cartridge in mGBA with no window, presses the buttons in [`tests/steps.txt`](tests/steps.txt), and compares every picture with the pretend console's. It says how long each frame took, and fails when one is late. `ROM=out/console.gba BIOS=bios.bin ./play.sh` starts the other one through a BIOS, as a console does, and checks its logo: [this one](https://github.com/Cult-of-GBA/BIOS) is free. |
 
 CI does the first and builds the cartridge for each change, and plays it every night.
 

@@ -1332,7 +1332,7 @@ impl Raster {
             false => Some(path_mask(path, t, style, sub)),
         };
         let mask = fresh.as_ref().or_else(|| cache.get(&key)).expect("a path's mask");
-        let (mx, my) = (ox as i32 + mask.x, oy as i32 + mask.y);
+        let (mx, my) = ((ox as i32).saturating_add(mask.x), (oy as i32).saturating_add(mask.y));
         match brush {
             Brush::Solid(c) => self.mask(mask, mx, my, self.space.ink(premul(*c)), None),
             Brush::Gradient(g) => {

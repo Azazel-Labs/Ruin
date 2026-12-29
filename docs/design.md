@@ -754,7 +754,7 @@ What goes over the link:
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
 
-**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Pebble, TI-89)
+**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89)
 have no `Document`, so no `FrameCapture` either. They have a small module of their own, which says where the boxes are,
 which of them were drawn again and why, how long that took, and what's on the screen: `ruin_small::inspect` on the
 device, 4 KB of the Playdate's program, and
@@ -861,14 +861,17 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 `:in-range` and `:out-of-range`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
 `:nth-last-of-type()`, `:first-of-type`, `:last-of-type` and `:only-of-type` (`odd`, `even`, `3`, `2n+1`, `-n+3`), for drag and drop `:-ruin-drag`, `:-ruin-drop` (`:-ruin-drop(valid)`) and `:-ruin-drop(active)`, and Ruin's `:nav-blocked` and `:nav-blocked()` (see [input](input.md)).
-The pseudo-elements are `::before`, `::after` and `::marker`. Sibling combinators follow
+Sibling combinators follow
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
 The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the element a field shows its text in, while
-that's its placeholder) and `::selection` (`color` and `background-color`; it's no box, so its rules are matched when a
-selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last two keeps the
-declarations that apply to it, and warns about the rest.
+that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
+document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place), `::first-line` (each element with text in
+the line gets a node that has its style there and is never rendered; the text is laid out in those styles for its first
+line, and what's after it in its own) and `::selection` (`color` and `background-color`; it's no box, so its rules are
+matched when a selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last
+four keeps the declarations that apply to it, and warns about the rest.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -1246,13 +1249,21 @@ color preference; `(prefers-color-scheme)` is true for either value. Reduced mot
 comparisons are invalid/unknown, including under negation. They work in nested queries and sheet attributes.
 
 The application supplies platform settings or its own overrides on the document-owning thread. The core
-does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
+does not poll the OS unless it's asked to (below), infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
 page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
 right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
-dark look nobody tried would come up in half of one. On
+dark look nobody tried would come up in half of one. That's `Document::set_user_settings(UserSettings)`: each of its
+fields is `None` where the system doesn't say, and the page remembers what it was last told, so that one an app or a game
+set to something else stays (`document/user_settings.rs`).
+
+A host with a window of its own calls `Document::follow_user_settings` each frame, with the feature `settings`
+(`ruin_document_follow_user_settings` in C). `src/settings.rs` reads the system once a second for every page that calls it,
+and asks it for no callbacks, as an engine may let go of the library that Ruin is in: once no page follows it, no thread or
+handler of it is left. The engine integrations call it; the playground sends what the browser's media queries say
+(`Message::Prefers`). On
 phones the window also sets the safe area insets and text scale below. It asks Android through JNI
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
@@ -1852,7 +1863,9 @@ passes and the composites growing them back draw with a fragment shader of their
 so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
 case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only
 where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
-full size, including input outside the requested image that a filter brings into view.
+full size, including input outside the requested image that a filter brings into view. It takes only the taps that have
+something to read, for the pixels that show. From a reach of 256 pixels on, it slides sums of five cosines along instead
+of taking hundreds of taps for each pixel (`paint/cpu/blur.rs`), whose work doesn't grow with the reach.
 
 `filter` and `backdrop-filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
 pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe
@@ -2845,12 +2858,12 @@ classes a page names its parts with) followed by the system's own sheet, all in 
 - Light and dark come from winit on Windows, macOS and the web, from the settings portal on Linux, and from the system
   itself on Android and iOS, as the text size does.
 - On Windows the window reads the accent color, the text size and whether animations are on from
-  `Windows.UI.ViewManagement.UISettings` (`window/settings.rs`), through the `windows` crate, whose calls to it are
+  `Windows.UI.ViewManagement.UISettings` (`src/settings.rs`), through the `windows` crate, whose calls to it are
   safe. Windows tells of a change on a thread of its own, which wakes the window's. What an app set itself
   (`Options::media_preferences`) stays.
 - A Mac's accent color and Reduce Motion come from AppKit through `objc2-app-kit`, read again when the window is back
   in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
-  (a small client of Ruin's own, `window/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
+  (a small client of Ruin's own, `src/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
   `contrast` and `reduced-motion`, and GNOME's text size and animation setting.
 - A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
   the Mac (`Document::place_pickers`), and under the select elsewhere.
@@ -3016,7 +3029,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 |---|---|
 | Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
 | Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
-| Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `pad`, `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
+| Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
 | Selectors (G17) | Column combinators. |
 | Animation (G18) | `list-style-image` doesn't animate. Animating a box from its old place to its new one (FLIP) is a proposal. |
@@ -3295,6 +3308,17 @@ differences, not a claim of complete browser compatibility. The
 
 ### Text, controls and focus
 
+- **First lines:** when an outer block and an inner one that starts with the same line both have a `::first-line` rule,
+  the inner one's applies alone, where CSS nests them. An element in the line inherits from it, but a value the element
+  sets to just what its block has counts as inherited, and lengths in `em` stay as they were measured in the block.
+  A `text-transform` in the line that would change how many bytes a letter takes (`ß` to `SS`) is left as the block's.
+  An inline element's own background in the line is as tall as its font is outside it. A block with `text-fit: box`,
+  and a text field, have none.
+- **First letters:** when an outer block and an inner one that starts with the same letter both have a `::first-letter`
+  rule, the inner one's applies alone, where CSS nests them. The letter inherits from the element its text is in, but a
+  value its rule sets to just what the block has counts as inherited, and lengths in `em` stay as they were measured in
+  the block. Punctuation in another element than its letter (`<q>`'s marks) is styled without the letter. A text field's
+  text has none.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
   with no padding or border between) but not inline boxes, which warn; and not vertical lines, which are left as
   they are. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own
@@ -3553,7 +3577,8 @@ differences, not a claim of complete browser compatibility. The
 - **Line clamping:** `line-clamp` counts the lines of a block's own text, not those of blocks inside it, and
   the lines it cuts are dropped (as the standard property's `continue: discard`), the box as tall as the lines it
   keeps. An inline box on a cut line sits just below the text, hidden only where the block clips. Its ellipsis
-  is always `…` (no `block-ellipsis` string). `display: -webkit-box` and `-webkit-box-orient`, which the prefixed
+  is always `…` (no `block-ellipsis` string), and comes after the last letter with room for it, where the standard
+  goes back to where the line may break. `display: -webkit-box` and `-webkit-box-orient`, which the prefixed
   property needed in browsers, aren't supported and are warnings: the clamp works on a block without them.
 - **Individual transforms:** `translate`, `rotate` and `scale` animate as one transform with `transform`: a
   transition on any of the four starts for a change to any of them, and `!important` on one keeps animations off
@@ -3716,6 +3741,12 @@ differences, not a claim of complete browser compatibility. The
   between the keys included, and sends the keys that `Renderer::redrawn` covers. Its keys are touches, each by a user of its
   own. CI runs it over USB against a virtual one (Linux's `uhid`); no real one has been tried, so how fast one takes
   pictures in isn't known. Decks of other sizes, their knobs and their touch strips aren't covered.
+- **Smart glasses:** [the sample](../examples/glasses/README.md) has its page compiled ahead of time, as the other small
+  devices do (`examples/small`), since all of Ruin takes too long to download over the glasses' link. Meta Ray-Ban Display
+  runs it in its browser, in a canvas. For the Even Realities G2, a page on the phone draws, brings colors to 16 levels of
+  light and sends the four pictures that fill the screen, each only when it changed. CI compares every pixel in Chrome and
+  in Even's simulator. No real pair has been tried: whether Meta's browser runs WebAssembly isn't documented, and how fast
+  a G2 takes pictures in isn't known.
 - **A page shown somewhere else:** the feature `cast` ([guide](cast.md)). It's one stream with different players at its
   end: a browser's (`player.js`, for OBS and Twitch) and Ruin's own (`cast::Player`). The tree keeps a list of the nodes
   touched since the last look (`ruin-css`'s `dom::touched`, off until something watches), and `cast::Source` compares
@@ -3723,6 +3754,9 @@ differences, not a claim of complete browser compatibility. The
   numbered and in order; a list that grew too long, or another document, compares everything. Tests make random changes
   and compare the player's page and pixels with the source's after each, for someone who came late too. Canvases, 3D
   views and app-drawn controls don't go. A binary form of a step, the C API and the engines remain open.
+- **Cloud Phone:** [the sample](../examples/cloud-phone/README.md) puts a `cast::Source` and `player.js` in one web page, so
+  that the browser on Cloud Phone's servers draws text and boxes of its own rather than a canvas. Focus goes beside the
+  steps, by `Source::id`. WebAssembly runs there; the sample has run only in Chrome set up like the phone.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a

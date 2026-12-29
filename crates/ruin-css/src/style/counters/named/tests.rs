@@ -37,7 +37,7 @@ fn descriptors_validate_individually_and_invalid_rules_do_not_replace_valid_rule
 @counter-style signs {system:numeric;symbols:zero one;negative:'(' ')';range:infinite infinite}
 @counter-style fixed {system:fixed -1;symbols:A B C}
 @counter-style sums {system:additive;additive-symbols:A 3,2 B;additive-symbols:2 B,3 A}
-@counter-style unsupported {symbols:X;pad:3 '0';speak-as:words;future:yes}
+@counter-style unsupported {symbols:X;pad:-3 '0';speak-as:words;future:yes}
 "#,
     );
     assert_eq!(diags.len(), 10, "{diags:?}");
@@ -228,5 +228,41 @@ fn predefined_boundaries_fallback_dependencies_and_direction_follow_the_standard
         ("japanese-informal", -1001, "マイナス千一"),
     ] {
         assert_eq!(builtin_format(name, value), want, "{name}/{value}");
+    }
+}
+
+#[test]
+fn padding_counts_characters_and_signs() {
+    let (r, d) = registry(
+        r#"
+@counter-style three{system:extends decimal;pad:3 '0'}
+@counter-style other-way{system:extends decimal;pad:'-' 4;negative:'(' ')'}
+@counter-style emoji{system:cyclic;symbols:'\1F44D\1F3FD';pad:3 '\2B50\FE0F'}
+@counter-style child{system:extends three;suffix:')'}
+@counter-style wider{system:extends decimal-leading-zero;pad:4 '0'}
+@counter-style none{system:extends decimal-leading-zero;pad:0 '0'}
+@counter-style nothing{system:extends decimal;pad:3 ''}
+@counter-style huge{system:extends decimal;pad:2000000000 'ab';fallback:lower-alpha}
+"#,
+    );
+    // `none` isn't a name.
+    assert_eq!(d.len(), 1, "{d:?}");
+    for (name, value, want) in [
+        ("three", 7, "007"),
+        ("three", 1234, "1234"),
+        ("three", -7, "-07"),
+        ("three", -77, "-77"),
+        ("other-way", 5, "---5"),
+        ("other-way", -5, "(-5)"),
+        ("emoji", 1, "\u{2b50}\u{fe0f}\u{2b50}\u{fe0f}\u{1f44d}\u{1f3fd}"),
+        ("child", 7, "007"),
+        ("wider", 7, "0007"),
+        ("nothing", 7, "7"),
+        ("huge", 2, "b"),
+        ("decimal-leading-zero", 7, "07"),
+        ("decimal-leading-zero", -7, "-7"),
+        ("decimal-leading-zero", 0, "00"),
+    ] {
+        assert_eq!(style(&r, name).format(value), want, "{name} {value}");
     }
 }

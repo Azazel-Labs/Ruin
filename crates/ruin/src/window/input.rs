@@ -90,7 +90,7 @@ pub(crate) enum Input {
     /// The text size the user asks the system for, over its usual size.
     TextScale(f32),
     /// The rest of the system's settings, as the window opened or since one changed.
-    Settings(crate::window::settings::Settings),
+    Settings(crate::document::UserSettings),
     /// Whether the screen is round, and whether it's dimmed and seldom drawn: a watch's.
     Screen {
         round: bool,

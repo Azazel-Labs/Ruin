@@ -129,6 +129,9 @@ pub(crate) struct Rare {
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     bands: Option<Arc<[Band]>>,
+    /// See [`LeafContent::first`]. The leaf's content is then what the first line and the others have, as they were
+    /// last laid out.
+    pub(crate) first: Option<Box<FirstLine>>,
 }
 
 impl Rare {
@@ -137,13 +140,15 @@ impl Rare {
         fit: Option<crate::text::TextFit>,
         floats: Option<Arc<[u32]>>,
         held: Option<Arc<[u32]>>,
+        first: Option<Box<FirstLine>>,
     ) -> Option<Box<Rare>> {
-        let any = fit.is_some() || floats.is_some() || held.is_some();
+        let any = fit.is_some() || floats.is_some() || held.is_some() || first.is_some();
         any.then(|| {
             Box::new(Rare {
                 fit,
                 floats,
                 held,
+                first,
                 ..Rare::default()
             })
         })
@@ -292,6 +297,9 @@ pub(crate) struct LeafContent {
     /// For each of `floats`, the index in its text's spans of the inline element that is the positioned box's
     /// containing block, or `u32::MAX`. `None` when no inline element in it holds one.
     pub(crate) held: Option<Arc<[u32]>>,
+    /// Its text in its block's `::first-line`, if it starts one: then it's laid out in that and its own (see
+    /// [`FirstLine`]).
+    pub(crate) first: Option<Box<FirstLine>>,
 }
 
 impl Leaf {
@@ -313,6 +321,24 @@ impl Leaf {
     /// Where floats beside it narrow its lines, as the last pass laid it out.
     pub(crate) fn bands(&self) -> Option<&Arc<[Band]>> {
         self.rare.as_ref()?.bands.as_ref()
+    }
+
+    /// See [`LeafContent::first`].
+    pub(crate) fn first(&self) -> Option<&FirstLine> {
+        self.rare.as_ref()?.first.as_deref()
+    }
+
+    /// Its lines as `params` has them, beside `bands`, for something asked of them rather than to be painted.
+    pub(crate) fn laid(&mut self, engine: &mut TextEngine, params: &ParagraphParams, bands: &[Band]) -> Arc<Paragraph> {
+        if let Some(p) = self.first_lines(engine, params, bands, false) {
+            return p;
+        }
+        let (text, runs) = (&self.content.text, &self.content.runs);
+        if bands.is_empty() {
+            engine.layout_unaligned(text, runs, params).0
+        } else {
+            engine.layout_around(text, runs, params, bands)
+        }
     }
 
     pub(crate) fn params(&self, width: Option<f32>, align: crate::text::TextAlign) -> ParagraphParams {
@@ -337,6 +363,13 @@ impl Leaf {
         rect: Rect,
     ) -> (Arc<Paragraph>, crate::text::TextAlign) {
         let width = rect.w + 1e-3;
+        if self.first().is_some() {
+            let params = self.params(Some(width), self.align);
+            let bands = self.bands().cloned();
+            if let Some(p) = self.first_lines(engine, &params, bands.as_deref().unwrap_or(&[]), true) {
+                return (p, crate::text::TextAlign::Left);
+            }
+        }
         if let Some(bands) = self.bands() {
             let params = self.params(Some(width), self.align);
             let p = engine.layout_around(&self.content.text, &self.content.runs, &params, bands);
@@ -376,8 +409,11 @@ impl Leaf {
     /// Its unwrapped paragraph, if that's how it's laid out at `limit` (or unwrapped): when it doesn't wrap, or
     /// fits unbroken, as [`TextEngine`] has it.
     pub(crate) fn fitting(&mut self, engine: &mut TextEngine, limit: Option<f32>) -> Option<&Arc<Paragraph>> {
-        // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are.
-        if self.bands().is_some() && limit.is_some() {
+        // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are. Nor are they with
+        // a first line of its own style, laid out apart.
+        if let Some(rare) = &self.rare
+            && (rare.first.is_some() || rare.bands.is_some() && limit.is_some())
+        {
             return None;
         }
         if self.unwrapped.is_none() {
@@ -421,6 +457,9 @@ impl Leaf {
     /// Lets the engine forget its paragraph: it's laid out no more (unless another leaf has it). A flex row's
     /// text was measured from the cache as the row was laid out (see [`Walk::flex_text`]).
     pub(crate) fn forget(&self, engine: &mut TextEngine) {
+        if self.first().is_some() {
+            return;
+        }
         match &self.unwrapped {
             Some(Some((Some(key), p))) => engine.forget_unwrapped(*key, p),
             _ if self.fresh && !self.cached && self.place.is_none() => {}
@@ -433,8 +472,7 @@ impl Leaf {
         }
     }
 
-    /// Takes new content, dropping what was measured of the old.
-    /// Takes new content, keeping the old in `spare` to fill again.
+    /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
     pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
         let old = std::mem::replace(&mut self.content, c.content);
         if spare.len() < SPARE_TEXTS {
@@ -449,7 +487,7 @@ impl Leaf {
         self.wrap_style = c.wrap_style;
         // Where its box had room for it and where floats left it stay until it's laid out again.
         let old = self.rare.take();
-        self.rare = Rare::of(c.fit, c.floats, c.held);
+        self.rare = Rare::of(c.fit, c.floats, c.held, c.first);
         if let Some(old) = old
             && (old.room.is_some() || old.bands.is_some())
         {
@@ -488,6 +526,9 @@ impl Leaf {
     /// Takes the sizes of the inline boxes in its text, in the text's order, dropping what was measured if they
     /// changed.
     pub(crate) fn set_boxes(&mut self, boxes: &[crate::text::InlineBox]) {
+        if let Some(first) = self.rare.as_mut().and_then(|r| r.first.as_mut()) {
+            first.set_boxes(boxes);
+        }
         let now = self.content.runs.iter().filter_map(|r| r.inline_box.as_deref());
         if now.eq(boxes.iter()) {
             return;
@@ -544,20 +585,17 @@ impl Leaf {
     /// of an absolutely positioned box in it: from where its first line's part starts to where its last line's
     /// ends, across its lines' heights. `None` for one with no text, which has no box to hold anything.
     pub(crate) fn span_area(
-        &self,
+        &mut self,
         engine: &mut TextEngine,
         width: f32,
         bands: &[Band],
         span: usize,
     ) -> Option<crate::flow::Rect<f32>> {
-        let range = self.content.spans.get(span)?.range.clone();
+        // Of its own spans, without what styles its first line.
+        let own = self.first().map_or(&self.content, |f| &f.rest);
+        let range = own.spans.get(span)?.range.clone();
         let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
-        let (text, runs) = (&self.content.text, &self.content.runs);
-        let p = if bands.is_empty() {
-            engine.layout_unaligned(text, runs, &params).0
-        } else {
-            engine.layout_around(text, runs, &params, bands)
-        };
+        let p = self.laid(engine, &params, bands);
         // Each line it's on, and how far across that line its part reaches.
         let mut parts = p.lines.iter().filter_map(|line| {
             let shift = line.shift(width + 1e-3, self.align);
@@ -586,15 +624,10 @@ impl Leaf {
 
     /// The line a float or a positioned box at byte `at` of the text is met in, laid out `width` wide beside
     /// `bands`: the one the text before it ends on, or the next after a line break.
-    pub(crate) fn line_at(&self, engine: &mut TextEngine, width: f32, bands: &[Band], at: usize) -> LineAt {
+    pub(crate) fn line_at(&mut self, engine: &mut TextEngine, width: f32, bands: &[Band], at: usize) -> LineAt {
         let params = self.params(Some(width + 1e-3), crate::text::TextAlign::Left);
-        let (text, runs) = (&self.content.text, &self.content.runs);
-        let p = if bands.is_empty() {
-            engine.layout_unaligned(text, runs, &params).0
-        } else {
-            engine.layout_around(text, runs, &params, bands)
-        };
-        let before = text[..at].trim_end_matches(' ');
+        let p = self.laid(engine, &params, bands);
+        let before = self.content.text[..at].trim_end_matches(' ');
         let fresh = before.is_empty() || before.ends_with('\n');
         let line = if fresh {
             p.lines.iter().find(|l| l.range.start >= before.len())
@@ -655,6 +688,14 @@ impl Leaf {
         p.lines.last().map_or(0.0, |l| l.top + l.height)
     }
 
+    /// How far down a content box as big as `room` its text starts, as `align-items` places a flex row's lone item.
+    pub(crate) fn lowered(&mut self, engine: &mut TextEngine, room: crate::flow::Size<f32>) -> f32 {
+        match self.place.and_then(|p| p.align).filter(|a| *a != 0.0) {
+            Some(share) => share * (room.height - self.text_bottom(engine, room.width)),
+            None => 0.0,
+        }
+    }
+
     /// The first and last baselines of its text laid out `width` wide, from its top; `None` with no lines.
     pub(crate) fn baselines(&mut self, engine: &mut TextEngine, width: f32) -> Option<(f32, f32)> {
         let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
@@ -686,20 +727,39 @@ impl Leaf {
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
             let params = self.params(Some(w), self.align);
-            let (_, height) = engine.measure_around(&self.content.text, &self.content.runs, &params, bands);
+            let height = match self.first_lines(engine, &params, bands, false) {
+                Some(p) => p.height,
+                None => {
+                    engine
+                        .measure_around(&self.content.text, &self.content.runs, &params, bands)
+                        .1
+                }
+            };
             return crate::flow::Size {
                 width: known.width.unwrap_or(w),
                 height: known.height.unwrap_or(height),
             };
         }
-        // A flex row's lone item is as wide as flex layout makes it, which is the row's width when it shrinks to fit
-        // (as CSS fit-content is), not its widest line's.
+        // Text that wraps to fit the room there is takes all of it (as CSS fit-content is), not its widest line's
+        // width. A flex row's lone item does by a width that's known too, as flex layout makes it that wide.
         if self.wrap
-            && self.place.is_some()
+            && (self.place.is_some() || known.width.is_none() && self.fit().is_none())
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
+            // Most text fits as it is, unwrapped.
+            if let Some(p) = self.fitting(engine, Some(w)).filter(|p| p.content_width <= w) {
+                return crate::flow::Size {
+                    width: known.width.unwrap_or(p.content_width),
+                    height: known.height.unwrap_or(p.height),
+                };
+            }
             let width = self.flex_width(engine, w);
-            let height = self.measured(engine, Some(width)).1;
+            // `w` may be the width its box is set to, narrower than its widest word: that's where its lines break.
+            let height = match width_only {
+                true => 0.0,
+                false if self.place.is_some() => self.measured(engine, Some(width)).1,
+                false => self.measured(engine, Some(w)).1,
+            };
             return crate::flow::Size {
                 width: known.width.unwrap_or(width),
                 height: known.height.unwrap_or(height),
@@ -735,10 +795,13 @@ impl Leaf {
         }
     }
 
-    /// How wide the text is as the lone item of a flex row `width` wide: its max-content width, shrunk to the
-    /// row but not past its min-content width.
+    /// How wide the text is where there's room for `width` (CSS fit-content): its max-content width, shrunk to the
+    /// room but not past its min-content width.
     pub(crate) fn flex_width(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
         let max = self.measured(engine, None).0;
+        if max <= width {
+            return max;
+        }
         width.max(self.min_content(engine)).min(max)
     }
 
@@ -749,6 +812,15 @@ impl Leaf {
         }
         match self.cache.get(limit) {
             Some(size) => size,
+            None if self.first().is_some() => {
+                // As it's painted at a width, so that it's laid out once for both.
+                let align = limit.map_or(crate::text::TextAlign::Left, |_| self.align);
+                let params = self.params(limit, align);
+                let p = self.first_lines(engine, &params, &[], false).unwrap_or_default();
+                let w = limit.map_or(p.content_width, |l| p.content_width.min(l));
+                self.cache.put(limit, w, p.height);
+                (w, p.height)
+            }
             None => {
                 self.cached = true;
                 let (content_width, height) = engine.measure(
@@ -788,6 +860,16 @@ impl Leaf {
     pub(crate) fn min_content(&mut self, engine: &mut TextEngine) -> f32 {
         if let Some(w) = self.min_content {
             return w;
+        }
+        if self.first().is_some() {
+            // Each word on a line of its own.
+            let mut params = self.params(self.wrap.then_some(0.0), crate::text::TextAlign::Left);
+            if self.words.clusters {
+                params.break_words = crate::text::BreakWords::Anywhere;
+            }
+            let p = self.first_lines(engine, &params, &[], false).unwrap_or_default();
+            self.min_content = Some(p.content_width);
+            return p.content_width;
         }
         // One box and nothing else is as wide as it is.
         if let [run] = &self.content.runs[..]

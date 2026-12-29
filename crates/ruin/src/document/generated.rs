@@ -1,4 +1,4 @@
-//! Generated boxes: `::before`, `::after` and list markers (including nested markers), made nodes so layout,
+//! Generated boxes: `::before`, `::after`, `::first-letter` and list markers (including nested markers), made nodes so layout,
 //! paint and hit testing take them as they take any element. They're in the tree as the element's
 //! [`Tree::generated`] boxes, never among its children, so the document's structure doesn't have them.
 
@@ -6,6 +6,8 @@ use super::*;
 mod children;
 mod context;
 mod counters;
+mod letters;
+mod lines;
 mod scroll;
 use crate::dom::Element;
 use crate::style::StyleChange;
@@ -13,8 +15,16 @@ use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker. Render order puts the marker first.
-const TAGS: [&str; crate::dom::GENERATED] = ["::before", "::after", "::marker", "::backdrop"];
+/// Generated slots, in storage order: before, after, marker, backdrop, first letter, first line. Render order puts the
+/// marker first.
+const TAGS: [&str; crate::dom::GENERATED] = [
+    "::before",
+    "::after",
+    "::marker",
+    "::backdrop",
+    "::first-letter",
+    "::first-line",
+];
 /// A scroll container's marker group, which has markers in it (see [`scroll`]) and no content of its own.
 const GROUP: &str = "::scroll-marker-group";
 
@@ -42,7 +52,7 @@ pub(crate) fn sync(
     media: &Media,
 ) {
     profiling::scope!("ruin generated content");
-    if styles.generated.is_empty() && !tree.has_generated() && !tree.has_beside() && context.owners().is_empty() {
+    if styles.generated.is_empty() && !tree.has_generated() && !tree.has_beside() && context.is_idle() {
         context.clear();
         return;
     }
@@ -58,6 +68,12 @@ pub(crate) fn sync(
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
     owners.retain(|&n| tree.get(n).is_some() && !tree.is_generated(n));
+    let mut lettered = std::mem::take(&mut context.letters);
+    let mut lined = std::mem::take(&mut context.lines);
+    lettered.extend(&owners);
+    // Lines are looked for only where there are some, or were.
+    let had = !lined.is_empty() || owners.iter().any(|&n| tree.generated(n)[crate::dom::LINE].is_some());
+    lined.extend(owners.iter().filter(|&&n| lines::style_of(styles, n).is_some()));
     let mut sync = Sync {
         tree,
         atoms,
@@ -68,7 +84,8 @@ pub(crate) fn sync(
     };
     for &owner in &owners {
         let generated = sync.styles.get(owner).and_then(|s| s.generated.clone());
-        for which in 0..TAGS.len() {
+        // The letters and lines have a look of their own, below.
+        for which in 0..crate::dom::LETTER {
             let want = generated.as_deref().and_then(|g| match which {
                 0 => g.before.as_ref(),
                 1 => g.after.as_ref(),
@@ -88,6 +105,12 @@ pub(crate) fn sync(
         }
     }
     sync.scroll_parts(&owners, structural);
+    let mut changed = sync.changed;
+    letters::sync(tree, atoms, styles, &mut lettered, &mut changed);
+    if had || !lined.is_empty() {
+        lines::sync(tree, atoms, styles, &mut lined, &mut changed);
+    }
+    (context.letters, context.lines) = (lettered, lined);
     owners.clear();
     styles.generated = owners;
 }

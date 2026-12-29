@@ -243,6 +243,40 @@ impl Boxes {
         }
     }
 
+    /// Drops what the tables in box `n` were measured as, where taking `style` may change how wide those with columns
+    /// in percentages can be: it goes by what they're in (see [`Boxes::in_flex_or_grid`]). Called before it's set.
+    pub(super) fn regrow_tables(&mut self, n: NodeId, style: &Style) {
+        if self.tables.is_empty() {
+            return;
+        }
+        let holds = |s: &Style| matches!(s.display, crate::flow::Display::Flex | crate::flow::Display::Grid);
+        let px = |d: crate::flow::Dimension| d.into_raw().tag() == CompactLength::LENGTH_TAG;
+        // Either side may be the width where the text runs down the page.
+        let tells = |s: &Style| {
+            (
+                holds(s),
+                px(s.size.width),
+                px(s.size.height),
+                s.position.is_out_of_flow(),
+            )
+        };
+        if tells(self.style(n)) == tells(style) {
+            return;
+        }
+        let mut boxes = self.kids_of(n).to_vec();
+        while let Some(k) = boxes.pop() {
+            if self.out_of_flow(k) {
+                continue;
+            }
+            if !holds(self.style(k)) {
+                boxes.extend_from_slice(self.kids_of(k));
+            }
+            if self.is_table(k) {
+                self.mark_dirty(k);
+            }
+        }
+    }
+
     /// What box `n` is in a table, if it's in one or is one.
     #[inline]
     pub(crate) fn table(&self, n: NodeId) -> Option<&TableBox> {

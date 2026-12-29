@@ -35,8 +35,8 @@ is tested on far more ([README](../README.md)).
 ## The library to build
 
 `cargo build -p ruin-capi --release --no-default-features --features api` makes the lean C library. It has every function
-in the header (`api`), but no thread pool, asks nothing about screens, and leaves out the font for formulas. With
-`--features api,threads`, `screen` or `math` each comes back, and
+in the header (`api`), but no thread pool, asks the system nothing about its screens or its user, and leaves out the font for formulas. With
+`--features api,threads`, `screen`, `settings` or `math` each comes back, and
 `emoji` builds in Google's emoji font (5 MB), whose license, `NotoColorEmoji-OFL.txt` in the package, ships with the game. Only
 the static library, with nothing for a dynamic one to link:
 

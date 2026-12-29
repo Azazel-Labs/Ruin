@@ -261,12 +261,12 @@ jobs:
         run: |
           mkdir -p "$OUT/prepare"
           for round in 1 2 3; do
-            target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
+            ../../harness/bench/history/two-cores.sh target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
           done
           target/release/ruin-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
           # Each frame stage by stage, and the thread of each: a run of its own, as reading the clock between
           # stages costs a little. A release the stages run fails on keeps the rest.
-          target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
+          ../../harness/bench/history/two-cores.sh target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
             || rm -f "$OUT/prepare/stages.json"
           {
             echo "## Ruin against Dear ImGui and egui"

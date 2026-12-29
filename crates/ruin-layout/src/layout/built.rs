@@ -134,6 +134,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         for child in tree.rendered(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -263,6 +264,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
@@ -340,7 +342,8 @@ impl Built {
             kids.clear();
             for child in tree.rendered(p) {
                 if let NodeKind::Text(t) = &tree.node(child).kind {
-                    if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
+                    let t = &t.as_bytes()[tree.letter_len(child)..];
+                    if !collapses || !t.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
                     }
@@ -673,6 +676,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
@@ -719,8 +723,8 @@ impl Built {
         } = self;
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
-        // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() {
+        // again with them. So is text with a first line of its own style, which its size doesn't tell of.
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() || leaves[l].first().is_some() {
             return false;
         }
         // Its line may sit on another baseline of a box in a line with a height of its own, which its size doesn't tell.
@@ -1048,12 +1052,13 @@ impl boxes::Measure for Measurer<'_> {
         style: &crate::flow::Style,
         bands: &[crate::text::Band],
     ) -> (crate::flow::LayoutOutput, f32) {
-        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
+        // The floats it's beside now, before its baselines are read: those of the last layout may have moved its lines.
         let performed = inputs.run_mode == crate::flow::RunMode::PerformLayout;
         if performed && let Some((leaf, _)) = self.of(kind) {
             let other = leaf.set_bands(bands);
             self.rebanded |= other;
         }
+        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
         let from = match inputs.run_mode {
             // Beside floats, it lays out by where it is, not by its width alone.
             _ if !bands.is_empty() => f32::INFINITY,
@@ -1085,7 +1090,7 @@ impl boxes::Measure for Measurer<'_> {
             [run] if run.range.len() == leaf.content.text.len() => run,
             _ => return None,
         };
-        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.place.is_none();
+        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.first().is_none() && leaf.place.is_none();
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
@@ -1188,13 +1193,7 @@ impl boxes::Measure for Measurer<'_> {
         {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
-            let p = if bands.is_empty() {
-                engine
-                    .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
-                    .0
-            } else {
-                engine.layout_around(&leaf.content.text, &leaf.content.runs, &params, bands)
-            };
+            let p = leaf.laid(engine, &params, bands);
             return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
         }
         leaf.baselines(engine, width)
@@ -1204,10 +1203,7 @@ impl boxes::Measure for Measurer<'_> {
         let Some((leaf, engine)) = self.of(kind) else {
             return 0.0;
         };
-        let Some(share) = leaf.place.and_then(|p| p.align).filter(|a| *a != 0.0) else {
-            return 0.0;
-        };
-        share * (room.height - leaf.text_bottom(engine, room.width))
+        leaf.lowered(engine, room)
     }
 
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {

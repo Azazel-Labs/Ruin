@@ -385,8 +385,9 @@ impl RenderCore {
         spans.clear();
         spans.push((p, at));
         spans.extend(own.clone().map(|i| (i, usize::MAX)));
-        // What it reads is as a layer's is (but what opaque draws hide: none, in passes with a backdrop), with the
-        // layers composited before it unchanged, a backdrop's kept; its own passes read each other.
+        // What it reads is as a layer's is, with the layers composited before it unchanged, a backdrop's kept; its own
+        // passes read each other. What opaque draws hide isn't looked at: those under it are hidden only by others
+        // under it, so the same records leave the same pixels there.
         let changed = |c: usize| !own.contains(&c) && r.changed.get(c).is_none_or(|&c| c);
         let mut moves = false;
         let (mut shape, mut list) = (std::mem::take(&mut r.shape), std::mem::take(&mut r.items));
@@ -395,7 +396,6 @@ impl RenderCore {
         for &(i, n) in &spans {
             let pass = &self.passes[i];
             let items = &pass.items[..n.min(pass.items.len())];
-            moves |= !self.hidden_in(i).is_empty() || !self.trims_in(i).is_empty();
             moves |= items.iter().any(|item| match *item {
                 PassItem::Layer(c, _) => changed(c),
                 PassItem::Masked(c, m, _) => changed(c) || m.is_some_and(changed),

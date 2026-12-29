@@ -51,9 +51,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, EdgeInsets, Gesture, Input as PageInput, InputMode, KeyEvent,
-    KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, NodeId, Platform, Pointer, ScaledList,
-    ScreenDensity, User, Viewport,
+    Button, Damage, Document, EdgeInsets, Gesture, Input as PageInput, InputMode, KeyEvent, KeyboardLayout, MediaInput,
+    MediaPreferences, MediaResolution, NodeId, Platform, Pointer, ScaledList, ScreenDensity, User, UserSettings,
+    Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_BUDGET};
@@ -175,11 +175,10 @@ pub struct Options {
     /// system says how big it is (a monitor's EDID on Windows and Linux, the display's size on macOS), and
     /// guesses CSS's inch where it doesn't.
     pub screen_density: Option<ScreenDensity>,
-    /// Explicit media preferences, which the system's don't change. With `None` every page follows the system's
-    /// settings for less motion and more contrast, where the system tells them (motion on Windows, macOS and Linux,
-    /// contrast on macOS and Linux), and a page with the native style ([`crate::document::NATIVE_STYLE`]) its light or
-    /// dark one too. Less motion or a contrast that the app sets itself, through `Document::set_media_preferences` on
-    /// the page thread, stays.
+    /// Explicit media preferences, which the system's don't change. With `None` every page follows what the user set in
+    /// the system, as [`Document::set_user_settings`] says: less motion (Windows, macOS and Linux), more contrast (macOS
+    /// and Linux), and on a page with the native style ([`crate::document::NATIVE_STYLE`]) light or dark. What the app sets
+    /// itself, through `Document::set_media_preferences` on the page thread, stays.
     pub media_preferences: Option<MediaPreferences>,
     /// The system whose look the native style has, to preview another's while making an app (see
     /// [`Document::set_platform`]). `None` (the default) is the system the app runs on.
@@ -462,19 +461,11 @@ struct Page {
     redraw: bool,
     /// The page asked for the window to close.
     exit: bool,
-    /// The system's light or dark setting, not yet told to the page: it waits for a page with the native style.
-    scheme: Option<ColorScheme>,
-    /// The system's animations are off (or on), not yet told to the page.
-    still: Option<bool>,
-    /// Whether the user asked the system for more contrast, likewise.
-    more_contrast: Option<bool>,
-    /// The less motion and the contrast that the page was last told, to know when the app set its own.
-    told: (bool, crate::document::Contrast),
     /// How far in the system's bars and cutouts reach, in device pixels, not yet told to the page.
     safe_area: Option<EdgeInsets>,
     /// The scheme the icons on the system's bars were last colored for.
     #[cfg(target_os = "android")]
-    bars: Option<ColorScheme>,
+    bars: Option<crate::document::ColorScheme>,
     /// The page was read again since the last frame: its text engine numbers its fonts afresh.
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
@@ -583,10 +574,6 @@ impl Page {
             started: Instant::now(),
             redraw: true,
             exit: false,
-            scheme: None,
-            still: None,
-            more_contrast: None,
-            told: Default::default(),
             safe_area: None,
             #[cfg(target_os = "android")]
             bars: None,
@@ -676,7 +663,8 @@ impl Page {
         if let Some(to) = self.scroll_next.take() {
             self.scroll = to;
         }
-        self.follow_scheme();
+        #[cfg(target_os = "android")]
+        self.color_bar_icons();
         self.follow_safe_area();
         // Kept in the page's bounds first, as fixed boxes go by it.
         let wanted = self.scroll;
@@ -804,9 +792,12 @@ impl Page {
                 self.set_density(density);
             }
             Input::Density(density) => self.set_density(density),
-            Input::Scheme(scheme) => self.scheme = Some(scheme),
+            Input::Scheme(scheme) => self.hear_settings(UserSettings {
+                color_scheme: Some(scheme),
+                ..Default::default()
+            }),
             Input::SafeArea(covered) => self.safe_area = Some(covered),
-            Input::TextScale(scale) => self.hear_settings(settings::Settings {
+            Input::TextScale(scale) => self.hear_settings(UserSettings {
                 text_scale: Some(scale),
                 ..Default::default()
             }),
@@ -1417,7 +1408,6 @@ mod repaint;
 #[cfg(feature = "script")]
 mod scripts;
 mod scroll;
-mod settings;
 mod setup;
 mod software;
 #[cfg(feature = "window")]

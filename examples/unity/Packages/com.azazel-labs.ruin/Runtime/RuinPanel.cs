@@ -39,6 +39,10 @@ namespace Ruin.Unity
         [Range(0.25f, 4)]
         public float resolution = 1.5f;
 
+        [Tooltip("Tell the page what the player set in their system: less motion, more contrast, the text size and the accent " +
+            "color. Turn it off for a game that has settings of its own for them.")]
+        public bool followUserSettings = true;
+
         [Header("Look")]
         [Tooltip("The page's light, as a multiple of its colors: over 1, bright parts glow through the camera's bloom.")]
         [Min(0)]
@@ -204,6 +208,10 @@ namespace Ruin.Unity
             }
             RuinPages.Flush(model, page);
             textures.Update(doc);
+            if (followUserSettings)
+            {
+                doc.FollowUserSettings();
+            }
             uint width = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.x * resolution), 1);
             uint height = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.y * resolution), 1);
             var damage = doc.Update(width, height, resolution);

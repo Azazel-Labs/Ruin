@@ -7,6 +7,7 @@ name: Pages
 # markup, the web standards report at conform/,
 # the film about how Ruin works at film/ (one file that needs no other), the one about Unreal's fireflies at fireflies/,
 # the two of them listed at films/, the illustrated notes of the bigger releases at notes/, listed there too,
+# the Cloud Phone example at cloud-phone/, where that service opens it,
 # the performance history at history/ (a static page that reads the bench-data branch as it loads), the press kit at
 # press/ (the logo and credit lines, with a zip of it all), the shortcuts the code admits to at debt/, and
 # llms.txt, the index a coding agent reads, with `ruin spec`
@@ -46,6 +47,7 @@ jobs:
           workspaces: |
             .
             examples/film/player
+            examples/cloud-phone
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The version Cargo.lock has: the tool and the crate must match.
       - uses: taiki-e/install-action@v2
@@ -111,6 +113,12 @@ jobs:
             git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "refs/media/notes-$version"
             git archive FETCH_HEAD media | tar -x -C "site/notes/$version"
           done
+      # The Cloud Phone example, at cloud-phone/: that service opens public addresses alone.
+      - name: Add the Cloud Phone example
+        run: |
+          node examples/cloud-phone/build.mjs
+          node examples/cloud-phone/check.mjs
+          cp -r examples/cloud-phone/out/site site/cloud-phone
       # The CSS tests that browser makers share (web-platform-tests), for the report and the README's badge.
       - name: Get the web standards' tests
         run: |

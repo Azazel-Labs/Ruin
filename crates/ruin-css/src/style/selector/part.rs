@@ -50,10 +50,12 @@ const STATES: &[(&str, ElementState)] = &[
 /// The pseudo-element written `:name`, or with two colons `::name`: [`button`] reads the ones with arguments.
 pub(super) fn named(name: &str, double: bool) -> Option<PseudoElement> {
     use PseudoElement::*;
-    // The first two have one-colon spellings from before there were two.
-    const NAMES: [(&str, PseudoElement); 8] = [
+    // The first four have one-colon spellings from before there were two.
+    const NAMES: [(&str, PseudoElement); 10] = [
         ("before", Before),
         ("after", After),
+        ("first-letter", FirstLetter),
+        ("first-line", FirstLine),
         ("marker", Marker),
         ("selection", Selection),
         ("placeholder", Placeholder),
@@ -61,7 +63,7 @@ pub(super) fn named(name: &str, double: bool) -> Option<PseudoElement> {
         ("scroll-marker", ScrollMarker),
         ("scroll-marker-group", ScrollMarkerGroup),
     ];
-    let names = &NAMES[..if double { NAMES.len() } else { 2 }];
+    let names = &NAMES[..if double { NAMES.len() } else { 4 }];
     names
         .iter()
         .find(|(n, _)| crate::style::token::name_eq(name, n))
@@ -79,7 +81,8 @@ impl PseudoElement {
 
     /// Whether it's a box with a state of its own, which selectors can test after it.
     pub fn has_state(self) -> bool {
-        (Self::ScrollMarkerGroup as u32..=Self::ScrollButtons as u32).contains(&(self as u32))
+        let has = Self::ScrollMarkerGroup as u32..=Self::ScrollButtons as u32;
+        has.contains(&(self as u32)) && !matches!(self, Self::FirstLetter | Self::FirstLine)
     }
 
     /// The scroll button that is slot `slot` of the four, in box order.
@@ -90,7 +93,14 @@ impl PseudoElement {
     /// The kinds of rule that are for this pseudo-element: `::scroll-button(*)`'s are for each of the four.
     pub(crate) fn kinds(self) -> &'static [u32] {
         const EACH: [u32; 4] = [14, 15, 16, 17];
-        const OWN: [u32; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+        const OWN: [u32; 23] = {
+            let (mut own, mut i) = ([0; 23], 0);
+            while i < own.len() {
+                own[i] = i as u32;
+                i += 1;
+            }
+            own
+        };
         match self {
             Self::ScrollButtons => &EACH,
             one => std::slice::from_ref(&OWN[one as usize]),

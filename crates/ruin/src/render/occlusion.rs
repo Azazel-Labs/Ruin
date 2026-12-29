@@ -18,6 +18,10 @@
 //! ones, as a pointer going over buttons that fade does, what's hidden is worked out every second time, then every
 //! fourth, up to every sixteenth ([`RenderCore::still_barren`]).
 //!
+//! An effect or a backdrop may read what its pass has drawn so far, so an occluder hides only what's drawn after the
+//! last of those before it: a page's background is left out under a panel drawn before a blurred box, not under one
+//! drawn after it.
+//!
 //! What an instance shows is what it may draw less what the occluders drawn after it cover, a few rectangles of
 //! whole pixels: none, and it's hidden; a few, and enough under the occluders (a page's background around the
 //! panels over it), and it's drawn once for each, scissored to it. A scissor only leaves out pixels that an
@@ -36,9 +40,12 @@ const OCCLUDERS: usize = 1024;
 /// The most instances looked at, in all, for whether an occluder hides them.
 const HIDDEN_SCAN: usize = 1 << 16;
 /// The most rectangles an instance partly hidden is drawn in, each a draw, and the fewest fragments under the
-/// occluders for it to be: an instance that shows in more, or saves less, is drawn whole.
+/// occluders for each of them: an instance that shows in more, or saves less, is drawn whole. Each draw takes the
+/// processor time to record, which a few pixels less for the GPU don't make up for. Timed with an RTX 2080 Ti, a
+/// quarter of this added about twice the recording time to the hero example, and twice this drew the dashboard and
+/// players examples 4 to 5% slower.
 const TRIM_PIECES: usize = 16;
-const TRIM_SAVES: u64 = 16 * 16;
+const TRIM_SAVES: u64 = 64 * 64;
 /// The fewest instances on a page where looking for what's hidden costs enough to leave out while it finds little, the
 /// least of the page's fragments (one in this many) that isn't little, and the most times in a row it's left out.
 const MANY: usize = 4096;
@@ -73,10 +80,12 @@ enum Run {
     Loud(u32),
 }
 
-/// An occluder found: its pass, its item and instance there, and the whole device pixels it covers.
+/// An occluder found: its pass, the first item there that it may hide (the one after the last effect or backdrop
+/// before it), its own item and instance, and the whole device pixels it covers.
 #[derive(Clone, Copy, Debug)]
 struct Occluder {
     pass: usize,
+    from: usize,
     item: usize,
     index: u32,
     covers: [i32; 4],
@@ -670,17 +679,16 @@ impl RenderCore {
         out.clear();
         moving.clear();
         for (p, pass) in self.passes.iter().enumerate() {
-            // What's drawn before a backdrop or an effect may be read by it.
-            if pass
-                .items
-                .iter()
-                .any(|i| matches!(i, PassItem::Backdrop(_) | PassItem::Effect(_)))
-            {
-                continue;
-            }
+            let mut first = 0;
             for (k, item) in pass.items.iter().enumerate() {
-                let PassItem::Instances(r) = item else {
-                    continue;
+                let r = match item {
+                    PassItem::Instances(r) => r,
+                    // What's drawn before it may be read by it: what's drawn after it hides none of that.
+                    PassItem::Backdrop(_) | PassItem::Effect(_) => {
+                        first = k + 1;
+                        continue;
+                    }
+                    _ => continue,
                 };
                 let from = candidates.partition_point(|&i| i < r.start);
                 for &i in candidates[from..].iter().take_while(|&&i| i < r.end) {
@@ -691,6 +699,7 @@ impl RenderCore {
                         }
                         out.push(Occluder {
                             pass: p,
+                            from: first,
                             item: k,
                             index: i,
                             covers,
@@ -813,8 +822,10 @@ impl RenderCore {
         let mut scanned = 0;
         let mut at = 0;
         while at < occluders.len() {
-            let p = occluders[at].pass;
-            let end = at + occluders[at..].iter().take_while(|o| o.pass == p).count();
+            // Those of a pass, between two that may read what it holds.
+            let Occluder { pass: p, from, .. } = occluders[at];
+            let together = |o: &&Occluder| (o.pass, o.from) == (p, from);
+            let end = at + occluders[at..].iter().take_while(together).count();
             let mine = &occluders[at..end];
             at = end;
             let last = mine[mine.len() - 1];
@@ -838,7 +849,7 @@ impl RenderCore {
             // The last rectangle found that none drawn after it comes near, so none drawn after what's in it does
             // either: a card's, for all that's inside the card.
             let mut open = [0; 4];
-            'items: for (k, item) in self.passes[p].items.iter().enumerate().take(last.item + 1) {
+            'items: for (k, item) in self.passes[p].items.iter().enumerate().take(last.item + 1).skip(from) {
                 let PassItem::Instances(r) = item else {
                     continue;
                 };
@@ -933,7 +944,7 @@ impl RenderCore {
                     let page = |r: [i32; 4]| r.map(|v| v as f32);
                     let all = self.fragments_in(i as usize, page(d));
                     let left: u64 = showing.iter().map(|&s| self.fragments_in(i as usize, page(s))).sum();
-                    if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES {
+                    if showing.len() > TRIM_PIECES || all < left + TRIM_SAVES * showing.len() as u64 {
                         continue;
                     }
                     *saves += all - left;

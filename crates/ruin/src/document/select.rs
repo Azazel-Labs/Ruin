@@ -10,7 +10,7 @@
 
 use std::ops::Range;
 
-use crate::dom::{Diagnostic, USERS};
+use crate::dom::{Diagnostic, Tree, USERS};
 use crate::hash::FastMap;
 use crate::layout::{LayoutResult, Rect, TextLayout};
 use crate::paint::Highlight;
@@ -203,12 +203,13 @@ fn ranges<'a>(
 /// it there (`colors`, of each element): appended to `out`, joined where they're alike.
 fn piece(
     whole: &Highlight,
+    tree: &Tree,
     layout: &LayoutResult,
     colors: &FastMap<NodeId, SelectionColors>,
     out: &mut Vec<Highlight>,
 ) {
     let from = out.len();
-    for (node, range) in elements(whole, layout) {
+    for (node, range) in elements(whole, tree, layout) {
         let c = colors.get(&node).copied().unwrap_or_default();
         // A field's selection no rule colors is a box of the field's.
         if whole.field && !c.is_set() {
@@ -232,13 +233,18 @@ fn piece(
 }
 
 /// The elements a highlight is in, with the bytes of it in each.
-fn elements<'a>(h: &Highlight, layout: &'a LayoutResult) -> impl Iterator<Item = (NodeId, Range<u32>)> + 'a {
+fn elements<'a>(
+    h: &Highlight,
+    tree: &'a Tree,
+    layout: &'a LayoutResult,
+) -> impl Iterator<Item = (NodeId, Range<u32>)> + 'a {
     let t = &layout.texts[h.text as usize].content;
     let (from, to) = (h.range.start, h.range.end);
     t.runs.iter().filter_map(move |r| {
         let range = (r.range.start as u32).max(from)..(r.range.end as u32).min(to);
         let node = t.run_styles.get(r.style as usize)?.node;
-        (!range.is_empty()).then_some((node, range))
+        // Text in a `::first-line` is selected as the rest of its element's is.
+        (!range.is_empty()).then(|| (tree.out_of_line(node), range))
     })
 }
 
@@ -277,14 +283,18 @@ pub(crate) fn highlights(
         })
     }));
     if input.index.styles_selections() && !now.is_empty() {
-        let mut nodes: Vec<NodeId> = now.iter().flat_map(|h| elements(h, layout).map(|(n, _)| n)).collect();
+        let mut nodes: Vec<NodeId> = now
+            .iter()
+            .flat_map(|h| elements(h, input.tree, layout).map(|(n, _)| n))
+            .collect();
         nodes.sort_unstable();
         nodes.dedup();
+        let tree = input.tree;
         let colors = crate::style::selection_colors(input, styles, &nodes, diagnostics);
         let colors = nodes.into_iter().zip(colors).collect();
         let whole = std::mem::take(&mut now);
         for h in &whole {
-            piece(h, layout, &colors, &mut now);
+            piece(h, tree, layout, &colors, &mut now);
         }
     }
     // In order of text, each text's in order of user.
@@ -617,13 +627,13 @@ impl Document {
         let (frame, _) = self.current.as_ref()?;
         let styles = &frame.styles;
         let mut out = String::new();
-        let mut any = false;
+        let mut goes_on = true;
         for (i, range) in ranges(&frame.layout, styles, &s) {
             let t = &frame.layout.texts[i];
-            if any {
+            if !goes_on {
                 out.push('\n');
             }
-            any = true;
+            goes_on = self.starts_next(t.owner);
             for run in t.content.runs.iter() {
                 let Some(style) = t.content.run_styles.get(run.style as usize) else {
                     continue;
@@ -639,6 +649,11 @@ impl Document {
             }
         }
         (!out.is_empty()).then_some(out)
+    }
+
+    /// Whether the text in box `owner` goes on in the next text laid out: it's a floated `::first-letter`.
+    fn starts_next(&self, owner: NodeId) -> bool {
+        self.tree.first_letter(owner).is_some()
     }
 
     /// Whether `user`'s pointer is over text they can select in `node`, the element it hovers.

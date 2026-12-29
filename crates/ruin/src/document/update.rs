@@ -17,6 +17,7 @@ impl Document {
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
         self.done_reading();
+        self.follow_color_scheme();
         self.finish_view_transition();
         self.finish_leaving();
         self.sync_focus_domain();
@@ -30,6 +31,7 @@ impl Document {
         self.sync_fits();
         self.sync_bars();
         self.sync_skips(viewport, true);
+        self.input.page_moved = false;
         let mut damage = self.update_pass(viewport);
         damage = self.settle_containers(damage, viewport);
         // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
@@ -48,7 +50,8 @@ impl Document {
             self.update_pass(viewport);
             damage = Damage::Full;
         }
-        if self.sync_deferred_focus() | self.sync_navigation_focus() | self.point_kept_pointers() {
+        let pointed = self.point_kept_pointers() | self.point_resting_pointers(&damage);
+        if self.sync_deferred_focus() | self.sync_navigation_focus() | pointed {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
         // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list
@@ -317,7 +320,7 @@ impl Document {
         if !frame.styles.generated.is_empty()
             || self.tree.has_generated()
             || self.tree.has_beside()
-            || !self.generated_context.owners().is_empty()
+            || !self.generated_context.is_idle()
         {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
             generated::sync(
@@ -667,6 +670,7 @@ impl Document {
                 only_moved,
             );
         self.skip.stale |= followed;
+        self.input.page_moved |= relayout || !scrolled.is_empty();
         if relayout {
             self.scroll_ranges.clear();
             // What's in view stays there, whatever becomes of what's above it.

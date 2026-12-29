@@ -423,8 +423,10 @@ for (size_t i = 0; i < count; i++) {
 ```
 
 `ruin_shape_outline_solid` gives such an outline thickness: the corners and triangles of a front, a back and the sides between
-them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds and
-needs no document, so copy the outline and call it on a thread that no frame waits for.
+them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds for
+a hundred curves and longer for more, and needs no document, so copy the outline and call it on a thread that no frame waits
+for. An outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times,
+has no triangles.
 
 ### Screen readers
 
@@ -494,6 +496,36 @@ The engine plugins do all of it, given a name and a texture:
 | Unity | `RuinOverlay.SetImageTexture(src, texture)`: any 2D `Texture`, a `RenderTexture` among them |
 | Godot | `set_image_texture(src, texture)`: any `Texture2D`, a `ViewportTexture` among them |
 | Bevy | `RuinPage::set_image(src, handle)`: a `Handle<Image>`, a camera's target among them |
+
+## What the player set in their system
+
+Someone whom moving things make ill says so once, in their system, and expects every program to hear of it. A page hears
+as it would in a browser: `@media (prefers-reduced-motion: reduce)`, `@media (prefers-contrast: more)`, the text size in
+`env(preferred-text-scale)`, and the system's accent color as `AccentColor`. Call `ruin_document_follow_user_settings(doc)`
+before each update, or `Document::follow_user_settings` with the feature `settings`. It asks the system once a second, for
+all your pages together, and leaves nothing running when they're gone. The integrations here do it by themselves:
+
+| Engine | To turn it off |
+|---|---|
+| Unreal | `SetFollowUserSettings(false)` on the view |
+| Unity | `followUserSettings` on the `RuinOverlay` or `RuinPanel` |
+| Godot | `follow_user_settings` on the `RuinView` |
+| Bevy | `follow_user_settings` on the `RuinPage` |
+
+| System | Less motion | More contrast | Text size | Accent color | Light or dark |
+|---|---|---|---|---|---|
+| Windows | yes | no | yes | yes | yes |
+| macOS | yes | yes | no | yes | no |
+| Linux, with a settings portal | yes | yes | GNOME | yes | yes |
+| Phones, consoles and the rest | no | no | no | no | no |
+
+- **Light or dark** reaches only a page with [the native style](guide.md#the-native-style), as a page whose dark look
+  nobody tried would come up in half of one. Tell any other with `ruin_document_set_media_preferences`.
+- **A game's own settings win.** What you set with `ruin_document_set_media_preferences`, `ruin_document_set_env_variables`
+  or `ruin_document_set_system_accent` to something else than the system says stays. A game whose menu has a switch for each
+  of these can turn following off and set them all itself. A console's player has only the game's settings, so offer less
+  motion there yourself.
+- Nothing moves less by itself: the page's CSS says what to do about it.
 
 ## What's easy to miss
 

@@ -80,7 +80,7 @@ pub(crate) struct InspectorFrame {
 
 impl Inspector {
     pub(crate) fn is_animating(&self) -> bool {
-        self.doc.is_animating()
+        self.doc.is_animating() || self.panel.wants_frame()
     }
 
     fn in_window(&self) -> bool {

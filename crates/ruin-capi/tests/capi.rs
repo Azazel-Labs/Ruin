@@ -196,6 +196,7 @@ fn versions_are_given() {
     for (feature, on) in [
         ("feature=math", cfg!(feature = "math")),
         ("feature=screen", cfg!(feature = "screen")),
+        ("feature=settings", cfg!(feature = "settings")),
         ("feature=threads", cfg!(feature = "threads")),
         ("feature=inspector", cfg!(feature = "inspector")),
         ("feature=browser", cfg!(feature = "browser")),

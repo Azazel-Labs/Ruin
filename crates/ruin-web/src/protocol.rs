@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use ruin::{Button, PointerKind};
+use ruin::{Button, ColorScheme, Contrast, PointerKind};
 
 /// What separates a message's fields.
 const SEP: char = '\u{1f}';
@@ -84,11 +84,22 @@ pub enum Message {
     OnScreenKeyboard(bool),
     /// How many CSS pixels make an inch, and how sure that is (see [`crate::screen_density`]).
     Density { css_px_per_inch: f32, source: String },
+    /// What the user set in their system, as the browser's media queries have it: whether things should move less
+    /// (`prefers-reduced-motion`), the contrast they want (`prefers-contrast`), and light or dark
+    /// (`prefers-color-scheme`), which only a page with the native style follows.
+    Prefers {
+        reduced_motion: bool,
+        contrast: Contrast,
+        color_scheme: ColorScheme,
+    },
     /// A change to the document. The answer names `seq` (0: answer only if it fails), and for an insert, the
     /// handle of what it made.
     Edit { seq: u32, edit: Edit },
     /// Opens the inspector over the page (`true`) or closes it, as its shortcut does (see [`crate::inspector`]).
     Inspector(bool),
+    /// Opens the inspector at Record to fix and records the page's frames there (`true`), or stops and has it say
+    /// what was slow and what to change (see [`ruin::reflector::InspectorPanel::record_to_fix`]).
+    Record(bool),
     /// Shows the perf overlay over the page (`true`) or hides it (see [`ruin::render::PerfOverlay`]).
     PerfOverlay(bool),
     /// Whether the page is mirrored into the browser's for screen readers (see [`crate::Session::access_changes`]).
@@ -278,6 +289,7 @@ impl Message {
             Message::ActAs { user, player } => w.tag("act").num(user).num(player),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
+            Message::Record(on) => w.tag("record").flag(*on),
             Message::PerfOverlay(on) => w.tag("perf").flag(*on),
             Message::Access(on) => w.tag("access").flag(*on),
             Message::AccessAction {
@@ -292,6 +304,23 @@ impl Message {
                 css_px_per_inch,
                 source,
             } => w.tag("density").num(css_px_per_inch).text(source),
+            Message::Prefers {
+                reduced_motion,
+                contrast,
+                color_scheme,
+            } => w
+                .tag("prefers")
+                .flag(*reduced_motion)
+                .word(match contrast {
+                    Contrast::NoPreference => "no-preference",
+                    Contrast::More => "more",
+                    Contrast::Less => "less",
+                    Contrast::Custom => "custom",
+                })
+                .word(match color_scheme {
+                    ColorScheme::Light => "light",
+                    ColorScheme::Dark => "dark",
+                }),
             Message::Edit { seq, edit } => {
                 let w = w.tag("edit").num(seq);
                 match edit {
@@ -421,6 +450,7 @@ impl Message {
             },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
+            "record" => Message::Record(r.flag()?),
             "perf" => Message::PerfOverlay(r.flag()?),
             "access" => Message::Access(r.flag()?),
             "accessdo" => Message::AccessAction {
@@ -441,6 +471,21 @@ impl Message {
             "density" => Message::Density {
                 css_px_per_inch: r.num()?,
                 source: r.text()?,
+            },
+            "prefers" => Message::Prefers {
+                reduced_motion: r.flag()?,
+                contrast: match r.word()? {
+                    "no-preference" => Contrast::NoPreference,
+                    "more" => Contrast::More,
+                    "less" => Contrast::Less,
+                    "custom" => Contrast::Custom,
+                    _ => return Err(r.bad("contrast (no-preference, more, less or custom)")),
+                },
+                color_scheme: match r.word()? {
+                    "light" => ColorScheme::Light,
+                    "dark" => ColorScheme::Dark,
+                    _ => return Err(r.bad("color scheme (light or dark)")),
+                },
             },
             "edit" => {
                 let seq = r.num()?;

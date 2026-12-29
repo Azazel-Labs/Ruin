@@ -302,6 +302,30 @@ impl Document {
         changed
     }
 
+    /// Once the page was laid out or scrolled, hovers what's now under each mouse that rests, as browsers do: not one
+    /// that holds a button down, nor a touch, which are on what they pressed. Returns whether that changed what's hovered.
+    /// What the hover itself then moves is under the pointer at the next layout, so that it never goes back and forth.
+    pub(crate) fn point_resting_pointers(&mut self, damage: &crate::document::Damage) -> bool {
+        let moved = std::mem::take(&mut self.input.page_moved);
+        if !moved && *damage != crate::document::Damage::Full {
+            return false;
+        }
+        let mut changed = false;
+        for user in User::ALL {
+            let held = |t: &Track| t.user == user && t.down;
+            if self.users[user.index()].pointer.is_none()
+                || self.input.pointers.tracks.iter().any(held)
+                || self.drag(user).is_some()
+            {
+                continue;
+            }
+            let before = self.hovered(user);
+            self.hover_pointer(user);
+            changed |= self.hovered(user) != before;
+        }
+        changed
+    }
+
     fn find_track(&self, user: User, p: &Pointer) -> Option<usize> {
         let tracks = &self.input.pointers.tracks;
         tracks.iter().position(|t| t.user == user && t.pointer.same(p))

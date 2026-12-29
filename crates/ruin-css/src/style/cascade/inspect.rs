@@ -189,7 +189,7 @@ fn pseudo(kind: u32) -> PseudoElement {
         15 => PseudoElement::ScrollButtonInlineStart,
         16 => PseudoElement::ScrollButtonInlineEnd,
         17 => PseudoElement::ScrollButtonBlockEnd,
-        20 => PseudoElement::Backdrop,
+        22 => PseudoElement::Backdrop,
         _ => PseudoElement::None,
     }
 }
@@ -204,6 +204,12 @@ fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     }
     let parent = tree.node(node).parent()?;
     let slot = tree.generated(parent).iter().position(|&n| n == Some(node))?;
+    if let Some(letter) = tree.first_letter(node) {
+        return Some((letter.owner, PseudoElement::FirstLetter));
+    }
+    if slot == crate::dom::LINE {
+        return Some((parent, PseudoElement::FirstLine));
+    }
     if !tree.is_generated(parent) {
         return Some((
             parent,
@@ -289,6 +295,8 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
         PseudoElement::Backdrop => style.generated.as_ref()?.backdrop.as_ref()?,
+        PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_deref()?,
+        PseudoElement::FirstLine => style.generated.as_ref()?.first_line.as_deref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?

@@ -126,6 +126,10 @@
     so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
     the new one; numbers either side of it may differ because the test changed, not Ruin. A change in the versions of
     the other libraries (listed with each version) is marked the same way.</p>
+  <p><b>Through 0.220.0, a short frame may read up to twice its time.</b> The software graphics driver was still making the
+    copies of the frame before, and in some runs it shared the timed frame's processor core. It could happen to every
+    library, and mostly showed in scenes of a few microseconds: hover, scrolling, long list, feed and idle. Linux runs
+    since keep the two on cores of their own. A run it didn't happen in reads the same as before.</p>
   <p><b>0.214.0 to 0.218.1 were measured again</b> in December 2026. A mistake in the bench had timed a slow stand-in for
     those releases' CPU renderer, so their completed frames looked up to several hundred times slower than they were. The
     replaced records are kept, in no chart, in <code>replaced/</code> on the

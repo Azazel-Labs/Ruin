@@ -12,9 +12,10 @@ pub(super) fn set_origin(r: &mut Raster, margin: usize, origin: (f32, f32)) {
     r.xfs[0] = Xf::new([1.0, 0.0, 0.0, 1.0, margin as f32 - origin.0, margin as f32 - origin.1]);
 }
 
-/// The furthest input may lie outside the capture. Independent filters share the margin; nested filters
-/// accumulate it. Backdrops may read earlier filtered output, so their reaches accumulate separately.
-pub(super) fn filter_margin(list: &DisplayList) -> usize {
+/// The furthest input may lie outside the capture. Independent filters share the margin; nested filters accumulate it.
+/// So do a filter's backdrops, each of which may read what one before it made. One in no filter reads nothing past the
+/// page's edges ([`Raster::backdrop`]), so it needs no margin.
+pub(crate) fn filter_margin(list: &DisplayList) -> usize {
     if !list
         .cmds
         .iter()
@@ -24,7 +25,9 @@ pub(super) fn filter_margin(list: &DisplayList) -> usize {
     }
     let mut xfs = vec![vector::IDENTITY];
     let mut filters = Vec::new();
-    let (mut active, mut maximum, mut backdrops) = (0.0f32, 0.0f32, 0.0f32);
+    // How far the filters open reach, the furthest that those in the outermost one open do, what its backdrops add, and
+    // the furthest that any outermost one needs.
+    let (mut active, mut nested, mut backdrops, mut most) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for_each_drawn(list, |_, cmd| match cmd {
         Cmd::PushTransform(m) => xfs.push(vector::concat(xfs.last().expect("root transform"), m)),
         Cmd::PopTransform => {
@@ -37,16 +40,22 @@ pub(super) fn filter_margin(list: &DisplayList) -> usize {
             let reach = crate::paint::scaled_filter_reach(steps, scale);
             filters.push(reach);
             active += reach;
-            maximum = maximum.max(active);
+            nested = nested.max(active);
         }
-        Cmd::PopFilter => active -= filters.pop().unwrap_or(0.0),
-        Cmd::Backdrop { steps, .. } => {
+        Cmd::PopFilter => {
+            active -= filters.pop().unwrap_or(0.0);
+            if filters.is_empty() {
+                most = most.max(nested + backdrops);
+                (active, nested, backdrops) = (0.0, 0.0, 0.0);
+            }
+        }
+        Cmd::Backdrop { steps, .. } if !filters.is_empty() => {
             let scale = Xf::new(*xfs.last().expect("root transform")).scale;
             backdrops += crate::paint::scaled_filter_reach(steps, scale);
         }
         _ => {}
     });
-    (maximum + backdrops).ceil() as usize
+    most.max(nested + backdrops).ceil() as usize
 }
 
 pub(super) fn start_capture(r: &mut Raster, w: usize, h: usize, base: Color, margin: usize) {

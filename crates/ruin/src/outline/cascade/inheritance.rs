@@ -19,6 +19,11 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
         PseudoElement::Selection | PseudoElement::Placeholder | PseudoElement::ControlPart => None,
+        PseudoElement::FirstLetter => tree
+            .first_letters()
+            .find(|(_, _, l)| l.owner == target.node)
+            .map(|(_, n, _)| n),
+        PseudoElement::FirstLine => generated[crate::dom::LINE],
         part => crate::style::cascade::scroll_part_box(tree, target.node, part),
     }
 }

@@ -76,6 +76,31 @@ pub unsafe extern "C" fn ruin_document_set_media_preferences(
     }
 }
 
+/// Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast
+/// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark
+/// (`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the
+/// system once a second, for all the documents that call it.
+///
+/// Windows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its
+/// settings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
+/// yourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those
+/// to something else than the system says stays. A game with settings of its own for all of this needn't call it.
+///
+/// # Safety
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_follow_user_settings(doc: *mut RuinDocument) -> RuinChange {
+    // SAFETY: the caller promises doc is null or live.
+    unsafe {
+        with_change(doc, |_d| {
+            #[cfg(feature = "settings")]
+            return Ok(_d.doc.follow_user_settings());
+            #[cfg(not(feature = "settings"))]
+            Ok(ruin::Change::Unchanged)
+        })
+    }
+}
+
 /// Reads the document's host preferences. On error returns defaults and sets the thread's last status.
 /// Live reload through `ruin_document_keep_state_from` carries these preferences to the replacement document.
 ///
