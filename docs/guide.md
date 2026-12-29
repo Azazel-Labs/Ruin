@@ -49,7 +49,8 @@ ruin inspect ADDRESS[:PORT] [--code CODE]                             a page ano
                                                                        inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--access: what a screen reader or a finger can't
-                                                                       use; --deck: small text on a Steam Deck;
+                                                                       use; --deck: small text on a Steam Deck; --pseudo: what a
+                                                                       longer language has no room for, and missed text;
                                                                        --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
@@ -1140,6 +1141,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   capital letters are under 9 pixels high there (`small-text`), the least Valve's review of a game for the Deck takes: 12px
   text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that
   draws its UI half as big again there. From Rust, `Document::small_text_lints` does it for any height.
+- **Room for translations:** `ruin check --pseudo` lays the page out in a made-up language, longer as translations are, and
+  warns about text no translator is asked for (`untranslated`) and text that would be cut off or run out of its box
+  (`no-room-to-translate`). `ruin render --pseudo` draws it. See
+  [A test before there are translations](localization.md#a-test-before-there-are-translations).
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
   `press` a key, `tap`, `advance` time, then finds controls by role and name (`get`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text

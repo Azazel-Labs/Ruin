@@ -202,6 +202,8 @@ mod timing;
 mod touch_select;
 mod trail;
 mod transition;
+#[cfg(feature = "bind")]
+mod translated;
 mod tree;
 mod typeahead;
 mod update;

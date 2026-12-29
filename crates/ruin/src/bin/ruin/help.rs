@@ -8,7 +8,7 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
+  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--pseudo] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
                [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
@@ -20,8 +20,8 @@ usage:
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
   ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
-  ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
-  ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin check  <page.html> [--json] [--access] [--deck] [--pseudo] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin dump   <page.html> [--json] [--pseudo] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
   ruin upgrade [folder] [--from VERSION] [--write]
   ruin messages <page.html | folder> [-o messages.pot] [--json]
@@ -65,7 +65,8 @@ inspect  shows the pages an app on another device (or in another program here) d
          a frame of such a page instead of showing it
 check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
          screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
-         on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
+         on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there. --pseudo
+         adds what a translation would get wrong: text no translator is asked for, and text with no room to be longer
 dump     prints the laid-out boxes and text with their positions
 cook     parses each page now, for a game to open it without doing so: writes page.html.cooked beside it, or into -o's
          folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
@@ -92,6 +93,8 @@ spec     prints the supported HTML and CSS subset as JSON
 --paper  the page on electronic paper, in the panel's colors: bw (black and white), grays (four of them), red,
          yellow, red-yellow (those with black and white) or six (Spectra 6). Other colors become patterns of
          dots, and `@media (update: slow)`, and `(monochrome)` without colors, match
+--pseudo  the page in a made-up language, before there are translations: [Ñééŵ ğááméé] for New game, longer as
+         translations are. What has no brackets isn't asked for from a translator, and what has lost one is cut off
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter

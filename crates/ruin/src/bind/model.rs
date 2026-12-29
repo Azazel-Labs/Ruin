@@ -5,10 +5,12 @@ mod data;
 mod expr;
 mod names;
 mod one_way;
+mod pseudo;
 mod translation;
 use crate::Change;
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
+pub(crate) use pseudo::{Said, has_words};
 pub use translation::{Message, Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};
@@ -841,6 +843,7 @@ impl Model {
                     Ok(segs) => {
                         let op = Op::Text(segs);
                         found.note(doc, node, &op);
+                        found.say(doc, node, &op);
                         found.push(scope, node, path, op);
                     }
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
@@ -939,6 +942,7 @@ impl Model {
                     }
                     self.tell_one_way(doc, node, &op, src, scope);
                     found.note(doc, node, &op);
+                    found.say(doc, node, &op);
                     found.push(scope, node, path, op);
                 }
                 Err(m) => {
@@ -1184,6 +1188,8 @@ struct Found {
     errors: Vec<BindError>,
     /// The translations the page asks for, when that's what is looked for.
     messages: Option<Vec<Message>>,
+    /// What the page says that a translator is asked for, likewise.
+    said: Option<Vec<Said>>,
 }
 
 impl Found {

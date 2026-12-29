@@ -69,6 +69,8 @@ struct Args {
     access: bool,
     /// `ruin check --deck`: laid out on a Steam Deck's screen, with text too small to read there.
     deck: bool,
+    /// `--pseudo`: in a made-up language, as long as a translation may be; `ruin check` warns of what it finds then.
+    pseudo: bool,
     gpu: bool,
     overdraw: bool,
     browser: bool,
@@ -202,6 +204,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         json: false,
         access: false,
         deck: false,
+        pseudo: false,
         gpu: false,
         overdraw: false,
         browser: false,
@@ -390,6 +393,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--json" => args.json = true,
             "--access" => args.access = true,
             "--deck" => args.deck = true,
+            "--pseudo" => args.pseudo = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
             "--browser" => args.browser = true,
@@ -735,6 +739,9 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
             doc.update(args.viewport);
         }
     }
+    if args.pseudo && args.command != "check" {
+        doc.show_pseudo();
+    }
     // Loaded at 0 s, when its animations start, and drawn `--time` seconds on.
     if args.time > 0.0 {
         doc.update(args.viewport);
@@ -755,6 +762,10 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     if args.deck {
         doc.update(args.viewport);
         diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
+    }
+    // Last, as it leaves the page in the made-up language.
+    if args.pseudo && args.command == "check" {
+        diagnostics.extend(doc.translation_lints(args.viewport));
     }
     let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
     match args.command.as_str() {

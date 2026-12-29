@@ -53,6 +53,7 @@ pub use model::{
     TranslationArg, Use, Used, Value,
 };
 
+pub(crate) use model::{Said, has_words};
 pub use unbound::unbound;
 
 #[doc(hidden)]

@@ -47,6 +47,31 @@ context. `--json` prints the same for a tool of your own. When two places give o
 `Model::messages` gives a program the same list, and `ruin_model_find_messages` in C. Text whose key is worked out as the
 page runs, `t(kind)`, isn't in it.
 
+## A test before there are translations
+
+```
+ruin check --pseudo menu.html
+ruin render --pseudo menu.html -o menu.png
+```
+
+`--pseudo` puts the page in a made-up language that you can read: `[Ñééééŵ ğááámééé]` for "New game". Its words are as much
+longer as a translation's may be, twice as long for a word or two and a third longer for a paragraph. In the picture, what has
+no brackets isn't asked for from a translator, and what has lost one is cut off. `ruin check --pseudo` finds both without a look:
+
+- `untranslated`: text on the page, or in an attribute that's shown or read out (`placeholder`, `title`, `alt`,
+  `aria-label`), that has no key. A name that's the same in every language goes in an element with `translate="no"`.
+- `no-room-to-translate`: a message that fits in the page's own words, but is cut off or runs out of its box once it's longer.
+  Text in a box that scrolls or grows is fine. It lays the page out at `--size`, before a model is bound to it, so a value
+  counts with the length of its name.
+
+A game shows itself so while it runs, with its values in place, when its translator answers with `Translation::pseudo`:
+
+```rust
+model.translate(|asked| Some(asked.pseudo()));
+```
+
+From Rust, `Document::translation_lints` has the warnings and `Document::show_pseudo` the page.
+
 ## Ruin's own words
 
 Ruin puts some words on a page by itself: Copy and Paste in the menu over selected text, Done on the on-screen keyboard's

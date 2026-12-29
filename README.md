@@ -628,7 +628,8 @@ what doesn't yet.
   have a focus of their own.
 - 🌍 **Your players' languages.** `<h1 data-t="menu.title">Settings</h1>` asks your code for the words in the player's
   language, and shows "Settings" when there are none. The page changes language while it runs, and `ruin messages` lists
-  all the text for your translators. The same page goes right to left, lines can stand upright, and text can shrink to
+  all the text for your translators. `ruin check --pseudo` finds the text you missed, and what a longer language has no
+  room for, before you have a translation. The same page goes right to left, lines can stand upright, and text can shrink to
   fit a longer translation. [How](docs/localization.md)
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they

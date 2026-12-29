@@ -39,17 +39,21 @@ impl Translation<'_> {
     /// What's shown when no translator or message exists: the page's own words with the arguments' values in them, or
     /// `key` or `key.attribute` where it has none.
     pub fn fallback(&self) -> String {
+        match (self.words(), self.attribute) {
+            (Some(words), _) => fill(words, self.args),
+            (None, Some(attribute)) => format!("{}.{attribute}", self.key),
+            (None, None) => self.key.to_owned(),
+        }
+    }
+
+    /// The page's own words for this count, with the arguments' names in braces.
+    pub(super) fn words(&self) -> Option<&str> {
         let one = match self.arg("count") {
             Some(Value::Num(n)) => *n == 1.0,
             Some(Value::Str(s)) => &**s == "1",
             _ => false,
         };
-        let source = self.plural.filter(|_| !one).or(self.source);
-        match (source, self.attribute) {
-            (Some(source), _) => fill(source, self.args),
-            (None, Some(attribute)) => format!("{}.{attribute}", self.key),
-            (None, None) => self.key.to_owned(),
-        }
+        self.plural.filter(|_| !one).or(self.source)
     }
 }
 
@@ -71,7 +75,7 @@ pub struct Message {
 }
 
 /// `text` with the value of each argument in place of its name in braces. Braces around anything else stay.
-fn fill(text: &str, args: &[TranslationArg<'_>]) -> String {
+pub(super) fn fill(text: &str, args: &[TranslationArg<'_>]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -138,12 +142,12 @@ pub(super) fn with_own(doc: &Document, node: NodeId, name: &str, mut e: Expr) ->
 
 /// What `data-t` binds: a message, and the element's own words for when nobody has it.
 pub(super) struct Translated {
-    key: Box<str>,
+    pub(super) key: Box<str>,
     /// The words as they're written, but for each `{{name}}`, which is `{name}` here. Empty when there are none.
-    own: Box<str>,
+    pub(super) own: Box<str>,
     /// The same on one line.
     source: Option<Box<str>>,
-    args: Vec<(String, Expr)>,
+    pub(super) args: Vec<(String, Expr)>,
 }
 
 impl Translated {

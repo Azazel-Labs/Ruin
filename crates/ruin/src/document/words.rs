@@ -205,7 +205,7 @@ impl Document {
     /// of a dock's tab, the "Paste" of the menu over selected text, the "Done" of the on-screen keyboard, and what a screen
     /// reader or a [`Narrator`](crate::Narrator) says of a control. What's on the page already changes with it. `{1}` and
     /// `{2}` in a word are where a number or a name goes. A word that isn't one of them is
-    /// [`SetError::Invalid`](crate::SetError::Invalid).
+    /// [`SetError::Invalid`].
     ///
     /// Give every word when the language changes, from wherever the page's other text comes:
     ///
