@@ -64,7 +64,19 @@ given to another page.
 
 **It's a value,** the page and the element's number, so it takes no garbage and compares with `==`. It's that number wherever
 a `ulong` is asked for, such as a raw call: `ruin_document_focus(doc.Raw, 1, play)`. `doc.Element(number)` is the way back.
-A page that's loaded again has other elements: look them up again.
+
+**To keep one, keep an `ElementRef`.** An `Element` is one element of one page, and is gone once the page is loaded again. A
+reference is its name, and finds it again. It remembers which one it was, so it searches only when that isn't there any more:
+
+```csharp
+static readonly ElementRef Play = ElementRef.Id("play");
+static readonly ElementRef Potion = ElementRef.Row("shop", "potion"); // in the list #shop, the row whose data-key is potion
+
+Play.In(doc).Text = "Resume";
+if (Potion.In(doc).Exists) { … }
+```
+
+A row's key is what the list's [`data-key`](binding.md#lists-and-records) gives it.
 
 `Children` and `ChildNodes` make an array each time, so a list can change while you go through it. In a loop that runs every
 frame, `FirstChild` and `NextSibling` make none.

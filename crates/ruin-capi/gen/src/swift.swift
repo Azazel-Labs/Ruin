@@ -152,7 +152,7 @@ public struct RuinElement: Hashable, CustomStringConvertible {
     }
 
     /// Text as Ruin takes it, for as long as `use` runs.
-    private static func with<T>(_ text: String?, _ use: (RuinStr) -> T) -> T {
+    fileprivate static func with<T>(_ text: String?, _ use: (RuinStr) -> T) -> T {
         guard var text else { return use(RuinStr()) }
         return text.withUTF8 { bytes in
             bytes.withMemoryRebound(to: CChar.self) { use(RuinStr(ptr: $0.baseAddress, len: $0.count)) }
@@ -189,5 +189,69 @@ public struct RuinElement: Hashable, CustomStringConvertible {
     private static func with<V, T>(_ value: V?, _ use: (UnsafePointer<V>?) -> T) -> T {
         guard let value else { return use(nil) }
         return withUnsafePointer(to: value) { use($0) }
+    }
+}
+
+/// An element by its name, to keep in a property: it's found again when the page was loaded again, or the element was taken away and
+/// made anew.
+///
+///     static let play = RuinElementRef(id: "play")
+///     static let potion = RuinElementRef(list: "shop", key: "potion") // the row with that key in the list #shop
+///
+///     play.in(doc)?.text = "Resume"
+///     if let row = potion.find(doc) { row.setClass("new", on: true) }
+///
+/// It remembers which element it found, so finding that again costs little. Use one on one thread at a time, as a page is. For
+/// something that may be any element, keep the `RuinElement`: it's that one alone, and nothing once it's gone.
+public final class RuinElementRef: Hashable, CustomStringConvertible, @unchecked Sendable {
+    /// Its `id`, or its list's.
+    public let id: String
+    /// The key of a row, or nil.
+    public let key: String?
+    /// The number of the element it was last.
+    private var last = RUIN_NO_NODE
+
+    /// The element whose `id` is `id`.
+    public init(id: String) {
+        self.id = id
+        key = nil
+    }
+
+    /// The row with `key` in the list whose `id` is `list`: `<ul id="shop">` with
+    /// `<li data-for="item in shop" data-key="item.name">` in it.
+    public init(list: String, key: String) {
+        id = list
+        self.key = key
+    }
+
+    /// The row with a key that's a whole number.
+    public convenience init(list: String, key: Int) {
+        self.init(list: list, key: String(key))
+    }
+
+    /// The element in `document`, or nil, which isn't a failure.
+    public func find(_ document: OpaquePointer) -> RuinElement? {
+        last = RuinElement.with(id) { id in
+            RuinElement.with(key) { key in ruin_document_find(document, id, key, last) }
+        }
+        return RuinElement(document, node: last)
+    }
+
+    /// The element in `document`. It fails when there's none, and says its name.
+    public func `in`(_ document: OpaquePointer) -> RuinElement? {
+        let found = find(document)
+        if found == nil { RuinElement.onFailure(key == nil ? "no element has the id `\(id)`" : "there's no \(self)") }
+        return found
+    }
+
+    /// What it names, for a log: `#play`, or ``row `potion` in the list `shop` ``.
+    public var description: String { key.map { "row `\($0)` in the list `\(id)`" } ?? "#\(id)" }
+
+    /// Whether both name the same.
+    public static func == (a: RuinElementRef, b: RuinElementRef) -> Bool { a.id == b.id && a.key == b.key }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(key)
     }
 }

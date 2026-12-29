@@ -383,21 +383,22 @@ namespace Ruin
         /// <summary>
         /// The element whose <c>id</c> is <paramref name="id"/>: <c>doc.Element("play").Text = "Go"</c>. When there's none,
         /// its <see cref="Ruin.Element.Exists"/> is false, its number is <c>RUIN_NO_NODE</c>, and all else asked of it throws, naming the <c>id</c>.
+        /// To keep one in a field, use an <see cref="ElementRef"/>: it's still right after the page was loaded again.
         /// </summary>
         public Element Element(string id)
         {
             var bytes = Utf8.Bytes(id);
             fixed (byte* p = bytes)
             {
-                return new Element(this, Keep(RuinNative.ruin_document_element(Raw, Utf8.View(p, bytes))), id, true);
+                return new Element(this, Keep(RuinNative.ruin_document_element(Raw, Utf8.View(p, bytes))), id, Ruin.Element.By.Id);
             }
         }
 
         /// <summary>The element whose number is <paramref name="node"/>, from a call to <see cref="RuinNative"/>.</summary>
-        public Element Element(ulong node) => new Element(this, node, null, false);
+        public Element Element(ulong node) => new Element(this, node, null, Ruin.Element.By.Member);
 
         /// <summary>The page's <c>body</c>.</summary>
-        public Element Body => new Element(this, Keep(RuinNative.ruin_document_body(Raw)), nameof(Body), false);
+        public Element Body => new Element(this, Keep(RuinNative.ruin_document_body(Raw)), nameof(Body), Ruin.Element.By.Member);
 
         /// <summary>Where an element is drawn in the last frame, in target pixels.</summary>
         public RuinRect ElementRect(ulong node)

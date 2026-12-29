@@ -1285,6 +1285,8 @@ play.of(&mut doc).set_text("Resume");           // the page may have been loaded
 if potion.of(&mut doc).exists() { … }
 ```
 
+It's `ElementRef.Id("play").In(doc)` in C#, `ruin::ElementRef::id("play").in(doc)` in C++, `RuinElementRef(id: "play").in(doc)` in Swift and
+`page:element(ruin.ref "play")` in Lua. In C, keep the number that `ruin_document_find` gives, and hand it back the next time.
 [Lists and records](binding.md#lists-and-records) has the key of a row.
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
@@ -3494,8 +3496,10 @@ ruin::Element pressed(doc, event.node);            // of an event's number
   it to your own log: `ruin::on_failure = [](const std::string &why) { my_log(why); };`.
 - **For an element that may not be there,** `ruin::find(doc, "tip")` says nothing: `if (ruin::Element tip = ruin::find(doc, "tip"))`.
   `exists()` is `false` for one that was removed, too.
-- **It's a `RuinNode` wherever one is needed,** so every C function takes it. It's a page and a number: copy it freely, and look
-  it up again when the page is loaded again.
+- **It's a `RuinNode` wherever one is needed,** so every C function takes it. It's a page and a number: copy it freely.
+- **To keep one, keep its name:** `static const ruin::ElementRef play = ruin::ElementRef::id("play")`, then
+  `play.in(doc).set_text("Resume")`. It finds the element again after the page was loaded again, where an `Element` is gone.
+  [An element by its name](#an-element-by-its-name)
 - **Text comes back as a `std::string`** of your own, and as a `std::optional` where there may be none, such as `attribute("title")`.
 
 [`examples/c/element.cpp`](../examples/c/element.cpp) is a whole program.
