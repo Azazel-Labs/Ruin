@@ -5,8 +5,8 @@
 
 It takes one character out of each example page at a time (a closing brace, a quote, the end of a tag, a semicolon) and cuts
 pages off partway. `ruin check` must never crash or hang on one, unless the last release did too. A missing brace swallows
-the rules after it, so that one must also get a diagnostic wherever the last release gave one. The pages that went wrong
-are left in --out.
+the rules after it, so that one must also get a diagnostic wherever the last release gave one for it: one it gives the page
+without the mistake too, as for a property it doesn't know yet, doesn't count. The pages that went wrong are left in --out.
 """
 import argparse, concurrent.futures, glob, json, os, random, re, shutil, subprocess
 
@@ -69,7 +69,7 @@ def main():
             quiet = before = None
             if wrong is None and what == "brace" and not said:
                 before, had = check(old, path)
-                quiet = before is None and had > 0
+                quiet = before is None and had > check(old, page)[1]
             elif wrong:
                 before = check(old, path)[0]
             if wrong or quiet:
