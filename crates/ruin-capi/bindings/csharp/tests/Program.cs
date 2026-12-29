@@ -57,6 +57,7 @@ static unsafe partial class Program
         Run("a 3D view draws models and meshes", Models);
         Run("gizmos move what they're given", Dragging);
         Run("a 3D view shows what can't be seen", Showing);
+        Run("a 3D view draws charts and land", Charting);
         Run("a camera turns round what it looks at", Orbiting);
         Run("voxels are dug where a click lands", Digging);
         Run("the Unity sample's page checks clean", UnityPage);
@@ -844,6 +845,87 @@ input { width: 200px; }
         Check(behind == 1 && view.Pick(100, 100) == 2, $"picked {behind}, then {view.Pick(100, 100)}");
         Check(view.Project(V(2, 1, 0), out float x, out float y) && Math.Abs(x - 120) < 0.1f && Math.Abs(y - 90) < 0.1f, $"it's at {x}, {y}");
         Check(!view.Project(V(0, 0, 20), out _, out _), "what's behind the camera isn't on the page");
+    }
+
+    static void Charting()
+    {
+        using var doc = Document.FromHtml(Stage);
+        var view = new View3D(doc, doc.Element("stage"), View3D.LookAt(new RuinVec3(0, 0, 10), default, 90));
+        RuinVec3 V(float x, float y, float z) => new RuinVec3(x, y, z);
+        var places = new RuinVec3[300];
+        for (int i = 0; i < places.Length; i++)
+        {
+            // Three times as wide as high.
+            double a = i * 2.4, far = Math.Sqrt(i / 300.0);
+            places[i] = V((float)(3 * far * Math.Cos(a)), (float)(far * Math.Sin(a)), (float)Math.Sin(i * 1.7) * 0.5f);
+        }
+        var speed = ColorScale.Lines(0, 10);
+        using var shells = Model3D.Shells(places, new[] { 0.5f, 0.9f });
+        using var ball = Mesh3D.Shell(V(-2, -2, -2), V(2, 2, 2), 16, 16, 16, 1.5f, p => 3 - (float)Math.Sqrt(p.x * p.x + p.y * p.y + p.z * p.z));
+        using var pipe = Mesh3D.Tube(new[] { V(-3, 0, 0), V(3, 0, 0) }, 0.5f);
+        using var stream = Mesh3D.Stream(V(-4, 0, 0), V(-5, -5, -5), V(5, 5, 5), 0.2f, speed, p => V(2, 0.2f * p.x, 0));
+        Check(RuinSpread3d.Of(places, out var spread) && Math.Abs(spread.longest.x) > 1.2f, "the cloud is wide");
+        Check(spread.Holds(spread.middle, 0.1f) && !spread.Holds(V(9, 0, 0), 0.95f), "its middle is in it");
+        Check(!RuinSpread3d.Of(places.AsSpan(0, 1), out _), "one point has no spread");
+
+        var heights = new float[32 * 24];
+        for (int i = 0; i < heights.Length; i++)
+        {
+            heights[i] = 1.5f * (float)Math.Sin(i % 32 * 0.4) * (float)Math.Cos(i / 32 * 0.3);
+        }
+        var hills = new Terrain3D(heights, 32, -4, -3, 4, 3) { Water = -0.5f, Lines = 0.25f, Sun = V(1, 1, 0) };
+        using var land = Model3D.Terrain(hills);
+        Check(land.Info.max.x == 4 && land.Info.min.z == -3, "the land is where it was put");
+        hills.Colors = new uint[] { 0xff808080, 0xffffffff };
+        try
+        {
+            Model3D.Terrain(hills);
+            throw new Exception("two colors covered 768 heights");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorRange, e.Message);
+        }
+
+        var rulers = Rulers3D.Over(new[] { V(1, 12, 0.1f), V(9, 88, 0.9f) }, V(-4, -4, -2), V(4, 4, 2));
+        (rulers.NameX, rulers.NameY) = ("Range", "Damage");
+        Check(rulers.Least.x == 0 && rulers.Most.x == 10, $"round ends, not {rulers.Least.x} and {rulers.Most.x}");
+        Check(Math.Abs(rulers.At(V(5, 50, 0.5f)).y) < 0.01f, "halfway up");
+
+        var towers = Towers3D.Count(places, V(-4, 0, -1), V(4, 3, 1), 8, 2);
+        Check(towers.Amounts.Length == 16 && towers.SquaresZ == 2, "a number for each square");
+        int most = Array.IndexOf(towers.Amounts, towers.Amounts.Max());
+        Check(towers.Top(most % 8, most / 8).y == 3, "the most reaches the top");
+        Check(towers.Hit(V(towers.Top(most % 8, most / 8).x, 9, -0.5f + most / 8), V(0, -1, 0), out int hitX, out _) && hitX == most % 8, "from above");
+
+        var shapes = new (string, Action<Drawing3D>)[]
+        {
+            ("shells", d => d.Model(shells, RuinTransform3d.At(default))),
+            ("a shell", d => d.Mesh(ball)),
+            ("a tube", d => d.Mesh(pipe)),
+            ("a stream", d => d.Mesh(stream)),
+            ("a spread", d => d.Spread(spread, 0.95f)),
+            ("land", d => d.Model(land, RuinTransform3d.At(default))),
+            ("rulers", d => d.Rulers(rulers)),
+            ("shadows", d => d.Shadows(rulers, new[] { V(5, 50, 0.5f) }, 0.1f)),
+            ("towers", d => d.Towers(towers)),
+            ("towers in the app's colors", d => d.Towers(towers, speed)),
+        };
+        foreach (var (name, shape) in shapes)
+        {
+            view.Draw(d => { });
+            doc.Update(200, 200, 1);
+            Check(view.Draw(d => { d.Stroke(0xffffffff, RuinLength3d.Px(1)); d.Fill(0xffffffff); shape(d); }), $"{name} draws nothing");
+        }
+        try
+        {
+            Mesh3D.Stream(default, V(-5, -5, -5), V(5, 5, 5), 0.2f, speed, p => throw new InvalidOperationException("no such place"));
+            throw new Exception("what a callback threw was lost");
+        }
+        catch (InvalidOperationException e)
+        {
+            Check(e.Message == "no such place", e.Message);
+        }
     }
 
     static void Orbiting()

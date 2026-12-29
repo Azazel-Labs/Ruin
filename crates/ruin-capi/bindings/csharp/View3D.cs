@@ -82,7 +82,7 @@ namespace Ruin
     /// Triangles, handed to Ruin once to draw as often as wanted. It never changes, so any thread may use it. Disposing it
     /// doesn't take it out of what already draws it.
     /// </summary>
-    public sealed unsafe class Mesh3D : SafeHandle
+    public sealed unsafe partial class Mesh3D : SafeHandle
     {
         /// <param name="points">Its points.</param>
         /// <param name="indices">Numbers of them, three a triangle.</param>
@@ -135,7 +135,7 @@ namespace Ruin
     /// Shapes recorded once (<see cref="View3D.Record"/>), to draw as one wherever they're put, in any view of any
     /// document. It never changes, so any thread may use it. Disposing it doesn't take it out of what already draws it.
     /// </summary>
-    public sealed unsafe class Model3D : SafeHandle
+    public sealed unsafe partial class Model3D : SafeHandle
     {
         internal Model3D(RuinModel3d* model, string call) : base(IntPtr.Zero, true)
         {
