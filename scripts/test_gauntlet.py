@@ -48,6 +48,9 @@ class Pretend:
     def tagged(self, version):
         return self.tags.get(version)
 
+    def let_through(self, sha):
+        return set()
+
     def follows(self, old, new):
         while new and new != old:
             new = self.behind.get(new)
@@ -564,6 +567,31 @@ class Fixes(unittest.TestCase):
         self.assertEqual(self.repo.git("rev-parse", f"{candidate}^"), sha)
         self.assertEqual(run.call_args.args[4], candidate)
 
+    def test_letting_a_job_through(self):
+        jobs = [{"name": "ios", "conclusion": "success"}, {"name": "kit", "conclusion": "cancelled"}]
+        api = self.repo.api
+        self.repo.api = lambda path: {"workflow_runs": [{"id": 1}]} if "workflows" in path else {"jobs": jobs} if "runs" in path else api(path)
+        old = self.repo.git("rev-parse", f"{self.release}^")
+
+        def let(*names, words="Just ship it", on=old):
+            with contextlib.redirect_stdout(io.StringIO()):
+                gauntlet.let_through(self.repo, names, on, words)
+
+        with self.assertRaisesRegex(SystemExit, "in which words"):
+            let("ios", words=" ")
+        with self.assertRaisesRegex(SystemExit, "haven't passed either: kit"):
+            let("ios", "kit")
+        with self.assertRaisesRegex(SystemExit, "isn't what the release is made of"):
+            let("ios", on=self.land("b.rs", "1"))
+        self.assertEqual(self.repo.let_through(self.release), set())
+        let("ios")
+        self.assertEqual(self.repo.let_through(self.release), {"ios"})
+        # It isn't said to have passed.
+        self.assertEqual(self.said[self.release, gauntlet.LET + "ios"], "failure")
+        self.repo.git("tag", "v0.6.0", self.release)
+        with self.assertRaisesRegex(SystemExit, "No release is under way"):
+            let("ios")
+
     def test_a_go(self):
         with self.assertRaisesRegex(SystemExit, "0.6.0 is under way"):
             self.go("HEAD")
@@ -676,11 +704,12 @@ class Runs(unittest.TestCase):
         self.assertEqual(verdict_of([run("completed", "failure")]), FAILED)
         self.assertEqual(verdict_of([run("completed", "cancelled"), run()]), PASSED)
 
-    def checks(self, *answers, workflow="nightly.yml", dropped=False):
+    def checks(self, *answers, workflow="nightly.yml", dropped=False, let=()):
         """The state of `workflow` when GitHub gives these `answers`, and whether it was asked to run jobs again."""
         repo = gauntlet.GitHub(look=False)
         answers = iter(answers)
         with unittest.mock.patch.object(repo, "api", lambda path: next(answers)), unittest.mock.patch("time.sleep"), \
+                unittest.mock.patch.object(repo, "let_through", lambda sha: set(let)), \
                 unittest.mock.patch("retry.again", return_value=dropped) as again:
             return repo.checks([workflow], "abc")[workflow], again.called
 
@@ -693,6 +722,22 @@ class Runs(unittest.TestCase):
         self.assertEqual(self.checks(failed, dropped=True), (RUNNING, True))
         self.assertEqual(self.checks(failed), (FAILED, True))
         self.assertEqual(self.checks(failed, workflow="ci.yml", dropped=True), (FAILED, False))
+
+    def test_jobs_the_maintainer_let_through(self):
+        ended, going = self.run_(conclusion="failure"), self.run_("in_progress", None)
+
+        def with_jobs(run, let=("ios", "kit"), **jobs):
+            jobs = {"jobs": [{"name": n, "status": "completed" if c else "queued", "conclusion": c} for n, c in jobs.items()]}
+            return self.checks({"workflow_runs": [run]}, *([jobs] if run is going else []), jobs, let=let)
+
+        self.assertEqual(with_jobs(ended, test="success", web="skipped", ios="cancelled", kit="cancelled"), (PASSED, False))
+        # Nor are they waited for.
+        self.assertEqual(with_jobs(going, test="success", ios=None, kit="success"), (PASSED, False))
+        # The others are, and one that did run and failed is a failure.
+        self.assertEqual(with_jobs(going, test=None, ios=None), (RUNNING, False))
+        self.assertEqual(with_jobs(ended, test="cancelled", ios="cancelled"), (FAILED, True))
+        self.assertEqual(with_jobs(ended, test="success", ios="failure"), (FAILED, True))
+        self.assertEqual(with_jobs(ended, let=(), test="success", ios="cancelled"), (FAILED, True))
 
     def test_a_job_that_got_no_machine_is_tried_longer_than_one_that_hung(self):
         def again(attempt, *notes):

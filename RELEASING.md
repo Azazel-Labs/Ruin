@@ -233,6 +233,14 @@ python scripts/gauntlet.py verdict pass "Looked at it myself"
 one that hung), the Gauntlet runs those again: once, or up to seven times while no runner is free. The Nightly retry
 workflow does so for the Nightly on main.
 
+When none comes for hours, the maintainer may say not to wait for those jobs, if they passed on a commit that the release
+is made of. No agent decides that. Their words go onto the release's commit, where each job says that it hasn't passed
+there; one that does run and fails still stops the release:
+
+```sh
+python scripts/gauntlet.py let-through --passed-on COMMIT "their words" "ios" "kit (macos-15)"
+```
+
 ## An urgent fix
 
 A fix that can't wait for what's on main goes there first, through the hopper, and then to a branch of the last release:

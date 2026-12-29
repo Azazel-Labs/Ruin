@@ -12,6 +12,8 @@
     python scripts/gauntlet.py fixed COMMIT...      # what stopped a release is fixed by these commits on main
     python scripts/gauntlet.py waiting              # what the next release would have, for the maintainer to decide on
     python scripts/gauntlet.py go COMMIT "..."      # release that commit of main's: the maintainer said so, in these words
+    python scripts/gauntlet.py let-through --passed-on COMMIT "..." JOB...    # don't wait for these jobs of the Nightly: the
+                                                    # maintainer said so. They passed on COMMIT, which the release is made of
 
 Work is checked in to the hopper, and main moves up to what passes there (scripts/hopper.py), so main always works.
 
@@ -49,6 +51,8 @@ STUCK = datetime.timedelta(hours=8)
 LANDED, LANDING = "Reviewed as it landed", "landing"
 # The status that keeps the maintainer's words on the commit they said go for.
 GO = "Go"
+# Begins the status that says a job of the Nightly isn't waited for, on the maintainer's word: GitHub had no machine for it.
+LET = "Let through: "
 # What a fix has to bring one of: a change to a file of tests, or a line that begins a test.
 TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^conform/|^scripts/careful/|^scripts/web-[^/]+\.mjs$")
 # What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
@@ -140,10 +144,24 @@ class GitHub:
             if runs:
                 runs[0] = self.ended(runs[0])
             out[workflow] = verdict_of(runs)
+            if workflow == SUITE[1] and runs and out[workflow] != PASSED and self.rest_passed(sha, runs[0]):
+                out[workflow] = PASSED
             # What GitHub dropped, for lack of a Mac say, runs again.
             if out[workflow] == FAILED and workflow != CI[0] and retry.again(runs[0]["id"], runs[0]["run_attempt"], self.look):
                 out[workflow] = RUNNING
         return out
+
+    def let_through(self, sha):
+        """The jobs of the Nightly that the maintainer said not to wait for on `sha`."""
+        said = self.api(f"commits/{sha}/status?per_page=100")["statuses"]
+        return {x["context"].removeprefix(LET) for x in said if x["context"].startswith(LET)}
+
+    def rest_passed(self, sha, run):
+        """Whether all of `run` passed but jobs that were let through. One of those that ran and failed still counts."""
+        let = self.let_through(sha)
+        jobs = self.api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"] if let else []
+        return bool(jobs) and all(j["conclusion"] in ("success", "skipped", "neutral") or j["name"] in let and j["conclusion"] != "failure"
+                                  for j in jobs if j["name"] != BACK)
 
     def words_since(self, sha):
         """The newest commits behind `sha` that differ from it in WORDS alone, the nearest first."""
@@ -531,6 +549,8 @@ def step(repo, say=print, reviewed=REVIEWED):
     if under_way and not retry:
         version = repo.version(under_way)
         say(f"{version} ({under_way[:8]}) is under way")
+        if let := repo.let_through(under_way):
+            say(f"On the maintainer's word it doesn't wait for {', '.join(sorted(let))}")
         state = PASSED
         if repo.review(under_way) == FAILED:
             say("A review stopped it")
@@ -629,6 +649,28 @@ def go(repo, commit, words):
     # This starts the Gauntlet.
     repo.say_status(sha, GO, "success", words)
     print(f"{version} goes out once all of its checks pass, made of {sha[:8]}")
+
+
+def let_through(repo, jobs, passed_on, words):
+    """Says that the release under way doesn't wait for `jobs` of the Nightly, in the maintainer's `words`. Each has passed on
+    `passed_on`, which the release is made of. They aren't marked as passed: what they are is said on the release's commit."""
+    repo.fetch()
+    sha = repo.tip("stabilize")
+    if not sha or repo.tagged(repo.version(sha)):
+        sys.exit("No release is under way")
+    if not words.strip():
+        sys.exit("Say in which words the maintainer said so")
+    old = repo.git("rev-parse", "--verify", f"{passed_on}^{{commit}}")
+    if not repo.follows(old, sha):
+        sys.exit(f"{old[:8]} isn't what the release is made of")
+    runs = repo.api(f"actions/workflows/{SUITE[1]}/runs?head_sha={old}&per_page=30")["workflow_runs"]
+    passed = {j["name"] for r in runs for j in repo.api(f"actions/runs/{r['id']}/jobs?per_page=100")["jobs"] if j["conclusion"] == "success"}
+    if missing := [j for j in jobs if j not in passed]:
+        sys.exit(f"On {old[:8]} these haven't passed either: {', '.join(missing)}")
+    for job in jobs:
+        repo.say_status(sha, LET + job, "failure", f"Not passed here. It passed on {old[:8]}, and the maintainer said: {words}")
+    print(f"{repo.version(sha)} doesn't wait for {', '.join(jobs)}. What differs from {old[:8]}, where they passed:")
+    print(repo.git("diff", "--stat", old, sha))
 
 
 def waits_for_review(repo, take):
@@ -792,6 +834,10 @@ def options():
     said = sub.add_parser("go", help="release a commit, once the maintainer has said so")
     said.add_argument("commit", help="one on main, or the end of a stable/X.Y branch")
     said.add_argument("words", help="what they said")
+    said = sub.add_parser("let-through", help="don't wait for jobs of the Nightly, once the maintainer has said so")
+    said.add_argument("--passed-on", required=True, metavar="COMMIT", help="where they passed, which the release is made of")
+    said.add_argument("words", help="what they said")
+    said.add_argument("jobs", nargs="+", metavar="JOB")
     return ap.parse_args()
 
 
@@ -808,6 +854,8 @@ def main():
         return waiting(repo)
     if args.command == "go":
         return go(repo, args.commit, args.words)
+    if args.command == "let-through":
+        return let_through(repo, args.jobs, args.passed_on, args.words)
     if args.command == "fixed":
         return fixed(repo, args.commits, args.newest, args.made, args.untested)
     lines = []
