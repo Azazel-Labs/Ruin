@@ -1286,7 +1286,8 @@ if potion.of(&mut doc).exists() { … }
 ```
 
 It's `ElementRef.Id("play").In(doc)` in C#, `ruin::ElementRef::id("play").in(doc)` in C++, `RuinElementRef(id: "play").in(doc)` in Swift and
-`page:element(ruin.ref "play")` in Lua. In C, keep the number that `ruin_document_find` gives, and hand it back the next time.
+`page:element(ruin.ref "play")` in Lua. Python, Godot and Unreal have one type for both, which is looked up by its name each time:
+`page.element("play")`, `$Hud.get_element("play")` and `View->Element(TEXT("play"))`. In C, keep the number that `ruin_document_find` gives, and hand it back the next time.
 [Lists and records](binding.md#lists-and-records) has the key of a row.
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;

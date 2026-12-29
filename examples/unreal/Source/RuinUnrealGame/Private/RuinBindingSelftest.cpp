@@ -175,6 +175,7 @@ FString CheckRuinBinding(UWorld* World)
 <p><button data-for="tag, i in tags" data-attr-id="'tag-' + i" data-on-activated="see(tag)">{{tag}}</button></p>
 <p><button data-for="entry, i in prices" data-attr-id="'price-' + i" data-on-activated="see(entry.key + ' ' + entry.value)">{{entry.key}}</button></p>
 <p><button data-for="entry, i in stock" data-attr-id="'stock-' + i" data-on-activated="take(entry.key, entry.value)">{{entry.value.name}}</button></p>
+<ul id="shop"><li data-for="thing in things" data-key="thing.price" data-attr-title="thing.name">{{thing.name}}</li></ul>
 <input id="nick" data-value="nick"><input id="volume" data-value="volume">
 </body>)html"));
 	URuinBindingCheck& Game = *Page.Game;
@@ -217,6 +218,21 @@ FString CheckRuinBinding(UWorld* World)
 	Page.Type(TEXT("volume"), TEXT("700"));
 	Need(Page.Did(), TEXT("Al to Grace;"));
 	Need(FString::FromInt(Game.Volume), TEXT("70"));
+
+	// An element and a row are kept by name.
+	const FRuinElement Map = Page.View->Row(TEXT("shop"), 40), Hurt = Page.View->Element(TEXT("hurt")), None = Page.View->Row(TEXT("shop"), TEXT("axe"));
+	FBox2D Before, After;
+	Need(FString::Printf(TEXT("%s %d%d%d"), *Map.GetName(), Map.Exists(), Hurt.Exists(), None.Exists()), TEXT("shop 40 110"));
+	const bool bBefore = Map.GetRect(Before);
+	Game.Things.Insert({ TEXT("Bow"), 3 }, 0);
+	Page.Frame();
+	const bool bAfter = Map.GetRect(After);
+	Need(FString::Printf(TEXT("%d%d%d"), bBefore, bAfter, After.Min.Y > Before.Min.Y), TEXT("111"));
+	Need(FString::Printf(TEXT("%d%d%d"), Map.SetStyle(TEXT("display"), TEXT("none")), Hurt.SetClass(TEXT("on")), None.SetText(TEXT("x"))), TEXT("110"));
+	Page.Frame();
+	Need(FString::Printf(TEXT("%d%d%d"), Map.Exists(), Map.GetRect(After), None.Focus()), TEXT("100"));
+	Need(FString::Printf(TEXT("%d"), FRuinElement().SetText(TEXT("x"))), TEXT("0"));
+	Game.Things.RemoveAt(0);
 
 	// An input method composes in the field, which has none of it until it's committed. By hand, as Windows would.
 	Page.View->FocusElement(TEXT("nick"));

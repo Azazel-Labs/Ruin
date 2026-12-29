@@ -1,4 +1,5 @@
-//! `RuinView`'s methods on the page's elements, by their `id`.
+//! `RuinView`'s methods on the page's elements, by their `id`. A row of a list with a `data-key` has a name too: the list's `id`, a
+//! space and its key. No `id` has a space in it.
 
 use godot::classes::Curve2D;
 use godot::classes::control::FocusMode;
@@ -368,12 +369,20 @@ fn problems(doc: &Document, all: &[Diagnostic]) -> String {
 }
 
 impl RuinView {
-    /// Runs `f` on the element with this `id`; none when there's no page, or no such element.
+    /// Runs `f` on the element with this `id`, or the row with this name; none when there's no page, or no such element.
     pub(crate) fn element<R>(&mut self, id: &GString, f: impl FnOnce(&mut Document, NodeId) -> R) -> Option<R> {
         let doc = &mut self.page_mut()?.doc;
-        let node = doc.element_by_id(&id.to_string())?;
+        let node = named(doc, &id.to_string())?;
         Some(f(doc, node))
     }
+}
+
+/// The element with an `id`, or the row of a list by the list's `id`, a space and its key.
+fn named(doc: &Document, name: &str) -> Option<NodeId> {
+    doc.element_by_id(name).or_else(|| {
+        let (list, key) = name.split_once(' ')?;
+        doc.row_by_key(list, key)
+    })
 }
 
 /// An attribute's value.
@@ -455,6 +464,19 @@ mod tests {
         assert_eq!(text_of(&doc, b), "");
         set_text(&mut doc, b, "again");
         assert_eq!(text_of(&doc, b), "again");
+    }
+
+    #[test]
+    fn a_row_has_a_name() {
+        let doc = Document::from_html(
+            "t",
+            "<body><ul id=shop><li id=lamp data-key=lamp>1<li data-key='lamp oil'>2</ul>",
+        );
+        let text = |name| named(&doc, name).map(|n| text_of(&doc, n));
+        assert_eq!(text("shop lamp").as_deref(), Some("1"));
+        assert_eq!(text("shop lamp oil").as_deref(), Some("2"));
+        assert_eq!(text("lamp").as_deref(), Some("1"));
+        assert_eq!((text("shop rope"), text("lamp oil"), text("shop ")), (None, None, None));
     }
 
     #[test]

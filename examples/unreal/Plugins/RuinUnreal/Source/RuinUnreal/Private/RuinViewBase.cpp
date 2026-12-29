@@ -443,6 +443,20 @@ uint64 URuinViewBase::FileTime(const FString& Path)
 	return (uint64)FMath::Max<int64>(IFileManager::Get().GetTimeStamp(*Path).GetTicks(), 0);
 }
 
+FRuinElement::FRuinElement(URuinViewBase* InView, const FString& InName) : View(InView), Name(InName) {}
+bool FRuinElement::Exists() const { return View.IsValid() && View->FindElement(Name) != 0; }
+bool FRuinElement::SetText(const FString& Text) const { return View.IsValid() && View->SetElementText(Name, Text); }
+bool FRuinElement::SetClass(const FString& Class, bool bOn) const { return View.IsValid() && View->SetElementClass(Name, Class, bOn); }
+bool FRuinElement::SetStyle(const FString& Property, const FString& Value) const { return View.IsValid() && View->SetElementStyle(Name, Property, Value); }
+bool FRuinElement::SetAttribute(const FString& Attribute, const FString& Value) const { return View.IsValid() && View->SetElementAttribute(Name, Attribute, Value); }
+bool FRuinElement::Focus() const { return View.IsValid() && Exists() && View->FocusElement(Name); }
+bool FRuinElement::GetRect(FBox2D& OutRect) const { return View.IsValid() && View->GetElementRect(Name, OutRect); }
+bool FRuinElement::SetScene(const FString& Markup) const { return View.IsValid() && View->SetElementScene(Name, Markup); }
+bool FRuinElement::SetCamera(const FVector& Eye, const FVector& Target, float Fov) const { return View.IsValid() && View->SetElementCamera(Name, Eye, Target, Fov); }
+bool FRuinElement::SetSceneProperty(const FString& Node, const FString& Property, const FString& Value) const { return View.IsValid() && View->SetSceneProperty(Name, Node, Property, Value); }
+bool FRuinElement::PlaceSceneNode(const FString& Node, const FVector& At, const FVector& Axis, float Degrees, const FVector& Scale) const { return View.IsValid() && View->PlaceSceneNode(Name, Node, At, Axis, Degrees, Scale); }
+FString FRuinElement::SceneNodeAt(float X, float Y) const { return View.IsValid() ? View->SceneNodeAt(Name, X, Y) : FString(); }
+
 bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
 {
 	const TArray<float> Rect = DrawnRect(Id);

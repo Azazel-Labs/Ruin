@@ -40,7 +40,7 @@ except ImportError as e:
         "Ruin's library isn't beside its Python package: run crates/ruin-app/bindings/python/build.py"
     ) from e
 
-__all__ = ["Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
+__all__ = ["Element", "Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
 
 _Value = _native.Value
 _F = TypeVar("_F", bound=Callable[..., Any])
@@ -51,7 +51,7 @@ class Error(Exception):
 
 
 class NoElement(Error, LookupError):
-    """The page has no element with that id."""
+    """The page has no element with that id, or no row with that key."""
 
 
 class PageWarning(UserWarning):
@@ -115,6 +115,8 @@ def _ask(method: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         return method(*args, **kwargs)
     except _native.PageError.NoElement as e:
         raise NoElement(f"the page has no element with the id {e.id!r}") from None
+    except _native.PageError.NoRow as e:
+        raise NoElement(f"the list {e.list!r} has no row with the key {e.key!r}") from None
     except _native.PageError as e:
         raise Error(e.reason) from None
 
@@ -208,6 +210,112 @@ class _Frame(_native.Frame):
             self.raised = e
             return False
         return not self._page._closing
+
+
+class Element:
+    """An element of a page, by its name: `page.element("play")`, or `page.row("shop", "lamp")` for a row of a list.
+
+    Keep it for as long as you like. It's looked up each time it's used, so it still works when the element was taken away and
+    made anew. While the page has none, `exists` is false, and all else raises `NoElement`.
+    """
+
+    __slots__ = ("_element", "_name", "_page")
+
+    def __init__(self, page: Page, element: _native.Element, name: str) -> None:
+        # The page is kept too, as an element is of no use without it.
+        self._page = page
+        self._element = element
+        self._name = name
+
+    @property
+    def exists(self) -> bool:
+        """Whether the page has it now."""
+        return _ask(self._element.exists)
+
+    @property
+    def text(self) -> str:
+        """All the text in it. Setting it replaces all that was in it."""
+        return _ask(self._element.text)
+
+    @text.setter
+    def text(self, text: str) -> None:
+        _ask(self._element.set_text, text)
+
+    def append_html(self, html: str) -> None:
+        """Puts markup in it, after what's there."""
+        _ask(self._element.append_html, html)
+
+    def remove(self) -> None:
+        """Takes it out of the page, with what's in it."""
+        _ask(self._element.remove)
+
+    def attribute(self, name: str) -> str | None:
+        """An attribute, or `None` when it has none of that name."""
+        return _ask(self._element.attribute, name)
+
+    def set_attribute(self, name: str, value: str | None) -> bool:
+        """Sets an attribute, or takes it away with `None`. Returns whether that changed anything."""
+        return _ask(self._element.set_attribute, name, value)
+
+    def has_class(self, name: str) -> bool:
+        """Whether it has a class."""
+        return _ask(self._element.has_class, name)
+
+    def set_class(self, name: str, on: bool) -> bool:
+        """Gives it a class, or takes that away. Returns whether that changed anything."""
+        return _ask(self._element.set_class, name, on)
+
+    def set_style(self, property: str, value: str | None) -> bool:
+        """Sets a CSS property of its own, `"width"` to `"64%"`, or takes it away with `None`. Returns whether that changed
+        anything."""
+        return _ask(self._element.set_style, property, value)
+
+    @property
+    def value(self) -> str | None:
+        """What a text field, slider or select holds, and `None` for anything else.
+
+        One with `data-value="name"` follows `page["name"]`: set that instead.
+        """
+        return _ask(self._element.value)
+
+    @value.setter
+    def value(self, value: str) -> None:
+        _ask(self._element.set_value, value)
+
+    @property
+    def checked(self) -> bool | None:
+        """Whether a checkbox or radio button is checked, and `None` for anything else."""
+        return _ask(self._element.checked)
+
+    @checked.setter
+    def checked(self, on: bool) -> None:
+        _ask(self._element.set_checked, on)
+
+    @property
+    def is_focused(self) -> bool:
+        """Whether the focus is on it."""
+        return _ask(self._element.is_focused)
+
+    def focus(self) -> None:
+        """Puts the focus on it."""
+        _ask(self._element.focus)
+
+    def scroll_into_view(self) -> None:
+        """Scrolls what it's in so that it shows."""
+        _ask(self._element.scroll_into_view)
+
+    @property
+    def rect(self) -> Rect:
+        """Where it was when the page was last updated, in the target's pixels."""
+        r = _ask(self._element.rect)
+        return Rect(r.x, r.y, r.width, r.height)
+
+    def click(self) -> bool:
+        """Clicks the middle of it, and returns whether the page took that. `Page.update` calls what it asks for."""
+        return _ask(self._element.click)
+
+    def __repr__(self) -> str:
+        return f"<ruin.Element {self._name}>"
 
 
 class Page:
@@ -417,6 +525,18 @@ class Page:
         """Where the element whose `id` is `id` is."""
         r = _ask(self._page.rect, id)
         return Rect(r.x, r.y, r.width, r.height)
+
+    def element(self, id: str) -> Element:
+        """The element whose `id` is `id`, to read, change and keep. It needn't be there yet."""
+        return Element(self, _ask(self._page.element, id), repr(id))
+
+    def row(self, list: str, key: str | float) -> Element:
+        """The row with this key in the list whose `id` is `list`, wherever it is now.
+
+        The key is what its `data-key` says: `<li data-for="item in shop" data-key="item.name">` in `<ul id="shop">`.
+        """
+        shown = str(int(key)) if isinstance(key, float) and key.is_integer() else str(key)
+        return Element(self, _ask(self._page.row, list, shown), f"{shown!r} of {list!r}")
 
     # Its input. Each returns whether the page took it, and `update` calls what it asks for.
 

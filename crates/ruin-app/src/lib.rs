@@ -10,11 +10,13 @@
 //! What's here is kept to what each language can have as its own: names, numbers, text, lists, records and errors. A
 //! page stays on the thread that made it.
 
+mod element;
 mod page;
 mod value;
 #[cfg(feature = "window")]
 mod window;
 
+pub use element::Element;
 pub use page::{Call, Function, Image, MouseButton, Page, Rect, Taken};
 pub use value::{PageError, Value};
 #[cfg(feature = "window")]

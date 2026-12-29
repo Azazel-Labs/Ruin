@@ -7,14 +7,21 @@ using Godot;
 namespace Ruin;
 
 /// <summary>
-/// An element of a <see cref="RuinPage"/>, from <c>page["id"]</c>. It's the page and the <c>id</c>, no more, so it
-/// stays good when the page is opened again.
+/// An element of a <see cref="RuinPage"/>, from <c>page["id"]</c>, or a row of a list, from <c>page["list", "key"]</c>. It's
+/// the page and a name, no more, so it stays good when the page is opened again.
 /// </summary>
+/// <param name="Page">The page it's looked for in, each time it's used.</param>
+/// <param name="Id">
+/// What <see cref="RuinPage"/>'s own methods take for it: its <c>id</c>, or for a row the list's <c>id</c>, a space and its key.
+/// </param>
 /// <exception cref="KeyNotFoundException">
 /// The page has no such element. Everything here throws it, but <see cref="Exists"/>.
 /// </exception>
 public sealed record RuinElement(RuinPage Page, string Id)
 {
+    /// <summary>The list and the key, when it's a row.</summary>
+    internal (string List, string Key)? Row { get; init; }
+
     /// <summary>Whether the page has it.</summary>
     public bool Exists => Page.HasElement(Id);
 
@@ -23,9 +30,17 @@ public sealed record RuinElement(RuinPage Page, string Id)
     /// is open, and holds for the pages opened after it. A page without the element is a warning when it opens.
     /// <code>this["pause"].Pressed += Pause;</code>
     /// </summary>
+    /// <exception cref="NotSupportedException">It's a row: those come and go. Say <c>data-on-activated="buy(item)"</c> on it.</exception>
     public event Action Pressed
     {
-        add => Page.Listen(Id, value);
+        add
+        {
+            if (Row is not null)
+            {
+                throw new NotSupportedException("A row has no Pressed: say data-on-activated=\"buy(item)\" on it in the page");
+            }
+            Page.Listen(Id, value);
+        }
         remove => Page.Unlisten(Id, value);
     }
 
@@ -136,7 +151,9 @@ public sealed record RuinElement(RuinPage Page, string Id)
         if (!did && !Page.HasElement(Id))
         {
             throw new KeyNotFoundException(
-                Page.IsPageLoaded() ? $"The page has no element with the id \"{Id}\"" : "No page is open");
+                !Page.IsPageLoaded() ? "No page is open"
+                : Row is var (list, key) ? $"The list \"{list}\" has no row with the key \"{key}\""
+                : $"The page has no element with the id \"{Id}\"");
         }
         return did;
     }

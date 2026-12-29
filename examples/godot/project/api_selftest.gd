@@ -76,14 +76,21 @@ class Till extends RuinView:
 ## Keeps what goes wrong in a script. Godot prints it and goes on with the next line, so no check would fail.
 class ScriptErrors extends Logger:
 	var said := PackedStringArray()
+	## Ruin's own errors, which aren't a script's.
+	var ruins := PackedStringArray()
 	var one_at_a_time := Mutex.new()
 
 	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _editor: bool,
 			type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		var text := rationale if rationale else code
 		if type != ERROR_TYPE_SCRIPT:
+			if text.begins_with("Ruin: "):
+				one_at_a_time.lock()
+				ruins.append(text)
+				one_at_a_time.unlock()
 			return
 		one_at_a_time.lock()
-		said.append("%s:%d: %s" % [file, line, rationale if rationale else code])
+		said.append("%s:%d: %s" % [file, line, text])
 		one_at_a_time.unlock()
 
 
@@ -277,6 +284,70 @@ func the_games_own_values(view: Hud) -> void:
 	view.set_data("shop", [bell.duplicate(true)])
 	view.activate_element("drop-Rope")
 	check("by what it says", heard.filter(func(h): return h is not Array), [2])
+
+
+## An element in a variable: it's a name, so it outlives its page, and what it names is looked up each time.
+func elements_to_keep() -> void:
+	script_errors.ruins.clear()
+	var view := RuinView.new()
+	view.gpu = false
+	var play := view.get_element("play")
+	var potion := view.get_row("shop", "potion")
+	check("before there's a page", [play.exists(), potion.exists()], [false, false])
+	const KEPT := """<button id=play class=big title=Go>Play</button><input id=name value=Ada><input id=sound type=checkbox>
+		<p id=bar></p><ul id=shop><li data-for="i in shop" data-key="i.id">{{i.name}} {{i.price}}</li></ul>"""
+	view.load_html(KEPT)
+	view.set_data("shop", [{"id": "rope", "name": "Rope", "price": 3}, {"id": "potion", "name": "Potion", "price": 5}, {"id": 7.0, "name": "Map", "price": 9}])
+	add_child(view)
+	await frames()
+	var pressed := []
+	# A handler that uses the element that's being activated.
+	view.activated.connect(func(id): play.text = "Pressed"; pressed.append(id))
+	check("an element", [play.exists(), play.text, play.rect == view.get_element_rect("play"), play.rect.has_area()], [true, "Play", true, true])
+	play.text = "Resume"
+	check("its text", view.get_element_text("play"), "Resume")
+	check("its classes", [play.has_class("big"), play.set_class("on"), play.has_class("on"), play.set_class("on", false), play.has_class("on")],
+		[true, true, true, true, false])
+	check("its attributes", [play.get_attribute("title"), play.set_attribute("title", "Run"), play.get_attribute("title"),
+		play.remove_attribute("title"), play.has_attribute("title"), play.get_attribute("title")], ["Go", true, "Run", true, false, ""])
+	check("it's clicked", [play.activate(), pressed, play.text], [true, ["play"], "Pressed"])
+	var named := view.get_element("name")
+	var sound := view.get_element("sound")
+	named.value = "Bo"
+	sound.value = true
+	check("values", [named.value, sound.value, play.value], ["Bo", true, null])
+	check("it's focused", [named.focus(), view.get_focused_element()], [true, "name"])
+	var bar := view.get_element("bar")
+	check("what's in it", [bar.set_html("<b>1</b>"), bar.append_html("<i>2</i>"), bar.text, bar.set_style("width", "50%"), bar.get_attribute("style")],
+		[true, true, "12", true, "width: 50%"])
+
+	check("a row", [potion.text, view.get_row("shop", 7).text, view.get_element_text("shop rope")], ["Potion 5", "Map 9", "Rope 3"])
+	check("a row's class", [potion.set_class("sold"), potion.has_class("sold")], [true, true])
+	view.set_data("shop", [{"id": "potion", "name": "Potion", "price": 6}, {"id": "rope", "name": "Rope", "price": 3}])
+	await frames()
+	check("it follows its item", [potion.text, potion.has_class("sold")], ["Potion 6", true])
+	check("no Ruin errors", script_errors.ruins, PackedStringArray())
+
+	view.load_html(KEPT)
+	await frames()
+	play.text = "Again"
+	check("the page is opened again", [view.get_element_text("play"), potion.text, potion.has_class("sold")], ["Again", "Potion 6", false])
+	check("it's removed", [play.remove(), play.exists()], [true, false])
+	check("no more errors", script_errors.ruins, PackedStringArray())
+
+	play.text = "x"
+	check("one that isn't there", [play.text, play.value, play.rect, play.activate()], ["", null, Rect2(), false])
+	view.set_data("shop", [])
+	await frames()
+	check("nor a row", potion.set_class("on"), false)
+	bar.value = 1
+	view.free()
+	check("nor its view", [bar.exists(), bar.text], [false, ""])
+	var no_play := "Ruin: the page has no element with the id \"play\""
+	check("each says so", script_errors.ruins, PackedStringArray([no_play, no_play, no_play, no_play, no_play,
+		"Ruin: the page has no row with the key \"potion\" in \"shop\"",
+		"Ruin: \"bar\" isn't a form control, so it has no value to set", "Ruin: the view of \"bar\" was freed"]))
+	script_errors.ruins.clear()
 
 
 ## A page read aloud: `spoken` has what a screen reader would say of it. The project leaves Godot's text to speech off.
@@ -530,6 +601,7 @@ func play() -> void:
 	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
 	await the_games_own_values(view)
 	await a_script_is_its_page()
+	await elements_to_keep()
 	await it_reads_aloud()
 	view.page = PAGE
 	await frames()
