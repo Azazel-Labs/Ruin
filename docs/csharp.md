@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Solids3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Solids3D.cs`, `Curves3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features

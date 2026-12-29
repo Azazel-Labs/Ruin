@@ -769,6 +769,16 @@ input { width: 200px; }
         Check(trail.At(0.25f, out var then) && Math.Abs(then.translate.x + 2.5f) < 0.01f, $"it was at {then.translate}");
         RuinKnot3d[] road = { new RuinKnot3d(new RuinVec3(-5, 0, 0), new RuinVec3(3, 0, 0)), new RuinKnot3d(new RuinVec3(5, 0, 0), new RuinVec3(3, 0, 0)) };
         Check(Math.Abs(Curve.At(road, 0.5f, out var way).x) < 0.01f && way.x > 0.99f, "halfway along a curve");
+        RuinVec3[] by = { new RuinVec3(-4, 0, 0), new RuinVec3(0, 3, 0), new RuinVec3(4, 0, 0) };
+        Check(Curve.Fit(by, RuinSplineFit3d.Centripetal)[1].at.Equals(by[1]), "a curve through points");
+        Check(Math.Abs(Curve.Fit(by, RuinSplineFit3d.BSpline, closed: true)[1].at.y - 2) < 0.01f, "one past them");
+        Check(Curve.Fit(by, RuinSplineFit3d.Tcb(1, 0, 0))[1].after.Equals(default(RuinVec3)), "one pulled tight");
+        Check(Math.Abs(Curve.Hermite(by, by)[2].after.x - 4 / 3f) < 0.01f, "one with speeds");
+        Check(Math.Abs(Curve.At(Curve.Quadratic(by), 0.5f, out _).y - 1.5f) < 0.01f, "one bent by a point");
+        var thrown = Curve.Thrown(default, new RuinVec3(2, 10, 0), new RuinVec3(0, -10, 0), 2);
+        Check(Math.Abs(Curve.At(thrown, 0.5f, out _).y - 5) < 0.01f, "a throw's highest");
+        var spring = Curve.Helix(default, new RuinVec3(0, 1, 0), 0.5f, 3, new RuinVec3(1, 0, 0));
+        Check(spring.Length > 3 && Math.Abs(spring[0].at.x - 0.5f) < 0.01f, "a spring");
 
         RuinVec3 V(float x, float y, float z) => new RuinVec3(x, y, z);
         RuinVec3[] corners = { V(-5, -5, 0), V(5, -5, 0), V(0, 5, 0) };

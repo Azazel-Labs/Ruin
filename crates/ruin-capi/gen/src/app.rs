@@ -58,6 +58,7 @@ const LANGUAGES: [Language; 2] = [
             part("Show3D.cs", Some("views3d")),
             part("Charts3D.cs", Some("views3d")),
             part("Solids3D.cs", Some("views3d")),
+            part("Curves3D.cs", Some("views3d")),
             part("Gizmos3D.cs", Some("views3d")),
             part("Drawing.cs", Some("gpu")),
             part("Narrator.cs", None),

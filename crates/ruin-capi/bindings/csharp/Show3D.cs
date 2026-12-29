@@ -622,7 +622,7 @@ namespace Ruin
     }
 
     /// <summary>What's on a curve that <see cref="Drawing3D.Spline"/> draws.</summary>
-    public static unsafe class Curve
+    public static unsafe partial class Curve
     {
         internal static RuinPolyline Ends(bool closed) => closed ? RuinPolyline.Closed : RuinPolyline.Open;
 
