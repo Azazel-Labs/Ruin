@@ -456,7 +456,7 @@ pub(crate) fn glyph_runs_of<'a>(
     p: &'a Paragraph,
     glyphs: Option<&'a [Range<usize>]>,
 ) -> impl Iterator<Item = (usize, usize)> + 'a {
-    let whole = glyphs.is_none().then(|| 0..p.glyphs.len());
+    let whole = glyphs.is_none().then_some(0..p.glyphs.len());
     let ranges = whole.into_iter().chain(glyphs.unwrap_or_default().iter().cloned());
     ranges.flat_map(|r| runs_in(p, r))
 }

@@ -827,13 +827,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   ones included: BC1–BC5 and BC7 stay compressed on a GPU that reads them, and BC6H, ETC2, EAC, ASTC and PVRTC are
   decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
   `image-orientation: none` asks for the pixels as the file stores them), sized by its `width` and `height` attributes, its CSS size or the image's own,
-  keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
+  keeping the image's shape when only one is given, or when `max-width` and the like limit it. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`
   (including `right 10px bottom 5px` edge offsets) and `border-radius` work. `image-rendering` scales smoothly
   (`auto`), with no blending at any size (`crisp-edges`), or for pixel art (`pixelated`: each pixel a square a
   whole number of pixels wide, blended only where two squares meet, so they stay one size); an image drawn
-  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
-  its `viewBox` fitted in 300 by 150, give its own size (see [the SVG images example](../examples/vector-images.html)).
+  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height` give its own size, one of
+  them and its `viewBox` both, and a `viewBox` alone its shape, as wide as there's room for (see
+  [the SVG images example](../examples/vector-images.html)).
   An animated GIF, WebP or PNG plays wherever a page shows it, as often as its file says, and stands still while it's out of
   view. A page that has nothing else to draw rests between its frames: `Document::next_frame_at` says when the next
   is due. `background-image: url(tile.png)` draws one as a background layer, with

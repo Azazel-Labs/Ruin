@@ -40,7 +40,7 @@ impl Move {
     fn by(&self, room: f32) -> (f32, f32) {
         let vertical = self.frame.vertical();
         let px = |side: usize| {
-            let along = (side % 2 == 0) == vertical;
+            let along = side.is_multiple_of(2) == vertical;
             let value = self.insets[side]?;
             let share = match value {
                 LayoutValue::Length { fraction, .. } => fraction != 0.0,

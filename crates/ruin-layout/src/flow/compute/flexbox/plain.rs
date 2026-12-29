@@ -244,6 +244,7 @@ impl Item {
             || style.box_generation_mode() == BoxGenerationMode::None
             || style.order() != 0
             || style.aspect_ratio().is_some()
+            || (least.is_some() && style.is_natural_size())
             || overflow.x == Overflow::Scroll
             || overflow.y == Overflow::Scroll
             || align.is_safe()

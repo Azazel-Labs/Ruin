@@ -1,0 +1,1 @@
+An image that `max-width`, `max-height`, `min-width` or `min-height` limits keeps its shape, in a line, a block, a flexbox, a grid or placed by its insets: a 200 by 100 image with `max-width: 100px` is 50 pixels high. One with a `width` of its own keeps that when only its height is limited, and so does any box with an `aspect-ratio`.
