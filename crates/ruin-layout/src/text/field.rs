@@ -2,7 +2,7 @@
 
 use glyphux_gpu::glyphux::{
     Bitmap, ColoringStrategy, Contour, DEFAULT_ANGLE_THRESHOLD, Edge, FillRule, GeneratorConfig, Overlaps, Projection,
-    Range, Segment, Shape, Transform, Vec2, edge_coloring, float_to_byte, generate_msdf,
+    Range, Segment, Shape, Transform, Vec2, edge_coloring, generate_msdf,
 };
 
 mod hairline;
@@ -325,10 +325,10 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32, most: f64, 
         if stroke > 0.0 {
             // Texels from the outline, inside or out, then from the band's edge: the same in every channel.
             let d = (f64::from(median(t[0], t[1], t[2])) - 0.5) * reach;
-            let v = float_to_byte(((half - d.abs()) / f64::from(FIELD_RANGE) + 0.5) as f32);
+            let v = distance_byte(((half - d.abs()) / f64::from(FIELD_RANGE) + 0.5) as f32);
             rgba.extend_from_slice(&[v, v, v, 255]);
         } else {
-            rgba.extend_from_slice(&[float_to_byte(t[0]), float_to_byte(t[1]), float_to_byte(t[2]), 255]);
+            rgba.extend_from_slice(&[distance_byte(t[0]), distance_byte(t[1]), distance_byte(t[2]), 255]);
         }
     }
     let field = GlyphField {
@@ -339,6 +339,15 @@ fn field_of(outline: &[Vec<OutlineSegment>], skew: f32, stroke: f32, most: f64, 
         rgba,
     };
     (field, texels)
+}
+
+/// A distance as a field's texel holds it, 0.5 on the outline: rounded away from the outline, inside and out, so that a
+/// pixel whose edge is on the outline is covered whole, or not at all, rather than a 255th less or more.
+fn distance_byte(d: f32) -> u8 {
+    let v = d.clamp(0.0, 1.0) * 255.0;
+    // Less than a thousandth past a byte is the arithmetic's own rounding.
+    let v = if d > 0.5 { (v - 1e-3).ceil() } else { (v + 1e-3).floor() };
+    v as u8
 }
 
 /// The outline of the region `outline`'s contours fill (nonzero), where they overlap: a variable font keeps a

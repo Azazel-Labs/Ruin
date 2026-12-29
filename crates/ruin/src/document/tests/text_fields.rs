@@ -69,18 +69,34 @@ fn fields_there_cannot_be_are_refused() {
 }
 
 /// Ahem's letters are squares. Where their sides are on pixels' sides, each pixel is covered whole or not at all, as by a
-/// box, in vertical text and mirrored or turned text too.
+/// box, whether they're drawn from masks, as vertical, mirrored and turned text is, or from fields, as zoomed text is.
 #[test]
-fn square_letters_turned_or_mirrored_cover_whole_pixels() {
-    for (size, style) in [
-        (20, "writing-mode: vertical-rl"),
-        (20, "writing-mode: vertical-lr"),
-        (20, "writing-mode: sideways-lr"),
-        (30, "writing-mode: vertical-rl"),
-        (40, "writing-mode: vertical-lr"),
-        (20, "width: 200px; transform: scaleX(-1)"),
+fn square_letters_turned_mirrored_or_zoomed_cover_whole_pixels() {
+    for (size, zoom, style) in [
+        (
+            10,
+            2,
+            "margin-bottom: 200px; transform-origin: 0 0; transform: scale(2)",
+        ),
+        (
+            10,
+            3,
+            "margin-bottom: 200px; transform-origin: 0 0; transform: scale(3)",
+        ),
         (
             20,
+            2,
+            "margin-bottom: 200px; transform-origin: 0 0; transform: scale(2)",
+        ),
+        (20, 1, "writing-mode: vertical-rl"),
+        (20, 1, "writing-mode: vertical-lr"),
+        (20, 1, "writing-mode: sideways-lr"),
+        (30, 1, "writing-mode: vertical-rl"),
+        (40, 1, "writing-mode: vertical-lr"),
+        (20, 1, "width: 200px; transform: scaleX(-1)"),
+        (
+            20,
+            1,
             "margin: 80px 8px; width: 200px; height: 100px; transform: rotate(90deg)",
         ),
     ] {
@@ -98,11 +114,12 @@ fn square_letters_turned_or_mirrored_cover_whole_pixels() {
         for p in image.pixels.as_chunks::<4>().0 {
             *seen.entry(p[3]).or_insert(0) += 1;
         }
+        let side = size * zoom;
         let covered = seen.remove(&255);
         seen.remove(&0);
         assert_eq!(
             (covered, seen),
-            (Some(7 * size * size), Default::default()),
+            (Some(7 * side * side), Default::default()),
             "{size} pixels, {style}"
         );
     }
