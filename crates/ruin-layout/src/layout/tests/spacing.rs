@@ -70,6 +70,24 @@ fn an_indent_counts_toward_the_min_and_max_content_width() {
     }
 }
 
+/// A line pulled out of its box leaves it as wide as the others need: in all the room there is, in none and in some.
+#[test]
+fn a_box_is_no_narrower_than_the_lines_after_one_pulled_out() {
+    let word = page("<span>bbbb</span>", CSS, fixed(400.0, 300.0));
+    let w = text(&word, "bbbb").paragraph.content_width;
+    for width in ["auto", "min-content", "max-content", "fit-content"] {
+        for room in [400.0, 1.0] {
+            let p = page(
+                "<div>aa bbbb</div>",
+                &format!("{CSS} div {{ text-indent: -400px; float: left; width: {width} }}"),
+                fixed(room, 300.0),
+            );
+            let t = text(&p, "aa bbbb");
+            assert!(close(t.rect.w, w), "{width} in {room}: {} vs {w}", t.rect.w);
+        }
+    }
+}
+
 #[test]
 fn tabs_reach_their_stops() {
     let p = page(
