@@ -1,0 +1,167 @@
+//! `data-key`: a list's copies follow their records.
+
+use super::super::KEY;
+use super::*;
+use crate::bind::Var;
+use crate::document::NodeId;
+
+const SHOP: &str = "<ul id=shop><li>first</li>\
+     <li data-for='item, i in shop' data-key=item.name><input value=''>{{i + 1}}. {{item.name}} {{item.price}}</li>\
+     <li>last</li></ul>";
+
+fn item(name: &str, price: f64) -> Data {
+    Data::map([("name", name.into()), ("price", Data::Num(price))])
+}
+
+fn items(names: &str) -> Data {
+    Data::List(names.chars().map(|c| item(&c.to_string(), 1.0)).collect())
+}
+
+struct Shop {
+    doc: Document,
+    binds: Bindings,
+    model: Model,
+    shop: Var<Data>,
+}
+
+fn shop(html: &str, names: &str) -> Shop {
+    let mut doc = open(html);
+    let mut binds = Bindings::new();
+    let shop = binds.var(items(names));
+    let model = Model::new(&binds);
+    model.data("shop", &shop);
+    let root = doc.tree().root();
+    assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    binds.flush(&mut doc);
+    Shop {
+        doc,
+        binds,
+        model,
+        shop,
+    }
+}
+
+impl Shop {
+    fn set(&mut self, names: &str) {
+        self.shop.set(items(names));
+        self.binds.flush(&mut self.doc);
+    }
+
+    fn row(&self, key: &str) -> Option<NodeId> {
+        let doc = &self.doc;
+        doc.tree()
+            .descendants(doc.tree().root())
+            .find(|&n| doc.attr(n, KEY) == Some(key))
+    }
+
+    /// The keys of the rows, in the page's order.
+    fn rows(&self) -> String {
+        let doc = &self.doc;
+        doc.tree()
+            .descendants(doc.tree().root())
+            .filter_map(|n| doc.attr(n, KEY))
+            .collect()
+    }
+}
+
+#[test]
+fn a_row_goes_where_its_record_goes() {
+    let mut s = shop(SHOP, "abcd");
+    let (b, d) = (s.row("b").unwrap(), s.row("d").unwrap());
+    let field = s.doc.tree().children(b).next().unwrap();
+    s.doc.set_value(field, "typed");
+    s.doc.focus(User::FIRST, Some(field), FocusFrom::Keyboard);
+
+    for names in ["bcd", "dcb", "xdyb", "bd", "abcdefg"] {
+        s.set(names);
+        assert_eq!(s.rows(), names);
+        assert_eq!((s.row("b"), s.row("d")), (Some(b), Some(d)), "{names}");
+        assert_eq!(s.doc.value(field), Some("typed"), "{names}");
+        assert_eq!(s.doc.focused(User::FIRST), Some(field), "{names}");
+    }
+    s.set("a");
+    assert!(s.doc.tree().get(b).is_none());
+    s.set("ab");
+    assert_ne!(s.row("b"), Some(b));
+}
+
+#[test]
+fn any_change_of_a_list_draws_what_a_new_page_does() {
+    let mut s = shop(SHOP, "");
+    let mut random = 7u32;
+    let mut next = move |below: usize| {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (random >> 8) as usize % below
+    };
+    let mut names: Vec<char> = Vec::new();
+    for _ in 0..60 {
+        for _ in 0..=next(4) {
+            let c = char::from(b'a' + next(12) as u8);
+            match names.iter().position(|&n| n == c) {
+                Some(i) if next(2) == 0 => _ = names.remove(i),
+                Some(i) => {
+                    let to = next(names.len());
+                    names.swap(i, to);
+                }
+                None => names.insert(next(names.len() + 1), c),
+            }
+        }
+        let names: String = names.iter().collect();
+        s.set(&names);
+        assert_eq!(s.rows(), names);
+        let rows: String = (names.chars().enumerate())
+            .map(|(i, c)| format!("<li data-key={c}><input value=''>{}. {c} 1</li>", i + 1))
+            .collect();
+        assert_fresh(
+            &mut s.doc,
+            &format!("<ul id=shop><li>first</li>{rows}<li>last</li></ul>"),
+        );
+    }
+    assert_eq!(s.model.take_problems().len(), 0);
+}
+
+#[test]
+fn lists_with_keys_next_to_each_other_keep_their_order() {
+    let html = "<p data-for='a in shop' data-key=a.name>1</p><p data-for='b in more' data-key=b.name>2</p>";
+    let mut s = shop("<p></p>", "");
+    let mut doc = open(html);
+    let more = s.binds.var(items("xy"));
+    s.model.data("more", &more);
+    let root = doc.tree().root();
+    assert!(s.model.bind(&mut s.binds, &mut doc, root).errors.is_empty());
+    s.doc = doc;
+    for (first, second) in [("ab", "xy"), ("", "yx"), ("ba", "x"), ("cb", ""), ("b", "zx")] {
+        more.set(items(second));
+        s.set(first);
+        assert_eq!(s.rows(), format!("{first}{second}"));
+    }
+}
+
+#[test]
+fn two_records_with_a_key_both_show_and_are_a_problem() {
+    let mut s = shop(SHOP, "aba");
+    assert_eq!(s.rows(), "aba");
+    s.set("baa");
+    assert_eq!(s.rows(), "baa");
+    let told = s.model.take_problems();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0]
+            .message
+            .contains("two records of `shop` have the `data-key` `a`"),
+        "{told:?}"
+    );
+}
+
+#[test]
+fn a_key_that_reads_nothing_known_says_so() {
+    let mut doc = open("<p data-for='item in shop' data-key='itme.name'>{{item.name}}</p>");
+    let mut binds = Bindings::new();
+    let shop = binds.var(items("a"));
+    let model = Model::new(&binds);
+    model.data("shop", &shop);
+    let root = doc.tree().root();
+    let told = model.bind(&mut binds, &mut doc, root).errors;
+    let expected = "model.html:1:75: `data-key=\"itme.name\"`: the model has no value named `itme`";
+    assert_eq!(told.iter().map(|e| &*e.message).collect::<Vec<_>>(), [expected]);
+}

@@ -3,6 +3,7 @@
 mod calls;
 mod data;
 mod expr;
+mod lists;
 mod names;
 mod one_way;
 mod translation;
@@ -16,12 +17,13 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
-use crate::document::{Document, EVENTS, NodeId, StyleError, Template, is_event_name};
+use crate::document::{Document, EVENTS, NodeId, StyleError, is_event_name};
 
 use crate::bind::{AnyGame, Binding, Bindings, Var};
 use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
 use expr::{Expr, Name, Names as _, Place};
+use lists::{Anchor, KEY, ListCopies};
 use names::{Slot, Source, Sources};
 
 /// A value an expression in markup works with.
@@ -255,6 +257,9 @@ impl Record for bool {
 /// - `data-for="item in items"` (or `"item, i in items"`): the element is a template, copied once for each record
 ///   of the list `items`; inside it, `item` is the record and `i` its index. The copies go where the element was.
 ///   A list inside another isn't bound yet, and controls inside a list bind one way.
+/// - `data-key="item.id"`, on an element with `data-for`: what tells the list's records apart. A record's copy stays its
+///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
+///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
@@ -695,6 +700,8 @@ impl Model {
         let mut lists: Vec<Rc<RefCell<ListCopies>>> = Vec::new();
         for (l, (parent, _)) in found.lists.into_iter().zip(&places) {
             doc.set_attr(l.node, "data-for", None);
+            // Each copy gets its own.
+            doc.set_attr(l.node, KEY, None);
             let template = match doc.take_template(l.node) {
                 Ok(t) => t,
                 Err(e) => {
@@ -710,6 +717,7 @@ impl Model {
                 steps: l.steps,
                 copies: Vec::new(),
                 scope: l.scope,
+                key: l.key,
                 node: l.node,
             })));
         }
@@ -860,9 +868,20 @@ impl Model {
                     let mut inner = Found::default();
                     self.element(doc, node, &mut Vec::new(), Some(&s), &mut inner);
                     found.errors.append(&mut inner.errors);
+                    let key = e.attrs.iter().find(|a| atoms.name(a.name) == KEY).and_then(|a| {
+                        let src = a.value.as_str();
+                        let key = self.expr(doc, node, src, Some(&s));
+                        key.map_err(|m| {
+                            found
+                                .errors
+                                .push(BindError::at(doc, node, format!("`{KEY}=\"{src}\"`: {m}")))
+                        })
+                        .ok()
+                    });
                     found.lists.push(ListFound {
                         node,
                         scope: s,
+                        key,
                         steps: inner.steps.into_iter().map(|(_, p, op)| (p, op)).collect(),
                     });
                     return;
@@ -1182,136 +1201,9 @@ impl Found {
 struct ListFound {
     node: NodeId,
     scope: Scope,
+    /// What tells its records apart: [`KEY`].
+    key: Option<Expr>,
     steps: Vec<(Vec<u32>, Op)>,
-}
-
-/// A list's copies in the page.
-struct ListCopies {
-    parent: NodeId,
-    /// Where copies go when there are none.
-    anchor: Anchor,
-    template: Template,
-    /// Its bindings: where each node is in a copy, and what it does.
-    steps: Vec<(Vec<u32>, Op)>,
-    copies: Vec<Copied>,
-    scope: Scope,
-    /// The element it was made from (now stale): for finding lists next to each other.
-    node: NodeId,
-}
-
-struct Copied {
-    root: NodeId,
-    /// The node of each step, if the copy has it.
-    nodes: Vec<Option<NodeId>>,
-    memos: Memos,
-}
-
-enum Anchor {
-    Node(Option<NodeId>),
-    /// Another list, which was next to this one: before its copies.
-    List(Rc<RefCell<ListCopies>>),
-}
-
-impl Anchor {
-    fn first(&self, doc: &Document, parent: NodeId) -> Option<NodeId> {
-        match self {
-            Anchor::Node(n) => n.filter(|&n| doc.tree().get(n).is_some_and(|n| n.parent() == Some(parent))),
-            Anchor::List(l) => {
-                let l = l.borrow();
-                match l.copies.first() {
-                    Some(c) => Some(c.root),
-                    None => l.anchor.first(doc, parent),
-                }
-            }
-        }
-    }
-}
-
-impl ListCopies {
-    fn update(&mut self, doc: &mut Document, buf: &mut String, shared: &Rc<Shared>, game: AnyGame<'_>) {
-        let list = match shared.source(self.scope.slot, &self.scope.list, self.parent) {
-            Some(Source::List(l) | Source::Data(_, l)) => Some(l),
-            _ => None,
-        };
-        let len = list.as_ref().map_or(0, |l| l.len());
-        while self.copies.len() > len {
-            let c = self.copies.pop().expect("more copies than records");
-            _ = doc.remove(c.root);
-        }
-        while self.copies.len() < len {
-            let before = match self.copies.last() {
-                Some(c) => doc.tree().node(c.root).next_sibling(),
-                None => self.anchor.first(doc, self.parent),
-            };
-            let Ok(root) = doc.insert_template(self.parent, before, &self.template) else {
-                break;
-            };
-            let nodes = self
-                .steps
-                .iter()
-                .map(|(path, op)| {
-                    let mut n = root;
-                    for &i in path {
-                        n = doc.tree().children(n).nth(i as usize)?;
-                    }
-                    resolve(doc, n, op)
-                })
-                .collect();
-            self.copies.push(Copied {
-                root,
-                nodes,
-                memos: Memos::default(),
-            });
-        }
-        let Some(list) = list else { return };
-        for (index, c) in self.copies.iter().enumerate() {
-            for ((_, op), node) in self.steps.iter().zip(&c.nodes) {
-                if let Some(node) = *node {
-                    let env = Env {
-                        shared,
-                        node,
-                        item: Some(Item {
-                            name: &self.scope.list,
-                            list: &*list,
-                            index,
-                        }),
-                        memos: &c.memos,
-                        game,
-                    };
-                    apply(op, node, doc, buf, &env);
-                }
-            }
-        }
-    }
-
-    /// The arguments of the call step `step` makes for the copy whose element for it is `node`; `None` for a node
-    /// that's none's.
-    fn arguments(
-        &self,
-        step: usize,
-        calls: &Calls,
-        node: NodeId,
-        shared: &Rc<Shared>,
-        game: AnyGame<'_>,
-    ) -> Option<(Vec<Data>, Vec<Option<Origin>>)> {
-        let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
-        let (Source::List(list) | Source::Data(_, list)) = shared.source(self.scope.slot, &self.scope.list, node)?
-        else {
-            return None;
-        };
-        let args = calls.arguments(&Env {
-            shared,
-            node,
-            item: Some(Item {
-                name: &self.scope.list,
-                list: &*list,
-                index,
-            }),
-            memos: &Memos::default(),
-            game,
-        });
-        Some((args, calls.origins(Some((&self.scope.list, index)))))
-    }
 }
 
 /// The node a binding writes: for a translation, the element's text.

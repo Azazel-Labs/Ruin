@@ -2867,7 +2867,7 @@ what a button names: [Values in markup](binding.md#a-script).
 
 Markup can say what it binds itself: a `Model` names values, lists, functions, handlers and a translator, and
 `Model::bind` reads `{{expr}}` in text and `data-if`, `data-class-NAME`, `data-attr-NAME`,
-`data-style-PROPERTY`, `data-value`, `data-checked`, `data-on-EVENT`, `data-t` and `data-for` on elements. [Values in markup](binding.md) has the whole of it,
+`data-style-PROPERTY`, `data-value`, `data-checked`, `data-on-EVENT`, `data-t`, `data-for` and its `data-key` on elements. [Values in markup](binding.md) has the whole of it,
 with the same page in Rust, C and a script:
 
 ```html

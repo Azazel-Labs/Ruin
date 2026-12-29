@@ -284,6 +284,7 @@ that extends `RuinView` is its page too, or gives it values with `set_data`, `se
 | `data-value="expr"` | what a text field, slider, select or text area holds |
 | `data-checked="expr"` | whether a checkbox or radio button is checked |
 | `data-for="item in items"` | the element is copied for each record of a list; `"item, row in items"` names its row too, from 0 |
+| `data-key="expr"` | beside `data-for`: what each record is known by, so that [its element stays its own](#lists-and-records) |
 | `data-on-EVENT="name(expr, ...)"` | the event calls a handler |
 | `data-t="key"` | the element's text is a translation: [localization.md](localization.md) |
 
@@ -368,6 +369,25 @@ of it. The copies stand where the element stood, in the list's order.
 - In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
   fields it's a list of plain values. `ruin_model_set_list_value` changes a single value.
 - In a script, it's whatever the language calls an array, of maps or plain values.
+
+**With a `data-key`, each element stays its record's.** Without one, the elements stay where they are and show whatever is in their
+row now: sort a shop, and the row that had the focus has it still, though another item is in it. Give the records something to be known
+by, and an element goes where its record goes, with its focus, its scrolling, what was typed in it, and the animation it's in the
+middle of:
+
+```html
+<ul id="shop">
+  <li data-for="item in shop" data-key="item.name">{{item.name}} <button data-on-activated="buy(item)">Buy</button></li>
+</ul>
+```
+
+- The key is any expression that gives each record its own: an id, or a name that's there once. When two have the same, both are shown
+  and it's a problem that names the key.
+- A record that's new gets a new element, and one that's gone takes its element with it. So a CSS animation starts for what's new, and not
+  for what moved.
+- The key is on the element as its `data-key` attribute, for CSS (`li[data-key="potion"]`) and for your program:
+  [`ElementRef::row("shop", "potion")`](guide.md#an-element-by-its-name) is the row of that item, wherever it is now.
+- Leave it out for a list that only grows at its end or has nothing to keep. A key costs a little for each record when the list changes.
 
 **`item` is always the item itself, in its own type.** `pick(item)` in a list of numbers gives the number, and in a list of your
 structs the struct: your own object in C#, a clone in Rust, and in C the list's name and the row. For its row, name
