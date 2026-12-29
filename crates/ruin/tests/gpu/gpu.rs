@@ -62,6 +62,7 @@ mod shaped_corners;
 mod skipped_work;
 mod tables;
 mod text_fill;
+mod text_in_anger;
 mod text_shadows;
 mod text_stroke;
 mod timing;
