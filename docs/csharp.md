@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -131,6 +131,21 @@ view.Draw(d =>
     d.LightCone(lamp);
     d.Slice(cut, heat, at => TemperatureAt(at));
     d.Trail(path, 0.1f, ColorScale.Lines(0, 12));
+});
+```
+
+`Charts3D.cs` draws many points, amounts and land. What takes a while to work out is a mesh or a model, made once:
+
+```csharp
+using var most = Model3D.Shells(hits, new[] { 0.5f, 0.9f });        // where half of them are, and 9 in 10
+using var land = Model3D.Terrain(new Terrain3D(heights, 257, -32, -24, 32, 24) { Water = 1.5f, Lines = 1 });
+var visits = Towers3D.Count(places, new RuinVec3(-32, 0, -24), new RuinVec3(32, 6, 24), 16, 12);
+
+view.Draw(d =>
+{
+    d.Model(land, RuinTransform3d.At(default));
+    d.Model(most, RuinTransform3d.At(default));
+    d.Towers(visits);
 });
 ```
 
