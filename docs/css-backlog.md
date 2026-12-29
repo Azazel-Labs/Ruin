@@ -19,7 +19,7 @@ those engines, and the standard spelling of each is listed instead. The report s
 
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
-- **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
+- **Selectors:** `:buffering`, `:muted`, `:paused`, `:playing`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
@@ -81,14 +81,12 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Selectors (26, 9 everywhere, 5 most, 4 half)
+### Selectors (24, 7 everywhere, 5 most, 4 half)
 
 - `:buffering`: selector, **everywhere**
-- `:modal`: selector, **everywhere**
 - `:muted`: selector, **everywhere**
 - `:paused`: selector, **everywhere**
 - `:playing`: selector, **everywhere**
-- `:popover-open`: selector, **everywhere**
 - `:seeking`: selector, **everywhere**
 - `:stalled`: selector, **everywhere**
 - `:volume-locked`: selector, **everywhere**

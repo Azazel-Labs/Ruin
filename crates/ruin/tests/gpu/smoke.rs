@@ -407,12 +407,6 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     tick(doc, t);
 
-    // A popover, over the tile that would clip it.
-    let pop = id(doc, "pop");
-    if !doc.show_popover(User::new(8).unwrap(), pop, None).changed() {
-        fail("#pop: the popover didn't open".into());
-    }
-
     // An element of the app's own raises its own event, and a custom state restyles it (`:state(open)`).
     let dial = id(doc, "dial");
     if !doc.emit(USER, dial, "dial-turn", "1")
@@ -680,6 +674,12 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     tick(doc, t);
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));
+    }
+
+    // A popover, over the tile that would clip it. After every press and Escape: one outside it closes it.
+    let pop = id(doc, "pop");
+    if !doc.show_popover(User::new(8).unwrap(), pop, None).changed() {
+        fail("#pop: the popover didn't open".into());
     }
 
     // A box laid out elsewhere is drawn where it was as it sets off to glide there, and so is what a view transition
