@@ -71,7 +71,7 @@ and nothing else, so `ruin view examples/film/1-hatch.html` plays one.
 | [`20-again.html`](20-again.html) | 22:25.0 to 22:50.6 | All seven steps once more |
 | [`9-cut.html`](9-cut.html) | 22:50.6 to 23:25.4 | In a parallel universe: Impeller cuts the button into triangles, tests each pixel in four places, and makes its programs before the app ships |
 | [`20-phone.html`](20-phone.html) | 23:25.4 to 23:57.6 | In another: React Native asks the phone for its own pieces |
-| [`20-engine.html`](20-engine.html) | 23:57.6 to 24:32.0 | In another: Unreal's widgets, and the box that keeps their answers |
+| [`20-engine.html`](20-engine.html) | 23:57.6 to 24:32.0 | In another: Unreal’s Slate, its sheet of letters, its batches, and the window that can remember |
 | [`20-browser.html`](20-browser.html) | 24:32.0 to 25:08.4 | In another: the browser, its tiles, its processes and all it has to carry |
 | [`20-asked.html`](20-asked.html) | 25:08.4 to 25:41.6 | In another: Dear ImGui, where a program asks for each button in every frame |
 | [`19-paint.html`](19-paint.html) | 25:41.6 to 26:13.6 | In the plainest: a program paints everything again in every frame, which suits many games |

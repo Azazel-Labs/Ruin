@@ -514,10 +514,15 @@
 20-phone 25.2 ding 0.5
 20-phone 25.8 ding 0.5
 
-# 20-engine: three questions for each widget, a box around the answers, and those that are asked again.
-20-engine @pop-in 8.6-12.4 tick 0.5
+# 20-engine: a button hands over its parts, letters come off a sheet, like goes with like, and only one button is worked out again.
+20-engine @hands slide 0.35
+20-engine @fly pop 0.4
+20-engine @sorts slide 0.25
+20-engine @ships whoosh 0.3
+20-engine @gulp pop 0.5
+20-engine @pop-in 22.5-23.2 tick 0.5
 20-engine @keeps slide 0.45
-20-engine 17.9 splat 0.4
+20-engine 23.7 splat 0.4
 20-engine @again tick 0.4
 
 # 20-browser: tiles are laid over a page that scrolls, a list goes to the GPU, and a cart fills up.
