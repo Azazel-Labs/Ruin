@@ -540,6 +540,13 @@ fn directed(d: u32, n: f32, f: f32) -> f32 {
     return select(f, 1.0 - f, backward);
 }
 
+// Whether an animation is past its last iteration. Just before that, a GPU's division may round up to the next one, as
+// Apple's do, which would show the animation's other end for a frame.
+fn animation_over(elapsed: f32, duration: f32, iterations: f32) -> bool {
+    if duration <= 0.0 { return true; }
+    return iterations >= 0.0 && (elapsed >= duration * iterations || elapsed / duration >= iterations);
+}
+
 // Where keyframe animation tr is through its keyframes, 0 to 1 before easing, or -1 when it has no effect
 // (animation.rs `Animation::progress`).
 fn animation_progress(tr: Track) -> f32 {
@@ -555,7 +562,7 @@ fn animation_progress(tr: Track) -> f32 {
     }
     let duration = bitcast<f32>(tr.head.w);
     let iterations = tr.ease.x;
-    if duration <= 0.0 || (iterations >= 0.0 && elapsed >= duration * iterations) {
+    if animation_over(elapsed, duration, iterations) {
         if (fill & 1u) == 0u || iterations < 0.0 {
             return select(-1.0, directed(d, 0.0, 1.0), iterations < 0.0 && (fill & 1u) != 0u);
         }
@@ -574,7 +581,7 @@ fn animation_before(tr: Track) -> bool {
     if elapsed < 0.0 { return directed(d, 0.0, 0.0) == 0.0; }
     let duration = bitcast<f32>(tr.head.w);
     let iterations = tr.ease.x;
-    if duration <= 0.0 || (iterations >= 0.0 && elapsed >= duration * iterations) {
+    if animation_over(elapsed, duration, iterations) {
         var last = 0.0;
         if iterations >= 0.0 { last = max(ceil(iterations) - 1.0, 0.0); }
         return directed(d, last, 0.0) == 1.0;
