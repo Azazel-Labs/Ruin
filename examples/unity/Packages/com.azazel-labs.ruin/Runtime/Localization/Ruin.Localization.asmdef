@@ -1,0 +1,24 @@
+{
+  "name": "Ruin.Localization",
+  "rootNamespace": "Ruin.Unity",
+  "references": [
+    "Ruin.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "RUIN_LOCALIZATION"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.localizationruntime",
+      "expression": "1.0.0",
+      "define": "RUIN_LOCALIZATION"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -50,7 +50,8 @@ namespace Ruin.Unity
         }
 
         /// <summary>Each frame, before the page's input: makes the class its model, once every Start has run.</summary>
-        public Document Frame(Document doc, ref Model model, Action<Document> opened = null)
+        public Document Frame(
+            Document doc, ref Model model, RuinPageLanguage language, Action<Document> opened = null)
         {
             if (doc == null)
             {
@@ -59,7 +60,8 @@ namespace Ruin.Unity
             doc = Reopened(doc, ref model, opened);
             if (model == null)
             {
-                model = Model.Of(doc, Page, typeof(RuinPage), problem => Debug.LogError($"Ruin: {problem}", Page));
+                model = Model.Of(
+                    doc, Page, typeof(RuinPage), problem => Debug.LogError($"Ruin: {problem}", Page), language.Give);
             }
             (Page.shown, Page.bound) = (doc, model);
             return doc;

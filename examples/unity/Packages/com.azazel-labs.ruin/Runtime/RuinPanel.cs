@@ -102,7 +102,7 @@ namespace Ruin.Unity
             {
                 if (model == null && Document != null && own == null)
                 {
-                    model = new Model(Document);
+                    model = language.NewModel(Document);
                 }
                 return model;
             }
@@ -150,6 +150,7 @@ namespace Ruin.Unity
 
         readonly RuinTextures textures = new RuinTextures();
         readonly RuinVoice voice = new RuinVoice();
+        readonly RuinPageLanguage language = new RuinPageLanguage();
         Model model;
         OwnPage own;
         (float curve, RuinBend bend)? pageBend;
@@ -220,7 +221,7 @@ namespace Ruin.Unity
             if (own != null)
             {
                 var before = Document;
-                Document = own.Frame(before, ref model, Opened);
+                Document = own.Frame(before, ref model, language, Opened);
                 if (Document != before)
                 {
                     textures.Forget();
@@ -242,6 +243,7 @@ namespace Ruin.Unity
                 PageEvent?.Invoke(e);
                 own?.Page.Raise(e);
             }
+            language.Follow(doc, ref model);
             RuinPages.Flush(model, page);
             textures.Update(doc);
             if (followUserSettings)

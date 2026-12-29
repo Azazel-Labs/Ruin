@@ -20,7 +20,7 @@ namespace Ruin.Unity
     {
         const string Made = "Library/RuinPages";
 
-        static IEnumerable<Type> Classes => TypeCache.GetTypesDerivedFrom<RuinPage>()
+        internal static IEnumerable<Type> Classes => TypeCache.GetTypesDerivedFrom<RuinPage>()
             .Where(t => !t.IsAbstract && !t.IsGenericTypeDefinition && !IsEditors(t.Assembly));
 
         // The editor's own and tests' aren't in a build.

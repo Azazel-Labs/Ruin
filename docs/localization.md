@@ -77,10 +77,11 @@ Hebrew and the other languages that read from the right, so the layout turns aro
 of letters, `:lang()` and a screen reader's voice go by it. Put `dir="ltr"` on an element inside it that should never turn. An
 engine's `pt_BR` works as `pt-BR` does. In C it's `ruin_document_set_language`, and in C# `Document.SetLanguage`.
 
-## In Unreal and Godot
+## In Unreal, Unity and Godot
 
-In both, all of this is done for you, by the engine's own localization. Unreal's Localization Dashboard gathers a page's words and
-Ruin's ([Unreal](../examples/unreal/README.md#translation)), and Godot's editor puts them in its POT file
+In all three, this is done for you, by the engine's own localization. Unreal's Localization Dashboard gathers a page's words and
+Ruin's ([Unreal](../examples/unreal/README.md#translation)), a menu in Unity's editor puts them in its Localization tables
+([Unity](../examples/unity/README.md#translation)), and Godot's editor puts them in its POT file
 ([Godot](../examples/godot/README.md#translation)). The page follows the player's language.
 
 ## The translator

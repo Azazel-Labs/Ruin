@@ -60,7 +60,7 @@ namespace Ruin.Unity
             {
                 if (model == null && Document != null && own == null)
                 {
-                    model = new Model(Document);
+                    model = language.NewModel(Document);
                 }
                 return model;
             }
@@ -118,6 +118,7 @@ namespace Ruin.Unity
         readonly RuinPicture picture = new RuinPicture();
         readonly RuinTextures textures = new RuinTextures();
         readonly RuinVoice voice = new RuinVoice();
+        readonly RuinPageLanguage language = new RuinPageLanguage();
         uint drawnWidth, drawnHeight;
         Vector2 lastPointer = new Vector2(float.NaN, float.NaN);
         readonly float[] axes = new float[4];
@@ -202,7 +203,7 @@ namespace Ruin.Unity
             if (own != null)
             {
                 var before = Document;
-                Document = own.Frame(before, ref model);
+                Document = own.Frame(before, ref model, language);
                 if (Document != before)
                 {
                     textures.Forget();
@@ -240,6 +241,7 @@ namespace Ruin.Unity
                 PageEvent?.Invoke(e);
                 own?.Page.Raise(e);
             }
+            language.Follow(doc, ref model);
             RuinPages.Flush(model, page);
             textures.Update(doc);
             if (followUserSettings)
