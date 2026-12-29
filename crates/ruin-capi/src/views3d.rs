@@ -77,7 +77,7 @@ pub struct RuinLength3d {
 }
 
 /// A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
-/// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+/// the view's top edge to its bottom, and nothing nearer than `near_plane` scene units drawn. With a `height` above 0 it's
 /// orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
 /// depth, and `fov_deg` isn't read.
 #[repr(C)]
@@ -87,7 +87,7 @@ pub struct RuinCamera {
     pub target: RuinVec3,
     pub up: RuinVec3,
     pub fov_deg: f32,
-    pub near: f32,
+    pub near_plane: f32,
     pub height: f32,
 }
 
@@ -150,7 +150,7 @@ impl From<RuinCamera> for Camera {
         let mut to = Camera::look_at(vec3(c.eye), vec3(c.target))
             .up(vec3(c.up))
             .fov_deg(c.fov_deg)
-            .near(c.near);
+            .near(c.near_plane);
         // Below 0 or not a number is a mistake that shows nothing, not a perspective camera.
         to.height = (c.height != 0.0).then_some(c.height);
         to
@@ -164,7 +164,7 @@ impl From<Camera> for RuinCamera {
             target: from_vec3(c.target),
             up: from_vec3(c.up),
             fov_deg: c.fov_deg,
-            near: c.near,
+            near_plane: c.near,
             height: c.height.unwrap_or(0.0),
         }
     }

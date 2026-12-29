@@ -353,7 +353,7 @@ namespace Ruin.Unity
             see.scale = resolution;
             see.curve = Curve;
             see.bend = (uint)Bend;
-            see.near = near;
+            see.near_plane = near;
             see.brightness = brightness;
             see.opacity = opacity;
             see.ghost = ghost;

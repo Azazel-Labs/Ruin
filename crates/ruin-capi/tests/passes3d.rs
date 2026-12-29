@@ -46,7 +46,7 @@ unsafe fn look(doc: *mut RuinDocument, a: RuinNode, eye: RuinVec3) {
         target: v(0.0, 0.0, 0.0),
         up: v(0.0, 1.0, 0.0),
         fov_deg: 50.0,
-        near: 0.1,
+        near_plane: 0.1,
         height: 0.0,
     };
     // SAFETY: the caller's document is live.

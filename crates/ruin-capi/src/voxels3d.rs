@@ -73,7 +73,7 @@ pub struct RuinVoxelHit3d {
     pub hit: bool,
     pub at: RuinVec3,
     pub normal: RuinVec3,
-    pub far: f32,
+    pub distance: f32,
 }
 
 /// Makes voxels with the cells `grid` says, all air. No cells along an axis, a cell that isn't wider than 0, an origin
@@ -343,7 +343,7 @@ pub unsafe extern "C" fn ruin_voxels_hit(
                     hit: true,
                     at: from_vec3(h.at),
                     normal: from_vec3(h.normal),
-                    far: h.far,
+                    distance: h.far,
                 }),
             );
             Ok(())

@@ -1565,6 +1565,13 @@ jobs:
           DXC=$(printf '%s\n' "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/dxc.exe | sort -V | tail -1)
           echo "$DXC"
           DXC="$DXC" bash scripts/check-hlsl.sh
+      # Windows' headers define plain words, `near` and `far` among them: a field with such a name would be gone.
+      - name: Compile the C header after Windows' own, as C and C++
+        shell: bash
+        run: |
+          printf '#include <windows.h>\n#include "ruin.h"\n' >"$RUNNER_TEMP/after.c"
+          gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
+          g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -fsyntax-only -Icrates/ruin-capi/include "$RUNNER_TEMP/after.c"
 
   # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
   # release with its scenes too, so they must build with that one as well.

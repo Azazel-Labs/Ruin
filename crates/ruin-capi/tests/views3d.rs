@@ -26,7 +26,7 @@ fn a_view_records_draws_and_picks() {
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
-            near: 0.1,
+            near_plane: 0.1,
             height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
@@ -144,7 +144,7 @@ fn spheres_and_capsules_are_lit_and_picked() {
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
-            near: 0.1,
+            near_plane: 0.1,
             height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
@@ -236,7 +236,7 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
-            near: 0.1,
+            near_plane: 0.1,
             height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
@@ -289,7 +289,7 @@ fn a_camera_with_a_height_is_orthographic() {
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 45.0,
-            near: 0.1,
+            near_plane: 0.1,
             height: 20.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
@@ -341,7 +341,7 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
             target: v(0.0, 0.0, 0.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
-            near: 0.01,
+            near_plane: 0.01,
             height: 0.0,
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);
@@ -427,7 +427,7 @@ fn a_view_takes_samples_and_its_labels_make_room() {
             eye: v(0.0, 0.0, 10.0),
             up: v(0.0, 1.0, 0.0),
             fov_deg: 60.0,
-            near: 0.1,
+            near_plane: 0.1,
             ..Default::default()
         };
         assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_CHANGED);

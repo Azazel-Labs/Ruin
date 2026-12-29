@@ -785,7 +785,7 @@ input { width: 200px; }
         using var mesh = new Mesh3D(corners, new uint[] { 0, 1, 2 });
         var speed = ColorScale.Lines(0, 10);
         var lamp = new RuinLightCone3d { at = V(0, 4, 0), way = V(0, -1, 0), range = 8, angle_deg = 50, inner_deg = 20 };
-        var seen = new RuinFrustum3d { camera = View3D.LookAt(V(-4, 0, 0), default, 40, 1), aspect = 1.5f, far = 8 };
+        var seen = new RuinFrustum3d { camera = View3D.LookAt(V(-4, 0, 0), default, 40, 1), aspect = 1.5f, far_plane = 8 };
         var dial = new RuinDial3d { center = default, axis = V(0, 0, 1), zero = V(1, 0, 0), radius = 4, turn_deg = 120 };
         var hip = new RuinJoint3d(default, V(0, -1, 0), V(1, 0, 0), 4, 30, 50);
         var plinth = new RuinCutPyramid3d(V(0, -3, 0), 5, 4, V(0, 3, 0), 3, 2, V(1, 0, 0));

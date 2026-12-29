@@ -20,7 +20,7 @@ const CAMERA: RuinCamera = RuinCamera {
     target: RuinVec3 { x: 0.0, y: 0.0, z: 0.0 },
     up: RuinVec3 { x: 0.0, y: 1.0, z: 0.0 },
     fov_deg: 90.0,
-    near: 0.1,
+    near_plane: 0.1,
     height: 0.0,
 };
 

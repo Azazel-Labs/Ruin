@@ -12916,7 +12916,7 @@
     {
      "kind": "struct",
      "name": "RuinCamera",
-     "docs": "A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from\nthe view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's\northographic, as an editor's top, front and side views are: that many scene units from top to bottom at any\ndepth, and `fov_deg` isn't read.",
+     "docs": "A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from\nthe view's top edge to its bottom, and nothing nearer than `near_plane` scene units drawn. With a `height` above 0 it's\northographic, as an editor's top, front and side views are: that many scene units from top to bottom at any\ndepth, and `fov_deg` isn't read.",
      "size": {"64": 48, "32": 48},
      "align": {"64": 4, "32": 4},
      "fields": [
@@ -12924,7 +12924,7 @@
       {"name": "target", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
       {"name": "up", "type": "RuinVec3", "offset": {"64": 24, "32": 24}},
       {"name": "fov_deg", "type": "f32", "offset": {"64": 36, "32": 36}},
-      {"name": "near", "type": "f32", "offset": {"64": 40, "32": 40}},
+      {"name": "near_plane", "type": "f32", "offset": {"64": 40, "32": 40}},
       {"name": "height", "type": "f32", "offset": {"64": 44, "32": 44}}
      ]
     },
@@ -14061,7 +14061,7 @@
       {"name": "hit", "type": "bool", "offset": {"64": 0, "32": 0}},
       {"name": "at", "type": "RuinVec3", "offset": {"64": 4, "32": 4}},
       {"name": "normal", "type": "RuinVec3", "offset": {"64": 16, "32": 16}},
-      {"name": "far", "type": "f32", "offset": {"64": 28, "32": 28}}
+      {"name": "distance", "type": "f32", "offset": {"64": 28, "32": 28}}
      ]
     },
     {
@@ -14954,13 +14954,13 @@
     {
      "kind": "struct",
      "name": "RuinFrustum3d",
-     "docs": "What a camera in the scene sees, from its `near` to `far` ahead of it, in a picture `aspect` times as wide as it's high.\n`focus` is how far off what's sharp is, 0 for everything.",
+     "docs": "What a camera in the scene sees, from its `near_plane` to `far_plane` ahead of it, in a picture `aspect` times as wide as\nit's high. `focus` is how far off what's sharp is, 0 for everything.",
      "size": {"64": 60, "32": 60},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "camera", "type": "RuinCamera", "offset": {"64": 0, "32": 0}},
       {"name": "aspect", "type": "f32", "offset": {"64": 48, "32": 48}},
-      {"name": "far", "type": "f32", "offset": {"64": 52, "32": 52}},
+      {"name": "far_plane", "type": "f32", "offset": {"64": 52, "32": 52}},
       {"name": "focus", "type": "f32", "offset": {"64": 56, "32": 56}}
      ]
     },
@@ -15039,7 +15039,7 @@
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "at", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
-      {"name": "far", "type": "f32", "offset": {"64": 12, "32": 12}},
+      {"name": "distance", "type": "f32", "offset": {"64": 12, "32": 12}},
       {"name": "corners", "type": {"array": "u32", "length": 3}, "offset": {"64": 16, "32": 16}},
       {"name": "weights", "type": {"array": "f32", "length": 3}, "offset": {"64": 28, "32": 28}}
      ]
@@ -18221,7 +18221,7 @@
        "docs": "What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`."
       },
       {
-       "name": "near",
+       "name": "near_plane",
        "type": "f32",
        "offset": {"64": 124, "32": 124},
        "docs": "The distance to the camera's near plane."

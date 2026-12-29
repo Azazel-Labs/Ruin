@@ -7423,7 +7423,7 @@ typedef struct RuinLength3d {
 } RuinLength3d;
 
 // A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
-// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+// the view's top edge to its bottom, and nothing nearer than `near_plane` scene units drawn. With a `height` above 0 it's
 // orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
 // depth, and `fov_deg` isn't read.
 typedef struct RuinCamera {
@@ -7431,7 +7431,7 @@ typedef struct RuinCamera {
     RuinVec3 target;
     RuinVec3 up;
     float fov_deg;
-    float near;
+    float near_plane;
     float height;
 } RuinCamera;
 
@@ -8193,7 +8193,7 @@ typedef struct RuinVoxelHit3d {
     bool hit;
     RuinVec3 at;
     RuinVec3 normal;
-    float far;
+    float distance;
 } RuinVoxelHit3d;
 
 // Makes voxels with the cells `grid` says, all air. No cells along an axis, a cell that isn't wider than 0, an origin
@@ -8758,12 +8758,12 @@ typedef struct RuinLightCone3d {
     float inner_deg;
 } RuinLightCone3d;
 
-// What a camera in the scene sees, from its `near` to `far` ahead of it, in a picture `aspect` times as wide as it's high.
-// `focus` is how far off what's sharp is, 0 for everything.
+// What a camera in the scene sees, from its `near_plane` to `far_plane` ahead of it, in a picture `aspect` times as wide as
+// it's high. `focus` is how far off what's sharp is, 0 for everything.
 typedef struct RuinFrustum3d {
     RuinCamera camera;
     float aspect;
-    float far;
+    float far_plane;
     float focus;
 } RuinFrustum3d;
 
@@ -8818,7 +8818,7 @@ typedef struct RuinKnot3d {
 // `weights[0] * values[corners[0]]` and so on, added up.
 typedef struct RuinMeshHit3d {
     RuinVec3 at;
-    float far;
+    float distance;
     uint32_t corners[3];
     float weights[3];
 } RuinMeshHit3d;
@@ -10639,7 +10639,7 @@ typedef struct RuinWorldView {
     // What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`.
     float depth_decode[2];
     // The distance to the camera's near plane.
-    float near;
+    float near_plane;
     // How bright the page's white is in the scene's light.
     float brightness;
     // How much of the page shows, from 0 to 1.

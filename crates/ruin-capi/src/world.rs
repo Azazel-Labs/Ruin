@@ -74,7 +74,7 @@ pub struct RuinWorldView {
     /// What makes a depth `d` of the texture's a distance along the view: `1 / (d * depth_decode[0] + depth_decode[1])`.
     pub depth_decode: [f32; 2],
     /// The distance to the camera's near plane.
-    pub near: f32,
+    pub near_plane: f32,
     /// How bright the page's white is in the scene's light.
     pub brightness: f32,
     /// How much of the page shows, from 0 to 1.
@@ -163,7 +163,7 @@ pub extern "C" fn ruin_world_view(width: f32, height: f32) -> RuinWorldView {
     RuinWorldView {
         page: v.page,
         scale: v.scale,
-        near: v.near,
+        near_plane: v.near,
         brightness: v.brightness,
         opacity: v.opacity,
         fade: v.fade,
@@ -194,7 +194,7 @@ pub unsafe extern "C" fn ruin_world_record(view: *const RuinWorldView, out: *mut
             page: v.page,
             scale: v.scale,
             bend: bend_of(v.bend, v.curve)?,
-            near: v.near,
+            near: v.near_plane,
             depth: SceneDepth {
                 view: v.depth_view,
                 decode: v.depth_decode,

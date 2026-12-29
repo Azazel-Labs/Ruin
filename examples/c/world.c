@@ -244,7 +244,7 @@ int main(int argc, char **argv) {
         assert(ruin_voxels_dig(w.ground, hit.at, 2.2f) == RUIN_OK);
     }
     assert(ruin_voxels_hit(w.ground, eye, way, &hit) == RUIN_OK);
-    assert(!hit.hit || hit.far > before.far + 3);
+    assert(!hit.hit || hit.distance > before.distance + 3);
     assert(draw(doc, &w) == RUIN_CHANGED);
     write_picture(doc, dir, "world-dug.ppm");
 

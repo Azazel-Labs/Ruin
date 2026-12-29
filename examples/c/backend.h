@@ -427,14 +427,14 @@ static float edge_coverage(float d, const float n[2]) {
     float a = fmaxf(mx, my), b = fminf(mx, my);
     float flat = (a - b) * 0.5f, end = (a + b) * 0.5f;
     float t = fabsf(d);
-    float near = 1.0f;
+    float covered = 1.0f;
     if (t <= flat) {
-        near = 0.5f + t / a;
+        covered = 0.5f + t / a;
     } else if (t < end) {
         float u = end - t;
-        near = 1.0f - u * u / (2.0f * a * b);
+        covered = 1.0f - u * u / (2.0f * a * b);
     }
-    return d <= 0.0f ? near : 1.0f - near;
+    return d <= 0.0f ? covered : 1.0f - covered;
 }
 
 /* How much of the pixel whose top-left corner is (px, py) a rounded rectangle covers. */

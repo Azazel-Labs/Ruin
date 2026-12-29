@@ -65,7 +65,7 @@ namespace RuinLumina
         const float B = Projection[3][2];
         View.depth_decode[0] = 1.0f / B;
         View.depth_decode[1] = -A / B;
-        View.near = Context.Camera.NearPlane;
+        View.near_plane = Context.Camera.NearPlane;
         return View;
     }
 

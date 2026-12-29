@@ -321,7 +321,7 @@ namespace Ruin
 
         /// <summary>A camera at <paramref name="eye"/> looking at <paramref name="target"/>, y up.</summary>
         public static RuinCamera LookAt(RuinVec3 eye, RuinVec3 target, float fovDegrees = 45, float near = 0.1f) =>
-            new RuinCamera { eye = eye, target = target, up = new RuinVec3(0, 1, 0), fov_deg = fovDegrees, near = near };
+            new RuinCamera { eye = eye, target = target, up = new RuinVec3(0, 1, 0), fov_deg = fovDegrees, near_plane = near };
 
         public void SetCamera(RuinCamera camera) =>
             Check(RuinNative.ruin_view3d_set_camera(doc.Raw, Node, camera), "ruin_view3d_set_camera");

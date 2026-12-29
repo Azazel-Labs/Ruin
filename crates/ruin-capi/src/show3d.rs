@@ -89,14 +89,14 @@ pub struct RuinLightCone3d {
     pub inner_deg: f32,
 }
 
-/// What a camera in the scene sees, from its `near` to `far` ahead of it, in a picture `aspect` times as wide as it's high.
-/// `focus` is how far off what's sharp is, 0 for everything.
+/// What a camera in the scene sees, from its `near_plane` to `far_plane` ahead of it, in a picture `aspect` times as wide as
+/// it's high. `focus` is how far off what's sharp is, 0 for everything.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinFrustum3d {
     pub camera: RuinCamera,
     pub aspect: f32,
-    pub far: f32,
+    pub far_plane: f32,
     pub focus: f32,
 }
 
@@ -164,7 +164,7 @@ pub struct RuinKnot3d {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinMeshHit3d {
     pub at: RuinVec3,
-    pub far: f32,
+    pub distance: f32,
     pub corners: [u32; 3],
     pub weights: [f32; 3],
 }
@@ -224,7 +224,7 @@ impl From<RuinFrustum3d> for Frustum {
     fn from(f: RuinFrustum3d) -> Frustum {
         Frustum {
             focus: (f.focus != 0.0).then_some(f.focus),
-            ..Frustum::new(f.camera.into(), f.aspect, f.far)
+            ..Frustum::new(f.camera.into(), f.aspect, f.far_plane)
         }
     }
 }
@@ -234,7 +234,7 @@ impl From<Frustum> for RuinFrustum3d {
         RuinFrustum3d {
             camera: f.camera.into(),
             aspect: f.aspect,
-            far: f.far,
+            far_plane: f.far,
             focus: f.focus.unwrap_or(0.0),
         }
     }
@@ -1202,7 +1202,7 @@ pub unsafe extern "C" fn ruin_mesh3d_hit(
         };
         let hit = RuinMeshHit3d {
             at: from_vec3(hit.at),
-            far: hit.far,
+            distance: hit.far,
             corners: hit.corners,
             weights: hit.weights,
         };

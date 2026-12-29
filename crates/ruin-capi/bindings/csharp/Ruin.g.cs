@@ -3090,7 +3090,7 @@ namespace Ruin
 
     /// <summary>
     /// A camera at `eye` looking at `target`, with `up` toward the top of the view, `fov_deg` degrees of the scene from
-    /// the view's top edge to its bottom, and nothing nearer than `near` scene units drawn. With a `height` above 0 it's
+    /// the view's top edge to its bottom, and nothing nearer than `near_plane` scene units drawn. With a `height` above 0 it's
     /// orthographic, as an editor's top, front and side views are: that many scene units from top to bottom at any
     /// depth, and `fov_deg` isn't read.
     /// </summary>
@@ -3101,7 +3101,7 @@ namespace Ruin
         public RuinVec3 target;
         public RuinVec3 up;
         public float fov_deg;
-        public float near;
+        public float near_plane;
         public float height;
     }
 
@@ -3295,7 +3295,7 @@ namespace Ruin
         public byte hit;
         public RuinVec3 at;
         public RuinVec3 normal;
-        public float far;
+        public float distance;
     }
 
     // gizmos3d ----------------------------------------------------------------------------------------------------
@@ -3496,15 +3496,15 @@ namespace Ruin
     }
 
     /// <summary>
-    /// What a camera in the scene sees, from its `near` to `far` ahead of it, in a picture `aspect` times as wide as it's high.
-    /// `focus` is how far off what's sharp is, 0 for everything.
+    /// What a camera in the scene sees, from its `near_plane` to `far_plane` ahead of it, in a picture `aspect` times as wide as
+    /// it's high. `focus` is how far off what's sharp is, 0 for everything.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinFrustum3d
     {
         public RuinCamera camera;
         public float aspect;
-        public float far;
+        public float far_plane;
         public float focus;
     }
 
@@ -3583,7 +3583,7 @@ namespace Ruin
     public unsafe partial struct RuinMeshHit3d
     {
         public RuinVec3 at;
-        public float far;
+        public float distance;
         public fixed uint corners[3];
         public fixed float weights[3];
     }
@@ -4406,7 +4406,7 @@ namespace Ruin
         /// <summary>
         /// The distance to the camera's near plane.
         /// </summary>
-        public float near;
+        public float near_plane;
 
         /// <summary>
         /// How bright the page's white is in the scene's light.

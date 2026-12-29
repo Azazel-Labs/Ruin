@@ -1249,7 +1249,7 @@ struct RuinCamera {
     RuinVec3 target;
     RuinVec3 up;
     float fov_deg;
-    float near;
+    float near_plane;
     float height;
 };
 struct RuinFit3d {
@@ -1397,7 +1397,7 @@ struct RuinVoxelHit3d {
     bool hit;
     RuinVec3 at;
     RuinVec3 normal;
-    float far;
+    float distance;
 };
 RuinVoxels *ruin_voxels_new(const RuinVoxelGrid3d *grid);
 void ruin_voxels_free(RuinVoxels *voxels);
@@ -1526,7 +1526,7 @@ struct RuinLightCone3d {
 struct RuinFrustum3d {
     RuinCamera camera;
     float aspect;
-    float far;
+    float far_plane;
     float focus;
 };
 struct RuinDial3d {
@@ -1563,7 +1563,7 @@ struct RuinKnot3d {
 };
 struct RuinMeshHit3d {
     RuinVec3 at;
-    float far;
+    float distance;
     uint32_t corners[3];
     float weights[3];
 };
@@ -1953,7 +1953,7 @@ struct RuinWorldView {
     uint32_t bend;
     float depth_view[4];
     float depth_decode[2];
-    float near;
+    float near_plane;
     float brightness;
     float opacity;
     float ghost;

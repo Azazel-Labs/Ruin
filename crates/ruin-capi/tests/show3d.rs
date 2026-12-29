@@ -24,7 +24,7 @@ fn camera() -> RuinCamera {
         target: NONE,
         up: UP,
         fov_deg: 90.0,
-        near: 0.1,
+        near_plane: 0.1,
         height: 0.0,
     }
 }
@@ -151,7 +151,7 @@ fn each_picture_is_drawn_and_picked() {
             ..camera()
         },
         aspect: 1.5,
-        far: 6.0,
+        far_plane: 6.0,
         focus: 3.0,
     };
     let dial = RuinDial3d {
@@ -498,7 +498,7 @@ fn a_trail_a_curve_and_a_mesh_are_asked() {
         let mut hit = RuinMeshHit3d::default();
         let toward = v(0.0, 0.0, -1.0);
         assert!(ruin_mesh3d_hit(mesh, v(0.0, 0.0, 5.0), toward, &mut hit));
-        near(hit.far, 5.0);
+        near(hit.distance, 5.0);
         let height: f32 = (0..3).map(|i| hit.weights[i] * points[hit.corners[i] as usize].y).sum();
         near(height, 0.0);
         assert!(!ruin_mesh3d_hit(mesh, v(9.0, 0.0, 5.0), toward, &mut hit));

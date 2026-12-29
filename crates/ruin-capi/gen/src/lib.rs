@@ -515,7 +515,7 @@ impl Header {
                 }
                 self.gap();
                 comment(&mut self.out, "", &docs(&t.attrs));
-                let _ = writeln!(self.out, "typedef {};", declare(&c, &name));
+                let _ = writeln!(self.out, "typedef {};", declare(&c, &name)?);
                 self.types.insert(name);
                 Ok(())
             }
@@ -539,7 +539,11 @@ impl Header {
                     }
                     let c = self.c_type(&f.ty).map_err(|e| format!("{name}::{field}: {e}"))?;
                     comment(&mut body, "    ", &docs(&f.attrs));
-                    let _ = writeln!(body, "    {};", declare(&c, &field));
+                    let _ = writeln!(
+                        body,
+                        "    {};",
+                        declare(&c, &field).map_err(|e| format!("{name}: {e}"))?
+                    );
                 }
                 let _ = write!(self.out, "typedef struct {name} {{\n{body}}} {name};\n");
                 if name == "RuinStr" {
@@ -579,7 +583,7 @@ impl Header {
                     if c.base == "RuinStr" {
                         c.base = TEXT.to_string();
                     }
-                    params.push(declare(&c, &p.ident.to_string()));
+                    params.push(declare(&c, &p.ident.to_string()).map_err(|e| format!("{name}: {e}"))?);
                 }
                 self.ui_site |= name == "ruin_ui_site";
                 self.gap();
@@ -747,7 +751,7 @@ impl Header {
                 .name
                 .as_ref()
                 .map_or_else(|| format!("arg{i}"), |(n, _)| n.to_string());
-            params.push(declare(&self.c_type(&arg.ty)?, &arg_name));
+            params.push(declare(&self.c_type(&arg.ty)?, &arg_name)?);
         }
         Ok(Some(format!(
             "{ret} (*{name})({})",
@@ -887,15 +891,46 @@ struct CType {
     array: Option<String>,
 }
 
-/// `name` declared with type `c`.
-fn declare(c: &CType, name: &str) -> String {
+/// `name` declared with type `c`. An error for a word that a system's headers define: a program that includes one of them before
+/// `ruin.h` has no such name, and a struct without that field.
+fn declare(c: &CType, name: &str) -> Result<String, String> {
+    if DEFINED.contains(&name) {
+        return Err(format!(
+            "`{name}` is a macro in a system's headers: call it something else"
+        ));
+    }
     let array = c.array.as_deref().unwrap_or("");
-    if c.base.ends_with('*') {
+    Ok(if c.base.ends_with('*') {
         format!("{}{name}{array}", c.base)
     } else {
         format!("{} {name}{array}", c.base)
-    }
+    })
 }
+
+/// Words that mean something else after `windows.h` and those with it, a Unix system's headers, or Qt's.
+const DEFINED: [&str; 21] = [
+    "near",
+    "far",
+    "pascal",
+    "cdecl",
+    "interface",
+    "small",
+    "hyper",
+    "environ",
+    "errno",
+    "stdin",
+    "stdout",
+    "stderr",
+    "unix",
+    "linux",
+    "complex",
+    "signals",
+    "slots",
+    "emit",
+    "foreach",
+    "forever",
+    "assert",
+];
 
 fn tokens(t: &impl ToTokens) -> String {
     let stream: TokenStream = t.to_token_stream();
@@ -1113,6 +1148,23 @@ mod tests {
         };
         let mut h = Header::default();
         assert!(h.items("test", &file.items).is_err());
+    }
+
+    #[test]
+    fn names_that_windows_h_defines_are_errors() {
+        let field: syn::File = syn::parse_quote! {
+            #[repr(C)]
+            pub struct Camera { pub eye: [f32; 3], pub near: f32 }
+        };
+        let why = Header::default().items("test", &field.items).unwrap_err();
+        assert!(why.contains("Camera") && why.contains("`near`"), "{why}");
+        let parameter: syn::File = syn::parse_quote! {
+            #[unsafe(no_mangle)]
+            pub extern "C" fn ruin_see(far: f32) {}
+        };
+        assert!(Header::default().items("test", &parameter.items).is_err());
+        let callback: syn::File = syn::parse_quote! { pub type See = Option<unsafe extern "C" fn(far: f32)>; };
+        assert!(Header::default().items("test", &callback.items).is_err());
     }
 
     #[test]
