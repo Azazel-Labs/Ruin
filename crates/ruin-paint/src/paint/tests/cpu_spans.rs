@@ -57,6 +57,42 @@ impl Rng {
     }
 }
 
+/// Text, its shadow and shapes placed billions of pixels off the page draw nothing, whichever way they're off, and what
+/// a transform brings back from there is drawn where it is.
+#[test]
+fn what_is_billions_of_pixels_away_draws_nothing() {
+    let (list, _, mut engine) = draw_with_engine("<p>near</p>", BASE, 60.0, 30.0);
+    let near = both(&list, &mut engine).1;
+    for side in ["left", "top"] {
+        for far in ["3e9px", "-3e9px", "2147483520px", "1e30px", "-1e30px"] {
+            for style in [
+                "",
+                "text-shadow: 2px 2px 3px red",
+                "-webkit-text-stroke: 1px red",
+                "font-size: 90px",
+            ] {
+                for turned in ["", "transform: translate(5px, 5px)", "transform: rotate(3deg)"] {
+                    let css = format!("{BASE} i {{ position: absolute; {side}: {far}; {style}; {turned} }}");
+                    let (list, _, mut engine) = draw_with_engine("<p>near</p><i>far</i>", &css, 60.0, 30.0);
+                    let (reference, image) = both(&list, &mut engine);
+                    assert_same(&near, &image, &css);
+                    assert_same(&reference, &image, &css);
+                }
+            }
+        }
+    }
+    // Past 2^24, a `f32` holds only every other pixel's place, and further out fewer: a letter still starts on one.
+    for far in [16_777_216.0f32, 16_777_218.0, 1e9] {
+        let css = format!(
+            "{BASE} div {{ transform: translateX({}px) }} i {{ position: absolute; left: {far}px }}",
+            -far
+        );
+        let (list, _, mut engine) = draw_with_engine("<div><i>far</i></div>", &css, 60.0, 30.0);
+        let (reference, image) = both(&list, &mut engine);
+        assert_same(&reference, &image, &css);
+    }
+}
+
 /// A clip too long for a mask is cut into a program once, however often it's opened and wherever it's moved, and so is
 /// one with too many edges side by side to make one, which draws from its mask.
 #[test]
