@@ -3,6 +3,7 @@
 section are made of (changes/README.md, RELEASING.md).
 
     python scripts/changes.py                  # check the notes, and show the version and section they'd make
+    python scripts/changes.py --rules          # write what the notes rename where `ruin upgrade` reads it
     python scripts/changes.py --cut            # write that release: the version, the lock files and CHANGELOG.md
     python scripts/changes.py --cut --patch    # the same for a stable/X.Y branch, whose releases are only patches
     python scripts/changes.py --cut 1.0.0      # as this version instead
@@ -20,6 +21,11 @@ KINDS = ("breaking", "new", "fix")
 NAME = re.compile(rf"([a-z0-9][a-z0-9.-]*)\.({'|'.join(KINDS)})\.md")
 # `<!-- allow: pages -->` in a note: a careful check lets this change through (scripts/careful/common.py).
 ALLOW = re.compile(r"<!--\s*allow:([^>]*?)-->")
+# `<!-- upgrade: css property -ruin-old is -ruin-new -->` in a note: what `ruin upgrade` does about the change, or `none`
+# and why. The command reads them from RULES, where each release has its section, and those of the next are under NEXT.
+UPGRADE = re.compile(r"<!--\s*upgrade:(.*?)-->", re.S)
+RULES = "crates/ruin/src/bin/ruin/upgrade/rules.txt"
+NEXT = "next"
 SECTION = re.compile(r"^## (\d+\.\d+\.\d+\S*)[^\n]*\n", re.M)
 
 
@@ -43,10 +49,39 @@ def checkout(sha, root=ROOT):
             git("worktree", "remove", "--force", tree, root=root)
 
 
+def shown(text):
+    """A note without what's hidden in it."""
+    return UPGRADE.sub("", ALLOW.sub("", text))
+
+
+def upgrades(text):
+    """What a note tells `ruin upgrade`: (its rules, why it has none)."""
+    rules, why = [], []
+    for found in UPGRADE.findall(text):
+        rule = " ".join(found.split())
+        none = re.fullmatch(r"none(?:, *(.*))?", rule)
+        (why if none else rules).append((none[1] or "") if none else rule)
+    return rules, why
+
+
+def rules_of(notes):
+    """The rules of `notes`, {name: text}, each once."""
+    return list(dict.fromkeys(rule for name in sorted(notes) for rule in upgrades(notes[name])[0]))
+
+
+def ruled(text, version, rules, drop=()):
+    """`text`, the rules of each release, with those of `version` at the top, and without the sections `drop`."""
+    head, *parts = re.split(r"^## (\S+)\n", text, flags=re.M)
+    sections = [(v, b) for v, b in zip(parts[0::2], parts[1::2]) if v != version and v not in drop]
+    if rules:
+        sections.insert(0, (version, "".join(f"{rule}\n" for rule in rules)))
+    return head + "".join(f"## {v}\n{b}" for v, b in sections)
+
+
 def blocks(text):
     """`text`'s paragraphs and bullets: a bullet runs on over its indented lines."""
     out = []
-    for part in re.split(r"\n\s*\n", ALLOW.sub("", text).strip()):
+    for part in re.split(r"\n\s*\n", shown(text).strip()):
         if part.startswith("- "):
             out += [item.rstrip() for item in re.split(r"\n(?=- )", part)]
         elif part.strip():
@@ -88,9 +123,13 @@ def problems(name, text):
     out = []
     if not blocks(text):
         out.append(f"changes/{name} says nothing")
-    if re.search(r"^#", ALLOW.sub("", text), re.M):
+    if re.search(r"^#", shown(text), re.M):
         out.append(f"changes/{name} has a heading: the release brings its own")
     items = render(m[2], text)[1]
+    rules, why = upgrades(text)
+    if m[2] == "breaking" and not rules and not any(why):
+        out.append(f"changes/{name}: say what `ruin upgrade` does about it, as `<!-- upgrade: css property -ruin-old is -ruin-new -->`, "
+                   "or why it can't, as `<!-- upgrade: none, a compiler finds it -->` (changes/README.md)")
     if m[2] == "breaking":
         if not any(item.startswith("- Breaking:") for item in items):
             out.append(f"changes/{name}: say what breaks and what to do instead in a `- Breaking: ...` line")
@@ -188,6 +227,16 @@ class Repo:
     def version(self):
         return re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', self.read("Cargo.toml"), re.M | re.S).group(1)
 
+    def rules(self):
+        path = os.path.join(self.root, RULES)
+        return self.read(RULES) if os.path.exists(path) else ""
+
+    def next_rules(self):
+        """The rules file as the notes have it: what no release's section has yet is the next one's."""
+        text = self.rules()
+        there = {line for v, b in zip(*[iter(re.split(r"^## (\S+)\n", text, flags=re.M)[1:])] * 2) if v != NEXT for line in b.splitlines()}
+        return ruled(text, NEXT, [r for r in rules_of(self.notes()) if r not in there])
+
     def tags(self, *args):
         """The releases' tags, oldest first, without pre-releases."""
         found = git("tag", "--list", "v[0-9]*", *args, root=self.root).split()
@@ -268,6 +317,10 @@ def cut(repo, patch=False, version=None):
     for name in repo.notes():
         if name not in waiting and NAME.fullmatch(name):
             os.remove(os.path.join(repo.root, "changes", name))
+    if repo.rules():
+        # Those under the number of a release that didn't make it are in this one, whose notes have them all.
+        failed = [v for v in re.findall(r"^## (\d\S*)$", repo.rules(), re.M) if key(v) > key(newest)]
+        repo.write(RULES, ruled(repo.rules(), new, rules_of(waiting), [NEXT, *failed]))
     renumber(repo, old, new)
     return new
 
@@ -307,6 +360,12 @@ def main():
     version = next((a for a in args if re.match(r"\d", a)), None)
     repo = Repo()
     wrong = [p for name, text in repo.notes().items() for p in problems(name, text)]
+    if "--rules" in args and not wrong:
+        repo.write(RULES, repo.next_rules())
+        print(f"{RULES} has the notes' rules")
+        return
+    if repo.rules() != repo.next_rules():
+        wrong.append(f"{RULES} isn't what the notes say: run `python scripts/changes.py --rules` and commit it")
     if wrong:
         for p in wrong:
             print(f"::error::{p}" if os.environ.get("GITHUB_ACTIONS") else p)

@@ -16,3 +16,5 @@
 - Breaking: in Godot, `set_image_texture` takes `RuinView.TRANSPARENT` or `RuinView.OPAQUE`, and in C# `RuinAlpha`. A
   `true` still works in GDScript, and in C# with a warning. `RuinPanel3D.press()` needs no argument, and `release()` lets
   go; `press(true)` and `press(false)` do what they did.
+
+<!-- upgrade: about files uproject: this can't read Blueprints. Those that call a Ruin function with a bool may need its new pin set: `PointerButton`, `KeyInput`, `KeyOrPadInput`, `Press`, `PointerMove` and `SetImageTexture` -->

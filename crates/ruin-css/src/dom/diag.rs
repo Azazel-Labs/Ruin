@@ -157,6 +157,12 @@ impl Sources {
     pub fn get(&self, id: SourceId) -> &Source {
         &self.list[id.0 as usize]
     }
+
+    /// All of them, in the order they were read.
+    #[doc(hidden)]
+    pub fn iter(&self) -> impl Iterator<Item = (SourceId, &Source)> {
+        (0..).map(SourceId).zip(&self.list)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

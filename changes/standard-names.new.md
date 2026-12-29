@@ -4,3 +4,7 @@ Names of Ruin's own that a proposal for CSS has too follow the proposal, with `-
 
 The [list of what Ruin adds to CSS](https://azazel-labs.github.io/Ruin/conform/#additions) names the closest proposal for
 each addition, how far along it is, and how Ruin's differs.
+
+<!-- upgrade: css state drop is -ruin-drop -->
+<!-- upgrade: css state dragging is -ruin-drag -->
+<!-- upgrade: css display layout is -ruin-layout -->

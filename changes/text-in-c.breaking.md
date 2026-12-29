@@ -6,3 +6,5 @@
 - Breaking: the text in `RuinEvent`, `RuinTransitionEvent`, `RuinAnimationEvent`, `RuinDragItem`, `RuinAttr` and
   `RuinShape3d` is a `RuinStr` too: `event.name.ptr` and `event.name.len`, for `event.name` and `event.name_len`.
   `ruin_str_is(event.name, "click")` compares one.
+
+<!-- upgrade: none, a compiler finds each call -->

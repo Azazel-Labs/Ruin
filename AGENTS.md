@@ -161,6 +161,8 @@ Work is checked in to the `hopper`, main moves up to what passes there, and comm
 - **A change that someone using Ruin would notice brings a note,** `changes/what-changed.KIND.md`, with KIND
   `breaking`, `new` or `fix` ([changes/README.md](changes/README.md)). The version and the changelog are made of the
   notes: edit neither.
+- A `breaking` note says what `ruin upgrade` does about it, or why it can't, in an `<!-- upgrade: ... -->` line, and
+  `python scripts/changes.py --rules` gives that to the command.
 - A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
   note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
 - **A release starts only on the maintainer's go,** which is for one commit and one release. Never run `python

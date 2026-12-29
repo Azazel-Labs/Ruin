@@ -55,6 +55,8 @@ ruin check  page.html [--json]                                        report eve
 ruin dump   page.html [--json]                                        the laid-out boxes and text
 ruin cook   page.html | folder [-o DIR]                               parse pages now, for a game to open them without
                                                                        doing so (see "Pages cooked for a build")
+ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
+                                                                       name now, or change it (see "Moving to a newer Ruin")
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -105,6 +107,38 @@ The [Godot sample](../examples/godot/README.md#development-inspector) also suppo
 build it with `--no-default-features --features emoji` to exclude its inspector. The
 [Unreal sample](../examples/unreal/README.md#development-inspector) includes it in non-Shipping builds and excludes
 it automatically from Shipping.
+
+### Moving to a newer Ruin
+
+Install the new `ruin` command, then run it in your project's folder:
+
+```sh
+ruin upgrade            # shows what it would change, and writes nothing
+ruin upgrade --write    # changes it
+```
+
+It reads your pages, style sheets, and the CSS and markup in your code, and replaces the names that Ruin has given up. Each
+change is shown with its line before and after, and nothing else in the line moves: spacing and comments stay as you have them.
+
+```text
+ui/hud.css:613
+  - .row input.switch:checked > ruin-check { transform: translateX(19px) }
+  + .row input.switch:checked::checkmark { transform: translateX(19px) }
+```
+
+- **It knows where you come from** by the Ruin your `Cargo.toml` asks for, or your engine plugin's version. For a folder with
+  neither, `--from 0.220` says it. Without that it looks for every old name there has been.
+- **It changes only what it's sure of.** What it isn't sure of is under "Left for you", with the file, the line and what to
+  do: a selector that has no new form, a page whose look may depend on something that changed.
+- **In C and C++** it renames functions and constants, and turns `ruin_document_set_text(...) == RUIN_OK` into
+  `!= RUIN_CHANGE_FAILED` where a function's answer changed and a compiler wouldn't say so.
+- **In Rust, C# and the rest of C** the compiler finds what changed. The command moves the version in `Cargo.toml`, and
+  leaves the rest of your code to you and the changelog's "Breaking" lines.
+- **It leaves Ruin's own files alone,** such as an engine plugin or `ruin.h` in your project, and lists them: take the new
+  release's. It can't read Unreal's Blueprints, nor a name that a program puts together as it runs.
+- In a folder that git keeps, `git diff` shows what it wrote, and files that git ignores are left out.
+
+`ruin check` warns about an old name in a page (`old-name`), with the new one.
 
 ## Playground
 

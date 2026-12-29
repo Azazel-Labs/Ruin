@@ -2,7 +2,7 @@
 import json, os, shutil, subprocess, tempfile, unittest
 
 import changes
-from changes import Repo, blocks, changelog, cut, next_version, problems, render, section
+from changes import Repo, blocks, changelog, cut, next_version, problems, render, section, upgrades
 
 # An engine integration's, which asks crates.io for Ruin.
 ENGINE = """[dependencies]
@@ -67,7 +67,10 @@ class Notes(unittest.TestCase):
 
     def test_problems(self):
         self.assertEqual(problems("a.fix.md", "Fine."), [])
-        self.assertEqual(problems("a.breaking.md", "`X` is gone."), [])
+        self.assertEqual(problems("a.breaking.md", "`X` is gone. <!-- upgrade: none, a compiler finds it -->"), [])
+        self.assertEqual(problems("a.breaking.md", "`X` is gone.\n\n<!-- upgrade: code name ruin_x is ruin_y -->"), [])
+        for line in ["", "<!-- upgrade: none -->"]:
+            self.assertIn("`ruin upgrade`", problems("a.breaking.md", "`X` is gone. " + line)[0])
         for name, text in [("a.md", "x"), ("A b.fix.md", "x"), ("a.fix.md", "<!-- allow: speed -->"), ("a.fix.md", "# X"),
                            ("a.breaking.md", "X is gone."), ("a.breaking.md", "**Bold.** `X` only up here."),
                            ("a.fix.md", "- Breaking: `X` is gone.")]:
@@ -81,6 +84,12 @@ class Notes(unittest.TestCase):
     def test_what_a_note_allows_isnt_shown(self):
         self.assertEqual(changes.allowed({"a.fix.md": "Slower. <!-- allow: speed, web -->"}), {"speed", "web"})
         self.assertEqual(blocks("Slower. <!-- allow: speed -->"), ["Slower."])
+
+    def test_what_a_note_tells_the_upgrade(self):
+        note = "`-ruin-a` is `-ruin-b`.\n\n<!-- upgrade: css property\n  -ruin-a is -ruin-b -->\n<!-- upgrade: about files gd: see (a > b) -->\n"
+        self.assertEqual(upgrades(note), (["css property -ruin-a is -ruin-b", "about files gd: see (a > b)"], []))
+        self.assertEqual(upgrades("X. <!-- upgrade: none, it's a look -->"), ([], ["it's a look"]))
+        self.assertEqual(blocks(note), ["`-ruin-a` is `-ruin-b`."])
 
     def test_versions(self):
         self.assertEqual(next_version("v0.5.3", ["fix"]), "0.5.4")
@@ -182,6 +191,31 @@ class Releases(unittest.TestCase):
         self.note("b.new.md", "New.")
         self.assertEqual(self.release(tag=False), "0.6.0")
         self.assertEqual(self.versions(), ["0.6.0", "0.5.0"])
+
+    def test_rules_go_with_their_release(self):
+        head = "# Rules.\n"
+        rule = "`{0}` is gone.\n\n<!-- upgrade: code name ruin_{0} is ruin_new_{0} -->"
+        line = "code name ruin_{0} is ruin_new_{0}\n"
+        os.makedirs(os.path.join(self.root, os.path.dirname(changes.RULES)))
+        self.repo.write(changes.RULES, head + "## 0.4.0\nwith x\n")
+        self.note("a.breaking.md", rule.format("a"))
+        self.assertNotEqual(self.repo.rules(), self.repo.next_rules())
+        self.repo.write(changes.RULES, self.repo.next_rules())
+        self.assertEqual(self.repo.rules(), head + "## next\n" + line.format("a") + "## 0.4.0\nwith x\n")
+        # A release that doesn't make it, and the one that does, with a change that came since.
+        self.release(tag=False)
+        self.assertEqual(self.repo.rules(), head + "## 0.6.0\n" + line.format("a") + "## 0.4.0\nwith x\n")
+        self.note("b.breaking.md", rule.format("b"))
+        self.assertIn("## next\n" + line.format("b") + "## 0.6.0\n", self.repo.next_rules())
+        self.repo.write(changes.RULES, self.repo.next_rules())
+        self.release()
+        self.assertEqual(self.repo.rules(), head + "## 0.6.0\n" + line.format("a") + line.format("b") + "## 0.4.0\nwith x\n")
+        self.assertEqual(self.repo.rules(), self.repo.next_rules())
+        # The notes go, and the rules stay.
+        self.note("c.fix.md", "Fixed.")
+        self.assertEqual(self.release(), "0.6.1")
+        self.assertEqual(self.repo.rules(), self.repo.next_rules())
+        self.assertIn(line.format("b"), self.repo.rules())
 
     def test_what_costs_more_is_listed_once(self):
         os.makedirs(os.path.join(self.root, "scripts/careful"))

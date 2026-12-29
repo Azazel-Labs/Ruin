@@ -8,3 +8,5 @@
   `ruin_scene_use_material`, `ruin_scene_pin`, `ruin_scene_clear` and `ruin_gizmos_end`. **Look for `== RUIN_OK` on each**: it
   still compiles, and now means that the call failed. Write `!= RUIN_CHANGE_FAILED`. `ruin_view3d_end` and
   `ruin_gizmos_end` no longer take `out_changed`: they return `RUIN_CHANGED` or `RUIN_UNCHANGED`.
+
+<!-- upgrade: with c-answers -->

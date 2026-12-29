@@ -4,3 +4,5 @@
   animation or transition that starts with the page's first update reports its start. `set_event_log(false)` keeps none,
   on a page whose events nobody reads.
   `Document::is_animating` counts an animation that an `!important` style hides, as it has events to come.
+
+<!-- upgrade: none, the call that isn't needed does no harm -->

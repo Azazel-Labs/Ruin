@@ -53,6 +53,7 @@ mod samples3d_tests;
 mod scale_tests;
 #[cfg(test)]
 mod touch_tests;
+mod upgrade;
 #[cfg(test)]
 mod widgets_sample_tests;
 
@@ -77,7 +78,10 @@ struct Args {
     remote: Option<inspect::Who>,
     cast: bool,
     cast_code: Option<String>,
+    /// The device `capture` captures from, or the Ruin `upgrade` starts at.
     from: Option<String>,
+    /// `ruin upgrade --write`: changes the files, rather than only saying how.
+    write: bool,
     code: Option<String>,
     page_name: Option<String>,
     open: bool,
@@ -207,6 +211,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         cast: false,
         cast_code: None,
         from: None,
+        write: false,
         code: None,
         page_name: None,
         open: true,
@@ -372,6 +377,10 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--remote-network" => args.remote = Some(inspect::Who::Network),
             "--cast" => args.cast = true,
             "--cast-network" => args.cast_code = Some(it.next().ok_or("--cast-network needs a code")?),
+            "--from" if args.command == "upgrade" => {
+                args.from = Some(it.next().ok_or("--from needs a version, such as 0.220")?)
+            }
+            "--write" if args.command == "upgrade" => args.write = true,
             "--from" => args.from = Some(it.next().ok_or("--from needs a device's address")?),
             "--code" => args.code = Some(it.next().ok_or("--code needs the code the device shows")?),
             "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
@@ -526,6 +535,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
         }
         "render" | "check" | "dump" => draw(&args),
         "cook" => cook(&args),
+        "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
         other => Err(help::unknown_command(other)),
     }
 }
@@ -733,6 +743,7 @@ fn draw(args: &Args) -> Result<ExitCode, String> {
     diagnostics.extend(frame.diagnostics.iter().cloned());
     if args.command == "check" {
         diagnostics.extend(doc.lints());
+        diagnostics.extend(upgrade::old_names(doc));
         diagnostics.extend(doc.mark_lints(args.viewport));
     }
     if args.access {

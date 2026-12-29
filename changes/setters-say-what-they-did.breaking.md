@@ -18,3 +18,6 @@
   `InspectorPanel::record_frames` are `set_recording`, `Model::accept_late_names` is `set_accepts_late_names`,
   `DockLayout::hide_tab_action` is `set_tab_action_hidden`, `RemoteInspector::outline_on_device` is
   `set_outlined_on_device`, and `RenderCore::set_blocks` is `set_reads_blocks`.
+
+<!-- upgrade: with c-answers -->
+<!-- upgrade: code name ruin_core_set_blocks is ruin_core_set_reads_blocks -->

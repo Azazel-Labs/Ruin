@@ -29,3 +29,5 @@
   so a bool you still pass does what it did. `ruin_document_key` has one press for what were `down` and `repeat`.
   `ruin_document_claim_look(doc, name, false)` is `ruin_document_release_look(doc, name)`, and
   `ruin_document_open_inspector` is `ruin_document_show_inspector`.
+
+<!-- upgrade: code name ruin_document_open_inspector is ruin_document_show_inspector -->

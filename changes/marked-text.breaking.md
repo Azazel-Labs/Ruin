@@ -5,3 +5,5 @@
   looks at `user-select`.
 - Breaking: `SelectionColors` is now `HighlightStyle`, and `selection_colors` is `highlight_styles`, which takes which
   kind of highlight is asked for with each element.
+
+<!-- upgrade: none, a compiler finds it -->

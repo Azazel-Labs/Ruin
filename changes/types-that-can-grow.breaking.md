@@ -4,3 +4,5 @@ code again. A `match` on a `Decl`, `Pseudo`, `PseudoElement`, `CssWide`, `Transi
 `Timelines`, `Generated`, `ScrollSnap`, `TextSpacing`, `Columns`, `Media`, `Frame3d`, `StyleSheet`, `Rule`, `FontFaceRule`,
 `FontDetails`, `InlineText` and `AccessNode` can't be built with a literal outside Ruin, and a pattern that takes one apart ends in `..`. Where you built a style,
 start from `ComputedStyle::initial()` and set the fields you want.
+
+<!-- upgrade: none, a compiler finds it -->

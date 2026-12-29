@@ -4,3 +4,5 @@
   and `Overflow::Held` is a `hidden` that its style scrolls, which clips as `Hidden` does.
 - Breaking: `Generated`, `ScrollSnap`, `Animations`, `Timing`, `Timelines` and `Selector` gain fields. Where you write one
   out, add them: empty lists, `None`, or the type's `Default` leave everything as it was.
+
+<!-- upgrade: none, a compiler finds it -->
