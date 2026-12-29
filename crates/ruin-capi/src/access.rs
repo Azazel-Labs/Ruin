@@ -715,6 +715,8 @@ fn live(l: Option<Live>) -> u32 {
         Some(Live::Off) => RUIN_LIVE_OFF,
         Some(Live::Polite) => RUIN_LIVE_POLITE,
         Some(Live::Assertive) => RUIN_LIVE_ASSERTIVE,
+        // None is left: a test has one of each.
+        Some(_) => RUIN_LIVE_NONE,
     }
 }
 
@@ -938,6 +940,15 @@ mod tests {
         codes.sort_unstable();
         codes.dedup();
         assert_eq!(codes.len(), Role::ALL.len());
+    }
+
+    #[test]
+    fn every_live_setting_has_a_number_of_its_own() {
+        let mut codes: Vec<u32> = Live::ALL.iter().map(|&l| live(Some(l))).collect();
+        assert!(!codes.contains(&RUIN_LIVE_NONE));
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), Live::ALL.len());
     }
 
     #[test]

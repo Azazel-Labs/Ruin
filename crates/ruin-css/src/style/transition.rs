@@ -498,6 +498,7 @@ impl Animatable {
 
 /// One entry of `transition-property`.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum TransitionProperty {
     /// `all`: every property Ruin animates.
     All,

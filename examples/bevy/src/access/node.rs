@@ -86,12 +86,8 @@ pub(super) fn node(
     if s.contains(AccessStates::BUSY) {
         k.set_busy();
     }
-    if let Some(l) = n.live {
-        k.set_live(match l {
-            Live::Off => ak::Live::Off,
-            Live::Polite => ak::Live::Polite,
-            Live::Assertive => ak::Live::Assertive,
-        });
+    if let Some(l) = n.live.and_then(live) {
+        k.set_live(l);
     }
     if atomic {
         k.set_live_atomic();
@@ -280,5 +276,26 @@ fn role(role: Role) -> ak::Role {
         Role::Math => K::Math,
         Role::Application => K::Application,
         _ => K::Unknown,
+    }
+}
+
+/// How AccessKit says `l`: always something, which a test checks, as Ruin may have more ways later.
+fn live(l: Live) -> Option<ak::Live> {
+    Some(match l {
+        Live::Off => ak::Live::Off,
+        Live::Polite => ak::Live::Polite,
+        Live::Assertive => ak::Live::Assertive,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_live_setting_is_one_of_accesskits() {
+        let missing: Vec<_> = Live::ALL.iter().filter(|&&l| live(l).is_none()).collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 }

@@ -50,6 +50,7 @@ pub enum LineHeightValue {
 
 /// One longhand declaration, parsed.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Decl {
     /// A CSS-wide keyword, with shorthands expanded to supported longhand names.
     Wide(&'static str, CssWide),
@@ -402,6 +403,7 @@ pub enum Decl {
 
 /// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CssWide {
     Inherit,
     Initial,

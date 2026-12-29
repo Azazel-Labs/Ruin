@@ -58,6 +58,7 @@ ruin_css::when!(DrawnIn: World else Page);
 /// What a page draws that isn't in its markup: loaded Lottie animations by their `src`, the time they're
 /// drawn at, how far its scroll containers are scrolled, and how far the host moved boxes.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Media {
     pub animations: FastMap<String, Arc<lottie::Animation>>,
     /// The `lottie` elements whose `src` is loaded, with what they play: what's drawn. Kept up to date with

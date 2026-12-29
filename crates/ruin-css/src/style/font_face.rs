@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 /// An `@font-face` rule.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FontFaceRule {
     /// Innermost media group in the declaring sheet.
     pub media: Option<u32>,

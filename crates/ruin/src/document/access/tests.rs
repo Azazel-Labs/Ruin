@@ -1,7 +1,7 @@
 use crate::Modifiers;
 use crate::document::{
-    AccessAction, AccessNode, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Role, TablePlace, Toggled,
-    User, Viewport,
+    AccessAction, AccessNode, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Live, Role, TablePlace,
+    Toggled, User, Viewport,
 };
 
 fn viewport() -> Viewport {
@@ -76,7 +76,7 @@ fn aria_roles_and_states_override_tags() {
     assert!(name.states.contains(crate::document::AccessStates::REQUIRED));
     assert!(t.find(Role::Strong, "bold").is_some());
     let alert = t.with_role(Role::Alert).next().unwrap();
-    assert_eq!(alert.live, Some(crate::document::Live::Assertive));
+    assert_eq!(alert.live, Some(Live::Assertive));
     assert_eq!(t.get(alert.children[0]).unwrap().name, "Low health");
     assert_eq!(t.find(Role::Tab, "One").unwrap().selected, Some(true));
 }
@@ -710,4 +710,18 @@ fn a_hidden_label_that_goes_changes_the_revision() {
     d.update(viewport());
     assert_eq!(name(&d), "x");
     assert_ne!(second, d.access_revision());
+}
+
+#[test]
+fn every_live_setting_is_in_the_list_of_them() {
+    for live in Live::ALL {
+        // A new one goes in `Live::ALL` too, which the C API's and the engines' tests go by.
+        let place = match live {
+            Live::Off => 0,
+            Live::Polite => 1,
+            Live::Assertive => 2,
+        };
+        assert_eq!(Live::ALL[place], *live);
+    }
+    assert_eq!(Live::ALL.len(), 3);
 }

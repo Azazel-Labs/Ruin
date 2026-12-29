@@ -510,6 +510,7 @@ pub enum Content {
 /// Generated `::before`, `::after`, `::marker` and `::backdrop` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
@@ -703,6 +704,7 @@ pub type CustomProperties = Arc<[(Arc<str>, Arc<str>)]>;
 
 /// An element's computed style.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ComputedStyle {
     // Box.
     pub display: Display,

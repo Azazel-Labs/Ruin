@@ -69,6 +69,31 @@ pub(super) fn named(name: &str, double: bool) -> Option<PseudoElement> {
 }
 
 impl PseudoElement {
+    /// Every one, in the order they're declared, for a test that each is handled.
+    pub const ALL: &'static [PseudoElement] = &[
+        Self::None,
+        Self::Before,
+        Self::After,
+        Self::Marker,
+        Self::BeforeMarker,
+        Self::AfterMarker,
+        Self::Selection,
+        Self::Placeholder,
+        Self::ScrollMarkerGroup,
+        Self::ScrollMarker,
+        Self::ScrollButtonUp,
+        Self::ScrollButtonRight,
+        Self::ScrollButtonDown,
+        Self::ScrollButtonLeft,
+        Self::ScrollButtonBlockStart,
+        Self::ScrollButtonInlineStart,
+        Self::ScrollButtonInlineEnd,
+        Self::ScrollButtonBlockEnd,
+        Self::ScrollButtons,
+        Self::ControlPart,
+        Self::Backdrop,
+    ];
+
     /// The four buttons a scroll container can have, in box order.
     pub const SCROLL_BUTTONS: [PseudoElement; 4] = [
         Self::ScrollButtonBlockStart,
@@ -212,5 +237,42 @@ pub(super) fn test(toks: &[Token<'_>], i: usize) -> Result<(PartTest, u32, usize
             })
         }
         _ => Err(err(toks[i].span, "`:` must be followed by a pseudo-class", None)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_pseudo_element_is_in_the_list_of_them() {
+        for (at, one) in PseudoElement::ALL.iter().enumerate() {
+            assert_eq!(*one as usize, at);
+            // A new one goes in `ALL` too, which the C API's test goes by.
+            match one {
+                PseudoElement::None
+                | PseudoElement::Before
+                | PseudoElement::After
+                | PseudoElement::Marker
+                | PseudoElement::BeforeMarker
+                | PseudoElement::AfterMarker
+                | PseudoElement::Selection
+                | PseudoElement::Placeholder
+                | PseudoElement::ScrollMarkerGroup
+                | PseudoElement::ScrollMarker
+                | PseudoElement::ScrollButtonUp
+                | PseudoElement::ScrollButtonRight
+                | PseudoElement::ScrollButtonDown
+                | PseudoElement::ScrollButtonLeft
+                | PseudoElement::ScrollButtonBlockStart
+                | PseudoElement::ScrollButtonInlineStart
+                | PseudoElement::ScrollButtonInlineEnd
+                | PseudoElement::ScrollButtonBlockEnd
+                | PseudoElement::ScrollButtons
+                | PseudoElement::ControlPart
+                | PseudoElement::Backdrop => {}
+            }
+        }
+        assert_eq!(PseudoElement::ALL.len(), 21);
     }
 }

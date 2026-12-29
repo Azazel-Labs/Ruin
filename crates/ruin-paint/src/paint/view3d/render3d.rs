@@ -59,6 +59,7 @@ impl PartialEq for Render3d {
 /// The camera through which a view is drawn into its image: the eye and its axes in the scene, and how the
 /// camera's coordinates fall on the image's pixels. What the vertex stage of both renderers takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Frame3d {
     pub eye: Vec3,
     pub right: Vec3,

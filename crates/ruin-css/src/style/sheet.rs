@@ -72,6 +72,7 @@ impl Moment {
 }
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Rule {
     /// Innermost media group in this sheet, if conditional.
     pub media: Option<u32>,
@@ -107,6 +108,7 @@ pub struct LayerDeclaration {
 }
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct StyleSheet {
     /// A stylesheet-level media condition, such as an HTML style/link `media` attribute.
     pub condition: Option<crate::style::media::QueryList>,

@@ -329,6 +329,8 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         // Only selectors name buttons by their side of the page, or all at once.
         ScrollButtonUp | ScrollButtonRight | ScrollButtonDown | ScrollButtonLeft | ScrollButtons => RUIN_PSEUDO_NONE,
         Backdrop => RUIN_PSEUDO_BACKDROP,
+        // None is left: a test goes through them all.
+        _ => RUIN_PSEUDO_NONE,
     }
 }
 /// The element itself animates.
@@ -622,5 +624,39 @@ pub unsafe extern "C" fn ruin_document_animation_event(
             };
             Ok(true)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ruin::style::selector::PseudoElement;
+
+    /// A new pseudo-element either has a number of its own here, or is put in the list of those that never animate.
+    #[test]
+    fn every_pseudo_element_that_animates_has_a_number_of_its_own() {
+        use PseudoElement::*;
+        let without = [
+            None,
+            Selection,
+            Placeholder,
+            ScrollButtonUp,
+            ScrollButtonRight,
+            ScrollButtonDown,
+            ScrollButtonLeft,
+            ScrollButtons,
+            ControlPart,
+        ];
+        let of = |code: fn(u32) -> bool| {
+            PseudoElement::ALL
+                .iter()
+                .copied()
+                .filter(move |&p| code(pseudo_kind(p)))
+        };
+        assert_eq!(of(|c| c == RUIN_PSEUDO_NONE).collect::<Vec<_>>(), without);
+        let mut codes: Vec<u32> = of(|c| c != RUIN_PSEUDO_NONE).map(pseudo_kind).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), PseudoElement::ALL.len() - without.len());
     }
 }

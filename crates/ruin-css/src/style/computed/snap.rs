@@ -44,6 +44,7 @@ pub enum MarkerGroup {
 
 /// The scroll snap properties, and the scroll navigation ones beside them (`scroll-marker-group` and the rest); [`crate::style::computed::ComputedStyle::snap`] has them, initial where unset.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ScrollSnap {
     pub axis: SnapAxis,
     /// `mandatory`: a scroll always ends at a snap position; otherwise (`proximity`) only near one.

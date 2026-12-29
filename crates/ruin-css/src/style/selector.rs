@@ -42,6 +42,7 @@ pub enum Combinator {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Pseudo {
     Hover,
     Active,
@@ -338,6 +339,7 @@ pub struct Compound {
 
 /// The box a selector styles: the element it matches, or one generated inside it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PseudoElement {
     #[default]
     None = 0,

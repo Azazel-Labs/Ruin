@@ -57,6 +57,7 @@ pub enum Toggled {
 /// How a screen reader announces changes in a node's content: `aria-live`, or what an `alert`, `status`, `log`,
 /// `timer` or `marquee` role implies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Live {
     /// Not at all, though what it's in is announced: `aria-live="off"`, a `timer`, a `marquee`.
     Off,
@@ -64,6 +65,11 @@ pub enum Live {
     Polite,
     /// At once, interrupting.
     Assertive,
+}
+
+impl Live {
+    /// Every way, in the order they're declared: what tells a screen reader of a page has something to say for each.
+    pub const ALL: &'static [Live] = &[Live::Off, Live::Polite, Live::Assertive];
 }
 
 /// A numeric value and its bounds: a slider's, a number field's, a progress bar's.
@@ -179,6 +185,7 @@ flags! {
 
 /// Something done to an [`AccessNode`], as a screen reader or a test does it: see [`Document::access_action`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum AccessAction<'a> {
     /// Moves the user's focus to it, shown as keyboard focus is.
     Focus,
@@ -224,6 +231,7 @@ pub struct AccessLine {
 
 /// One node of an [`AccessTree`]: an element, or a run of text, as assistive technology sees it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AccessNode {
     /// The element or text node it is.
     pub node: NodeId,

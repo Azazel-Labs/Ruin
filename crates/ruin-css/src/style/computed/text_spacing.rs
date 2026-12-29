@@ -145,6 +145,7 @@ pub enum TabSize {
 
 /// The text spacing properties; [`ComputedStyle::text_spacing`] has them, initial where unset. All are inherited.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextSpacing {
     /// `word-spacing` in pixels; `normal` is 0.
     pub word_spacing: f32,
