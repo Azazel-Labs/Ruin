@@ -17,10 +17,6 @@ pub const MAX_OFF_BLEND: f64 = 0.003;
 /// the mean difference allowed over the whole page.
 pub const MAX_OFF_3D: f64 = 0.06;
 pub const MAX_MEAN_3D: f64 = 1.5;
-/// For a procedural effect blended in linear light: its glow is many faint layers, which a software adapter's `f32`
-/// math (lavapipe's) rounds the other way from the CPU's on about one pixel in a hundred, by half a step on average.
-pub const MAX_OFF_FX_LINEAR: f64 = 0.02;
-pub const MAX_MEAN_FX_LINEAR: f64 = 1.0;
 
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -112,25 +108,12 @@ pub fn compare_within(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: V
 
 /// [`compare`], both blending in linear light: `gpu` is [`gpu_linear`]'s.
 pub fn compare_linear(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport, scale: f32) {
-    compare_linear_within(name, doc, gpu, viewport, scale, MAX_OFF, None);
-}
-
-/// [`compare_linear`] within `max_off` and `max_mean`, as [`check_within`] takes them.
-pub fn compare_linear_within(
-    name: &str,
-    doc: &mut Document,
-    gpu: &mut Gpu,
-    viewport: Viewport,
-    scale: f32,
-    max_off: f64,
-    max_mean: Option<f64>,
-) {
     let list = doc.frame(viewport).display_list.scaled(scale);
     let cpu = ruin::paint::cpu::render_blended(&list, doc.engine_mut(), Blend::Linear, &mut |_| None);
     let gpu_image = gpu
         .renderer
         .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
-    check_linear_within(name, &cpu, &gpu_image, scale, max_off, max_mean);
+    check_linear(name, &cpu, &gpu_image, scale);
 }
 
 /// [`check`] for images blended in linear light, both opaque. The least coverage of light on dark, which the glyph
