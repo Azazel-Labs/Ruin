@@ -81,8 +81,51 @@ fn what_it_does_not_take_says_what_to_write() {
         let e = sel(css, &mut a).unwrap_err();
         assert!(e.help.as_deref().is_some_and(|h| h.contains(help)), "{css}: {e:?}");
     }
-    assert!(sel("input::checkmark::before", &mut a).is_err());
-    assert!(sel("input::checkmark:hover", &mut a).is_err());
+    for css in [
+        "input::checkmark.big",
+        "input::checkmark > b",
+        "input::checkmark b",
+        "input::checkmark::checkmark",
+        "input::checkmark::placeholder",
+        "input::checkmark::view-transition",
+        "input::checkmark:hovered",
+        "input::checkmark::before:hover",
+    ] {
+        assert!(sel(css, &mut a).is_err(), "{css}");
+    }
     assert!(sel(":not(input::checkmark)", &mut a).is_err());
     assert!(sel("form:has(input::-ruin-slider-thumb)", &mut a).is_err());
+}
+
+#[test]
+fn a_part_has_states_and_pseudo_elements() {
+    let mut a = Atoms::default();
+    let one = &sel("#a input:checked::checkmark:hover:not(:active)::before", &mut a).unwrap()[0];
+    assert_eq!(tags(one, &mut a), ["ruin-check", "input", "*"]);
+    assert_eq!(one.element, PseudoElement::Before);
+    assert_eq!(one.specificity, (1 << 20) | (3 << 10) | 3);
+    // The part is hovered, and the control is checked.
+    assert_eq!(one.subject().pseudos, [Pseudo::Hover]);
+    assert!(matches!(one.subject().logical[..], [Logical::Not(_)]));
+    assert_eq!(one.parts[1].0.pseudos, [Pseudo::Checked]);
+    // Both thumbs have it.
+    for one in sel("::-ruin-slider-thumb:hover", &mut a).unwrap() {
+        assert_eq!(one.element, PseudoElement::ControlPart);
+        assert_eq!(one.subject().pseudos, [Pseudo::Hover]);
+    }
+}
+
+#[test]
+fn a_place_among_siblings_is_never_a_parts() {
+    let mut a = Atoms::default();
+    for css in [
+        "a, ::checkmark:first-child",
+        "a, ::checkmark:nth-child(2)",
+        "a, ::checkmark:empty",
+    ] {
+        let mut said = Vec::new();
+        let list = parse_list_reported(&tokenize(css), &mut a, &mut said).unwrap();
+        assert!(list[1].subject().impossible, "{css}");
+        assert_eq!(said.len(), 1, "{css}");
+    }
 }

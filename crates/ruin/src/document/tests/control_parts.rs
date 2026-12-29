@@ -79,3 +79,26 @@ fn a_checkbox_that_becomes_a_switch_has_a_thumb() {
     doc.update(viewport());
     assert_eq!(size(&doc, "box", "ruin-check").0, 23.0);
 }
+
+/// A part has states of its own, and `::before`, as the element it is.
+#[test]
+fn a_part_has_states_and_boxes() {
+    let mut doc = page(
+        "select::picker(select) { width: 170px } select::picker(select):hover { width: 180px }
+         select::picker-icon { width: auto; height: auto }
+         select::picker-icon::before { content: ''; display: block; width: 31px; height: 9px }
+         ::-ruin-slider-thumb { width: 20px } ::-ruin-slider-thumb:not(:hover) { width: 26px }",
+    );
+    assert_eq!(size(&doc, "sel", "ruin-arrow"), (31.0, 9.0));
+    assert_eq!(size(&doc, "range", "ruin-thumb").0, 26.0);
+    assert_eq!(size(&doc, "switch", "ruin-check").0, 26.0);
+    assert_eq!(size(&doc, "sel", "ruin-picker").0, 170.0);
+    // The picker is under its select.
+    let at = doc.element_rect(doc.element_by_id("sel").unwrap()).unwrap();
+    _ = doc.input(
+        User::FIRST,
+        Input::PointerMove(Pointer::mouse(at.x + 5.0, at.y + at.h + 10.0)),
+    );
+    doc.update(viewport());
+    assert_eq!(size(&doc, "sel", "ruin-picker").0, 180.0);
+}

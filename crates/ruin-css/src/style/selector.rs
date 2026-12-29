@@ -541,9 +541,18 @@ fn parse_any(
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
     let mut part_tests = Vec::new();
-    let mut control = None;
+    // The part of a control it's for, with the control and how what's before that relates to it. `cur` is the part's own
+    // compound from there on.
+    let mut control: Option<(control::Part, Compound, Combinator)> = None;
     while i < toks.len() {
         let t = toks[i];
+        if control.is_some()
+            && element == PseudoElement::None
+            && let Some(never) = control::follows(&toks[i..])?
+        {
+            cur.impossible = true;
+            warnings.push(never);
+        }
         if element.has_state() && t.tok == Tok::Colon {
             let (test, count, next) = part::test(toks, i)?;
             classes += count;
@@ -670,7 +679,10 @@ fn parse_any(
                     cur_empty = false;
                     continue;
                 }
-                if double && let Some(part) = crate::style::view_transition::pseudo_element(toks, at, atoms) {
+                if double
+                    && control.is_none()
+                    && let Some(part) = crate::style::view_transition::pseudo_element(toks, at, atoms)
+                {
                     let (compound, counts, next) = part.map_err(|message| err(t.span, message, None))?;
                     // Of the element before it, or any.
                     if !cur_empty {
@@ -686,8 +698,8 @@ fn parse_any(
                     continue;
                 }
                 if double && let Some((p, len)) = control::named(&toks[at.min(toks.len())..]) {
-                    control = Some(p);
-                    element = PseudoElement::ControlPart;
+                    let how = pending.take().unwrap_or(Combinator::Descendant);
+                    control = Some((p, std::mem::take(&mut cur), how));
                     types += 1;
                     i = at + len;
                     cur_empty = false;
@@ -981,6 +993,9 @@ fn parse_any(
         parts.push((field, pending.unwrap_or(Combinator::Descendant)));
         pending = Some(Combinator::Child);
     }
+    if control.is_some() && element == PseudoElement::None {
+        element = PseudoElement::ControlPart;
+    }
     let specificity = (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023);
     let finish = |mut parts: Vec<(Compound, Combinator)>, last: Compound, how: Combinator| {
         parts.reserve_exact(1);
@@ -994,16 +1009,15 @@ fn parse_any(
             part: part_tests.clone(),
         }
     };
-    let how = pending.unwrap_or(Combinator::Descendant);
-    let Some(part) = control else {
-        return Ok((finish(parts, cur, how), None));
+    let Some((part, host, how)) = control else {
+        return Ok((finish(parts, cur, pending.unwrap_or(Combinator::Descendant)), None));
     };
     let another = (part == control::Part::SliderThumb).then(|| {
         let mut parts = parts.clone();
-        let last = control::descend(&mut parts, cur.clone(), how, part, true, atoms);
+        let last = control::descend(&mut parts, (host.clone(), how), part, cur.clone(), true, atoms);
         finish(parts, last, Combinator::Child)
     });
-    let last = control::descend(&mut parts, cur, how, part, false, atoms);
+    let last = control::descend(&mut parts, (host, how), part, cur, false, atoms);
     Ok((finish(parts, last, Combinator::Child), another))
 }
 

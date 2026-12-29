@@ -878,7 +878,7 @@
         "::picker()"
       ],
       "status": "subset",
-      "note": "::checkmark is a checkbox's or radio button's mark, not an option's; ::picker-icon a select's arrow; ::picker(select) its open list. A pseudo-class or ::before can't follow them. Ruin's controls always have these parts, where browsers want appearance: base or base-select first.",
+      "note": "::checkmark is a checkbox's or radio button's mark, not an option's; ::picker-icon a select's arrow; ::picker(select) its open list. States such as :hover, ::before and ::after may follow them. Ruin's controls always have these parts, where browsers want appearance: base or base-select first.",
       "evidence": "crates/ruin-css/src/style/selector/part.rs"
     },
     {

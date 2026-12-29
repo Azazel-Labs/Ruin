@@ -241,7 +241,7 @@ impl Css<'_> {
             return left("which can't be in or around another part: name the control instead");
         }
         let tail = &toks[i + 1..];
-        // What's in a picker isn't renamed, and nothing may follow a pseudo-element.
+        // What's in a picker isn't renamed, and only states and other pseudo-elements may follow a pseudo-element.
         let inside = match (tail, trim(tail)) {
             (
                 _,
@@ -278,19 +278,20 @@ impl Css<'_> {
             .strip_prefix("picker(")
             .and_then(|n| n.strip_suffix(')'))
             .filter(|_| !inside.is_empty());
-        let states = |t: &[Token<'_>]| {
-            t.iter().all(|t| t.tok != Tok::Whitespace)
-                && !t.windows(2).any(|w| w[0].tok == Tok::Colon && w[1].tok == Tok::Colon)
-        };
-        if holds.is_none() && !tail.is_empty() && !(tail[0].tok == Tok::Colon && states(tail)) {
-            let pseudo = tail
-                .windows(2)
-                .any(|w| w[0].tok == Tok::Colon && w[1].tok == Tok::Colon);
-            return left(if pseudo {
-                "which has no `::before` or the like: draw this another way, such as with a background"
-            } else {
-                "and nothing may follow that: select what's in it from the control instead"
-            });
+        let mut depth = 0;
+        let ends = tail.iter().any(|t| {
+            match t.tok {
+                Tok::LParen | Tok::Function(_) | Tok::LBracket => depth += 1,
+                Tok::RParen | Tok::RBracket => depth -= 1,
+                Tok::Colon | Tok::Ident(_) => {}
+                _ => return depth == 0,
+            }
+            false
+        });
+        if holds.is_none() && !tail.is_empty() && (tail[0].tok != Tok::Colon || ends) {
+            return left(
+                "and only states and `::before` or the like may follow that: select what's in it from the control instead",
+            );
         }
         let mut before = trim(&toks[..i]);
         let mut child = false;
@@ -607,6 +608,10 @@ mod tests {
                 (".row ruin-track:hover {}", ".row ::-ruin-slider-track:hover {}"),
                 (".row .tick ruin-check {}", ".row .tick::checkmark {}"),
                 (
+                    ".vol ruin-thumb:not(:hover, :active)::before {}",
+                    ".vol::-ruin-slider-thumb:not(:hover, :active)::before {}",
+                ),
+                (
                     ".who ruin-track:hover {}",
                     ".who::-ruin-slider-track:hover, .who ::-ruin-slider-track:hover {}",
                 ),
@@ -774,7 +779,6 @@ mod tests {
             ("ruin-check + a {}", false),
             ("a + ruin-check {}", false),
             ("ruin-check.big {}", false),
-            ("ruin-thumb::before {}", false),
             ("ruin-picker + ruin-option {}", false),
             ("ruin-picker:hover > ruin-option {}", false),
             ("p > ruin-picker > ruin-option {}", false),

@@ -718,7 +718,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   browser has them yet). A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
-  on its `::-ruin-slider-thumb`.
+  on its `::-ruin-slider-thumb`. A part has states and boxes of its own: `select::picker-icon::before`,
+  `select::picker(select):hover`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
   other, as Ruin sends no forms, so ask before the app acts on it.

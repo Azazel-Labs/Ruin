@@ -2,6 +2,8 @@
 //! `::picker(select)`, which browsers ship, and `::-ruin-slider-track`, `-fill` and `-thumb`, which are only proposed and
 //! so have Ruin's prefix. Each is an element in the control, and a selector for one is a selector for that element:
 //! `input:checked::checkmark` is `input:checked:not([role="switch"]) > ruin-check`. It's as specific as it's written.
+//! They're element-backed, as CSS Pseudo-Elements calls that: `::picker(select):hover` and `::picker-icon::before` work as
+//! they would on the element.
 
 use super::*;
 
@@ -58,14 +60,46 @@ pub(super) fn meant(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Has a selector whose last compound is `control` go on to its `part`: pushes the control, which `before` relates to the
-/// compound before it, and what's between, and returns the part's own compound, a child of the last. A switch's thumb is
-/// another element than a slider's, so [`Part::SliderThumb`] has a second selector, with `switch`.
+/// Whether `toks`, what's left of a selector that has named a part, may follow that: a state of the part or a
+/// pseudo-element in it. Returns what to say of one that CSS allows there and never matches, as where a part is among
+/// the control's children is the control's own affair.
+pub(super) fn follows(toks: &[Token<'_>]) -> Result<Option<SelectorError>, SelectorError> {
+    let (name, double) = match toks {
+        [colon, name, ..] if colon.tok == Tok::Colon && name.tok != Tok::Colon => (name, false),
+        [a, b, name, ..] if a.tok == Tok::Colon && b.tok == Tok::Colon => (name, true),
+        _ => {
+            return Err(err(
+                toks[0].span,
+                "only states and pseudo-elements may follow a part of a control",
+                Some("put what's about the control before the part: `input.big:checked::checkmark`"),
+            ));
+        }
+    };
+    let (Tok::Ident(n) | Tok::Function(n)) = name.tok else {
+        return Ok(None);
+    };
+    let n = lowercase(n);
+    let n = n.as_str();
+    if double {
+        let none = matches!(n, "placeholder" | "backdrop") || named(&toks[2..]).is_some();
+        return match none {
+            true => Err(err(name.span, format!("a part of a control has no `::{n}`"), None)),
+            false => Ok(None),
+        };
+    }
+    let place = matches!(n, "has" | "scope" | "root" | "empty") || n.ends_with("-child") || n.ends_with("-of-type");
+    Ok(place.then(|| err(name.span, format!("`:{n}` never matches a part of a control"), None)))
+}
+
+/// Has a selector go on from its `control`, which the combinator beside it relates to the last of `parts`, to its `part`:
+/// pushes the control and what's between, and returns `own`, what's said of the part itself, as that element's compound, a
+/// child of the last. A switch's thumb is another element than a slider's, so [`Part::SliderThumb`] has a second selector,
+/// with `switch`.
 pub(super) fn descend(
     parts: &mut Vec<(Compound, Combinator)>,
-    mut control: Compound,
-    before: Combinator,
+    (mut control, before): (Compound, Combinator),
     part: Part,
+    own: Compound,
     switch: bool,
     atoms: &mut Atoms,
 ) -> Compound {
@@ -97,16 +131,16 @@ pub(super) fn descend(
         }
         Part::SliderThumb => &["ruin-track", "ruin-thumb"],
     };
-    let mut tag = |name| Compound {
+    let mut tag = |name, of: Compound| Compound {
         tag: Some(atoms.intern(name)),
-        ..Compound::default()
+        ..of
     };
     parts.push((control, before));
     let (last, between) = path.split_last().expect("a part has a name");
     for name in between {
-        parts.push((tag(name), Combinator::Child));
+        parts.push((tag(name, Compound::default()), Combinator::Child));
     }
-    tag(last)
+    tag(last, own)
 }
 
 #[cfg(test)]
