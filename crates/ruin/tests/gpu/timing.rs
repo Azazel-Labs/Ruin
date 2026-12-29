@@ -121,7 +121,8 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
         assert_eq!(frame, None);
     }
     // Off again, there's no time.
-    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, false), Change::Changed);
+    let off = gpu.renderer.set_gpu_timing(&gpu.queue, false);
+    assert_eq!(off.changed(), has, "{off:?}");
     assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, false), Change::Unchanged);
     gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
     assert_eq!(gpu.renderer.gpu_time(), None);
