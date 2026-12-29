@@ -1026,8 +1026,9 @@ pub fn snap_glyph_at(origin: [f32; 2], x: f32, y: f32) -> (f32, f32, u8) {
     (sx + round_px(origin[0]), sy + round_px(origin[1]), sub)
 }
 
-/// [`f32::round`] (halves away from zero), the same for every input, in a few instructions rather than a math
-/// library call (a CPU without SSE4.1 has no instruction to round with): text rounds its origin with it.
+/// The nearest whole number, the higher of two as near, in a few instructions rather than a math library call (a CPU
+/// without SSE4.1 has no instruction to round with): text rounds its origin with it. Halves go one way on both sides of
+/// zero, so that a run half a pixel off goes where it would in a box of its own, whose corner it may be left of.
 #[inline]
 pub fn round_px(x: f32) -> f32 {
     // Past 2^23 every float is whole (and NaN and infinity round to themselves).
@@ -1038,7 +1039,7 @@ pub fn round_px(x: f32) -> f32 {
     // without a branch: text's origins fall anywhere in their pixel, so one would be guessed wrong half the time.
     let t = x as i32 as f32;
     let f = x - t;
-    let step = f32::from(u8::from(f >= 0.5)) - f32::from(u8::from(f <= -0.5));
+    let step = f32::from(u8::from(f >= 0.5)) - f32::from(u8::from(f < -0.5));
     // A negative fraction rounds to -0.
     (t + step).copysign(x)
 }
