@@ -81,6 +81,14 @@ class Notes(unittest.TestCase):
         self.assertEqual(text, "**Big.**\n\n- Breaking: `X` is gone.\n- New.\n- Fixed.\n")
         self.assertEqual(section({"a.new.md": "**Big.**"}), "**Big.**\n")
 
+    def test_what_a_type_gains_is_there(self):
+        note = ("- Breaking: `StyleSheet` gains `scopes` and\n  `owner`, `Wide` gains `Revert`, `Part` and `Item` in `a::b` gain `Text`, and `Decl` the variants `X`.\n"
+                "- Breaking: `paint::Mark` gains the field `ink`, its color (`None` keeps it).")
+        self.assertEqual(changes.gained(note), {("StyleSheet", "scopes"), ("StyleSheet", "owner"), ("Wide", "Revert"), ("Part", "Text"), ("Item", "Text"), ("Mark", "ink")})
+        code = "pub struct StyleSheet {\n    pub scopes: u8,\n    pub(crate) owner: u8,\n}\npub enum Wide {\n    Revert(u8),\n}\n"
+        code += "pub enum Item {\n    Text,\n}\npub struct Mark<'a> {\n    // ink\n    pub style: &'a str,\n}\n"
+        self.assertEqual([p.split(" (")[0] for p in changes.untrue({"a.breaking.md": note}, [code])], ["changes/a.breaking.md: `Mark` has no `ink`"])
+
     def test_what_a_note_allows_isnt_shown(self):
         self.assertEqual(changes.allowed({"a.fix.md": "Slower. <!-- allow: speed, web -->"}), {"speed", "web"})
         self.assertEqual(blocks("Slower. <!-- allow: speed -->"), ["Slower."])

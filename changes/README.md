@@ -39,7 +39,9 @@ An empty text field keeps the height of a line of its text, so deleting its text
 - When pages that were fine get an error on purpose, the note says `<!-- allow: pages -->`, which isn't shown in the
   changelog, and the check of that lets it pass. A note can't allow a change to be slower or larger: that takes the
   maintainer's OK ([What may cost more](../RELEASING.md#what-may-cost-more)).
-- Correct a note until its release is out. After that it stays until the next release takes it away: leave it.
+- Correct a note until its release is out, also one that isn't yours, when your change makes it untrue: CI fails when a
+  note says that a type `gains` a field or variant that it doesn't have. After that it stays until the next release takes
+  it away: leave it.
 
 `python scripts/changes.py` checks the notes and prints the release they'd make. A change that nobody would notice,
 such as a test or a refactoring, needs no note, and goes out with the next release that has one.
