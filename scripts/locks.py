@@ -6,6 +6,7 @@ what they depend on: git merges that without a word, and only a build of the sam
 brings the stale ones up to date, changing no more than it has to. Each is read from its own folder, whose
 .cargo/config.toml gives the engine integrations this repository's Ruin in place of crates.io's.
 """
+import concurrent.futures
 import os
 import re
 import subprocess
@@ -26,8 +27,9 @@ def main():
     locks = subprocess.run(["git", "ls-files", "Cargo.lock", "*/Cargo.lock"], cwd=ROOT, check=True, capture_output=True,
                            text=True).stdout.split()
     stale = []
-    for lock in locks:
-        why = read(os.path.dirname(lock), "--locked")
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        found = list(pool.map(lambda lock: read(os.path.dirname(lock), "--locked"), locks))
+    for lock, why in zip(locks, found):
         if why and fix:
             why = read(os.path.dirname(lock))
             print(f"{lock}: {'still fails' if why else 'brought up to date'}")

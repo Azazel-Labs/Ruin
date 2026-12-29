@@ -30,6 +30,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
@@ -1595,7 +1598,10 @@ jobs:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
       linux-phone, ereader, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, flipper,
       standard, package, ios, wear, car, harmony, tv, godot, engines]
-    if: always() && github.actor == 'github-actions[bot]'
+    if: >-
+      always() && github.actor == 'github-actions[bot]' &&
+      (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||
+        startsWith(github.ref_name, 'stable/') || startsWith(github.ref_name, 'dev/rehearsal/stable/'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
