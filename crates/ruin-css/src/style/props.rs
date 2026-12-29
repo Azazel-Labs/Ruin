@@ -37,6 +37,7 @@ mod trigger;
 mod values;
 mod wide;
 mod wide_values;
+mod writing;
 
 pub(crate) use lists::display_named;
 pub(crate) use logical::every_mapping;

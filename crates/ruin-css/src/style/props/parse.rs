@@ -1179,35 +1179,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             "justify" => TextAlign::Justify),
             ),
         ),
-        "direction" => push(
-            out,
-            Decl::Direction(kw!("ltr" => TextDirection::Ltr, "rtl" => TextDirection::Rtl)),
-        ),
-        "unicode-bidi" => push(
-            out,
-            Decl::UnicodeBidi(kw!("normal" => UnicodeBidi::Normal, "embed" => UnicodeBidi::Embed,
-            "isolate" => UnicodeBidi::Isolate,
-            "bidi-override" => UnicodeBidi::BidiOverride,
-            "isolate-override" => UnicodeBidi::IsolateOverride,
-            "plaintext" => UnicodeBidi::Plaintext)),
-        ),
-        "writing-mode" => push(
-            out,
-            Decl::WritingMode(kw!("horizontal-tb" => WritingMode::HorizontalTb,
-            "vertical-rl" => WritingMode::VerticalRl, "vertical-lr" => WritingMode::VerticalLr,
-            "sideways-rl" => WritingMode::SidewaysRl, "sideways-lr" => WritingMode::SidewaysLr)),
-        ),
-        "text-orientation" => push(
-            out,
-            Decl::TextOrientation(
-                kw!("mixed" => TextOrientation::Mixed, "upright" => TextOrientation::Upright,
-            "sideways" => TextOrientation::Sideways, "sideways-right" => TextOrientation::Sideways),
-            ),
-        ),
-        "text-combine-upright" => push(
-            out,
-            Decl::TextCombine(kw!("none" => TextCombine::None, "all" => TextCombine::All)),
-        ),
+        "direction" | "unicode-bidi" | "writing-mode" | "text-orientation" | "text-combine-upright" => {
+            push(out, writing::parse(name, i).ok_or(None)?)
+        }
         "letter-spacing" => {
             let v = if i.eat_ident("normal") {
                 Length::ZERO
