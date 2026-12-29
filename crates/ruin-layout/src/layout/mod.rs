@@ -245,11 +245,20 @@ impl BoxLayout {
 /// one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunStyle {
-    /// The element whose computed style gives the run its color.
-    pub node: NodeId,
+    /// The element whose computed style gives the run its color, unless it's the text's [owner](TextLayout::owner):
+    /// see [`TextLayout::node_of`]. Texts that differ in nothing but whose they are share one record so.
+    pub(crate) node: Option<NodeId>,
     /// Of an inline box: the shares of its ascent and descent it's raised by once it's sized (see [`RunAlign`]).
     pub(crate) shares: [f32; 2],
     pub synthetic_italic: bool,
+}
+
+impl RunStyle {
+    /// The element whose computed style gives the run its color, in text `t`.
+    #[inline]
+    pub fn of(&self, t: &TextLayout) -> NodeId {
+        self.node.unwrap_or(t.owner)
+    }
 }
 
 /// The style of a run of inline content, as its text is put together.
@@ -273,10 +282,10 @@ pub(crate) struct InlineStyle {
 }
 
 impl InlineStyle {
-    /// What's kept of it with the text.
-    pub(crate) fn kept(&self) -> RunStyle {
+    /// What's kept of it with a text of `owner`'s.
+    pub(crate) fn kept(&self, owner: NodeId) -> RunStyle {
         RunStyle {
-            node: self.node,
+            node: Some(self.node).filter(|&n| n != owner),
             shares: [self.align.ascent, self.align.descent],
             synthetic_italic: self.synthetic_italic,
         }
@@ -540,6 +549,18 @@ impl<T> From<Arc<T>> for Held<T> {
 }
 
 impl TextLayout {
+    /// The element whose computed style colors its runs of style `style`.
+    #[inline]
+    pub fn node_of(&self, style: u32) -> Option<NodeId> {
+        self.content.run_styles.get(style as usize).map(|r| r.of(self))
+    }
+
+    /// The elements that [`TextLayout::node_of`] has, by style.
+    #[inline]
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + Clone + '_ {
+        self.content.run_styles.iter().map(|r| r.of(self))
+    }
+
     /// How far to move a line's glyphs (from the paragraph) right to align them.
     #[inline]
     pub fn shift(&self, line: &Line) -> f32 {
@@ -640,6 +661,15 @@ impl InlineText {
     #[inline]
     pub fn has_boxes(&self) -> bool {
         self.runs.iter().any(|r| r.inline_box.is_some())
+    }
+
+    /// Whether it's nothing but an inline box, such as a button alone on its line. A page can have thousands alike, so
+    /// they share one, and none is kept to be filled with another text.
+    #[inline]
+    pub(crate) fn is_box(&self) -> bool {
+        matches!(&self.runs[..], [run] if run.inline_box.is_some() && run.range.len() == self.text.len())
+            && self.run_styles.len() == 1
+            && self.spans.is_empty()
     }
 }
 

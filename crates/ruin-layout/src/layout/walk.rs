@@ -1045,8 +1045,8 @@ impl Walk<'_> {
     }
 }
 
-/// Whether two contents of a text are styled by the same nodes, in its runs and spans, so its paint can be
-/// patched from one to the other.
+/// Whether two contents of texts with one owner are styled by the same nodes, in their runs and spans, so the paint can
+/// be patched from one to the other.
 pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
     a.run_styles
         .iter()

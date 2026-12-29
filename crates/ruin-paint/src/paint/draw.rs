@@ -706,11 +706,7 @@ impl<'a> Builder<'a> {
         match item {
             Item::Text(t) => {
                 let t = &self.layout.texts[t];
-                if t.content
-                    .run_styles
-                    .iter()
-                    .any(|r| self.text_shadow_track(r.node).is_some())
-                {
+                if t.nodes().any(|n| self.text_shadow_track(n).is_some()) {
                     return None;
                 }
                 let p = &t.paragraph;
@@ -720,8 +716,8 @@ impl<'a> Builder<'a> {
                     h: t.rect.h.max(p.height),
                     ..t.rect
                 };
-                let nodes = t.content.run_styles.iter().map(|r| r.node);
-                let by = nodes
+                let by = t
+                    .nodes()
                     .chain(t.content.spans.iter().map(|s| s.node))
                     .filter_map(|n| Some(self.ink_outset(n, self.styles.get(n)?)))
                     .fold(0.0, f32::max);

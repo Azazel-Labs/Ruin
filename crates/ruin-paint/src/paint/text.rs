@@ -44,11 +44,7 @@ pub(crate) fn moved_text_in_place(
             .spans
             .iter()
             .any(|s| !s.range.is_empty() && styles.get(s.node).is_some_and(span_decorated))
-        || text
-            .content
-            .run_styles
-            .iter()
-            .any(|r| styles.get(r.node).is_some_and(adorned))
+        || text.nodes().any(|n| styles.get(n).is_some_and(adorned))
         || !list.cmds[range.clone()].iter().all(|c| matches!(c, Cmd::Glyphs { .. }))
     {
         return false;
@@ -66,11 +62,7 @@ pub(crate) fn moved_text_in_place(
             }
             TextRun::Span(_) | TextRun::Boxes(_) => {}
             TextRun::Glyphs { drawn: was, style, .. } => {
-                let now = text
-                    .content
-                    .run_styles
-                    .get(style as usize)
-                    .and_then(|r| styles.get(r.node));
+                let now = text.node_of(style).and_then(|n| styles.get(n));
                 if now.map(drawn_in) != Some(was) {
                     return false;
                 }
@@ -88,7 +80,7 @@ pub(crate) fn moved_text_in_place(
             continue;
         };
         let run = &text.content.run_styles[style as usize];
-        let Some(s) = styles.get(run.node) else { continue };
+        let Some(s) = styles.get(run.of(text)) else { continue };
         let now = (
             s.text_color(),
             if run.synthetic_italic { ITALIC_SKEW } else { 0.0 },
@@ -442,12 +434,7 @@ impl<'a> Builder<'a> {
             let from = index.text_runs.len() as u32;
             index.text_runs.append(&mut self.text_runs);
             index.run_ranges[i] = from..index.text_runs.len() as u32;
-            let nodes = t
-                .content
-                .run_styles
-                .iter()
-                .map(|r| r.node)
-                .chain(t.content.spans.iter().map(|s| s.node));
+            let nodes = t.nodes().chain(t.content.spans.iter().map(|s| s.node));
             index.node_texts.extend(nodes.map(|node| (node, i as u32)));
         }
     }
@@ -458,13 +445,14 @@ impl<'a> Builder<'a> {
         let ([run], [style]) = (&t.content.runs[..], &t.content.run_styles[..]) else {
             return None;
         };
+        let node = style.of(t);
         (run.inline_box.is_some()
             && t.content.spans.is_empty()
             && t.turn().is_none()
-            && !self.styles.get(style.node).is_some_and(adorned)
+            && !self.styles.get(node).is_some_and(adorned)
             && !self.animated_stroke(t)
             && self.cut_limit(t).is_none())
-        .then_some(style.node)
+        .then_some(node)
     }
 
     /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
@@ -575,10 +563,8 @@ impl<'a> Builder<'a> {
 
     /// Whether the user can select the glyphs of the text's run style `style`, which are drawn.
     pub(crate) fn selectable(&self, t: &TextLayout, style: u32) -> bool {
-        t.content
-            .run_styles
-            .get(style as usize)
-            .and_then(|r| self.styles.get(r.node))
+        t.node_of(style)
+            .and_then(|n| self.styles.get(n))
             .is_some_and(|s| s.user_select == UserSelect::Text && s.visibility == Visibility::Visible)
     }
 
@@ -698,13 +684,13 @@ impl<'a> Builder<'a> {
         let mut placed_by = None;
         for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
-            let run = t.content.run_styles.get(first.style as usize);
+            let node = t.node_of(first.style);
             let style = self.run_style(t, first.style);
-            self.fade_to(t, &mut fades, run.map(|r| r.node), first_cmd);
+            self.fade_to(t, &mut fades, node, first_cmd);
             // Lines through the text, drawn even where its color is transparent: underlines and overlines go
             // under the glyphs, and line-throughs over them.
-            let decorations = run
-                .and_then(|r| self.styles.get(r.node))
+            let decorations = node
+                .and_then(|n| self.styles.get(n))
                 .filter(|s| s.visibility == Visibility::Visible && decorated(s))
                 .map(|s| s.decorations.clone());
             if let Some(d) = &decorations {
@@ -715,8 +701,8 @@ impl<'a> Builder<'a> {
             // inline boxes, such as a button alone on its line, has no glyph to draw.
             let boxes = self.boxes && p.glyphs[i..j].iter().all(|g| g.glyph == crate::text::INLINE_BOX);
             let mut from = if boxes { j } else { i };
-            if let Some(run) = run.filter(|_| boxes) {
-                self.text_runs.push(TextRun::Boxes(run.node));
+            if let Some(node) = node.filter(|_| boxes) {
+                self.text_runs.push(TextRun::Boxes(node));
             }
             while from < j {
                 let ink = if inked { self.ink(t, lit, &p.glyphs[from]) } else { None };
@@ -726,11 +712,11 @@ impl<'a> Builder<'a> {
                 } else {
                     j
                 };
-                match run {
+                match node {
                     // Its color isn't the element's, to change with it.
                     Some(_) if ink.is_some() => self.text_runs.push(TextRun::Cut),
-                    Some(run) => self.text_runs.push(TextRun::Glyphs {
-                        node: run.node,
+                    Some(node) => self.text_runs.push(TextRun::Glyphs {
+                        node,
                         drawn: style.is_some(),
                         style: first.style,
                         command: (self.cmds.len() - first_cmd) as u32,
@@ -738,11 +724,7 @@ impl<'a> Builder<'a> {
                     None => {}
                 }
                 if let Some(style) = style {
-                    let skew = if run.is_some_and(|r| r.synthetic_italic) {
-                        ITALIC_SKEW
-                    } else {
-                        0.0
-                    };
+                    let skew = self.skew(t, first.style);
                     let (font, size, color) = (first.font, first.size, ink.unwrap_or(style.text_color()));
                     if p.lines.len() <= 1 && cuts.is_empty() {
                         // One line with nothing cut (most text): every glyph, moved by its alignment.
@@ -771,8 +753,8 @@ impl<'a> Builder<'a> {
                         self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
                     }
                 }
-                if let (Some(style), Some(run)) = (style, run) {
-                    self.stroke_last_glyphs(run.node, first_cmd, style);
+                if let (Some(style), Some(node)) = (style, node) {
+                    self.stroke_last_glyphs(node, first_cmd, style);
                 }
                 from = to;
             }
@@ -781,21 +763,20 @@ impl<'a> Builder<'a> {
             }
         }
         for c in cuts.iter().filter(|c| c.upright.is_none()) {
-            if let Some(style) = self.run_style(t, c.style) {
+            if let (Some(style), Some(node)) = (self.run_style(t, c.style), t.node_of(c.style)) {
                 let skew = self.skew(t, c.style);
                 let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                     continue;
                 };
-                let node = t.content.run_styles[c.style as usize].node;
                 self.fade_to(t, &mut fades, Some(node), first_cmd);
                 self.text_runs.push(TextRun::Glyphs {
-                    node: t.content.run_styles[c.style as usize].node,
+                    node,
                     drawn: true,
                     style: c.style,
                     command: (self.cmds.len() - first_cmd) as u32,
                 });
                 self.push_glyphs(font, size, style.text_color(), [skew, 0.0], [ox, oy], c.glyphs());
-                self.stroke_last_glyphs(t.content.run_styles[c.style as usize].node, first_cmd, style);
+                self.stroke_last_glyphs(node, first_cmd, style);
             }
         }
         self.cuts = cuts;
@@ -1241,11 +1222,7 @@ impl<'a> Builder<'a> {
         let mut drawn = 0;
         let same = same
             && !spans.clone().any(|s| styles.get(s.node).is_some_and(span_decorated))
-            && !t
-                .content
-                .run_styles
-                .iter()
-                .any(|r| styles.get(r.node).is_some_and(adorned))
+            && !t.nodes().any(|n| styles.get(n).is_some_and(adorned))
             && !cut
             && old.iter().all(|r| match *r {
                 TextRun::Cut
@@ -1255,11 +1232,7 @@ impl<'a> Builder<'a> {
                 | TextRun::Fade { .. } => false,
                 TextRun::Span(_) | TextRun::Boxes(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
-                    let now = t
-                        .content
-                        .run_styles
-                        .get(style as usize)
-                        .map(|r| styles.get(r.node).is_some_and(drawn_in));
+                    let now = t.node_of(style).map(|n| styles.get(n).is_some_and(drawn_in));
                     drawn += usize::from(was);
                     now == Some(was)
                 }
@@ -1276,13 +1249,14 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = &t.content.run_styles[style as usize];
+            let node = run.of(t);
             self.text_runs.push(TextRun::Glyphs {
-                node: run.node,
+                node,
                 drawn,
                 style,
                 command: (self.cmds.len() - first) as u32,
             });
-            let Some(s) = styles.get(run.node).filter(|_| drawn) else {
+            let Some(s) = styles.get(node).filter(|_| drawn) else {
                 continue;
             };
             let mut cmd = std::mem::replace(&mut prev.cmds[at], Cmd::PopClip);
@@ -1310,20 +1284,18 @@ impl<'a> Builder<'a> {
 
     pub(crate) fn animated_stroke(&self, text: &TextLayout) -> bool {
         self.animates(Animatable::TextStrokeWidth)
-            && text.content.run_styles.iter().any(|r| {
-                self.media
-                    .text_stroke_width_track(self.tree, self.styles, r.node)
-                    .is_some()
-            })
+            && text
+                .nodes()
+                .any(|n| self.media.text_stroke_width_track(self.tree, self.styles, n).is_some())
     }
 
     /// The style a text's glyph run of style `style` is drawn in, if it's drawn: visible, and not transparent.
     pub(crate) fn run_style(&self, t: &TextLayout, style: u32) -> Option<&'a ComputedStyle> {
-        let run = t.content.run_styles.get(style as usize)?;
-        self.styles.get(run.node).filter(|s| {
+        let node = t.node_of(style)?;
+        self.styles.get(node).filter(|s| {
             drawn_in(s)
                 || (s.visibility == Visibility::Visible
-                    && (self.text_fill_track(run.node).is_some() || self.text_stroke_width(run.node) > 0.0))
+                    && (self.text_fill_track(node).is_some() || self.text_stroke_width(node) > 0.0))
         })
     }
 
@@ -1338,10 +1310,7 @@ impl<'a> Builder<'a> {
             .spans
             .iter()
             .any(|span| !span.range.is_empty() && self.styles.get(span.node).is_some_and(span_decorated))
-            || t.content
-                .run_styles
-                .iter()
-                .any(|r| self.styles.get(r.node).is_some_and(adorned));
+            || t.nodes().any(|n| self.styles.get(n).is_some_and(adorned));
         if decorated || self.animated_stroke(t) || self.text_fades(t) {
             return false;
         }

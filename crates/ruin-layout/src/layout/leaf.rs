@@ -1,7 +1,7 @@
 //! Leaves: boxes of text or replaced content, measured for the box layout.
 
 use super::*;
-use crate::text::Band;
+use crate::text::{Band, InlineBox};
 
 /// What a `ruin::flow` node stands for. Leaves are counted in `u32`s, which keeps it to 16 bytes.
 #[derive(Clone, Copy)]
@@ -236,6 +236,45 @@ pub(crate) const NO_TEXT: u32 = u32::MAX;
 
 /// How many replaced leaf contents a layout keeps to fill again.
 pub(crate) const SPARE_TEXTS: usize = 4096;
+
+/// Keeps a leaf's content that was replaced in `spare`, to fill again. One that other leaves hold too (see [`SizedBoxes`])
+/// isn't kept: only a layout may hold it still.
+pub(crate) fn keep_spare(spare: &mut VecDeque<Arc<InlineText>>, content: Arc<InlineText>) {
+    if spare.len() < SPARE_TEXTS && (Arc::strong_count(&content) <= 2 || !content.is_box()) {
+        spare.push_back(content);
+    }
+}
+
+/// The last few contents of nothing but an inline box that were given its size in a layout, each with what it was made
+/// from: a page of cards has thousands of buttons alone on their lines, as big as each other, and they share one.
+#[derive(Default)]
+pub(crate) struct SizedBoxes(VecDeque<(Arc<InlineText>, Arc<InlineText>)>);
+
+impl SizedBoxes {
+    /// How many are kept: about as many as there are kinds of button on a card or a form.
+    const KEPT: usize = 8;
+
+    /// `content` with its one box `size` big.
+    fn sized(&mut self, content: &mut Arc<InlineText>, size: InlineBox) {
+        let has = |c: &InlineText| c.runs[0].inline_box.as_deref() == Some(&size);
+        if let Some((_, made)) = self
+            .0
+            .iter()
+            .find(|(from, made)| Arc::ptr_eq(from, content) && has(made))
+        {
+            *content = made.clone();
+            return;
+        }
+        let from = content.clone();
+        if let Some(b) = Arc::make_mut(content).runs[0].inline_box.as_deref_mut() {
+            *b = size;
+        }
+        if self.0.len() == Self::KEPT {
+            self.0.pop_front();
+        }
+        self.0.push_back((from, content.clone()));
+    }
+}
 
 /// How a text's words break, from its `overflow-wrap` and `word-break`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,10 +513,7 @@ impl Leaf {
 
     /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
     pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
-        let old = std::mem::replace(&mut self.content, c.content);
-        if spare.len() < SPARE_TEXTS {
-            spare.push_back(old);
-        }
+        keep_spare(spare, std::mem::replace(&mut self.content, c.content));
         self.wrap = c.wrap;
         self.words = c.words;
         self.align = c.align;
@@ -525,7 +561,7 @@ impl Leaf {
 
     /// Takes the sizes of the inline boxes in its text, in the text's order, dropping what was measured if they
     /// changed.
-    pub(crate) fn set_boxes(&mut self, boxes: &[crate::text::InlineBox]) {
+    pub(crate) fn set_boxes(&mut self, boxes: &[InlineBox], sized: &mut SizedBoxes) {
         if let Some(first) = self.rare.as_mut().and_then(|r| r.first.as_mut()) {
             first.set_boxes(boxes);
         }
@@ -533,11 +569,13 @@ impl Leaf {
         if now.eq(boxes.iter()) {
             return;
         }
-        let c = Arc::make_mut(&mut self.content);
-        let mut sizes = boxes.iter();
-        for b in c.runs.iter_mut().filter_map(|r| r.inline_box.as_deref_mut()) {
-            if let Some(&size) = sizes.next() {
-                *b = size;
+        match boxes {
+            &[size] if self.content.is_box() => sized.sized(&mut self.content, size),
+            _ => {
+                let runs = Arc::make_mut(&mut self.content).runs.iter_mut();
+                for (b, &size) in runs.filter_map(|r| r.inline_box.as_deref_mut()).zip(boxes) {
+                    *b = size;
+                }
             }
         }
         // Laid out afresh at each new size, as new text is (see `Leaf::fitting`), rather than kept in the cache.

@@ -50,8 +50,8 @@ impl Built {
         marked.clear();
         // But for the shared content of the leaves a splice let go of.
         for leaf in leaves.drain(..) {
-            if !leaf.dead && spare.len() < SPARE_TEXTS {
-                spare.push_back(leaf.content);
+            if !leaf.dead {
+                keep_spare(&mut spare, leaf.content);
             }
         }
         info.clear();
@@ -419,9 +419,7 @@ impl Built {
         leaf.dead = true;
         leaf.forget(engine);
         let content = std::mem::replace(&mut leaf.content, self.empty.clone());
-        if self.spare.len() < SPARE_TEXTS {
-            self.spare.push_back(content);
-        }
+        keep_spare(&mut self.spare, content);
         leaf.unwrapped = None;
         leaf.retired = [None, None];
         self.dead += usize::from(own_box);
@@ -844,6 +842,7 @@ impl Built {
         let measure = Measurer {
             leaves: &mut self.leaves,
             engine,
+            sized: SizedBoxes::default(),
             rebanded: false,
         };
         self.boxes.compute(self.doc, avail, measure);
@@ -864,6 +863,7 @@ impl Built {
                     Measurer {
                         leaves: &mut self.leaves,
                         engine,
+                        sized: SizedBoxes::default(),
                         rebanded: false,
                     },
                 );
@@ -877,6 +877,7 @@ impl Built {
                         Measurer {
                             leaves: &mut self.leaves,
                             engine,
+                            sized: SizedBoxes::default(),
                             rebanded: false,
                         },
                     );
@@ -1030,6 +1031,7 @@ pub(crate) enum ReadOut<'a> {
 struct Measurer<'a> {
     leaves: &'a mut [Leaf],
     engine: &'a mut TextEngine,
+    sized: SizedBoxes,
     /// See [`boxes::Measure::rebanded`].
     rebanded: bool,
 }
@@ -1041,6 +1043,16 @@ impl Measurer<'_> {
             Kind::Text(l) | Kind::TextBox(_, l) => Some((self.leaves.get_mut(l as usize)?, &mut *self.engine)),
             _ => None,
         }
+    }
+
+    /// [`Measurer::of`], with the inline boxes in the text `boxes` big.
+    fn sized(&mut self, kind: Kind, boxes: &[crate::text::InlineBox]) -> Option<(&mut Leaf, &mut TextEngine)> {
+        let (Kind::Text(l) | Kind::TextBox(_, l)) = kind else {
+            return None;
+        };
+        let leaf = self.leaves.get_mut(l as usize)?;
+        leaf.set_boxes(boxes, &mut self.sized);
+        Some((leaf, &mut *self.engine))
     }
 }
 
@@ -1077,10 +1089,9 @@ impl boxes::Measure for Measurer<'_> {
         width_only: bool,
         bands: &[crate::text::Band],
     ) -> crate::flow::Size<f32> {
-        let Some((leaf, engine)) = self.of(kind) else {
+        let Some((leaf, engine)) = self.sized(kind, boxes) else {
             return crate::flow::Size::ZERO;
         };
-        leaf.set_boxes(boxes);
         leaf.measure(engine, known, avail, width_only, bands)
     }
 
@@ -1123,8 +1134,7 @@ impl boxes::Measure for Measurer<'_> {
         out: &mut Vec<crate::flow::Point<f32>>,
     ) {
         out.clear();
-        if let Some((leaf, engine)) = self.of(kind) {
-            leaf.set_boxes(boxes);
+        if let Some((leaf, engine)) = self.sized(kind, boxes) {
             let other = leaf.set_bands(bands);
             leaf.places(engine, width, out);
             self.rebanded |= other;
@@ -1152,8 +1162,7 @@ impl boxes::Measure for Measurer<'_> {
         bands: &[crate::text::Band],
         at: usize,
     ) -> Option<LineAt> {
-        let (leaf, engine) = self.of(kind)?;
-        leaf.set_boxes(boxes);
+        let (leaf, engine) = self.sized(kind, boxes)?;
         Some(leaf.line_at(engine, width, bands, at))
     }
 
@@ -1165,12 +1174,11 @@ impl boxes::Measure for Measurer<'_> {
         bands: &[crate::text::Band],
         i: usize,
     ) -> Option<crate::flow::Rect<f32>> {
-        let (leaf, engine) = self.of(kind)?;
+        let (leaf, engine) = self.sized(kind, boxes)?;
         let span = *leaf.held()?.get(i)?;
         if span == u32::MAX {
             return None;
         }
-        leaf.set_boxes(boxes);
         leaf.span_area(engine, width, bands, span as usize)
     }
 

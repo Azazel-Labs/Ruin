@@ -54,16 +54,20 @@ impl Builder<'_> {
         Some((at(block), inline, self.indents(owner, run.0, block)))
     }
 
-    /// `owner`'s leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:
+    /// The leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:
     /// as that one is, but for its text and whose it is.
-    pub(crate) fn alike(&mut self, key: AlikeKey, owner: NodeId, node: NodeId) -> Option<LeafContent> {
+    pub(crate) fn alike(&mut self, key: AlikeKey, node: NodeId) -> Option<LeafContent> {
         let k = self.alikes.iter().position(|l| l.key == key)?;
+        if self.alikes[k].leaf.content.is_box() {
+            self.scratch.clear();
+            self.scratch.objects.push(node);
+            return Some(self.alikes[k].leaf.clone());
+        }
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         let last = &self.alikes[k].leaf;
         c.runs.clone_from(&last.content.runs);
         c.run_styles.clone_from(&last.content.run_styles);
-        c.run_styles.iter_mut().for_each(|s| s.node = owner);
         c.spans.clear();
         c.text.clear();
         self.scratch.clear();

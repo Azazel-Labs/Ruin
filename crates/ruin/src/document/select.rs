@@ -137,10 +137,7 @@ fn selectable_style(s: &ComputedStyle) -> bool {
 
 /// Whether the user can select any of text `t`.
 fn selectable(styles: &Styles, t: &TextLayout) -> bool {
-    t.content
-        .run_styles
-        .iter()
-        .any(|r| styles.get(r.node).is_some_and(selectable_style))
+    t.nodes().any(|n| styles.get(n).is_some_and(selectable_style))
 }
 
 /// `at`, moved back to a char boundary of `s` and into it.
@@ -238,11 +235,11 @@ fn elements<'a>(
     tree: &'a Tree,
     layout: &'a LayoutResult,
 ) -> impl Iterator<Item = (NodeId, Range<u32>)> + 'a {
-    let t = &layout.texts[h.text as usize].content;
+    let t = &layout.texts[h.text as usize];
     let (from, to) = (h.range.start, h.range.end);
-    t.runs.iter().filter_map(move |r| {
+    t.content.runs.iter().filter_map(move |r| {
         let range = (r.range.start as u32).max(from)..(r.range.end as u32).min(to);
-        let node = t.run_styles.get(r.style as usize)?.node;
+        let node = t.node_of(r.style)?;
         // Text in a `::first-line` is selected as the rest of its element's is.
         (!range.is_empty()).then(|| (tree.out_of_line(node), range))
     })
@@ -635,10 +632,10 @@ impl Document {
             }
             goes_on = self.starts_next(t.owner);
             for run in t.content.runs.iter() {
-                let Some(style) = t.content.run_styles.get(run.style as usize) else {
+                let Some(node) = t.node_of(run.style) else {
                     continue;
                 };
-                if !styles.get(style.node).is_some_and(selectable_style) {
+                if !styles.get(node).is_some_and(selectable_style) {
                     continue;
                 }
                 let from = (run.range.start as u32).max(range.start) as usize;
