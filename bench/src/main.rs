@@ -197,6 +197,19 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
 }
 
 fn main() {
+    // Windows gives the main thread 1 MB of stack, less than an unoptimized build needs: it keeps room for all that a
+    // function's branches hold. Only there: elsewhere another thread would allocate from another heap than the main one.
+    if cfg!(all(windows, debug_assertions)) {
+        let all = std::thread::Builder::new().stack_size(8 << 20).spawn(run);
+        if let Err(panic) = all.expect("a thread to run the scenes on").join() {
+            std::panic::resume_unwind(panic);
+        }
+        return;
+    }
+    run();
+}
+
+fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let smoke = args.iter().any(|a| a == "--smoke");
     let json = args
