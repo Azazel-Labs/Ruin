@@ -779,6 +779,12 @@ input { width: 200px; }
         var dial = new RuinDial3d { center = default, axis = V(0, 0, 1), zero = V(1, 0, 0), radius = 4, turn_deg = 120 };
         var hip = new RuinJoint3d(default, V(0, -1, 0), V(1, 0, 0), 4, 30, 50);
         var plinth = new RuinCutPyramid3d(V(0, -3, 0), 5, 4, V(0, 3, 0), 3, 2, V(1, 0, 0));
+        var sees = RuinWedge3d.Ball(V(-4, 0, 0), V(1, 0, 0), 8, 60, 40);
+        Check(sees.Holds(V(0, 0, 0)) && !sees.Holds(V(-5, 0, 0)), "a wedge holds what's ahead of it");
+        Check(RuinWedge3d.Cylinder(default, V(1, 0, 0), 8, 60, 4).Holds(V(1, 1.9f, 0)), "a slice of a cylinder is as high near it");
+        var bend = new RuinTorus3d(default, V(0, 0, 1), 3, 0.5f, V(1, 0, 0), 120);
+        var egg = new RuinTransform3d(default, 0, 0, 0, 1, V(4, 2, 1));
+        RuinVec3[] floor = { V(-4, -2, 2), V(4, -2, 2), V(0, -2, -3) };
         var cut = new RuinSlice3d { min = V(-4, -4, -4), max = V(4, 4, 4), axis = 2, at = 0 };
         var shapes = new (string, Action<Drawing3D>)[]
         {
@@ -791,6 +797,19 @@ input { width: 200px; }
             ("a cut pyramid's edges", d => d.WireCutPyramid(plinth)),
             ("a cut cone", d => { d.Fill(0xffffffff); d.CutCone(V(-3, 0, 0), V(3, 0, 0), 2, 1); }),
             ("a cut pyramid", d => { d.Fill(0xffffffff); d.CutPyramid(plinth); }),
+            ("a wedge", d => { d.Fill(0xffffffff); d.Wedge(sees); }),
+            ("a wedge's edges", d => d.WireWedge(sees)),
+            ("part of a donut", d => { d.Fill(0xffffffff); d.Torus(bend); }),
+            ("a donut's lines", d => d.WireTorus(new RuinTorus3d(default, V(0, 0, 1), 3, 0.5f))),
+            ("an egg", d => { d.Fill(0xffffffff); d.Ellipsoid(egg); }),
+            ("an egg's rings", d => d.WireEllipsoid(egg)),
+            ("a dome", d => { d.Fill(0xffffffff); d.HalfSphere(default, V(0, 1, 0), 4); }),
+            ("a dome's lines", d => d.WireHalfSphere(default, V(0, 1, 0), 4)),
+            ("a solid arrow", d => { d.Fill(0xffffffff); d.SolidArrow(V(-3, 0, 0), V(3, 0, 0), 0.5f); }),
+            ("a solid arrow's edges", d => d.WireArrow(V(-3, 0, 0), V(3, 0, 0), 0.5f)),
+            ("a room", d => { d.Fill(0xffffffff); d.Prism(floor, V(0, 4, 0)); }),
+            ("a room's edges", d => d.WirePrism(floor, V(0, 4, 0))),
+            ("a mesh's edges", d => d.WireMesh(mesh, RuinTransform3d.At(default))),
             ("a polyline", d => d.Polyline(corners)),
             ("a polygon", d => { d.Fill(0xffffffff); d.Polygon(corners); }),
             ("a ring", d => d.Ring(default, RuinLength3d.World(4), V(0, 0, 1))),

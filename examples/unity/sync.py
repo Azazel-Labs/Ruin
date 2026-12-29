@@ -5,7 +5,7 @@ Run it from anywhere, before opening the project and after changing Ruin: `pytho
 (`--debug` for a debug build). The library has Ruin's inspector in it, which RuinOverlay opens in the editor and in
 development builds: give it `--no-inspector` for the game you ship. It has Google's emoji font too (5 MB), which
 `--no-emoji` leaves out. It copies the library into Runtime/Plugins,
-Ruin.g.cs, Ruin.cs, Model.cs, ByName.cs, View3D.cs, Show3D.cs, Charts3D.cs, Gizmos3D.cs, Drawing.cs and Narrator.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
+Ruin.g.cs, Ruin.cs, Model.cs, ByName.cs, View3D.cs, Show3D.cs, Charts3D.cs, Solids3D.cs, Gizmos3D.cs, Drawing.cs and Narrator.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
 Ruin's sources, so git ignores them.
 Close Unity first: the editor keeps a native library it has loaded open until it quits.
 """
@@ -22,7 +22,7 @@ runtime = root / "examples" / "unity" / "Packages" / "com.azazel-labs.ruin" / "R
 # What the package has of Ruin's C API besides the library: each folder under Runtime, where its files are in
 # crates/ruin-capi, and which. scripts/plugins.py puts the same in the bundle people download.
 MADE = {
-    "Bindings": ("bindings/csharp", ("Ruin.g.cs", "Ruin.cs", "Model.cs", "ByName.cs", "View3D.cs", "Show3D.cs", "Charts3D.cs", "Gizmos3D.cs", "Drawing.cs", "Narrator.cs")),
+    "Bindings": ("bindings/csharp", ("Ruin.g.cs", "Ruin.cs", "Model.cs", "ByName.cs", "View3D.cs", "Show3D.cs", "Charts3D.cs", "Solids3D.cs", "Gizmos3D.cs", "Drawing.cs", "Narrator.cs")),
     "Shaders": ("shaders", ("ruin_paint.hlsl", "ruin_world.hlsl", "ruin_fx.hlsl", "ruin_view3d.hlsl")),
 }
 
