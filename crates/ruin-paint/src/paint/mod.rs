@@ -41,6 +41,7 @@ mod media;
 mod motion;
 mod picture;
 mod plain;
+mod raised;
 pub mod ramp;
 mod recolor;
 mod redraw;

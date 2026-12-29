@@ -125,7 +125,7 @@ impl Builder<'_> {
             return;
         };
         for (_, glyphs) in marked {
-            self.decoration(t, glyphs, (first.font, first.size), lines.clone(), cuts);
+            self.decoration(t, glyphs, Some((first.font, first.size)), lines.clone(), cuts);
         }
     }
 

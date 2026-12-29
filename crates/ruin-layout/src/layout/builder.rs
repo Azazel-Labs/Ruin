@@ -1226,13 +1226,6 @@ impl Builder<'_> {
             [left, right]
         }
     }
-
-    /// The ascent, descent and line height of `s`'s text, in pixels.
-    pub(crate) fn line_metrics(&mut self, s: &ComputedStyle) -> (f32, f32, f32) {
-        let font = self.engine.choose_for(s).font;
-        let (ascent, descent, line) = self.engine.metrics(font);
-        (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
-    }
 }
 
 /// Whether text reads the same under every `white-space`: printable ASCII and single spaces between words,

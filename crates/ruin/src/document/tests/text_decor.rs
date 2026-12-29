@@ -224,3 +224,57 @@ fn changing_decoration_placement_and_marks_draws_what_a_fresh_frame_does() {
         step(&mut doc, |d| _ = d.set_attr(node, "style", Some(style)));
     }
 }
+
+/// The background and underline of an element are on its own baseline: raised with it, and by what it's in, but not by
+/// what's in it.
+#[test]
+fn a_raised_element_takes_its_background_and_lines_along() {
+    let at = |css: &str, inner: &str| {
+        let doc = page(&format!(
+            "<style>#a {{ background: #00ff00; text-decoration: underline #0000ff; {css} }} #p {{ line-height: 60px }}</style>\
+             <div id='p'>MM <span id='o'><span id='a'>{inner}</span></span></div>"
+        ));
+        let glyph = glyphs(&doc, 0x000000).last().unwrap().1;
+        (fills(&doc, 0x00ff00)[0].y - glyph, fills(&doc, 0x0000ff)[0].y - glyph)
+    };
+    let near = |(a, b): (f32, f32), (c, d): (f32, f32)| (a - c).abs() <= 1.0 && (b - d).abs() <= 1.0;
+    let flat = at("", "MM");
+    for css in [
+        "vertical-align: 12px",
+        "vertical-align: sub",
+        "vertical-align: top",
+        "vertical-align: bottom",
+    ] {
+        assert!(near(at(css, "MM"), flat), "{css}: {:?} {flat:?}", at(css, "MM"));
+        assert!(near(at(css, "<b>MM</b>"), flat), "{css}: in another");
+    }
+    // Raised by what it's in.
+    assert!(near(at("} #o { vertical-align: 12px", "MM"), flat));
+    assert!(near(at("} #o { vertical-align: top", "MM"), flat));
+    // What's in it goes up alone.
+    let inner = at("", "<b style='vertical-align: 12px'>MM</b>");
+    assert!(near(inner, (flat.0 + 12.0, flat.1 + 12.0)), "{inner:?} {flat:?}");
+}
+
+/// An underline is placed by the font of the element that has it, as one line with no seam over all that's in it.
+#[test]
+fn an_underline_is_one_line_through_the_elements_in_it() {
+    let doc = page(
+        "<style>p { margin: 0; text-decoration: underline #0000ff }</style>\
+         <p>MM<small>MiM</small><b style='font-size: 40px'>M</b><sup>M</sup></p>",
+    );
+    let lines = fills(&doc, 0x0000ff);
+    let plain = fills(
+        &page(
+            "<p style='margin: 0; text-decoration: underline #0000ff'>MM<b style='font-size: 40px; text-decoration: none'></b></p>",
+        ),
+        0x0000ff,
+    );
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    for pair in lines.windows(2) {
+        assert_eq!((pair[0].y, pair[0].h), (pair[1].y, pair[1].h));
+        assert!((pair[0].x + pair[0].w - pair[1].x).abs() < 0.001, "{pair:?}");
+        assert_eq!(pair[1].x.fract(), 0.0, "{pair:?}");
+    }
+    assert_eq!(lines[0].h, plain[0].h);
+}

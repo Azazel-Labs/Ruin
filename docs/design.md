@@ -3297,7 +3297,8 @@ differences, not a claim of complete browser compatibility. The
   `margin-box` have them, the margin below a path, a `url()` stretched over the content box (as in Firefox), and the line that a float
   after some text is met in, which Chrome runs over the shape.
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
-  no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
+  no resolved basis. In an element at the top or bottom of its line, each run is put there by itself: CSS puts the
+  element there with all that's in it.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds. An
   absolutely positioned box whose containing block is an inline element (one with `position: relative`, say) is placed
   in the box its text takes, from its first line's part to its last's across those lines' heights: without the
@@ -3507,7 +3508,7 @@ differences, not a claim of complete browser compatibility. The
   It contributes after the final character; ellipsis itself is not spaced.
 - **Decorations:** `text-decoration-thickness` and its shorthand component support lengths, percentages, `auto`,
   `from-font` and draft width keywords. Explicit thickness and from-font metrics propagate from the declaring
-  element; auto thickness and placement use the first decorated run. Geometry rounds to CSS pixels before device
+  element, and so do auto thickness and placement. Geometry rounds to CSS pixels before device
   scaling; line-through uses an ascent estimate. Same-kind nested lines keep the innermost one. Thickness animation
   remains unsupported. See [text decoration contracts and browser differences](text-decorations.md). SVG text
   decorations are unsupported. Text shadows cover glyphs, not decoration lines or emphasis marks, and paint
