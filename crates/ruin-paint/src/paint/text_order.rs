@@ -43,7 +43,7 @@ impl Builder<'_> {
             let sampled = self.sampled(span.node, style, (0.0, 0.0));
             let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
-            let edges = self.span_edges(p, span, style, &ctx);
+            let edges = self.span_edges(t, k, style, &ctx);
             let reach = edges.ascent * style.font_size + edges.outer[0] - t.moved_span(k).1;
             for (n, line) in p.lines.iter().enumerate() {
                 if line.range.start >= span.range.end || line.range.end <= span.range.start {

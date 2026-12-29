@@ -113,3 +113,34 @@ fn spaces_at_a_lines_end_have_no_background() {
     // In the middle of a line it's drawn.
     assert!(width("white-space: nowrap") > 1.0);
 }
+
+#[test]
+fn an_inline_background_goes_around_the_edges_of_what_is_in_it() {
+    let boxes = |inner: &str| {
+        let html = format!(
+            r#"<style>body {{ margin: 0; font-size: 20px; line-height: 20px }} p {{ margin: 0 }} s {{ text-decoration: none }}
+            .out {{ background: #00ff00 }} .in {{ margin: 0 30px 0 10px; padding-left: 5px }} .edge {{ border: 7px solid #00ff00 }}</style>
+            <p>{inner}</p>"#
+        );
+        let mut doc = Document::from_html("inline_boxes.html", &html);
+        step(&mut doc, |_| {});
+        let green = crate::style::values::Color::from_hex(0x00ff00);
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        let fills = cmds.iter().filter_map(|c| match c {
+            Cmd::Fill {
+                shape,
+                paint: crate::paint::Paint::Solid(c),
+                ..
+            } if *c == green => Some((shape.rect.x, shape.rect.w)),
+            _ => None,
+        });
+        fills.collect::<Vec<_>>()
+    };
+    let bare = boxes("<s class=out>MMM</s>")[0];
+    let around = boxes("<s class=out><s class=in>MMM</s></s>")[0];
+    assert_eq!(around.0, bare.0);
+    assert!((around.1 - bare.1 - 45.0).abs() < 0.01, "{around:?} {bare:?}");
+    // Only at the end it's at.
+    let end = boxes("<s class=out>M<s class=in>MM</s></s>")[0];
+    assert!((end.1 - around.1).abs() < 0.01, "{end:?} {around:?}");
+}

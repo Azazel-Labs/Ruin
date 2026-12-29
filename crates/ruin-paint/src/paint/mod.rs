@@ -32,6 +32,7 @@ mod filter_animation;
 pub mod heat;
 mod hit;
 mod index;
+mod inline_boxes;
 mod list;
 pub mod lottie;
 #[cfg(feature = "math")]
@@ -77,7 +78,7 @@ use std::sync::Arc;
 
 use crate::dom::{Atom, Atoms, Tree};
 pub use crate::layout::RRect;
-use crate::layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextLayout};
+use crate::layout::{BoxLayout, Held, Item, LayoutResult, Rect, TextLayout};
 use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
@@ -106,6 +107,7 @@ pub use filter::*;
 pub use filter_animation::*;
 pub use hit::path_contains;
 pub use index::*;
+use inline_boxes::*;
 pub use list::*;
 pub use media::*;
 pub use motion::{motion_transform, transform_rect};

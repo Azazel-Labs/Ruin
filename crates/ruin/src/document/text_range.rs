@@ -7,7 +7,7 @@ use std::ops::Range;
 use crate::SetError;
 use crate::dom::{NodeId, NodeKind, Tree};
 use crate::hash::FastMap;
-use crate::layout::{LayoutResult, Rect, TextLayout, is_control};
+use crate::layout::{EMPTY, LayoutResult, Rect, TextLayout, is_control, is_unsaid};
 use crate::style::Styles;
 use crate::style::computed::{Display, UnicodeBidi, Visibility};
 use crate::style::lists::Position as ListPosition;
@@ -20,15 +20,27 @@ mod tests;
 /// The character an inline box takes in the text it's in.
 const OBJECT: char = '\u{fffc}';
 
-/// Bytes `range` of what `t` says, without the controls that `unicode-bidi` lays out around an element's text.
+/// Bytes `range` of what `t` says, without what's in it for its elements: the controls that `unicode-bidi` lays out around
+/// their text, and what stands for those that are empty.
 pub(crate) fn said<'a>(t: &'a TextLayout, styles: &Styles, range: Range<usize>) -> Cow<'a, str> {
-    let text = &t.content.text[range];
-    let ordered = |n: NodeId| styles.get(n).is_some_and(|s| s.unicode_bidi != UnicodeBidi::Normal);
-    if text.contains(is_control) && (ordered(t.owner) || t.content.spans.iter().any(|s| ordered(s.node))) {
-        Cow::Owned(text.replace(is_control, ""))
-    } else {
-        Cow::Borrowed(text)
+    let text = &t.content.text[range.clone()];
+    if !text.contains(is_unsaid) {
+        return Cow::Borrowed(text);
     }
+    let spans = &t.content.spans;
+    let ordered = |n: NodeId| styles.get(n).is_some_and(|s| s.unicode_bidi != UnicodeBidi::Normal);
+    let ordered = ordered(t.owner) || spans.iter().any(|s| ordered(s.node));
+    // A letter like the one for an empty element may be the text's own: Persian is written with it.
+    let empty = |at: usize| spans.iter().any(|s| s.range == (at..at + EMPTY.len_utf8()));
+    let own = |(i, c): (usize, char)| {
+        let unsaid = if c == EMPTY {
+            empty(range.start + i)
+        } else {
+            ordered && is_control(c)
+        };
+        (!unsaid).then_some(c)
+    };
+    Cow::Owned(text.char_indices().filter_map(own).collect())
 }
 
 /// A place in a document's text.
@@ -221,8 +233,8 @@ impl Cursor<'_> {
                         self.at = 0;
                     }
                     Some(OBJECT) if c != OBJECT => self.at += OBJECT.len_utf8(),
-                    // One `unicode-bidi` put there.
-                    Some(l) if is_control(l) && c != l => self.at += l.len_utf8(),
+                    // One `unicode-bidi` put there, or that stands for an empty element.
+                    Some(l) if is_unsaid(l) && c != l => self.at += l.len_utf8(),
                     Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
                     // A line break's, or a space the document doesn't have.
                     Some(l) if l.is_whitespace() => self.at += l.len_utf8(),
@@ -475,7 +487,7 @@ impl Folded {
                 continue;
             }
             // What isn't drawn (a soft hyphen, and what stands for one that doesn't break) isn't looked for.
-            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') || is_control(c) {
+            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') || is_unsaid(c) {
                 continue;
             }
             for l in c.to_lowercase() {

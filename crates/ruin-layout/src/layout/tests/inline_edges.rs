@@ -4,14 +4,12 @@ use super::*;
 
 const CSS: &str = "body { margin: 0 } #p { font-size: 16px; line-height: 20px; width: 300px }";
 
-/// The x of the glyph of byte `n` of the text leaf holding `s`.
+/// The x of the glyph of byte `n` of the text leaf holding `s`, not counting what stands for empty elements.
 fn x_at(p: &Page, s: &str, n: usize) -> f32 {
-    let t = p
-        .result
-        .texts
-        .iter()
-        .find(|t| t.content.text.as_str() == s)
-        .expect("the text");
+    let said = |t: &&TextLayout| t.content.text.chars().filter(|&c| c != EMPTY).eq(s.chars());
+    let t = p.result.texts.iter().find(said).expect("the text");
+    let mut said = t.content.text.char_indices().filter(|c| c.1 != EMPTY);
+    let n = said.nth(n).expect("the letter").0;
     t.paragraph
         .glyphs
         .iter()
@@ -119,4 +117,41 @@ fn restyled_edges_lay_out_as_fresh() {
         let fresh = layout(&tree, &atoms, styles, &mut TextEngine::new(), vp);
         assert_same_layout(&last, &fresh, &format!("step {f}"));
     }
+}
+
+#[test]
+fn an_empty_element_with_edges_has_a_line() {
+    let vp = fixed(400.0, 300.0);
+    let tall = |inner: &str, css: &str| {
+        let p = page(&format!(r#"<div id="p">{inner}</div>"#), &format!("{CSS} {css}"), vp);
+        p.by_id("p").rect.h
+    };
+    assert_eq!(tall("<i></i>", ""), 0.0, "nothing to see");
+    assert_eq!(tall(" <i> </i> ", "i { padding-left: 4px }"), 20.0);
+    assert_eq!(tall("<i></i>", "i { margin-right: 4px }"), 20.0);
+    assert_eq!(tall("<b><i></i></b>", "i { border-left: 1px solid }"), 20.0);
+    // A line height of its own is only for a line that's there.
+    assert_eq!(tall("<i></i>", "i { line-height: 50px }"), 0.0);
+    assert_eq!(tall("a<br><i></i>", "i { line-height: 50px }"), 20.0);
+    assert_eq!(tall("a<i></i>", "i { line-height: 50px }"), 50.0);
+    assert_eq!(tall("<i></i>a", "i { line-height: 50px }"), 50.0);
+    assert_eq!(tall("a <i></i> <br>b", "i { line-height: 50px }"), 70.0);
+    // White space around it collapses as if it wasn't there.
+    let p = page(
+        r#"<div id="p">a <i></i> b </div>"#,
+        &format!("{CSS} i {{ line-height: 50px }}"),
+        vp,
+    );
+    assert_eq!(p.result.texts[0].content.text.replace(EMPTY, ""), "a b");
+}
+
+#[test]
+fn a_box_beside_an_empty_element_stays_in_the_text() {
+    // The space goes, as nothing's after it on the line, and the box after it moves back with the rest.
+    let html = r#"<div id="p">one <i><u id="u"></u></i></div>"#;
+    let css = format!("{CSS} i {{ line-height: 50px }} u {{ position: absolute; width: 5px; height: 5px }}");
+    let p = page(html, &css, fixed(400.0, 300.0));
+    assert_eq!(p.by_id("u").rect.y, 0.0);
+    let i = r#"<div id="p">one <u id="u"></u><i></i></div>"#;
+    assert_eq!(page(i, &css, fixed(400.0, 300.0)).by_id("p").rect.h, 50.0);
 }

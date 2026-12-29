@@ -293,120 +293,6 @@ pub(crate) fn drawn_in(style: &ComputedStyle) -> bool {
     style.visibility == Visibility::Visible && (!style.text_color().is_transparent() || style.text_stroke_width > 0.0)
 }
 
-/// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
-/// with.
-pub(crate) struct SpanEdges {
-    pub(crate) ascent: f32,
-    pub(crate) descent: f32,
-    /// Padding plus border, top, right, bottom, left.
-    pub(crate) outer: [f32; 4],
-    pub(crate) border: [f32; 4],
-}
-
-/// A stretch of a line of text that's an inline element's: see [`span_fragments`].
-pub(crate) struct SpanFragment {
-    /// Out to its border edge.
-    pub(crate) shape: RRect,
-    pub(crate) border: [f32; 4],
-    pub(crate) padding: [f32; 4],
-    /// Whether the element's left and right edges are its own.
-    pub(crate) left: bool,
-    pub(crate) right: bool,
-    /// The paragraph's glyphs from its first to its last.
-    pub(crate) glyphs: Range<usize>,
-}
-
-/// The fragments of the inline element of span `span` on `line` of text `t`, which starts at `at`, from the left: around its glyphs there, as
-/// tall as its font, out to its border edge and rounded by its radii. Broken over lines, it's sliced: its start edge
-/// (padding, border and rounded corners) is only on the line it starts on, its end edge only on the line it ends on.
-/// There's one, unless text around it goes between its letters (bidirectional text does): then its left edge is only on
-/// the first and its right only on the last. None if it has no glyphs on that line.
-pub(crate) fn span_fragments<'a>(
-    t: &'a TextLayout,
-    at: (f32, f32),
-    line: &'a Line,
-    span: usize,
-    style: &'a ComputedStyle,
-    ctx: &'a LengthCtx,
-    edges: &'a SpanEdges,
-) -> impl Iterator<Item = SpanFragment> + 'a {
-    let glyphs = &t.paragraph.glyphs[line.glyphs.clone()];
-    let shift = t.shift(line);
-    let (dx, dy) = t.moved_span(span);
-    // One with a block in it has text before the block and after it.
-    let [before, after] = t.content.cut(span);
-    let span = &t.content.spans[span];
-    let starts = !before && line.range.contains(&span.range.start);
-    let ends = !after && span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-    let (starts, ends) = if style.direction == crate::style::computed::TextDirection::Rtl {
-        (ends, starts)
-    } else {
-        (starts, ends)
-    };
-    let mut pieces = crate::text::pieces(glyphs, &span.range).peekable();
-    let mut first = true;
-    // Spaces a line ends with aren't there, unless they're preserved.
-    let written = match style.white_space.collapse {
-        WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::PreserveBreaks => {
-            let text = &t.content.text[line.range.clone()];
-            line.range.start
-                + text
-                    .trim_end_matches(|c| c == ' ' || crate::layout::is_control(c))
-                    .len()
-        }
-        _ => line.range.end,
-    };
-    std::iter::from_fn(move || {
-        loop {
-            let piece = pieces.next()?;
-            let left = starts && std::mem::take(&mut first);
-            let right = ends && pieces.peek().is_none();
-            let mut x0 = f32::INFINITY;
-            let mut x1 = f32::NEG_INFINITY;
-            for g in &glyphs[piece.clone()] {
-                if (g.cluster as usize) < written && span.range.contains(&(g.cluster as usize)) {
-                    let x = g.x + shift - t.moved(g.cluster as usize).0 + dx;
-                    x0 = x0.min(x);
-                    x1 = x1.max(x + g.advance);
-                }
-            }
-            // Letters set closer than they're wide.
-            if x0 >= x1 {
-                continue;
-            }
-            let mut border = edges.border;
-            let mut padding = [0, 1, 2, 3].map(|s| edges.outer[s] - edges.border[s]);
-            let mut outer = edges.outer;
-            for (side, kept) in [(3, left), (1, right)] {
-                if !kept {
-                    (outer[side], border[side], padding[side]) = (0.0, 0.0, 0.0);
-                }
-            }
-            let rect = Rect::new(
-                at.0 + x0 - outer[3],
-                at.1 + line.baseline + dy - edges.ascent * style.font_size - outer[0],
-                x1 - x0 + outer[1] + outer[3],
-                (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
-            );
-            // Top-left, top-right, bottom-right, bottom-left.
-            let mut r = radii(style, rect, ctx);
-            for (corner, kept) in [left, right, right, left].into_iter().enumerate() {
-                if !kept {
-                    r[corner] = 0.0;
-                }
-            }
-            return Some(SpanFragment {
-                shape: RRect::new(rect, r),
-                border,
-                padding,
-                left,
-                right,
-                glyphs: line.glyphs.start + piece.start..line.glyphs.start + piece.end,
-            });
-        }
-    })
-}
-
 /// `glyphs` of text `t` by their lines and by what moves them off those (see [`TextLayout::moved`]): each line, by its
 /// place too, and those of its glyphs that go together, all of them in most text.
 pub(crate) fn moved_apart(
@@ -837,7 +723,7 @@ impl<'a> Builder<'a> {
             let sampled = self.sampled(span.node, style, (0.0, 0.0));
             let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
-            let edges = self.span_edges(p, span, style, &ctx);
+            let edges = self.span_edges(t, k, style, &ctx);
             for line in &p.lines {
                 for part in span_fragments(t, (ox, oy), line, k, style, &ctx, &edges) {
                     self.outline(style, &ctx, part.shape);
@@ -870,7 +756,7 @@ impl<'a> Builder<'a> {
         let sampled = self.sampled(span.node, style, (0.0, 0.0));
         let style = sampled.as_deref().unwrap_or(style);
         let ctx = self.ctx(style);
-        let edges = self.span_edges(p, span, style, &ctx);
+        let edges = self.span_edges(t, k, style, &ctx);
         let lines = line.map_or(&p.lines[..], |n| &p.lines[n..=n]);
         for line in lines {
             for part in span_fragments(t, at, line, k, style, &ctx, &edges) {
@@ -1111,40 +997,6 @@ impl<'a> Builder<'a> {
                 ellipsis,
                 upright,
             });
-        }
-    }
-
-    /// What inline element `span`'s line fragments are measured with: the ascent and descent of the font its
-    /// first glyph is in, and its padding and border widths.
-    pub(crate) fn span_edges(
-        &self,
-        p: &Paragraph,
-        span: &InlineSpan,
-        style: &ComputedStyle,
-        ctx: &LengthCtx,
-    ) -> SpanEdges {
-        let font = p
-            .glyphs
-            .iter()
-            .find(|g| span.range.contains(&(g.cluster as usize)))
-            .map(|g| g.font);
-        let (ascent, descent) = font.map_or((0.8, 0.2), |f| {
-            let (a, d, _) = self.engine.metrics(f);
-            (a, d)
-        });
-        // Its running padding transitions, as its text was laid out with them.
-        use crate::style::transition::layout::PADDINGS;
-        let samples = &self.styles.layout_samples;
-        let padding = map4([0, 1, 2, 3], |i| {
-            let p = style.padding[i].resolve(0.0, ctx);
-            samples.px(span.node, PADDINGS[i], Some(p), 0.0, ctx).unwrap_or(0.0)
-        });
-        let border = map4([0, 1, 2, 3], |i| style.border_px(i, ctx));
-        SpanEdges {
-            ascent,
-            descent,
-            outer: map4([0, 1, 2, 3], |i| padding[i] + border[i]),
-            border,
         }
     }
 
