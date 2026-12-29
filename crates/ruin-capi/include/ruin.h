@@ -6713,6 +6713,8 @@ typedef struct RuinMessage {
     // The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of
     // {size}`. A null pointer where the page has none.
     RuinStr source;
+    // Those for every `count` but one, for a message that counts. A null pointer where the page has no others.
+    RuinStr plural;
     // The names of its arguments, with a comma after each but the last: `used,size`.
     RuinStr args;
     // Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
@@ -6842,6 +6844,13 @@ RuinChange ruin_model_set_translator(RuinModel *model, RuinTranslate translate, 
 // Safety:
 // `output` is null or the active callback's output, exclusively used on that thread.
 RuinStr ruin_translation_source(RuinTranslationOutput *output);
+
+// The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,
+// for a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when
+// the page has no others. Valid only during the callback, and not NUL terminated.
+// Safety:
+// `output` is null or the active callback's output, exclusively used on that thread.
+RuinStr ruin_translation_plural(RuinTranslationOutput *output);
 
 // Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes
 // plus a true callback result is an empty translation. Invalid UTF-8 written to this output makes bind/flush return its error,

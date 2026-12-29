@@ -1078,6 +1078,7 @@ struct RuinMessage {
     RuinStr key;
     RuinStr attribute;
     RuinStr source;
+    RuinStr plural;
     RuinStr args;
     RuinStr place;
     RuinNode node;
@@ -2565,7 +2566,7 @@ return {
         RuinModelValue = { 32, 24 },
         RuinCall = { 32, 16 },
         RuinOrigin = { 48, 24 },
-        RuinMessage = { 88, 48 },
+        RuinMessage = { 104, 56 },
         RuinUse = { 72, 48 },
         RuinTranslationArg = { 48, 32 },
         RuinTranslation = { 48, 24 },

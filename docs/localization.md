@@ -23,6 +23,7 @@ better, so a missing translation is a line in your language, and never a key on 
 | `<h1 data-t="title">Settings</h1>` | the element's text. With elements in it as well, such as a picture, the first text that isn't blank |
 | `<p data-t="hold">Hold {{used}} of {{ship.size}}</p>` | `Hold {used} of {ship_size}`, with the arguments `used` and `ship_size` |
 | `{{t('items', '{count} items', count: n)}}` | the text after the key, in quotes. `{count}` is where the argument goes |
+| `{{t('items', '{count} item', plural: '{count} items', count: n)}}` | both: what's after `plural:` is for every `count` but 1 |
 | `<input placeholder="Search" data-attr-placeholder="t('search')">` | what the attribute says, unless the `t` has words of its own |
 
 A value in a `data-t` text is a name, so that a translator can see what it is. For one that's worked out, use `t` and
@@ -30,7 +31,8 @@ name it: `{{t('total', '{gold} gold', gold: price * count)}}`. Text with no word
 shows its key when nobody has it.
 
 `Translation::source` has these words for the translator, for a system that finds a translation by its text. In C it's
-`ruin_translation_source`.
+`ruin_translation_source`. `Translation::plural`, `ruin_translation_plural` in C, has those after `plural:`. Your language needs only
+the two; a translator gives as many as theirs has, by the rules of the system that has the translations.
 
 ## A list for translators
 

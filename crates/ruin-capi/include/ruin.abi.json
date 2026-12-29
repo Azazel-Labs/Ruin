@@ -11546,7 +11546,7 @@
      "kind": "struct",
      "name": "RuinMessage",
      "docs": "A message the page asks for, once for each place it's asked for in. The strings end with a NUL byte.",
-     "size": {"64": 88, "32": 48},
+     "size": {"64": 104, "32": 56},
      "align": {"64": 8, "32": 8},
      "fields": [
       {"name": "key", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 0, "32": 0}},
@@ -11567,11 +11567,19 @@
        "docs": "The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of\n{size}`. A null pointer where the page has none."
       },
       {
+       "name": "plural",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 48, "32": 24},
+       "docs": "Those for every `count` but one, for a message that counts. A null pointer where the page has no others."
+      },
+      {
        "name": "args",
        "type": "RuinStr",
        "is": "string",
        "null": "empty",
-       "offset": {"64": 48, "32": 24},
+       "offset": {"64": 64, "32": 32},
        "docs": "The names of its arguments, with a comma after each but the last: `used,size`."
       },
       {
@@ -11579,13 +11587,13 @@
        "type": "RuinStr",
        "is": "string",
        "null": "empty",
-       "offset": {"64": 64, "32": 32},
+       "offset": {"64": 80, "32": 40},
        "docs": "Where it is: `hud.html:12:5`, or empty for markup made as the program runs."
       },
       {
        "name": "node",
        "type": "RuinNode",
-       "offset": {"64": 80, "32": 40},
+       "offset": {"64": 96, "32": 48},
        "docs": "The element or the text that asks for it."
       }
      ]
@@ -11837,6 +11845,19 @@
      "kind": "function",
      "name": "ruin_translation_source",
      "docs": "The page's own words for the message the callback is asked for, in the language the page is written in, with an\nargument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are\nfound by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,\nand not NUL terminated.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread.",
+     "params": [{"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"}],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "none",
+      "valid": {"until": "next_call", "on": "output"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_translation_plural",
+     "docs": "The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,\nfor a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when\nthe page has no others. Valid only during the callback, and not NUL terminated.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread.",
      "params": [{"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"}],
      "returns": {
       "type": "RuinStr",

@@ -15,6 +15,7 @@ struct Entry {
     /// `key`, or `key.attribute`.
     name: String,
     source: Option<String>,
+    plural: Option<String>,
     args: Vec<String>,
     places: Vec<String>,
 }
@@ -88,20 +89,21 @@ fn add(entries: &mut Vec<Entry>, m: Message, page: &str) {
         None => m.key,
     };
     // One that has no words of its own is the one that has.
-    let same = entries
-        .iter_mut()
-        .find(|e| e.name == name && (e.source == m.source || e.source.is_none() || m.source.is_none()));
+    let same = entries.iter_mut().find(|e| {
+        e.name == name && ((&e.source, &e.plural) == (&m.source, &m.plural) || e.source.is_none() || m.source.is_none())
+    });
     let Some(e) = same else {
         entries.push(Entry {
             name,
             source: m.source,
+            plural: m.plural,
             args: m.args,
             places: vec![place],
         });
         return;
     };
     if e.source.is_none() {
-        e.source = m.source;
+        (e.source, e.plural) = (m.source, m.plural);
     }
     for arg in m.args {
         if !e.args.contains(&arg) {
@@ -152,7 +154,10 @@ fn pot(entries: &[Entry]) -> String {
         }
         _ = writeln!(out, "msgctxt {}", quoted(&e.name));
         _ = writeln!(out, "msgid {}", quoted(e.source.as_deref().unwrap_or(&e.name)));
-        out.push_str("msgstr \"\"\n");
+        match &e.plural {
+            Some(plural) => _ = writeln!(out, "msgid_plural {}\nmsgstr[0] \"\"\nmsgstr[1] \"\"", quoted(plural)),
+            None => out.push_str("msgstr \"\"\n"),
+        }
     }
     out
 }
@@ -163,9 +168,10 @@ fn json(entries: &[Entry]) -> String {
         .iter()
         .map(|e| {
             format!(
-                "  {{ \"key\": {}, \"source\": {}, \"args\": [{}], \"places\": [{}] }}",
+                "  {{ \"key\": {}, \"source\": {}, \"plural\": {}, \"args\": [{}], \"places\": [{}] }}",
                 quoted(&e.name),
                 e.source.as_deref().map_or("null".into(), quoted),
+                e.plural.as_deref().map_or("null".into(), quoted),
                 list(&e.args),
                 list(&e.places)
             )
@@ -220,7 +226,7 @@ mod tests {
             (
                 "ui/pause.html",
                 "<p data-t=quit>Say \"quit\"</p><input title=Find data-attr-title=\"t_attr('find', 'title')\">\
-                 <p>{{t('bare')}}</p>",
+                 <p>{{t('bare')}}</p>{{t('coins', '{count} coin', plural: '{count} coins', count: gold)}}",
             ),
         ]);
         assert!(said_twice(&entries).is_empty());
@@ -251,10 +257,19 @@ msgstr ""
 msgctxt "bare"
 msgid "bare"
 msgstr ""
+
+#. Values: {count}
+#: ui/pause.html:1
+#, python-brace-format
+msgctxt "coins"
+msgid "{count} coin"
+msgid_plural "{count} coins"
+msgstr[0] ""
+msgstr[1] ""
 "##
         );
         assert!(json(&entries).contains(
-            r#"{ "key": "quit", "source": "Say \"quit\"", "args": [], "places": ["menu.html:2", "ui/pause.html:1"] },"#
+            r#"{ "key": "quit", "source": "Say \"quit\"", "plural": null, "args": [], "places": ["menu.html:2", "ui/pause.html:1"] },"#
         ));
         assert!(json(&entries).contains(r#"{ "key": "bare", "source": null,"#));
     }

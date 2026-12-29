@@ -12,11 +12,18 @@ ferreal::cpp_include!("RuinLanguage.h");
 /// What Unreal says for a message of the page's: in the player's language, or the page's own words with the values in them.
 pub(crate) fn from_unreal(asked: Translation<'_>) -> Option<String> {
     let key = named(asked.key, asked.attribute);
-    let source = asked.source.unwrap_or_default();
+    let source = pattern(asked.source.unwrap_or_default(), asked.plural);
     let values = values(&asked);
-    Some(ferreal::cpp!([key: String, source: &str, values: String] -> String {
+    Some(ferreal::cpp!([key: String, source: String, values: String] -> String {
         return RuinLanguage::Message(key, source, values);
     }))
+}
+
+/// The page's words as `FText::Format` reads them, with both in one text where a count picks: `RuinLanguage` in the C++ has
+/// the same for pages bound to an object, and both have to match what's gathered.
+fn pattern(source: &str, plural: Option<&str>) -> String {
+    let Some(plural) = plural else { return source.to_owned() };
+    format!("{{count}}|plural(one={},other={})", quoted(source), quoted(plural))
 }
 
 /// What a message is called in the game's localization: its key, with the attribute it's for after a dot.
@@ -111,7 +118,11 @@ pub(crate) fn gathered(doc: &Document, page: &str) -> String {
             lines.resize(line, String::new());
         }
         let key = named(&m.key, m.attribute.as_deref());
-        let said = format!("NSLOCTEXT(\"Ruin\", {}, {});", quoted(&key), quoted(source));
+        let said = format!(
+            "NSLOCTEXT(\"Ruin\", {}, {});",
+            quoted(&key),
+            quoted(&pattern(source, m.plural.as_deref()))
+        );
         let here = &mut lines[line - 1];
         if !here.contains(&said) {
             if !here.is_empty() {
@@ -186,6 +197,12 @@ mod tests {
         assert_eq!(lines[3], r#"NSLOCTEXT("Ruin", "search", "Search");"#);
         assert!(gathered(&Document::from_html("p", "<p>Hello</p>"), "p").is_empty());
         assert!(gathered_words().contains("\nNSLOCTEXT(\"RuinWords\", \"Close\", \"Close\");\n"));
+        let coins = Document::from_html("p", "{{t('c', 'a coin', plural: '{count} \"c\"', count: n)}}");
+        assert!(
+            gathered(&coins, "p").contains(r#""{count}|plural(one=\"a coin\",other=\"{count} \\\"c\\\"\")""#),
+            "{}",
+            gathered(&coins, "p")
+        );
         assert_eq!(quoted("a\\b\n\"c\""), r#""a\\b\n\"c\"""#);
     }
 
@@ -233,6 +250,7 @@ mod tests {
             key: "k",
             attribute: Some("title"),
             source: None,
+            plural: None,
             args: &args,
         };
         assert_eq!(values(&asked), r#"{"n":3.0,"on":true,"who":"\"Al\""}"#);

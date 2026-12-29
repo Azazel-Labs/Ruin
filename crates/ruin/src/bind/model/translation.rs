@@ -24,6 +24,9 @@ pub struct Translation<'a> {
     /// The page's own words for it, in the language the page is written in, with an argument's name in braces where its
     /// value goes: `Hold {used} of {size}`. `None` where the page has none, as in `t('hold')`.
     pub source: Option<&'a str>,
+    /// The page's own words for every `count` but one, where it has both: `{count} coins` in
+    /// `t('coins', '{count} coin', plural: '{count} coins', count: gold)`.
+    pub plural: Option<&'a str>,
     pub args: &'a [TranslationArg<'a>],
 }
 
@@ -36,7 +39,13 @@ impl Translation<'_> {
     /// What's shown when no translator or message exists: the page's own words with the arguments' values in them, or
     /// `key` or `key.attribute` where it has none.
     pub fn fallback(&self) -> String {
-        match (self.source, self.attribute) {
+        let one = match self.arg("count") {
+            Some(Value::Num(n)) => *n == 1.0,
+            Some(Value::Str(s)) => &**s == "1",
+            _ => false,
+        };
+        let source = self.plural.filter(|_| !one).or(self.source);
+        match (source, self.attribute) {
             (Some(source), _) => fill(source, self.args),
             (None, Some(attribute)) => format!("{}.{attribute}", self.key),
             (None, None) => self.key.to_owned(),
@@ -51,6 +60,8 @@ pub struct Message {
     pub attribute: Option<String>,
     /// The page's own words for it, as in [`Translation::source`].
     pub source: Option<String>,
+    /// Those for every `count` but one, as in [`Translation::plural`].
+    pub plural: Option<String>,
     /// The arguments' names, in markup order.
     pub args: Vec<String>,
     /// The element or the text that asks, and its place in the page: `hud.html:12:5`, or nothing for markup made as the
@@ -150,6 +161,7 @@ impl Translated {
             key: &self.key,
             attribute: None,
             source: self.source.as_deref(),
+            plural: None,
             args: &args,
         };
         env.translate(request).unwrap_or_else(|| match self.source {
@@ -246,6 +258,7 @@ impl Found {
                     key,
                     attribute,
                     source,
+                    plural,
                     args,
                 } = e
                 else {
@@ -261,6 +274,7 @@ impl Found {
                     key: key.to_string(),
                     attribute,
                     source: source.as_deref().map(Into::into),
+                    plural: plural.as_deref().map(Into::into),
                     args: args.iter().map(|(name, _)| name.clone()).collect(),
                     node,
                     place: place(),
@@ -279,6 +293,7 @@ impl Found {
                 key: t.key.to_string(),
                 attribute: None,
                 source: t.source.as_deref().map(Into::into),
+                plural: None,
                 args: t.args.iter().map(|(name, _)| name.clone()).collect(),
                 node,
                 place: place(),

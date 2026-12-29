@@ -54,6 +54,19 @@ namespace
 		return Text.ptr ? FString(FUtf8StringView(reinterpret_cast<const UTF8CHAR*>(Text.ptr), (int32)Text.len)) : FString();
 	}
 
+	FString Quoted(const FString& Text)
+	{
+		return TEXT("\"") + Text.Replace(TEXT("\\"), TEXT("\\\\")).Replace(TEXT("\""), TEXT("\\\"")) + TEXT("\"");
+	}
+
+	/** The page's words, with both in one text where a count picks: as `pattern` in language.rs gathers them. */
+	FString Words(RuinTranslationOutput* Output)
+	{
+		const FString Source = From(ruin_translation_source(Output));
+		const RuinStr Plural = ruin_translation_plural(Output);
+		return Plural.ptr ? TEXT("{count}|plural(one=") + Quoted(Source) + TEXT(",other=") + Quoted(From(Plural)) + TEXT(")") : Source;
+	}
+
 	bool Answer(const RuinTranslation* Asked, RuinTranslationOutput* Output, void*)
 	{
 		FString Key = From(Asked->key);
@@ -65,7 +78,7 @@ namespace
 			Values.Add(From(Asked->args[I].name), Value.kind == RUIN_VALUE_NUMBER ? Number(Value.number)
 				: Value.kind == RUIN_VALUE_BOOL ? Bool(Value.boolean) : Plain(From(Value.text)));
 		}
-		const FString Said = Say(Key, From(ruin_translation_source(Output)), MoveTemp(Values));
+		const FString Said = Say(Key, Words(Output), MoveTemp(Values));
 		const FTCHARToUTF8 Utf8(*Said, Said.Len());
 		return ruin_translation_write(Output, RuinStr{Utf8.Get(), (size_t)Utf8.Length()}) == RUIN_OK;
 	}

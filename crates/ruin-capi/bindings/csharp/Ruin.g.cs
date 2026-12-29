@@ -2747,6 +2747,11 @@ namespace Ruin
         public RuinStr source;
 
         /// <summary>
+        /// Those for every `count` but one, for a message that counts. A null pointer where the page has no others.
+        /// </summary>
+        public RuinStr plural;
+
+        /// <summary>
         /// The names of its arguments, with a comma after each but the last: `used,size`.
         /// </summary>
         public RuinStr args;
@@ -12169,6 +12174,16 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_translation_source(RuinTranslationOutput* output);
+
+        /// <summary>
+        /// The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,
+        /// for a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when
+        /// the page has no others. Valid only during the callback, and not NUL terminated.
+        /// Safety:
+        /// `output` is null or the active callback's output, exclusively used on that thread.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_translation_plural(RuinTranslationOutput* output);
 
         /// <summary>
         /// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes

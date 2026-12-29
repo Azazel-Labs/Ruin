@@ -25,6 +25,9 @@ pub struct RuinMessage {
     /// {size}`. A null pointer where the page has none.
     #[cfg_attr(abi, optional)]
     pub source: RuinStr,
+    /// Those for every `count` but one, for a message that counts. A null pointer where the page has no others.
+    #[cfg_attr(abi, optional)]
+    pub plural: RuinStr,
     /// The names of its arguments, with a comma after each but the last: `used,size`.
     pub args: RuinStr,
     /// Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
@@ -38,6 +41,7 @@ pub(crate) struct HeldMessage {
     key: String,
     attribute: Option<String>,
     source: Option<String>,
+    plural: Option<String>,
     args: String,
     place: String,
     node: RuinNode,
@@ -49,6 +53,7 @@ impl HeldMessage {
             key: m.key + "\0",
             attribute: m.attribute.map(|a| a + "\0"),
             source: m.source.map(|s| s + "\0"),
+            plural: m.plural.map(|s| s + "\0"),
             args: m.args.join(",") + "\0",
             place: m.place + "\0",
             node: m.node.to_bits(),
@@ -102,6 +107,7 @@ pub unsafe extern "C" fn ruin_model_message_at(model: *mut RuinModel, index: usi
                 key: RuinStr::of_terminated(&held.key),
                 attribute: optional(&held.attribute),
                 source: optional(&held.source),
+                plural: optional(&held.plural),
                 args: RuinStr::of_terminated(&held.args),
                 place: RuinStr::of_terminated(&held.place),
                 node: held.node,

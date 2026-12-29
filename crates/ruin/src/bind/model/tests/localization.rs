@@ -283,6 +283,31 @@ fn a_translator_gets_the_pages_own_words_on_one_line() {
 }
 
 #[test]
+fn a_count_picks_between_the_pages_own_words() {
+    let mut doc = open("<p id=\"n\">{{t('coins', '{count} coin', plural: '{count} coins', count: used)}}</p>");
+    let root = doc.tree().root();
+    let message = &Model::messages(&doc, root)[0];
+    assert_eq!(message.source.as_deref(), Some("{count} coin"));
+    assert_eq!(message.plural.as_deref(), Some("{count} coins"));
+    assert_eq!(message.args, ["count"]);
+
+    let mut binds = Bindings::new();
+    let used = binds.var(1u32);
+    let model = Model::new(&binds);
+    model.value("used", &used);
+    model.translate(|r| {
+        assert_eq!((r.args.len(), r.plural), (1, Some("{count} coins")));
+        None
+    });
+    assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    for (count, said) in [(1, "1 coin"), (2, "2 coins"), (0, "0 coins"), (1, "1 coin")] {
+        used.set(count);
+        binds.flush(&mut doc);
+        assert_eq!(content(&doc, "n"), said);
+    }
+}
+
+#[test]
 fn a_page_lists_its_messages() {
     let doc = open(
         r#"<h1 data-t="hold">Hold {{used}}</h1><p data-t="bare"></p><p>{{t(kind)}}{{loud ? t('a', 'A') : t('b')}}</p>
@@ -324,6 +349,11 @@ fn translated_text_that_a_translator_couldnt_name_is_an_error() {
         ("<p data-t='x'>{{ship.size}} {{ship_size}}</p>", "both be `ship_size`"),
         ("<p>{{t('x', 'one', 'two')}}</p>", "`name: expression`"),
         ("<p>{{t('x', n: 1, 'late')}}</p>", "`name: expression`"),
+        (
+            "<p>{{t('x', '{n} one', plural: '{n} ones', n: 1)}}</p>",
+            "`count: expression`",
+        ),
+        ("<p>{{t('x', '{count} one', plural: used, count: 1)}}</p>", "in quotes"),
     ] {
         let mut doc = open(bad);
         let mut binds = Bindings::new();

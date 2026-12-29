@@ -169,13 +169,13 @@ fn a_pages_messages_are_found() {
         let mut d = RuinDocument::new(Document::from_html(
             "shop.html",
             "<h1 data-t=hold>Hold {{used}} of {{size}}</h1><input title=Find data-attr-title=\"t_attr('find', 'title')\">\
-             <p>{{t('bare')}}</p>",
+             <p>{{t('bare')}}</p><p>{{t('coins', '{count} coin', plural: '{count} coins', count: 2)}}</p>",
         ));
         let d = &raw mut d;
         let m = ruin_model_new(d);
         let mut count = 0;
         assert_eq!(ruin_model_find_messages(m, d, 0, &mut count), RUIN_OK);
-        assert_eq!(count, 3);
+        assert_eq!(count, 4);
         let mut found = std::mem::zeroed::<RuinMessage>();
         assert!(ruin_model_message_at(m, 0, &mut found));
         assert_eq!(
@@ -193,8 +193,13 @@ fn a_pages_messages_are_found() {
             ("title".into(), "Find".into())
         );
         assert!(ruin_model_message_at(m, 2, &mut found));
-        assert!(found.source.ptr.is_null() && said(found.args).is_empty());
-        assert!(!ruin_model_message_at(m, 3, &mut found));
+        assert!(found.source.ptr.is_null() && found.plural.ptr.is_null() && said(found.args).is_empty());
+        assert!(ruin_model_message_at(m, 3, &mut found));
+        assert_eq!(
+            (said(found.source), said(found.plural), said(found.args)),
+            ("{count} coin".into(), "{count} coins".into(), "count".into())
+        );
+        assert!(!ruin_model_message_at(m, 4, &mut found));
         assert_eq!(ruin_model_find_messages(m, d, 0, std::ptr::null_mut()), RUIN_ERROR_NULL);
         ruin_model_free(m);
     }

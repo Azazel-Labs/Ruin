@@ -31,6 +31,8 @@ pub(crate) enum Expr {
         attribute: Option<Box<Expr>>,
         /// The page's own words for it, with its arguments' names in braces.
         source: Option<Box<str>>,
+        /// The same for every count but one.
+        plural: Option<Box<str>>,
         args: Vec<(String, Expr)>,
     },
 }
@@ -349,10 +351,23 @@ impl Parser<'_> {
             }
             args.push((label, self.ternary()?));
         }
+        let mut plural = None;
+        if source.is_some()
+            && let Some(i) = args.iter().position(|(name, _)| name == "plural")
+        {
+            let (_, Expr::Lit(Value::Str(s))) = args.remove(i) else {
+                return Err(self.error("the text for a count that isn't one, in quotes, after `plural:`".into()));
+            };
+            if !args.iter().any(|(name, _)| name == "count") {
+                return Err(self.error("`count: expression`, which says when to use what's after `plural:`".into()));
+            }
+            plural = Some((*s).into());
+        }
         Ok(Expr::Translate {
             key,
             attribute,
             source,
+            plural,
             args,
         })
     }
@@ -485,6 +500,7 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
             key,
             attribute,
             source,
+            plural,
             args,
         } => {
             let key = ev(key).to_string();
@@ -497,6 +513,7 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
                 key: &key,
                 attribute: attribute.as_deref(),
                 source: source.as_deref(),
+                plural: plural.as_deref(),
                 args: &args,
             };
             let text = names.translate(request).unwrap_or_else(|| request.fallback());

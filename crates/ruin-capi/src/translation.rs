@@ -36,6 +36,7 @@ pub struct RuinTranslationOutput {
     text: String,
     /// The page's own words for what's asked for, which live as long as the request.
     source: RuinStr,
+    plural: RuinStr,
     error: Option<Fail>,
     poisoned: bool,
 }
@@ -103,6 +104,7 @@ pub unsafe extern "C" fn ruin_model_set_translator(
                 let mut output = RuinTranslationOutput {
                     text: String::new(),
                     source: r.source.map_or(RuinStr::EMPTY, view),
+                    plural: r.plural.map_or(RuinStr::EMPTY, view),
                     error: None,
                     poisoned: false,
                 };
@@ -133,6 +135,18 @@ pub unsafe extern "C" fn ruin_model_set_translator(
 pub unsafe extern "C" fn ruin_translation_source(output: *mut RuinTranslationOutput) -> RuinStr {
     // SAFETY: the caller provides the active output handle.
     unsafe { with(output, RuinStr::EMPTY, |o| Ok(o.source)) }
+}
+
+/// The page's own words for every `count` but one, as in `t('coins', '{count} coin', plural: '{count} coins', count: gold)`,
+/// for a host that finds a plural by both, as gettext does. `ruin_translation_source` has those for one. A null pointer when
+/// the page has no others. Valid only during the callback, and not NUL terminated.
+/// # Safety
+/// `output` is null or the active callback's output, exclusively used on that thread.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(optional))]
+pub unsafe extern "C" fn ruin_translation_plural(output: *mut RuinTranslationOutput) -> RuinStr {
+    // SAFETY: the caller provides the active output handle.
+    unsafe { with(output, RuinStr::EMPTY, |o| Ok(o.plural)) }
 }
 
 /// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes

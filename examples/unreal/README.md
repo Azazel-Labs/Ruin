@@ -244,7 +244,7 @@ beside each ([localization.md](../../docs/localization.md)):
 
 ```html
 <button data-t="repair">Repair all of it</button>
-<p>{{t('crew', '{count} {count}|plural(one=hand,other=hands)', count: crew)}}</p>
+<p>{{t('crew', '{count} hand', plural: '{count} hands', count: crew)}}</p>
 ```
 
 **Gathering.** "Gather Text" in the Localization Dashboard finds them, with those of your C++: the target needs "Gather from Text
@@ -256,7 +256,8 @@ folder.
 **In the game.** Nothing to call: the page has the player's language when it opens, and changes with it, as `FText` does.
 What has no translation shows the page's own words. `FText::Format` fills in the values, so Unreal's
 [plurals and genders](https://dev.epicgames.com/documentation/en-us/unreal-engine/text-formatting-in-unreal-engine) work, and a
-number is written the language's way, 1,250 or 1.250. Give the page a year, or a number that's a name, as text.
+translator gets `{count}|plural(one="{count} hand",other="{count} hands")` for the example. A number is written the language's
+way, 1,250 or 1.250. Give the page a year, or a number that's a name, as text.
 
 **The words Ruin says itself,** such as Copy in a text field's menu and what a screen reader says of a checkbox, are gathered
 too, in the namespace `RuinWords`, once the game has a page.

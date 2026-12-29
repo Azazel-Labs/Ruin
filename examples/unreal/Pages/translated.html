@@ -12,7 +12,7 @@ button { padding: 8px 14px; border-radius: 6px; color: inherit; background: #2b4
 <div class="row">
 <button id="repair" data-t="repair">Repair "all" of it</button>
 <button id="hull" data-t="hull">Hull: {{max_health}}</button>
-<button id="crew">{{t('crew', '{count} {count}|plural(one=hand,other=hands)', count: max_health)}}</button>
+<button id="crew">{{t('crew', '{count} hand', plural: '{count} hands', count: max_health)}}</button>
 <button id="leave" aria-label="Leave" data-attr-aria-label="t_attr('leave', 'aria-label')">&times;</button>
 </div>
 </body>

@@ -25,7 +25,7 @@ SAID = {
     ("Ruin", "repair"): ('Repair "all" of it', {"de": '"Alles" reparieren', "ar": "أصلح"}),
     ("Ruin", "hull"): ("Hull: {max_health}", {"de": "{max_health} am Rumpf"}),
     ("Ruin", "crew"): (
-        "{count} {count}|plural(one=hand,other=hands)",
+        '{count}|plural(one="{count} hand",other="{count} hands")',
         {"de": "{count} {count}|plural(one=Mensch,other=Leute)"},
     ),
     ("Ruin", "leave.aria-label"): ("Leave", {"de": "Verlassen"}),
