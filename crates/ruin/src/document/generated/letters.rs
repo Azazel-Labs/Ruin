@@ -21,26 +21,29 @@ pub(super) fn sync(
     owners.sort_unstable();
     owners.dedup();
     owners.retain(|&n| tree.get(n).is_some() && style_of(styles, n).is_some());
-    let mut want: Vec<Place> = Vec::with_capacity(owners.len());
+    // By the text each letter starts.
+    let mut want: ByNode<Place> = ByNode::default();
     for &owner in owners.iter() {
         let Some(p) = place(tree, atoms, styles, owner) else {
             continue;
         };
         // Of blocks that start with the same text, the innermost's rules style it.
-        match want.iter_mut().find(|w| w.letter.text == p.letter.text) {
+        match want.get_mut(p.letter.text) {
             Some(w) if tree.is_inside(owner, w.letter.owner) => *w = p,
             Some(_) => {}
-            None => want.push(p),
+            None => want.push(p.letter.text, p),
         }
     }
+    // Texts to lay out again: more or less of them is a letter's now.
+    let mut relaid = Vec::new();
     let have: Vec<(NodeId, NodeId, Letter)> = tree.first_letters().collect();
     for (parent, node, old) in have {
-        let kept = want.iter_mut().find(|w| {
-            let n = w.letter;
-            (w.parent, n.before, n.text) == (parent, old.before, old.text)
-        });
+        let kept = want
+            .get_mut(old.text)
+            .filter(|w| (w.parent, w.letter.before) == (parent, old.before));
         let Some(w) = kept else {
-            remove(tree, styles, parent, node, old.text, changed);
+            remove(tree, styles, parent, node, changed);
+            relaid.push(old.text);
             continue;
         };
         w.made = true;
@@ -53,7 +56,7 @@ pub(super) fn sync(
             tree.move_first_letter(parent, w.letter);
         }
         if w.letter.len != old.len {
-            relaid(tree, old.text, changed);
+            relaid.push(old.text);
         }
         let text = letter_text(tree, w.letter);
         children::sync(tree, atoms, styles, node, &text, None, changed);
@@ -76,7 +79,12 @@ pub(super) fn sync(
                 recolor: false,
             });
         }
-        relaid(tree, w.letter.text, changed);
+        relaid.push(w.letter.text);
+    }
+    if let Some(c) = changed.as_mut().filter(|_| !relaid.is_empty()) {
+        let mut had: FastSet<NodeId> = c.texts.iter().copied().collect();
+        c.texts
+            .extend(relaid.into_iter().filter(|&n| tree.get(n).is_some() && had.insert(n)));
     }
 }
 
@@ -107,24 +115,7 @@ fn letter_text(tree: &Tree, letter: Letter) -> String {
     tree.node(letter.text).text().unwrap_or_default()[..letter.len].to_owned()
 }
 
-/// Has text `text` laid out again: more or less of it is a letter's now.
-fn relaid(tree: &Tree, text: NodeId, changed: &mut Option<Changed<'_>>) {
-    if let Some(c) = changed.as_mut()
-        && tree.get(text).is_some()
-        && !c.texts.contains(&text)
-    {
-        c.texts.push(text);
-    }
-}
-
-fn remove(
-    tree: &mut Tree,
-    styles: &mut Styles,
-    parent: NodeId,
-    node: NodeId,
-    text: NodeId,
-    changed: &mut Option<Changed<'_>>,
-) {
+fn remove(tree: &mut Tree, styles: &mut Styles, parent: NodeId, node: NodeId, changed: &mut Option<Changed<'_>>) {
     for d in tree.descendants(node) {
         styles.forget(d);
         if let Some(c) = changed.as_mut() {
@@ -135,7 +126,6 @@ fn remove(
     if let Some(c) = changed.as_mut() {
         c.splices.parent(parent);
     }
-    relaid(tree, text, changed);
 }
 
 /// What a look for a block's first letter found.

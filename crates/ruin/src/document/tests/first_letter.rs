@@ -184,3 +184,43 @@ fn a_first_letter_takes_only_some_properties() {
     assert_eq!(letters(&doc), [("T".to_owned(), RED)]);
     assert_eq!(&*texts(&doc)[0].content.text, "Text");
 }
+
+/// However many letters and lines there are, an update goes through them once, so a page of thousands isn't slower for
+/// each than one of a few.
+#[test]
+fn many_letters_and_lines_are_gone_through_once() {
+    use crate::document::generated::WALKS;
+    let walks = |css: &str, many: usize| {
+        let mut doc = open(css, &format!("<b id='e'>x</b>{}", "<p>ab</p>".repeat(many)));
+        let mut each = Vec::new();
+        for (id, text) in [("e", "new"), ("e", "newer")] {
+            let node = doc.element_by_id(id).unwrap();
+            let before = WALKS.get();
+            step(&mut doc, |d| _ = d.set_text(node, text));
+            each.push(WALKS.get() - before);
+        }
+        // All of them go, and come back.
+        for on in [false, true] {
+            let before = WALKS.get();
+            step(&mut doc, |d| {
+                let all: Vec<NodeId> = d.tree().descendants(d.tree().root()).collect();
+                for n in all {
+                    if d.tree().element(n).is_some_and(|e| d.atoms().name(e.tag) == "p") {
+                        d.set_text(n, if on { "again" } else { "" });
+                    }
+                }
+            });
+            each.push(WALKS.get() - before);
+        }
+        each
+    };
+    for css in [
+        "p::first-letter { color: red }",
+        "p::first-letter { float: left; font-size: 30px }",
+        "p::first-line { color: red }",
+    ] {
+        let few = walks(css, 3);
+        assert!(few.iter().all(|&n| n > 0), "{css}: {few:?}");
+        assert_eq!(walks(css, 60), few, "{css}");
+    }
+}

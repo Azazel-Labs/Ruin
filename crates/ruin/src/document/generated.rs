@@ -10,6 +10,7 @@ mod letters;
 mod lines;
 mod scroll;
 use crate::dom::Element;
+use crate::hash::{FastMap, FastSet};
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
@@ -35,6 +36,46 @@ pub(crate) struct Changed<'a> {
     pub changes: &'a mut Vec<StyleChange>,
     /// Their texts that changed.
     pub texts: &'a mut Vec<NodeId>,
+}
+
+/// What letters and lines are to be, each by the node it's found from: a page may have thousands, and every update asks
+/// for each.
+struct ByNode<T> {
+    at: FastMap<NodeId, usize>,
+    items: Vec<T>,
+}
+
+impl<T> Default for ByNode<T> {
+    fn default() -> Self {
+        ByNode {
+            at: FastMap::default(),
+            items: Vec::new(),
+        }
+    }
+}
+
+impl<T> ByNode<T> {
+    fn get_mut(&mut self, node: NodeId) -> Option<&mut T> {
+        self.at.get(&node).map(|&i| &mut self.items[i])
+    }
+
+    /// Adds `item` for `node`, which has none.
+    fn push(&mut self, node: NodeId, item: T) {
+        self.at.insert(node, self.items.len());
+        self.items.push(item);
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &T> {
+        #[cfg(test)]
+        WALKS.set(WALKS.get() + 1);
+        self.items.iter()
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often all of a [`ByNode`] was gone through.
+    pub(crate) static WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Makes, restyles or removes generated boxes so each element has those its style gives it: of the elements the

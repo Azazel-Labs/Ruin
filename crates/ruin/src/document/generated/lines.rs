@@ -24,7 +24,7 @@ pub(super) fn sync(
         .collect();
     owners.retain(|&n| tree.get(n).is_some() && style_of(styles, n).is_some());
     // The blocks whose text the lines start, and whose rules style them: of several, the innermost's.
-    let mut blocks: Vec<(NodeId, NodeId)> = Vec::with_capacity(owners.len());
+    let mut blocks: ByNode<(NodeId, NodeId)> = ByNode::default();
     for &owner in owners.iter() {
         if tree.ancestors(owner).chain([owner]).any(|n| own_text(tree, atoms, n)) {
             continue;
@@ -32,14 +32,14 @@ pub(super) fn sync(
         let Some(block) = block(tree, atoms, styles, owner) else {
             continue;
         };
-        match blocks.iter_mut().find(|b| b.0 == block) {
+        match blocks.get_mut(block) {
             Some(b) if tree.is_inside(owner, b.1) => b.1 = owner,
             Some(_) => {}
-            None => blocks.push((block, owner)),
+            None => blocks.push(block, (block, owner)),
         }
     }
     let mut kept = Vec::new();
-    for (block, owner) in blocks {
+    for &(block, owner) in blocks.iter() {
         let (of, own) = (
             styles.get(owner).expect("a styled owner"),
             style_of(styles, owner).expect("a line's style"),
