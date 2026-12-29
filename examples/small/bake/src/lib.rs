@@ -738,6 +738,9 @@ impl Compiled for Ui {{
     const STYLES: &'static [St<Color>] = &STYLES;
     const TEXTS: &'static [&'static str] = &TEXTS;
     const FACES: &'static [Face] = &FACES;
+    const GLYPHS: &'static [u8] = &GLYPHS;
+    const CORNERS: &'static [&'static [u8]] = &CORNERS;
+    const CLEAR: Color = CLEAR;
 }}"
     )
     .unwrap();

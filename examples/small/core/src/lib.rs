@@ -12,6 +12,8 @@ extern crate std as host;
 extern crate ruin_small_std as std;
 
 mod area;
+/// Draws a page in 16-bit colors, for the many screens that take those.
+pub mod color16;
 /// What electronic paper needs of Ruin: `ruin::epaper`.
 #[path = "../../../../crates/ruin-paint/src/epaper/mod.rs"]
 #[allow(rustdoc::broken_intra_doc_links)]
@@ -42,4 +44,10 @@ pub trait Compiled: 'static {
     const STYLES: &'static [St<Self::Color>];
     const TEXTS: &'static [&'static str];
     const FACES: &'static [Face];
+    /// The letters' pictures, as the screen's kind of color has them.
+    const GLYPHS: &'static [u8];
+    /// How much of each pixel of a rounded corner is covered, of 15, by its radius.
+    const CORNERS: &'static [&'static [u8]];
+    /// The color that's none.
+    const CLEAR: Self::Color;
 }

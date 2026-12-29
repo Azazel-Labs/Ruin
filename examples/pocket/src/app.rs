@@ -1,7 +1,7 @@
 //! What the menu does: the D-pad moves the focus and changes settings, A picks, L and R go to the ends of the list, and
 //! Select shows how long the longest frame took.
 use crate::page::*;
-use crate::paint::{Canvas, SCREEN, W, draw, shape};
+use crate::paint::{Canvas, Processor, SCREEN, W, draw, shape};
 use alloc::string::String;
 use alloc::vec::Vec;
 use ruin_small::{Area, NONE, Page};
@@ -292,7 +292,7 @@ impl App {
         let wide = W as usize;
         let pixels = &mut picture[area.0[1] as usize * wide + area.0[0] as usize..];
         let mut canvas = Canvas { pixels, wide, area };
-        draw(&self.page, &mut canvas);
+        draw(&self.page, &mut canvas, &mut Processor);
         if let Some(bar) = self.page.thumb() {
             shape(&mut canvas, area, bar, 2, BAR);
         }

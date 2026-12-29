@@ -108,9 +108,11 @@ dependencies = [
 name = "board"
 version = "0.0.0"
 dependencies = [
+ "bytemuck",
  "cortex-m-rt",
  "emballoc",
  "embassy-executor",
+ "embassy-futures",
  "embassy-rp",
  "embassy-time",
  "embedded-io 0.7.1",

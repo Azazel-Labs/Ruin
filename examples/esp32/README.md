@@ -90,7 +90,8 @@ The animation above is `python3 wokwi.py --film`, then
 ## How it's made
 
 [`page.html`](page.html) can have [what small devices know](../small/README.md#a-page). What the thermostat does is Rust,
-in [`src/app.rs`](src/app.rs), and [`src/paint.rs`](src/paint.rs) draws it in 16-bit color, a strip at a time.
+in [`src/app.rs`](src/app.rs), and it's drawn a strip at a time by [the painter for 16-bit
+colors](../small/README.md#drawing-in-16-bit-colors).
 [`board`](board/src/main.rs) and [`cyd`](cyd/src/main.rs) connect them to the chip through [esp-hal](https://github.com/esp-rs/esp-hal), so there's no
 `unsafe` code here.
 

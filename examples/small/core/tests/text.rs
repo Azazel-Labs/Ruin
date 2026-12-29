@@ -22,6 +22,9 @@ impl Compiled for Ui {
     const STYLES: &'static [St<u8>] = &[];
     const TEXTS: &'static [&'static str] = &[];
     const FACES: &'static [Face] = &[FINE];
+    const GLYPHS: &'static [u8] = &[];
+    const CORNERS: &'static [&'static [u8]] = &[];
+    const CLEAR: u8 = 0;
 }
 
 const TEXT: St<u8> = St {

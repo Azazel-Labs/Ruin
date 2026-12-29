@@ -33,6 +33,22 @@ impl Area {
         self.0[0] >= self.0[2] || self.0[1] >= self.0[3]
     }
 
+    /// It in pieces of up to `tall` rows, from the top down.
+    pub fn rows(self, tall: i32) -> impl Iterator<Item = Area> {
+        let [l, t, r, b] = self.0;
+        (t..b)
+            .step_by(tall as usize)
+            .map(move |y| Area([l, y, r, (y + tall).min(b)]))
+    }
+
+    /// It in pieces of up to `wide` columns, from left to right.
+    pub fn columns(self, wide: i32) -> impl Iterator<Item = Area> {
+        let [l, t, r, b] = self.0;
+        (l..r)
+            .step_by(wide as usize)
+            .map(move |x| Area([x, t, (x + wide).min(r), b]))
+    }
+
     pub fn down(self, by: i32) -> Area {
         let [a, b, c, d] = self.0;
         Area([a, b + by, c, d + by])

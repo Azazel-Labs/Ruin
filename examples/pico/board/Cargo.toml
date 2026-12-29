@@ -13,7 +13,9 @@ ruin-small = { path = "../../small/core" }
 cortex-m-rt = "0.7"
 emballoc = { version = "0.3", features = ["portable_atomic"] }
 embassy-rp = { version = "0.10", features = ["rp2040", "critical-section-impl", "time-driver"] }
+bytemuck = "1"
 embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-futures = "0.1"
 embassy-time = "0.5"
 embedded-io = "0.7"
 

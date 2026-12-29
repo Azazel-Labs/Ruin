@@ -22,7 +22,7 @@ use esp_println::println;
 use esp_sync::NonReentrantMutex;
 use ruin_small::Area;
 use thermostat::app::App;
-use thermostat::paint::{Canvas, H, W, draw};
+use thermostat::paint::{Canvas, H, Processor, W, draw};
 
 /// The most pixels sent at a time, and their bytes.
 const PIXELS: usize = COLUMNS * H as usize;
@@ -102,27 +102,18 @@ impl Screen {
 
     /// Draws what changed in the page, and has it sent.
     pub fn draw(&mut self, app: &mut App) {
-        app.each_stale(|page, Area([l, t, r, b])| {
-            let mut x = l;
-            while x < r {
-                let area = Area([x, t, (x + COLUMNS as i32).min(r), b]);
-                let wide = (area.0[2] - x) as usize;
+        while let Some((page, area)) = app.next_stale() {
+            for strip in area.columns(COLUMNS as i32) {
                 let mut pixels = loop {
                     if let Some(pixels) = SHARED.with(|s| s.free.pop()) {
                         break pixels;
                     }
                 };
-                pixels.resize(wide * (b - t) as usize, 0);
-                let mut canvas = Canvas {
-                    pixels: &mut pixels,
-                    wide,
-                    area,
-                };
-                draw(page, &mut canvas);
-                self.give(Job::Strip(area, r, pixels));
-                x = area.0[2];
+                pixels.resize(PIXELS, 0);
+                draw(page, &mut Canvas::new(&mut pixels, strip), &mut Processor);
+                self.give(Job::Strip(strip, area.0[2], pixels));
             }
-        });
+        }
     }
 
     pub fn look(&mut self, way: u8) {
@@ -315,9 +306,9 @@ impl Display {
     /// Starts to send a strip, once the one before is sent. The area it's part of ends at `to`.
     fn show(&mut self, Area([l, t, r, b]): Area, to: i32, pixels: &[u16]) {
         let mut memory = self.spare.take().expect("memory for a strip");
-        memory.set_length(pixels.len() * 2);
         // From the top down, a column after another, and of each pixel the high byte first.
         let (wide, tall) = ((r - l) as usize, (b - t) as usize);
+        memory.set_length(wide * tall * 2);
         let columns = memory.as_mut_slice().chunks_exact_mut(tall * 2);
         for (x, column) in columns.take(wide).enumerate() {
             let column = column.as_chunks_mut::<2>().0;

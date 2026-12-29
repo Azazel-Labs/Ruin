@@ -13,8 +13,8 @@ It runs in an emulator of the Pico's chip, and hasn't run on a real one yet.
 
 The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the chip is Ruin's own flexbox layout with a small
-painter: 76 KB with everything in it, using 44 KB of memory. It lays out, draws and sends to the display only what changed,
-and between two looks at the buttons the chip sleeps.
+painter: 78 KB with everything in it, using 54 KB of memory. It lays out, draws and sends to the display only what changed,
+and sends one strip of the page while it draws the next. Between two looks at the buttons the chip sleeps.
 
 ## Running it
 
@@ -52,8 +52,8 @@ CI does both of these on each push:
 
 rp2040js is the chip. The pack on it is [ours](emulator/pack.mjs), from its schematic, and fails on a command that the
 display doesn't know, or that comes before the display is ready for it. The emulator counts the chip's cycles but not its
-waits for the flash, so its times are a little better than a real Pico's: the whole screen takes 76 ms, once, as it
-starts, and a new second on the clock about 7.
+waits for the flash, so its times are a little better than a real Pico's: the whole screen takes 23 ms, once, as it
+starts, of which 20 are what the display's bus needs.
 
 The animation is `node emulator/check.mjs --film`, then
 `python ../../scripts/webp-anim.py target/film tea-timer.webp --fps 20 --lossless --scale 2`. While the tea steeps it leaves
@@ -62,7 +62,7 @@ out most of the time.
 ## How it's made
 
 [`page.html`](page.html) can have [what small devices know](../small/README.md#a-page). What the timer does is Rust, in
-[`src/app.rs`](src/app.rs). The painter is [the ESP32's](../esp32/src/paint.rs), as its display takes the same colors.
+[`src/app.rs`](src/app.rs). The painter is [the one for 16-bit colors](../small/README.md#drawing-in-16-bit-colors).
 [`board`](board/src/main.rs) connects them to the chip through [embassy-rp](https://github.com/embassy-rs/embassy), so
 there's no `unsafe` code here.
 

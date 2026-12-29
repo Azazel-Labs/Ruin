@@ -4,16 +4,19 @@
 #![no_main]
 extern crate alloc;
 
+use core::mem::swap;
 use embassy_executor::Spawner;
+use embassy_futures::join::join;
 use embassy_rp::gpio::{Input, Level, Output, Pull};
-use embassy_rp::peripherals::SPI0;
+use embassy_rp::peripherals::{DMA_CH0, SPI0};
 use embassy_rp::spi::{self, Spi};
 use embassy_rp::uart::{self, UartTx};
+use embassy_rp::{bind_interrupts, dma};
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use embedded_io::Write;
 use ruin_small::Area;
 use tea_timer::app::App;
-use tea_timer::paint::W;
+use tea_timer::paint::{Canvas, Processor, W, draw};
 
 /// The most memory the app may ask for, and the rows drawn at a time.
 #[global_allocator]
@@ -25,8 +28,12 @@ fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
     loop {}
 }
 
+bind_interrupts!(struct Interrupts {
+    DMA_IRQ_0 => dma::InterruptHandler<DMA_CH0>;
+});
+
 struct Display {
-    spi: Spi<'static, SPI0, spi::Blocking>,
+    spi: Spi<'static, SPI0, spi::Async>,
     select: Output<'static>,
     data: Output<'static>,
 }
@@ -58,7 +65,8 @@ impl Display {
         self.command(0x21, &[]);
     }
 
-    fn show(&mut self, Area([l, t, r, b]): Area, pixels: &[u16]) {
+    /// Says where the pixels that come next go.
+    fn open(&mut self, Area([l, t, r, b]): Area) {
         let range = |a: i32, b: i32| {
             let ([a, b], [c, d]) = ((a as u16).to_be_bytes(), (b as u16 - 1).to_be_bytes());
             [a, b, c, d]
@@ -66,17 +74,47 @@ impl Display {
         self.command(0x2a, &range(l, r));
         self.command(0x2b, &range(t, b));
         self.command(0x2c, &[]);
-        self.select.set_low();
-        // High byte first.
-        for part in pixels.chunks(32) {
-            let mut bytes = [0; 64];
-            for (to, pixel) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(part) {
-                *to = pixel.to_be_bytes();
-            }
-            self.send(&bytes[..part.len() * 2]);
-        }
-        self.select.set_high();
     }
+
+    /// Sends pixels, whose high bytes are first. The chip does that by itself, and the program can go on meanwhile.
+    async fn show(&mut self, pixels: &[u16]) {
+        if !pixels.is_empty() {
+            self.select.set_low();
+            // It can't fail either.
+            _ = self.spi.write(bytemuck::cast_slice(pixels)).await;
+            self.select.set_high();
+        }
+    }
+}
+
+/// Draws what changed since the last time, and sends each strip of it while the next one is drawn. It says how many pixels
+/// those were.
+async fn show(app: &mut App, display: &mut Display, strips: &mut [[u16; W as usize * ROWS]; 2]) -> usize {
+    let [mut drawing, mut sending] = strips.each_mut();
+    // How many pixels there are in the strip that's to be sent, and in all.
+    let (mut ready, mut all) = (0, 0);
+    while let Some((page, area)) = app.next_stale() {
+        let mut first = true;
+        for strip in area.rows(ROWS as i32) {
+            let next = async {
+                let mut canvas = Canvas::new(drawing, strip);
+                draw(page, &mut canvas, &mut Processor);
+                for pixel in &mut *canvas.pixels {
+                    *pixel = pixel.to_be();
+                }
+                canvas.pixels.len()
+            };
+            (_, ready) = join(display.show(&sending[..ready]), next).await;
+            // The strips after an area's first go right below it.
+            if core::mem::take(&mut first) {
+                display.open(area);
+            }
+            swap(&mut drawing, &mut sending);
+            all += ready;
+        }
+    }
+    display.show(&sending[..ready]).await;
+    all
 }
 
 #[embassy_executor::main]
@@ -89,7 +127,7 @@ async fn main(_spawner: Spawner) {
     let mut config = spi::Config::default();
     config.frequency = 62_500_000;
     let mut display = Display {
-        spi: Spi::new_blocking_txonly(p.SPI0, p.PIN_18, p.PIN_19, config),
+        spi: Spi::new_txonly(p.SPI0, p.PIN_18, p.PIN_19, p.DMA_CH0, Interrupts, config),
         select: Output::new(p.PIN_17, Level::High),
         data: Output::new(p.PIN_16, Level::High),
     };
@@ -109,7 +147,7 @@ async fn main(_spawner: Spawner) {
     display.start().await;
 
     let mut app = App::new();
-    let mut strip = [0u16; W as usize * ROWS];
+    let mut strips = [[0; W as usize * ROWS]; 2];
     let mut frames = 0u32;
     // Fifty times a second: often enough to miss no press, and too seldom to see a button bounce.
     let mut ticks = Ticker::every(Duration::from_millis(20));
@@ -121,14 +159,8 @@ async fn main(_spawner: Spawner) {
         }
         if app.is_stale() {
             let updated = Instant::now();
-            let (mut sending, mut pixels) = (Duration::from_ticks(0), 0);
-            app.draw(&mut strip, |area, part| {
-                let at = Instant::now();
-                pixels += part.len();
-                display.show(area, part);
-                sending += at.elapsed();
-            });
-            let drawing = updated.elapsed() - sending;
+            let pixels = show(&mut app, &mut display, &mut strips).await;
+            let showing = updated.elapsed();
             frames += 1;
             if frames == 1 {
                 // Nobody sees what was in the display's memory before.
@@ -137,10 +169,9 @@ async fn main(_spawner: Spawner) {
             }
             _ = writeln!(
                 serial,
-                "frame {frames}: update {} us, draw {} us, send {} us, {pixels} pixels",
+                "frame {frames}: update {} us, draw and send {} us, {pixels} pixels",
                 (updated - began).as_micros(),
-                drawing.as_micros(),
-                sending.as_micros(),
+                showing.as_micros(),
             );
         }
         // Until then the chip sleeps.

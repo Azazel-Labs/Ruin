@@ -11,8 +11,8 @@ painter: about 66 KB in all on the [Playdate](../playdate/README.md).
 | [`inspect`](inspect/src/lib.rs), `ruin-small-inspect` | Lets `ruin inspect` on a computer [look into the page on the device](#looking-into-it). |
 | [`std`](std/src/lib.rs), `ruin-small-std` | What the layout code uses of Rust's `std`, for `bake` and `core`. |
 
-A device adds its painter, which draws `Page`'s boxes and letters on its kind of screen, its input, and what the page
-does. Each is a workspace of its own, with its chip's settings, that uses these by path. There's no `unsafe` code in
+A device adds its input, what the page does, and a painter, which draws `Page`'s boxes and letters on its kind of screen.
+For a screen with 16-bit colors there's [one here](#drawing-in-16-bit-colors). Each is a workspace of its own, with its chip's settings, that uses these by path. There's no `unsafe` code in
 them: a crate that wraps the device's own API does that part.
 
 ## A page
@@ -29,6 +29,39 @@ them: a crate that wraps the device's own API does that part.
 - Up to 254 elements and pieces of text, and as many different styles.
 
 Layout beyond that stops the build. What only the painter lacks, such as pictures elsewhere, shadows and animations, is left out.
+
+## Drawing in 16-bit colors
+
+[`ruin_small::color16`](core/src/color16.rs) draws the page for screens that take 16 bits a pixel. The
+[ESP32](../esp32/README.md), the [Raspberry Pi Pico](../pico/README.md), the [Analogue Pocket](../pocket/README.md), the
+[Nintendo DS](../nds/README.md), [NumWorks' calculators](../numworks/README.md) and [smart glasses](../glasses/README.md)
+use it. It needs nothing but a processor, and leaves room for what a device has besides.
+
+**A quicker way to fill or to draw letters** goes in the device's own `Brush`. It has two functions, `fill` for a part of a
+box and `letter`, and what a device leaves out is drawn as before. The program picks its brush as it's built, so there's
+nothing to choose while it runs, and a device without one uses `Processor`:
+
+```rust
+struct Blitter(/* the device's own */);
+
+impl Brush<i32> for Blitter {
+    fn fill(&mut self, canvas: &mut Canvas, part: Area, color: i32) {
+        // All of `part` is in the canvas. Its first pixel is `canvas.row(part, part.0[1])[0]`.
+    }
+}
+
+draw(page, &mut canvas, &mut Blitter(/* ... */));
+```
+
+A brush has to make the same pixels. [The ESP32's test](../esp32/tests/run.rs) of one compares them.
+
+**Sending the pixels** isn't part of the painter, as devices differ in more than how quick they are at it. A device takes
+each area that changed, cuts it into strips with `Area::rows` or `Area::columns`, and draws each in memory of its choice:
+
+- [The Pico](../pico/board/src/main.rs) has two strips' memory, and its DMA sends one while the processor draws in the other.
+- [The ESP32 with a screen of its own](../esp32/cyd/src/display.rs) draws on one core and sends on the other, in upright
+  strips, in step with the lines that the display is showing.
+- `color16::strips` is for a device that does one after the other.
 
 ## Looking into it
 
