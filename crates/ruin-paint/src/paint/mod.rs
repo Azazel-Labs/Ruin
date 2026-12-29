@@ -56,6 +56,7 @@ mod tables;
 mod text;
 mod text_decor;
 mod text_highlight;
+mod text_order;
 mod text_shadow;
 mod tile;
 mod tiling;
