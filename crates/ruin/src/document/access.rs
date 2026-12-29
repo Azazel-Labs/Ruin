@@ -784,10 +784,11 @@ impl Document {
         let aria_true = |name: &str| aria(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
         let tag = self.tag_name(node).unwrap_or("");
 
-        // Value.
+        // Value. A password's field hides it whatever its `role` says it is.
+        let secret = role == Role::PasswordInput || self.field_is_password(node);
         if role.is_text_input() || matches!(role, Role::SpinButton) {
             let v = self.value(node).unwrap_or("").to_owned();
-            n.value = Some(if role == Role::PasswordInput {
+            n.value = Some(if secret {
                 "\u{2022}".repeat(v.chars().count())
             } else {
                 v
@@ -877,7 +878,7 @@ impl Document {
         s.set(AccessStates::MULTISELECTABLE, multiple);
         s.set(AccessStates::MODAL, aria_true("aria-modal") || self.is_modal(node));
         s.set(AccessStates::BUSY, aria_true("aria-busy"));
-        s.set(AccessStates::PROTECTED, role == Role::PasswordInput);
+        s.set(AccessStates::PROTECTED, secret);
 
         n.live = match aria("aria-live").map(str::to_ascii_lowercase).as_deref() {
             Some("polite") => Some(Live::Polite),

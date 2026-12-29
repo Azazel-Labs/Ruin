@@ -236,3 +236,64 @@ fn another_page_is_read_from_its_title() {
     doc.update(viewport());
     assert_eq!(texts(h.narrator.update(&doc, USER)), ["!Game"]);
 }
+
+/// Whatever a password's field is in, and whatever `role` it has, nothing a screen reader is told of the page has what's
+/// typed in it.
+#[test]
+fn a_password_is_in_nothing_that_is_told_of_a_page() {
+    use crate::document::{Announcer, FocusFrom};
+    let pages = [
+        "<label>Password <input id=p type=password></label>",
+        "<label for=p>Password</label> <input id=p type=password>",
+        "<p>Password: <input id=p type=password></p>",
+        "<div>Password: <input id=p type=password></div>",
+        "<ul><li>Password <input id=p type=password></li></ul>",
+        "<table><tr><td>Password <input id=p type=password></td></tr></table>",
+        "<div role=group aria-label=Account><input id=p type=password aria-label=Password></div>",
+        "<div aria-live=polite>Password <input id=p type=password></div>",
+        "<div role=alert>Password <input id=p type=password></div>",
+        "<div tabindex=0>Password <input id=p type=password></div>",
+        "<label>Password <input id=p type=password aria-describedby=h></label><p id=h>At least 8</p>",
+        // Two fields of one label, and names and descriptions that lead to a field.
+        "<label>Name <input> and password <input id=p type=PASSWORD></label>",
+        "<button aria-labelledby='t p' aria-describedby=p><b id=t>Go</b></button><input id=p type=password>",
+        "<h2>Your <input id=p type=password></h2><a href=x>In <input type=password value=hunter2></a>",
+        // Another role than its own.
+        "<label>Password <input id=p type=password role=textbox></label>",
+        "<label>Password <input id=p type=password role=searchbox></label>",
+        "<label>Password <input id=p type=password role=combobox></label>",
+        "<label>Password <input id=p type=password role=spinbutton></label>",
+        "<label>Password <input id=p type=password role=button></label>",
+    ];
+    for page in pages {
+        let mut h = Heard::new(page);
+        let mut announcer = Announcer::default();
+        let mut told: Vec<String> = h.after(|_| {});
+        let mut look = |h: &mut Heard, told: &mut Vec<String>| {
+            let tree = h.doc.access_tree(USER);
+            told.extend(announcer.update(&tree).into_iter().map(|a| a.text));
+            told.extend(tree.iter().map(|n| format!("{n:?}")));
+            told.extend(texts(h.narrator.read_focus(&h.doc, USER)));
+            told.extend(texts(h.narrator.read_page(&h.doc, USER)));
+        };
+        look(&mut h, &mut told);
+        let field = h.doc.element_by_id("p").unwrap();
+        told.extend(h.after(|d| _ = d.focus(USER, Some(field), FocusFrom::Keyboard)));
+        for typed in ["h", "unter", "2"] {
+            let said = h.types(typed);
+            told.extend(said);
+            look(&mut h, &mut told);
+        }
+        assert_eq!(h.doc.value(field), Some("hunter2"), "{page}");
+        told.extend(h.tab());
+        look(&mut h, &mut told);
+        assert!(
+            told.iter()
+                .any(|t| t.contains("assword") || t.contains("Go") || t.contains("Your")),
+            "{page}"
+        );
+        for t in &told {
+            assert!(!t.contains("unter"), "{page}: {t}");
+        }
+    }
+}

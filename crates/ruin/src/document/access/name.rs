@@ -120,7 +120,7 @@ impl Document {
         }
         let inner = how.inner();
         // An embedded control adds its value, not its name: a text field its text, a select its
-        // choice, a checkbox nothing.
+        // choice, a checkbox nothing. A password isn't said, nor how long it is.
         match tag {
             "input" | "textarea" => {
                 let kind = self.attr(c, "type").unwrap_or("").to_ascii_lowercase();
@@ -128,7 +128,9 @@ impl Document {
                     kind.as_str(),
                     "checkbox" | "radio" | "button" | "submit" | "reset" | "image"
                 ) {
-                    push_words(out, self.value(c).unwrap_or(""));
+                    if !self.field_is_password(c) {
+                        push_words(out, self.value(c).unwrap_or(""));
+                    }
                     return;
                 }
                 if matches!(kind.as_str(), "checkbox" | "radio") {
