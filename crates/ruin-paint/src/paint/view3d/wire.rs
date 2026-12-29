@@ -4,7 +4,7 @@
 use super::math::{add, along, cross, scale, sides, sub, unit};
 use super::render3d::Frame3d;
 use super::scene::Transform;
-use super::{Camera, Draw3d, Vec3, World};
+use super::{Camera, Draw3d, Vec3, World, cut};
 
 /// Points round a cone's mouth or a cylinder's end that lines run from.
 const RIBS: usize = 4;
@@ -81,28 +81,47 @@ impl Draw3d<'_> {
 
     /// A cylinder from `a` to `b`, the middles of its flat ends, as its edges.
     pub fn wire_cylinder(&mut self, a: Vec3, b: Vec3, radius: f32) -> &mut Self {
-        let Some(way) = unit(sub(b, a)) else {
-            return self;
-        };
-        self.wires(|d| {
-            for end in [a, b] {
-                d.ring(end, World(radius)).normal(way);
-            }
-            for s in ribs(way) {
-                d.segment(along(a, s, radius), along(b, s, radius));
-            }
-        })
+        self.wire_cut_cone(a, b, [radius; 2])
     }
 
     /// A cone from its point `tip` to its open end, a circle of `radius` round `base`, as its edges: a spot light.
     pub fn wire_cone(&mut self, tip: Vec3, base: Vec3, radius: f32) -> &mut Self {
-        let Some(way) = unit(sub(base, tip)) else {
+        self.wire_cut_cone(tip, base, [0.0, radius])
+    }
+
+    /// A cone from `a` to `b` with its top cut off, a circle of `radii[0]` round `a` and one of `radii[1]` round `b`, as its
+    /// edges: a spot light with a wide lamp, a sound's reach. [`Draw3d::cut_cone`] draws it solid.
+    pub fn wire_cut_cone(&mut self, a: Vec3, b: Vec3, radii: [f32; 2]) -> &mut Self {
+        let Some(way) = unit(sub(b, a)).filter(|_| cut::cone(radii)) else {
             return self;
         };
         self.wires(|d| {
-            d.ring(base, World(radius)).normal(way);
+            for (end, radius) in [a, b].into_iter().zip(radii) {
+                if radius > 0.0 {
+                    d.ring(end, World(radius)).normal(way);
+                }
+            }
             for s in ribs(way) {
-                d.segment(tip, along(base, s, radius));
+                d.segment(along(a, s, radii[0]), along(b, s, radii[1]));
+            }
+        })
+    }
+
+    /// A pyramid from `a` to `b` with its top cut off, as its edges: `sizes` is how wide and how deep it is at `a` and at `b`,
+    /// the width along `across`. [`Draw3d::cut_pyramid`] draws it solid, and [`Draw3d::wire_frustum`] is the one that a
+    /// camera sees.
+    pub fn wire_cut_pyramid(&mut self, a: Vec3, b: Vec3, sizes: [[f32; 2]; 2], across: Vec3) -> &mut Self {
+        let Some(c) = cut::corners(a, b, sizes, across) else {
+            return self;
+        };
+        self.wires(|d| {
+            // An end that's a point has no edges of its own.
+            for (i, _) in sizes.iter().enumerate().filter(|(_, s)| **s != [0.0; 2]) {
+                let i = i * 4;
+                d.polygon(&[c[i], c[i + 1], c[i + 3], c[i + 2]]);
+            }
+            for i in 0..4 {
+                d.segment(c[i], c[i + 4]);
             }
         })
     }

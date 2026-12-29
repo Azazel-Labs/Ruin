@@ -1,6 +1,6 @@
 //! What a level editor draws with: a camera turned by hand, shapes as their edges, and how lines, labels and meshes show.
 
-use super::super::math::{distance, dot, sub};
+use super::super::math::{add, cross, distance, dot, sub, unit};
 use super::super::orbit::Orbit;
 use super::*;
 
@@ -118,12 +118,125 @@ fn wire_shapes_are_lines_of_the_right_size() {
         3.0,
         4.0,
     );
+    boxed(
+        &shape(&|d| _ = d.wire_cut_cone([0.0, 2.0, 0.0], [0.0, -2.0, 0.0], [2.5, 1.5])),
+        5.0,
+        4.0,
+    );
+    let sizes = [[6.0, 3.0], [2.0, 1.0]];
+    boxed(
+        &shape(&|d| _ = d.wire_cut_pyramid([0.0, -2.0, 0.0], [0.0, 2.0, 0.0], sizes, [1.0, 0.0, 0.0])),
+        6.0,
+        4.0,
+    );
+    // Its width runs the other way.
+    boxed(
+        &shape(&|d| _ = d.wire_cut_pyramid([0.0, -2.0, 0.0], [0.0, 2.0, 0.0], sizes, [0.0, 0.5, 1.0])),
+        3.0,
+        4.0,
+    );
     // One with no length is the ball both ends are, and a cone or cylinder with none is nothing.
     boxed(&shape(&|d| _ = d.wire_capsule([0.0; 3], [0.0; 3], 2.0)), 4.0, 4.0);
     assert!(shape(&|d| _ = d.wire_cone([0.0; 3], [0.0; 3], 2.0)).shapes().is_empty());
     // The fill is as it was.
     let after = shape(&|d| _ = d.wire_sphere([0.0; 3], 1.0).sphere([0.0; 3], World(1.0)));
     assert!(after.shapes().last().unwrap().fill.is_some());
+}
+
+/// How much room a closed mesh takes up, whose triangles all face out.
+fn room(mesh: &Mesh) -> f32 {
+    let at = |i: u32| mesh.points()[i as usize];
+    let parts = mesh.triangles().iter().map(|t| {
+        let [a, b, c] = t.map(at);
+        dot(a, cross(b, c)) / 6.0
+    });
+    parts.sum()
+}
+
+#[test]
+fn cut_cones_and_pyramids_are_closed_and_the_right_size() {
+    use std::f32::consts::PI;
+    // A way that's square to no axis, away from the middle.
+    let (a, b) = ([1.0, 2.0, 3.0], [3.0, 5.0, 9.0]);
+    let near = |mesh: Mesh, want: f32| {
+        let got = room(&mesh);
+        assert!((got / want - 1.0).abs() < 0.01, "{got} isn't {want}");
+        for t in mesh.triangles() {
+            let [p, q, r] = t.map(|i| mesh.points()[i as usize]);
+            let face = unit(cross(sub(q, p), sub(r, p))).expect("every triangle has an area");
+            for i in t {
+                let n = mesh.normal(*i as usize).expect("every corner is lit");
+                assert!(dot(n, face) > 0.95, "{n:?} isn't the way {face:?} faces");
+            }
+        }
+    };
+    // 7 long, and a third of that for a whole one.
+    for [r, s] in [[2.0, 1.0], [1.0, 2.0], [0.0, 2.0], [2.0, 0.0], [1.5, 1.5]] {
+        let want = PI * 7.0 / 3.0 * (r * r + r * s + s * s);
+        near(Mesh::cut_cone(a, b, [r, s]), want);
+    }
+    for sizes in [
+        [[4.0, 2.0], [2.0, 1.0]],
+        [[1.0, 1.0], [3.0, 5.0]],
+        [[0.0; 2], [3.0, 2.0]],
+        [[3.0, 2.0], [0.0; 2]],
+        [[3.0, 2.0], [3.0, 0.0]],
+        [[3.0, 2.0]; 2],
+    ] {
+        let [[w, d], [x, e]] = sizes;
+        // Simpson's rule: right for what narrows evenly.
+        let want = 7.0 / 6.0 * (w * d + x * e + (w + x) * (d + e));
+        for across in [[1.0, 0.0, 0.0], [0.0; 3], sub(b, a), [f32::NAN; 3]] {
+            near(Mesh::cut_pyramid(a, b, sizes, across), want);
+        }
+    }
+    let x = [1.0, 0.0, 0.0];
+    for none in [
+        Mesh::cut_cone(a, a, [1.0; 2]),
+        Mesh::cut_cone(a, b, [0.0; 2]),
+        Mesh::cut_cone(a, b, [-1.0, 1.0]),
+        Mesh::cut_cone(a, b, [1.0, f32::INFINITY]),
+        Mesh::cut_cone(a, [f32::NAN; 3], [1.0; 2]),
+        Mesh::cut_pyramid(a, a, [[1.0; 2]; 2], x),
+        Mesh::cut_pyramid(a, b, [[0.0; 2]; 2], x),
+        Mesh::cut_pyramid(a, b, [[1.0, -1.0], [1.0; 2]], x),
+    ] {
+        assert!(none.triangles().is_empty());
+    }
+}
+
+#[test]
+fn cut_solids_are_filled_and_picked() {
+    let look = Camera::look_at([0.0, 0.0, 100.0], [0.0; 3]).orthographic(20.0);
+    let (a, b) = ([0.0, -3.0, 0.0], [0.0, 3.0, 0.0]);
+    let v = record(look, |d| {
+        d.fill(GREEN).stroke(Stroke::px(1.0).color(RED));
+        d.pick(1)
+            .cut_cone(add(a, [-4.0, 0.0, 0.0]), add(b, [-4.0, 0.0, 0.0]), [2.0, 1.0]);
+        d.pick(2).cut_pyramid(
+            add(a, [4.0, 0.0, 0.0]),
+            add(b, [4.0, 0.0, 0.0]),
+            [[4.0; 2], [2.0; 2]],
+            [1.0, 0.0, 0.0],
+        );
+        // Nothing to draw.
+        d.cut_cone(a, a, [1.0; 2]);
+    });
+    assert_eq!(v.shapes().len(), 2);
+    let ink = shot(&v).ink();
+    let (x, y) = (BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0);
+    for (got, want) in ink.iter().zip([x - 60.0, y - 30.0, x + 60.0, y + 30.0]) {
+        assert!((got - want).abs() <= 1.6, "{ink:?}");
+    }
+    // In the middle of each, and beside its narrow end.
+    for (at, id) in [
+        ([-40.0, 0.0], Some(1)),
+        ([40.0, 0.0], Some(2)),
+        ([-55.0, -25.0], None),
+        ([55.0, -25.0], None),
+    ] {
+        assert_eq!(v.pick(BOX, [x + at[0], y + at[1]], 0.0), id, "{at:?}");
+    }
 }
 
 #[test]

@@ -13,6 +13,7 @@
 //! shrink with distance), or a fraction of the view's height. Shapes are drawn in the order they were recorded,
 //! each over those before it.
 
+mod cut;
 pub mod fit;
 pub mod flat;
 pub mod gizmo;

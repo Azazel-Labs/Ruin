@@ -34,9 +34,11 @@ const DARK: u32 = 0x434f61;
 const UP: Vec3 = [0.0, 1.0, 0.0];
 
 /// How many views there are, and which has the cube.
-const VIEWS: usize = CART + 1 + charts::VIEWS;
+const VIEWS: usize = SOLIDS + 1;
 const CUBE: usize = 14;
 const CART: usize = 15;
+/// The cones and pyramids, after the charts.
+const SOLIDS: usize = CART + 1 + charts::VIEWS;
 /// Those with handles: the light, the camera, the road, the dial, the joint and the cloud.
 const HANDLED: [usize; 6] = [0, 1, 3, 4, 5, 12];
 
@@ -238,6 +240,7 @@ impl Shown {
                 ],
             ),
             CART => self.cart(t, camera, d),
+            SOLIDS => solids(d),
             _ => self.charts.draw(view - CART - 1, camera, d),
         }
     }
@@ -400,6 +403,29 @@ fn shapes(d: &mut Draw3d<'_>) {
     d.wire_cone([3.0, 1.7, 0.5], [3.0, 0.0, 0.5], 0.65);
 }
 
+/// Whole, and with their tops cut off: solid in front, in lines behind.
+fn solids(d: &mut Draw3d<'_>) {
+    const WIDE: [f32; 2] = [1.2, 1.2];
+    let kinds = [
+        (-2.55, BLUE, [0.65, 0.0], WIDE),
+        (-0.85, BLUE, [0.65, 0.38], WIDE),
+        (0.85, GOLD, [0.0; 2], [0.7, 0.7]),
+        (2.55, GOLD, [0.0; 2], [0.0, 0.0]),
+    ];
+    for (x, color, radii, top) in kinds {
+        let ends = |z: f32| ([x, 0.0, z], [x, 1.3, z]);
+        let ((a, b), (c, e)) = (ends(0.9), ends(-1.2));
+        d.fill(hex(color)).stroke(line(color, 1.5).hidden(0.25));
+        if radii[0] > 0.0 {
+            d.cut_cone(a, b, radii);
+            d.no_fill().wire_cut_cone(c, e, radii);
+        } else {
+            d.cut_pyramid(a, b, [WIDE, top], [1.0, 0.0, 0.0]);
+            d.no_fill().wire_cut_pyramid(c, e, [WIDE, top], [1.0, 0.0, 0.0]);
+        }
+    }
+}
+
 fn rig(t: f32, d: &mut Draw3d<'_>) {
     let wave = 0.25 * (t * 4.0).sin();
     let joints = [
@@ -526,6 +552,7 @@ impl VisualizersDemo {
             (1.05, 28.0, 20.0, 10.8),
             (0.2, 24.0, 38.0, 12.2),
             (0.75, 28.0, 34.0, 10.0),
+            (0.55, 20.0, 22.0, 10.0),
         ];
         let looks = looks.map(|(y, yaw, pitch, far)| {
             Orbit::new([0.0, y, 0.0], yaw, pitch, far)
