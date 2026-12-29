@@ -568,8 +568,7 @@ impl Document {
                 !added
             });
         }
-        // What's in content left out isn't laid out, and boxes whose content is left out now, or put back, are made
-        // again.
+        // What's in content left out isn't laid out, and boxes whose content is left out or put back are made again.
         let mut turned = std::mem::take(&mut self.skip.turned);
         skip::turn(&self.tree, frame, &self.layouter, moved, &mut turned);
         // The scroll containers in them come or go.
