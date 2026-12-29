@@ -125,7 +125,9 @@ class GitHub:
         return found[0] if found else None
 
     def follows(self, old, new):
-        """Whether `new` has `old` behind it, so a branch at `old` can move to it."""
+        """Whether `new` has `old` behind it, so a branch at `old` can move to it. No branch, None, has nothing behind it."""
+        if new is None:
+            return old is None
         return old is None or subprocess.run(["git", "-C", self.root, "merge-base", "--is-ancestor", old, new]).returncode == 0
 
     def checks(self, workflows, sha):

@@ -552,6 +552,18 @@ class Fixes(unittest.TestCase):
             gauntlet.go(self.repo, commit, words)
         return out.getvalue()
 
+    def test_the_first_release_makes_its_branch(self):
+        self.repo.git("tag", "v0.6.0", self.release)
+        self.repo.git("push", "--quiet", "origin", ":refs/heads/stabilize")
+        sha = self.land("changes/b.new.md", "**B is here.** It's new.")
+        self.assertIn(f"made of {sha[:8]}", self.go(sha))
+        with unittest.mock.patch.object(gauntlet, "stable"), unittest.mock.patch.object(gauntlet.hopper, "step"):
+            with unittest.mock.patch.object(gauntlet, "run_stage") as run:
+                gauntlet.step(self.repo, lambda said: None)
+        candidate = self.repo.tip("stabilize")
+        self.assertEqual(self.repo.git("rev-parse", f"{candidate}^"), sha)
+        self.assertEqual(run.call_args.args[4], candidate)
+
     def test_a_go(self):
         with self.assertRaisesRegex(SystemExit, "0.6.0 is under way"):
             self.go("HEAD")
