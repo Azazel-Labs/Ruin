@@ -17,7 +17,8 @@ pub enum PartTest {
     Any(Vec<Vec<PartTest>>),
     /// None does: `:not()`.
     None(Vec<Vec<PartTest>>),
-    /// It's the `::highlight()` of this name. Those have no box to ask: their rules are kept by name.
+    /// It's the `::highlight()` of this name. Those have no box to ask: their rules are kept by name. Or it's the part
+    /// of a scroll bar of this name, or one where the name says (`vertical`, `start`).
     Named(Atom),
 }
 
@@ -106,6 +107,7 @@ impl PseudoElement {
         Self::ScrollButtons,
         Self::ControlPart,
         Self::Backdrop,
+        Self::Scrollbar,
     ];
 
     /// The four buttons a scroll container can have, in box order.
@@ -130,8 +132,8 @@ impl PseudoElement {
     /// The kinds of rule that are for this pseudo-element: `::scroll-button(*)`'s are for each of the four.
     pub(crate) fn kinds(self) -> &'static [u32] {
         const EACH: [u32; 4] = [14, 15, 16, 17];
-        const OWN: [u32; 27] = {
-            let (mut own, mut i) = ([0; 27], 0);
+        const OWN: [u32; 28] = {
+            let (mut own, mut i) = ([0; 28], 0);
             while i < own.len() {
                 own[i] = i as u32;
                 i += 1;
@@ -312,9 +314,10 @@ mod tests {
                 | PseudoElement::Highlight
                 | PseudoElement::ScrollButtons
                 | PseudoElement::ControlPart
-                | PseudoElement::Backdrop => {}
+                | PseudoElement::Backdrop
+                | PseudoElement::Scrollbar => {}
             }
         }
-        assert_eq!(PseudoElement::ALL.len(), 27);
+        assert_eq!(PseudoElement::ALL.len(), 28);
     }
 }

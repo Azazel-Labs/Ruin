@@ -25,6 +25,7 @@ mod supports;
 mod text_fill;
 mod text_stroke;
 mod tree_counting;
+mod web_bars;
 mod wide;
 mod wpt;
 

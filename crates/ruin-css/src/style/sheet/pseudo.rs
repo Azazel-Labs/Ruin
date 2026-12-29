@@ -1,5 +1,5 @@
-//! Rules for `::placeholder`, `::first-letter`, `::first-line`, and `::selection` and the other highlights, which only
-//! some properties apply to: a rule for one keeps those of its declarations, the others reported, apart from the rule for
+//! Rules for `::placeholder`, `::first-letter`, `::first-line`, `::selection` and the other highlights, and the parts of
+//! scroll bars on a page of the web's, which only some properties apply to: a rule for one keeps those of its declarations, the others reported, apart from the rule for
 //! the elements its other selectors style.
 
 use super::{Declaration, Moment, Rule};
@@ -7,9 +7,10 @@ use crate::dom::{Diagnostic, SourceId};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{PseudoElement, Selector};
 use crate::style::token::lowercase;
+use crate::style::values::BgImage;
 
 /// The pseudo-elements only some properties apply to.
-const LIMITED: [PseudoElement; 8] = [
+const LIMITED: [PseudoElement; 9] = [
     PseudoElement::Placeholder,
     PseudoElement::Selection,
     PseudoElement::TargetText,
@@ -18,6 +19,7 @@ const LIMITED: [PseudoElement; 8] = [
     PseudoElement::Highlight,
     PseudoElement::FirstLetter,
     PseudoElement::FirstLine,
+    PseudoElement::Scrollbar,
 ];
 
 /// What `::first-letter` takes besides `color`, `float` and `opacity`, or those they're the longhands of: what a
@@ -58,6 +60,27 @@ const FIRST_LINE: [&str; 13] = [
     "word-spacing",
     "-webkit-text-fill-color",
     "-webkit-text-stroke",
+];
+
+/// What the parts of a scroll bar take, or those they're the longhands of: `border` but for its image, and `background`
+/// but for a picture.
+const SCROLLBAR: [&str; 16] = [
+    "appearance",
+    "background",
+    "border",
+    "box-shadow",
+    "color",
+    "color-scheme",
+    "display",
+    "font",
+    "height",
+    "line-height",
+    "margin",
+    "max",
+    "min",
+    "padding",
+    "width",
+    "-webkit-appearance",
 ];
 
 /// What `::selection`, `::highlight()` and the other highlights take: what draws text another way and moves none of it.
@@ -167,6 +190,10 @@ pub(super) fn push(
                     "::first-line",
                     "it takes color, and the font, text and background properties, letter-spacing, word-spacing, line-height and vertical-align",
                 ),
+                PseudoElement::Scrollbar => (
+                    "::-webkit-scrollbar",
+                    "it and its parts take sizes, margins, padding, borders, colors, gradients, shadows and `display`",
+                ),
                 highlight => (
                     match highlight {
                         PseudoElement::TargetText => "::target-text",
@@ -209,6 +236,14 @@ fn applies(element: PseudoElement, decl: &Decl) -> bool {
         name.strip_prefix(p)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
     };
+    if element == PseudoElement::Scrollbar {
+        // Lengths may be of its font, which draws nothing itself.
+        let picture = |i: &BgImage| !matches!(i, BgImage::Gradient(_));
+        return SCROLLBAR.into_iter().any(of)
+            && !matches!(name, "border-collapse" | "border-spacing")
+            && !name.starts_with("border-image")
+            && !matches!(decl, Decl::BackgroundImage(Some(layers)) if layers.iter().any(picture));
+    }
     if element == PseudoElement::FirstLine {
         return name == "color" || FIRST_LINE.into_iter().any(of);
     }

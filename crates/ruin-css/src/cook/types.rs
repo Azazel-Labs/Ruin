@@ -823,7 +823,7 @@ mod selector {
             ScrollMarker, ScrollButtonUp, ScrollButtonRight, ScrollButtonDown, ScrollButtonLeft,
             ScrollButtonBlockStart, ScrollButtonInlineStart, ScrollButtonInlineEnd, ScrollButtonBlockEnd,
             FirstLetter, FirstLine, TargetText, SpellingError, GrammarError, Highlight, ScrollButtons, ControlPart,
-            Backdrop,
+            Backdrop, Scrollbar,
         }
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,

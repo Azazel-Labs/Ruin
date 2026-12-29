@@ -395,7 +395,7 @@ fn parse_any_sheet(
                 if lower == "supports" {
                     let open = header;
                     let condition = if open < end && matches!(toks[open].tok, Tok::LBrace) {
-                        supports::evaluate(text, &toks[i + 1..open], atoms)
+                        supports::evaluate(text, &toks[i + 1..open], atoms, place.is_on_web())
                     } else {
                         None
                     };
@@ -647,7 +647,21 @@ fn parse_any_sheet(
                 }
                 let body = &toks[open + 1..close.min(limit)];
                 let mut selector_warnings = Vec::new();
-                match selector::parse_list_reported(&toks[start..open], atoms, &mut selector_warnings) {
+                let list = &toks[start..open];
+                let parsed = if place.is_on_web() && selector::has_web_parts(list) {
+                    let mut unused = Vec::new();
+                    let parsed = selector::parse_web_list(list, atoms, &mut selector_warnings, &mut unused);
+                    for e in unused {
+                        let message = format!("{}; the selector is ignored", e.message);
+                        diags.push(Diagnostic::warning("unsupported-selector", source, at(e.span), message));
+                    }
+                    parsed
+                } else {
+                    selector::parse_list_reported(list, atoms, &mut selector_warnings)
+                };
+                match parsed {
+                    // All it's for is what Ruin has none of.
+                    Ok(selectors) if selectors.is_empty() => imports.close(),
                     Ok(selectors) => {
                         imports.close();
                         parse_block_into(text, body, source, base, diags, &mut decls, &mut block);
@@ -664,7 +678,7 @@ fn parse_any_sheet(
                         };
                         pseudo::push(&mut rules, rule, text, source, base, diags);
                     }
-                    Err(e) if scrollbars.take(&toks[start..open], &e, diags) => {}
+                    Err(e) if !place.is_on_web() && scrollbars.take(list, &e, diags) => {}
                     Err(e) => {
                         let espan = if e.span == Span::default() {
                             toks[start].span
@@ -1213,7 +1227,7 @@ pub fn decl_error(
 
 /// Whether `text`, an `@supports` condition, holds; `None` when it isn't one.
 pub(crate) fn supports(text: &str, atoms: &mut Atoms) -> Option<bool> {
-    supports::evaluate(text, &tokenize(text), atoms)
+    supports::evaluate(text, &tokenize(text), atoms, false)
 }
 
 /// The keyword of `syntax` that `value`, one word, is likely a typo of.

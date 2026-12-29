@@ -30,6 +30,7 @@ mod text_fit;
 mod text_spacing;
 mod transforms;
 mod user_select;
+mod web_bars;
 mod will_change;
 mod window_drag;
 mod writing;
@@ -74,6 +75,7 @@ pub use transforms::{
     TransformBox,
 };
 pub use user_select::UserSelect;
+pub use web_bars::{BarBox, BarState, WebBars};
 pub use will_change::WillChange;
 pub use window_drag::WindowDrag;
 pub use writing::{TextCombine, TextOrientation, WritingMode};

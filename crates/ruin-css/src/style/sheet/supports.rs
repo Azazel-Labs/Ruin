@@ -7,8 +7,9 @@ use crate::style::token::{Tok, Token, name_eq};
 
 use super::{components, declaration};
 
-/// None is an invalid condition; unknown, balanced future syntax is a false general-enclosed.
-pub(super) fn evaluate(text: &str, toks: &[Token<'_>], atoms: &mut Atoms) -> Option<bool> {
+/// None is an invalid condition; unknown, balanced future syntax is a false general-enclosed. `web` says that the sheet
+/// is on a page of the web's ([`Place::on_web`](super::Place::on_web)).
+pub(super) fn evaluate(text: &str, toks: &[Token<'_>], atoms: &mut Atoms, web: bool) -> Option<bool> {
     let ends = components::ends(toks)?;
     let mut values = vec![false; toks.len()];
     // Children precede parents. Deep parentheses do not consume the call stack.
@@ -18,6 +19,9 @@ pub(super) fn evaluate(text: &str, toks: &[Token<'_>], atoms: &mut Atoms) -> Opt
             Tok::LParen => {
                 values[i] = condition(toks, i + 1, ends[i], &ends, &values)
                     .unwrap_or_else(|| supported_declaration(text, &inner[..inner.len() - 1]));
+            }
+            Tok::Function(f) if name_eq(f, "selector") && web && selector::has_web_parts(inner) => {
+                values[i] = selector::web_supported(&inner[..inner.len() - 1], atoms);
             }
             Tok::Function(f) if name_eq(f, "selector") => {
                 let mut warnings = Vec::new();

@@ -43,6 +43,8 @@ pub(super) struct Imports {
     cooked: Option<Arc<Cooked>>,
     /// Whether the page's markup was read from it.
     pub was_cooked: bool,
+    /// Whether the page is one of the web's ([`Place::on_web`]).
+    pub web: bool,
 }
 
 impl Imports {

@@ -5,6 +5,8 @@ use crate::document::{Button, Input, Pointer, Severity, User, Viewport};
 
 use super::*;
 
+mod web_bars;
+
 const VIEW: Viewport = Viewport {
     width: 400.0,
     height: 300.0,

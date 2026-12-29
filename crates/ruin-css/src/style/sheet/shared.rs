@@ -22,6 +22,8 @@ pub struct SharedSheet {
     origin: Origin,
     /// The sheet's address: its own are from there.
     address: Option<Arc<str>>,
+    /// Whether it's on a page of the web's, where it may have rules that others don't.
+    web: bool,
     parsed: OnceLock<Parsed>,
 }
 
@@ -98,14 +100,13 @@ pub fn read_sheet_in(
     if text.len() < SHARED_FROM || !place.is_plain() {
         return (read(atoms, diags), None);
     }
-    let address = place.address();
+    let (address, web) = (place.address(), place.is_on_web());
     let found = {
         let mut sheets = SHEETS.lock().unwrap_or_else(PoisonError::into_inner);
         sheets.retain(|s| s.strong_count() > 0);
-        sheets
-            .iter()
-            .filter_map(Weak::upgrade)
-            .find(|s| s.base == base && s.origin == origin && s.address.as_ref() == address && *s.text == *text)
+        sheets.iter().filter_map(Weak::upgrade).find(|s| {
+            (s.base, s.origin, s.web) == (base, origin, web) && s.address.as_ref() == address && *s.text == *text
+        })
     };
     let Some(shared) = found else {
         let shared = Arc::new(SharedSheet {
@@ -113,6 +114,7 @@ pub fn read_sheet_in(
             base,
             origin,
             address: address.cloned(),
+            web,
             parsed: OnceLock::new(),
         });
         SHEETS

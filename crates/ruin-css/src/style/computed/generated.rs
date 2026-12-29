@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::ComputedStyle;
+use super::{ComputedStyle, WebBars};
 
 /// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +44,8 @@ pub struct Generated {
     pub first_letter: Option<Box<ComputedStyle>>,
     /// The element's `::first-line`, likewise.
     pub first_line: Option<Box<ComputedStyle>>,
+    /// Its scroll bars, on a page of the web's that styles them ([`ComputedStyle::web_bars`]).
+    pub bars: Option<Box<WebBars>>,
 }
 
 /// The styles of `::scroll-button()`, `::scroll-marker-group` and `::scroll-marker`: boxes that aren't in their
@@ -72,8 +74,8 @@ impl ScrollParts {
 }
 
 impl Generated {
-    /// Whether the boxes in the element itself are styled alike: those beside it are laid out, and change, by
-    /// themselves.
+    /// Whether the boxes in the element itself are styled alike, and its scroll bars take as much room: those beside it
+    /// are laid out, and change, by themselves.
     pub(crate) fn same_inside(a: Option<&Self>, b: Option<&Self>) -> bool {
         fn inside(g: Option<&Generated>) -> [Option<&ComputedStyle>; 6] {
             g.map_or([None; 6], |g| {
@@ -83,6 +85,9 @@ impl Generated {
                 [before, after, marker, backdrop, letter, line]
             })
         }
+        let bars = |g: Option<&'_ Generated>| g.is_some_and(|g| g.bars.is_some());
         inside(a) == inside(b)
+            && (!(bars(a) || bars(b))
+                || WebBars::same_room(a.and_then(|g| g.bars.as_deref()), b.and_then(|g| g.bars.as_deref())))
     }
 }

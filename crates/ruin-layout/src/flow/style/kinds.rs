@@ -155,6 +155,45 @@ impl ContainingBlockClaims {
     }
 }
 
+/// How much room a box keeps for its scrollbars where it always has them ([`Overflow::Scroll`]), to a 64th of a pixel and
+/// at most 1023 pixels.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Scrollbars {
+    /// The vertical bar's, in 64ths of a pixel.
+    width: u16,
+    /// The horizontal bar's, in the same.
+    height: u16,
+}
+
+impl Scrollbars {
+    /// No room, as for those over the content.
+    pub const NONE: Scrollbars = Scrollbars { width: 0, height: 0 };
+
+    /// `width` pixels for the vertical one, and `height` for the horizontal one.
+    pub fn new(width: f32, height: f32) -> Scrollbars {
+        let [width, height] = [width, height].map(|px| (px * 64.0 + 0.5) as u16);
+        Scrollbars { width, height }
+    }
+
+    /// How wide the vertical one is, in pixels.
+    pub fn width(self) -> f32 {
+        f32::from(self.width) / 64.0
+    }
+
+    /// How high the horizontal one is, in pixels.
+    pub fn height(self) -> f32 {
+        f32::from(self.height) / 64.0
+    }
+
+    /// The other way round, for a box whose lines run down the page.
+    pub fn transpose(self) -> Scrollbars {
+        Scrollbars {
+            width: self.height,
+            height: self.width,
+        }
+    }
+}
+
 /// Specifies whether size styles for this node are assigned to the node's "content box" or "border box"
 ///
 /// - The "content box" is the node's inner size excluding padding, border and margin
@@ -184,10 +223,10 @@ pub enum BoxSizing {
 /// the main ones being:
 ///
 ///   - The automatic minimum size Flexbox/CSS Grid items with non-`Visible` overflow is `0` rather than being content based
-///   - `Overflow::Scroll` nodes have space in the layout reserved for a scrollbar (width controlled by the `scrollbar_width` property)
+///   - `Overflow::Scroll` nodes have space in the layout reserved for a scrollbar (how much is controlled by the `scrollbars` property)
 ///
 /// Here are only the layout related secondary effects, not drawing. The amount of space reserved for
-/// a scrollbar is controlled by the `scrollbar_width` property. If this is `0` then `Scroll` behaves identically to `Hidden`.
+/// a scrollbar is controlled by the `scrollbars` property. If this is `0` then `Scroll` behaves identically to `Hidden`.
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/overflow>
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -203,7 +242,7 @@ pub enum Overflow {
     /// Content that overflows this node should *not* contribute to the scroll region of its parent.
     Hidden,
     /// The automatic minimum size of this node as a flexbox/grid item should be `0`. Additionally, space should be reserved
-    /// for a scrollbar. The amount of space reserved is controlled by the `scrollbar_width` property.
+    /// for a scrollbar. The amount of space reserved is controlled by the `scrollbars` property.
     /// Content that overflows this node should *not* contribute to the scroll region of its parent.
     Scroll,
 }

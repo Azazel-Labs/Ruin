@@ -34,7 +34,9 @@ impl Document {
         }
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
-        let place = linked.map_or_else(Place::default, |l| Place::at(&l.href));
+        let place = linked
+            .map_or_else(Place::default, |l| Place::at(&l.href))
+            .on_web(self.imports.web);
         let (mut sheet, shared) = read_sheet_in(
             self.imports.cooked(),
             &place,

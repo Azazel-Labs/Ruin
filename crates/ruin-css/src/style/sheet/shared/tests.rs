@@ -94,6 +94,23 @@ fn origins_are_shared_apart_and_short_sheets_not_at_all() {
 }
 
 #[test]
+fn a_page_of_the_webs_shares_with_its_own_kind() {
+    let text = sheet_text("web") + ".card-1::-webkit-scrollbar { width: 8px }";
+    let mut atoms = Atoms::default();
+    let mut parse = |web: bool| {
+        let place = Place::default().on_web(web);
+        let mut diags = Vec::new();
+        let (_, shared) = parse_sheet_in(&place, &text, SourceId(1), 0, Origin::Author, &mut atoms, &mut diags);
+        let told = diags.iter().any(|d| d.message.contains("-webkit-scrollbar"));
+        (shared.unwrap(), told)
+    };
+    let sheets = [false, true, false, true].map(&mut parse);
+    assert!(Arc::ptr_eq(&sheets[0].0, &sheets[2].0) && Arc::ptr_eq(&sheets[1].0, &sheets[3].0));
+    assert!(!Arc::ptr_eq(&sheets[0].0, &sheets[1].0));
+    assert_eq!(sheets.each_ref().map(|s| s.1), [true, false, true, false]);
+}
+
+#[test]
 fn a_sheet_no_document_keeps_is_parsed_afresh() {
     let text = sheet_text("forgotten");
     let mut atoms = Atoms::default();

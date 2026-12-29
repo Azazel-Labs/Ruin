@@ -17,7 +17,7 @@ fn defaults_match() {
         box_sizing: Default::default(),
         direction: Default::default(),
         overflow: Default::default(),
-        scrollbar_width: 0.0,
+        scrollbars: Default::default(),
         contain: Default::default(),
         contain_intrinsic: Size::ZERO,
         position: Default::default(),

@@ -23,6 +23,17 @@ impl Document {
     /// rather than parse them ([`ruin::cook`]). The page is the same either way: a text that isn't the one that was
     /// cooked, to the byte, is parsed.
     pub fn from_cooked(name: &str, html: &str, cooked: Option<&Arc<Cooked>>) -> Document {
+        Document::read(name, html, cooked, false)
+    }
+
+    /// [`Document::from_html`], for a page of the web's, which the browser component shows: its sheets may have rules
+    /// that no standard has but such pages count on ([`Place::on_web`]).
+    #[cfg(feature = "browser")]
+    pub(crate) fn from_web(name: &str, html: &str) -> Document {
+        Document::read(name, html, None, true)
+    }
+
+    fn read(name: &str, html: &str, cooked: Option<&Arc<Cooked>>, web: bool) -> Document {
         profiling::scope!("ruin read page");
         let mut sources = Sources::default();
         let mut atoms = Atoms::default();
@@ -44,15 +55,17 @@ impl Document {
         let page = sources.add(name, html);
         let markup = cooked.and_then(|c| c.markup(page, html, &mut atoms));
         let mut imports = imports::Imports::reading(cooked).with_cooked_markup(markup.is_some());
+        imports.web = web;
         let markup = markup.unwrap_or_else(|| crate::dom::parse(page, html, &mut atoms));
         let mut sheets = vec![ua];
         let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
         let mut importers = Vec::new();
+        let place = Place::default().on_web(web);
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
             let (mut sheet, shared) = read_sheet_in(
                 imports.cooked(),
-                &Place::default(),
+                &place,
                 &block.text,
                 page,
                 block.offset,

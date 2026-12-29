@@ -97,12 +97,14 @@ impl Replaced {
         }
     }
 
-    /// How much room a classic scrollbar of `style`'s takes: none for `scrollbar-width: none`, which hides it.
-    pub(crate) fn gutter(&self, style: &ComputedStyle) -> f32 {
-        if style.scrollbar_width == crate::style::computed::ScrollbarWidth::None {
-            0.0
-        } else {
-            self.scrollbar
+    /// Sets how much room `t`, the box of `style`, keeps for a scrollbar: a classic one's, but none for
+    /// `scrollbar-width: none`, which hides it, and as much as it takes for one a page of the web's styles.
+    pub(crate) fn gutter(&self, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        use crate::flow::Scrollbars;
+        if let Some(bars) = style.web_bars() {
+            t.scrollbars = Scrollbars::new(bars.thickness(true), bars.thickness(false));
+        } else if style.scrollbar_width != crate::style::computed::ScrollbarWidth::None {
+            t.scrollbars = Scrollbars::new(self.scrollbar, self.scrollbar);
         }
     }
 
@@ -267,7 +269,7 @@ impl Replaced {
         rel: &mut Relative,
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
-        t.scrollbar_width = self.gutter(style);
+        self.gutter(style, &mut t);
         if styles.skips.skips(node, style) {
             skipping::skipped_size(styles, node, style, &mut t);
         }
@@ -479,7 +481,7 @@ impl Builder<'_> {
                 Some((like, _)) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
-                    ts.scrollbar_width = self.replaced.gutter(style);
+                    self.replaced.gutter(style, &mut ts);
                     self.replaced.control_size(self.tree, node, style, &mut ts);
                     self.fit_part(node, part, style, &ctx, &mut ts);
                     let tries = tries_of(style, &ts, &ctx, node, &mut rel);

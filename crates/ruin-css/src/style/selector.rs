@@ -29,6 +29,10 @@ mod nth;
 use nth::{an_plus_b, nth_matches};
 mod part;
 pub use part::PartTest;
+mod web;
+pub(crate) use web::{
+    Bar, BarPart, has_own as has_web_parts, parse_list as parse_web_list, supported as web_supported,
+};
 mod forms;
 pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
@@ -392,6 +396,9 @@ pub enum PseudoElement {
     ControlPart = 25,
     /// `::backdrop`, under an element over the page (a modal dialog, a popover) and over all the rest.
     Backdrop = 26,
+    /// `::-webkit-scrollbar` and its parts, on a page of the web's: which part, and what's asked of it, are the selector's
+    /// [`PartTest`]s.
+    Scrollbar = 27,
 }
 
 impl PseudoElement {

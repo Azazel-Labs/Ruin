@@ -165,18 +165,23 @@ pub trait CoreStyle {
     fn scrollbar_width(&self) -> f32 {
         0.0
     }
+    /// How much space should be reserved for the horizontal scrollbar, where that's not as thick as the vertical one.
+    #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        self.scrollbar_width()
+    }
     /// The room kept for scrollbars, inside the border: at the bottom for the bar of an `Overflow::Scroll` across,
     /// and at the end of a line (the right, or the left where text goes right to left) for that of one down, or at
     /// both ends with [`Contain::BOTH_GUTTERS`].
     #[inline]
     fn scrollbar_gutter(&self) -> Rect<f32> {
-        let bar = self.scrollbar_width();
-        if bar == 0.0 {
+        let (width, height) = (self.scrollbar_width(), self.scrollbar_height());
+        if width == 0.0 && height == 0.0 {
             return Rect::zero();
         }
-        let room = |o: Overflow| if o == Overflow::Scroll { bar } else { 0.0 };
+        let room = |o: Overflow, bar: f32| if o == Overflow::Scroll { bar } else { 0.0 };
         let (down, both) = (
-            room(self.overflow().y),
+            room(self.overflow().y, width),
             self.contain().intersects(Contain::BOTH_GUTTERS),
         );
         let rtl = self.direction().is_rtl();
@@ -184,7 +189,7 @@ pub trait CoreStyle {
             left: if rtl || both { down } else { 0.0 },
             right: if rtl && !both { 0.0 } else { down },
             top: 0.0,
-            bottom: room(self.overflow().x),
+            bottom: room(self.overflow().x, height),
         }
     }
 

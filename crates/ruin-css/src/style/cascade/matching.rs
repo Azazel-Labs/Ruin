@@ -6,7 +6,7 @@ use super::*;
 /// How near `e`'s selector matches `node`, in the container its rule is for: how many steps up the root is of the nearest
 /// scope it does in, and `u32::MAX` for a rule in none. `None` when it doesn't.
 #[allow(clippy::too_many_arguments)]
-fn selected(
+pub(super) fn selected(
     tree: &Tree,
     sheets: &[StyleSheet],
     index: &RuleIndex,
@@ -37,7 +37,7 @@ fn selected(
 }
 
 /// Where a rule that matches as near as `near` goes among those matched, but for its layer and source order.
-fn place(e: &Entry, near: u32) -> Place {
+pub(super) fn place(e: &Entry, near: u32) -> Place {
     ((e.key.0, e.key.1), std::cmp::Reverse(near))
 }
 
