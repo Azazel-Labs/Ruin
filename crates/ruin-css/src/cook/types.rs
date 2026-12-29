@@ -804,14 +804,15 @@ mod selector {
 
     wire! {
         struct Selector { parts, specificity, element, part }
-        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a) }
+        enum PartTest { Is(a), IsNot(a), By(a, b), Any(a), None(a), Named(a) }
         struct Compound { tag, id, classes, attrs, pseudos, logical, filtered_nth, languages, has, impossible }
         enum Combinator { Descendant, Child, AdjacentSibling, GeneralSibling }
         enum PseudoElement {
             None, Before, After, Marker, BeforeMarker, AfterMarker, Selection, Placeholder, ScrollMarkerGroup,
             ScrollMarker, ScrollButtonUp, ScrollButtonRight, ScrollButtonDown, ScrollButtonLeft,
             ScrollButtonBlockStart, ScrollButtonInlineStart, ScrollButtonInlineEnd, ScrollButtonBlockEnd,
-            FirstLetter, FirstLine, ScrollButtons, ControlPart, Backdrop,
+            FirstLetter, FirstLine, TargetText, SpellingError, GrammarError, Highlight, ScrollButtons, ControlPart,
+            Backdrop,
         }
         enum Pseudo {
             Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,

@@ -22,7 +22,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **Pseudo:** `::details-content`, `::highlight()`, `::target-text`, `::grammar-error`, `::spelling-error`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
@@ -32,6 +31,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
 - **View transitions:** `@view-transition`
+- **Pseudo:** `::details-content`
 - **Position:** `::backdrop`
 - **Forms:** `::file-selector-button`
 - **Writing modes:** `unicode-bidi`
@@ -56,11 +56,11 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Shadow:** `:host-context()`
-- **Pseudo:** `::interest-button`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **View transitions:** `view-transition-scope`
+- **Pseudo:** `::interest-button`
 - **Position:** `overlay`
 - **Values:** `integrity()`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
@@ -126,16 +126,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### Pseudo (7, 3 everywhere, 2 most, 1 half)
-
-- `::details-content`: selector, **everywhere**
-- `::highlight()`: selector, **everywhere**
-- `::target-text`: selector, **everywhere**
-- `::grammar-error`: selector, **most** (not Firefox)
-- `::spelling-error`: selector, **most** (not Firefox)
-- `::interest-button`: selector, **half** (Chrome and Edge)
-- `::search-text`: selector
 
 ### Page (23, 3 everywhere, 1 most, 0 half)
 
@@ -253,6 +243,12 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::view-transition-group-children()`: selector
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
+
+### Pseudo (3, 1 everywhere, 0 most, 1 half)
+
+- `::details-content`: selector, **everywhere**
+- `::interest-button`: selector, **half** (Chrome and Edge)
+- `::search-text`: selector
 
 ### Position (2, 1 everywhere, 0 most, 1 half)
 

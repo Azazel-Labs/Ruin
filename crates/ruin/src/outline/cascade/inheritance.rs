@@ -18,7 +18,8 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::Backdrop => generated[3],
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
-        PseudoElement::Selection | PseudoElement::Placeholder | PseudoElement::ControlPart => None,
+        PseudoElement::Placeholder | PseudoElement::ControlPart => None,
+        highlight if highlight.is_highlight() => None,
         PseudoElement::FirstLetter => tree
             .first_letters()
             .find(|(_, _, l)| l.owner == target.node)

@@ -869,9 +869,18 @@ The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the 
 that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
 document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place), `::first-line` (each element with text in
 the line gets a node that has its style there and is never rendered; the text is laid out in those styles for its first
-line, and what's after it in its own) and `::selection` (`color` and `background-color`; it's no box, so its rules are
-matched when a selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last
-four keeps the declarations that apply to it, and warns about the rest.
+line, and what's after it in its own) and the highlights: `::selection`, `::highlight(name)`, `::target-text`,
+`::spelling-error` and `::grammar-error`. A highlight is no box, so its rules are matched when text is highlighted, for
+the elements that text is in, and never when styles are computed: a page that highlights nothing does no work for them.
+Each property goes down from highlight to highlight, not from the element. They take what draws text another way and
+moves none of it: `color`, `background-color`, the `text-decoration` properties, `text-underline-offset` and `-position`,
+`text-shadow` and `-webkit-text-fill-color`. A rule for `::placeholder`, `::first-letter`, `::first-line` or a highlight
+keeps the declarations that apply to it, and warns about the rest.
+
+What's highlighted is a `TextRange`, two places in the document's own text nodes. `text_range.rs` finds where that is in
+the laid-out text, whose white space is collapsed and whose letters `text-transform` may have changed, by going through
+both side by side. The highlights are worked out again when they or the layout change or something is restyled, and only
+the texts whose highlights came out different are painted.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -2268,7 +2277,7 @@ An element that starts being rendered (added, no longer `display: none`, on the 
 what `@starting-style` rules give it: the cascade styles it a second time with those rules among its others, against its
 parent's new style, only when it has transitions and rules of that kind are in effect, and its transitions start from
 there. A `transform` in percentages waits until the element's first layout says what they're of. Rules for
-pseudo-elements in `@starting-style` are a warning, as is one for `::selection`.
+pseudo-elements in `@starting-style` are a warning, highlights' too.
 
 **Border colors.** Each side has its own clock, delay, easing, reversal and keyframe track. `border-color`,
 `border` and side shorthands select the supported color longhands without expanding the timing lists: the
@@ -3417,9 +3426,15 @@ differences, not a claim of complete browser compatibility. The
   document clears its local focus styling/editing/keyboard at its next update or input. Domains do not route keys.
 - **Selection defaults:** the user-agent sheet favors application behavior: the page is non-selectable by default,
   with designated text elements selectable. This differs from browser page-wide selection defaults.
-- **Styled selections and placeholders:** `::selection` takes `color` and `background-color`; `text-shadow` and text
-  decorations in it are a warning. An element's own selected images and boxes aren't tinted. `::placeholder` styles the
-  box that holds the field's text and its carets, so its `opacity` fades the caret of whoever is in the empty field too.
+- **Highlights and placeholders:** `::selection` and the other highlights don't take `-webkit-text-stroke`, and
+  selected images and boxes aren't tinted. What an element makes itself (`::before`, a list item's marker) is in a
+  selection, and never in a `::highlight()`. A `::highlight()`'s name is all that tells it from others: there are no
+  `Highlight` types, and `StaticRange`s have no counterpart, as a range is always of the text as it is now.
+  `::placeholder` styles the box that holds the field's text and its carets, so its `opacity` fades the caret of whoever
+  is in the empty field too.
+- **Links to text:** a text fragment (`#:~:text=`) is looked for in the page's text as it's laid out, so what isn't
+  displayed isn't found and nothing is opened to show it. White space alone parts words, but in the scripts written
+  without it, whose every letter may start one.
 - **Case mapping:** `text-transform` uses per-character Unicode mappings without language-specific casing;
   capitalize uses whitespace word boundaries and uppercase rather than full titlecase rules.
 - **Languages:** a text's nearest `lang` picks the shapes its font has for that language, such as Urdu's 4, 6 and 7,

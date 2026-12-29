@@ -294,9 +294,8 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
-            // What's restyled may match other `::selection` rules, though its own style stay as it is.
-            let index = self.index.as_ref().expect("the rule index");
-            self.selections.stale |= index.styles_selections() && self.selections.any();
+            // What's restyled may match other rules for highlights, though its own style stay as it is.
+            self.selections.stale |= self.selections.any() || !self.text_marks.is_empty();
             profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
             frame.styles.leaving = true;
             crate::style::restyle_into(
@@ -568,8 +567,7 @@ impl Document {
                 !added
             });
         }
-        // What's in content left out isn't laid out, and boxes whose content is left out now, or put back, are made
-        // again.
+        // What's in content left out isn't laid out, and boxes whose content is left out or put back are made again.
         let mut turned = std::mem::take(&mut self.skip.turned);
         skip::turn(&self.tree, frame, &self.layouter, moved, &mut turned);
         // The scroll containers in them come or go.
@@ -920,12 +918,13 @@ impl Document {
             }
             why = paint_index.take_fallback().or(scroll_why);
         }
-        // Selected text is highlighted where it's laid out now: the texts whose highlights changed are drawn
-        // again, and every text when the layout was made again (their indices may have moved).
-        if self.selections.stale || (relayout && (self.selections.any() || !self.media.highlights.is_empty())) {
+        // Selected and marked text is highlighted where it's laid out now: the texts whose highlights changed are
+        // drawn again, and every text when the layout was made again (their indices may have moved).
+        let lit = self.selections.any() || !self.text_marks.is_empty() || !self.media.highlights.is_empty();
+        if self.selections.stale || (relayout && lit) {
             self.selections.stale = false;
-            let changed = select::highlights(
-                &self.selections,
+            let changed = highlight::highlights(
+                (&self.selections, &self.text_marks),
                 CascadeInput {
                     tree: &self.tree,
                     atoms: &mut self.atoms,
@@ -1399,10 +1398,10 @@ impl Document {
             self.gliders
                 .start(places, &mut self.media, &styles, &layout, &mut Vec::new());
         }
-        // Selected text is highlighted; aside, afresh, the live highlights kept.
+        // Selected and marked text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();
-        select::highlights(
-            &self.selections,
+        highlight::highlights(
+            (&self.selections, &self.text_marks),
             CascadeInput {
                 tree: &self.tree,
                 atoms: &mut self.atoms,

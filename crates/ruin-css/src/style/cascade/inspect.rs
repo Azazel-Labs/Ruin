@@ -189,7 +189,7 @@ fn pseudo(kind: u32) -> PseudoElement {
         15 => PseudoElement::ScrollButtonInlineStart,
         16 => PseudoElement::ScrollButtonInlineEnd,
         17 => PseudoElement::ScrollButtonBlockEnd,
-        22 => PseudoElement::Backdrop,
+        26 => PseudoElement::Backdrop,
         _ => PseudoElement::None,
     }
 }
@@ -289,8 +289,14 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     let style = styles.style(parent);
     let style = match pseudo {
         PseudoElement::None => style,
-        // None is a node: a placeholder's rules are its element's own, as a control's part's are.
-        PseudoElement::Selection | PseudoElement::Placeholder | PseudoElement::ControlPart => return None,
+        // None of these is a node: a placeholder's rules are its element's own, as a control's part's are.
+        PseudoElement::Selection
+        | PseudoElement::TargetText
+        | PseudoElement::SpellingError
+        | PseudoElement::GrammarError
+        | PseudoElement::Highlight
+        | PseudoElement::Placeholder
+        | PseudoElement::ControlPart => return None,
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,

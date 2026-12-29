@@ -800,10 +800,11 @@ impl Document {
                 continue;
             }
             if let Some(i) = self.field_index(e.field) {
-                // Selected text the page colors itself is highlighted as text is, not by a box behind it.
+                // Selected text the page styles is highlighted as text is, with no box behind it when it's colored.
                 let inner = self.fields.list[i].inner;
-                let boxed = !self.selection_styled(inner);
-                if !boxed {
+                let style = self.selection_style(inner);
+                let boxed = !style.sets_colors();
+                if style.is_set() {
                     self.highlight_field(i, &mut lit);
                 }
                 let (m, c) = self.place_field(i, boxed);

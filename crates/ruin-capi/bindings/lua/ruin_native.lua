@@ -70,6 +70,8 @@ typedef struct RuinTouchPlace RuinTouchPlace;
 typedef uint32_t RuinFontStyle;
 typedef struct RuinTextInput RuinTextInput;
 typedef uint32_t RuinSubmit;
+typedef struct RuinTextRange RuinTextRange;
+typedef uint32_t RuinTextMark;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
 typedef struct RuinUi RuinUi;
@@ -437,6 +439,7 @@ struct RuinMediaPreferences {
     bool forced_colors;
 };
 RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
+RuinChange ruin_document_follow_user_settings(RuinDocument *doc);
 RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
 
@@ -753,6 +756,21 @@ RuinResponse ruin_document_compose(RuinDocument *doc, RuinStr text, size_t curso
 bool ruin_document_text_input(RuinDocument *doc, RuinTextInput *out);
 RuinResponse ruin_document_commit_text(RuinDocument *doc, RuinStr value, RuinSubmit submit);
 RuinStr ruin_document_cursor(RuinDocument *doc);
+
+struct RuinTextRange {
+    RuinNode start;
+    size_t start_at;
+    RuinNode end;
+    size_t end_at;
+};
+const RuinTextRange *ruin_document_find_text(RuinDocument *doc, RuinStr text, size_t *count);
+RuinChange ruin_document_set_highlight(RuinDocument *doc, RuinStr name, const RuinTextRange *ranges, size_t count);
+RuinChange ruin_document_set_highlight_priority(RuinDocument *doc, RuinStr name, int32_t priority);
+RuinChange ruin_document_set_text_marks(RuinDocument *doc, RuinTextMark mark, const RuinTextRange *ranges, size_t count);
+const RuinRect *ruin_document_text_rects(RuinDocument *doc, const RuinTextRange *range, size_t *count);
+RuinStr ruin_document_range_text(RuinDocument *doc, const RuinTextRange *range);
+RuinStatus ruin_document_scroll_text_into_view(RuinDocument *doc, const RuinTextRange *range, RuinRect *out, bool *out_found);
+RuinStatus ruin_document_follow_fragment(RuinDocument *doc, RuinStr fragment, RuinRect *out, bool *out_found);
 
 RuinStr ruin_key_name_glfw(int32_t key);
 RuinStr ruin_key_name_sdl(uint32_t key);
@@ -2265,6 +2283,9 @@ return {
     RUIN_FONT_STYLE_ITALIC = 1,
     RUIN_SUBMIT_NO = 0,
     RUIN_SUBMIT_YES = 1,
+    RUIN_TEXT_MARK_SPELLING_ERROR = 0,
+    RUIN_TEXT_MARK_GRAMMAR_ERROR = 1,
+    RUIN_TEXT_MARK_TARGET = 2,
     RUIN_SELECTED_NO = 0,
     RUIN_SELECTED_YES = 1,
     RUIN_LIST_NONE = 0,
@@ -2476,6 +2497,7 @@ return {
         RuinTouchEvent = { 56, 56 },
         RuinTouchPlace = { 24, 24 },
         RuinTextInput = { 56, 56 },
+        RuinTextRange = { 32, 32 },
         RuinUiResponse = { 16, 16 },
         RuinPropsView = { 16, 12 },
         RuinProp = { 48, 24 },

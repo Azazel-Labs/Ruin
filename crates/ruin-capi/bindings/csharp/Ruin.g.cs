@@ -1997,6 +1997,54 @@ namespace Ruin
         public const int RuinTextInput = 56;
     }
 
+    // marks -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A stretch of a document's text, from one place to another after it, as a DOM `Range` is. It's of the text as the
+    /// document has it, before white space collapses or `text-transform` applies, and keeps its places in its nodes as their
+    /// text changes. One whose end comes before its start is of nothing.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTextRange
+    {
+        /// <summary>
+        /// Where it starts: a text node, or an element for all the text in it.
+        /// </summary>
+        public ulong start;
+
+        /// <summary>
+        /// How far into that text, in UTF-8 bytes from its start. Past its end, or inside a character, is no place in it.
+        /// </summary>
+        public nuint start_at;
+
+        /// <summary>
+        /// Where it ends, in the same way.
+        /// </summary>
+        public ulong end;
+        public nuint end_at;
+    }
+
+    /// <summary>
+    /// What text is marked as: `RUIN_TEXT_MARK_SPELLING_ERROR` and the rest.
+    /// </summary>
+    public enum RuinTextMark : uint
+    {
+        /// <summary>
+        /// What a spelling checker found: `::spelling-error`, a wavy red line under it unless the page says otherwise.
+        /// </summary>
+        SpellingError = 0,
+
+        /// <summary>
+        /// What a grammar checker found: `::grammar-error`, a wavy green line under it unless the page says otherwise.
+        /// </summary>
+        GrammarError = 1,
+
+        /// <summary>
+        /// What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too.
+        /// </summary>
+        Target = 2,
+    }
+
     // strings -----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -6730,7 +6778,7 @@ namespace Ruin
         /// `doc` is null or a live document.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_follow_user_settings(RuinDocument* doc);
+        public static extern RuinChange ruin_document_follow_user_settings(RuinDocument* doc);
 
         /// <summary>
         /// Reads the document's host preferences. On error returns defaults and sets the thread's last status.
@@ -9374,6 +9422,117 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_document_cursor(RuinDocument* doc);
+
+        // marks ---------------------------------------------------------------------------------------------------
+        //
+        // Parts of the page's text: found, highlighted and marked for the page's rules to style, and followed to from a
+        // link's fragment.
+
+        /// <summary>
+        /// What a spelling checker found: `::spelling-error`, a wavy red line under it unless the page says otherwise.
+        /// </summary>
+        public const RuinTextMark RUIN_TEXT_MARK_SPELLING_ERROR = RuinTextMark.SpellingError;
+
+        /// <summary>
+        /// What a grammar checker found: `::grammar-error`, a wavy green line under it unless the page says otherwise.
+        /// </summary>
+        public const RuinTextMark RUIN_TEXT_MARK_GRAMMAR_ERROR = RuinTextMark.GrammarError;
+
+        /// <summary>
+        /// What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too.
+        /// </summary>
+        public const RuinTextMark RUIN_TEXT_MARK_TARGET = RuinTextMark.Target;
+
+        /// <summary>
+        /// Finds `text` on the page as last updated, for `ruin_document_set_highlight` to show: every place that says it, in
+        /// order, with how many there are at `count`. It's found in any case, its white space matching any, across inline
+        /// elements but not from one block to the next. Text that isn't laid out, is hidden or is generated isn't found. The
+        /// ranges are valid until the next call of this function on `doc`, or until it's freed. Null on a failure.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `text` is readable; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinTextRange* ruin_document_find_text(RuinDocument* doc, RuinStr text, nuint* count);
+
+        /// <summary>
+        /// Highlights `ranges` (`count` of them) of the page's text as its rules for `::highlight(name)` say, in place of what
+        /// was highlighted under that name; null with 0 takes the highlight away. Nothing is laid out again. Where highlights
+        /// overlap, see `ruin_document_set_highlight_priority`. Fails, leaving the highlight as it was, when the name is empty,
+        /// or a range starts or ends in a node that's gone, past the end of its text or inside a character.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable; `ranges` is null or points to `count` readable ranges.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_highlight(RuinDocument* doc, RuinStr name, RuinTextRange* ranges, nuint count);
+
+        /// <summary>
+        /// Puts highlight `name` over those of a lower priority where they overlap, and under those of a higher one: 0 unless it's
+        /// set, and of two alike the one highlighted later is on top. It's kept while the highlight has no text, so it may be set
+        /// before `ruin_document_set_highlight`. Fails when the name is empty.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_highlight_priority(RuinDocument* doc, RuinStr name, int priority);
+
+        /// <summary>
+        /// Marks `ranges` (`count` of them) of the page's text as what a spelling or grammar checker found or a link leads to, in
+        /// place of what was marked so; null with 0 takes the marks away. Fails, leaving the marks as they were, when a range
+        /// starts or ends in a node that's gone, past the end of its text or inside a character.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `ranges` is null or points to `count` readable ranges.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_text_marks(RuinDocument* doc, RuinTextMark mark, RuinTextRange* ranges, nuint count);
+
+        /// <summary>
+        /// Where `range` is on the page as last updated, in target pixels: a rectangle for each line it's on, with how many there
+        /// are at `count`, none when it isn't laid out. They're valid until the next call of this function on `doc`, or until it's
+        /// freed. Null on a failure.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `range` is null or readable; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinRect* ruin_document_text_rects(RuinDocument* doc, RuinTextRange* range, nuint* count);
+
+        /// <summary>
+        /// The text of `range` as the page last updated shows it: its white space collapsed, each block's on a line of its own.
+        /// Empty when it isn't laid out, and on a failure. Valid until the next call on `doc`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `range` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_range_text(RuinDocument* doc, RuinTextRange* range);
+
+        /// <summary>
+        /// Scrolls the containers `range` is in to show its first line, such as the next of what `ruin_document_find_text`
+        /// found. Writes whether it's laid out to `out_found` and, only when it is, where that line is to `out`, in target pixels,
+        /// for a host that scrolls the page to show it too.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `range` is null or readable; `out` and `out_found` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_scroll_text_into_view(RuinDocument* doc, RuinTextRange* range, RuinRect* @out, bool* out_found);
+
+        /// <summary>
+        /// Goes where a link's `fragment` leads (what's after the address's `#`), once the page is updated: makes the element
+        /// it names the page's `:target`, or marks the text it quotes (`:~:text=start,end`) for `::target-text`, and scrolls the
+        /// containers it's in to show it. Writes whether it leads anywhere to `out_found` and, only when it does, where that is to
+        /// `out`, in target pixels, for a host that scrolls the page to show it too; a host goes to the top of the page for an
+        /// empty one, or `top`. The target and marks of a fragment followed before are gone either way.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `fragment` is readable; `out` and `out_found` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_follow_fragment(RuinDocument* doc, RuinStr fragment, RuinRect* @out, bool* out_found);
 
         // window --------------------------------------------------------------------------------------------------
         //

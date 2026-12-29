@@ -916,8 +916,36 @@
         "::selection"
       ],
       "status": "subset",
-      "note": "color and background-color of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning; text-shadow and text decorations aren't drawn. With neither color set a selection has the user's own color.",
+      "note": "Colors, decoration lines and shadows of selected text, on the page and in fields, each from the nearest element that sets it. Other properties are a warning, -webkit-text-stroke among them. With neither color set a selection has the user's own color.",
       "evidence": "crates/ruin/src/document/tests/selection_colors.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::highlight()"
+      ],
+      "status": "subset",
+      "note": "Text the app names with Document::set_highlight: its colors, decoration lines and shadows, each from the nearest element that sets it, over other names' by priority. Other properties are a warning, -webkit-text-stroke among them.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::spelling-error",
+        "::grammar-error"
+      ],
+      "status": "subset",
+      "note": "Text the app marks with Document::set_text_marks, under a wavy line unless the page says otherwise. Ruin checks no spelling itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/highlight/tests.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::target-text"
+      ],
+      "status": "subset",
+      "note": "The text a link's fragment quotes (#:~:text=), once the host follows it with Document::follow_fragment, or that the app marks itself. Takes what ::highlight() does.",
+      "evidence": "crates/ruin/src/document/fragment/tests.rs"
     },
     {
       "kind": "at-rule",

@@ -100,6 +100,8 @@ pub mod touch;
 
 pub mod text;
 
+pub mod marks;
+
 pub mod window;
 
 #[cfg(feature = "im")]

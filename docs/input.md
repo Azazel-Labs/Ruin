@@ -150,6 +150,43 @@ over isn't followed. Outside a field, Ctrl+A selects all the selectable text and
 the element the text flows in). Each user has their own selection, drawn in their color. Read it with
 `doc.page_selection(user)` and take it away with `doc.clear_page_selection(user)`.
 
+<a id="finding-and-marking-text"></a>
+**Finding and marking text.** `doc.find_text("needle")` gives every place the page says that: in upper or lower case,
+over any white space and inline elements, but not from one block to the next, nor in what isn't shown or what
+`content-visibility` leaves out while it's far from the view. Each is a `TextRange`. Give them a name, and the page's CSS draws them:
+
+```rust
+let found = doc.find_text("needle");
+doc.set_highlight("found", &found);
+if let Some(first) = found.first() {
+    doc.scroll_text_into_view(first);
+}
+```
+
+```css
+::highlight(found) { background-color: gold; color: black }
+```
+
+The page itself stays as it is, and nothing is laid out again, so code in many colors or a log that follows a search
+costs no elements. No ranges take a highlight away. Where highlights overlap, the one of the higher
+`doc.set_highlight_priority("found", 1)` is on top, and of two alike the one highlighted later.
+
+A range is of the document's own text: `TextRange::new(node, 4..9)` is bytes 4 to 9 of a text node, or of all the text in
+an element. It stays at those places when the text changes, so set the highlight again when what it marks has moved.
+`doc.text_rects(&range)` says where it is on the page, for a popup beside it, and `doc.range_text(&range)` what it says.
+
+`doc.set_text_marks(TextMark::SpellingError, &ranges)` marks what a spelling checker found, and `TextMark::GrammarError`
+what a grammar checker did. They have a wavy red and a wavy green line under them, unless `::spelling-error` and
+`::grammar-error` say otherwise. Ruin checks neither itself.
+
+**Following a link into a page.** `doc.follow_fragment("rules")` goes where a link to `#rules` leads: the element with that
+`id` becomes `:target`, and what it's in scrolls to show it. A link can also quote text, as Chrome's "Copy link to
+highlight" makes them: `#:~:text=quick,fox` marks the first place that goes from "quick" to "fox", which `::target-text`
+styles. It returns where that is, for a host that scrolls the page itself. The browser component follows its links so.
+
+From C these are `ruin_document_find_text`, `ruin_document_set_highlight`, `ruin_document_set_text_marks`,
+`ruin_document_follow_fragment` and the others in `ruin.h` under the same names.
+
 **Selecting text with a finger.** A touch that lies still for half a second on such text, or in a text field, selects
 the word there, and dragged on takes in word after word. The selection then has a handle at each end to drag and a menu
 with what applies of Cut, Copy, Paste and Select all; on an empty field or past its text, the menu pastes at the caret.

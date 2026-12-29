@@ -3795,7 +3795,7 @@
      "name": "ruin_document_follow_user_settings",
      "docs": "Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast\n(`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark\n(`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the\nsystem once a second, for all the documents that call it.\n\nWindows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its\nsettings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system\nyourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those\nto something else than the system says stays. A game with settings of its own for all of this needn't call it.\n\n# Safety\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
@@ -7873,6 +7873,205 @@
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
      }
+    }
+   ]
+  },
+  {
+   "name": "marks",
+   "docs": "Parts of the page's text: found, highlighted and marked for the page's rules to style, and followed to from a\nlink's fragment.",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinTextRange",
+     "docs": "A stretch of a document's text, from one place to another after it, as a DOM `Range` is. It's of the text as the\ndocument has it, before white space collapses or `text-transform` applies, and keeps its places in its nodes as their\ntext changes. One whose end comes before its start is of nothing.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "start",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Where it starts: a text node, or an element for all the text in it."
+      },
+      {
+       "name": "start_at",
+       "type": "usize",
+       "offset": {"64": 8, "32": 8},
+       "docs": "How far into that text, in UTF-8 bytes from its start. Past its end, or inside a character, is no place in it."
+      },
+      {"name": "end", "type": "RuinNode", "offset": {"64": 16, "32": 16}, "docs": "Where it ends, in the same way."},
+      {"name": "end_at", "type": "usize", "offset": {"64": 24, "32": 24}}
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinTextMark",
+     "type": "u32",
+     "docs": "What text is marked as: `RUIN_TEXT_MARK_SPELLING_ERROR` and the rest.",
+     "in_c": true,
+     "constants": ["RUIN_TEXT_MARK_SPELLING_ERROR", "RUIN_TEXT_MARK_GRAMMAR_ERROR", "RUIN_TEXT_MARK_TARGET"]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXT_MARK_SPELLING_ERROR",
+     "type": "RuinTextMark",
+     "value": 0,
+     "docs": "What a spelling checker found: `::spelling-error`, a wavy red line under it unless the page says otherwise."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXT_MARK_GRAMMAR_ERROR",
+     "type": "RuinTextMark",
+     "value": 1,
+     "docs": "What a grammar checker found: `::grammar-error`, a wavy green line under it unless the page says otherwise."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXT_MARK_TARGET",
+     "type": "RuinTextMark",
+     "value": 2,
+     "docs": "What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_find_text",
+     "docs": "Finds `text` on the page as last updated, for `ruin_document_set_highlight` to show: every place that says it, in\norder, with how many there are at `count`. It's found in any case, its white space matching any, across inline\nelements but not from one block to the next. Text that isn't laid out, is hidden or is generated isn't found. The\nranges are valid until the next call of this function on `doc`, or until it's freed. Null on a failure.\n\n# Safety\n\n`doc` is null or a live document; `text` is readable; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinTextRange", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_highlight",
+     "docs": "Highlights `ranges` (`count` of them) of the page's text as its rules for `::highlight(name)` say, in place of what\nwas highlighted under that name; null with 0 takes the highlight away. Nothing is laid out again. Where highlights\noverlap, see `ruin_document_set_highlight_priority`. Fails, leaving the highlight as it was, when the name is empty,\nor a range starts or ends in a node that's gone, past the end of its text or inside a character.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable; `ranges` is null or points to `count` readable ranges.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {
+       "name": "ranges",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["ranges"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_highlight_priority",
+     "docs": "Puts highlight `name` over those of a lower priority where they overlap, and under those of a higher one: 0 unless it's\nset, and of two alike the one highlighted later is on top. It's kept while the highlight has no text, so it may be set\nbefore `ruin_document_set_highlight`. Fails when the name is empty.\n\n# Safety\n\n`doc` is null or a live document; `name` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "priority", "type": "i32"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_text_marks",
+     "docs": "Marks `ranges` (`count` of them) of the page's text as what a spelling or grammar checker found or a link leads to, in\nplace of what was marked so; null with 0 takes the marks away. Fails, leaving the marks as they were, when a range\nstarts or ends in a node that's gone, past the end of its text or inside a character.\n\n# Safety\n\n`doc` is null or a live document; `ranges` is null or points to `count` readable ranges.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "mark", "type": "RuinTextMark"},
+      {
+       "name": "ranges",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["ranges"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_text_rects",
+     "docs": "Where `range` is on the page as last updated, in target pixels: a rectangle for each line it's on, with how many there\nare at `count`, none when it isn't laid out. They're valid until the next call of this function on `doc`, or until it's\nfreed. Null on a failure.\n\n# Safety\n\n`doc` is null or a live document; `range` is null or readable; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinRect", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_range_text",
+     "docs": "The text of `range` as the page last updated shows it: its white space collapsed, each block's on a line of its own.\nEmpty when it isn't laid out, and on a failure. Valid until the next call on `doc`.\n\n# Safety\n\n`doc` is null or a live document; `range` is null or readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_scroll_text_into_view",
+     "docs": "Scrolls the containers `range` is in to show its first line, such as the next of what `ruin_document_find_text`\nfound. Writes whether it's laid out to `out_found` and, only when it is, where that line is to `out`, in target pixels,\nfor a host that scrolls the page to show it too.\n\n# Safety\n\n`doc` is null or a live document; `range` is null or readable; `out` and `out_found` are null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {"name": "out", "type": {"pointer": "RuinRect"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "out_found", "type": {"pointer": "bool"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_follow_fragment",
+     "docs": "Goes where a link's `fragment` leads (what's after the address's `#`), once the page is updated: makes the element\nit names the page's `:target`, or marks the text it quotes (`:~:text=start,end`) for `::target-text`, and scrolls the\ncontainers it's in to show it. Writes whether it leads anywhere to `out_found` and, only when it does, where that is to\n`out`, in target pixels, for a host that scrolls the page to show it too; a host goes to the top of the page for an\nempty one, or `top`. The target and marks of a fragment followed before are gone either way.\n\n# Safety\n\n`doc` is null or a live document; `fragment` is readable; `out` and `out_found` are null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "fragment", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "out", "type": {"pointer": "RuinRect"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "out_found", "type": {"pointer": "bool"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
     }
    ]
   },

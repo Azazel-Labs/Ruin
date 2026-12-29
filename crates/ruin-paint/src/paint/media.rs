@@ -1,6 +1,7 @@
 //! What a page draws from outside its markup: the clock, scroll offsets, offsets set from code, and the tracks that animate commands.
 
 use super::*;
+use crate::style::HighlightStyle;
 use crate::style::transition::AnimatedValue;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
@@ -111,8 +112,8 @@ pub struct Media {
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
     pub tracks: Vec<Track>,
-    /// The selected text, drawn under its glyphs, in order of text. Kept up to date with the layout by whoever
-    /// keeps the selection.
+    /// The marked text (selected, found, misspelled), in order of text, and in each from the lowest to the topmost.
+    /// Kept up to date with the layout and the styles by whoever keeps what's marked.
     pub highlights: Vec<Highlight>,
     /// The effects elements can name with `effect`, registered by the host.
     pub effects: crate::fx::effect::Effects,
@@ -149,20 +150,15 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text selected on the page: bytes of one of the layout's texts, drawn over a color. Only the glyphs of
-/// elements whose `user-select` is `text` are covered, but for a text field's.
+/// Text marked on the page (selected, found, misspelled): bytes of one of the layout's texts, and how they're drawn
+/// over how the text is. Where highlights overlap, the later is on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
-    /// The bytes selected.
+    /// The bytes marked.
     pub range: Range<u32>,
-    /// What's behind the glyphs.
-    pub color: Color,
-    /// The glyphs' color, where `::selection` gives them one.
-    pub ink: Option<Color>,
-    /// Whether it's of a text field's value, selected whatever its `user-select`.
-    pub field: bool,
+    pub style: HighlightStyle,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as

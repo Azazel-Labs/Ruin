@@ -712,6 +712,15 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="counter-pad"><span data-size="36.16 40" data-ink></span></div>
 <!-- counter padding: end -->
+<!-- marked text: start (smoke.rs finds and highlights the words) -->
+<style>
+#marked { color: #f00; font: 20px/48px inter; }
+::highlight(smoke-found) { color: #00aa00; background-color: #00aa00; }
+#marked i { font-style: normal; }
+#marked ::spelling-error { color: #00aa00; text-decoration: line-through 20px #00aa00; }
+</style>
+<div class="t" id="marked" data-color="20 24 #00aa00; 20 72 #00aa00; 100 24 #ffffff">mmmm<br><i>iiiiiiiii</i></div>
+<!-- marked text: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }
