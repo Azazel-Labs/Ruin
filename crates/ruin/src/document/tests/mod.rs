@@ -84,6 +84,7 @@ mod glide;
 mod grid_lanes;
 mod has;
 mod hits;
+mod image_files;
 mod image_orientation;
 mod image_rendering;
 mod image_set;

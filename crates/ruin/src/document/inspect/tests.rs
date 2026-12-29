@@ -1,4 +1,5 @@
 use super::*;
+use crate::style::props::Decl;
 use crate::style::values::{Length, Size};
 
 pub(super) fn viewport() -> Viewport {

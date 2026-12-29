@@ -4,7 +4,7 @@ use super::*;
 use crate::Change;
 use crate::cook::{self, Cooked};
 use crate::style::computed::{MaskImage, ShapeOutside};
-use crate::style::props::ShapeDecl;
+use crate::style::image_files::{Named, may_name};
 use crate::style::read_sheet_in;
 
 /// The text of a file that has to be one.
@@ -514,63 +514,49 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, mask, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
-        let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
-            for d in decls {
-                match &d.decl {
-                    Decl::BackgroundImage(Some(layers)) => {
-                        for layer in layers.iter() {
-                            layer.each_file(&mut |src| want(src, d.span, false));
-                        }
-                    }
-                    Decl::MaskImage(Some(layers)) => {
-                        for layer in layers.iter() {
-                            if let MaskImage::Image(image) = layer {
-                                image.each_file(&mut |src| want(src, d.span, false));
-                            }
-                        }
-                    }
-                    Decl::BorderImageSource(Some(image)) => image.each_file(&mut |src| want(src, d.span, true)),
-                    Decl::ListStyleImage(Some(image)) => image.each_file(&mut |src| want(src, d.span, false)),
-                    Decl::Content(content) => {
-                        for image in content.images() {
-                            image.each_file(&mut |src| want(src, d.span, false));
-                        }
-                    }
-                    Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => {
-                        image.each_file(&mut |src| want(src, d.span, false));
-                    }
-                    _ => {}
-                }
+        // Background, mask, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and
+        // in inline styles, some of which name them through custom properties.
+        let styles: Vec<(Span, &str)> = match self.atoms.get("style") {
+            Some(style) => {
+                let all = self.tree.descendants(self.tree.root());
+                all.filter_map(|n| Some((n, &*self.tree.element(n)?.attr(style)?.value)))
+                    .filter(|(_, text)| may_name(text) || text.contains("--"))
+                    .map(|(n, text)| (self.tree.node(n).span, text))
+                    .collect()
             }
+            None => Vec::new(),
         };
+        // One that only sets or uses a custom property is read just where one may name a file.
+        let any = styles.iter().any(|(_, text)| may_name(text))
+            || !styles.is_empty() && Named::gather(&self.sheets, [].into_iter(), &self.registered).any();
+        let parse = |text| crate::style::read_inline(text, self.imports.web);
+        let inline: Vec<_> = styles
+            .iter()
+            .filter(|_| any)
+            .map(|&(span, text)| (span, parse(text)))
+            .collect();
+        let named = Named::gather(&self.sheets, inline.iter().map(|(_, d)| &d[..]), &self.registered);
         for sheet in &self.sheets {
-            let rules = sheet.rules.iter().map(|r| &r.declarations);
-            let frames = sheet
+            for d in sheet.rules.iter().flat_map(|r| r.declarations.iter()) {
+                named.each_file(&d.decl, sheet.address.as_ref(), &mut |src, border| {
+                    want(src, sheet.source, d.span, border)
+                });
+            }
+            // The addresses in keyframes are the page's already.
+            for d in sheet
                 .keyframes
                 .iter()
-                .flat_map(|k| k.frames.iter().map(|f| &f.declarations));
-            for declarations in rules.chain(frames) {
-                urls(declarations, &mut |src, span, border| {
-                    want(src, sheet.source, span, border)
+                .flat_map(|k| &k.frames)
+                .flat_map(|k| k.declarations.iter())
+            {
+                named.each_file(&d.decl, None, &mut |src, border| {
+                    want(src, sheet.source, d.span, border)
                 });
             }
         }
-        if let Some(style) = self.atoms.get("style") {
-            for n in self.tree.descendants(self.tree.root()) {
-                let Some(text) = self
-                    .tree
-                    .element(n)
-                    .and_then(|e| e.attr(style))
-                    .map(|a| a.value.as_str())
-                else {
-                    continue;
-                };
-                if text.contains("url(") {
-                    let decls = crate::style::read_inline(text, self.imports.web);
-                    let span = self.tree.node(n).span;
-                    urls(&decls, &mut |src, _, border| want(src, self.page, span, border));
-                }
+        for (span, decls) in &inline {
+            for d in decls {
+                named.each_file(&d.decl, None, &mut |src, border| want(src, self.page, *span, border));
             }
         }
     }

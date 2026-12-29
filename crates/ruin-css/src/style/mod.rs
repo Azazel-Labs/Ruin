@@ -20,6 +20,8 @@ pub mod counters;
 pub mod font_face;
 pub mod font_rules;
 pub mod function;
+#[doc(hidden)]
+pub mod image_files;
 mod layers;
 pub mod lists;
 #[doc(hidden)]

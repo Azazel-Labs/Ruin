@@ -10784,6 +10784,7 @@ css/css-images/gradient/srgb-linear-gradient.html
 css/css-images/gradient/xyz-gradient.html
 css/css-images/gradients-with-border.html
 css/css-images/gradients-with-transparent.html
+css/css-images/image-light-dark.html
 css/css-images/image-orientation/image-orientation-background-image.html
 css/css-images/image-orientation/image-orientation-background-position.html
 css/css-images/image-orientation/image-orientation-background-properties-border-radius.html
