@@ -9281,6 +9281,102 @@ RuinStatus ruin_view3d_wire_prism(RuinDocument *doc, const RuinVec3 *points, siz
 // `doc` and `mesh` are null or live.
 RuinStatus ruin_view3d_wire_mesh(RuinDocument *doc, const RuinMesh3d *mesh, RuinTransform3d place, float least_deg);
 
+// splines3d -----------------------------------------------------------------------------------------------------------
+//
+// The kinds of curve that become a spline's knots: `ruin_spline3d_fit` and the others. Each returns how many knots its curve
+// has, of which it writes the first `capacity`, for `ruin_view3d_spline` and all else that takes knots.
+
+// Through each point: the usual Catmull-Rom curve.
+#define RUIN_SPLINE_FIT_THROUGH 0u
+
+// Through each point, without overshooting or looping where some are close together: the centripetal Catmull-Rom curve.
+#define RUIN_SPLINE_FIT_CENTRIPETAL 1u
+
+// Past the points rather than through them, but for an open curve's ends, and the smoothest, so a camera on it doesn't jerk: the
+// uniform cubic B-spline.
+#define RUIN_SPLINE_FIT_B_SPLINE 2u
+
+// Through each point, with the tension, continuity and bias of animation tools (Kochanek-Bartels).
+#define RUIN_SPLINE_FIT_TCB 3u
+
+// How a curve is fitted to points (`ruin_spline3d_fit`). All zeros are the usual curve through them. The last three are for
+// `RUIN_SPLINE_FIT_TCB`, each from -1 to 1: a `tension` of 1 is straight lines, a `continuity` other than 0 makes corners, and a `bias`
+// above 0 swings past a point before it turns.
+typedef struct RuinSplineFit3d {
+    // A `RUIN_SPLINE_FIT_` value.
+    uint32_t kind;
+    float tension;
+    float continuity;
+    float bias;
+} RuinSplineFit3d;
+
+// Writes to `out_knots` the curve that `fit` makes of `count` points, one knot for each, and returns how many: a camera's path
+// through places somebody clicked. It writes the first `capacity`. With `RUIN_POLYLINE_CLOSED` for `ends` it goes on to the first
+// point again; give the same `ends` to what draws it. An `ends` or a kind of fit
+// that there isn't returns 0, with `RUIN_ERROR_RANGE` for `ruin_last_status`.
+//
+// Safety:
+// `points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.
+size_t ruin_spline3d_fit(
+    const RuinVec3 *points,
+    size_t count,
+    RuinPolyline ends,
+    RuinSplineFit3d fit,
+    RuinKnot3d *out_knots,
+    size_t capacity);
+
+// Writes to `out_knots` the curve through `count` points that goes past each at its place in `speeds`, in scene units a span: a
+// Hermite curve, as game engines and animation tools keep them. Returns how many knots that is, one for each point, of which it
+// writes the first `capacity`.
+//
+// Safety:
+// `points` and `speeds` each point to `count` readable values, or are null when `count` is 0; `out_knots` is null or writable for
+// `capacity` knots.
+size_t ruin_spline3d_hermite(
+    const RuinVec3 *points,
+    const RuinVec3 *speeds,
+    size_t count,
+    RuinKnot3d *out_knots,
+    size_t capacity);
+
+// Writes to `out_knots` quadratic Bezier curves end to end, as fonts and SVG's `Q` have them: `points` are a point on the curve,
+// the one that pulls it, the next on the curve and so on, `count` in all. Returns how many knots that is, one for each point on the
+// curve, of which it writes the first `capacity`.
+//
+// Safety:
+// `points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.
+size_t ruin_spline3d_quadratic(const RuinVec3 *points, size_t count, RuinKnot3d *out_knots, size_t capacity);
+
+// Writes to `out_knots` the way of something thrown from `from` at `speed`, for `seconds`, with `gravity` pulling it and no air: a
+// grenade's, a jump's. Place `t` of it (`ruin_spline3d_at`) is where it is after `t * seconds`. Returns how many knots that is, 2,
+// of which it writes the first `capacity`.
+//
+// Safety:
+// `out_knots` is null or writable for `capacity` knots.
+size_t ruin_spline3d_thrown(
+    RuinVec3 from,
+    RuinVec3 speed,
+    RuinVec3 gravity,
+    float seconds,
+    RuinKnot3d *out_knots,
+    size_t capacity);
+
+// Writes to `out_knots` a curve `radius` from the line between `from` and `to` that winds round it `turns` times on its way,
+// counterclockwise looking down it from `to`, or the other way for less than 0: a spring, a spiral stair. It starts on the side
+// that `across` is, or on any for zeros. Returns how many knots that is, about 8 a turn, of which it writes the first `capacity`:
+// none when `from` and `to` are one place.
+//
+// Safety:
+// `out_knots` is null or writable for `capacity` knots.
+size_t ruin_spline3d_helix(
+    RuinVec3 from,
+    RuinVec3 to,
+    RuinVec3 across,
+    float radius,
+    float turns,
+    RuinKnot3d *out_knots,
+    size_t capacity);
+
 // charts3d ------------------------------------------------------------------------------------------------------------
 //
 // Pictures of many points, of amounts and of land, in a 3D view: where most shots land, a flow's way, a graph with rulers in

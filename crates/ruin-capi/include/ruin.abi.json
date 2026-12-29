@@ -15885,6 +15885,198 @@
    ]
   },
   {
+   "name": "splines3d",
+   "docs": "The kinds of curve that become a spline's knots: `ruin_spline3d_fit` and the others. Each returns how many knots its curve\nhas, of which it writes the first `capacity`, for `ruin_view3d_spline` and all else that takes knots.",
+   "default_feature": "views3d",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_SPLINE_FIT_THROUGH",
+     "type": "u32",
+     "value": 0,
+     "docs": "Through each point: the usual Catmull-Rom curve."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SPLINE_FIT_CENTRIPETAL",
+     "type": "u32",
+     "value": 1,
+     "docs": "Through each point, without overshooting or looping where some are close together: the centripetal Catmull-Rom curve."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SPLINE_FIT_B_SPLINE",
+     "type": "u32",
+     "value": 2,
+     "docs": "Past the points rather than through them, but for an open curve's ends, and the smoothest, so a camera on it doesn't jerk: the\nuniform cubic B-spline."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_SPLINE_FIT_TCB",
+     "type": "u32",
+     "value": 3,
+     "docs": "Through each point, with the tension, continuity and bias of animation tools (Kochanek-Bartels)."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinSplineFit3d",
+     "docs": "How a curve is fitted to points (`ruin_spline3d_fit`). All zeros are the usual curve through them. The last three are for\n`RUIN_SPLINE_FIT_TCB`, each from -1 to 1: a `tension` of 1 is straight lines, a `continuity` other than 0 makes corners, and a `bias`\nabove 0 swings past a point before it turns.",
+     "size": {"64": 16, "32": 16},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "kind",
+       "type": "u32",
+       "values": "RuinSplineFit",
+       "offset": {"64": 0, "32": 0},
+       "docs": "A `RUIN_SPLINE_FIT_` value."
+      },
+      {"name": "tension", "type": "f32", "offset": {"64": 4, "32": 4}},
+      {"name": "continuity", "type": "f32", "offset": {"64": 8, "32": 8}},
+      {"name": "bias", "type": "f32", "offset": {"64": 12, "32": 12}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_spline3d_fit",
+     "docs": "Writes to `out_knots` the curve that `fit` makes of `count` points, one knot for each, and returns how many: a camera's path\nthrough places somebody clicked. It writes the first `capacity`. With `RUIN_POLYLINE_CLOSED` for `ends` it goes on to the first\npoint again; give the same `ends` to what draws it. An `ends` or a kind of fit\nthat there isn't returns 0, with `RUIN_ERROR_RANGE` for `ruin_last_status`.\n\n# Safety\n`points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.",
+     "params": [
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
+      {"name": "ends", "type": "RuinPolyline"},
+      {"name": "fit", "type": "RuinSplineFit3d"},
+      {
+       "name": "out_knots",
+       "type": {"pointer": "RuinKnot3d"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["out_knots"]}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_spline3d_hermite",
+     "docs": "Writes to `out_knots` the curve through `count` points that goes past each at its place in `speeds`, in scene units a span: a\nHermite curve, as game engines and animation tools keep them. Returns how many knots that is, one for each point, of which it\nwrites the first `capacity`.\n\n# Safety\n`points` and `speeds` each point to `count` readable values, or are null when `count` is 0; `out_knots` is null or writable for\n`capacity` knots.",
+     "params": [
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {
+       "name": "speeds",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points", "speeds"]},
+      {
+       "name": "out_knots",
+       "type": {"pointer": "RuinKnot3d"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["out_knots"]}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_spline3d_quadratic",
+     "docs": "Writes to `out_knots` quadratic Bezier curves end to end, as fonts and SVG's `Q` have them: `points` are a point on the curve,\nthe one that pulls it, the next on the curve and so on, `count` in all. Returns how many knots that is, one for each point on the\ncurve, of which it writes the first `capacity`.\n\n# Safety\n`points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.",
+     "params": [
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
+      {
+       "name": "out_knots",
+       "type": {"pointer": "RuinKnot3d"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["out_knots"]}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_spline3d_thrown",
+     "docs": "Writes to `out_knots` the way of something thrown from `from` at `speed`, for `seconds`, with `gravity` pulling it and no air: a\ngrenade's, a jump's. Place `t` of it (`ruin_spline3d_at`) is where it is after `t * seconds`. Returns how many knots that is, 2,\nof which it writes the first `capacity`.\n\n# Safety\n`out_knots` is null or writable for `capacity` knots.",
+     "params": [
+      {"name": "from", "type": "RuinVec3"},
+      {"name": "speed", "type": "RuinVec3"},
+      {"name": "gravity", "type": "RuinVec3"},
+      {"name": "seconds", "type": "f32"},
+      {
+       "name": "out_knots",
+       "type": {"pointer": "RuinKnot3d"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["out_knots"]}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_spline3d_helix",
+     "docs": "Writes to `out_knots` a curve `radius` from the line between `from` and `to` that winds round it `turns` times on its way,\ncounterclockwise looking down it from `to`, or the other way for less than 0: a spring, a spiral stair. It starts on the side\nthat `across` is, or on any for zeros. Returns how many knots that is, about 8 a turn, of which it writes the first `capacity`:\nnone when `from` and `to` are one place.\n\n# Safety\n`out_knots` is null or writable for `capacity` knots.",
+     "params": [
+      {"name": "from", "type": "RuinVec3"},
+      {"name": "to", "type": "RuinVec3"},
+      {"name": "across", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"},
+      {"name": "turns", "type": "f32"},
+      {
+       "name": "out_knots",
+       "type": {"pointer": "RuinKnot3d"},
+       "is": "array",
+       "count": "capacity",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "capacity", "type": "usize", "is": "count", "of": ["out_knots"]}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinSplineFit",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_SPLINE_FIT_THROUGH", "RUIN_SPLINE_FIT_CENTRIPETAL", "RUIN_SPLINE_FIT_B_SPLINE", "RUIN_SPLINE_FIT_TCB"]
+    }
+   ]
+  },
+  {
    "name": "charts3d",
    "docs": "Pictures of many points, of amounts and of land, in a 3D view: where most shots land, a flow's way, a graph with rulers in\nspace, a relief map, how much there is on each square of a level.\n\n```c\nfloat shares[] = {0.5f, 0.8f, 0.95f};\nRuinModel3d *where = ruin_shells3d_model(hits, HIT_COUNT, shares, 3, 0.0f, NULL);   // once\n// Each frame, in ruin_view3d_begin:\nruin_view3d_model(doc, where, place, 1.0f);\n```\n\nWhat takes long to work out is a mesh or a model, made once and drawn each frame (`ruin_view3d_mesh`, `ruin_view3d_model`). The\nrest is drawn like the other `ruin_view3d_` shapes.",
    "default_feature": "views3d",

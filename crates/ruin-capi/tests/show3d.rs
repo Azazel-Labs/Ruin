@@ -7,7 +7,7 @@ use std::ptr::{null, null_mut};
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RUIN_UNCHANGED, ruin_last_status};
 use ruin_capi::{
     cut3d::*, document::*, effect_shapes::*, ffi::*, gizmos3d::*, handles3d::*, models3d::*, orbit3d::*, scenes3d::*,
-    show3d::*, solids3d::*, views3d::*,
+    show3d::*, solids3d::*, splines3d::*, views3d::*,
 };
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
@@ -745,4 +745,64 @@ fn a_solid_that_cannot_be_read_says_so() {
             assert_eq!(ruin_view3d_torus(d, RuinTorus3d::default()), RUIN_OK);
         }
     });
+}
+
+#[test]
+fn each_kind_of_curve_is_knots_to_draw() {
+    let points = [v(-4.0, 0.0, 0.0), v(0.0, 3.0, 0.0), v(0.5, 3.0, 0.0), v(4.0, 0.0, 0.0)];
+    let fit = |kind, ends| {
+        let mut knots = [RuinKnot3d::default(); 4];
+        let fit = RuinSplineFit3d {
+            kind,
+            ..RuinSplineFit3d::default()
+        };
+        // SAFETY: there are four points, and room for four knots.
+        let made = unsafe { ruin_spline3d_fit(points.as_ptr(), 4, ends, fit, knots.as_mut_ptr(), 4) };
+        (made, knots)
+    };
+    for ends in [RUIN_POLYLINE_OPEN, RUIN_POLYLINE_CLOSED] {
+        for kind in [
+            RUIN_SPLINE_FIT_THROUGH,
+            RUIN_SPLINE_FIT_CENTRIPETAL,
+            RUIN_SPLINE_FIT_B_SPLINE,
+            RUIN_SPLINE_FIT_TCB,
+        ] {
+            let (made, knots) = fit(kind, ends);
+            assert_eq!(made, 4);
+            assert_eq!(knots[1].at == points[1], kind != RUIN_SPLINE_FIT_B_SPLINE);
+        }
+    }
+    assert_eq!(fit(4, RUIN_POLYLINE_OPEN).0, 0);
+    assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+
+    let mut knots = [RuinKnot3d::default(); 4];
+    let mut at = NONE;
+    let out = knots.as_mut_ptr();
+    // SAFETY: each pointer is to what's above, of the count given with it.
+    unsafe {
+        // Only as many as there's room for.
+        assert_eq!(ruin_spline3d_quadratic(points.as_ptr(), 3, out, 1), 2);
+        assert_eq!((knots[0].at, knots[1]), (points[0], RuinKnot3d::default()));
+        assert_eq!(ruin_spline3d_quadratic(points.as_ptr(), 3, null_mut(), 0), 2);
+
+        assert_eq!(ruin_spline3d_hermite(points.as_ptr(), points.as_ptr(), 4, out, 4), 4);
+        near(knots[3].after.x, 4.0 / 3.0);
+
+        let (speed, gravity) = (v(2.0, 10.0, 0.0), v(0.0, -10.0, 0.0));
+        assert_eq!(ruin_spline3d_thrown(NONE, speed, gravity, 2.0, out, 4), 2);
+        let ends = RUIN_POLYLINE_OPEN;
+        assert_eq!(ruin_spline3d_at(out, 2, ends, 0.5, &mut at, null_mut()), RUIN_OK);
+        near(at.x, 2.0);
+        near(at.y, 5.0);
+
+        let count = ruin_spline3d_helix(NONE, UP, v(1.0, 0.0, 0.0), 0.5, 3.0, null_mut(), 0);
+        let mut spring = vec![RuinKnot3d::default(); count];
+        assert_eq!(
+            ruin_spline3d_helix(NONE, UP, v(1.0, 0.0, 0.0), 0.5, 3.0, spring.as_mut_ptr(), count),
+            count
+        );
+        near(spring[0].at.x, 0.5);
+        near(spring[count - 1].at.y, 1.0);
+        assert_eq!(ruin_spline3d_helix(UP, UP, NONE, 0.5, 3.0, out, 4), 0);
+    }
 }

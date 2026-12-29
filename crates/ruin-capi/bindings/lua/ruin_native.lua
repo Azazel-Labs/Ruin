@@ -158,6 +158,7 @@ typedef struct RuinMeshHit3d RuinMeshHit3d;
 typedef struct RuinTrail3d RuinTrail3d;
 typedef struct RuinWedge3d RuinWedge3d;
 typedef struct RuinTorus3d RuinTorus3d;
+typedef struct RuinSplineFit3d RuinSplineFit3d;
 typedef struct RuinSpread3d RuinSpread3d;
 typedef struct RuinRulers3d RuinRulers3d;
 typedef struct RuinTerrain3d RuinTerrain3d;
@@ -1641,6 +1642,18 @@ RuinStatus ruin_view3d_prism(RuinDocument *doc, const RuinVec3 *points, size_t c
 RuinStatus ruin_view3d_wire_prism(RuinDocument *doc, const RuinVec3 *points, size_t count, RuinVec3 up);
 RuinStatus ruin_view3d_wire_mesh(RuinDocument *doc, const RuinMesh3d *mesh, RuinTransform3d place, float least_deg);
 
+struct RuinSplineFit3d {
+    uint32_t kind;
+    float tension;
+    float continuity;
+    float bias;
+};
+size_t ruin_spline3d_fit(const RuinVec3 *points, size_t count, RuinPolyline ends, RuinSplineFit3d fit, RuinKnot3d *out_knots, size_t capacity);
+size_t ruin_spline3d_hermite(const RuinVec3 *points, const RuinVec3 *speeds, size_t count, RuinKnot3d *out_knots, size_t capacity);
+size_t ruin_spline3d_quadratic(const RuinVec3 *points, size_t count, RuinKnot3d *out_knots, size_t capacity);
+size_t ruin_spline3d_thrown(RuinVec3 from, RuinVec3 speed, RuinVec3 gravity, float seconds, RuinKnot3d *out_knots, size_t capacity);
+size_t ruin_spline3d_helix(RuinVec3 from, RuinVec3 to, RuinVec3 across, float radius, float turns, RuinKnot3d *out_knots, size_t capacity);
+
 typedef RuinVec3 (*RuinFlowAt3d)(RuinVec3 at, void *data);
 struct RuinSpread3d {
     RuinVec3 middle;
@@ -2725,6 +2738,10 @@ return {
     RUIN_TANGENTS_MIRRORED = 0,
     RUIN_TANGENTS_ALIGNED = 1,
     RUIN_TANGENTS_FREE = 2,
+    RUIN_SPLINE_FIT_THROUGH = 0,
+    RUIN_SPLINE_FIT_CENTRIPETAL = 1,
+    RUIN_SPLINE_FIT_B_SPLINE = 2,
+    RUIN_SPLINE_FIT_TCB = 3,
     RUIN_FRAME_KIND_CHANGES = 0,
     RUIN_FRAME_KIND_FULL = 1,
     RUIN_UNIFORMS3D_FLOATS = 40,
@@ -2869,6 +2886,7 @@ return {
         RuinMeshHit3d = { 40, 40 },
         RuinWedge3d = { 56, 56 },
         RuinTorus3d = { 48, 48 },
+        RuinSplineFit3d = { 16, 16 },
         RuinSpread3d = { 48, 48 },
         RuinRulers3d = { 104, 76 },
         RuinTerrain3d = { 88, 68 },

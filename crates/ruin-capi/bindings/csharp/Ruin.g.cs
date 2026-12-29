@@ -3639,6 +3639,25 @@ namespace Ruin
         public float sweep_deg;
     }
 
+    // splines3d ---------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// How a curve is fitted to points (`ruin_spline3d_fit`). All zeros are the usual curve through them. The last three are for
+    /// `RUIN_SPLINE_FIT_TCB`, each from -1 to 1: a `tension` of 1 is straight lines, a `continuity` other than 0 makes corners, and a `bias`
+    /// above 0 swings past a point before it turns.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSplineFit3d
+    {
+        /// <summary>
+        /// A `RUIN_SPLINE_FIT_` value.
+        /// </summary>
+        public uint kind;
+        public float tension;
+        public float continuity;
+        public float bias;
+    }
+
     // charts3d ----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -14901,6 +14920,90 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_view3d_wire_mesh(RuinDocument* doc, RuinMesh3d* mesh, RuinTransform3d place, float least_deg);
+
+        // splines3d -----------------------------------------------------------------------------------------------
+        //
+        // The kinds of curve that become a spline's knots: `ruin_spline3d_fit` and the others. Each returns how many knots its curve
+        // has, of which it writes the first `capacity`, for `ruin_view3d_spline` and all else that takes knots.
+
+        /// <summary>
+        /// Through each point: the usual Catmull-Rom curve.
+        /// </summary>
+        public const uint RUIN_SPLINE_FIT_THROUGH = 0;
+
+        /// <summary>
+        /// Through each point, without overshooting or looping where some are close together: the centripetal Catmull-Rom curve.
+        /// </summary>
+        public const uint RUIN_SPLINE_FIT_CENTRIPETAL = 1;
+
+        /// <summary>
+        /// Past the points rather than through them, but for an open curve's ends, and the smoothest, so a camera on it doesn't jerk: the
+        /// uniform cubic B-spline.
+        /// </summary>
+        public const uint RUIN_SPLINE_FIT_B_SPLINE = 2;
+
+        /// <summary>
+        /// Through each point, with the tension, continuity and bias of animation tools (Kochanek-Bartels).
+        /// </summary>
+        public const uint RUIN_SPLINE_FIT_TCB = 3;
+
+        /// <summary>
+        /// Writes to `out_knots` the curve that `fit` makes of `count` points, one knot for each, and returns how many: a camera's path
+        /// through places somebody clicked. It writes the first `capacity`. With `RUIN_POLYLINE_CLOSED` for `ends` it goes on to the first
+        /// point again; give the same `ends` to what draws it. An `ends` or a kind of fit
+        /// that there isn't returns 0, with `RUIN_ERROR_RANGE` for `ruin_last_status`.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_spline3d_fit(RuinVec3* points, nuint count, RuinPolyline ends, RuinSplineFit3d fit, RuinKnot3d* out_knots, nuint capacity);
+
+        /// <summary>
+        /// Writes to `out_knots` the curve through `count` points that goes past each at its place in `speeds`, in scene units a span: a
+        /// Hermite curve, as game engines and animation tools keep them. Returns how many knots that is, one for each point, of which it
+        /// writes the first `capacity`.
+        ///
+        /// Safety:
+        /// `points` and `speeds` each point to `count` readable values, or are null when `count` is 0; `out_knots` is null or writable for
+        /// `capacity` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_spline3d_hermite(RuinVec3* points, RuinVec3* speeds, nuint count, RuinKnot3d* out_knots, nuint capacity);
+
+        /// <summary>
+        /// Writes to `out_knots` quadratic Bezier curves end to end, as fonts and SVG's `Q` have them: `points` are a point on the curve,
+        /// the one that pulls it, the next on the curve and so on, `count` in all. Returns how many knots that is, one for each point on the
+        /// curve, of which it writes the first `capacity`.
+        ///
+        /// Safety:
+        /// `points` points to `count` readable points, or is null when `count` is 0; `out_knots` is null or writable for `capacity` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_spline3d_quadratic(RuinVec3* points, nuint count, RuinKnot3d* out_knots, nuint capacity);
+
+        /// <summary>
+        /// Writes to `out_knots` the way of something thrown from `from` at `speed`, for `seconds`, with `gravity` pulling it and no air: a
+        /// grenade's, a jump's. Place `t` of it (`ruin_spline3d_at`) is where it is after `t * seconds`. Returns how many knots that is, 2,
+        /// of which it writes the first `capacity`.
+        ///
+        /// Safety:
+        /// `out_knots` is null or writable for `capacity` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_spline3d_thrown(RuinVec3 from, RuinVec3 speed, RuinVec3 gravity, float seconds, RuinKnot3d* out_knots, nuint capacity);
+
+        /// <summary>
+        /// Writes to `out_knots` a curve `radius` from the line between `from` and `to` that winds round it `turns` times on its way,
+        /// counterclockwise looking down it from `to`, or the other way for less than 0: a spring, a spiral stair. It starts on the side
+        /// that `across` is, or on any for zeros. Returns how many knots that is, about 8 a turn, of which it writes the first `capacity`:
+        /// none when `from` and `to` are one place.
+        ///
+        /// Safety:
+        /// `out_knots` is null or writable for `capacity` knots.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_spline3d_helix(RuinVec3 from, RuinVec3 to, RuinVec3 across, float radius, float turns, RuinKnot3d* out_knots, nuint capacity);
 
         // charts3d ------------------------------------------------------------------------------------------------
         //
