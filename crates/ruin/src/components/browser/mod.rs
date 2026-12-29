@@ -10,7 +10,8 @@
 //! the page's reader's problem.
 //!
 //! Websites count on a few rules that no standard has. Its pages may style their scrollbars with
-//! `::-webkit-scrollbar` and its parts; on any other page Ruin ignores those, and says what to write instead.
+//! `::-webkit-scrollbar` and its parts, and write a property by the name it had before it was standard
+//! (`-webkit-transform`, `-webkit-user-select`). On any other page Ruin ignores those, and says so.
 //!
 //! # Where pages come from
 //!

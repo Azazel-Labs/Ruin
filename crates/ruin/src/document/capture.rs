@@ -347,7 +347,7 @@ impl Document {
             "-webkit-text-stroke",
         ];
         let mut atoms = self.atoms.clone();
-        let mut index = RuleIndex::new(&self.sheets, self.media_environment(viewport));
+        let mut index = RuleIndex::new(&self.sheets, self.media_environment(viewport)).on_web(self.imports.web);
         index.set_registered(&self.sheets, self.registered.clone());
         let mut out = vec![Vec::new(); nodes.len()];
         for (&node, found) in nodes.iter().zip(&mut out) {

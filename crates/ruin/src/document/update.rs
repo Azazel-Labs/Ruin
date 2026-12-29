@@ -1032,11 +1032,13 @@ impl Document {
         // A fresh frame at another viewport must not replace the live frame's rule index.
         let mut aside_index = None;
         let index = if live {
-            let index = self.index.get_or_insert_with(|| RuleIndex::new(sheets, environment));
+            let index = self
+                .index
+                .get_or_insert_with(|| RuleIndex::new(sheets, environment).on_web(self.imports.web));
             index.update_media(sheets, environment);
             index
         } else {
-            aside_index.insert(RuleIndex::new(sheets, environment))
+            aside_index.insert(RuleIndex::new(sheets, environment).on_web(self.imports.web))
         };
         index.set_registered(sheets, self.registered.clone());
         let mut aside = fresh::layouter(&self.shape_images);

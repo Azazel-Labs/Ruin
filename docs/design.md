@@ -3380,8 +3380,16 @@ differences, not a claim of complete browser compatibility. The
   `::-webkit-scrollbar` and its parts aren't in the standard, so a page of Ruin's ignores rules for them, with one
   warning that names `scrollbar-width` and `scrollbar-color`.
 - **Rules for browsers alone:** the web pages the browser component shows count on some that no standard has, so there
-  they work. A document knows that it's one of the web's (`Place::on_web`), and what only those may have is parsed in
-  `ruin-css/src/style/selector/web.rs`; an ordinary page doesn't look there. So far that's `::-webkit-scrollbar`, with its
+  they work. A document knows that it's one of the web's (`Place::on_web`), and what only those may have is read in
+  `ruin-css/src/style/selector/web.rs` and `sheet/web.rs`; an ordinary page doesn't look there.
+- **The web's old names, on its pages alone:** a property that Ruin has can be written with `-webkit-` before its name, in a
+  `transition` too, and so can `@keyframes`. `-webkit-margin-start` and its like are the logical margins and paddings, and
+  the old flexible box is today's: `-webkit-box-pack` is `justify-content`, for one. `display: -webkit-box` is `flex`, but
+  a block in a rule that has a `line-clamp`: when the two are in different rules, the lines aren't clamped. Those with
+  nothing to do in Ruin are left out without a word: `-webkit-tap-highlight-color`, `-webkit-font-smoothing`,
+  `-webkit-text-size-adjust`, `-webkit-user-drag`, `-webkit-touch-callout` and `-webkit-overflow-scrolling`. Old values, such as
+  `-webkit-linear-gradient()` and `-webkit-fill-available`, and `::-webkit-input-placeholder` aren't read yet.
+- **The web's scrollbars, on its pages alone:** `::-webkit-scrollbar`, with its
   `-track`, `-track-piece`, `-thumb`, `-button` and `-corner`, and `:hover`, `:active`, `:vertical`, `:horizontal`, `:start`,
   `:end`, `:increment` and `:decrement` on them. Their rules are matched for scroll containers alone. Sizes, margins, padding,
   borders, colors, gradients, shadows and `display` apply; a picture, `opacity`, a transition or an `outline` doesn't, and is

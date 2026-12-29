@@ -87,6 +87,8 @@ pub struct RuleIndex {
     highlights: Vec<(HighlightKind, Vec<Entry>)>,
     /// The rules for the parts of scroll bars, on a page of the web's: matched for its scroll containers.
     scrollbars: Vec<Entry>,
+    /// Whether the page is one of the web's ([`RuleIndex::on_web`]).
+    web: bool,
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
@@ -152,6 +154,7 @@ impl Default for RuleIndex {
             properties: Arc::default(),
             functions: Arc::default(),
             host_properties: Arc::from([]),
+            web: false,
             media,
             layers,
             by_id: FastMap::default(),
@@ -212,6 +215,13 @@ impl RuleIndex {
         Self::with_media(sheets, crate::style::media::Matches::new(sheets, environment.into()))
     }
 
+    /// For a page of the web's or not ([`Place::on_web`](crate::style::Place::on_web)): how its `style` attributes are read.
+    #[doc(hidden)]
+    pub fn on_web(mut self, web: bool) -> RuleIndex {
+        self.web = web;
+        self
+    }
+
     /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
     /// after editing only sheet conditions, call `invalidate_media` first.
     /// True requires restyling the document and refreshing named animation tracks.
@@ -232,7 +242,7 @@ impl RuleIndex {
         }
         let containers = std::mem::take(&mut self.containers);
         let host = std::mem::replace(&mut self.host_properties, Arc::from([]));
-        *self = Self::with_media(sheets, std::mem::take(&mut self.media));
+        *self = Self::with_media(sheets, std::mem::take(&mut self.media)).on_web(self.web);
         self.containers = containers;
         self.set_registered(sheets, host);
         true

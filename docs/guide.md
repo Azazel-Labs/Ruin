@@ -2204,8 +2204,9 @@ images it links to through a `Fetch` the host gives it (`Files` reads this machi
 through. What Ruin can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
 thing for the developer. It runs no scripts: a page shows what its markup and style sheets say, as a browser
 with scripts turned off shows it, and a host with an engine of its own plugs it in with `Browser::set_scripting`.
-Its pages can style their scrollbars with `::-webkit-scrollbar`, as many websites do. No standard has it, so a page of
-your own can't: use `scrollbar-width` and `scrollbar-color` there.
+Its pages can style their scrollbars with `::-webkit-scrollbar`, and write a property by the name it had before it was
+standard (`-webkit-transform`), as many websites do. A page of your own can't: use `scrollbar-width` and
+`scrollbar-color` there, and today's names.
 
 ```rust
 use ruin::components::browser::{Browser, Navigation};
