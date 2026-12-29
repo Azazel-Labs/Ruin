@@ -778,6 +778,7 @@ input { width: 200px; }
         var seen = new RuinFrustum3d { camera = View3D.LookAt(V(-4, 0, 0), default, 40, 1), aspect = 1.5f, far = 8 };
         var dial = new RuinDial3d { center = default, axis = V(0, 0, 1), zero = V(1, 0, 0), radius = 4, turn_deg = 120 };
         var hip = new RuinJoint3d(default, V(0, -1, 0), V(1, 0, 0), 4, 30, 50);
+        var plinth = new RuinCutPyramid3d(V(0, -3, 0), 5, 4, V(0, 3, 0), 3, 2, V(1, 0, 0));
         var cut = new RuinSlice3d { min = V(-4, -4, -4), max = V(4, 4, 4), axis = 2, at = 0 };
         var shapes = new (string, Action<Drawing3D>)[]
         {
@@ -786,6 +787,10 @@ input { width: 200px; }
             ("a wire capsule", d => d.WireCapsule(V(-3, 0, 0), V(3, 0, 0), 2)),
             ("a wire cylinder", d => d.WireCylinder(V(-3, 0, 0), V(3, 0, 0), 2)),
             ("a wire cone", d => d.WireCone(V(-3, 0, 0), V(3, 0, 0), 2)),
+            ("a cut cone's edges", d => d.WireCutCone(V(-3, 0, 0), V(3, 0, 0), 2, 1)),
+            ("a cut pyramid's edges", d => d.WireCutPyramid(plinth)),
+            ("a cut cone", d => { d.Fill(0xffffffff); d.CutCone(V(-3, 0, 0), V(3, 0, 0), 2, 1); }),
+            ("a cut pyramid", d => { d.Fill(0xffffffff); d.CutPyramid(plinth); }),
             ("a polyline", d => d.Polyline(corners)),
             ("a polygon", d => { d.Fill(0xffffffff); d.Polygon(corners); }),
             ("a ring", d => d.Ring(default, RuinLength3d.World(4), V(0, 0, 1))),

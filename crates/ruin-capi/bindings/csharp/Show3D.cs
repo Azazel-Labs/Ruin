@@ -126,6 +126,22 @@ namespace Ruin
         }
     }
 
+    public unsafe partial struct RuinCutPyramid3d
+    {
+        /// <summary>
+        /// One <paramref name="wideA"/> wide and <paramref name="deepA"/> deep at <paramref name="a"/>, and
+        /// <paramref name="wideB"/> by <paramref name="deepB"/> at <paramref name="b"/>, its width along
+        /// <paramref name="across"/>.
+        /// </summary>
+        public RuinCutPyramid3d(
+            RuinVec3 a, float wideA, float deepA, RuinVec3 b, float wideB, float deepB, RuinVec3 across) : this()
+        {
+            (this.a, this.b, this.across) = (a, b, across);
+            (size_a[0], size_a[1]) = (wideA, deepA);
+            (size_b[0], size_b[1]) = (wideB, deepB);
+        }
+    }
+
     public unsafe partial struct RuinOrbit3d
     {
         /// <summary>A camera round <paramref name="target"/>, in degrees round it and above it.</summary>
@@ -336,6 +352,27 @@ namespace Ruin
         /// <summary>The edges of a cone, from its point to its open end.</summary>
         public void WireCone(RuinVec3 tip, RuinVec3 end, float radius) =>
             Check(RuinNative.ruin_view3d_wire_cone(doc.Raw, tip, end, radius), "ruin_view3d_wire_cone");
+
+        /// <summary>
+        /// The edges of a cone with its top cut off, from <paramref name="a"/> to <paramref name="b"/>.
+        /// </summary>
+        public void WireCutCone(RuinVec3 a, RuinVec3 b, float radiusA, float radiusB) =>
+            Check(RuinNative.ruin_view3d_wire_cut_cone(doc.Raw, a, b, radiusA, radiusB), "ruin_view3d_wire_cut_cone");
+
+        /// <summary>The edges of a pyramid with its top cut off.</summary>
+        public void WireCutPyramid(RuinCutPyramid3d pyramid) =>
+            Check(RuinNative.ruin_view3d_wire_cut_pyramid(doc.Raw, pyramid), "ruin_view3d_wire_cut_pyramid");
+
+        /// <summary>
+        /// A solid cone with its top cut off, from <paramref name="a"/> to <paramref name="b"/>: whole when a radius is 0, and a
+        /// cylinder when they're the same.
+        /// </summary>
+        public void CutCone(RuinVec3 a, RuinVec3 b, float radiusA, float radiusB) =>
+            Check(RuinNative.ruin_view3d_cut_cone(doc.Raw, a, b, radiusA, radiusB), "ruin_view3d_cut_cone");
+
+        /// <summary>A solid pyramid with its top cut off.</summary>
+        public void CutPyramid(RuinCutPyramid3d pyramid) =>
+            Check(RuinNative.ruin_view3d_cut_pyramid(doc.Raw, pyramid), "ruin_view3d_cut_pyramid");
 
         /// <summary>What a spot light reaches.</summary>
         public void LightCone(RuinLightCone3d light) =>
