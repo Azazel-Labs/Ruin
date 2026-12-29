@@ -46,6 +46,7 @@ pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchCont
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
 use crate::dom::USERS;
+use crate::hash::FastMap;
 use crate::layout::Rect;
 
 use crate::document::focus::{FocusFrom, Key, KeyOutcome, User};
@@ -632,6 +633,10 @@ pub trait Clipboard: Send {
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
     pointers: pointer::Pointers,
+    /// How many times any user's primary button, or finger, went down or came up.
+    pub(crate) turns: u64,
+    /// What `turns` was when each 3D view was last drawn: see [`Document::gizmo_input`].
+    pub(crate) turns_drawn: FastMap<NodeId, u64>,
     /// Whether the page was laid out or scrolled in this update: see [`Document::point_resting_pointers`].
     pub(crate) page_moved: bool,
     /// What event triggers were last told of where users are.

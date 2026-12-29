@@ -453,12 +453,10 @@ impl GizmoFrame<'_, '_, '_> {
         let value = slice.at.clamp(lo.min(hi), lo.max(hi));
         // It goes as far as the pointer does where it was taken, which may be nearer than the knob or farther off.
         let [corner, u, v] = slice.sheet();
-        let start = (self.kit.grab.as_ref())
-            .filter(|g| g.handle == Handle { id, part: 0 })
-            .and_then(|g| g.start.as_ref());
-        let taken = match start {
+        let grab = (self.kit.grab.as_ref()).filter(|g| g.handle == Handle { id, part: 0 });
+        let taken = match grab.and_then(|g| g.start.as_ref()) {
             Some(start) => Some(start.pivot),
-            None => (self.view.zip(self.input.at))
+            None => (self.view.zip(grab.map(|g| g.at).or(self.input.at)))
                 .and_then(|(view, at)| on_plane(&view, at, corner, out))
                 .map(|p| {
                     let on = |s: Vec3| (dot(p, s) / dot(s, s)).clamp(0.0, 1.0);

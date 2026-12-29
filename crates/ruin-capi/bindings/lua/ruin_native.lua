@@ -1421,8 +1421,14 @@ struct RuinGizmoInput {
     float x;
     float y;
     float reach;
+    float pressed_x;
+    float pressed_y;
+    float released_x;
+    float released_y;
     bool over;
     bool down;
+    bool pressed;
+    bool released;
     bool step_key;
     bool fine;
 };
@@ -2845,7 +2851,7 @@ return {
         RuinVoxelBox3d = { 24, 24 },
         RuinVoxelHit3d = { 32, 32 },
         RuinEdit = { 8, 8 },
-        RuinGizmoInput = { 72, 72 },
+        RuinGizmoInput = { 92, 92 },
         RuinGizmoColors = { 20, 20 },
         RuinTransformGizmo = { 76, 76 },
         RuinHandleStyle = { 36, 36 },

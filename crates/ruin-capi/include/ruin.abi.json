@@ -14374,8 +14374,8 @@
     {
      "kind": "struct",
      "name": "RuinGizmoInput",
-     "docs": "What the pointer over a view does this frame. `ruin_document_gizmo_input` fills one in from a page's own input; a host\nwhose viewport isn't a page's fills it in itself. `camera` is the one the view is drawn through, and `width` and `height`\nits content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`\nand `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.\n`reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),\nand `fine` the one that drags a tenth as far (Shift).",
-     "size": {"64": 72, "32": 72},
+     "docs": "What the pointer over a view does this frame. `ruin_document_gizmo_input` fills one in from a page's own input; a host\nwhose viewport isn't a page's fills it in itself. `camera` is the one the view is drawn through, and `width` and `height`\nits content box in CSS pixels. `over` is whether the pointer is over the view with nothing else covering it there, at `x`\nand `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.\n`reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),\nand `fine` the one that drags a tenth as far (Shift).\n\nThe pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button\nwent down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.\n`released` is whether it came up since then, and `released_x` and `released_y` are where: a drag ends there. Left false,\nboth are at `x` and `y`, in the first frame that `down` is another.",
+     "size": {"64": 92, "32": 92},
      "align": {"64": 4, "32": 4},
      "fields": [
       {"name": "camera", "type": "RuinCamera", "offset": {"64": 0, "32": 0}},
@@ -14384,10 +14384,16 @@
       {"name": "x", "type": "f32", "offset": {"64": 56, "32": 56}},
       {"name": "y", "type": "f32", "offset": {"64": 60, "32": 60}},
       {"name": "reach", "type": "f32", "offset": {"64": 64, "32": 64}},
-      {"name": "over", "type": "bool", "offset": {"64": 68, "32": 68}},
-      {"name": "down", "type": "bool", "offset": {"64": 69, "32": 69}},
-      {"name": "step_key", "type": "bool", "offset": {"64": 70, "32": 70}},
-      {"name": "fine", "type": "bool", "offset": {"64": 71, "32": 71}}
+      {"name": "pressed_x", "type": "f32", "offset": {"64": 68, "32": 68}},
+      {"name": "pressed_y", "type": "f32", "offset": {"64": 72, "32": 72}},
+      {"name": "released_x", "type": "f32", "offset": {"64": 76, "32": 76}},
+      {"name": "released_y", "type": "f32", "offset": {"64": 80, "32": 80}},
+      {"name": "over", "type": "bool", "offset": {"64": 84, "32": 84}},
+      {"name": "down", "type": "bool", "offset": {"64": 85, "32": 85}},
+      {"name": "pressed", "type": "bool", "offset": {"64": 86, "32": 86}},
+      {"name": "released", "type": "bool", "offset": {"64": 87, "32": 87}},
+      {"name": "step_key", "type": "bool", "offset": {"64": 88, "32": 88}},
+      {"name": "fine", "type": "bool", "offset": {"64": 89, "32": 89}}
      ]
     },
     {
@@ -14473,7 +14479,7 @@
     {
      "kind": "function",
      "name": "ruin_document_gizmo_input",
-     "docs": "Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's\npressed, and whether Ctrl or Command (steps) and Shift (fine movement) are held. The pointer is over the view while the\nview itself is what it's over, not a button on it, and from a press on the view until it's let go. A node that isn't a 3D\nview that's been laid out returns `RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live; `out_input` is null or writable.",
+     "docs": "Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's\npressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift\n(fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and\nfrom a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns\n`RUIN_ERROR_STATE`.\n\n# Safety\n`doc` is null or live; `out_input` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
