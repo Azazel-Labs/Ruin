@@ -238,7 +238,7 @@ public sealed unsafe class TranslationTests
         var bytes = System.Text.Encoding.UTF8.GetBytes(name);
         fixed (byte* b = bytes)
         {
-            return RuinNative.ruin_document_attr(doc.Raw, node, b, (nuint)bytes.Length).ToString();
+            return RuinNative.ruin_document_attr(doc.Raw, node, Utf8.View(b, bytes)).ToString();
         }
     }
 
