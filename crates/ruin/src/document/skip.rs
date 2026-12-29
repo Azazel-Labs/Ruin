@@ -343,8 +343,10 @@ impl Document {
             && kept == had
             && self.skip.slack.holds(&self.media, *old, *new)
         {
+            // What was moved to another parent, or added, is laid out where it was, if anywhere: the pass that lays it out
+            // makes this stale, and it's looked at then.
             #[cfg(debug_assertions)]
-            {
+            if self.splices.is_empty() && !self.restructured {
                 let last = (self.skip.looked.take(), std::mem::take(&mut self.skip.slack));
                 let turned = self.look(viewport, looked, hide);
                 assert!(!turned, "a scroll shows what the last look said it had room for");
