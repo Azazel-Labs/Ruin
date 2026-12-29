@@ -14806,6 +14806,72 @@
    ]
   },
   {
+   "name": "cut3d",
+   "docs": "Solids whose two ends are different sizes, and their edges: `ruin_view3d_cut_cone` and the others.",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinCutPyramid3d",
+     "docs": "A pyramid from `a` to `b` with its top cut off. `size_a` is how wide and how deep it is at `a`, and `size_b` at `b`, in scene\nunits: a whole pyramid when one of them is zeros, and a box when they're the same. Its width runs along `across`, made square to\nthe way from `a` to `b` (one that's zeros, or along that way, leaves it to Ruin), and its depth square to both.",
+     "size": {"64": 52, "32": 52},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "a", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
+      {"name": "b", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
+      {"name": "across", "type": "RuinVec3", "offset": {"64": 24, "32": 24}},
+      {"name": "size_a", "type": {"array": "f32", "length": 2}, "offset": {"64": 36, "32": 36}},
+      {"name": "size_b", "type": {"array": "f32", "length": 2}, "offset": {"64": 44, "32": 44}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_cut_cone",
+     "docs": "Adds a solid cone from `a` to `b` with its top cut off, `radius_a` thick at `a` and `radius_b` at `b`, in the fill, shaded by\nthe light: a whole cone when one of them is 0, and a cylinder when they're the same. It has no stroke, and radii that\naren't sizes draw nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "a", "type": "RuinVec3"},
+      {"name": "b", "type": "RuinVec3"},
+      {"name": "radius_a", "type": "f32"},
+      {"name": "radius_b", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_cut_pyramid",
+     "docs": "Adds a solid pyramid with its top cut off, in the fill, each side shaded flat by the light. It has no stroke, and sizes that\naren't ones draw nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "pyramid", "type": "RuinCutPyramid3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_cut_cone",
+     "docs": "Adds the edges of a cone with its top cut off, in the stroke: circles of `radius_a` round `a` and `radius_b` round `b`, and\nlines between them.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "a", "type": "RuinVec3"},
+      {"name": "b", "type": "RuinVec3"},
+      {"name": "radius_a", "type": "f32"},
+      {"name": "radius_b", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_cut_pyramid",
+     "docs": "Adds the edges of a pyramid with its top cut off, in the stroke. `ruin_view3d_frustum` draws the one that a camera sees.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "pyramid", "type": "RuinCutPyramid3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
    "name": "show3d",
    "docs": "Pictures of what can't be seen, in a 3D view: a light's reach, a camera's view, a joint's limits, a wind, a trail, the heat\nin a wall. Each is a call like the other `ruin_view3d_` shapes, between `ruin_view3d_begin` and `ruin_view3d_end` (or in a\nmodel), drawn in the style and clicked as its pick id. Those that stand for amounts take a `RuinColorScale`:\n\n```c\nRuinColorScale heat = {.from = 20.0f, .to = 90.0f};             // black at 20, through red and yellow, to white at 90\nuint32_t colors[COUNT];\nruin_color_scale_colors(&heat, degrees, COUNT, colors);         // a mesh's, one a point\nRuinColorScale speed = {.from = 0.0f, .to = 12.0f, .lines = true};  // no black, which doesn't show on a dark background\nruin_view3d_field(doc, wind, WIND_COUNT, &speed, 0.5f);\n```\n\nMany have handles too, that change what they show as they're dragged (`ruin_gizmos_light_cone` and the others).",
    "default_feature": "views3d",

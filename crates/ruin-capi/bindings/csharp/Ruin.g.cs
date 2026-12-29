@@ -3421,6 +3421,23 @@ namespace Ruin
         public byte click;
     }
 
+    // cut3d -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A pyramid from `a` to `b` with its top cut off. `size_a` is how wide and how deep it is at `a`, and `size_b` at `b`, in scene
+    /// units: a whole pyramid when one of them is zeros, and a box when they're the same. Its width runs along `across`, made square to
+    /// the way from `a` to `b` (one that's zeros, or along that way, leaves it to Ruin), and its depth square to both.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCutPyramid3d
+    {
+        public RuinVec3 a;
+        public RuinVec3 b;
+        public RuinVec3 across;
+        public fixed float size_a[2];
+        public fixed float size_b[2];
+    }
+
     // show3d ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -14217,6 +14234,50 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_gizmos_cancel(RuinGizmos* gizmos);
+
+        // cut3d ---------------------------------------------------------------------------------------------------
+        //
+        // Solids whose two ends are different sizes, and their edges: `ruin_view3d_cut_cone` and the others.
+
+        /// <summary>
+        /// Adds a solid cone from `a` to `b` with its top cut off, `radius_a` thick at `a` and `radius_b` at `b`, in the fill, shaded by
+        /// the light: a whole cone when one of them is 0, and a cylinder when they're the same. It has no stroke, and radii that
+        /// aren't sizes draw nothing.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_cut_cone(RuinDocument* doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+
+        /// <summary>
+        /// Adds a solid pyramid with its top cut off, in the fill, each side shaded flat by the light. It has no stroke, and sizes that
+        /// aren't ones draw nothing.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_cut_pyramid(RuinDocument* doc, RuinCutPyramid3d pyramid);
+
+        /// <summary>
+        /// Adds the edges of a cone with its top cut off, in the stroke: circles of `radius_a` round `a` and `radius_b` round `b`, and
+        /// lines between them.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_cut_cone(RuinDocument* doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+
+        /// <summary>
+        /// Adds the edges of a pyramid with its top cut off, in the stroke. `ruin_view3d_frustum` draws the one that a camera sees.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_wire_cut_pyramid(RuinDocument* doc, RuinCutPyramid3d pyramid);
 
         // show3d --------------------------------------------------------------------------------------------------
         //

@@ -8648,6 +8648,49 @@ bool ruin_gizmos_hovered(RuinGizmos *gizmos, uint64_t *out_id);
 // `gizmos` is null or live.
 bool ruin_gizmos_cancel(RuinGizmos *gizmos);
 
+// cut3d ---------------------------------------------------------------------------------------------------------------
+//
+// Solids whose two ends are different sizes, and their edges: `ruin_view3d_cut_cone` and the others.
+
+// A pyramid from `a` to `b` with its top cut off. `size_a` is how wide and how deep it is at `a`, and `size_b` at `b`, in scene
+// units: a whole pyramid when one of them is zeros, and a box when they're the same. Its width runs along `across`, made square to
+// the way from `a` to `b` (one that's zeros, or along that way, leaves it to Ruin), and its depth square to both.
+typedef struct RuinCutPyramid3d {
+    RuinVec3 a;
+    RuinVec3 b;
+    RuinVec3 across;
+    float size_a[2];
+    float size_b[2];
+} RuinCutPyramid3d;
+
+// Adds a solid cone from `a` to `b` with its top cut off, `radius_a` thick at `a` and `radius_b` at `b`, in the fill, shaded by
+// the light: a whole cone when one of them is 0, and a cylinder when they're the same. It has no stroke, and radii that
+// aren't sizes draw nothing.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_cut_cone(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+
+// Adds a solid pyramid with its top cut off, in the fill, each side shaded flat by the light. It has no stroke, and sizes that
+// aren't ones draw nothing.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_cut_pyramid(RuinDocument *doc, RuinCutPyramid3d pyramid);
+
+// Adds the edges of a cone with its top cut off, in the stroke: circles of `radius_a` round `a` and `radius_b` round `b`, and
+// lines between them.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_wire_cut_cone(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+
+// Adds the edges of a pyramid with its top cut off, in the stroke. `ruin_view3d_frustum` draws the one that a camera sees.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_wire_cut_pyramid(RuinDocument *doc, RuinCutPyramid3d pyramid);
+
 // show3d --------------------------------------------------------------------------------------------------------------
 //
 // Pictures of what can't be seen, in a 3D view: a light's reach, a camera's view, a joint's limits, a wind, a trail, the heat
