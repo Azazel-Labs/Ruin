@@ -1346,6 +1346,14 @@ to `Ui` beside the macro.
 - Costs more, on purpose: `scrolling (ruin-im)` may be slower than in 0.180.0. Not explained: a frame runs 4% fewer
   instructions than 0.180.0's. As fast as 0.180.0 on one machine and 11% slower on another, and 18% and 13% faster
   than 0.220.1. Held to 0.220.1 until 0.221 is out, whose own time is then the mark.
+- Costs more, on purpose: `ruin` (crate) goes from 2,232,346 to 2,700,819, +21.0%. New code, 17% more than in 0.220.1:
+  mostly the inspector's reflector, what screen readers are told, page overlays and carousels.
+- Costs more, on purpose: `ruin-css` (crate) goes from 464,100 to 677,083, +45.9%. New code, 43% more than in 0.220.1:
+  mostly the cascade, style sheets, more properties, transitions and pages cooked ahead.
+- Costs more, on purpose: `ruin-layout` (crate) goes from 1,229,469 to 1,365,697, +11.1%. New code, 7% more than in
+  0.220.1: mostly block, flex and grid layout, gaps and text.
+- Costs more, on purpose: `ruin-paint` (crate) goes from 570,937 to 735,451, +28.8%. New code, 27% more than in
+  0.220.1: mostly 3D views.
 
 ## 0.220.1
 
