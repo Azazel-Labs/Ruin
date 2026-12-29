@@ -17,6 +17,10 @@ use ruin::view3d::show::{
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Orbit, Px, Stroke, Transform, Vec3, World};
 use ruin::{Document, NodeId, User};
 
+#[path = "visualizers_charts.rs"]
+mod charts;
+use charts::Charts;
+
 const INK: u32 = 0xe8edf5;
 const BLUE: u32 = 0x5aa9ff;
 const GOLD: u32 = 0xffc857;
@@ -30,8 +34,9 @@ const DARK: u32 = 0x434f61;
 const UP: Vec3 = [0.0, 1.0, 0.0];
 
 /// How many views there are, and which has the cube.
-const VIEWS: usize = 16;
+const VIEWS: usize = CART + 1 + charts::VIEWS;
 const CUBE: usize = 14;
+const CART: usize = 15;
 /// Those with handles: the light, the camera, the road, the dial, the joint and the cloud.
 const HANDLED: [usize; 6] = [0, 1, 3, 4, 5, 12];
 
@@ -71,6 +76,7 @@ struct Shown {
     heats: Vec<f32>,
     cuts: [Slice; 3],
     cart: Vec<f32>,
+    charts: Charts,
 }
 
 /// The surface of the heat map, and how hot it is at each place.
@@ -149,6 +155,7 @@ impl Shown {
             heat,
             cuts: [0, 1, 2].map(|k| Slice::new(space, k).at([-0.5, 1.0, -0.3][k])),
             cart: Vec::new(),
+            charts: Charts::new(),
         }
     }
 
@@ -204,8 +211,10 @@ impl Shown {
     }
 
     fn draw(&self, view: usize, t: f32, camera: &Camera, d: &mut Draw3d<'_>) {
-        d.stroke(line(0xb7c4d8, 1.0).color(hex(0xb7c4d8).with_alpha(0.32)));
-        d.ground(&Ground::new([0.0; 3], if view == CUBE { 1.0 } else { 0.5 }));
+        if !(CART + 1..VIEWS).contains(&view) || charts::on_ground(view - CART - 1) {
+            d.stroke(line(0xb7c4d8, 1.0).color(hex(0xb7c4d8).with_alpha(0.32)));
+            d.ground(&Ground::new([0.0; 3], if view == CUBE { 1.0 } else { 0.5 }));
+        }
         match view {
             0 => self.light(d),
             1 => self.camera(d),
@@ -228,7 +237,8 @@ impl Shown {
                     (DARK, [-1.9, 0.3, 0.9], [0.8, 0.6, 1.4]),
                 ],
             ),
-            _ => self.cart(t, camera, d),
+            CART => self.cart(t, camera, d),
+            _ => self.charts.draw(view - CART - 1, camera, d),
         }
     }
 
@@ -510,6 +520,12 @@ impl VisualizersDemo {
             (0.8, -30.0, 30.0, 11.0),
             (0.6, 30.0, 24.0, 12.0),
             (1.5, 28.0, 14.0, 9.0),
+            (0.95, 24.0, 30.0, 9.6),
+            (1.3, 18.0, 14.0, 10.6),
+            (1.0, 24.0, 34.0, 13.5),
+            (1.05, 28.0, 20.0, 10.8),
+            (0.2, 24.0, 38.0, 12.2),
+            (0.75, 28.0, 34.0, 10.0),
         ];
         let looks = looks.map(|(y, yaw, pitch, far)| {
             Orbit::new([0.0, y, 0.0], yaw, pitch, far)
@@ -529,6 +545,7 @@ impl VisualizersDemo {
         key(doc, "k7", &show.wind, "m/s");
         key(doc, "k9", &show.speeds, "m/s");
         key(doc, "k11", &show.heat, "°C");
+        key(doc, "k18", &show.charts.wind, "m/s");
         VisualizersDemo {
             views,
             looks,

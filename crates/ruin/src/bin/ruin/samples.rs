@@ -283,10 +283,16 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "level_editor_demo.rs",
             include_str!("../../../../../examples/rust/level_editor_demo.rs"),
         )],
-        "visualizers.html" => &[(
-            "visualizers_demo.rs",
-            include_str!("../../../../../examples/rust/visualizers_demo.rs"),
-        )],
+        "visualizers.html" => &[
+            (
+                "visualizers_demo.rs",
+                include_str!("../../../../../examples/rust/visualizers_demo.rs"),
+            ),
+            (
+                "visualizers_charts.rs",
+                include_str!("../../../../../examples/rust/visualizers_charts.rs"),
+            ),
+        ],
         "radar.html" => &[(
             "radar_demo.rs",
             include_str!("../../../../../examples/rust/radar_demo.rs"),

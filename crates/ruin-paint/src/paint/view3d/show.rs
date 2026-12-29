@@ -21,6 +21,12 @@
 //! | the ground | [`Draw3d::ground`] |
 //! | which way the camera looks | [`ViewCube`] |
 //! | a value over time, beside what has it | [`Draw3d::plot`], [`Draw3d::label`] |
+//! | where most of many points are | [`Draw3d::shells`] |
+//! | how far points scatter, and which way | [`Draw3d::spread`] |
+//! | the way a flow takes what's in it | [`Stream`] |
+//! | three amounts for each of many things | [`Draw3d::rulers`], [`Draw3d::shadows`] |
+//! | land, from its heights | [`Terrain`] |
+//! | how much there is on each square of the ground | [`Draw3d::towers`] |
 //!
 //! Many have handles too, that change what they show as they're dragged: `light_cone`, `frustum`, `spline`, `dial`,
 //! `joint` and `slice` of [`GizmoFrame`](super::gizmo::GizmoFrame).
@@ -28,12 +34,18 @@
 mod arrows;
 mod bones;
 mod cube;
+mod flow;
 mod ground;
 mod heat;
 mod light;
 mod measure;
 mod plot;
+mod rulers;
+mod shells;
 mod spline;
+mod spread;
+mod terrain;
+mod towers;
 mod trail;
 mod turn;
 
@@ -42,11 +54,17 @@ mod tests;
 
 pub use arrows::lattice;
 pub use cube::{CubeSide, ViewCube};
+pub use flow::Stream;
 pub use ground::Ground;
 pub use heat::{MeshHit, Slice};
 pub use light::{Frustum, LightCone};
 pub use plot::Plot;
+pub use rulers::Rulers;
+pub use shells::{Shell, Shells};
 pub use spline::{Knot, Spline, Tangents};
+pub use spread::Spread;
+pub use terrain::{Cover, Terrain};
+pub use towers::Towers;
 pub use trail::Trail;
 pub use turn::{Dial, JointLimits};
 

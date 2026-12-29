@@ -2519,6 +2519,12 @@ Visualizers) has them all, moving, with their handles.
 | Heat in a volume | `slice(&Slice, &scale, \|at\| amount)` |
 | A value over time, by what it's of | `plot(at, &Plot, &camera)`, `label(at, text, px)` |
 | The ground, and which way is north | `ground(&Ground)`, `view_cube(side)` |
+| Where most of many points are | `shells(&Shells, &scale)`: one round the densest half of them, one round 9 in 10 |
+| How far points scatter, and which way | `spread(&Spread, 0.95)`: the ball that holds 95 in 100 |
+| The way a flow takes what's in it | a mesh, `Stream::follow(flow, from, within).tube(radius, &scale)` |
+| Three amounts for each of many things | `rulers(&Rulers, &camera)`, and `shadows(&rulers, points, radius, &camera)` on its walls |
+| Land | a model, `Terrain::new(area, points, height).model()`: lit, with its shadows, height lines and water |
+| How much there is on each square of the ground | `towers(&Towers, &scale)`, and `towers.hit(ray)` for the one under the pointer |
 
 They're lines, blocks and meshes like any other: they're picked by the id set before them, go into models, and hide behind
 walls. A skeleton is inside its body, so draw that after `on_top()`.
@@ -2539,6 +2545,22 @@ for value in heat.ticks(5) { key_label(value, heat.color(value)); }         // 2
 
 For a key beside the view, `heat.ramp.css("to right")` is the scale as a CSS gradient, `heat.share(value)` how far along it a
 value is, and `heat.color(value).to_hex()` one color of it.
+
+**Land is worked out once.** The sun's shadows and the dim in its hollows are in the model's colors, so it's drawn at the cost of
+its triangles:
+
+```rust
+use ruin::view3d::show::{Cover, Terrain};
+
+let mut land = Terrain::new([[-32.0, -24.0], [32.0, 24.0]], [257, 193], |x, z| height_at(x, z));
+land.water = Some(1.5);
+land.lines = 1.0;                                                           // a line each meter, each fourth stronger
+land.cover = Cover::Land { sand: 2.0, snow: 14.0 };                         // or a color of yours for each height
+let hills = land.model();                                                   // tens of milliseconds: on a job, if it's big
+// Each frame:
+d.model(&hills);
+let there = land.height(x, z);                                              // to stand things on it
+```
 
 The view cube is a view of its own, in a corner of the scene's:
 
@@ -3505,6 +3527,17 @@ ruin_view3d_light_cone(doc, lamp);
 ruin_gizmos_light_cone(gizmos, 7, &lamp, NULL, &before);
 ruin_view3d_slice(doc, cut, &heat, temperature_at, world);    // asks `temperature_at` for each point of the cut
 ruin_color_scale_colors(&heat, celsius, count, colors);       // a mesh's colors, for `ruin_mesh3d_new`
+```
+
+What takes a while to work out is made once: `ruin_shells3d_model` and `ruin_terrain3d_model` make a model, and
+`ruin_mesh3d_shell`, `ruin_mesh3d_tube` and `ruin_stream3d_mesh` a mesh.
+
+```c
+float shares[] = {0.5f, 0.9f};
+RuinModel3d *where = ruin_shells3d_model(hits, hit_count, shares, 2, 0, NULL);
+RuinTerrain3d land = {.min_x = -32, .min_z = -24, .max_x = 32, .max_z = 24, .heights = heights, .points_x = 257, .points_z = 193,
+                      .water = 1.5f, .wet = true, .lines = 1};
+RuinModel3d *hills = ruin_terrain3d_model(&land);
 ```
 
 What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and

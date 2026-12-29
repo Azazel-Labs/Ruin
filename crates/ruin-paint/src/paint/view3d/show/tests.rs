@@ -6,6 +6,8 @@ use super::super::{Camera, Geometry, Mesh, Orbit, Transform, View3d};
 use super::*;
 use ruin_css::Change;
 
+mod many;
+
 fn near(a: Vec3, b: Vec3) -> bool {
     distance(a, b) < 1e-3
 }
