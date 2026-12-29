@@ -44,7 +44,9 @@ impl Boxes {
             }
             let node = &self.nodes[index(n)];
             // `n` itself changed, maybe in how it's placed: only a box it's in can be laid out on its own.
-            if !first && node.input != NONE && fixed_size(&self.styles[self.style_of[index(n)] as usize]) {
+            // One with a box in it that a box holding it places isn't on its own: that may be its own to place now.
+            let alone = self.inputs.get(node.input as usize).is_some_and(|&(_, held)| !held);
+            if !first && alone && fixed_size(&self.styles[self.style_of[index(n)] as usize]) {
                 self.relayout.push(n);
                 break;
             }
@@ -160,9 +162,14 @@ impl Boxes {
         for &n in &relayout {
             let input = match view.node(n).input {
                 NONE => continue,
-                i => view.boxes.inputs[i as usize],
+                i => view.boxes.inputs[i as usize].0,
             };
-            if view.boxes.cached(index(n), &input).is_some() {
+            if let Some(out) = view.boxes.cached(index(n), &input) {
+                // The page's box places those it holds each time, but notes which only when it's laid out itself.
+                if !out.oof_candidates.is_empty() {
+                    view.boxes.mark_holders_dirty(n);
+                    again = true;
+                }
                 continue;
             }
             let size = view.boxes.layouts[index(n)].size;

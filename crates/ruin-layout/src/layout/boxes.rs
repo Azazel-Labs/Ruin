@@ -429,9 +429,9 @@ pub(crate) struct Boxes {
     /// Every block's [`Elastic`] record, those let go of listed in `free_elastics`.
     elastics: Vec<Elastic>,
     free_elastics: Vec<u32>,
-    /// What each box of a fixed size was last laid out with (see [`Node::input`]), those let go of listed in
-    /// `free_inputs`.
-    inputs: Vec<LayoutInput>,
+    /// What each box of a fixed size was last laid out with (see [`Node::input`]), and whether a box in it was then
+    /// placed by one that holds it; those let go of listed in `free_inputs`.
+    inputs: Vec<(LayoutInput, bool)>,
     free_inputs: Vec<u32>,
     /// Boxes still to go through, for [`Boxes::shift_widths`].
     walk: Vec<NodeId>,

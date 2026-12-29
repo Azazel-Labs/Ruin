@@ -113,6 +113,9 @@ const CASES: &[&str] = &[
     // An inline element that scrolls has a box while it has text, for what's positioned in it.
     "<style>.tip::before{content:'';position:absolute}.on{overflow:auto}</style><span><b id=t class=tip>hello</b></span>\tt|class|tip on\t|update\tt|text|\t|update\tt|text|hello again\t|update",
     "<style>b::before{content:'';position:absolute}b{overflow:hidden}</style><p><b id=t>one</b> <b id=u></b></p>\tt|text|\tu|text|two\t|update\tt|text|three\tu|text|\t|update",
+    // A box that starts to hold what's fixed in it.
+    "<style>.x{transform:translate(0,0);overflow:hidden}</style><div style='position:absolute;width:2px;height:0'><div id=t><span style='position:fixed'>e</span></div></div>\tt|class|x\t|update\tt|class|\t|update",
+    "<style>.x{will-change:transform;overflow:clip}</style><div style='position:absolute;width:2px;height:0'><div id=t><span style='position:fixed'>e</span></div></div>\tt|class|x\t|update\tt|class|\t|update",
     // Rows lined up by their first lines, as the lines move.
     "<div style='display:flex;align-items:baseline'>base<button id=b style='height:60px;width:80px'>one</button></div>\tb|text|one two three four\t|update\tb|text|x\t|update\tb|style|height:90px;width:80px\t|update",
     "<div style='display:grid;align-items:baseline;grid-template-columns:auto 1fr'>base<button id=b style='height:60px;width:80px'>one</button></div>\tb|text|one two three four\t|update\tb|text|x\t|update\tb|style|height:90px;width:80px\t|update",

@@ -158,7 +158,11 @@ where
         block_ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         if self.boxes.turns == 0 || self.boxes.nodes[index(n)].inner == NONE {
-            return self.flat_layout(n, inputs, block_ctx, true);
+            let output = self.flat_layout(n, inputs, block_ctx, true);
+            if inputs.run_mode == RunMode::PerformLayout {
+                self.boxes.keep_held(n, &output);
+            }
+            return output;
         }
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return crate::flow::compute_hidden_layout(self, n);
@@ -185,6 +189,9 @@ where
         self.boxes.inside.push(n);
         let mut output = self.flat_layout(n, own, None, false);
         self.boxes.inside.pop();
+        if inputs.run_mode == RunMode::PerformLayout {
+            self.boxes.keep_held(n, &output);
+        }
         if across {
             output = output.transpose();
         } else {

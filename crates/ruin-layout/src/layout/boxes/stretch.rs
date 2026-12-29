@@ -23,17 +23,29 @@ impl Boxes {
         let kept = self.nodes[i].input;
         if fixed_size(&self.styles[self.style_of[i] as usize]) {
             if kept != NONE {
-                self.inputs[kept as usize] = input;
+                self.inputs[kept as usize] = (input, false);
             } else if let Some(k) = self.free_inputs.pop() {
-                self.inputs[k as usize] = input;
+                self.inputs[k as usize] = (input, false);
                 self.nodes[i].input = k;
             } else {
                 self.nodes[i].input = self.inputs.len() as u32;
-                self.inputs.push(input);
+                self.inputs.push((input, false));
             }
         } else if kept != NONE {
             self.free_inputs.push(kept);
             self.nodes[i].input = NONE;
+        }
+    }
+
+    /// Notes of box `n`, just laid out as `output`, whether a box in it is placed by one that holds it, if what it was
+    /// laid out with is kept.
+    #[inline]
+    pub(crate) fn keep_held(&mut self, n: NodeId, output: &LayoutOutput) {
+        if !output.oof_candidates.is_empty() {
+            let kept = self.nodes[index(n)].input;
+            if let Some((_, held)) = self.inputs.get_mut(kept as usize) {
+                *held = true;
+            }
         }
     }
 
