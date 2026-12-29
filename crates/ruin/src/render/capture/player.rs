@@ -72,6 +72,7 @@ impl StepPlayer {
     }
 
     /// The parts of the picture that the last [`StepPlayer::after`] drew again, each `(x, y, width, height)`.
+    #[cfg(feature = "reflector")]
     pub(crate) fn redrawn(&self) -> impl ExactSizeIterator<Item = (u32, u32, u32, u32)> + '_ {
         self.cpu.redrawn()
     }
