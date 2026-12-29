@@ -370,6 +370,9 @@ input { width: 200px; }
         doc.Key("Backspace", "Backspace", true);
         doc.Key("Backspace", "Backspace", false);
         Check(doc.Value(field) == "héll", doc.Value(field));
+        Check(doc.Compose("ni").taken == 1 && doc.Value(field) == "héll", doc.Value(field));
+        doc.Text("你");
+        Check(doc.Value(field) == "héll你", doc.Value(field));
         doc.Update(400, 300, 1.0f);
     }
 

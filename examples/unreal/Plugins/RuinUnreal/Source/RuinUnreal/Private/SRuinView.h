@@ -12,6 +12,7 @@
 
 #include "RuinPageReader.h"
 
+class FRuinInputMethod;
 class URuinViewBase;
 
 class SRuinView : public SPanel
@@ -24,6 +25,7 @@ public:
 	SRuinView() : Nodes(this, false), Reader(*this, Nodes) {}
 #endif
 	void Construct(const FArguments& InArgs, URuinViewBase* InOwner);
+	virtual ~SRuinView() override;
 
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -65,6 +67,7 @@ private:
 #if RUIN_INSPECTOR
 	mutable FSlateBrush InspectorBrush;
 #endif
+	TSharedPtr<FRuinInputMethod> InputMethod;
 	/** The fingers on the page, by Slate's numbers. One it didn't take is the game's. */
 	TSet<int32> Fingers;
 	double LastTick = -1.0;

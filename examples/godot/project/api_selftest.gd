@@ -555,6 +555,22 @@ func play() -> void:
 	await frames()
 	heard.clear()
 
+	# An input method composes in the field, which has none of it until it's typed. As DisplayServer tells it, which has no
+	# input method without a window.
+	var typed: String = view.get_element_value("name")
+	click(view.position + Vector2(150, 145))
+	key(KEY_END)
+	view.call("_compose", "ni", 2)
+	await frames()
+	check("what's composed isn't typed yet", view.get_element_value("name"), typed)
+	key(KEY_NONE, "你".unicode_at(0))
+	view.call("_compose", "", 0)
+	await frames()
+	check("what's committed is, in its place", view.get_element_value("name"), typed + "你")
+	key(KEY_BACKSPACE)
+	await frames()
+	check("and is one character", view.get_element_value("name"), typed)
+
 	# A console's keyboard, on the page under the field: a click on a key types, and the field keeps the focus.
 	view.on_screen_keyboard = true
 	await frames()

@@ -151,6 +151,11 @@ It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, t
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
 
+An input method, such as those that Chinese, Japanese and Korean are typed with, composes in the page's text fields, with
+its candidates by the caret, on Windows and Mac. A password has none. It sees what it composes, not what the field already
+has, so it can't take back a word that's typed to write it another way. The selftest composes as Windows would; nobody has
+typed with a real input method yet.
+
 While the view has the keyboard's focus, a gamepad moves the page's focus, activates and scrolls, and
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
 key for the keyboard and mouse. A panel in the world shows them too. When your game keeps some buttons for itself, the shoulder

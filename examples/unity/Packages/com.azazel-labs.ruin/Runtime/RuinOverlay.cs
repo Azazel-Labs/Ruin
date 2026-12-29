@@ -166,6 +166,7 @@ namespace Ruin.Unity
             StopInput();
             RemoveTouchDevice();
             CloseKeyboard();
+            CloseIme();
             CloseAccess();
             model?.Dispose();
             model = null;
@@ -225,6 +226,7 @@ namespace Ruin.Unity
             PlayTouch(doc);
 
             SyncKeyboard(doc);
+            SyncIme(doc);
 
             // What the input did, before the update, which empties the log: what the game changes in answer is in this
             // frame.

@@ -211,6 +211,12 @@ public:
 	virtual bool AxisInput(int32 Axis, float Value) { return false; }
 	virtual void PadDevice(const FString& Device) {}
 	virtual bool TextInput(const FString& Text) { return false; }
+	/** Shows Text at the caret of the field being typed in, not typed yet, as an input method composes it, with the part from
+	 * Start to End selected. TextInput types it, in its place, and an empty Text takes it back. */
+	virtual bool Compose(const FString& Text, int32 Start, int32 End) { return false; }
+	/** Where an input method composes: the caret of the field being typed in, as x, y, width and height in CSS pixels. Empty when
+	 * there's none, and for a password. */
+	virtual TArray<float> TypingAt() { return {}; }
 	virtual void FocusChanged(bool bFocused) {}
 	virtual FString RunSelftest() { return TEXT("FAIL: no selftest"); }
 

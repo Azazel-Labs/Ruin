@@ -135,6 +135,27 @@ public sealed unsafe class HudTests
         Assert.AreEqual("aXb", Name);
     }
 
+    // As typing "nihao" in pinyin goes: the letters show as they come, Enter and the arrows are the input method's, and the
+    // words that are chosen come as text.
+    [UnityTest]
+    public IEnumerator AnInputMethodComposesInTheField()
+    {
+        ClearName();
+        input.Type("a");
+        input.Compose("ni");
+        input.Press(Key.LeftArrow);
+        input.Compose("ni hao");
+        input.Press(Key.Enter);
+        yield return input.Done();
+        Assert.AreEqual("a", Name);
+        Assert.AreEqual(0, activated);
+        input.Compose("");
+        input.Type("\u4f60\u597d");
+        input.Press(Key.Backspace);
+        yield return input.Done();
+        Assert.AreEqual("a\u4f60", Name);
+    }
+
     [UnityTest]
     public IEnumerator CopyAndPasteLeaveTheSystemsClipboardAlone()
     {

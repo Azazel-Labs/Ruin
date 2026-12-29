@@ -307,6 +307,16 @@ namespace Ruin.Unity
             }
         }
 
+        /// <summary>
+        /// Has an input method compose this text, under 64 characters: each replaces the last, and an empty one ends it.
+        /// What it settles on is typed with <see cref="Type"/>.
+        /// </summary>
+        public void Compose(string text) => steps.Enqueue(() =>
+        {
+            var e = IMECompositionEvent.Create(Keyboard.deviceId, text, InputState.currentTime);
+            InputSystem.QueueEvent(ref e);
+        });
+
         static Key KeyOf(char c)
         {
             if (c >= 'a' && c <= 'z') return Key.A + (c - 'a');

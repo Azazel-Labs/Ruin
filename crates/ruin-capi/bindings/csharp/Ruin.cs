@@ -553,6 +553,20 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// What an input method is composing, shown in the field being edited but not typed yet. Each replaces the last,
+        /// an empty one takes it back, and <see cref="Text"/> types what it settles on.
+        /// </summary>
+        public RuinResponse Compose(string text)
+        {
+            var bytes = Utf8.Bytes(text);
+            fixed (byte* p = bytes)
+            {
+                return Keep(RuinNative.ruin_document_compose(
+                    Raw, p, (nuint)(bytes.Length - 1), RuinNative.RUIN_NUL, RuinNative.RUIN_NUL));
+            }
+        }
+
         public RuinResponse PadButton(uint index, bool down) => Keep(RuinNative.ruin_document_pad_button(Raw, index, down));
 
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));

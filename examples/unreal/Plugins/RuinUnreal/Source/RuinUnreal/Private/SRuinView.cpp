@@ -6,6 +6,7 @@
 #include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 
+#include "RuinInputMethod.h"
 #include "RuinViewBase.h"
 #include "RuinSlateDraw.h"
 #include "Widgets/SWindow.h"
@@ -20,6 +21,15 @@ void SRuinView::Construct(const FArguments& InArgs, URuinViewBase* InOwner)
 #endif
 	SetCanTick(true);
 	ForceVolatile(InOwner->IsDirectSlate());
+	InputMethod = MakeShared<FRuinInputMethod>(InOwner);
+}
+
+SRuinView::~SRuinView()
+{
+	if (InputMethod)
+	{
+		InputMethod->Stop();
+	}
 }
 
 void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
@@ -44,6 +54,7 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	View->Frame(Width, Height, Scale, Clock);
 	View->RunHandlers();
 	View->PlayTouch();
+	InputMethod->Follow(SharedThis(this), AllottedGeometry);
 #if WITH_ACCESSIBILITY
 	// Now that no call into the page is under way. A handler may have opened another.
 	Reader.Tick(reinterpret_cast<RuinDocument*>(View->PageAddress()), Scale);
@@ -164,6 +175,8 @@ FReply SRuinView::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& 
 
 FReply SRuinView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	// Before the click moves the caret.
+	InputMethod->Finish();
 	return Pointer(1, MyGeometry, MouseEvent);
 }
 
@@ -336,6 +349,8 @@ FReply SRuinView::OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent
 
 void SRuinView::OnFocusLost(const FFocusEvent& InFocusEvent)
 {
+	// What it was composing is typed, as when leaving any other field.
+	InputMethod->Stop();
 	if (URuinViewBase* View = Owner.Get())
 	{
 		View->FocusChanged(false);

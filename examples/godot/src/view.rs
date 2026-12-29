@@ -16,6 +16,7 @@ use godot::prelude::*;
 use ruin::{Document, Input, KeyboardMode, Narrator, NodeId, Pointer, Spoken, User};
 
 use crate::access::{self, Access};
+use crate::compose::{self, Composer};
 use crate::data::PageData;
 use crate::elements;
 use crate::files::Watched;
@@ -81,6 +82,7 @@ pub struct RuinView {
     #[export]
     voice_rate: f32,
     keyboard: Keyboard,
+    composer: Composer,
     pub(crate) touch: crate::touch::Touch,
     access: Access,
     voice: Voice,
@@ -128,6 +130,7 @@ impl IControl for RuinView {
             read_aloud: false,
             voice_rate: 1.0,
             keyboard: Keyboard::default(),
+            composer: Composer::default(),
             touch: Default::default(),
             access: Access::default(),
             voice: Voice::default(),
@@ -159,6 +162,11 @@ impl IControl for RuinView {
             ControlNotification::EXIT_TREE => {
                 self.leave_panel();
                 self.access.forget();
+                self.composer.close();
+            }
+            ControlNotification::OS_IME_UPDATE => {
+                let (text, caret) = compose::composing();
+                self.compose(text, caret);
             }
             ControlNotification::INTERNAL_PROCESS => {
                 self.time += self.base().get_process_delta_time();
@@ -484,9 +492,22 @@ impl RuinView {
     #[func(rename = _host_blurred)]
     fn host_blurred(&mut self) {
         self.keyboard.close();
+        self.composer.close();
         if let Some(page) = self.open.as_mut() {
             page.input(Input::Blur);
         }
+    }
+
+    /// An input method is composing `text`, for the view that has Godot's focus.
+    #[func(rename = _compose)]
+    fn compose(&mut self, text: GString, caret: i32) {
+        if !self.host().has_focus() {
+            return;
+        }
+        let Some(page) = self.open.as_mut() else { return };
+        compose::compose(page, &text.to_string(), caret);
+        let happened = page.happened();
+        self.tell(happened);
     }
 
     #[func(rename = _pads_changed)]
@@ -576,17 +597,24 @@ impl RuinView {
         }
     }
 
-    /// Opens the system's keyboard, where there is one, for the field being typed in while the host has Godot's focus.
+    /// Opens the system's keyboard, where there is one, and its input method, for the field being typed in while the host
+    /// has Godot's focus.
     fn sync_keyboard(&mut self) {
         let host = self.host();
         if !host.has_focus() {
             return;
         }
         let (scale, to_viewport) = (self.scale(), host.get_global_transform());
-        if let Some(page) = self.open.as_ref() {
-            self.keyboard.sync(page.typed_in(), |r| {
-                to_viewport * Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
-            });
+        let window = host.get_window().map(|w| w.get_window_id()).filter(|&id| id >= 0);
+        let to_window = host
+            .get_viewport()
+            .map_or(Transform2D::IDENTITY, |v| v.get_final_transform())
+            * host.get_global_transform_with_canvas();
+        let Some(page) = self.open.as_ref() else { return };
+        let css = |r: ruin::Rect| Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale);
+        self.keyboard.sync(page.typed_in(), |r| to_viewport * css(r));
+        if let Some(window) = window {
+            self.composer.sync(page.typed_in(), window, |r| to_window * css(r));
         }
     }
 

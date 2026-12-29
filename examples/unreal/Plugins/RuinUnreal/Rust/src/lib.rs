@@ -759,6 +759,26 @@ impl RuinView {
         response.is_none_or(|r| r.taken)
     }
 
+    /// What an input method is composing, shown at the caret with its part from `start` to `end`, in UTF-16, selected.
+    #[uoverride]
+    fn compose(&mut self, text: &str, start: i32, end: i32) -> bool {
+        let Some(mut page) = self.page.take() else { return false };
+        let cursor = Some((keys::byte_of(text, start), keys::byte_of(text, end)));
+        let response = page.input(self, Input::Compose { text, cursor });
+        self.page = Some(page);
+        response.is_none_or(|r| r.taken)
+    }
+
+    /// The caret of the field being typed in, in CSS pixels: none for a password, which input methods keep out of.
+    #[uoverride]
+    fn typing_at(&self) -> Vec<f32> {
+        self.page
+            .as_ref()
+            .and_then(|p| p.doc.text_input(User::FIRST))
+            .filter(|t| !t.hints.secret)
+            .map_or_else(Vec::new, |t| vec![t.caret.x, t.caret.y, t.caret.w, t.caret.h])
+    }
+
     /// The view got or lost the keyboard's focus: losing it lets go of what was pressed.
     #[uoverride]
     fn focus_changed(&mut self, focused: bool) {

@@ -316,9 +316,11 @@ A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_
 included: none takes the place of one of Ruin's. What `_draw` draws goes over the page.
 
 The node takes the mouse, the wheel, and keys and gamepads while it has focus. It shows the page's CSS cursor, uses
-Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. For a page that only shows things,
-set `mouse_filter` to Ignore. `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as
-it is on the gamepad in use, or its key for the keyboard and mouse.
+Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. An input method, such as those that
+Chinese, Japanese and Korean are typed with, composes in the page's text fields, with its candidates by the caret; nobody has
+typed with a real one there yet. For a page that only shows things, set `mouse_filter` to Ignore. `<img src="pad:south">`
+shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its key for the keyboard
+and mouse.
 
 ### Touch controls
 

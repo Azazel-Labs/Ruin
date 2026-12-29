@@ -246,6 +246,9 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
 - Touches, as touches, each finger its own pointer. The old Input Manager's mouse simulation of them is turned off.
 - Keys and text, with the characters the user's layout types. Copy and cut put the page's selection on
   `GUIUtility.systemCopyBuffer`, and paste types it in: set `ReadClipboard` and `WriteClipboard` to use another.
+- Chinese, Japanese and Korean, through the system's input method: what's being composed shows in the field as it goes, and
+  the candidates open under the caret. It's on only while a field is typed into, and never for a password. The tests
+  send compositions as Unity would; nobody has typed one with a real input method yet.
 - Gamepads: south activates, east goes back, the bumpers step through the Tab order, and the d-pad and left stick move
   the focus. In the old Input Manager the d-pad and sticks are axes, which a default project doesn't define for the
   joystick alone: set `padHorizontalAxis` and `padVerticalAxis` to axes of your own there.
@@ -264,7 +267,7 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
   submits the field. On a console it opens Ruin's keyboard, on the page, which a gamepad types on. The component's
   `keyboard` setting chooses one of them for every device.
 
-Not yet: IME composition (`ruin_document_compose`), and the mouse cursor the page asks for (`ruin_document_cursor`).
+Not yet: the mouse cursor the page asks for (`ruin_document_cursor`).
 
 ## Inspector
 
@@ -343,7 +346,7 @@ public IEnumerator PlayGreetsThePlayer()
 
 An element is named by its `id`, and pressed in the middle; when it isn't drawn, or something covers it there, that's a
 logged error, which fails a Unity test. Besides `Click` there are `Move`, `Down`, `Up`, `Drag` and `Wheel` for the
-mouse, `Type`, `Press`, `KeyDown` and `KeyUp` for the keyboard, `Tap`, `Swipe`, `TouchDown`, `TouchMove` and `TouchUp`
+mouse, `Type`, `Press`, `KeyDown`, `KeyUp` and `Compose` for the keyboard, `Tap`, `Swipe`, `TouchDown`, `TouchMove` and `TouchUp`
 for fingers, and `PadPress`, `PadDown`, `PadUp` and `Sticks` for the gamepad. Each step takes a frame, and `Done` waits
 for the page to have seen them all. The real devices are off for the game until the `VirtualInput` is disposed.
 
