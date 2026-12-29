@@ -39,6 +39,7 @@ mod records;
 mod release;
 mod retained;
 mod scissor;
+mod stages;
 pub(crate) mod stand_in;
 mod view3d;
 pub use pictures::wanted_limits;

@@ -2,6 +2,9 @@
 //! so the module, 2 MB, goes with it to the device. A second one parses it again and keeps it, for all those after to be
 //! handed the same (native only: on the web, the browser is handed the text, which it compiles itself).
 //!
+//! Each stage is a module of its own, made of what it uses ([`of_stage`]): parsing takes three times the module's
+//! memory for a moment, the most a small program ever holds, and one stage after the other takes less than both at once.
+//!
 //! The text is put together from its parts here. Each constant in [`crate::render`] has all of it, 200 KB, and with those a
 //! program would carry it six times over.
 
@@ -11,7 +14,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use crate::gpu::stages::of_stage;
 use crate::paint::Blend;
+use crate::render::shaders::Stage;
 
 const PAINT: &str = include_str!("../render/paint.wgsl");
 const PATHS: &str = include_str!("../render/paths.wgsl");
@@ -89,17 +94,34 @@ impl Shader {
     }
 }
 
-/// A shader's WGSL, in parts, and the module parsed from it, once it's been asked for twice.
+/// A shader's WGSL, in parts, and the modules parsed from it, once they've been asked for twice.
 pub(crate) struct Parsed {
     parts: &'static [&'static str],
-    /// Whether it's been asked for.
-    #[cfg(not(target_arch = "wasm32"))]
-    asked: AtomicBool,
     /// Whether it reads its records from textures, which the parts read from buffers.
     in_textures: bool,
-    /// The module, or `None` when the text doesn't parse.
     #[cfg(not(target_arch = "wasm32"))]
+    vertex: Kept,
+    #[cfg(not(target_arch = "wasm32"))]
+    fragment: Kept,
+}
+
+/// The module of one stage.
+#[cfg(not(target_arch = "wasm32"))]
+struct Kept {
+    /// Whether it's been asked for.
+    asked: AtomicBool,
+    /// It, or `None` when the text doesn't parse.
     module: OnceLock<Option<wgpu::naga::Module>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Kept {
+    const fn new() -> Kept {
+        Kept {
+            asked: AtomicBool::new(false),
+            module: OnceLock::new(),
+        }
+    }
 }
 
 impl Parsed {
@@ -108,9 +130,9 @@ impl Parsed {
             parts,
             in_textures: false,
             #[cfg(not(target_arch = "wasm32"))]
-            asked: AtomicBool::new(false),
+            vertex: Kept::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            module: OnceLock::new(),
+            fragment: Kept::new(),
         }
     }
 
@@ -129,27 +151,40 @@ impl Parsed {
         }
     }
 
-    /// The shader as a module's source: the module parsed, kept from the second time on, or the text when it doesn't
+    /// The WGSL of one stage.
+    fn stage(&self, stage: Stage) -> String {
+        let attribute = match stage {
+            Stage::Vertex => "@vertex",
+            Stage::Fragment => "@fragment",
+        };
+        of_stage(&self.wgsl(), attribute)
+    }
+
+    /// A stage as a module's source: the module parsed, kept from the second time on, or the text when it doesn't
     /// parse, for the device to say why.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn source(&'static self) -> wgpu::ShaderSource<'static> {
+    pub(crate) fn source(&'static self, stage: Stage) -> wgpu::ShaderSource<'static> {
         use std::borrow::Cow;
-        let parse = || wgpu::naga::front::wgsl::parse_str(&self.wgsl()).ok();
-        let module = if self.asked.swap(true, Ordering::Relaxed) {
-            self.module.get_or_init(parse).as_ref().map(Cow::Borrowed)
+        let parse = || wgpu::naga::front::wgsl::parse_str(&self.stage(stage)).ok();
+        let kept = match stage {
+            Stage::Vertex => &self.vertex,
+            Stage::Fragment => &self.fragment,
+        };
+        let module = if kept.asked.swap(true, Ordering::Relaxed) {
+            kept.module.get_or_init(parse).as_ref().map(Cow::Borrowed)
         } else {
             parse().map(Cow::Owned)
         };
         match module {
             Some(module) => wgpu::ShaderSource::Naga(module),
-            None => wgpu::ShaderSource::Wgsl(self.wgsl().into()),
+            None => wgpu::ShaderSource::Wgsl(self.stage(stage).into()),
         }
     }
 
-    /// The shader as a module's source: its text.
+    /// A stage as a module's source: its text.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn source(&'static self) -> wgpu::ShaderSource<'static> {
-        wgpu::ShaderSource::Wgsl(self.wgsl().into())
+    pub(crate) fn source(&'static self, stage: Stage) -> wgpu::ShaderSource<'static> {
+        wgpu::ShaderSource::Wgsl(self.stage(stage).into())
     }
 }
 
@@ -206,19 +241,59 @@ mod tests {
         }
     }
 
+    /// Every entry point is in the module of its stage, which parses, and in no other.
+    #[test]
+    fn each_stage_has_its_entry_points() {
+        let reads = [Reads::Buffers, Reads::Pictures, Reads::Textures];
+        let shaders = reads
+            .into_iter()
+            .flat_map(|reads| [Shader::Paint(reads), Shader::World(reads)]);
+        for shader in shaders.chain([Shader::Fx]) {
+            for blend in [Blend::Srgb, Blend::Linear] {
+                let parsed = shader.parsed(blend);
+                let entries = |wgsl: &str| {
+                    let module = naga::front::wgsl::parse_str(wgsl)
+                        .unwrap_or_else(|e| panic!("{shader:?} {blend:?}: {}", e.emit_to_string(wgsl)));
+                    module
+                        .entry_points
+                        .into_iter()
+                        .map(|e| (e.stage, e.name))
+                        .collect::<Vec<_>>()
+                };
+                let (vertex, fragment) = (
+                    entries(&parsed.stage(Stage::Vertex)),
+                    entries(&parsed.stage(Stage::Fragment)),
+                );
+                assert!(
+                    vertex.iter().all(|(stage, _)| *stage == naga::ShaderStage::Vertex),
+                    "{vertex:?}"
+                );
+                assert!(
+                    fragment.iter().all(|(stage, _)| *stage == naga::ShaderStage::Fragment),
+                    "{fragment:?}"
+                );
+                let (mut both, mut whole) = ([vertex, fragment].concat(), entries(&parsed.wgsl()));
+                both.sort_by(|a, b| a.1.cmp(&b.1));
+                whole.sort_by(|a, b| a.1.cmp(&b.1));
+                assert_eq!(both, whole, "{shader:?} {blend:?}");
+            }
+        }
+    }
+
     /// The first renderer's module is its own, and the second's is kept for all those after.
     #[test]
     fn a_shader_asked_for_again_is_parsed_once_more_and_kept() {
         use std::borrow::Cow;
-        static ONE: Parsed = Parsed::new(&["fn a() -> f32 ", "{ return 1.0; }"]);
-        let first = ONE.source();
+        static ONE: Parsed = Parsed::new(&["@vertex fn a() -> @builtin(position) ", "vec4f { return vec4f(1.0); }"]);
+        let source = || ONE.source(Stage::Vertex);
+        let first = source();
         assert!(matches!(first, wgpu::ShaderSource::Naga(Cow::Owned(_))));
-        assert!(ONE.module.get().is_none(), "kept for one renderer");
+        assert!(ONE.vertex.module.get().is_none(), "kept for one renderer");
         let kept = |source| match source {
             wgpu::ShaderSource::Naga(Cow::Borrowed(module)) => std::ptr::from_ref::<naga::Module>(module),
             _ => panic!("not the module kept"),
         };
-        assert_eq!(kept(ONE.source()), kept(ONE.source()));
+        assert_eq!(kept(source()), kept(source()));
     }
 
     /// Every shader a page is drawn with on a device without storage buffers is one that wgpu can write for WebGL 2, and
