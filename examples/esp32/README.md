@@ -53,15 +53,21 @@ cargo run --release
   other end. The program asks the display which it is, and has been tried with an ST7789 only.
 - **If the computer doesn't see the board,** try another cable: some only carry power. On boards with a USB-C port, one that
   goes from USB-C to USB-C may give no power at all.
+- **If there are specks in the picture,** try 40 MHz for `ST7789` in [`display.rs`](cyd/src/display.rs).
 - **If a finger lands beside the button,** the numbers to turn are `EDGES`. The serial port says what was measured.
 
-On the board that was tried, at 240 MHz and with the display's port at 40 MHz:
+The display gets each strip of the page while the next one is drawn. On the board that was tried, this is how long it takes
+until the last pixel is there:
 
-| | Laying out | Drawing | Sending |
-|---|---|---|---|
-| The whole screen, at the start | 57 ms | 11 ms | 48 ms |
-| Pressing + or − | 2.6 ms | 3.3 ms | 6.4 ms |
-| The room's temperature changing | 2.4 ms | 0.7 ms | 1.0 ms |
+| | Laying out | Drawing and sending |
+|---|---|---|
+| The whole screen, at the start | 21 ms | 20 ms |
+| Pressing + or − | 1.4 ms | 4 to 5 ms |
+| Pressing one that turns the heating on or off | 6 ms | 5 ms |
+| The room's temperature changing | 1.3 ms | 1.1 ms |
+
+The display is sent to at 80 MHz, which is more than its maker promises. Read back from the one that was tried, every pixel
+was right.
 
 ## Checking it without a board
 

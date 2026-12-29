@@ -13,7 +13,7 @@ ruin-small = { path = "../../small/core" }
 embedded-hal = "1"
 esp-alloc = { version = "0.12", features = ["esp32"] }
 esp-bootloader-esp-idf = { version = "0.7", features = ["esp32"] }
-esp-hal = { version = "1.3", features = ["esp32"] }
+esp-hal = { version = "1.3", features = ["esp32", "unstable"] }
 esp-println = { version = "0.19", default-features = false, features = ["esp32", "uart", "critical-section"] }
 
 [lints]

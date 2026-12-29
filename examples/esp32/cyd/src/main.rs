@@ -4,15 +4,16 @@
 #![no_main]
 extern crate alloc;
 
+mod display;
+
+use display::{BYTES, Display, bus};
 use embedded_hal::spi::SpiBus;
 use esp_hal::clock::CpuClock;
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pin, Pull};
-use esp_hal::spi::Mode;
-use esp_hal::spi::master::{Config as SpiConfig, Spi};
-use esp_hal::time::{Instant, Rate};
-use esp_hal::{Blocking, main};
+use esp_hal::spi::master::Spi;
+use esp_hal::time::Instant;
+use esp_hal::{Blocking, dma_tx_buffer, main};
 use esp_println::println;
-use ruin_small::Area;
 use thermostat::app::App;
 use thermostat::paint::{H, W};
 
@@ -20,7 +21,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 /// The most memory the app may ask for, and the rows drawn at a time.
 const HEAP_SIZE: usize = 24 * 1024;
-const ROWS: usize = 16;
+const ROWS: usize = 8;
 /// What the touch panel measures at the page's left and right edges, and at its top and bottom ones: from pressing the
 /// buttons on a real one. The serial port says what each touch was measured as.
 const EDGES: [[i32; 2]; 2] = [[130, 4000], [250, 4000]];
@@ -29,107 +30,6 @@ const EDGES: [[i32; 2]; 2] = [[130, 4000], [250, 4000]];
 fn panic(info: &core::panic::PanicInfo<'_>) -> ! {
     println!("{info}");
     loop {}
-}
-
-const NOTHING: [[u8; 0]; 0] = [];
-
-/// Some bytes, and how many of them count.
-struct Piece([u8; 64], usize);
-
-impl AsRef<[u8]> for Piece {
-    fn as_ref(&self) -> &[u8] {
-        &self.0[..self.1]
-    }
-}
-
-struct Display {
-    spi: Spi<'static, Blocking>,
-    select: Output<'static>,
-    data: Output<'static>,
-}
-
-impl Display {
-    /// A command, then its data, a piece at a time.
-    fn send<T: AsRef<[u8]>>(&mut self, command: u8, data: impl IntoIterator<Item = T>) {
-        self.select.set_low();
-        self.data.set_low();
-        let mut sent = self.spi.write(&[command]).and_then(|()| self.spi.flush());
-        self.data.set_high();
-        for part in data {
-            sent = sent.and_then(|()| self.spi.write(part.as_ref()));
-        }
-        sent = sent.and_then(|()| self.spi.flush());
-        self.select.set_high();
-        sent.expect("the display's bus");
-    }
-
-    fn start(&mut self) {
-        // Reset, then wake.
-        self.send(0x01, NOTHING);
-        wait(120_000);
-        self.send(0x11, NOTHING);
-        wait(120_000);
-        // Two bytes a pixel; then on.
-        self.send(0x3a, [[0x55]]);
-        self.look(0);
-        self.send(0x29, NOTHING);
-    }
-
-    /// One of four ways to show the page, as these boards don't all have the same display: turned halfway round, and with
-    /// each color as its opposite. The ILI9341 and the ST7789 count their rows from different ends.
-    fn look(&mut self, way: u8) {
-        let ili = self.is_ili9341();
-        let turned = way & 2 != 0;
-        // On its side, blue first in the panel.
-        self.send(
-            0x36,
-            [[match (ili, turned) {
-                (true, false) => 0x28,
-                (true, true) => 0xe8,
-                (false, false) => 0x68,
-                (false, true) => 0xa8,
-            }]],
-        );
-        self.send(if ili == (way & 1 != 0) { 0x21 } else { 0x20 }, NOTHING);
-        println!(
-            "way {way}: ILI9341 {ili}, turned {turned}, opposite colors {}",
-            ili == (way & 1 != 0)
-        );
-    }
-
-    /// Asks the display which it is, slowly, as it answers slower than it listens.
-    fn is_ili9341(&mut self) -> bool {
-        let mut id = [0; 4];
-        self.spi.apply_config(&bus(4)).expect("SPI");
-        self.select.set_low();
-        self.data.set_low();
-        let mut asked = self.spi.write(&[0xd3]).and_then(|()| self.spi.flush());
-        self.data.set_high();
-        asked = asked.and_then(|()| self.spi.read(&mut id));
-        self.select.set_high();
-        asked.expect("the display's bus");
-        self.spi.apply_config(&bus(40)).expect("SPI");
-        println!("the display says it's {id:02x?}");
-        id[2..] == [0x93, 0x41]
-    }
-
-    fn show(&mut self, Area([l, t, r, b]): Area, pixels: &[u16]) {
-        let range = |a: i32, b: i32| {
-            let ([a, b], [c, d]) = ((a as u16).to_be_bytes(), (b as u16 - 1).to_be_bytes());
-            [a, b, c, d]
-        };
-        self.send(0x2a, [range(l, r)]);
-        self.send(0x2b, [range(t, b)]);
-        // High byte first, in pieces as long as what the chip's SPI port holds.
-        let parts = pixels.chunks(32).map(|part| {
-            let mut bytes = [0; 64];
-            for (to, pixel) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(part) {
-                *to = pixel.to_be_bytes();
-            }
-            Piece(bytes, part.len() * 2)
-        });
-        self.send(0x2c, parts);
-    }
 }
 
 /// The touch panel: two layers that a finger presses together, and a chip that measures where.
@@ -172,12 +72,6 @@ impl Touch {
     }
 }
 
-fn bus(mhz: u32) -> SpiConfig {
-    SpiConfig::default()
-        .with_frequency(Rate::from_mhz(mhz))
-        .with_mode(Mode::_0)
-}
-
 fn micros() -> u64 {
     Instant::now().duration_since_epoch().as_micros()
 }
@@ -196,15 +90,17 @@ fn main() -> ! {
     let _light =
         [p.GPIO4.degrade(), p.GPIO16.degrade(), p.GPIO17.degrade()].map(|pin| Output::new(pin, Level::High, output));
     let mut backlight = Output::new(p.GPIO21, Level::Low, output);
-    let mut display = Display {
-        spi: Spi::new(p.SPI2, bus(40))
+    let mut display = Display::new(
+        Spi::new(p.SPI2, bus(4))
             .expect("SPI")
             .with_sck(p.GPIO14)
             .with_mosi(p.GPIO13)
-            .with_miso(p.GPIO12),
-        select: Output::new(p.GPIO15, Level::High, output),
-        data: Output::new(p.GPIO2, Level::High, output),
-    };
+            .with_miso(p.GPIO12)
+            .with_dma(p.DMA_SPI2),
+        dma_tx_buffer!(BYTES).expect("memory for a strip"),
+        Output::new(p.GPIO15, Level::High, output),
+        Output::new(p.GPIO2, Level::High, output),
+    );
     let mut touch = Touch {
         spi: Spi::new(p.SPI3, bus(2))
             .expect("SPI")
@@ -248,6 +144,9 @@ fn main() -> ! {
                 display.show(area, part);
                 sending += micros() - at;
             });
+            let at = micros();
+            display.finish();
+            sending += micros() - at;
             let all = micros() - updated;
             frames += 1;
             backlight.set_high();
