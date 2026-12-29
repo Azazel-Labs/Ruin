@@ -3,7 +3,7 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 
-use crate::document::{ColorScheme, Mirror};
+use crate::document::{ColorScheme, InputTime, Mirror};
 
 use winit::event::MouseScrollDelta;
 
@@ -1014,6 +1014,26 @@ fn a_finger_means_a_keyboard_on_the_screen() {
         page.wanted_ime().is_some_and(|ime| !ime.on),
         "typed with plain keys alone"
     );
+}
+
+/// The focus that goes on by itself, for one switch, takes the window's page along, as the Tab key does.
+#[test]
+fn a_page_scrolls_after_a_focus_that_moves_by_the_clock() {
+    let html = "<html><head><style>body { margin: 0 } button { display: block; margin-bottom: 900px }</style></head>\
+                <body><button id=a>A</button><button id=b>B</button></body></html>";
+    let doc = Document::from_html("scan.html", html);
+    let mut page = Page::new(PathBuf::from("scan.html"), Options::default(), doc);
+    page.size = SIZE;
+    let times = page.doc.input_times(User::FIRST);
+    _ = page.doc.set_input_times(User::FIRST, times.with(InputTime::Scan, 1.0));
+    let a = page.doc.element_by_id("a");
+    page.doc.focus(User::FIRST, a, crate::document::FocusFrom::Keyboard);
+    page.update(&mut None);
+    assert_eq!(page.scroll, 0.0);
+    page.started -= Duration::from_millis(1100);
+    page.update(&mut None);
+    assert_eq!(page.doc.focused(User::FIRST), page.doc.element_by_id("b"));
+    assert!(page.scroll > 500.0, "{}", page.scroll);
 }
 
 /// A phone's keyboard makes the window shorter: the page scrolls the field over it, clear of the page's own bar.

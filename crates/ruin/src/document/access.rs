@@ -690,7 +690,7 @@ impl Document {
 
     /// An element's role, or `None` when it's nothing but its content: a `div` or `span` with nothing to keep it
     /// (no name, no focus, no action), `role="none"`, the `html` and `body` elements.
-    fn element_role(&self, node: NodeId, tag: &str) -> Option<Role> {
+    pub(crate) fn element_role(&self, node: NodeId, tag: &str) -> Option<Role> {
         if let Some(role) = self.scroll_part_role(node) {
             return Some(role);
         }

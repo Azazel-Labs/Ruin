@@ -2159,6 +2159,52 @@ float ruin_document_inches(RuinDocument *doc, float inches);
 // `edid` is null or points to `len` readable bytes; `mm` is null or points to two writable floats.
 bool ruin_edid_size_mm(const uint8_t *edid, size_t len, float *mm);
 
+// times ---------------------------------------------------------------------------------------------------------------
+//
+// How long input waits, for each player: for someone who can't press quickly, steadily, or with more than one switch.
+
+// How long a gamepad's direction is held before it repeats: 0.4 seconds.
+#define RUIN_TIME_FIRST_REPEAT 0u
+
+// Then, how long between repeats: 0.1.
+#define RUIN_TIME_REPEAT 1u
+
+// How long a touch is held still before it selects the word under it, or is a long press on a game's own touch
+// control: 0.5.
+#define RUIN_TIME_HOLD 2u
+
+// How soon a second click has to come to make a double click: 0.5.
+#define RUIN_TIME_MULTI_CLICK 3u
+
+// How soon after a button, key or finger let go a second press of it is taken for a shaking hand's, and ignored: 0,
+// which ignores none. Ignoring quick presses, there are no quick double clicks either.
+#define RUIN_TIME_AGAIN 4u
+
+// How long a mouse, a pen, or eyes or a head that move the pointer rest on a control before that presses it: 0, which
+// never does.
+#define RUIN_TIME_REST 5u
+
+// How long the focus stays on each control before it goes on to the next by itself, for someone who plays with one
+// switch: 0, which leaves it where it is. Space, Enter or a gamepad's South button then presses the control it's on.
+#define RUIN_TIME_SCAN 6u
+
+// Sets how long, in seconds, the input of `user` (1 to 8) waits before it means something: `time` is one of the
+// `RUIN_TIME_*`. 0 turns it off, and a negative time (or one that's no number) goes back to the usual one. A reload
+// with `ruin_document_keep_state_from` keeps it. What the page does by itself then, such as the press of a pointer that
+// rested, comes in its events (`ruin_document_event`), not as an input's response. Fails with RUIN_ERROR_RANGE for a
+// user or a time there isn't.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_set_input_time(RuinDocument *doc, uint32_t user, uint32_t time, double seconds);
+
+// How long, in seconds, the input of `user` (1 to 8) waits: `time` is one of the `RUIN_TIME_*`. 0 for a null or unusable
+// document, and for a user or a time there isn't.
+//
+// Safety:
+// `doc` is null or a live document.
+double ruin_document_input_time(RuinDocument *doc, uint32_t user, uint32_t time);
+
 // timing --------------------------------------------------------------------------------------------------------------
 //
 // How long a document's last update spent in each stage, for hosts that show where a frame's time goes.
@@ -4306,6 +4352,23 @@ uint32_t ruin_document_playing_with(RuinDocument *doc, uint32_t user);
 // Safety:
 // `doc` is null or a live document.
 RuinChange ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
+
+// Has a gamepad's button do another's job on the page, for a player who can't reach it or is used to another: with
+// RUIN_PAD_BUTTON_NORTH for `index` and RUIN_PAD_BUTTON_SOUTH for `does`, North confirms. South still does too, until
+// it's given a job of its own. A button that does its own job is as it was. The pictures of buttons on the page
+// (`<img src="pad:south">`) follow, and `ruin_document_keep_state_from` carries it over. It's for the page alone: the
+// game's own actions are the game's to change. Fails with RUIN_ERROR_RANGE for a user (1 to 8) or a button there isn't.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_set_pad_button(RuinDocument *doc, uint32_t user, uint32_t index, uint32_t does);
+
+// Which button's job a gamepad's button does on the page: its own, until ruin_document_set_pad_button gives it another
+// (and for a null or unusable document, or a user or a button there isn't).
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_pad_button_does(RuinDocument *doc, uint32_t user, uint32_t index);
 
 // players -------------------------------------------------------------------------------------------------------------
 //

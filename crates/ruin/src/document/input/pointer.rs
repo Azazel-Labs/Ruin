@@ -20,9 +20,6 @@ use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
 use crate::document::touch_select::ToolPress;
 use crate::document::{Document, NodeId};
 
-/// How soon and how near a click follows the last to count with it (a double or triple click).
-/// (How near is [`crate::document::InputDistances::multi_click`].)
-const MULTI_CLICK_TIME: f64 = 0.5;
 /// A fling's time constant in seconds (its speed falls by e in it, as a phone's does), the speed in pixels a
 /// second it needs to start, the speed it stops at, and the fastest it goes.
 const FLING_TAU: f32 = 0.5;
@@ -43,8 +40,6 @@ const STILL_TIME: f64 = 0.05;
 /// How long a fling of the page goes on, in seconds, while the host doesn't take what it scrolls: longer than a slow
 /// frame, and over before a tap that follows it.
 const PAGE_WAIT: f32 = 0.25;
-/// How long a touch lies still on text before it selects a word, in seconds: about as long as phones wait.
-const HOLD_TIME: f32 = 0.5;
 /// The most of it one step of the clock counts for: a page that wasn't drawing may take a long first one.
 const HOLD_STEP: f32 = 0.25;
 /// A drag this many times further along one axis than the other keeps to it.
@@ -884,7 +879,7 @@ impl Document {
         let time = self.event_time(&p);
         let c = &mut self.input.pointers.clicks[u];
         let near = (c.at.0 - at.0).hypot(c.at.1 - at.1) <= self.density.multi_click_px;
-        let again = c.count > 0 && time - c.time <= MULTI_CLICK_TIME && near;
+        let again = c.count > 0 && self.input.times[u].clicks_again(time - c.time) && near;
         c.count = if again { c.count % 3 + 1 } else { 1 };
         c.time = time;
         c.at = at;
@@ -1102,7 +1097,7 @@ impl Document {
             };
             let time = hold.time.map_or(0.0, |t| t + dt.min(HOLD_STEP));
             hold.time = Some(time);
-            if time < HOLD_TIME {
+            if !self.input.times[t.user.index()].held(f64::from(time)) {
                 continue;
             }
             let (user, hold) = (t.user, *hold);

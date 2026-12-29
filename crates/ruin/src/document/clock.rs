@@ -173,7 +173,6 @@ impl Document {
 
     /// Has the host draw a frame at `time`, though nothing on the page moves before it: a toast's time is up then, say.
     /// The soonest one asked for counts, until the clock comes to it.
-    #[cfg(any(feature = "im", feature = "widgets"))]
     pub(crate) fn wake_at(&mut self, time: f64) {
         self.wake = self.wake.min(time);
     }

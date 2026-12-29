@@ -612,6 +612,31 @@ namespace Ruin
             Keep(RuinNative.ruin_document_set_playing_with(Raw, user, pad)), "ruin_document_set_playing_with");
 
         /// <summary>
+        /// Has a gamepad's button do another's job on the page for <paramref name="user"/> (1 to 8), who can't reach it or is
+        /// used to another: with <c>RUIN_PAD_BUTTON_NORTH</c> for <paramref name="index"/> and
+        /// <c>RUIN_PAD_BUTTON_SOUTH</c> for <paramref name="does"/>, North confirms. South still does too, until it's given a
+        /// job of its own. The pictures of buttons on the page follow. It's for the page alone: the game's own actions are the
+        /// game's to change.
+        /// </summary>
+        public void SetPadButton(uint user, uint index, uint does) => RuinException.Check(
+            Keep(RuinNative.ruin_document_set_pad_button(Raw, user, index, does)), "ruin_document_set_pad_button");
+
+        /// <summary>Which button's job a gamepad's button does on the page: its own, until SetPadButton gives it another.</summary>
+        public uint PadButtonDoes(uint user, uint index) =>
+            Keep(RuinNative.ruin_document_pad_button_does(Raw, user, index));
+
+        /// <summary>
+        /// Sets how long, in seconds, the input of <paramref name="user"/> (1 to 8) waits before it means something, for
+        /// someone who can't press quickly, steadily or with more than one switch: <paramref name="time"/> is a
+        /// <c>RUIN_TIME_*</c>. 0 turns it off, and a negative time goes back to the usual one.
+        /// </summary>
+        public void SetInputTime(uint user, uint time, double seconds) => RuinException.Check(
+            Keep(RuinNative.ruin_document_set_input_time(Raw, user, time, seconds)), "ruin_document_set_input_time");
+
+        /// <summary>How long, in seconds, the input of <paramref name="user"/> waits: a <c>RUIN_TIME_*</c>.</summary>
+        public double InputTime(uint user, uint time) => Keep(RuinNative.ruin_document_input_time(Raw, user, time));
+
+        /// <summary>
         /// The kind of a gamepad, a <c>RUIN_PAD_*</c>, by the name the system or the engine gives it, and its USB vendor and
         /// product id where they're known.
         /// </summary>

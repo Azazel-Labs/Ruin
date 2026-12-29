@@ -206,7 +206,7 @@ viewport.
 | Markup | HTML/CSS loading, named style sheets, diagnostics, live-reload state transfer, images and fonts |
 | Tree and values | Create, insert, clone, template, move and remove nodes; traverse; read attributes/text; edit live field values |
 | Reactive markup | `RuinModel`: values, records and lists, text/attribute/class/field bindings, two-way events, the host's functions and handlers, typed named translation arguments and locale invalidation ([binding.md](binding.md)) |
-| Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
+| Interaction | Pointer, wheel, key, gamepad, IME, [how long input waits](input.md#input-that-waits-for-the-player), focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `RuinIm` and scoped `RuinUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
 | Accessibility | The tree a screen reader reads, what changed in it, live regions' announcements, and the reader's actions ([Screen readers](#screen-readers)), or lines for [a voice of the game's own](#a-voice-of-the-games-own) |

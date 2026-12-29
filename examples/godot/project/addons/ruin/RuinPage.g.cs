@@ -564,6 +564,31 @@ public partial class RuinPage
     public bool SetHandler(string name, Callable handler) =>
         CallView(Native.SetHandler, name, handler).AsBool();
 
+    /// <summary>
+    /// Sets how long, in seconds, input waits before it means something: <c>first-repeat</c> and <c>repeat</c> for a gamepad's
+    /// direction that's held, <c>hold</c> for a finger, <c>multi-click</c> for the second click of two, <c>again</c> for a press right
+    /// after another, which a shaking hand makes and is ignored, <c>rest</c> for a pointer that presses what it rests on, and
+    /// <c>scan</c> for the focus that goes round by itself, for playing with one switch. 0 turns it off, and a negative time goes
+    /// back to the usual one. It stays for the pages opened after this one. Returns whether there's a time of that name.
+    /// </summary>
+    public bool SetInputTime(string name, double seconds) =>
+        CallView(Native.SetInputTime, name, seconds).AsBool();
+
+    /// <summary>
+    /// How long, in seconds, input waits: a name <see cref="SetInputTime"/> takes. 0 for another.
+    /// </summary>
+    public double GetInputTime(string name) =>
+        CallView(Native.GetInputTime, name).AsDouble();
+
+    /// <summary>
+    /// Has a gamepad's button do another's job on the page: with <c>JOY_BUTTON_Y</c> and <c>JOY_BUTTON_A</c>, Y confirms. A still does
+    /// too, until it's given a job of its own; a button that does its own is as it was. The page's pictures of buttons follow,
+    /// and it stays for the pages opened after this one. The game's own actions are in Godot's InputMap. Returns whether
+    /// both are buttons a page hears.
+    /// </summary>
+    public bool SetPadButton(JoyButton button, JoyButton does) =>
+        CallView(Native.SetPadButton, (int)button, (int)does).AsBool();
+
     /// <summary>Takes the properties from the extension's node, when that's what this is a script on.</summary>
     private void TakeProperties()
     {
@@ -637,5 +662,8 @@ public partial class RuinPage
         public static readonly StringName GetData = "get_data";
         public static readonly StringName SetFunction = "set_function";
         public static readonly StringName SetHandler = "set_handler";
+        public static readonly StringName SetInputTime = "set_input_time";
+        public static readonly StringName GetInputTime = "get_input_time";
+        public static readonly StringName SetPadButton = "set_pad_button";
     }
 }

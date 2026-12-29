@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 here = Path(__file__).resolve().parent
-sources = [here / "src" / name for name in ("view.rs", "elements.rs", "scenes.rs", "data.rs")]
+sources = [here / "src" / name for name in ("view.rs", "elements.rs", "scenes.rs", "data.rs", "waiting.rs")]
 output = here / "project" / "addons" / "ruin" / "RuinPage.g.cs"
 
 # Rust type: C# type, and what turns a Variant into it.
@@ -23,6 +23,7 @@ TYPES = {
     "GString": ("string", ".AsString()"),
     "bool": ("bool", ".AsBool()"),
     "f32": ("float", ".AsSingle()"),
+    "f64": ("double", ".AsDouble()"),
     "i32": ("int", ".AsInt32()"),
     "Variant": ("Variant", ""),
     "Callable": ("Callable", ".AsCallable()"),
@@ -40,8 +41,8 @@ TYPES = {
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),
 }
 
-# Rust's name for an int that's one of a few constants of RuinView's: the C# enum of them, in RuinPage.cs.
-ENUMS = {"Alpha": "RuinAlpha"}
+# Rust's name for an int that's one of a few constants of RuinView's: the C# enum of them, in RuinPage.cs. Or Godot's own.
+ENUMS = {"Alpha": "RuinAlpha", "JoyButton": "JoyButton"}
 
 KEYWORDS = {"base", "class", "event", "new", "object", "out", "params", "ref", "string", "this"}
 

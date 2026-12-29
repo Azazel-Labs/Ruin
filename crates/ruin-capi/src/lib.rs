@@ -58,6 +58,8 @@ pub mod drag;
 
 pub mod density;
 
+pub mod times;
+
 pub mod timing;
 
 pub mod capture;

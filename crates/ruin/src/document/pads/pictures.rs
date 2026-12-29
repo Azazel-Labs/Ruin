@@ -17,7 +17,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use super::PadKind;
 use super::draw::{self, Face};
-use crate::document::{Document, NodeId, User, svg_image};
+use crate::document::{Document, NodeId, PadButton, User, svg_image};
 use crate::dom::diag::{self, Diagnostic};
 use crate::paint::{Picture, Sprite};
 
@@ -281,14 +281,14 @@ fn by_label(label: &str) -> Option<&'static str> {
 }
 
 impl Address {
-    /// Its picture, while `with` is played with.
-    fn shown(self, with: Option<PadKind>) -> Shown {
+    /// Its picture, while `with` is played with, whose button `button` gives for each that the page asks for.
+    fn shown(self, with: Option<PadKind>, button: impl Fn(PadButton) -> PadButton) -> Shown {
         let (part, instead) = match self {
             Address::Always(shown) => return shown,
             Address::Playing { part, instead } => (part, instead),
         };
         if let Some(kind) = with {
-            return Shown::Pad(kind, part);
+            return Shown::Pad(kind, PadButton::from_name(part).map_or(part, |b| button(b).name()));
         }
         instead.unwrap_or_else(|| {
             let usual = PARTS.iter().find(|p| p.0 == part).map_or(Instead::Nothing, |p| p.1);
@@ -420,7 +420,8 @@ impl Document {
     /// Which button's picture `node`, an `img` with address `src`, shows now: its player's.
     fn pad_shown(&self, node: NodeId, src: &str) -> Option<Shown> {
         let user = self.player_of(node).unwrap_or(User::FIRST);
-        parse(src).ok().map(|a| a.shown(self.playing_with(user)))
+        let address = parse(src).ok()?;
+        Some(address.shown(self.playing_with(user), |b| self.pad_button_for(user, b)))
     }
 
     /// What an `img`, `node`, with address `src` shows: the image loaded under it, or a button's picture.

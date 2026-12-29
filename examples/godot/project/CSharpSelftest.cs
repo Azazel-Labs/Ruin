@@ -95,6 +95,9 @@ public partial class CSharpSelftest : Node
                 _ => type.ToString(),
             };
         }
+        // An Array<Dictionary> is Array`1 by name, an enum is an int to Godot, and it has one kind of float.
+        string Known(Type type) =>
+            type.IsEnum ? "Int32" : type == typeof(double) ? "Single" : type.Name.Split('`')[0];
         string Signature(string returns, string name, IEnumerable<string> types) =>
             $"{returns} {name}({string.Join(", ", types)})";
 
@@ -127,9 +130,7 @@ public partial class CSharpSelftest : Node
         Same("methods",
             typeof(RuinPage).GetMethods(declared)
                 .Where(m => !m.IsSpecialName && !m.IsGenericMethod)
-                // An Array<Dictionary> is Array`1 by name, and an enum is an int to Godot.
-                .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name,
-                    m.GetParameters().Select(p => p.ParameterType.IsEnum ? "Int32" : p.ParameterType.Name)))
+                .Select(m => Signature(Known(m.ReturnType), m.Name, m.GetParameters().Select(p => Known(p.ParameterType))))
                 .Order(StringComparer.Ordinal),
             methods
                 .Select(m => Signature(Typed(m["return"].AsGodotDictionary()), Pascal(m["name"].AsString()),

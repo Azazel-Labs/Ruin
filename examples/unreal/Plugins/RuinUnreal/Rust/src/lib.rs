@@ -37,11 +37,13 @@ pub mod selftest;
 pub mod shapes;
 mod textures;
 mod touch;
+mod waiting;
 
 use controls::Controls;
 use data::PageData;
 use files::Files;
 use frame::Surface;
+use waiting::Waiting;
 
 ferreal::module!();
 
@@ -146,6 +148,8 @@ pub struct RuinView {
     /// Rust state: what finds the lines to read aloud, and whether it did in the last frame.
     narrator: Narrator,
     reading: bool,
+    /// Rust state: how long the player has input wait, and the buttons that do another's job.
+    waiting: Waiting,
     /// Rust state: how many pages it has opened.
     opened: u64,
     /// Rust state: whether the C++ gives the page its values, from an object of the game's (`Bind`), and not `data`.
@@ -678,6 +682,26 @@ impl RuinView {
         self.page.as_mut().is_some_and(|p| p.doc.take_touch_tick())
     }
 
+    /// Sets how long input waits, by its number in `ERuinInputTime`. Returns an `ERuinChange`, as the next but one does.
+    #[uoverride]
+    fn change_input_time(&mut self, time: i32, seconds: f64) -> i32 {
+        let doc = self.page.as_mut().map(|p| &mut *p.doc);
+        self.waiting.set_time(doc, time, seconds)
+    }
+
+    /// How long input waits, in seconds.
+    #[uoverride]
+    fn input_time(&self, time: i32) -> f64 {
+        self.waiting.time(time)
+    }
+
+    /// Has a gamepad's button do another's job, both by their numbers on the W3C standard gamepad.
+    #[uoverride]
+    fn change_pad_button(&mut self, button: i32, does: i32) -> i32 {
+        let doc = self.page.as_mut().map(|p| &mut *p.doc);
+        self.waiting.set_button(doc, button, does)
+    }
+
     /// Whether the page types into a text field, and so wants the keyboard.
     #[uoverride]
     fn wants_keys(&self) -> bool {
@@ -843,7 +867,8 @@ impl RuinView {
     #[allow(clippy::option_option)]
     fn open(&mut self, path: &str) -> Option<Option<Box<Page>>> {
         match Files::open(self, path, prepare) {
-            Ok((doc, files)) => {
+            Ok((mut doc, files)) => {
+                self.waiting.tell(&mut doc);
                 #[cfg(feature = "inspector")]
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);

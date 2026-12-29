@@ -662,6 +662,70 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
   scale, `density`); on iOS there's no API, and a table of models is the usual answer. Ruin's own window guesses 160 on
   both, which a phone's scale aims at.
 
+## Input that waits for the player
+
+Not everyone can hold a button for half a second, let go of one in time, press it once and not twice, or press more than
+one. How long input waits is each player's own (`InputTimes`), in seconds, so put it in your game's settings:
+
+```rust
+use ruin::{InputTime, User};
+
+let times = doc.input_times(User::FIRST);
+doc.set_input_times(User::FIRST, times.with(InputTime::Again, 0.3).with(InputTime::Hold, 1.0));
+```
+
+| Time | Name | Usually | What waits |
+| --- | --- | --- | --- |
+| `first_repeat` | `first-repeat` | 0.4 | A gamepad's direction that's held, before it repeats. 0 never repeats |
+| `repeat` | `repeat` | 0.1 | Then, between repeats |
+| `hold` | `hold` | 0.5 | A finger held still, before it selects a word or is a long press |
+| `multi_click` | `multi-click` | 0.5 | How soon a second click has to come to make a double click |
+| `again` | `again` | 0 (off) | How soon after a press another one of the same is ignored |
+| `rest` | `rest` | 0 (off) | How long a pointer rests on a control before that presses it |
+| `scan` | `scan` | 0 (off) | How long the focus stays on each control before it goes on by itself |
+
+- **A hand that shakes** presses twice where it meant once. `again` ignores the second press of the same button, key or
+  finger. Typing in a field isn't slowed. It takes quick double clicks away too, so keep it shorter than the player's own.
+- **A press that slips** becomes a drag after 1/24 of an inch. `doc.set_input_distances` makes that further, for the whole
+  document (see [Screen density](#screen-density-inches-on-the-glass)).
+- **A pointer moved by eyes or a head** can press with `rest`. It presses once, and then not again until the pointer has
+  left the control. What comes to lie under a pointer that doesn't move, such as a dialog that opened there, isn't pressed.
+- **Repeats of a held key** are the system's, which has its own settings for them.
+
+What the clock does (a repeat, a rest, a step of a scan) happens in `Document::set_time`, not in answer to an input. So
+there's no `Response` for it: it comes in the [event log](#what-a-response-says) as what the player did, and runs a page's
+handlers as ever. Keep giving the document the time, and wake when it asks.
+
+### One switch
+
+Some play with a single button: a big one under a hand, a foot's, a breath's. With `scan` above 0 the focus goes from
+control to control by itself, in the Tab key's order, and stays that long on each. The one button presses what it's on.
+
+- **The switch** is Enter, Space or a gamepad's South. Most switches for a PC or a console send one of those, and
+  [`set_pad_button`](#buttons-that-do-anothers-job) makes any other button South.
+- **A select** opens, and the scan goes through its options. The next press picks one.
+- **A slider** steps up by a tenth of its range, and starts over at its end. The next press leaves it there. A list box goes
+  through its options the same way.
+- **What only the arrow keys reach** has its turn too: each radio button of a group, each item of a menu, each tab.
+- **A dialog** keeps the scan inside it, as it keeps the Tab key.
+- **After three times around** with no press it stops, so it doesn't read a menu to an empty chair. The next press starts it.
+- **A press on nothing** is the game's: with no control focused, the response isn't `taken`.
+
+Set `KeyboardMode::OnScreen` for a page with text fields, and the scan goes through Ruin's on-screen keyboard. The scan has no groups:
+it visits every control, so keep a page for one switch short. A list box that takes several can only be given one this way.
+
+### Buttons that do another's job
+
+`doc.set_pad_button(user, PadButton::North, PadButton::South)` makes Y confirm on the page, for a player who can't reach A. A
+still does, until it's given a job of its own, so a swap is two calls. Pictures such as `pad:south` show the button that does
+the job now. `doc.pad_button_does(user, button)` reads it back for a settings menu.
+
+This is the page's part alone. The host sends buttons as they are, and its own actions have its own settings. For a keyboard,
+send `Input::Nav` with the action that the player's key stands for.
+
+From C these are `ruin_document_set_input_time` (one time at a call, `RUIN_TIME_*`), `ruin_document_input_time`,
+`ruin_document_set_pad_button` and `ruin_document_pad_button_does`. A page that reloads or is replaced keeps them.
+
 ## When the window loses the keyboard
 
 Send `Input::Blur`. Presses let go without clicking, held directions stop, a composition is taken back, and a drag

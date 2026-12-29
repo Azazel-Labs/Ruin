@@ -357,6 +357,13 @@ what the focus comes to, what the player changes, and what the page announces. G
 signal `spoken` has each line for a voice of the game's own. `read_focus()` says again where the player is, `read_page()` reads
 the page out, and `set_voice_word("button", "Schaltfläche")` gives the voice's own words in another language.
 
+### Input that waits
+
+For a player who can't press quickly, steadily or with more than one switch, `set_input_time("again", 0.3)` ignores a shaking
+hand's second press, `"rest"` presses what the pointer rests on, and `"scan"` moves the focus by itself for playing with one
+switch. `set_pad_button(JOY_BUTTON_Y, JOY_BUTTON_A)` has Y confirm on the page. The view keeps these for the pages it opens
+later. All the names are in [Input that waits for the player](../../docs/input.md#input-that-waits-for-the-player).
+
 ## C#
 
 In a .NET project the node is `RuinPage`, a Godot C# class like one of your own.
@@ -539,6 +546,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 |---|---|
 | [view.rs](src/view.rs) | `RuinView`: properties, the frame loop, input, the signals |
 | [elements.rs](src/elements.rs) | `RuinView`'s methods on the page's elements |
+| [waiting.rs](src/waiting.rs) | How long the player has input wait, and which gamepad button does what |
 | [scenes.rs](src/scenes.rs) | Its methods on the 3D scenes in them |
 | [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
 | [jobs.rs](src/jobs.rs) | The threads big batches of work are split across, which end before Godot unloads the library |

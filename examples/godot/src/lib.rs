@@ -34,6 +34,7 @@ mod textures;
 mod touch;
 mod view;
 mod voice;
+mod waiting;
 
 struct RuinExtension;
 

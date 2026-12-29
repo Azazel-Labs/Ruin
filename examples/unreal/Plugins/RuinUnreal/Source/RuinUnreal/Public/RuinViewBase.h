@@ -206,6 +206,9 @@ public:
 	/** Says To in place of Word, one of the voice's own such as "button", for a page in another language. False when it has
 	 * no such word. */
 	virtual bool SetVoiceWord(const FString& Word, const FString& To) { return false; }
+	virtual int32 ChangeInputTime(int32 Time, double Seconds) { return 0; }
+	virtual double InputTime(int32 Time) { return 0.0; }
+	virtual int32 ChangePadButton(int32 Button, int32 Does) { return 0; }
 	virtual bool WantsKeys() { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
@@ -342,6 +345,25 @@ public:
 	 * the mouse. Device is a name for it, "DualSense" say; without one it's the gamepad Unreal had input from last.
 	 */
 	void UseGamepad(const FString& Device = FString());
+
+	/**
+	 * Sets how long, in seconds, the player's input waits before it means something, for one who can't press quickly, steadily
+	 * or with more than one switch: a setting for the game's menu. 0 turns it off, and a negative time goes back to the usual one.
+	 * It stays for the pages opened after this one.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	ERuinChange SetInputTime(ERuinInputTime Time, double Seconds) { return static_cast<ERuinChange>(ChangeInputTime(static_cast<int32>(Time), Seconds)); }
+	/** How long, in seconds, the player's input waits. */
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	double GetInputTime(ERuinInputTime Time) { return InputTime(static_cast<int32>(Time)); }
+	/**
+	 * Has a gamepad's button do another's job on the page: with Gamepad_FaceButton_Top and Gamepad_FaceButton_Bottom, the top one
+	 * confirms. The bottom one still does too, until it's given a job of its own; a button that does its own is as it was. The
+	 * page's pictures of buttons follow, and it stays for the pages opened after this one. The game's own actions are in its
+	 * input mappings. Fails for a key that isn't a gamepad's button.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	ERuinChange SetPadButton(const FKey& Button, const FKey& Does);
 
 	/**
 	 * Whether the page's touch controls (`touch-control="left-stick"`, see docs/touch-controls.md) are a gamepad to the game,

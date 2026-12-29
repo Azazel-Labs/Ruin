@@ -2988,6 +2988,13 @@ engine that hands text to the system's speech.
 frames, so it needs nothing of the page or of how it was written: an immediate mode's page is read as one in HTML is. What
 the focus is in is said only on the way in, and what the user changes without its name again.
 
+How long input waits is each player's (`InputTimes`), not the page's or the host's, so that two who share a screen can
+differ, and what's off by default costs nothing. What a resting pointer or a scan for one switch does goes through the same
+path as a click or a key, at a step of the clock, so it's in the event log and runs a page's handlers, but no `Response`
+answers it. The scan takes the Tab key's order with what only arrow keys reach, and has no groups yet: rows, then what's in a
+row, would need a page to say what its rows are. Another button's job (`Document::set_pad_button`) is looked up as the button
+comes in, so all of Ruin after it knows only what the button does, but for the pictures of buttons, which look back.
+
 `Document::access_revision` says whether the tree may differ without building it: it moves with the frame and with what
 changes nothing drawn, such as an `aria-label` or the focus. The window, the web and the C API build a tree only when it
 moved.

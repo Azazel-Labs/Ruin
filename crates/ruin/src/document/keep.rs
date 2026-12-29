@@ -13,7 +13,8 @@ impl Document {
     /// loses nothing: how far each scroll container is scrolled, where the mouse is and so what it hovers, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
-    /// effects first). Host media preferences, input capabilities, resolution, screen, environment variables, touch adjustment and the shared job
+    /// effects first). Host media preferences, input capabilities, resolution, screen and its density, environment variables, how far and
+    /// how long input waits, what a gamepad's buttons do, touch adjustment and the shared job
     /// pool also carry over. Call it before this document's first update.
     ///
     /// Elements are matched by `id`, or else by their place under the nearest element with one (the second `li`
@@ -39,6 +40,9 @@ impl Document {
         self.keep_playing_from(old);
         self.keep_pointers_from(old);
         self.set_touch_adjustment(old.touch_adjustment());
+        self.set_screen_density(old.screen_density());
+        self.set_input_distances(old.input_distances());
+        self.keep_input_times_from(old);
         let mut places = HashMap::new();
         let mut prefix = String::new();
         index_places(self, self.tree.root(), &mut prefix, &mut places);

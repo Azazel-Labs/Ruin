@@ -47,6 +47,9 @@ impl Document {
             damage = self.settle_containers(damage, viewport);
         }
         self.tree.parts_shown();
+        if self.input.page_moved {
+            self.scan_laid_out();
+        }
         if self.place_view_transition() {
             self.update_pass(viewport);
             damage = Damage::Full;

@@ -37,10 +37,6 @@ pub(crate) const TOUCH_SHEET: &str = include_str!("touch_controls/look.css");
 
 /// How long a stick let go takes to glide back to its middle, in seconds.
 const GLIDE: f64 = 0.1;
-/// How long a finger lies still before it's a long press, and the longest a tap takes, in seconds.
-const HOLD: f64 = 0.5;
-/// How soon a tap follows the last to count with it.
-const AGAIN: f64 = 0.35;
 /// How fast and how far, in finger slops, a finger goes for its way to be a swipe.
 const SWIPE_SPEED: f32 = 300.0;
 const SWIPE_SLOPS: f32 = 3.0;
@@ -777,14 +773,15 @@ impl Document {
         let f = self.input.touch.fingers.remove(i);
         let at = (f.pointer.x, f.pointer.y);
         let time = self.event_time(&f.pointer);
+        let times = self.input.times[f.user.index()];
         if lifted && f.spec.gestures {
-            if !f.moved && f.still && time - f.began < HOLD {
+            if !f.moved && f.still && !times.held(time - f.began) {
                 let near = self.density.slop_px * 2.0;
                 let count = self
                     .input
                     .touch
                     .tapped
-                    .filter(|t| t.node == f.node && time - t.time <= AGAIN)
+                    .filter(|t| t.node == f.node && times.taps_again(time - t.time))
                     .filter(|t| (t.at.0 - at.0).hypot(t.at.1 - at.1) <= near)
                     .map_or(1, |t| t.count.saturating_add(1));
                 let node = f.node;
@@ -929,7 +926,7 @@ impl Document {
         }
         for i in 0..self.input.touch.fingers.len() {
             let f = &mut self.input.touch.fingers[i];
-            if f.waits() && now - f.began >= HOLD {
+            if f.waits() && self.input.times[f.user.index()].held(now - f.began) {
                 f.still = false;
                 let (x, y) = (f.pointer.x, f.pointer.y);
                 let (user, node) = (f.user, f.node);

@@ -4,7 +4,7 @@
 use winit::event::TouchPhase;
 
 use super::{LINE, PAGE, Page, app};
-use crate::document::{Button, Input as PageInput, KeyEvent, KeyOutcome, Pointer, PointerKind, Response, User};
+use crate::document::{Button, Input as PageInput, KeyEvent, KeyOutcome, NodeId, Pointer, PointerKind, Response, User};
 
 impl Page {
     /// A point on the window, in window pixels, on the page in CSS pixels, scrolled.
@@ -158,18 +158,7 @@ impl Page {
             KeyOutcome::Submitted(n) if log => {
                 println!("submitted {}: {:?}", doc.selector(n), doc.value(n).unwrap_or(""))
             }
-            KeyOutcome::Focused(n) => {
-                // The page scrolls as little as shows it.
-                let h = self.height();
-                if let Some(r) = self.doc.element_rect(n) {
-                    if r.y < self.scroll {
-                        self.scroll = r.y;
-                    } else if r.bottom() > self.scroll + h {
-                        self.scroll = (r.bottom() - h).min(r.y);
-                    }
-                }
-                self.scrolled();
-            }
+            KeyOutcome::Focused(n) => self.scroll_to(n),
             _ => {}
         }
         if r.unscrolled.1 != 0.0 {
@@ -179,6 +168,31 @@ impl Page {
         if r.taken || r.outcome != KeyOutcome::Ignored {
             self.redraw = true;
         }
+    }
+
+    /// Tells the document the time. A direction that's held and a scan for one switch move the focus by the clock, so the page
+    /// scrolls after it here, as it does after a key.
+    pub(super) fn pass_time(&mut self) {
+        let was = User::ALL.map(|u| self.doc.focused(u));
+        self.doc.set_time(self.now());
+        for (user, was) in User::ALL.into_iter().zip(was) {
+            if let Some(n) = self.doc.focused(user).filter(|&n| was != Some(n)) {
+                self.scroll_to(n);
+            }
+        }
+    }
+
+    /// Scrolls the page as little as shows `node`.
+    fn scroll_to(&mut self, node: NodeId) {
+        let h = self.height();
+        if let Some(r) = self.doc.element_rect(node) {
+            if r.y < self.scroll {
+                self.scroll = r.y;
+            } else if r.bottom() > self.scroll + h {
+                self.scroll = (r.bottom() - h).min(r.y);
+            }
+        }
+        self.scrolled();
     }
 }
 

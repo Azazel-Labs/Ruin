@@ -46,3 +46,23 @@ enum class ERuinChange : uint8
 	/** It was that already. */
 	Unchanged,
 };
+
+/** How long input waits before it means something: see URuinViewBase::SetInputTime. */
+UENUM(BlueprintType)
+enum class ERuinInputTime : uint8
+{
+	/** A gamepad's direction that's held, before it repeats: 0.4 seconds. */
+	FirstRepeat,
+	/** Then, between repeats: 0.1. */
+	Repeat,
+	/** A finger held still, before it selects the word under it or is a long press: 0.5. */
+	Hold,
+	/** How soon a second click has to come to make a double click: 0.5. */
+	MultiClick,
+	/** How soon after a press another one of the same is a shaking hand's, and ignored: 0, which ignores none. */
+	Again,
+	/** How long a pointer rests on a control before that presses it: 0, which never does. */
+	Rest,
+	/** How long the focus stays on each control before it goes on by itself, for playing with one switch: 0, which stays. */
+	Scan,
+};

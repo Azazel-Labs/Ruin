@@ -3537,6 +3537,99 @@
    ]
   },
   {
+   "name": "times",
+   "docs": "How long input waits, for each player: for someone who can't press quickly, steadily, or with more than one switch.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_FIRST_REPEAT",
+     "type": "u32",
+     "value": 0,
+     "docs": "How long a gamepad's direction is held before it repeats: 0.4 seconds."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_REPEAT",
+     "type": "u32",
+     "value": 1,
+     "docs": "Then, how long between repeats: 0.1."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_HOLD",
+     "type": "u32",
+     "value": 2,
+     "docs": "How long a touch is held still before it selects the word under it, or is a long press on a game's own touch\ncontrol: 0.5."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_MULTI_CLICK",
+     "type": "u32",
+     "value": 3,
+     "docs": "How soon a second click has to come to make a double click: 0.5."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_AGAIN",
+     "type": "u32",
+     "value": 4,
+     "docs": "How soon after a button, key or finger let go a second press of it is taken for a shaking hand's, and ignored: 0,\nwhich ignores none. Ignoring quick presses, there are no quick double clicks either."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_REST",
+     "type": "u32",
+     "value": 5,
+     "docs": "How long a mouse, a pen, or eyes or a head that move the pointer rest on a control before that presses it: 0, which\nnever does."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TIME_SCAN",
+     "type": "u32",
+     "value": 6,
+     "docs": "How long the focus stays on each control before it goes on to the next by itself, for someone who plays with one\nswitch: 0, which leaves it where it is. Space, Enter or a gamepad's South button then presses the control it's on."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_input_time",
+     "docs": "Sets how long, in seconds, the input of `user` (1 to 8) waits before it means something: `time` is one of the\n`RUIN_TIME_*`. 0 turns it off, and a negative time (or one that's no number) goes back to the usual one. A reload\nwith `ruin_document_keep_state_from` keeps it. What the page does by itself then, such as the press of a pointer that\nrested, comes in its events (`ruin_document_event`), not as an input's response. Fails with RUIN_ERROR_RANGE for a\nuser or a time there isn't.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "time", "type": "u32", "values": "RuinInputTime"},
+      {"name": "seconds", "type": "f64"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_input_time",
+     "docs": "How long, in seconds, the input of `user` (1 to 8) waits: `time` is one of the `RUIN_TIME_*`. 0 for a null or unusable\ndocument, and for a user or a time there isn't.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "time", "type": "u32", "values": "RuinInputTime"}
+     ],
+     "returns": {"type": "f64", "failure": 0.0}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinInputTime",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_TIME_FIRST_REPEAT",
+      "RUIN_TIME_REPEAT",
+      "RUIN_TIME_HOLD",
+      "RUIN_TIME_MULTI_CLICK",
+      "RUIN_TIME_AGAIN",
+      "RUIN_TIME_REST",
+      "RUIN_TIME_SCAN"
+     ]
+    }
+   ]
+  },
+  {
    "name": "timing",
    "docs": "How long a document's last update spent in each stage, for hosts that show where a frame's time goes.",
    "items": [
@@ -7503,6 +7596,29 @@
       {"name": "pad", "type": "u32"}
      ],
      "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_pad_button",
+     "docs": "Has a gamepad's button do another's job on the page, for a player who can't reach it or is used to another: with\nRUIN_PAD_BUTTON_NORTH for `index` and RUIN_PAD_BUTTON_SOUTH for `does`, North confirms. South still does too, until\nit's given a job of its own. A button that does its own job is as it was. The pictures of buttons on the page\n(`<img src=\"pad:south\">`) follow, and `ruin_document_keep_state_from` carries it over. It's for the page alone: the\ngame's own actions are the game's to change. Fails with RUIN_ERROR_RANGE for a user (1 to 8) or a button there isn't.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "index", "type": "u32", "values": "RuinPadButton"},
+      {"name": "does", "type": "u32", "values": "RuinPadButton"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_pad_button_does",
+     "docs": "Which button's job a gamepad's button does on the page: its own, until ruin_document_set_pad_button gives it another\n(and for a null or unusable document, or a user or a button there isn't).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "index", "type": "u32", "values": "RuinPadButton"}
+     ],
+     "returns": {"type": "u32", "values": "RuinPadButton", "failure": 0}
     }
    ]
   },

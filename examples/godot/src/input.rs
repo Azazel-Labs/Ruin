@@ -218,7 +218,7 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
     Vec::new()
 }
 
-fn pad_button(button: JoyButton) -> Option<PadButton> {
+pub fn pad_button(button: JoyButton) -> Option<PadButton> {
     Some(match button {
         JoyButton::A => PadButton::South,
         JoyButton::B => PadButton::East,

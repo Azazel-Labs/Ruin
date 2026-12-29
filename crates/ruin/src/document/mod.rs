@@ -77,9 +77,9 @@ pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
 pub use highlight::TextMark;
 pub use inline_style::StyleError;
 pub use input::{
-    Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
-    Submit, TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace,
-    WHEEL_LINE,
+    Button, Clipboard, Gesture, Input, InputTime, InputTimes, KeyEvent, Modifiers, PadAxis, PadButton, Pointer,
+    PointerKind, Response, Stick, Submit, TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad,
+    TouchPadChange, TouchPlace, WHEEL_LINE,
 };
 pub use orbit3d::Orbited;
 pub use pads::{PadKind, PlayingWith};

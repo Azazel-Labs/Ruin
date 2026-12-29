@@ -1117,6 +1117,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
+- **Input that waits:** each player sets how long a held direction, a finger's hold and a double click take
+  (`Document::set_input_times`), and can have a shaking hand's second press ignored, what the pointer rests on pressed, or the
+  focus go round by itself for playing with one switch. `Document::set_pad_button` has a gamepad's button do another's job.
+  See [input](input.md#input-that-waits-for-the-player).
 - **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name
   (`unknown-animation`), a call in `@keyframes` with no `@function` of its name (`undefined-function`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`

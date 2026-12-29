@@ -626,7 +626,7 @@ impl Page {
         // Changes made through the document (hover, active) are found by its update on each scheduled frame;
         // with nothing changed it returns at once.
         let now = self.now();
-        self.doc.set_time(now);
+        self.pass_time();
         #[cfg(feature = "access")]
         self.access.act(&mut self.doc);
         if self.make.is_some() || app.is_some() {
@@ -744,7 +744,7 @@ impl Page {
         self.redraw = true;
         // Input can arrive after an idle window has stopped drawing. Timed interactions use
         // the event's current clock, not the last rendered frame's time.
-        self.doc.set_time(self.now());
+        self.pass_time();
         match input {
             Input::CloseRequested => {
                 // The app hears it either way; it's asked first if the options say so.

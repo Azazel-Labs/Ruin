@@ -28,6 +28,7 @@ use crate::scenes;
 use crate::surface::Surface;
 use crate::textures::{Alpha, Textures};
 use crate::voice::Voice;
+use crate::waiting::Waiting;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
 /// gamepad input. Input the page doesn't take goes on to the rest of the scene.
@@ -86,6 +87,7 @@ pub struct RuinView {
     pub(crate) touch: crate::touch::Touch,
     access: Access,
     voice: Voice,
+    pub(crate) waiting: Waiting,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     pub(crate) data: PageData,
@@ -134,6 +136,7 @@ impl IControl for RuinView {
             touch: Default::default(),
             access: Access::default(),
             voice: Voice::default(),
+            waiting: Waiting::default(),
             markup: None,
             data: PageData::default(),
             textures: Textures::default(),
@@ -753,6 +756,7 @@ impl RuinView {
                 Ok(mut page) => {
                     input::find_pad(&mut page);
                     page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
+                    self.waiting.tell(&mut page.doc);
                     if let Some(old) = &old {
                         page.doc.keep_state_from(&old.doc);
                     }

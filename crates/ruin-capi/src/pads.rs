@@ -1,7 +1,7 @@
 //! Which gamepad each player has, for the pictures of its buttons (`<img src="pad:south">`), which are those of the
 //! gamepad, or the keyboard and mouse, the player used last.
 
-use ruin::PadKind;
+use ruin::{PadButton, PadKind};
 
 use crate::document::RuinDocument;
 use crate::domain::user_of;
@@ -96,6 +96,54 @@ pub unsafe extern "C" fn ruin_document_set_playing_with(doc: *mut RuinDocument, 
                 playing.use_keys();
             }
             Ok(d.doc.set_playing(user, playing))
+        })
+    }
+}
+
+fn button(index: u32) -> Result<PadButton, Fail> {
+    let found = PadButton::standard(index as usize);
+    found.ok_or_else(|| Fail::range(format!("{index} isn't a standard gamepad button")))
+}
+
+/// Has a gamepad's button do another's job on the page, for a player who can't reach it or is used to another: with
+/// RUIN_PAD_BUTTON_NORTH for `index` and RUIN_PAD_BUTTON_SOUTH for `does`, North confirms. South still does too, until
+/// it's given a job of its own. A button that does its own job is as it was. The pictures of buttons on the page
+/// (`<img src="pad:south">`) follow, and `ruin_document_keep_state_from` carries it over. It's for the page alone: the
+/// game's own actions are the game's to change. Fails with RUIN_ERROR_RANGE for a user (1 to 8) or a button there isn't.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, values(index = RuinPadButton, does = RuinPadButton))]
+pub unsafe extern "C" fn ruin_document_set_pad_button(
+    doc: *mut RuinDocument,
+    user: u32,
+    index: u32,
+    does: u32,
+) -> RuinChange {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_change(doc, |d| {
+            Ok(d.doc.set_pad_button(user_of(user)?, button(index)?, button(does)?))
+        })
+    }
+}
+
+/// Which button's job a gamepad's button does on the page: its own, until ruin_document_set_pad_button gives it another
+/// (and for a null or unusable document, or a user or a button there isn't).
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, values(index = RuinPadButton, returns = RuinPadButton))]
+pub unsafe extern "C" fn ruin_document_pad_button_does(doc: *mut RuinDocument, user: u32, index: u32) -> u32 {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, index, |d| {
+            let does = d.doc.pad_button_does(user_of(user)?, button(index)?);
+            Ok(PadButton::ALL.iter().position(|&b| b == does).unwrap_or(0) as u32)
         })
     }
 }

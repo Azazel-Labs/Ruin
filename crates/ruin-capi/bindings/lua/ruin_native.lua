@@ -434,6 +434,9 @@ bool ruin_document_close_edit_menu(RuinDocument *doc);
 float ruin_document_inches(RuinDocument *doc, float inches);
 bool ruin_edid_size_mm(const uint8_t *edid, size_t len, float *mm);
 
+RuinChange ruin_document_set_input_time(RuinDocument *doc, uint32_t user, uint32_t time, double seconds);
+double ruin_document_input_time(RuinDocument *doc, uint32_t user, uint32_t time);
+
 struct RuinUpdateTimings {
     uint64_t style;
     uint64_t animate;
@@ -738,6 +741,8 @@ uint32_t ruin_pad_identify(uint32_t vendor, uint32_t product, RuinStr name);
 RuinChange ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
 uint32_t ruin_document_playing_with(RuinDocument *doc, uint32_t user);
 RuinChange ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
+RuinChange ruin_document_set_pad_button(RuinDocument *doc, uint32_t user, uint32_t index, uint32_t does);
+uint32_t ruin_document_pad_button_does(RuinDocument *doc, uint32_t user, uint32_t index);
 
 RuinChange ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
 uint32_t ruin_document_player_input(RuinDocument *doc);
@@ -2328,6 +2333,13 @@ return {
     RUIN_DENSITY_UNKNOWN = 0,
     RUIN_DENSITY_GUESSED = 1,
     RUIN_DENSITY_MEASURED = 2,
+    RUIN_TIME_FIRST_REPEAT = 0,
+    RUIN_TIME_REPEAT = 1,
+    RUIN_TIME_HOLD = 2,
+    RUIN_TIME_MULTI_CLICK = 3,
+    RUIN_TIME_AGAIN = 4,
+    RUIN_TIME_REST = 5,
+    RUIN_TIME_SCAN = 6,
     RUIN_COLOR_SCHEME_LIGHT = 0,
     RUIN_COLOR_SCHEME_DARK = 1,
     RUIN_CONTRAST_NO_PREFERENCE = 0,

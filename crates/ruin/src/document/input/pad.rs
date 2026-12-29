@@ -1,17 +1,15 @@
-//! Gamepads on the standard layout. The d-pad and the left stick move the focus (repeating while held: after
-//! 0.4 seconds, then every 0.1), South activates (pressing a button while it's held, as Space does), East goes
+//! Gamepads on the standard layout. The d-pad and the left stick move the focus (repeating while held, as
+//! the player's `InputTimes` say), South activates (pressing a button while it's held, as Space does), East goes
 //! back (closing an on-screen keyboard, leaving a field), the bumpers step through the Tab order, the triggers
 //! page, and the right stick scrolls. While a field is edited, West deletes and North types a space, as on a
 //! console's keyboard. The rest (Start, Select, Home, the sticks pressed in) are the host's. An element the app
 //! defined, focused, has the buttons and sticks first (`Behavior::pad`, `Behavior::stick`).
 
 use super::{PadAxis, PadButton, Response, Stick};
+use crate::Change;
 use crate::document::focus::{Key, KeyOutcome, User};
 use crate::document::{Document, NodeId};
 
-/// How long a held direction waits before it repeats, and then between repeats.
-const FIRST_REPEAT: f64 = 0.4;
-const REPEAT: f64 = 0.1;
 /// How far the left stick goes before it's a direction, and how far back before it's let go.
 const STICK_ON: f32 = 0.5;
 const STICK_OFF: f32 = 0.3;
@@ -72,9 +70,8 @@ impl Document {
             return r;
         }
         if let Some(key) = dir {
-            let pad = &mut self.input.pads[u];
             if down {
-                pad.held = Some((key, self.media.time + FIRST_REPEAT));
+                self.hold_direction(user, key);
                 return self.nav_key_down(user, key, false, false);
             }
             return Response::IGNORED;
@@ -173,7 +170,7 @@ impl Document {
         let was = std::mem::replace(&mut pad.stick, dir);
         match dir {
             Some(key) => {
-                pad.held = Some((key, self.media.time + FIRST_REPEAT));
+                self.hold_direction(user, key);
                 self.nav_key_down(user, key, false, false)
             }
             None => {
@@ -197,6 +194,87 @@ impl Document {
         self.nav(user, key, true, shift, repeat)
     }
 
+    /// `key` of `user`'s going down as the clock moves on, with no input: a held direction's repeat, or a step of a
+    /// scan. What it does is the next frame's.
+    pub(super) fn nav_by_clock(&mut self, user: User, key: Key) -> KeyOutcome {
+        self.events.carry = true;
+        let out = self.nav_key_down(user, key, false, true).outcome;
+        if let KeyOutcome::Edited(node) = out {
+            self.trigger_edit(user, node);
+        }
+        self.events.carry = false;
+        self.log_by_clock(user, out);
+        out
+    }
+
+    /// Logs what `user`'s input did as the clock moved on, for the next frame: the focus went on, or a slider did.
+    pub(super) fn log_by_clock(&mut self, user: User, out: KeyOutcome) {
+        let did = match out {
+            KeyOutcome::Focused(node) => Some((node, crate::document::EventKind::Focused)),
+            KeyOutcome::Edited(node) => Some((node, crate::document::EventKind::Edited)),
+            _ => None,
+        };
+        if let Some((node, kind)) = did
+            && self.events.enabled()
+        {
+            self.events.carry = true;
+            self.emit_event(crate::document::Event::new(user, node, kind));
+            self.events.carry = false;
+        }
+    }
+
+    /// `key`, a direction, is held from now: it repeats when `user`'s directions do.
+    fn hold_direction(&mut self, user: User, key: Key) {
+        let repeats = self.input.times[user.index()].repeats();
+        self.input.pads[user.index()].held = repeats.map(|(first, _)| (key, self.media.time + first));
+    }
+
+    /// The direction `user` holds repeats no more.
+    pub(super) fn stop_repeating(&mut self, user: User) {
+        self.input.pads[user.index()].held = None;
+    }
+
+    /// Has `user`'s gamepad button `button` do what `does` does on the page: a player who can't reach the shoulder
+    /// buttons moves through the page with the face buttons, say, and one with a single switch presses with whichever
+    /// button that is. Set a button to itself to undo it. Two buttons may do the same, and what no button does any
+    /// longer can't be done with the pad: give the button that lost its place the other's.
+    ///
+    /// The pictures of buttons on the page follow: `<img src="pad:south">` shows the button that does what South does.
+    /// It's for the page alone. The host sends the buttons as they are, and has its own say in what they do in its game.
+    ///
+    /// ```
+    /// use ruin::document::{Document, PadButton, User};
+    /// let mut doc = Document::from_html("menu.html", "<button>Play</button>");
+    /// // Confirm and back, the other way round.
+    /// doc.set_pad_button(User::FIRST, PadButton::East, PadButton::South);
+    /// doc.set_pad_button(User::FIRST, PadButton::South, PadButton::East);
+    /// assert_eq!(doc.pad_button_does(User::FIRST, PadButton::East), PadButton::South);
+    /// ```
+    pub fn set_pad_button(&mut self, user: User, button: PadButton, does: PadButton) -> Change {
+        let u = user.index();
+        if self.pad_button_does(user, button) == does {
+            return Change::Unchanged;
+        }
+        self.input.buttons[u][button as usize] = (does != button).then_some(does);
+        // One that's down has nothing to let go any more.
+        self.input.pads[u] = Pad::default();
+        self.release_space(user);
+        self.pads_changed();
+        Change::Changed
+    }
+
+    /// What `user`'s gamepad button `button` does on the page: itself, unless [`Document::set_pad_button`] changed it.
+    pub fn pad_button_does(&self, user: User, button: PadButton) -> PadButton {
+        self.input.buttons[user.index()][button as usize].unwrap_or(button)
+    }
+
+    /// The button that does what `does` does for `user`: itself when it still does, else the first that does.
+    /// `does` when none does.
+    pub(crate) fn pad_button_for(&self, user: User, does: PadButton) -> PadButton {
+        let mut all = std::iter::once(does).chain(PadButton::ALL);
+        all.find(|&b| self.pad_button_does(user, b) == does).unwrap_or(does)
+    }
+
     /// Repeats held directions that are due by `now`, and scrolls by the right sticks for `dt` seconds.
     pub(super) fn advance_pads(&mut self, now: f64, dt: f32) {
         for u in 0..self.input.pads.len() {
@@ -205,25 +283,9 @@ impl Document {
             if let Some((key, next)) = pad.held
                 && now >= next
             {
-                self.input.pads[u].held = Some((key, now + REPEAT));
-                // What a repeat does is the next frame's, as it comes in with the clock.
-                self.events.carry = true;
-                let r = self.nav_key_down(user, key, false, true);
-                if let KeyOutcome::Edited(node) = r.outcome {
-                    self.trigger_edit(user, node);
-                }
-                // The focus moves on, or a slider steps on.
-                let did = match r.outcome {
-                    KeyOutcome::Focused(node) => Some((node, crate::document::EventKind::Focused)),
-                    KeyOutcome::Edited(node) => Some((node, crate::document::EventKind::Edited)),
-                    _ => None,
-                };
-                if let Some((node, kind)) = did
-                    && self.events.enabled()
-                {
-                    self.emit_event(crate::document::Event::new(user, node, kind));
-                }
-                self.events.carry = false;
+                let next = self.input.times[u].repeats();
+                self.input.pads[u].held = next.map(|(_, every)| (key, now + every));
+                self.nav_by_clock(user, key);
             }
             if pad.scroll != (0.0, 0.0) {
                 let speed = |v: f32| v.signum() * v * v * SCROLL_SPEED * dt;

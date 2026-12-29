@@ -35,13 +35,17 @@ mod context;
 mod keys;
 mod pad;
 mod pointer;
+mod rest;
+mod scan;
 #[cfg(test)]
 mod tests;
+mod times;
 mod touch_controls;
 mod trigger;
 
 use crate::Change;
 pub use adjust::TapArea;
+pub use times::{InputTime, InputTimes};
 pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
 pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
@@ -343,29 +347,58 @@ pub enum PadButton {
 }
 
 impl PadButton {
+    /// Every button, in the W3C standard gamepad layout's order.
+    pub const ALL: [PadButton; 17] = [
+        PadButton::South,
+        PadButton::East,
+        PadButton::West,
+        PadButton::North,
+        PadButton::LeftBumper,
+        PadButton::RightBumper,
+        PadButton::LeftTrigger,
+        PadButton::RightTrigger,
+        PadButton::Select,
+        PadButton::Start,
+        PadButton::LeftStick,
+        PadButton::RightStick,
+        PadButton::Up,
+        PadButton::Down,
+        PadButton::Left,
+        PadButton::Right,
+        PadButton::Home,
+    ];
+
     /// The button at `index` of the W3C standard gamepad layout, as a browser's `Gamepad.buttons` has them.
     pub fn standard(index: usize) -> Option<PadButton> {
-        use PadButton::*;
-        const ORDER: [PadButton; 17] = [
-            South,
-            East,
-            West,
-            North,
-            LeftBumper,
-            RightBumper,
-            LeftTrigger,
-            RightTrigger,
-            Select,
-            Start,
-            LeftStick,
-            RightStick,
-            Up,
-            Down,
-            Left,
-            Right,
-            Home,
-        ];
-        ORDER.get(index).copied()
+        PadButton::ALL.get(index).copied()
+    }
+
+    /// What its picture is called (`<img src="pad:dpad-up">`), for a settings file too.
+    pub fn name(self) -> &'static str {
+        match self {
+            PadButton::South => "south",
+            PadButton::East => "east",
+            PadButton::West => "west",
+            PadButton::North => "north",
+            PadButton::LeftBumper => "left-bumper",
+            PadButton::RightBumper => "right-bumper",
+            PadButton::LeftTrigger => "left-trigger",
+            PadButton::RightTrigger => "right-trigger",
+            PadButton::Select => "select",
+            PadButton::Start => "start",
+            PadButton::LeftStick => "left-stick-press",
+            PadButton::RightStick => "right-stick-press",
+            PadButton::Up => "dpad-up",
+            PadButton::Down => "dpad-down",
+            PadButton::Left => "dpad-left",
+            PadButton::Right => "dpad-right",
+            PadButton::Home => "home",
+        }
+    }
+
+    /// The button with this [`PadButton::name`].
+    pub fn from_name(name: &str) -> Option<PadButton> {
+        PadButton::ALL.into_iter().find(|b| b.name() == name)
     }
 }
 
@@ -642,6 +675,13 @@ pub(crate) struct InputState {
     /// What event triggers were last told of where users are.
     triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],
+    /// What each user's gamepad buttons do, where it isn't their own: see [`Document::set_pad_button`].
+    buttons: [[Option<PadButton>; 17]; USERS as usize],
+    /// How long each user's input waits, and what waits now: see [`Document::set_input_times`].
+    times: [InputTimes; USERS as usize],
+    steady: [times::Steady; USERS as usize],
+    rests: [rest::Rest; USERS as usize],
+    scans: [scan::Scan; USERS as usize],
     /// The text last copied or cut: see [`Document::copied`].
     pub(crate) copied: String,
     /// Each user's modifier keys: see [`Document::modifiers`].
@@ -684,6 +724,27 @@ impl Document {
             crate::document::players::Routed::As(user) => user,
             crate::document::players::Routed::Refused(r) => return r,
         };
+        let input = match input {
+            Input::Pad { button, down } => Input::Pad {
+                button: self.pad_button_does(user, button),
+                down,
+            },
+            input => input,
+        };
+        if let Some(r) = self.ignored_again(user, &input) {
+            return r;
+        }
+        let r = match self.scan_press(user, input) {
+            Some(r) => r,
+            None => self.input_as(user, input),
+        };
+        self.note_press(user, &input, r.taken);
+        self.note_rest(user, &input);
+        r
+    }
+
+    /// Takes `input` as `user`'s own, on whatever page or player's UI it's for.
+    fn input_as(&mut self, user: User, input: Input<'_>) -> Response {
         if matches!(
             input,
             Input::PointerMove(_)
@@ -1208,8 +1269,10 @@ impl Document {
     }
 
     /// Moves what goes on while no input comes in by `dt` seconds, to `now`: held directions repeat, flings
-    /// glide, the right stick scrolls. Called by [`Document::set_time`].
+    /// glide, the right stick scrolls, a pointer that rests presses. Called by [`Document::set_time`].
     pub(crate) fn advance_input(&mut self, now: f64, dt: f64) {
+        self.advance_rests(now);
+        self.advance_scans(now);
         if !self.input.moving() || dt <= 0.0 {
             return;
         }

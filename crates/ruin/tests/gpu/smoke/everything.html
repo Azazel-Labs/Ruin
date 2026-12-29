@@ -761,6 +761,14 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
+<!-- played with one switch: start (smoke.rs waits for the focus to go from the first box to the second, and presses it with Y) -->
+<style>
+#one-switch input { display: block; margin: 0; width: 24px; height: 24px; }
+#one-switch i { height: 24px; background: #f00; }
+#one-switch :not(:checked) + .waits, #one-switch :checked + .pressed { background: #00aa00; }
+</style>
+<div class="t" id="one-switch"><input id="switch-from" type="checkbox"><i class="waits" data-color="c #00aa00"></i><input id="switch-to" type="checkbox"><i class="pressed" data-color="c #00aa00"></i></div>
+<!-- played with one switch: end -->
 <!-- effects on big letters: start (inside the stem of an I its shadow covers all; the tile's bottom half is under a wide stroke) -->
 <style>
 #big-effects { overflow: hidden; background: #f00; color: transparent; font: 800 4000px/4000px inter; }

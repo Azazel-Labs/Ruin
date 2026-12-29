@@ -296,6 +296,8 @@ func it_reads_aloud() -> void:
 	await frames()
 	check("and what has the focus", said, [["Resume, button", true, "en"]])
 	said.clear()
+	check("how long input waits", [view.set_input_time("again", 0.3), view.get_input_time("again"), view.set_input_time("agin", 1)], [true, 0.3, false])
+	check("a button that does another's job", [view.set_pad_button(JOY_BUTTON_Y, JOY_BUTTON_A), view.set_pad_button(JOY_BUTTON_MISC1, JOY_BUTTON_A)], [true, false])
 	check("a word of its own", [view.set_voice_word("button", "Knopf"), view.set_voice_word("no such word", "x")], [true, false])
 	check("which is one of these", view.get_voice_words().has("button"), true)
 	view.read_focus()

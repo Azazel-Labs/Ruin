@@ -632,6 +632,8 @@ what doesn't yet.
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
   want text in, too.
+- ⏱️ **Input that waits.** A player can set how long a hold and a repeat take, have a shaking hand's second press ignored,
+  press by resting the pointer, or play the whole menu with one switch. [How](docs/input.md#input-that-waits-for-the-player)
 - 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
   are too small.
 

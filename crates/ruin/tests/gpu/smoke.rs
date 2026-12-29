@@ -18,9 +18,9 @@ use ruin::Toward;
 use std::path::Path;
 
 use ruin::document::{
-    Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, TextMark, User,
-    Viewport,
+    Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, InputTime, InputTimes, Key,
+    KeyEvent, KeyOutcome, KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing,
+    Rect, TextMark, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -601,6 +601,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     // Player 2's caret is red: leave the field so the drawing has none.
     doc.focus(player, None, FocusFrom::Script);
     tick(doc, t);
+    one_switch(doc, &mut t, &mut fail);
 
     // A finger that lies on a word selects it, with handles and a menu; the tile turns green from them. A fourth user,
     // whose Escape takes it all away again.
@@ -717,6 +718,32 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail("#leaves: what was removed is still in the page".into());
     }
     tick(doc, t);
+}
+
+/// A sixth player has the focus go on by itself, and a pad whose Y does A's job: they press the second box with it. The tile
+/// is green when that's checked and the first isn't.
+fn one_switch(doc: &mut Document, t: &mut f64, fail: &mut dyn FnMut(String)) {
+    let player = User::new(6).unwrap();
+    let (from, to) = (id(doc, "switch-from"), id(doc, "switch-to"));
+    _ = doc.set_pad_button(player, PadButton::North, PadButton::South);
+    doc.focus(player, Some(from), FocusFrom::Keyboard);
+    _ = doc.set_input_times(player, InputTimes::default().with(InputTime::Scan, 0.05));
+    tick(doc, *t);
+    *t += 0.06;
+    tick(doc, *t);
+    if doc.focused(player) != Some(to) {
+        fail(format!(
+            "#one-switch: the scan went to {:?}, not #switch-to",
+            doc.focused(player)
+        ));
+    }
+    for down in [true, false] {
+        let button = PadButton::North;
+        doc.input(player, Input::Pad { button, down });
+    }
+    _ = doc.set_input_times(player, InputTimes::default());
+    doc.focus(player, None, FocusFrom::Script);
+    tick(doc, *t);
 }
 
 /// The attributes that are checks: see the comment at the top of the page.

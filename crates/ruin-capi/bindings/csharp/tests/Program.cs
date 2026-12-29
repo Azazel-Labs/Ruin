@@ -31,6 +31,7 @@ static unsafe partial class Program
         Run("a click on a button activates it", Click);
         Run("touch controls are a gamepad", Touches);
         Run("text set is read back", Text);
+        Run("a player sets how long input waits, and what a button does", Waiting);
         Run("a page is cooked, and opened from that", Cooked);
         Run("a page's letters and boxes are shapes", Shapes);
         Run("typing edits a text field", Typing);
@@ -257,6 +258,18 @@ input { width: 200px; }
         Check(!doc.TouchAway, "shown");
         doc.SetPlayingWith(1, RUIN_PAD_XBOX);
         Check(doc.TouchAway, "put away for a gamepad");
+    }
+
+    static void Waiting()
+    {
+        using var doc = Document.FromHtml(Page);
+        doc.SetInputTime(1, RUIN_TIME_HOLD, 1.5);
+        Check(doc.InputTime(1, RUIN_TIME_HOLD) == 1.5 && doc.InputTime(2, RUIN_TIME_HOLD) == 0.5, "one player's hold");
+        doc.SetInputTime(1, RUIN_TIME_HOLD, -1);
+        Check(doc.InputTime(1, RUIN_TIME_HOLD) == 0.5, "the usual hold");
+        doc.SetPadButton(1, RUIN_PAD_BUTTON_NORTH, RUIN_PAD_BUTTON_SOUTH);
+        Check(doc.PadButtonDoes(1, RUIN_PAD_BUTTON_NORTH) == RUIN_PAD_BUTTON_SOUTH, "North confirms");
+        Check(doc.PadButtonDoes(1, RUIN_PAD_BUTTON_EAST) == RUIN_PAD_BUTTON_EAST, "East goes back");
     }
 
     static void Cooked()

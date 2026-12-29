@@ -284,6 +284,14 @@ if (Lines.Num() && !Speech->IsSpeakingOnChannel("Ruin"))
 `ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and `SetVoiceWord("button", "Schaltfläche")`
 gives the voice's own words in another language.
 
+## Input that waits
+
+For a player who can't press quickly, steadily or with more than one switch, the view's `SetInputTime` takes seconds:
+`Again` ignores a shaking hand's second press, `Rest` presses what the pointer rests on, and `Scan` moves the focus by itself
+for playing with one switch. `SetPadButton(EKeys::Gamepad_FaceButton_Top, EKeys::Gamepad_FaceButton_Bottom)` has the top
+button confirm on the page. The view keeps these for the pages it opens later. [Input that waits for the
+player](../../docs/input.md#input-that-waits-for-the-player) says what each does.
+
 ## Controls the game draws
 
 A control of the page can be a thing in the world: a lever, a button under a glass cover, a gauge. The page asks for that

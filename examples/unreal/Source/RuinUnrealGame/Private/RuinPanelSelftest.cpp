@@ -154,6 +154,32 @@ FString CheckRuinPanels(UWorld* World)
 		{
 			Fail(TEXT("the gamepad didn't press its button"));
 		}
+
+		// The focus goes on by itself from the first to the second, and Y, which does A's job, presses that.
+		Pressed.Reset();
+		View->FocusElement(TEXT("b1"));
+		const FKey Top = EKeys::Gamepad_FaceButton_Top;
+		if (View->SetPadButton(Top, EKeys::Gamepad_FaceButton_Bottom) != ERuinChange::Changed
+			|| View->SetPadButton(Top, EKeys::Gamepad_FaceButton_Bottom) != ERuinChange::Unchanged
+			|| View->SetPadButton(EKeys::A, EKeys::Gamepad_FaceButton_Bottom) != ERuinChange::Failed
+			|| View->SetInputTime(ERuinInputTime::Scan, 0.015) != ERuinChange::Changed
+			|| View->GetInputTime(ERuinInputTime::Scan) != 0.015)
+		{
+			Fail(TEXT("it doesn't keep how long input waits, or what a button does"));
+		}
+		for (int32 Step = 0; Step < 2; ++Step)
+		{
+			// With no graphics card nobody sees the panel, and only one that's used goes on: a stick at rest will do.
+			Panel->AxisInput(EKeys::Gamepad_LeftX, 0);
+			Tick();
+		}
+		Panel->KeyInput(Top, ERuinPress::Down);
+		Panel->KeyInput(Top, ERuinPress::Up);
+		Tick();
+		if (Pressed != TArray<int32>{ 2 })
+		{
+			Fail(TEXT("one switch didn't press the button that the focus went on to"));
+		}
 		Pointer->DestroyComponent();
 		Panel->DestroyComponent();
 	}

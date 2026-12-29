@@ -749,15 +749,9 @@ static FString DeviceInUse()
 	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
 }
 
-bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods)
+/** The number of a gamepad's button in the W3C standard gamepad's order, or INDEX_NONE for another key. */
+static int32 PadButtonOf(const FKey& Key)
 {
-	const bool bDown = Press != ERuinPress::Up, bRepeat = Press == ERuinPress::Held;
-	if (!Key.IsGamepadKey())
-	{
-		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
-	}
-	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
-	// In the W3C standard gamepad's order.
 	static const FKey Buttons[] = {
 		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
 		EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger,
@@ -766,10 +760,28 @@ bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERu
 	};
 	for (int32 Button = 0; Button < UE_ARRAY_COUNT(Buttons); ++Button)
 	{
-		// Ruin repeats a held direction itself.
-		if (Key == Buttons[Button]) { return bRepeat || PadInput(Button, bDown); }
+		if (Key == Buttons[Button]) { return Button; }
 	}
-	return false;
+	return INDEX_NONE;
+}
+
+ERuinChange URuinViewBase::SetPadButton(const FKey& Button, const FKey& Does)
+{
+	const int32 From = PadButtonOf(Button), To = PadButtonOf(Does);
+	return From == INDEX_NONE || To == INDEX_NONE ? ERuinChange::Failed : static_cast<ERuinChange>(ChangePadButton(From, To));
+}
+
+bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods)
+{
+	const bool bDown = Press != ERuinPress::Up, bRepeat = Press == ERuinPress::Held;
+	if (!Key.IsGamepadKey())
+	{
+		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
+	}
+	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
+	const int32 Button = PadButtonOf(Key);
+	// Ruin repeats a held direction itself.
+	return Button != INDEX_NONE && (bRepeat || PadInput(Button, bDown));
 }
 
 bool URuinViewBase::StickInput(const FKey& Key, float Value)

@@ -256,6 +256,9 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
 - `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or
   its key for the keyboard and mouse. A page that leaves the gamepad to the game (`gamepad` off) is told with
   `Document.SetPlayingWith`.
+- For a player who can't press quickly, steadily or with more than one switch, `Document.SetInputTime` and
+  `Document.SetPadButton` are what the game's settings menu calls: see [Input that waits for the
+  player](../../docs/input.md#input-that-waits-for-the-player). Call them again for another page's document.
 - [Touch controls](../../docs/touch-controls.md), the page's elements with a `touch-control`, are a gamepad of the Input
   System's, "Ruin touch controls", from the first touch on one: the game's actions and `Gamepad.current` have them, a frame
   after the touch, as Unity's own on-screen controls are. `overlay.TakeLook()` is what a camera turns by, and the `TouchTick`

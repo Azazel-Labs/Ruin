@@ -358,7 +358,7 @@ impl Document {
         self.shown(node, &self.tags())
     }
 
-    fn shown(&self, node: NodeId, t: &Tags) -> bool {
+    pub(crate) fn shown(&self, node: NodeId, t: &Tags) -> bool {
         let Some((frame, _)) = self.current.as_ref() else {
             return true;
         };
