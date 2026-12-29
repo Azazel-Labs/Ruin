@@ -27,6 +27,7 @@ mod backdrop;
 pub(crate) mod capture;
 mod external;
 mod fx;
+mod fxc;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod live;
@@ -321,6 +322,11 @@ impl Renderer {
     ///
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
+    ///
+    /// On Direct3D 12 it can take minutes, and this waits for all of it: unless wgpu finds Microsoft's DXC, it compiles
+    /// with FXC, the old compiler Windows has. Then this says so on standard error before it starts. Turn on the feature
+    /// `precompiled`, which compiles the shaders as your program builds, and make the device with [`wanted_features`];
+    /// or use [`Renderer::new_in_background`], and show something else until it's ready.
     ///
     /// Not for WARP, the CPU that stands in for a GPU on a Windows PC without a graphics driver: its shader compiler
     /// crashes on most pages, which ends the program, so a renderer made there says so once on standard error. Ask

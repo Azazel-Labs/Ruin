@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crate::gpu::fxc;
 use crate::gpu::parsed::Shader;
 use crate::paint::Blend;
 use crate::render::shaders::Stage;
@@ -24,6 +25,8 @@ pub(crate) struct Shaders {
     stages: OnceLock<[wgpu::ShaderModule; 2]>,
     /// Set when it is.
     wgsl: Arc<AtomicBool>,
+    /// Whether the app waits for them, so it's told when that takes minutes ([`fxc::warn_of_wait`]).
+    pub waited_for: bool,
     #[cfg(all(feature = "precompiled", windows))]
     ahead: Option<ruin_precompiled::Compiled>,
 }
@@ -37,6 +40,7 @@ impl Shaders {
             blend,
             stages: OnceLock::new(),
             wgsl: wgsl.clone(),
+            waited_for: false,
             #[cfg(all(feature = "precompiled", windows))]
             ahead: ruin_precompiled::Compiled::of(device, &shader.parsed(blend).wgsl()),
         }
@@ -53,6 +57,9 @@ impl Shaders {
         }
         let [vertex, fragment] = self.stages.get_or_init(|| {
             self.wgsl.store(true, Ordering::Relaxed);
+            if self.waited_for {
+                fxc::warn_of_wait(&self.device, self.blend);
+            }
             let paint = matches!(self.shader, Shader::Paint(_));
             if paint && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
                 eprintln!(
