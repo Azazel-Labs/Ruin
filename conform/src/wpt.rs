@@ -549,8 +549,17 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
     (tests, left)
 }
 
-/// Draws a page as a browser's window of 800 by 600 shows it, and says what Ruin said of it.
-fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), String> {
+/// A page as a browser's window of 800 by 600 shows it.
+struct Drawn {
+    image: Image,
+    /// What Ruin said of it.
+    said: Vec<String>,
+    /// Its boxes and what draws them, when they were asked for.
+    how: String,
+}
+
+/// Draws a page, and tells `how` if asked.
+fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, String> {
     let mut html = read(root, path)?;
     if is_xhtml(path) {
         html = html_of_xhtml(&html);
@@ -588,7 +597,18 @@ fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), 
     renderer.set_view((VIEWPORT.width as u32, VIEWPORT.height as u32), (0.0, 0.0));
     let list = crate::ahem::whole(&frame.display_list, doc.engine_mut());
     let image = renderer.render(&list, doc.engine_mut(), None).clone();
-    Ok((image, diagnostics))
+    let mut told = String::new();
+    if how {
+        told = doc.dump(&frame);
+        for cmd in &list.cmds {
+            let _ = write!(told, "\n{cmd:?}");
+        }
+    }
+    Ok(Drawn {
+        image,
+        said: diagnostics,
+        how: told,
+    })
 }
 
 /// How many pixels of two pictures differ, and by how much at most.
@@ -616,21 +636,22 @@ struct Save {
 
 /// Runs one test: it must look like one of its `match`es, if it has any, and like none of its `mismatch`es.
 fn run_test(root: &Path, test: &Test, fonts: &Fonts, save: Option<&Save>) -> Result<Run, String> {
-    let (image, diagnostics) = draw(root, &test.path, fonts)?;
+    let drawn = draw(root, &test.path, fonts, save.is_some())?;
+    let image = drawn.image;
     let mut run = Run {
         outcome: Outcome::Pass,
         pixels: 0,
         difference: 0,
         reference: String::new(),
         note: String::new(),
-        diagnostics,
+        diagnostics: drawn.said,
         reference_diagnostics: Vec::new(),
     };
-    let mut best: Option<(bool, usize, u32, String, Image)> = None;
+    let mut best: Option<(bool, usize, u32, String, Drawn)> = None;
     for r in &test.references {
-        let (other, said) = draw(root, &r.path, fonts)?;
-        run.reference_diagnostics.extend(said);
-        let (pixels, difference) = differ(&image, &other);
+        let mut other = draw(root, &r.path, fonts, save.is_some())?;
+        run.reference_diagnostics.append(&mut other.said);
+        let (pixels, difference) = differ(&image, &other.image);
         let limit = (test.fuzzy.iter())
             .find(|(p, _)| p.as_ref() == Some(&r.path))
             .or_else(|| test.fuzzy.iter().find(|(p, _)| p.is_none()))
@@ -664,7 +685,10 @@ fn run_test(root: &Path, test: &Test, fonts: &Fonts, save: Option<&Save>) -> Res
             let name = test.path.replace('/', "__");
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             crate::lottie::write_png(&dir.join(format!("{name}.test.png")), &image)?;
-            crate::lottie::write_png(&dir.join(format!("{name}.ref.png")), &other)?;
+            crate::lottie::write_png(&dir.join(format!("{name}.ref.png")), &other.image)?;
+            for (page, how) in [("test", &drawn.how), ("ref", &other.how)] {
+                std::fs::write(dir.join(format!("{name}.{page}.txt")), how).map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(run)
@@ -859,8 +883,8 @@ impl Args {
 /// of every test writes `standard.json` there too, the counts that `ruin-conform --standard` puts in the site's report.
 ///
 /// `--filter` runs the tests with a text in their path, and `--list` those a file lists, one a line. `--images` keeps
-/// pictures of the tests that fail and of their references, or of every test with one of those two. `--summary` appends
-/// the table, in Markdown, to a file. `--bless` writes what passes to `wpt/passing.txt`; without it, the run fails when
+/// pictures of the tests that fail and of their references, or of every test with one of those two, each beside a text of
+/// its boxes and what draws them. `--summary` appends the table, in Markdown, to a file. `--bless` writes what passes to `wpt/passing.txt`; without it, the run fails when
 /// a test listed there doesn't pass.
 pub fn main(args: impl Iterator<Item = String>) -> ExitCode {
     match run(args) {
