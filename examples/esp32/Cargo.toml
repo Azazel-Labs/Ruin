@@ -10,7 +10,7 @@ publish = false
 # A workspace of its own, so Ruin's crates never depend on Espressif's.
 [workspace]
 resolver = "3"
-members = ["board"]
+members = ["board", "cyd"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
