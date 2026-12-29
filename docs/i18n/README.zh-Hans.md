@@ -635,7 +635,7 @@ cargo add ruin --features window,im,widgets
 
 ## Web 标准
 
-浏览器厂商共用一套针对 Web 标准的测试，[web-platform-tests](https://github.com/web-platform-tests/wpt)。Ruin 会运行其中不需要 JavaScript 的 CSS 测试：每个测试都检查一个页面和另一个用更简单的 CSS 写成的页面，是不是每个像素都一样。2026 年 12 月 26 日，Ruin 通过了 **21,317 个中的 11,467 个**，也就是 54%：弹性盒 933 个中的 745 个，背景 487 个中的 348 个，网格 1,678 个中的 495 个。这些测试覆盖整个 CSS，包括竖排文字和分页这些 Ruin 没有的东西。
+浏览器厂商共用一套针对 Web 标准的测试，[web-platform-tests](https://github.com/web-platform-tests/wpt)。Ruin 会运行其中不需要 JavaScript 的 CSS 测试：每个测试都检查一个页面和另一个用更简单的 CSS 写成的页面，是不是每个像素都一样。2026 年 12 月 29 日，Ruin 通过了 **21,317 个中的 12,944 个**，也就是 61%：弹性盒 933 个中的 751 个，背景 487 个中的 359 个，网格 1,678 个中的 595 个。这些测试覆盖整个 CSS，包括分页这类 Ruin 没有的东西。
 
 [按 CSS 领域分类的结果](https://azazel-labs.github.io/Ruin/conform/#standards)来自一次全新的运行，`main` 每次改动都会重新跑；如果原来通过的测试不再通过，每晚的检查就会失败。
 

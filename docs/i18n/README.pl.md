@@ -635,7 +635,7 @@ Każda scena jest zbudowana tak samo w Ruinie, Dear ImGui i egui i mierzona w CI
 
 ## Standardy webowe
 
-Twórcy przeglądarek mają wspólny zestaw testów standardów webu, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin uruchamia z niego testy CSS, które nie wymagają JavaScriptu: każdy to strona, która musi wyjść piksel w piksel tak samo jak druga strona, napisana prostszym CSS. 26 grudnia 2026 Ruin przeszedł **11 467 z 21 317**, czyli 54%. To 745 z 933 dla flexboxa, 348 z 487 dla teł i 495 z 1678 dla gridu. Testy obejmują cały CSS, więc także to, czego Ruinowi brakuje, jak tekst pionowy i podziały stron.
+Twórcy przeglądarek mają wspólny zestaw testów standardów webu, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin uruchamia z niego testy CSS, które nie wymagają JavaScriptu: każdy to strona, która musi wyjść piksel w piksel tak samo jak druga strona, napisana prostszym CSS. 29 grudnia 2026 Ruin przeszedł **12 944 z 21 317**, czyli 61%. To 751 z 933 dla flexboxa, 359 z 487 dla teł i 595 z 1678 dla gridu. Testy obejmują cały CSS, więc także to, czego Ruinowi brakuje, jak podziały stron.
 
 [Wyniki dla każdej części CSS](https://azazel-labs.github.io/Ruin/conform/#standards) pochodzą z nowego przebiegu przy każdej zmianie w `main`, a nocne sprawdzenie zgłasza błąd, gdy test, który przechodził, przestaje przechodzić.
 

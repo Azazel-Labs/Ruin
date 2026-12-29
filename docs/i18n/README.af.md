@@ -635,7 +635,7 @@ Die [prestasiegeskiedenis](https://azazel-labs.github.io/Ruin/history/) het elke
 
 ## Webstandaarde
 
-Blaaiermakers deel een stel toetse vir die web se standaarde, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin loop die CSS-toetse daarvan wat geen JavaScript nodig het nie: elkeen is 'n bladsy wat pixel vir pixel dieselfde moet uitkom as 'n tweede bladsy wat met eenvoudiger CSS geskryf is. Op 26 Desember 2026 het Ruin **11 467 van 21 317** geslaag, of 54%. Dis 745 van 933 vir flexbox, 348 van 487 vir agtergronde en 495 van 1 678 vir grid. Die toetse dek die hele CSS, en dus ook wat Ruin nie het nie, soos vertikale teks en bladsybreuke.
+Blaaiermakers deel een stel toetse vir die web se standaarde, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin loop die CSS-toetse daarvan wat geen JavaScript nodig het nie: elkeen is 'n bladsy wat pixel vir pixel dieselfde moet uitkom as 'n tweede bladsy wat met eenvoudiger CSS geskryf is. Op 29 Desember 2026 het Ruin **12 944 van 21 317** geslaag, of 61%. Dis 751 van 933 vir flexbox, 359 van 487 vir agtergronde en 595 van 1 678 vir grid. Die toetse dek die hele CSS, en dus ook wat Ruin nie het nie, soos bladsybreuke.
 
 Die [resultate vir elke deel van CSS](https://azazel-labs.github.io/Ruin/conform/#standards) kom van 'n nuwe lopie elke keer as `main` verander, en 'n nagtelike kontrole faal wanneer 'n toets wat geslaag het, dit nie meer doen nie.
 

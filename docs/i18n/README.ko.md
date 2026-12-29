@@ -635,7 +635,7 @@ cargo add ruin --features window,im,widgets
 
 ## 웹 표준
 
-브라우저 제조사들은 웹 표준을 위한 테스트 모음 [web-platform-tests](https://github.com/web-platform-tests/wpt)를 함께 씁니다. Ruin은 그 가운데 JavaScript가 필요 없는 CSS 테스트를 돌립니다. 테스트마다 페이지 하나가 더 단순한 CSS로 쓴 두 번째 페이지와 픽셀 하나까지 똑같이 나와야 합니다. 2026년 12월 26일에 Ruin은 **21,317개 중 11,467개**, 54%를 통과했습니다. 플렉스박스는 933개 중 745개, 배경은 487개 중 348개, 그리드는 1,678개 중 495개입니다. 테스트는 CSS 전체를 다루므로 세로쓰기나 페이지 나눔처럼 Ruin에 없는 것도 포함됩니다.
+브라우저 제조사들은 웹 표준을 위한 테스트 모음 [web-platform-tests](https://github.com/web-platform-tests/wpt)를 함께 씁니다. Ruin은 그 가운데 JavaScript가 필요 없는 CSS 테스트를 돌립니다. 테스트마다 페이지 하나가 더 단순한 CSS로 쓴 두 번째 페이지와 픽셀 하나까지 똑같이 나와야 합니다. 2026년 12월 29일에 Ruin은 **21,317개 중 12,944개**, 61%를 통과했습니다. 플렉스박스는 933개 중 751개, 배경은 487개 중 359개, 그리드는 1,678개 중 595개입니다. 테스트는 CSS 전체를 다루므로 페이지 나눔처럼 Ruin에 없는 것도 포함됩니다.
 
 [CSS 분야별 결과](https://azazel-labs.github.io/Ruin/conform/#standards)는 `main`이 바뀔 때마다 새로 돌린 것이고, 통과하던 테스트가 통과하지 못하면 매일 밤의 검사가 실패합니다.
 

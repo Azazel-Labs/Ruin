@@ -635,7 +635,7 @@ Setiap adegan dibuat sama persis di Ruin, Dear ImGui, dan egui, lalu diukur di C
 
 ## Standar web
 
-Para pembuat browser berbagi satu set tes untuk standar web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin menjalankan tes CSS-nya yang tidak butuh JavaScript: masing-masing memeriksa apakah sebuah halaman tampil persis, sampai piksel terakhir, seperti halaman kedua yang ditulis dengan CSS lebih sederhana. Pada 26 Desember 2026, Ruin lulus **11.467 dari 21.317**, yaitu 54%: flexbox 745 dari 933, latar 348 dari 487, dan grid 495 dari 1.678. Tesnya mencakup seluruh CSS, termasuk hal yang tidak dimiliki Ruin, seperti tulisan vertikal dan pemisah halaman.
+Para pembuat browser berbagi satu set tes untuk standar web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin menjalankan tes CSS-nya yang tidak butuh JavaScript: masing-masing memeriksa apakah sebuah halaman tampil persis, sampai piksel terakhir, seperti halaman kedua yang ditulis dengan CSS lebih sederhana. Pada 29 Desember 2026, Ruin lulus **12.944 dari 21.317**, yaitu 61%: flexbox 751 dari 933, latar 359 dari 487, dan grid 595 dari 1.678. Tesnya mencakup seluruh CSS, termasuk hal yang tidak dimiliki Ruin, seperti pemisah halaman.
 
 [Hasil per bidang CSS](https://azazel-labs.github.io/Ruin/conform/#standards) berasal dari pengujian baru setiap kali `main` berubah, dan pemeriksaan malam gagal kalau tes yang tadinya lulus berhenti lulus.
 

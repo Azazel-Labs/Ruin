@@ -635,7 +635,7 @@ El [historial de rendimiento](https://azazel-labs.github.io/Ruin/history/) tiene
 
 ## Estándares web
 
-Los fabricantes de navegadores comparten un conjunto de pruebas para los estándares de la web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin ejecuta sus pruebas de CSS que no necesitan JavaScript: cada una es una página que debe salir igual, píxel por píxel, que una segunda página escrita con CSS más simple. El 26 de diciembre de 2026 Ruin pasó **11,467 de 21,317**, el 54%. Eso es 745 de 933 en flexbox, 348 de 487 en fondos y 495 de 1,678 en grid. Las pruebas cubren todo CSS, y por lo tanto también lo que a Ruin le falta, como el texto vertical y los saltos de página.
+Los fabricantes de navegadores comparten un conjunto de pruebas para los estándares de la web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin ejecuta sus pruebas de CSS que no necesitan JavaScript: cada una es una página que debe salir igual, píxel por píxel, que una segunda página escrita con CSS más simple. El 29 de diciembre de 2026 Ruin pasó **12,944 de 21,317**, el 61%. Eso es 751 de 933 en flexbox, 359 de 487 en fondos y 595 de 1,678 en grid. Las pruebas cubren todo CSS, y por lo tanto también lo que a Ruin le falta, como los saltos de página.
 
 Los [resultados de cada parte de CSS](https://azazel-labs.github.io/Ruin/conform/#standards) vienen de una nueva ejecución cada vez que cambia `main`, y una revisión nocturna falla cuando una prueba que pasaba deja de pasar.
 

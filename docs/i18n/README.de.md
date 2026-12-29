@@ -635,7 +635,7 @@ Der [Leistungsverlauf](https://azazel-labs.github.io/Ruin/history/) hat jedes Re
 
 ## Webstandards
 
-Die Browserhersteller teilen sich eine Testsammlung für die Standards des Webs, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin führt daraus die CSS-Tests aus, die kein JavaScript brauchen: Jeder ist eine Seite, die Pixel für Pixel genauso herauskommen muss wie eine zweite Seite, die mit einfacherem CSS geschrieben ist. Am 26. Dezember 2026 hat Ruin **11.467 von 21.317** bestanden, also 54 %. Das sind 745 von 933 für Flexbox, 348 von 487 für Hintergründe und 495 von 1.678 für Grid. Die Tests decken ganz CSS ab, also auch das, was Ruin fehlt, etwa vertikaler Text und Seitenumbrüche.
+Die Browserhersteller teilen sich eine Testsammlung für die Standards des Webs, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin führt daraus die CSS-Tests aus, die kein JavaScript brauchen: Jeder ist eine Seite, die Pixel für Pixel genauso herauskommen muss wie eine zweite Seite, die mit einfacherem CSS geschrieben ist. Am 29. Dezember 2026 hat Ruin **12.944 von 21.317** bestanden, also 61 %. Das sind 751 von 933 für Flexbox, 359 von 487 für Hintergründe und 595 von 1.678 für Grid. Die Tests decken ganz CSS ab, also auch das, was Ruin fehlt, etwa Seitenumbrüche.
 
 Die [Ergebnisse für jeden Teil von CSS](https://azazel-labs.github.io/Ruin/conform/#standards) stammen aus einem neuen Lauf bei jeder Änderung an `main`, und eine nächtliche Prüfung schlägt fehl, wenn ein bestandener Test nicht mehr besteht.
 

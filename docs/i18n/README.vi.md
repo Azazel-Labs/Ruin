@@ -635,7 +635,7 @@ Mỗi cảnh được dựng giống hệt nhau trong Ruin, Dear ImGui và egui,
 
 ## Tiêu chuẩn web
 
-Các hãng trình duyệt dùng chung một bộ bài kiểm tra cho các tiêu chuẩn web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin chạy những bài kiểm tra CSS trong đó không cần JavaScript: mỗi bài kiểm tra xem một trang có hiện ra giống hệt, đến từng điểm ảnh, một trang thứ hai viết bằng CSS đơn giản hơn hay không. Ngày 26 tháng 12 năm 2026, Ruin vượt qua **11.467 trên 21.317**, tức 54%: flexbox 745 trên 933, nền 348 trên 487 và grid 495 trên 1.678. Các bài kiểm tra bao phủ toàn bộ CSS, kể cả những thứ Ruin không có, như chữ viết dọc và ngắt trang.
+Các hãng trình duyệt dùng chung một bộ bài kiểm tra cho các tiêu chuẩn web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin chạy những bài kiểm tra CSS trong đó không cần JavaScript: mỗi bài kiểm tra xem một trang có hiện ra giống hệt, đến từng điểm ảnh, một trang thứ hai viết bằng CSS đơn giản hơn hay không. Ngày 29 tháng 12 năm 2026, Ruin vượt qua **12.944 trên 21.317**, tức 61%: flexbox 751 trên 933, nền 359 trên 487 và grid 595 trên 1.678. Các bài kiểm tra bao phủ toàn bộ CSS, kể cả những thứ Ruin không có, như ngắt trang.
 
 [Kết quả theo từng mảng CSS](https://azazel-labs.github.io/Ruin/conform/#standards) đến từ một lần chạy mới mỗi khi `main` thay đổi, và đợt kiểm tra hằng đêm sẽ báo lỗi nếu một bài từng đạt không còn đạt nữa.
 

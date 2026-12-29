@@ -635,7 +635,7 @@ Her sahne Ruin, Dear ImGui ve egui’de aynı biçimde kurulur ve her sürümde 
 
 ## Web standartları
 
-Tarayıcı üreticileri web standartları için ortak bir test takımı paylaşır: [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin, bunun JavaScript gerektirmeyen CSS testlerini çalıştırır: her biri, daha basit CSS ile yazılmış ikinci bir sayfayla pikseli pikseline aynı çıkması gereken bir sayfadır. 26 Aralık 2026’da Ruin **21.317 testin 11.467’sini**, yani %54’ünü geçti. Bu, flexbox’ta 933’te 745, arka planlarda 487’de 348 ve grid’de 1.678’de 495 demektir. Testler CSS’in tamamını kapsar, dolayısıyla dikey metin ve sayfa sonları gibi Ruin’de olmayanları da.
+Tarayıcı üreticileri web standartları için ortak bir test takımı paylaşır: [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin, bunun JavaScript gerektirmeyen CSS testlerini çalıştırır: her biri, daha basit CSS ile yazılmış ikinci bir sayfayla pikseli pikseline aynı çıkması gereken bir sayfadır. 29 Aralık 2026’da Ruin **21.317 testin 12.944’ünü**, yani %61’ini geçti. Bu, flexbox’ta 933’te 751, arka planlarda 487’de 359 ve grid’de 1.678’de 595 demektir. Testler CSS’in tamamını kapsar, dolayısıyla sayfa sonları gibi Ruin’de olmayanları da.
 
 [CSS’in her bölümünün sonuçları](https://azazel-labs.github.io/Ruin/conform/#standards), `main` her değiştiğinde yapılan yeni bir çalıştırmadan gelir; geçen bir test artık geçmediğinde gece denetimi başarısız olur.
 

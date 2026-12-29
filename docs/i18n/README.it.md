@@ -635,7 +635,7 @@ La [cronologia delle prestazioni](https://azazel-labs.github.io/Ruin/history/) h
 
 ## Standard del web
 
-I produttori di browser condividono un’unica serie di test per gli standard del web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin ne esegue i test CSS che non richiedono JavaScript: ognuno è una pagina che deve venire uguale, pixel per pixel, a una seconda pagina scritta con CSS più semplice. Il 26 dicembre 2026 Ruin ne ha superati **11.467 su 21.317**, cioè il 54%. Sono 745 su 933 per flexbox, 348 su 487 per gli sfondi e 495 su 1.678 per le griglie. I test coprono tutto CSS, e quindi anche ciò che a Ruin manca, come il testo verticale e le interruzioni di pagina.
+I produttori di browser condividono un’unica serie di test per gli standard del web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin ne esegue i test CSS che non richiedono JavaScript: ognuno è una pagina che deve venire uguale, pixel per pixel, a una seconda pagina scritta con CSS più semplice. Il 29 dicembre 2026 Ruin ne ha superati **12.944 su 21.317**, cioè il 61%. Sono 751 su 933 per flexbox, 359 su 487 per gli sfondi e 595 su 1.678 per le griglie. I test coprono tutto CSS, e quindi anche ciò che a Ruin manca, come le interruzioni di pagina.
 
 I [risultati per ogni parte di CSS](https://azazel-labs.github.io/Ruin/conform/#standards) vengono da una nuova esecuzione ogni volta che `main` cambia, e un controllo notturno fallisce quando un test che passava non passa più.
 
