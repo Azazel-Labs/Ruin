@@ -60,6 +60,10 @@ pub(crate) fn field_key(font: FontId, glyph: u32, [skew, stroke_em]: [f32; 2]) -
 /// The bytes of glyphs' fields an [`Atlas`] keeps, to put in the image atlas again: thousands of plain letters'.
 const FIELD_ROOM: usize = 64 << 20;
 
+/// The fewest texels to an em that fields are halved to for want of room: with fewer, how far their distances reach
+/// ([`crate::text::FIELD_RANGE`]) is most of a letter.
+const COARSEST_FIELD: f32 = 16.0;
+
 /// A glyph mask's font, glyph, size, subpixel offset, skew, blur and centered stroke width.
 pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32, u32);
 
@@ -850,6 +854,9 @@ pub(crate) struct Atlas {
     pub(crate) field_room: usize,
     /// Which text is drawn from them, and how fine they are ([`DisplayList::text_fields`]).
     pub(crate) text_fields: TextFields,
+    /// How many times their texels to an em are halved, for a page whose fields don't all fit the image atlas at its limit
+    /// (see [`Atlas::coarser_fields`]).
+    pub(crate) coarser: u32,
     /// Color glyphs' images, drawn from the image atlas too.
     pub(crate) emojis: Emojis,
     /// The letters drawn ahead of the build that wants them.
@@ -899,6 +906,7 @@ impl Atlas {
             field_bytes: 0,
             field_room: FIELD_ROOM,
             text_fields: TextFields::default(),
+            coarser: 0,
             emojis: Emojis::default(),
             letters: Letters::default(),
         }
@@ -1308,9 +1316,46 @@ impl Atlas {
     pub(crate) fn set_text_fields(&mut self, fields: TextFields) {
         if self.text_fields.em != fields.em {
             self.fields.clear();
-            self.field_bytes = 0;
+            (self.field_bytes, self.coarser) = (0, 0);
         }
         self.text_fields = fields;
+    }
+
+    /// How many texels of a new field an em is.
+    pub(crate) fn field_em(&self) -> f32 {
+        self.text_fields.em / (1 << self.coarser) as f32
+    }
+
+    /// Makes fields half as fine from here on, for a build whose letters' fields don't all fit the image atlas at its
+    /// limit: letters a little softer rather than some missing. Lets go of those there are; the image atlas is to be
+    /// emptied with them. `false`, and nothing done, when they're as coarse as they get.
+    pub(crate) fn coarser_fields(&mut self) -> bool {
+        if self.field_em() / 2.0 < COARSEST_FIELD {
+            return false;
+        }
+        self.coarser += 1;
+        self.fields.clear();
+        self.field_bytes = 0;
+        true
+    }
+
+    /// Makes fields as fine as the page asks for again, once what the last build drew from the image atlas would fit it
+    /// so, with room to spare: a letter takes four times the texels for each time they were halved.
+    pub(crate) fn finer_fields(&mut self) {
+        let packer = &self.images.packer;
+        let most = (self.images.limit / PAGE).pow(2) as usize;
+        if self.coarser > 0 && (packer.stamped_pages() << (2 * self.coarser)) * 5 / 4 <= most {
+            self.finest_fields();
+        }
+    }
+
+    /// Makes fields as fine as the page asks for again, letting go of what the image atlas has.
+    pub(crate) fn finest_fields(&mut self) {
+        if std::mem::take(&mut self.coarser) > 0 {
+            self.fields.clear();
+            self.field_bytes = 0;
+            self.images.clear();
+        }
     }
 
     /// Puts a mask in the atlas: `None` if it covers nothing, `Err` when the atlas is full.

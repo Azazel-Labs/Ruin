@@ -302,7 +302,7 @@ fn archive(tool: &'static Tool, file: &File, version: &str, to: &Path) -> Result
         false => file.sum.to_owned(),
     };
     get::verify(&there, &sum)?;
-    if name.ends_with(".zip") || name.ends_with(".gz") {
+    if [".zip", ".gz", ".xz"].iter().any(|e| name.ends_with(e)) {
         get::unpack(&there, to)?;
         std::fs::remove_file(&there).map_err(failed)?;
     } else {

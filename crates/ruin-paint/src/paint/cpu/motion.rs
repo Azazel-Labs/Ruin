@@ -42,14 +42,20 @@ impl Xf {
             most: outer.motion.most * motion.most,
             reshapes: outer.motion.reshapes || motion.reshapes,
         };
-        Xf { motion, ..self }
+        Xf {
+            motion,
+            keeps_pixels: false,
+            ..self
+        }
     }
 
-    /// How text inside is seen, for [`TextFields::draw`]: `None` in perspective, where its scale changes across it.
+    /// How text inside is seen, for [`TextFields::draw`]: `None` in perspective, where its scale changes across it. Vertical
+    /// text's letters, turned by a quarter onto whole pixels, are still, as a mask's texels are pixels there too.
     #[inline]
     pub fn shows_text(&self) -> Option<Shown> {
         match self.persp {
             Some(_) => None,
+            None if self.keeps_pixels => Some(Shown::Still),
             None if !self.motion.reshapes && vector::is_translation(&self.fwd) => Some(Shown::Still),
             None => Some(Shown::Zoomed(self.motion.most)),
         }

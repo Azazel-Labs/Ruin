@@ -30,7 +30,7 @@ One of the chip's cores does only that. The other looks where the finger is and 
 
 It needs Espressif's Rust, as the ESP32-S3's processor isn't one that Rust itself compiles for.
 [espup](https://github.com/esp-rs/espup) installs it, and [espflash](https://github.com/esp-rs/espflash) puts the program on
-the device. `cargo xtask sdks check papers3` says what's missing.
+the device. `cargo xtask sdks papers3` says what's missing.
 
 ```sh
 cd examples/papers3/board
@@ -56,9 +56,11 @@ too soon, a clock out of turn, power in the wrong order, or a dot that's been pu
 follows only what the wires say. Fingers tap, drag and fling the list, and each time it comes to rest every dot has to be the
 page's.
 
-The nightly also builds the program for the chip, and runs it in the [Wokwi](https://wokwi.com) simulator. That has no such
-panel, nor the port it's on, so the program is built with `PAPERS3_DEMO=1`: its rows go nowhere, it has a finger of its own,
-and it has to end up with the same picture as on a computer. That tries its two cores and its memory, not how fast it is.
+The nightly also builds the program for the chip, and runs it in
+[Espressif's emulator](https://github.com/espressif/qemu) with [`qemu.py`](qemu.py), and before a release in the
+[Wokwi](https://wokwi.com) simulator with [`wokwi.py`](wokwi.py). Neither has such a panel, nor the port it's on, so the
+program is built with `PAPERS3_DEMO=1`: its rows go nowhere, it has a finger of its own, and it has to end up with the same
+picture as on a computer. That tries its two cores and its memory, not how fast it is.
 
 The animation is `cargo test -- --ignored`, then
 `python ../../scripts/webp-anim.py target/film shopping.webp --fps 28 --quality 70 --size 270x480 --finger 11`.

@@ -24,7 +24,7 @@ class Repos(unittest.TestCase):
         subprocess.run(["git", "clone", "--quiet", self.origin, root], check=True)
         self.repo = repo = gauntlet.GitHub(root, look=False)
         repo.git("config", "core.autocrlf", "false")
-        self.runs, self.finds, self.started, self.said, self.alarms = [], [], [], {}, []
+        self.runs, self.finds, self.started, self.said, self.alarms, self.pushed = [], [], [], {}, [], []
         repo.start = lambda workflow, branch, sha: self.started.append((workflow, branch, sha))
         repo.say_status = lambda sha, context, state, why: self.said.__setitem__(sha, (context, state, why))
         repo.alarm = lambda sha, why=None: self.alarms.append(sha) or len(self.alarms) == 1
@@ -59,7 +59,8 @@ class Repos(unittest.TestCase):
 
     def lands(self):
         with contextlib.redirect_stdout(None):
-            return hopper.check_in(self.work)[-1]
+            self.pushed.append(hopper.check_in(self.work)[-1])
+        return self.pushed[-1]
 
     # GitHub, as far as the hopper asks it.
     def run_(self, args, **more):
@@ -75,7 +76,9 @@ class Repos(unittest.TestCase):
 
     def api(self, path):
         if path.startswith("actions/workflows/ci.yml"):
-            return {"workflow_runs": [r for r in reversed(self.runs)]}
+            # Each push starts the checks, and one that comes while others wait cancels theirs.
+            passed_by = set(self.pushed) - {self.repo.tip("hopper")} - {r["head_sha"] for r in self.runs}
+            return {"workflow_runs": [*reversed(self.runs), *({"head_sha": c, "event": "push", "status": "completed", "conclusion": "cancelled"} for c in passed_by)]}
         if path.startswith("actions/workflows/find.yml"):
             return {"workflow_runs": [{"id": 1000 + i, "display_title": f"Find what broke {f['tip']}", "status": "completed"}
                                       for i, f in enumerate(self.finds)]}
@@ -180,6 +183,62 @@ class Main(Repos):
         self.step(3)
         self.assertEqual(self.repo.git("diff", "--name-only", self.first, "origin/hopper"), "other.txt")
         self.assertEqual(self.repo.git("rev-parse", "origin/hopper^"), good)
+
+    def test_a_piece_goes_as_a_whole(self):
+        """What came in with it, and goes on with its files, may not build without it."""
+        self.write("x.txt", "1\n")
+        self.checked(self.check_in("shared.txt", "1\n"), "success")
+        self.write("bad.txt", "1\n")
+        self.write("x.txt", "2\n")
+        bad = self.commit("Breaks it")
+        self.write("x.txt", "3\n")
+        self.write("y.txt", "1\n")
+        next_ = self.commit("Goes on")
+        self.write("alone.txt", "1\n")
+        alone = self.commit("Something else")
+        self.write("y.txt", "2\n")
+        third = self.commit("Goes on from there")
+        self.lands()
+        self.checked()
+        after = self.check_in("y.txt", "2\nafter\n")
+        self.step(4)
+        off = hopper.undone(self.repo.root)
+        self.assertTrue({bad, next_, third} <= off.keys())
+        self.assertNotIn(alone, off)
+        self.assertIn(after, off, "it changes the same line")
+        self.assertEqual(self.repo.git("ls-tree", "--name-only", "origin/hopper", "--", "bad.txt", "y.txt", "alone.txt"), "alone.txt")
+
+    def test_a_branch_comes_in_and_goes_as_one_merge(self):
+        base = self.git("rev-parse", "HEAD")
+        self.check_in("shared.txt", "1\n")
+        self.git("checkout", "--quiet", "-b", "long", base)
+        self.write("shared.txt", "0\n")
+        self.commit("Changes the same")
+        self.git("merge", "--quiet", "--strategy-option=ours", "-m", "Has the hopper's newest", "origin/hopper")
+        self.write("bad.txt", "1\n")
+        self.commit("Breaks it")
+        self.git("checkout", "--quiet", "-b", "in", "origin/hopper")
+        self.git("merge", "--quiet", "--no-ff", "-m", "All of it", "long")
+        merge = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.lands(), merge)
+        self.checked()
+        self.step(4)
+        self.assertEqual(hopper.undone(self.repo.root).keys(), {merge})
+        self.assertEqual(self.repo.git("diff", "--name-only", f"{merge}^1", "origin/hopper"), "")
+
+    def test_what_took_one_off_is_never_undone(self):
+        """That would bring back what was wrong."""
+        self.check_in("bad.txt")
+        self.checked()
+        self.step(3)
+        tip = self.tips()[1]
+        self.assertEqual(len(hopper.undone(self.repo.root)), 1)
+        self.good = lambda commit: commit != tip
+        self.checked()
+        with self.assertRaisesRegex(SystemExit, "was taken off: something later builds on it"):
+            self.step(4)
+        self.step(2)
+        self.assertEqual(self.tips(), (self.first, tip))
 
     def test_no_more_goes_with_it_than_has_to(self):
         lines = [f"{i}\n" for i in range(30)]

@@ -947,10 +947,10 @@ impl Walk<'_> {
         } else {
             (max, max_h)
         };
-        let x = c.x + (c.w - w) * place.justify;
+        let x = c.x + (c.w - w) * place.justify.share();
         let rect = match place.align {
             None => Rect::new(x, c.y, w, c.h),
-            Some(a) => Rect::new(x, c.y + (c.h - h) * a, w, h),
+            Some(a) => Rect::new(x, c.y + (c.h - h) * a.share(), w, h),
         };
         self.reach(rect.bottom());
         let index = self.text(i, rect, false, at);

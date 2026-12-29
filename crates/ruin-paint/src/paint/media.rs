@@ -717,15 +717,9 @@ pub(crate) fn attach_tracks(
                     let Some(runs) = index.run_ranges.get(text).filter(|r| **r != STALE_RUNS) else {
                         continue;
                     };
-                    for run in &index.text_runs[runs.start as usize..runs.end as usize] {
-                        let &TextRun::Fragment {
-                            node,
-                            start,
-                            end,
-                            rect,
-                            mask,
-                        } = run
-                        else {
+                    let runs = &index.text_runs[runs.start as usize..runs.end as usize];
+                    for pair in runs.windows(2) {
+                        let &[TextRun::Fragment { node, start, end, mask }, TextRun::Area(rect)] = pair else {
                             continue;
                         };
                         if node != t.node || start == end {

@@ -19,6 +19,9 @@ pub struct Xf {
     pub persp: Option<Persp>,
     /// What transitions make of it while they run.
     pub motion: Motion,
+    /// Whether it and each one around it takes whole pixels to whole pixels ([`vector::keeps_pixels`]), and none is moved
+    /// by a transition.
+    pub keeps_pixels: bool,
 }
 
 /// A transform seen in perspective, both ways: `inv` takes device points back to local ones, `fwd` is it inverted
@@ -42,6 +45,7 @@ const FLAT: Xf = Xf {
         most: 0.0,
         reshapes: false,
     },
+    keeps_pixels: false,
 };
 
 /// How much `m` scales lengths, the same all round or on average.
@@ -59,6 +63,7 @@ impl Xf {
             most: 1.0,
             reshapes: false,
         },
+        keeps_pixels: true,
     };
 
     pub fn new(fwd: Transform) -> Xf {
@@ -75,6 +80,7 @@ impl Xf {
                 most: scale,
                 reshapes: false,
             },
+            keeps_pixels: vector::keeps_pixels(&fwd),
         }
     }
 
@@ -103,6 +109,7 @@ impl Xf {
             scale: 1.0,
             persp: Some(Persp { fwd, inv, depth }),
             motion: Xf::IDENTITY.motion,
+            keeps_pixels: false,
         }
     }
 
@@ -113,6 +120,7 @@ impl Xf {
             None => {
                 let mut xf = Xf::new(vector::concat(&self.fwd, t));
                 xf.motion.reshapes = self.motion.reshapes;
+                xf.keeps_pixels = self.keeps_pixels && vector::keeps_pixels(t);
                 if self.motion.most != self.scale {
                     xf.motion.most = self.motion.most * plane_scale(t);
                 }
@@ -1143,12 +1151,14 @@ impl Raster {
                     cut: cut.as_ref(),
                     footprint,
                 };
-                self.paint_pixels(
-                    (y, inner, whole),
-                    runs.gaps(reg.x0, reg.x1),
-                    &f,
-                    (paint, g, gradient_width),
-                );
+                let run = (inner.0.max(whole.0), inner.1.min(whole.1));
+                let (a, b) = self.gradient_run(y, run, (g, &f), reg.x1);
+                for (from, to) in [(reg.x0, a), (b, reg.x1)] {
+                    if from < to {
+                        let gaps = runs.gaps(from, to);
+                        self.paint_pixels((y, inner, whole), gaps, &f, (paint, g, gradient_width));
+                    }
+                }
                 continue;
             }
             for x in runs.gaps(reg.x0, reg.x1) {
@@ -1211,8 +1221,20 @@ impl Raster {
         let spaced = tile.has_gaps();
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let direct = texel_for_pixel(&xf, &s, tile, [reg.x1, reg.y1]);
+        let mut rows = match cut.is_none() && joins == [false; 4] {
+            true => rows::ImageRows::new(self, &xf, (rgba, &s, tile, tint), direct, reg),
+            false => None,
+        };
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            // The pixels the shape and the clips cover whole, where they're drawn together.
+            let (a, b) = match &mut rows {
+                Some(rows) => {
+                    let (inner, whole) = (interior(shape, &xf, y, reg), self.clip_interior(y, reg));
+                    rows.draw(self, &xf, y, (inner.0.max(whole.0), inner.1.min(whole.1)), reg)
+                }
+                None => (reg.x1, reg.x1),
+            };
+            for x in (reg.x0..a).chain(b..reg.x1) {
                 if xf.persp.is_some() {
                     footprint = tile_footprint(xf.axes(x, y));
                 }
@@ -1346,6 +1368,11 @@ impl Raster {
                 (a, b) if a < b => (a, b),
                 _ => (reg.x1, reg.x1),
             };
+            let shadow = (shape, sigma, clip_out);
+            if self.shadow_run((y, reg.x0..a, reg), shadow, c, |v, cut| v * (1.0 - cut)) {
+                self.shadow_run((y, b..reg.x1, reg), shadow, c, |v, cut| v * (1.0 - cut));
+                continue;
+            }
             for x in (reg.x0..a).chain(b..reg.x1) {
                 let outside = 1.0 - coverage(clip_out, &xf, x, y);
                 if outside <= 0.0 {
@@ -1366,7 +1393,17 @@ impl Raster {
         };
         let xf = self.xf();
         let c = self.space.ink(premul(color));
+        let cover = |v: f32, inside: f32| {
+            if 1.0 - v >= INSET_CLEAR {
+                (1.0 - v) * inside
+            } else {
+                0.0
+            }
+        };
         for y in reg.y0..reg.y1 {
+            if self.shadow_run((y, reg.x0..reg.x1, reg), (hole, sigma, shape), c, cover) {
+                continue;
+            }
             for x in reg.x0..reg.x1 {
                 let inside = coverage(shape, &xf, x, y);
                 if inside <= 0.0 {

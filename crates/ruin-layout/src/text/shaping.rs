@@ -441,6 +441,16 @@ impl TextEngine {
         self.marks.reserve(paragraphs.saturating_sub(self.free_entries.len()));
     }
 
+    /// Gives back what [`TextEngine::reserve`] made room for and a first layout didn't fill: texts that are the same
+    /// share a paragraph, as the labels of a page's buttons do.
+    pub(crate) fn fit(&mut self) {
+        let len = self.entries.len();
+        if self.entries.capacity() - len > len / 8 {
+            self.entries.shrink_to(len + len / 32);
+            self.marks.shrink_to(len + len / 32);
+        }
+    }
+
     /// Forgets the paragraphs not laid out (or measured) since the last call, unless their unwrapped layout is
     /// still held (by a caller that keeps it, see [`TextEngine::unwrapped`]). A host that lays out every
     /// paragraph each pass calls this after one, so the cache holds what's on the page.

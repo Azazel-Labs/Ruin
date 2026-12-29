@@ -56,7 +56,8 @@ with no panel.
 | | |
 |---|---|
 | `cargo test` | Runs the dashboard and its driver for two days on [a pretend panel](panel/src/lib.rs), which fails on anything the datasheet doesn't allow, and checks each dot after each refresh. It also compares the page with Ruin's own picture of it. |
-| `python3 wokwi.py` | Runs the chip's program in the [Wokwi](https://wokwi.com) simulator, with [the panel as a part of our own](board/chip/uc8179.chip.c), through deep sleeps and quick refreshes, and compares each dot with those pictures. Its first lines say what to build before. It needs a free Wokwi account and uploads the program. |
+| `python3 qemu.py` | Runs the chip's program in [Espressif's emulator](https://github.com/espressif/qemu) every night, with a panel of our own, through deep sleeps and quick refreshes, and compares each dot with those pictures. Its first lines say what to build before. The emulator has no ports for a panel and no deep sleep, so [`c3.py`](../esp32/c3.py) does what those would. |
+| `python3 wokwi.py` | The same before a release in the [Wokwi](https://wokwi.com) simulator, which has both, with [the panel as a part](board/chip/uc8179.chip.c). It needs a free account, which has 50 minutes in any 30 days, and uploads the program. |
 
 The animation is `cargo test -- --ignored`, then
 `python ../../scripts/webp-anim.py target/film dashboard.webp --fps 10 --lossless`.

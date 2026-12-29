@@ -2,8 +2,9 @@
 
 A thermostat for a 320 by 240 touchscreen, written in HTML and CSS ([`page.html`](page.html)), on Espressif's ESP32-C3: a
 chip with 400 KB of memory, no operating system and no floating point of its own. + and − change the temperature, and
-repeat when held, and the buttons below pick one. There's no sensor or heater: the room is made up. It runs in the
-[Wokwi](https://wokwi.com) simulator, and hasn't run on a real board yet, so how fast it is there isn't known.
+repeat when held, and the buttons below pick one. There's no sensor or heater: the room is made up. It runs every night in
+[Espressif's emulator](https://github.com/espressif/qemu) of the chip, and before a release in the
+[Wokwi](https://wokwi.com) simulator. It hasn't run on a real board yet, so how fast it is there isn't known.
 
 ![The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again](thermostat.webp)
 
@@ -35,12 +36,19 @@ of their own, so a new number can't move anything else.
 
 ## Checking it without a board
 
-The [nightly](../../.github/workflows/nightly.yml) does both of these:
+The [nightly](../../.github/workflows/nightly.yml) does the first two of these, and all three before a release:
 
 | | |
 |---|---|
 | `cargo test` | Taps and holds the buttons, checks that drawing and laying out only what changed match doing all of it, and that the screen is close to Ruin's own picture of the page. It draws each step in `target/tmp`. |
-| `python3 wokwi.py` | Runs the chip's program in Wokwi, taps it there, and compares its display with those pictures. Its first lines say what to build before. It needs a free Wokwi account and uploads the program. |
+| `python3 qemu.py` | Runs the chip's program in Espressif's emulator, taps it there, and compares each pixel that it sends to the display with those pictures. Its first lines say what to build before, and `cargo xtask sdks install esp-qemu-riscv32 espflash` gets what it needs. |
+| `python3 wokwi.py` | The same in Wokwi's simulator, on its servers, with a display and a touch panel that aren't ours. It needs a free account, which has 50 minutes in any 30 days, and uploads the program. |
+
+Espressif's emulator has the processor, the memory and the clock, but not the ports that the display and the touch panel are
+on. [`c3.py`](c3.py) does what those would, for just what the programs here use, with [a display and a touch
+panel](qemu.py) that fail on what the real ones wouldn't take. So this checks the program and what it says to the parts, but
+not how fast it is, or whether the real parts agree with ours. It takes half a minute on Linux, where it needs SDL2, slirp
+and pixman (`sudo apt-get install libsdl2-2.0-0 libslirp0 libpixman-1-0`), and a few minutes on Windows.
 
 The animation above is `python3 wokwi.py --film`, then
 `python ../../scripts/webp-anim.py target/film thermostat.webp --fps 20 --lossless --scale 2`.

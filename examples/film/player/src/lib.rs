@@ -13,6 +13,7 @@ pub mod film;
 #[cfg(target_arch = "wasm32")]
 mod gpu;
 pub mod layout;
+pub mod pace;
 pub mod sound;
 pub mod voice;
 #[cfg(target_arch = "wasm32")]

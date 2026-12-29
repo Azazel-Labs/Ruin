@@ -790,6 +790,7 @@ pub(crate) fn patch_with(
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
         } else if b.text_runs.iter().any(|r| match r {
             TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => true,

@@ -163,7 +163,7 @@ try {
     let far = 0;
     for (let i = 0; i < 300 && (far = await part()) < 0.4; i++) await sleep(100);
     if (whole) {
-      expect(far > 0.4 && far < 0.6, `a bar shows how much is here (${Math.round(far * 100)}%)`);
+      expect(far >= 0.4 && far < 0.6, `a bar shows how much is here (${Math.round(far * 100)}%)`);
       expect(await evaluate("document.getElementById('doing').textContent === 'Loading the film' && !document.getElementById('loading').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().iterations === Infinity)"),
         "it says what it's doing, and nothing moves for whoever asks for that");
       await sleep(700);

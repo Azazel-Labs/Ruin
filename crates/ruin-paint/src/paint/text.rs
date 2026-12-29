@@ -56,6 +56,7 @@ pub(crate) fn moved_text_in_place(
         match *r {
             TextRun::Cut
             | TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => {
@@ -236,6 +237,7 @@ pub(crate) fn recolor_runs(
         match run {
             TextRun::Cut
             | TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => {
@@ -615,9 +617,9 @@ impl<'a> Builder<'a> {
                             node: span.node,
                             start,
                             end: (radius_end - first_cmd) as u32,
-                            rect: shape.rect,
                             mask: (u8::from(left) * 9) | (u8::from(right) * 6),
                         });
+                        self.text_runs.push(TextRun::Area(shape.rect));
                     }
                 }
             }
@@ -1203,6 +1205,7 @@ impl<'a> Builder<'a> {
             && old.iter().all(|r| match *r {
                 TextRun::Cut
                 | TextRun::Fragment { .. }
+                | TextRun::Area(_)
                 | TextRun::TextShadow { .. }
                 | TextRun::TextStroke { .. }
                 | TextRun::Fade { .. } => false,

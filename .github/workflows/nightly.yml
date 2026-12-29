@@ -6,20 +6,25 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
-# Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
-# boards, the PaperS3's program a run in one of its chip, the watch, car and TV samples a run in Google's emulators, and
+# Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32, e-paper and
+# PaperS3 examples a run in Espressif's emulator of their chips, the watch, car and TV samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
 #
 # Every release passes it on the `stabilize` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
-# branch.
+# branch. With `wokwi` ticked, the ESP32 examples run in Wokwi's simulator too, as they do on `stabilize`.
 
 on:
   schedule:
     # 08:00 UTC: 3 AM on the US east coast.
     - cron: "0 8 * * *"
   workflow_dispatch:
+    inputs:
+      wokwi:
+        description: "Run the ESP32 examples in Wokwi's simulator too (about 2 of its 50 free minutes a month)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -910,10 +915,11 @@ jobs:
           if-no-files-found: ignore
 
   # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
-  # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
-  # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
-  # account has 50 simulated minutes a month, and a run takes two seconds. Wokwi may be down, so on `stabilize` a run that fails
-  # there is only a warning and holds up no release.
+  # and that program run in Espressif's QEMU with a display and a touch panel of our own (examples/esp32/c3.py), here on the
+  # runner. Then in Wokwi's simulator, whose parts somebody else made, but only for a release and by hand: a free account has
+  # 50 minutes in any 30 days, and this takes most of one, as they count how long it runs on their servers and not the
+  # second that passes for the chip. It needs the repository secret WOKWI_CLI_TOKEN. Without that, or with the minutes used
+  # up, the run says so and goes on, and on `stabilize` nothing that goes wrong at Wokwi holds up a release.
   esp32:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -941,20 +947,23 @@ jobs:
           "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
             $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Touch it in Espressif's QEMU
+        run: |
+          # Which it's linked to, though it opens no window here.
+          sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libslirp0 libpixman-1-0
+          (cd ../.. && cargo xtask sdks install esp-qemu-riscv32 espflash --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          python3 qemu.py
       - name: Touch it in Wokwi's simulator
         id: wokwi
+        if: inputs.wokwi || endsWith(github.ref_name, 'stabilize')
         continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
         run: |
-          if [ -z "$WOKWI_CLI_TOKEN" ]; then
-            echo "::notice::The ESP32-C3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
-            exit 0
-          fi
-          cd ../..
-          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
-          eval "$(cargo xtask sdks env)"
-          python3 examples/esp32/wokwi.py
+          (cd ../.. && cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          python3 wokwi.py
       - if: steps.wokwi.outcome == 'failure'
         run: echo "::warning::The ESP32-C3 program failed in Wokwi's simulator, or Wokwi did"
       - uses: actions/upload-artifact@v7
@@ -963,12 +972,13 @@ jobs:
           name: esp32-screens
           path: |
             examples/esp32/target/tmp/*.ppm
+            examples/esp32/target/qemu/*.ppm
             examples/esp32/target/wokwi/*.png
           if-no-files-found: ignore
 
   # The dashboard example on electronic paper: its page compiled by Ruin, two days of it on a pretend panel, the program for
-  # the ESP32-C3, and that program run in Wokwi's simulator, as the job above does, with a panel of our own that clang
-  # compiles. A run takes twelve simulated seconds.
+  # the ESP32-C3, and that program run as the job above does, with a panel of our own: in QEMU a Python one, and in Wokwi
+  # one that clang compiles.
   epaper:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -999,20 +1009,23 @@ jobs:
           "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
             $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The e-paper program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Refresh a panel in Espressif's QEMU
+        run: |
+          # Which it's linked to, though it opens no window here.
+          sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libslirp0 libpixman-1-0
+          (cd ../.. && cargo xtask sdks install esp-qemu-riscv32 espflash --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          python3 qemu.py
       - name: Refresh a panel in Wokwi's simulator
         id: wokwi
+        if: inputs.wokwi || endsWith(github.ref_name, 'stabilize')
         continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
         run: |
-          if [ -z "$WOKWI_CLI_TOKEN" ]; then
-            echo "::notice::The e-paper program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
-            exit 0
-          fi
-          cd ../..
-          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
-          eval "$(cargo xtask sdks env)"
-          python3 examples/epaper/wokwi.py
+          (cd ../.. && cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          python3 wokwi.py
       - if: steps.wokwi.outcome == 'failure'
         run: echo "::warning::The e-paper program failed in Wokwi's simulator, or Wokwi did"
       - uses: actions/upload-artifact@v7
@@ -1021,13 +1034,14 @@ jobs:
           name: epaper-screens
           path: |
             examples/epaper/target/tmp/*.ppm
+            examples/epaper/target/qemu/*.pgm
             examples/epaper/target/wokwi/*.png
           if-no-files-found: ignore
 
   # The shopping list for the M5Stack PaperS3: its page compiled by Ruin, fingers on a pretend panel that knows its wires,
-  # and the program for the ESP32-S3, which takes Espressif's own Rust. Wokwi doesn't have the panel or the port it's on, so
-  # there the program works only its two cores and its memory, with a finger of its own, and has to end up with the same
-  # picture as here. That's some of the simulated minutes too, so it's only done at night and by hand, not for releases.
+  # and the program for the ESP32-S3, which takes Espressif's own Rust. Neither QEMU nor Wokwi has the panel or the
+  # port it's on, so there the program works only its two cores and its memory, with a finger of its own, and has to end up
+  # with the same picture as here.
   papers3:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -1047,6 +1061,9 @@ jobs:
       - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - uses: esp-rs/xtensa-toolchain@v1.7.0
+        env:
+          # It asks GitHub which is the newest, and without this it's one of all who ask from the same address.
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           default: false
           override: false
@@ -1061,20 +1078,29 @@ jobs:
           "$size" -A ../target/xtensa-esp32s3-none-elf/release/board | tee /dev/stderr | awk '
             $1 ~ /^\.(vectors|trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The PaperS3 program for the ESP32-S3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run it without its panel in Espressif's QEMU
+        env:
+          PAPERS3_DEMO: 1
+        run: |
+          (cd board && cargo build --release --locked --no-default-features --features uart)
+          sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libslirp0 libpixman-1-0
+          (cd ../.. && cargo xtask sdks install esp-qemu-xtensa espflash --to "$RUNNER_TEMP/sdks" --yes)
+          eval "$(cd ../.. && cargo xtask sdks env)"
+          python3 qemu.py
       - name: Run it without its panel in Wokwi's simulator
-        if: ${{ !endsWith(github.ref_name, 'stabilize') }}
+        id: wokwi
+        if: inputs.wokwi || endsWith(github.ref_name, 'stabilize')
+        continue-on-error: ${{ endsWith(github.ref_name, 'stabilize') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
           PAPERS3_DEMO: 1
         run: |
-          if [ -z "$WOKWI_CLI_TOKEN" ]; then
-            echo "::notice::The PaperS3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
-            exit 0
-          fi
           (cd board && cargo build --release --locked)
           (cd ../.. && cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes)
           eval "$(cd ../.. && cargo xtask sdks env)"
-          "$WOKWI_CLI" board --timeout 30000 --fail-text panicked --expect-text "$(cat target/tmp/demo.txt)"
+          python3 wokwi.py
+      - if: steps.wokwi.outcome == 'failure'
+        run: echo "::warning::The PaperS3 program failed in Wokwi's simulator, or Wokwi did"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -1300,7 +1326,7 @@ jobs:
       - name: Install what the emulator needs
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev libgtk-3-dev libslirp-dev dosfstools mtools
+          sudo apt-get install -y ninja-build libglib2.0-dev libpixman-1-dev libgtk-3-dev libslirp-dev dosfstools mtools python3-pil
       - name: Build the emulator
         run: emulator/get.sh > "$RUNNER_TEMP/emulator.log" 2>&1 || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Play it

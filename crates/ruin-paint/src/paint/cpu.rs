@@ -24,12 +24,14 @@ mod occlusion;
 mod pixels;
 mod projection;
 mod raster;
+mod rows;
 mod runs;
 mod scroll;
 mod span;
 mod spare;
 mod splice;
 pub(crate) mod viewport;
+mod wide;
 
 pub use coverage::*;
 pub use emoji::{Emoji, EmojiAt, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};

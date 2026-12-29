@@ -524,20 +524,26 @@ pub(crate) fn shadow_value(shape: &RRect, sigma: f32, xf: &Xf, x: usize, y: usiz
         return coverage(shape, xf, x, y);
     }
     let r = shape.rect;
-    // Every corner as its longest, across and down.
-    let corner = if shape.is_elliptical() {
+    let corner = shadow_corner(shape);
+    rounded_box_shadow([r.x, r.y], [r.right(), r.bottom()], local(xf, x, y), sigma, corner)
+}
+
+/// The corners a shadow of `shape` has: every one as its longest, across and down.
+pub(crate) fn shadow_corner(shape: &RRect) -> [f32; 2] {
+    let r = shape.rect;
+    if shape.is_elliptical() {
         let most = shape.radii.map(corner::radii).into_iter();
         let most = most.fold([0.0f32; 2], |a, b| [a[0].max(b[0]), a[1].max(b[1])]);
         [most[0].min(r.w / 2.0), most[1].min(r.h / 2.0)]
     } else {
         let most = shape.radii.iter().fold(0.0f32, |a, &b| a.max(b));
         [most.min(r.w.min(r.h) / 2.0); 2]
-    };
-    rounded_box_shadow([r.x, r.y], [r.right(), r.bottom()], local(xf, x, y), sigma, corner)
+    }
 }
 
 // Evan Wallace, "Fast Rounded Rectangle Shadows" (2015): exact along x through erf, four samples along y.
 
+#[inline(always)]
 pub(crate) fn erf(x: f32) -> f32 {
     let s = x.signum();
     let a = x.abs();
@@ -601,14 +607,25 @@ pub(crate) fn rounded_box_shadow(
     }
     let [across, down] = corner;
     let corner = [across, down, if across == down { 1.0 } else { across / down }];
-    let low = p[1] - half[1];
-    let high = p[1] + half[1];
+    let mut value = 0.0;
+    for (y, weight) in shadow_samples(p[1], half[1], half[1] - down, sigma)
+        .into_iter()
+        .flatten()
+    {
+        value += rounded_box_shadow_x(p[0], y, sigma, corner, half) * weight;
+    }
+    value
+}
+
+/// Where a shadow is sampled at `p` from the middle of its box's longer side, which is `half` long each way and straight for
+/// `flat` each way: each sample's place along that side and what it weighs.
+#[inline(always)]
+pub(crate) fn shadow_samples(p: f32, half: f32, flat: f32, sigma: f32) -> [Option<(f32, f32)>; 5] {
+    let low = p - half;
+    let high = p + half;
     let start = (-3.0 * sigma).clamp(low, high);
     let end = (3.0 * sigma).clamp(low, high);
     let step = (end - start) / 4.0;
-    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
-    // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
-    let flat = half[1] - down;
     // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;
@@ -622,9 +639,11 @@ pub(crate) fn rounded_box_shadow(
         ratio = (-(2.0 * y + step) * step * k).exp();
         turn = (-2.0 * step * step * k).exp();
     }
-    let mut value = 0.0;
+    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
+    // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
+    let mut samples = [None; 5];
     let mut straight = 0.0;
-    for i in 0..4 {
+    for (i, sample) in samples.iter_mut().take(4).enumerate() {
         let weight = if whole {
             if i == 0 || i == 3 {
                 SHADOW_OUTER_WEIGHT
@@ -637,17 +656,17 @@ pub(crate) fn rounded_box_shadow(
             ratio *= turn;
             weight
         };
-        if (p[1] - y).abs() <= flat {
+        if (p - y).abs() <= flat {
             straight += weight;
         } else {
-            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * weight;
+            *sample = Some((p - y, weight));
         }
         y += step;
     }
     if straight > 0.0 {
-        value += rounded_box_shadow_x(p[0], 0.0, sigma, corner, half) * straight;
+        samples[4] = Some((0.0, straight));
     }
-    value
+    samples
 }
 
 /// The color of a gradient paint at (x, y), premultiplied, as if its tile went on (where it ends is

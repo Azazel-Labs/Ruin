@@ -564,6 +564,7 @@ impl RenderCore {
         if images.size() > limit {
             images.resize(limit);
         }
+        self.atlas.finest_fields();
         self.prepared = false;
         Change::Changed
     }

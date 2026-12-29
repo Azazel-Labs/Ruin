@@ -149,6 +149,85 @@ fn text_scaled_or_turned_draws_from_fields_sooner_than_text_that_is_not() {
 }
 
 #[test]
+fn text_turned_by_quarters_onto_whole_pixels_draws_from_masks() {
+    let turned = |by: &str, inner: &str| {
+        format!(
+            "<div style='transform-origin: 0 0; transform: {by}'><p class='b' style='transform-origin: 0 0; transform: {inner}'>abc</p></div>"
+        )
+    };
+    has_fields(
+        "<p class='b' style='writing-mode: vertical-rl; line-height: 40px'>abc</p>",
+        0,
+    );
+    has_fields(&turned("matrix(0, 1, -1, 0, 60, 4)", "none"), 0);
+    has_fields(&turned("matrix(0, 1, -1, 0, 60, 4)", "translate(3px, 1px)"), 0);
+    has_fields(&turned("matrix(0, 1, -1, 0, 60, 4)", "matrix(-1, 0, 0, 1, 40, 0)"), 0);
+    // Turns whose sines and cosines are rounded.
+    for by in ["rotate(180deg)", "rotate(-90deg)", "rotate(45deg) rotate(45deg)"] {
+        has_fields(
+            &format!("<p class='b' style='width: 100px; height: 40px; transform: {by}'>abc</p>"),
+            0,
+        );
+    }
+    // Between pixels, a mask would be blurred.
+    has_fields(
+        "<p class='b' style='writing-mode: vertical-rl; line-height: 40.5px'>abc</p>",
+        3,
+    );
+    has_fields(&turned("matrix(0, 1, -1, 0, 60.5, 4)", "none"), 3);
+    has_fields(&turned("matrix(0, 1, -1, 0, 60, 4)", "translate(3.5px, 1px)"), 3);
+    has_fields(&turned("matrix(0, 2, -2, 0, 60, 4)", "none"), 3);
+}
+
+/// Vertical and mirrored text, moved onto whole pixels and off them, by itself and by what it's in.
+#[test]
+fn text_turned_by_quarters_that_moves_draws_what_a_fresh_core_does() {
+    let mut drawn = Drawn::new(
+        "<style>p { margin: 0; font-size: 30px } .t { transition: transform 1s linear }</style>\
+         <div id='a'><p style='writing-mode: vertical-rl'>abc</p></div>\
+         <div id='b' style='transform-origin: 0 0'><p id='c'>xyz</p></div>",
+    );
+    let mirrored = "matrix(-1, 0, 0, 1, 90, 0)";
+    for (k, (id, transform)) in [
+        ("a", "translate(4px, 1px)"),
+        ("a", "translate(4.5px, 1px)"),
+        ("a", "translate(4.25px, 1px)"),
+        ("a", "translate(7px, 1px)"),
+        ("b", mirrored),
+        ("c", "translate(2px, 0)"),
+        ("c", "translate(3px, 0)"),
+        ("c", "translate(3.5px, 0)"),
+        ("c", "translate(3.25px, 0)"),
+        ("b", "matrix(-1, 0, 0, 1, 90.5, 0)"),
+        ("c", "translate(5px, 0)"),
+        ("b", "matrix(0, 1, -1, 0, 90, 0)"),
+        ("b", "matrix(0, 1, -1, 0, 95, 3)"),
+        ("c", "translate(5.5px, 0)"),
+        ("b", "translate(1.5px, 0)"),
+        ("b", mirrored),
+        ("c", "none"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        drawn.set(id, "style", &format!("transform-origin: 0 0; transform: {transform}"));
+        drawn.step(&format!("{k}: #{id} set to {transform}"));
+    }
+    assert!(drawn.patched > 3, "{} patched", drawn.patched);
+    // A transition that only moves them takes them off whole pixels, and is drawn one way from start to end.
+    drawn.set("a", "class", "t");
+    drawn.step("a transition to come");
+    drawn.set("a", "style", "transform-origin: 0 0; transform: translate(20px, 9px)");
+    drawn.step("starts");
+    let letters = drawn.fields();
+    for k in 1..=5 {
+        drawn.doc.set_time(f64::from(k) * 0.23);
+        drawn.step(&format!("at {k}"));
+        assert_eq!(drawn.fields(), letters, "at {k}");
+    }
+}
+
+#[test]
 fn text_a_transition_scales_or_turns_draws_from_fields_from_its_first_frame() {
     for (id, class, letters) in [
         // 14 pixels grow to 25 and 30 to 54, and 9 to 16.

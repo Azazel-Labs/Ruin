@@ -4,6 +4,7 @@ use crate::layout::Viewport;
 
 mod cpu_occlusion;
 mod cpu_redrawn;
+mod cpu_rows;
 mod cpu_scroll;
 mod cpu_spans;
 mod fields;

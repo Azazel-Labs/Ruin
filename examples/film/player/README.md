@@ -8,7 +8,8 @@ its narrator, its sounds and a player with a seek bar, compiled to WebAssembly a
 
 Nothing in it is a video. Ruin lays out and draws each scene as you watch, so it's sharp at any size. The CPU draws at
 first, so it starts at once, and WebGPU takes over when its shaders are compiled. Without WebGPU the CPU goes on, in any
-browser that has WebAssembly with SIMD, and where it can't keep up the picture gets smaller rather than slower.
+browser that has WebAssembly with SIMD. Where it can't keep up it shows fewer frames first, then a smaller picture
+(`src/pace.rs`), as letters stretched over the screen are what a viewer sees first.
 
 Space plays and pauses, the arrows go 5 seconds back and forward, M mutes, C hides the subtitles, L opens the menu of
 languages, and F fills the screen.
