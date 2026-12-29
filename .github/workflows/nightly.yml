@@ -79,7 +79,8 @@ jobs:
         # 15, and the others for Macs take Intel's.
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # GitHub's Intel Macs take 50 minutes on a good day, 35 of them to compile, and some are a third slower.
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 90 || 60 }}
     # Optimized a little: the GPU and CPU drawings compared against each other take minutes, and unoptimized they took
     # 20. Debug assertions and overflow checks stay on, as in any debug build. Compiling takes most of this job, so
     # there's no debug info (a panic still says its file and line), and every step runs the first one's build: with
