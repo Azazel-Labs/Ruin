@@ -225,3 +225,145 @@ fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
         assert_eq!(u.path, RenderPath::Patch, "step {k}: {paths:#?}");
     }
 }
+
+/// A page of a map of `n` places, each a path too big for a mask, with a marker after it that opens a card.
+fn many_places(n: usize) -> String {
+    let places: String = (0..n)
+        .map(|i| {
+            let (x, y) = ((i % 10) * 38, (i / 10) * 40);
+            format!(
+                r##"<path d="M{x} {y} q{} 9 36 2 t-4 32 l-22 {} z" fill="#3{}6"/>"##,
+                8 + i % 7,
+                2 + i % 5,
+                i % 10
+            )
+        })
+        .collect();
+    format!(
+        r##"<html><head><style>
+        body {{ margin: 0; background: #102030 }}
+        #map {{ position: absolute; left: 0; top: 0; width: 400px; height: 300px; transform-origin: 0 0 }}
+        svg {{ position: absolute; left: 0; top: 0 }}
+        #card {{ position: absolute; left: 20px; top: 20px; width: 90px; height: 60px; background: #eee }}
+        </style></head><body><div id="map" style="transform: scale(1)"><svg width="400" height="300"
+        viewBox="0 0 400 300">{places}</svg></div><div id="card" style="display: none"></div></body></html>"##
+    )
+}
+
+/// How many places the map has that the tests below zoom.
+const PLACES: usize = 60;
+
+/// Draws a map of `PLACES` places at each of `scales`, its card opened at step `opens`, and returns how many programs
+/// each step made, how many of them ahead, and how it was drawn. `whole` steps are prepared afresh.
+fn zoom_places(
+    scales: &[f32],
+    opens: Option<usize>,
+    whole: &[usize],
+    set: impl Fn(&mut RenderCore),
+) -> Vec<(usize, usize, RenderPath, Vec<String>)> {
+    let mut doc = Document::from_html("places.html", &many_places(PLACES));
+    let map = doc.element_by_id("map").unwrap();
+    let card = doc.element_by_id("card").unwrap();
+    let mut scaled = crate::ScaledList::new();
+    let mut core = RenderCore::new(8192);
+    set(&mut core);
+    let mut atlas = AtlasReplay::default();
+    let mut list = DisplayList::default();
+    let mut out = Vec::new();
+    for (k, s) in scales.iter().enumerate() {
+        doc.set_attr(map, "style", Some(&format!("transform: scale({s})")));
+        if opens == Some(k) {
+            doc.set_attr(card, "style", None);
+        }
+        let damage = doc.update(VIEW);
+        let frame = doc.current().unwrap().display_list.clone();
+        let (made, ahead) = (core.build_scratch.programs.made, core.build_scratch.programs.ahead);
+        match scaled.update(&frame, &damage, 1.0) {
+            crate::ListChange::Time(t) => core.set_time(t),
+            crate::ListChange::Patch(l, ranges) => {
+                if whole.contains(&k) {
+                    core.prepare(l, doc.engine_mut());
+                } else {
+                    core.patch(l, ranges, doc.engine_mut());
+                }
+                list.clone_from(l);
+            }
+            crate::ListChange::Splice(l, edit) => {
+                core.splice(l, edit, doc.engine_mut());
+                list.clone_from(l);
+            }
+            crate::ListChange::Full(l) => {
+                core.prepare(l, doc.engine_mut());
+                list.clone_from(l);
+            }
+        }
+        doc.give_back_damage(damage);
+        atlas.apply(&core);
+        let drawn = drawn_with(&core, Some(&atlas));
+        // (Until it's known to zoom, a patch may keep programs a fresh core would make for the scale it's at.)
+        if core.xf_info.iter().any(|x| x.zoomed) || core.last_update().path != RenderPath::Patch {
+            let mut fresh = RenderCore::new(8192);
+            let mut fresh_atlas = AtlasReplay::default();
+            fresh.follow(&core);
+            fresh.prepare(&list, doc.engine_mut());
+            fresh_atlas.apply(&fresh);
+            assert!(
+                drawn == drawn_with(&fresh, Some(&fresh_atlas)),
+                "step {k} draws as a fresh core does: {:?}",
+                core.last_update()
+            );
+        }
+        let programs = &core.build_scratch.programs;
+        out.push((
+            programs.made - made,
+            programs.ahead - ahead,
+            core.last_update().path,
+            drawn.iter().map(|d| format!("{d:?}")).collect(),
+        ));
+    }
+    out
+}
+
+/// A map that starts to zoom makes its paths' programs once for each scale they're cut at, never twice in a frame,
+/// and from the third step on none: however the zoom starts (patched, with a card opened beside it, or drawn afresh).
+#[test]
+fn a_zoom_that_starts_makes_each_paths_program_once_for_each_cut() {
+    for scales in [[1.0, 1.1, 1.24, 1.36, 1.44, 1.5], [2.0, 3.1, 4.4, 5.3, 5.8, 6.1]] {
+        for (what, opens, whole) in [
+            ("patched", None, &[][..]),
+            ("with a card opened as it starts", Some(1), &[]),
+            ("with a card opened at its second step", Some(2), &[]),
+            ("drawn afresh as it starts", None, &[1]),
+            ("drawn afresh, then a card opened", Some(2), &[1]),
+        ] {
+            let steps = zoom_places(&scales, opens, whole, |_| {});
+            let made: Vec<_> = steps.iter().map(|s| (s.0, s.2)).collect();
+            assert!(
+                made.iter().any(|m| m.0 >= PLACES),
+                "{what}: the paths have programs: {made:?}"
+            );
+            for (k, m) in made.iter().enumerate() {
+                assert!(m.0 <= PLACES, "{what}: step {k} makes each once: {made:?}");
+            }
+            for (k, m) in made.iter().enumerate().skip(3) {
+                assert_eq!(*m, (0, RenderPath::Patch), "{what}: step {k} makes none: {made:?}");
+            }
+        }
+    }
+}
+
+/// The programs made ahead, on several threads, are those made one after another, each once.
+#[test]
+fn programs_made_ahead_draw_what_those_made_in_turn_do() {
+    let scales = [1.0, 1.1, 1.24, 1.36];
+    let ahead = zoom_places(&scales, Some(2), &[], |core| {
+        core.set_jobs(crate::jobs::Pool::new(crate::jobs::Scoped(4)));
+    });
+    let turn = zoom_places(&scales, Some(2), &[], |core| core.build_scratch.programs.off = true);
+    assert!(ahead.iter().any(|s| s.1 > PLACES / 2), "some are made ahead");
+    assert!(turn.iter().all(|s| s.1 == 0), "none are made ahead");
+    for (k, (a, t)) in ahead.iter().zip(&turn).enumerate() {
+        assert_eq!((a.0, a.2), (t.0, t.2), "step {k} makes as many");
+        assert!(a.3 == t.3, "step {k} draws the same");
+    }
+}
