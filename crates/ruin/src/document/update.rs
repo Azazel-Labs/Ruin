@@ -697,6 +697,8 @@ impl Document {
                         self.anchoring
                             .hold(&frame.layout, &mut self.media, input, page, viewport.height),
                     );
+                    // An inline element gets a box, or loses it, with text alone.
+                    let rescan = self.extents_stale || !frame.layout.same_shape(&old);
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -705,7 +707,7 @@ impl Document {
                         nodes,
                         &mut self.scroll_ranges,
                         &mut self.extents,
-                        self.extents_stale,
+                        rescan,
                         None,
                     );
                     self.extents_stale = false;

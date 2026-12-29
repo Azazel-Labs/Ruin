@@ -560,7 +560,7 @@ fn clamp_scrolls(
             }
         }
     }
-    // Only a restyle or a structure edit adds or takes away one.
+    // Only a restyle, a structure edit or a layout of other boxes adds or takes away one.
     debug_assert!(
         layout
             .boxes
