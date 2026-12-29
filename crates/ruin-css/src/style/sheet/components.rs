@@ -5,25 +5,41 @@ use crate::style::token::{Tok, Token, name_eq, name_value};
 
 /// Matching component ends, with each ordinary token pointing at itself. No recursion.
 pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
-    let mut ends: Vec<_> = (0..toks.len()).collect();
-    let mut stack = Vec::new();
+    let mut ends = vec![0; toks.len()];
+    match_ends(toks, &mut ends)?;
+    Some(ends)
+}
+
+/// Writes [`ends`] to `ends`, as long as `toks`. A bracket still open has the one open around it there until its end is
+/// come to, so there's no stack to keep beside it.
+fn match_ends(toks: &[Token<'_>], ends: &mut [usize]) -> Option<()> {
+    let mut open = None;
     for (i, t) in toks.iter().enumerate() {
+        ends[i] = i;
         match t.tok {
-            Tok::Function(_) | Tok::LParen => stack.push((i, Tok::RParen)),
-            Tok::LBracket => stack.push((i, Tok::RBracket)),
-            Tok::LBrace => stack.push((i, Tok::RBrace)),
+            Tok::Function(_) | Tok::LParen | Tok::LBracket | Tok::LBrace => {
+                // The outermost has itself.
+                ends[i] = open.unwrap_or(i);
+                open = Some(i);
+            }
             Tok::RParen | Tok::RBracket | Tok::RBrace => {
-                let (open, expected) = stack.pop()?;
-                if t.tok != expected {
+                let at: usize = open?;
+                let closed_by = match toks[at].tok {
+                    Tok::LBracket => Tok::RBracket,
+                    Tok::LBrace => Tok::RBrace,
+                    _ => Tok::RParen,
+                };
+                if t.tok != closed_by {
                     return None;
                 }
-                ends[open] = i;
+                open = Some(ends[at]).filter(|&around| around != at);
+                ends[at] = i;
             }
             Tok::BadString => return None,
             _ => {}
         }
     }
-    stack.is_empty().then_some(ends)
+    open.is_none().then_some(())
 }
 
 /// Validate a declaration value after removing !important, including every var() argument and that
@@ -44,7 +60,16 @@ pub(crate) fn value(toks: &[Token<'_>]) -> Option<bool> {
         }))
         .then(|| toks.iter().any(|t| is_accent(t.tok)));
     }
-    let ends = ends(toks)?;
+    // Every declaration with a function in it comes here as its sheet is read: few are longer than this.
+    let (mut short, mut long) = ([0; 32], Vec::new());
+    let ends = match short.get_mut(..toks.len()) {
+        Some(short) => short,
+        None => {
+            long.resize(toks.len(), 0);
+            &mut long[..]
+        }
+    };
+    match_ends(toks, ends)?;
     let mut i = 0;
     while i < toks.len() {
         if matches!(toks[i].tok, Tok::Semicolon | Tok::Delim('!')) {
@@ -100,7 +125,37 @@ pub(crate) fn value(toks: &[Token<'_>]) -> Option<bool> {
             }
         }
     }
-    uses_var |= crate::style::function::in_value(toks, &ends)?;
-    uses_var |= crate::style::calc::random::in_value(toks, &ends)?;
+    uses_var |= crate::style::function::in_value(toks, ends)?;
+    uses_var |= crate::style::calc::random::in_value(toks, ends)?;
     Some(uses_var | crate::style::calc::tree::in_value(toks)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::token::tokenize;
+
+    #[test]
+    fn a_bracket_ends_where_its_own_closes() {
+        let at = |text: &str| ends(&tokenize(text));
+        assert_eq!(at("a b"), Some(vec![0, 1, 2]));
+        assert_eq!(at(""), Some(vec![]));
+        // `f(`, `(`, `[`, `]`, `)`, `{`, `}`, `)`, then `g(`, `)`.
+        assert_eq!(at("f(([]){})g()"), Some(vec![7, 4, 3, 3, 4, 6, 6, 7, 9, 9]));
+        for wrong in ["(", ")", "(]", "[(])", "f(()", "())", "{)", "a)b("] {
+            assert_eq!(at(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_long_value_is_checked_as_a_short_one_is() {
+        for n in [1, 5, 6, 7, 8, 40] {
+            // Six tokens each, past what's checked without allocating.
+            let good = "calc(var(--a) + 1px)".repeat(n);
+            assert_eq!(value(&tokenize(&good)), Some(true), "{n}");
+            assert_eq!(value(&tokenize(&format!("{good})"))), None, "{n}");
+            assert_eq!(value(&tokenize(&format!("{good}var(a)"))), None, "{n}");
+            assert_eq!(value(&tokenize(&"min(1px)".repeat(n))), Some(false), "{n}");
+        }
+    }
 }
