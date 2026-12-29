@@ -436,17 +436,4 @@ namespace Ruin
             RuinException.Check(status, call);
         }
     }
-
-    static class Handles
-    {
-        /// <summary>The handle in <paramref name="of"/>, which throws once it's disposed.</summary>
-        internal static IntPtr Live(SafeHandle of)
-        {
-            if (of.IsClosed)
-            {
-                throw new ObjectDisposedException(of.GetType().Name);
-            }
-            return of.DangerousGetHandle();
-        }
-    }
 }

@@ -38,6 +38,7 @@ fn an_app_gets_what_its_features_have_and_no_more() {
             "csharp/Ruin.cs",
             "csharp/Model.cs",
             "csharp/ByName.cs",
+            "csharp/Narrator.cs",
             "csharp/Follow.cs",
             "csharp/Ruin.csproj",
             "lua/ruin_native.lua",
@@ -93,6 +94,35 @@ fn every_feature_stands_by_itself() {
         all.extend(with);
     }
     assert_eq!(all, functions("\"api\", \"browser\""));
+}
+
+/// The hand-written C# goes by whole files: one that's always there can't use a class from one that isn't.
+#[test]
+fn the_csharp_of_no_features_has_every_class_it_uses() {
+    let classes = |text: &str| -> BTreeSet<String> {
+        text.split("class ")
+            .skip(1)
+            .filter(|rest| rest.starts_with(char::is_uppercase))
+            .map(|rest| rest.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_owned())
+            .collect()
+    };
+    let made = files("features = []\n[csharp]\n");
+    let written: String = made
+        .iter()
+        .filter(|(name, _)| name.ends_with(".cs"))
+        .map(|(_, text)| text.as_str())
+        .collect();
+    let there = classes(&written);
+    for part in LANGUAGES[0].parts {
+        let text = std::fs::read_to_string(crate_dir().join("bindings/csharp").join(part.file)).unwrap();
+        for class in classes(&text).difference(&there) {
+            for used in [format!("{class}."), format!("new {class}(")] {
+                let bare = |at: usize| !written[..at].ends_with(|c: char| c.is_alphanumeric() || ".\"_".contains(c));
+                let found = written.match_indices(&used).any(|(at, _)| bare(at));
+                assert!(!found, "{class} is in {}, which isn't always there", part.file);
+            }
+        }
+    }
 }
 
 #[test]
