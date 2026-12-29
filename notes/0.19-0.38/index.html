@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Ruin 0.19 to 0.38: now you can touch it</title>
-<meta name="description" content="Two days of Ruin in pictures: a playground on the web, eight players on one page, typing with a keyboard or a pad, and lists of any length.">
+<meta name="description" content="What's new in Ruin 0.19 to 0.38, in pictures: a playground on the web, eight players on one page, typing with a keyboard or a pad, and lists of any length.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Ruin 0.19 to 0.38: now you can touch it">
-<meta property="og:description" content="Two days of Ruin in pictures: a playground on the web, eight players on one page, typing with a keyboard or a pad, and lists of any length.">
+<meta property="og:description" content="What's new in Ruin 0.19 to 0.38, in pictures: a playground on the web, eight players on one page, typing with a keyboard or a pad, and lists of any length.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.19-0.38/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.19-0.38/media/players.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="ruin:from" content="2026-12-06">
+<meta name="ruin:from" content="2026-12-08">
 <meta name="ruin:to" content="2026-12-08">
 <link rel="icon" href="../../press/icon/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,10 +104,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   th, td { padding-right: 10px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-/* The milestone pages: a day told by the clock, and what a milestone cost. */
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
 .clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
-.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
@@ -119,9 +119,9 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </div>
 
 <header class="wrap top">
-  <p class="when">December 6 to 8, 2026 · 34 versions</p>
+  <p class="when">December 8, 2026</p>
   <h1>Ruin 0.19 to 0.38<i>.</i></h1>
-  <p class="lede">After a week, Ruin could draw. In the next two days it learned to listen: to a mouse, a finger, a pen, a keyboard, a
+  <p class="lede">By 0.18, Ruin could draw. By 0.38 it had learned to listen: to a mouse, a finger, a pen, a keyboard, a
     gamepad, and to eight people at once.</p>
   <ul class="in" aria-label="In this milestone">
     <li><a href="#web">Try it</a></li>
@@ -132,7 +132,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <li><a href="#lists">Lists that change</a></li>
     <li><a href="#input">One door for input</a></li>
     <li><a href="#cost">What it cost</a></li>
-    <li><a href="#also">Also from those days</a></li>
+    <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
 
@@ -140,16 +140,16 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="web">
   <h2><b>0.19:</b> try it</h2>
-  <p>On Sunday, December 6, Ruin got an address. Type on one side and see Ruin draw it on the other, with your own browser's drawing of the
+  <p>With 0.19, Ruin got an address. Type on one side and see Ruin draw it on the other, with your own browser's drawing of the
     same page beside it. Any difference was there for everyone to see.</p>
-  <p>At first it started from nothing for every single frame, about 200 ms each. A day later 0.30 kept the page alive between frames and drew
+  <p>At first it started from nothing for every single frame, about 200 ms each. 0.30 kept the page alive between frames and drew
     it on the GPU, as a game would.</p>
   <p class="go"><a href="https://azazel-labs.github.io/Ruin/">The playground today</a></p>
 </section>
 
 <section class="feature" id="players">
   <h2><b>0.22:</b> eight people, one page</h2>
-  <p>A web page has one pointer and one focus. A couch has four controllers. So from its first day of input, Ruin gave each of up to eight
+  <p>A web page has one pointer and one focus. A couch has four controllers. So from the first version that took input, Ruin gave each of up to eight
     players their own pointer, focus and press, and CSS that can tell them apart:</p>
 <pre>button<em>:focus-by(1)</em> { color: crimson }
 button<em>:focus-by(2)</em> { color: skyblue }</pre>
@@ -175,13 +175,13 @@ button<em>:focus-by(2)</em> { color: skyblue }</pre>
 <section class="feature" id="core">
   <h2><b>0.27:</b> any engine's GPU</h2>
   <p>A game engine doesn't want a second renderer in the house. 0.27 split Ruin's in two: a core that works out what to draw and never
-    talks to a graphics card, and a thin layer that does. An engine writes that layer itself. Three days later, Godot and Unreal did.</p>
+    talks to a graphics card, and a thin layer that does. An engine writes that layer itself, as the examples for Godot and Unreal did in 0.75.</p>
   <p>A test that needs no graphics card checks that the core never forgets to send a change.</p>
 </section>
 
 <section class="feature" id="lists">
   <h2><b>0.34 to 0.36:</b> lists that change</h2>
-  <p>In 0.34 you could add and remove elements, and every time the whole page was worked out again. Nineteen minutes later came 0.35: a row that arrives
+  <p>In 0.34 you could add and remove elements, and every time the whole page was worked out again. Since 0.35, a row that arrives
     in a feed costs that row and what holds it, and a scrolled list draws only what's near the view.</p>
 </section>
 
@@ -204,11 +204,11 @@ button<em>:focus-by(2)</em> { color: skyblue }</pre>
     </tbody>
   </table>
   <p>0.30.1 also caught up in the race for 1,000 changing numbers, at about the time Dear ImGui takes.</p>
-  <p class="not">On GitHub's machines, measured later with today's test.</p>
+  <p class="not">On GitHub's machines, with today's test.</p>
 </section>
 
 <section class="feature" id="also">
-  <h2>Also from those days</h2>
+  <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>System fonts</h3><p>0.20 uses the ones on the machine.</p></li>
     <li><h3>One crate to add</h3><p>0.26 gathers Ruin's parts behind one name.</p></li>

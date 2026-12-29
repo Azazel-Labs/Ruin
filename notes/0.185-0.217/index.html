@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Ruin 0.185 to 0.217: Sprig becomes Ruin</title>
-<meta name="description" content="Five days of Ruin in pictures: a new name, pages that screen readers can read, Unity, Bevy and four players typing at once, math, color emoji, and the slowdown that came with the new name.">
+<meta name="description" content="What's new in Ruin 0.185 to 0.217, in pictures: a new name, pages that screen readers can read, Unity, Bevy and four players typing at once, math, color emoji, and the slowdown that came with the new name.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Ruin 0.185 to 0.217: Sprig becomes Ruin">
-<meta property="og:description" content="Five days of Ruin in pictures: a new name, pages that screen readers can read, Unity, Bevy and four players typing at once, math, color emoji, and the slowdown that came with the new name.">
+<meta property="og:description" content="What's new in Ruin 0.185 to 0.217, in pictures: a new name, pages that screen readers can read, Unity, Bevy and four players typing at once, math, color emoji, and the slowdown that came with the new name.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.185-0.217/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.185-0.217/media/hero-ruin.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="ruin:from" content="2026-12-20">
+<meta name="ruin:from" content="2026-12-24">
 <meta name="ruin:to" content="2026-12-24">
 <link rel="icon" href="../../press/icon/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,10 +104,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   th, td { padding-right: 10px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-/* The milestone pages: a day told by the clock, and what a milestone cost. */
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
 .clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
-.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
@@ -119,10 +119,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </div>
 
 <header class="wrap top">
-  <p class="when">December 20 to 24, 2026 · 35 versions</p>
+  <p class="when">December 24, 2026</p>
   <h1>Ruin 0.185 to 0.217<i>.</i></h1>
-  <p class="lede">For three weeks it was called Sprig. On the first of these five days it became Ruin, and by the last it ran in Unity and
-    Bevy, spoke to screen readers and drew emoji in color. It also got slower, and that took five days to find.</p>
+  <p class="lede">Up to 0.184 it was called Sprig. In 0.185 it became Ruin, and by 0.217 it ran in Unity and
+    Bevy, spoke to screen readers and drew emoji in color. It also got slower, and it took until 0.219 to find out why.</p>
   <ul class="in" aria-label="In this milestone">
     <li><a href="#name">The name</a></li>
     <li><a href="#standards">Boxes in their place</a></li>
@@ -135,7 +135,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <li><a href="#first">The first second</a></li>
     <li><a href="#cost">What it cost</a></li>
     <li><a href="#again">The first page again</a></li>
-    <li><a href="#also">Also from those days</a></li>
+    <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
 
@@ -143,16 +143,15 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="name">
   <h2><b>0.185:</b> Sprig is now Ruin</h2>
-  <figure><div class="clip"><img src="media/hero-sprig.jpg" width="1280" height="640" loading="lazy" alt="The same poster with the word Sprig"></div><figcaption>The poster the day before.</figcaption></figure>
-  <p>Every crate, function, file and element changed its name on one Sunday morning. With it, most of 25 crates became one: you add
-    <code>ruin</code> and choose the features you want. An hour later 0.185.1 put it on crates.io, because 0.185.0 had tripped on the
-    way there.</p>
+  <figure><div class="clip"><img src="media/hero-sprig.jpg" width="1280" height="640" loading="lazy" alt="The same poster with the word Sprig"></div><figcaption>The same poster before 0.185.</figcaption></figure>
+  <p>Every crate, function, file and element changed its name. With it, most of 25 crates became one: you add
+    <code>ruin</code> and choose the features you want. 0.185.1 is the first on crates.io under that name, because 0.185.0 tripped on
+    the way there.</p>
 </section>
 
 <section class="feature" id="standards">
   <h2><b>0.188 to 0.190:</b> boxes in their place</h2>
-  <p>Sixteen days earlier, Ruin passed half of its 6,800 layout tests. On December 21 it finished blocks
-    and flexbox, and all but eight of the grids.</p>
+  <p>0.15.56 passed half of the 6,800 layout tests. 0.190 passes every one for blocks and flexbox, and all but eight of the grids.</p>
   <table>
     <thead><tr><th scope="col">Layout tests passed</th><th scope="col">Before</th><th scope="col">0.190</th></tr></thead>
     <tbody>
@@ -177,7 +176,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <figcaption>Each player's keyboard stays in their quarter.</figcaption></figure>
   <p>On-screen keyboards in thirteen layouts, AZERTY to Greek, and one made for a pad: letters that follow each other in English sit next to
     each other. A letter takes about 3.2 presses there, and 4.9 on QWERTY.</p>
-  <p>The same days gave games what their menus need: a bump and a sound when the focus hits a wall, controls you define yourself, and
+  <p>These versions also gave games what their menus need: a bump and a sound when the focus hits a wall, controls you define yourself, and
     sticks that aim an emote wheel.</p>
 </section>
 
@@ -187,7 +186,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <figure><div class="clip"><video src="media/boats.mp4" poster="media/boats.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A boat race in Unity with a countdown, positions, a map and a speedometer"></video></div><figcaption>Unity 6</figcaption></figure>
     <figure><div class="clip"><video src="media/cake.mp4" poster="media/cake.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A Bevy game: an alien crosses a board to a cake, with a score, a sugar bar and a minimap"></video></div><figcaption>Bevy</figcaption></figure>
   </div>
-  <p class="not">The engines' own demos with a Ruin HUD on top. Filmed on December 25, the day after 0.217.</p>
+  <p class="not">The engines' own demos with a Ruin HUD on top. Filmed after 0.217.</p>
   <p>Godot and Unreal had Ruin pages already. Now Unity 6 and Bevy did too, on the game's own graphics device, and macroquad with
     Ruin's CPU renderer. In 0.217 a page in Godot stopped freezing the game for 15 to 30 seconds the first time a graphics card met
     it.</p>
@@ -247,13 +246,13 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="again">
   <h2>The first page, once more</h2>
-  <figure><div class="clip"><img src="media/dashboard.png" width="1920" height="1000" loading="lazy" alt="The dark dashboard from Ruin's first day, still headed Sprig"></div>
-    <figcaption>The dashboard as it was on November 30, drawn by 0.217.</figcaption></figure>
-  <p>Not a letter of its HTML or CSS has changed since that evening. Hold it next to <a href="../0.1-0.18/">what the first version drew</a>.</p>
+  <figure><div class="clip"><img src="media/dashboard.png" width="1920" height="1000" loading="lazy" alt="The dark dashboard from Ruin's first version, still headed Sprig"></div>
+    <figcaption>The dashboard from 0.1, drawn by 0.217.</figcaption></figure>
+  <p>Not a letter of its HTML or CSS has changed since 0.1. Hold it next to <a href="../0.1-0.18/">what the first version drew</a>.</p>
 </section>
 
 <section class="feature" id="also">
-  <h2>Also from those days</h2>
+  <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>Any language</h3><p>0.191: <code>&lt;script&gt;</code> blocks in whatever language your app runs.</p></li>
     <li><h3>Your own layouts</h3><p>0.197: write one in Rust or C, or use the ring for an ability wheel.</p></li>

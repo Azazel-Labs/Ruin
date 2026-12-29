@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Ruin 0.39 to 0.98: write it your way</title>
-<meta name="description" content="Three days of Ruin in pictures: the same UI from HTML, from plain Rust calls or from widgets, lightning around buttons, frosted glass, C, and the first pages inside Godot and Unreal.">
+<meta name="description" content="What's new in Ruin 0.39 to 0.98, in pictures: the same UI from HTML, from plain Rust calls or from widgets, lightning around buttons, frosted glass, C, and the first pages inside Godot and Unreal.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Ruin 0.39 to 0.98: write it your way">
-<meta property="og:description" content="Three days of Ruin in pictures: the same UI from HTML, from plain Rust calls or from widgets, lightning around buttons, frosted glass, C, and the first pages inside Godot and Unreal.">
+<meta property="og:description" content="What's new in Ruin 0.39 to 0.98, in pictures: the same UI from HTML, from plain Rust calls or from widgets, lightning around buttons, frosted glass, C, and the first pages inside Godot and Unreal.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.39-0.98/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.39-0.98/media/hero.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="ruin:from" content="2026-12-08">
+<meta name="ruin:from" content="2026-12-10">
 <meta name="ruin:to" content="2026-12-10">
 <link rel="icon" href="../../press/icon/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,10 +104,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   th, td { padding-right: 10px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-/* The milestone pages: a day told by the clock, and what a milestone cost. */
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
 .clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
-.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
@@ -119,10 +119,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </div>
 
 <header class="wrap top">
-  <p class="when">December 8 to 10, 2026 · 106 versions</p>
+  <p class="when">December 10, 2026</p>
   <h1>Ruin 0.39 to 0.98<i>.</i></h1>
-  <p class="lede">Up to here you wrote a page of HTML and CSS, or you didn't use Ruin. In three days that became one of three ways, and the
-    first pages showed up inside Godot and Unreal.</p>
+  <p class="lede">Up to here you wrote a page of HTML and CSS, or you didn't use Ruin. In these versions that became one of three ways, and
+    the first pages showed up inside Godot and Unreal.</p>
   <ul class="in" aria-label="In this milestone">
     <li><a href="#im">Just call a button</a></li>
     <li><a href="#widgets">Or build it once</a></li>
@@ -133,7 +133,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <li><a href="#engines">Godot, Unreal and C</a></li>
     <li><a href="#controls">Real controls</a></li>
     <li><a href="#layout">Back to layout</a></li>
-    <li><a href="#also">Also from those days</a></li>
+    <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
 
@@ -153,16 +153,16 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="widgets">
   <h2><b>0.52 to 0.54:</b> or build it once</h2>
-  <p>The third way came twelve hours later. You build the widgets once and tie them to values. Change a value, and only what shows it is
+  <p>This is the third way. You build the widgets once and tie them to values. Change a value, and only what shows it is
     touched. Since 0.81 markup can name the same values, so HTML written by hand follows them as well.</p>
 <pre>&lt;p&gt;<em>{{gold}}</em> gold&lt;/p&gt;</pre>
 </section>
 
 <section class="feature" id="no">
-  <h2>The feature that lasted 16 minutes</h2>
-  <p>At 8:41 on the evening of December 8, 0.46 brought find and replace. At 8:57, 0.47 took it out again. It worked. But searching a
+  <h2>The feature that lasted one version</h2>
+  <p>0.46 brought find and replace. 0.47 took it out again. It worked. But searching a
     text is your app's business, and Ruin only had to give it the pieces: select this, insert that. Saying no to a thing that works was
-    new that week, and it has stayed a habit.</p>
+    new then, and it has stayed a habit.</p>
 </section>
 
 <section class="feature" id="move">
@@ -184,7 +184,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 <section class="feature" id="glass">
   <h2><b>0.61 to 0.75:</b> pictures and frosted glass</h2>
   <figure><div class="clip"><video src="media/glass.mp4" poster="media/glass.jpg" width="1280" height="568" muted loop playsinline preload="none" aria-label="A sheet of frosted glass slides over stripes and labels and blurs them"></video></div></figure>
-  <p>Images came on December 9, down to the compressed kinds that games ship. Then blurs, shadows and color filters, and glass that
+  <p>Images came in 0.61, down to the compressed kinds that games ship. Then blurs, shadows and color filters, and glass that
     blurs whatever is behind it, your game included.</p>
 </section>
 
@@ -194,9 +194,9 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <figure><div class="clip"><video src="media/fight.mp4" poster="media/fight.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A fight in Unreal: health bars drain and hits count up to a combo"></video></div><figcaption>Unreal Engine 5.8</figcaption></figure>
     <figure><div class="clip"><video src="media/shooter.mp4" poster="media/shooter.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A robot shooter in Godot with health bars over the enemies and a radar"></video></div><figcaption>Godot 4</figcaption></figure>
   </div>
-  <p class="not">Both games are the engines' own demos with a Ruin HUD on top. Filmed on December 25, with a newer Ruin.</p>
-  <p>First C, so that anything could call Ruin. Then, an hour and a half apart in one night, a page in Godot 4 and a page in Unreal Engine
-    5.8. Both are drawn by the engine itself, with Ruin's shader. In Unreal, a test compared 19 frames with the CPU's picture. The
+  <p class="not">Both games are the engines' own demos with a Ruin HUD on top. Filmed with a newer Ruin.</p>
+  <p>First C, so that anything could call Ruin. Then a page in Godot 4 with 0.75, and a page in Unreal Engine
+    5.8 with 0.75.1. Both are drawn by the engine itself, with Ruin's shader. In Unreal, a test compared 19 frames with the CPU's picture. The
     worst pixel was off by 2, out of 255.</p>
 </section>
 
@@ -210,11 +210,11 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="layout">
   <h2>Back to layout</h2>
-  <p>Ruin still got a lot of boxes wrong. On December 9 it went at them.</p>
+  <p>Ruin still got a lot of boxes wrong. 0.61 and 0.62 went at them.</p>
   <table>
     <thead><tr><th scope="col">Layout tests passed, of 6,800</th><th scope="col">Passed</th></tr></thead>
     <tbody>
-      <tr><th scope="row">0.15.75, December 6</th><td>3,807</td></tr>
+      <tr><th scope="row">0.15.75</th><td>3,807</td></tr>
       <tr><th scope="row">0.61</th><td>5,838</td></tr>
       <tr><th scope="row">0.62</th><td>6,472</td></tr>
     </tbody>
@@ -227,7 +227,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </section>
 
 <section class="feature" id="also">
-  <h2>Also from those days</h2>
+  <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>Save, and stay put</h3><p>0.82: a page that reloads keeps your scroll, your focus and what you typed.</p></li>
     <li><h3>Sharp at any size</h3><p>0.83 draws big letters from one small picture each, however far you zoom.</p></li>
@@ -252,7 +252,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/changelog-0.1-0.199.md">Full changelog</a>
       <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
       <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
-    <p>The poster is the project's own from December 10, a page drawn by Ruin when it was still called Sprig. The clips of windows, tiles, lightning, glass and the editor were recorded the week after.</p>
+    <p>The poster is the project's own from these versions, a page drawn by Ruin when it was still called Sprig. The clips of windows, tiles, lightning, glass and the editor were recorded with later ones.</p>
   </div>
 </footer>
 

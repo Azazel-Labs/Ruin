@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Ruin 0.150 to 0.184: into the third dimension</title>
-<meta name="description" content="Three days of Ruin in pictures: a radar at breakfast, a city by midnight and a continent before dawn, tooltips that keep to their buttons, and what 3D cost.">
+<meta name="description" content="What's new in Ruin 0.150 to 0.184, in pictures: a radar, a city and a continent, tooltips that keep to their buttons, and what 3D cost.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Ruin 0.150 to 0.184: into the third dimension">
-<meta property="og:description" content="Three days of Ruin in pictures: a radar at breakfast, a city by midnight and a continent before dawn, tooltips that keep to their buttons, and what 3D cost.">
+<meta property="og:description" content="What's new in Ruin 0.150 to 0.184, in pictures: a radar, a city and a continent, tooltips that keep to their buttons, and what 3D cost.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.150-0.184/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.150-0.184/media/city.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="ruin:from" content="2026-12-17">
+<meta name="ruin:from" content="2026-12-19">
 <meta name="ruin:to" content="2026-12-19">
 <link rel="icon" href="../../press/icon/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,10 +104,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   th, td { padding-right: 10px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-/* The milestone pages: a day told by the clock, and what a milestone cost. */
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
 .clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
-.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
@@ -119,10 +119,9 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </div>
 
 <header class="wrap top">
-  <p class="when">December 17 to 19, 2026 · 35 versions</p>
+  <p class="when">December 19, 2026</p>
   <h1>Ruin 0.150 to 0.184<i>.</i></h1>
-  <p class="lede">On a Thursday morning, Ruin could draw rings and lines in 3D. Six minutes past midnight it had a city. The same three days
-    brought menus that keep clear of the screen's edges and text that runs down the page.</p>
+  <p class="lede">In 0.150, Ruin could draw rings and lines in 3D. By 0.165 it had a city. The same versions brought menus that keep clear of the screen's edges and text that runs down the page.</p>
   <ul class="in" aria-label="In this milestone">
     <li><a href="#radar">A view with a camera</a></li>
     <li><a href="#molecule">Solid things</a></li>
@@ -132,7 +131,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <li><a href="#blend">Blend modes</a></li>
     <li><a href="#vertical">Down the page</a></li>
     <li><a href="#cost">What it cost</a></li>
-    <li><a href="#also">Also from those days</a></li>
+    <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
 
@@ -142,16 +141,16 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   <h2><b>0.150:</b> any element can have a camera</h2>
   <figure><div class="clip"><video src="media/radar.mp4" poster="media/radar.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A green radar scope seen at an angle. It is turned by a drag, contacts are clicked, and the view goes to the top and to the horizon"></video></div>
     <figcaption>The scope is drawn in code. The callsigns, the list and the buttons are HTML.</figcaption></figure>
-  <p>Thursday, 9:45 in the morning. An element gets a camera of its own and code draws into it: lines, rings, arcs, grids and arrows. Half an
-    hour later, a label of ordinary markup could be pinned to a point in the scene and follow it as the camera turned.</p>
+  <p>An element gets a camera of its own and code draws into it: lines, rings, arcs, grids and arrows. Since 0.151, a label
+    of ordinary markup can be pinned to a point in the scene and follow it as the camera turns.</p>
 </section>
 
 <section class="feature" id="molecule">
   <h2><b>0.152:</b> then the lines became solid</h2>
   <figure><div class="clip"><video src="media/molecule.mp4" poster="media/molecule.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A caffeine molecule turning. It changes from balls and sticks to touching spheres and to sticks, and an atom is picked"></video></div>
     <figcaption>Caffeine, which seems right.</figcaption></figure>
-  <p>Just past eleven there were lit balls and rods, and a molecule to turn. It had a flaw: bonds popped in front of atoms and back as it
-    turned, because each shape was simply drawn over the one before. By late afternoon, 0.158 gave the view real depth, and the
+  <p>Now there were lit balls and rods, and a molecule to turn. It had a flaw: bonds popped in front of atoms and back as it
+    turned, because each shape was simply drawn over the one before. 0.158 gave the view real depth, and the
     popping was gone.</p>
   <figure><div class="clip"><video src="media/orbits.mp4" poster="media/orbits.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A ringed planet with four moons. The orbits fade where they pass behind it"></video></div>
     <figcaption>0.154: lines fade where something hides them.</figcaption></figure>
@@ -159,26 +158,26 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="feature" id="city">
   <h2><b>0.165:</b> then somebody could live there</h2>
-  <p>Six minutes past midnight: blocks and roofs. Two shapes are enough for towers, warehouses, houses under red roofs and a
-    lighthouse. Less than three hours later the city was a game's map screen, the one at the top of this page. Click a street and the
+  <p>Next came blocks and roofs. Two shapes are enough for towers, warehouses, houses under red roofs and a
+    lighthouse. In 0.167 the city became a game's map screen, the one at the top of this page. Click a street and the
     way there draws itself.</p>
   <p>In 0.169 a scene became something you build once and style with the page's own CSS, and in 0.171 its parts could be hovered,
     pressed and dragged.</p>
 </section>
 
 <section class="feature" id="map">
-  <h2><b>0.168:</b> and a continent, before dawn</h2>
+  <h2><b>0.168:</b> and a continent</h2>
   <figure><div class="clip"><video src="media/map.mp4" poster="media/map.jpg" width="1280" height="744" muted loop playsinline preload="none" aria-label="A continent. The pointer rests on a region, opens it, and goes back"></video></div>
     <figcaption>The world map sample, drawn by 0.184.</figcaption></figure>
   <p>Aldermere has ten zones, with forests, fens, dunes, snow and fog over what you haven't seen. All of it is SVG that the sample paints
-    itself. Point at a zone for its quests, click to go in. It landed at four in the morning.</p>
+    itself. Point at a zone for its quests, click to go in.</p>
 </section>
 
 <section class="feature" id="anchors">
   <h2><b>0.159 to 0.163:</b> menus that keep to their button</h2>
   <figure><div class="clip"><video src="media/anchors.mp4" poster="media/anchors.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="An inventory. Tooltips and menus open beside their slots and flip to the other side at the screen's edges, and a tag follows its quest as the list scrolls"></video></div>
     <figcaption>Every tooltip picks the side that has room.</figcaption></figure>
-  <p>CSS anchor positioning, in four steps over one evening. A tooltip names its button and says where it wants to be. If it
+  <p>CSS anchor positioning, in four steps. A tooltip names its button and says where it wants to be. If it
     doesn't fit there, it goes to the next place on its list. It follows its button through a scrolling list, and hides when the button
     does.</p>
 <pre>.tip {
@@ -214,14 +213,14 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
       <tr><th scope="row">Pixels shaded for the city at 2560 × 1440 (0.167)</th><td>21.9 million</td><td>14.8 million</td></tr>
     </tbody>
   </table>
-  <p>The good news is in the numbers for everything else. Three days of 3D, and an ordinary page in 0.180 was as quick to change as
+  <p>The good news is in the numbers for everything else. After all that 3D, an ordinary page in 0.180 was as quick to change as
     it had been in 0.150.</p>
   <p class="not">From each version's own notes. The last line is from the <a href="https://azazel-labs.github.io/Ruin/history/">performance
     history</a>.</p>
 </section>
 
 <section class="feature" id="also">
-  <h2>Also from those days</h2>
+  <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>Your own fonts</h3><p>0.175: <code>@font-face</code> with TrueType, OpenType and WOFF2 files.</p></li>
     <li><h3>Letters with manners</h3><p>0.180: ligatures, small capitals and the rest of a font's features.</p></li>
@@ -236,7 +235,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 <section class="care" id="next">
   <div class="wrap">
     <h2>What came next</h2>
-    <p>A new name. On December 20, Sprig became Ruin. That's <a href="../0.185-0.217/">0.185 to 0.217</a>. Before this came
+    <p>A new name: Sprig became Ruin. That's <a href="../0.185-0.217/">0.185 to 0.217</a>. Before this came
       <a href="../0.99-0.149/">0.99 to 0.149</a>.</p>
   </div>
 </section>
@@ -246,7 +245,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/changelog-0.1-0.199.md">Full changelog</a>
       <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
       <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
-    <p>The recordings are the ones Ruin made of itself at the time. Times are Eastern.</p>
+    <p>The recordings are the ones Ruin made of itself at the time.</p>
   </div>
 </footer>
 

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Ruin 0.1 to 0.18: a page, drawn from scratch</title>
-<meta name="description" content="Ruin's first week, in pictures: the first page it drew, the GPU the same morning, SVG and Lottie by dinner, and a race against Dear ImGui that it lost at first.">
+<meta name="description" content="What's new in Ruin 0.1 to 0.18, in pictures: the first page it drew, the GPU, SVG and Lottie, and a race against Dear ImGui that it lost at first.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Ruin 0.1 to 0.18: a page, drawn from scratch">
-<meta property="og:description" content="Ruin's first week, in pictures: the first page it drew, the GPU the same morning, SVG and Lottie by dinner, and a race against Dear ImGui that it lost at first.">
+<meta property="og:description" content="What's new in Ruin 0.1 to 0.18, in pictures: the first page it drew, the GPU, SVG and Lottie, and a race against Dear ImGui that it lost at first.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.1-0.18/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.1-0.18/media/first.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="ruin:from" content="2026-11-30">
+<meta name="ruin:from" content="2026-12-06">
 <meta name="ruin:to" content="2026-12-06">
 <link rel="icon" href="../../press/icon/favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -104,10 +104,10 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
   th, td { padding-right: 10px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-/* The milestone pages: a day told by the clock, and what a milestone cost. */
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
 .clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
-.clock li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.clock time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
 .poster img { display: block; width: 100%; height: auto; }
 </style>
@@ -119,42 +119,41 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </div>
 
 <header class="wrap top">
-  <p class="when">November 30 to December 6, 2026 · 148 versions</p>
+  <p class="when">December 6, 2026</p>
   <h1>Ruin 0.1 to 0.18<i>.</i></h1>
   <p class="lede">This is the first page Ruin ever drew. It was called Sprig then, it had no window, and all it could do was turn a
-    page of HTML and CSS into a picture. By that evening it drew on the GPU, played animations, and had lost its first race.</p>
+    page of HTML and CSS into a picture. By 0.12 it drew on the GPU, played animations, and had lost its first race.</p>
   <ul class="in" aria-label="In this milestone">
-    <li><a href="#day">The first day</a></li>
+    <li><a href="#steps">The first steps</a></li>
     <li><a href="#told">Told, not guessed</a></li>
     <li><a href="#gpu">On the GPU</a></li>
     <li><a href="#shapes">Shapes and motion</a></li>
     <li><a href="#engine">Your game in the middle</a></li>
     <li><a href="#race">The race</a></li>
     <li><a href="#layout">Two changes of mind</a></li>
-    <li><a href="#also">Also from that week</a></li>
+    <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
 
 <main class="wrap">
 
-<section class="feature" id="day">
-  <h2>One day, 36 versions</h2>
-  <p>The first commit is from sixteen minutes past midnight on November 30. This is the rest of that day.</p>
+<section class="feature" id="steps">
+  <h2>The first steps, one version at a time</h2>
   <ol class="clock">
-    <li><time>12:16 AM</time><span>0.1 turns HTML and CSS into a PNG.</span></li>
-    <li><time>8:09 AM</time><span>The GPU draws the same page, and a window reloads it as you edit.</span></li>
-    <li><time>8:50 AM</time><span>The first race against Dear ImGui and egui.</span></li>
-    <li><time>11:14 AM</time><span>0.5: a game engine can draw in the middle of a page.</span></li>
-    <li><time>1:04 PM</time><span>0.6: SVG.</span></li>
-    <li><time>2:06 PM</time><span>0.7: anything can turn, scale and slant.</span></li>
-    <li><time>3:47 PM</time><span>0.8: Lottie animations play.</span></li>
-    <li><time>6:06 PM</time><span>0.10: masks.</span></li>
-    <li><time>11:10 PM</time><span>0.12.5, the day's last. Everything after 7 PM but SVG text was about speed.</span></li>
+    <li><b>0.1</b><span>HTML and CSS go in, and a PNG comes out.</span></li>
+    <li><b>0.2</b><span>The GPU draws the same page, and a window reloads it as you edit.</span></li>
+    <li><b>0.3</b><span>The first race against Dear ImGui and egui.</span></li>
+    <li><b>0.5</b><span>A game engine can draw in the middle of a page.</span></li>
+    <li><b>0.6</b><span>SVG.</span></li>
+    <li><b>0.7</b><span>Anything can turn, scale and slant.</span></li>
+    <li><b>0.8</b><span>Lottie animations play.</span></li>
+    <li><b>0.10</b><span>Masks.</span></li>
+    <li><b>0.12</b><span>Speed. Almost every version from 0.10.1 to 0.12.7 is about doing less work.</span></li>
   </ol>
 </section>
 
 <section class="feature" id="told">
-  <h2><b>From day one:</b> it tells you what it can't do</h2>
+  <h2><b>0.1:</b> it tells you what it can't do</h2>
   <p>A browser skips what it doesn't understand and says nothing. Ruin was made for people and AI agents writing pages together, so
     from its first version every mistake comes with its line, its column and a way out.</p>
 <pre>card.css:4:3: <em>error[unknown-property]</em>: `colr` isn't a property Sprig knows
@@ -176,13 +175,13 @@ card.css:5:3: <em>warning[unsupported-property]</em>: `float` isn't supported an
 </section>
 
 <section class="feature" id="shapes">
-  <h2><b>0.6 to 0.11:</b> shapes and motion, in one afternoon</h2>
+  <h2><b>0.6 to 0.11:</b> shapes and motion</h2>
   <div class="two">
     <figure><div class="clip"><img src="media/clips.jpg" width="1280" height="894" loading="lazy" alt="Tiles cut to a circle, a pentagon and a blob, and tiles that fade away under a mask"></div><figcaption>Shapes cut by <code>clip-path</code> and masks</figcaption></figure>
     <figure><div class="clip"><video src="media/loader.mp4" poster="media/loader.jpg" width="1280" height="440" muted loop playsinline preload="none" aria-label="A Lottie animation plays"></video></div><figcaption>A Lottie file</figcaption></figure>
   </div>
-  <p class="not">The samples of that day, drawn by 0.12.1.</p>
-  <p>SVG came at lunch, and by dinner a page could turn, clip, mask and play a Lottie file. A path costs the GPU what a letter does,
+  <p class="not">The samples of those versions, drawn by 0.12.1.</p>
+  <p>SVG came in 0.6, and by 0.10 a page could turn, clip, mask and play a Lottie file. A path costs the GPU what a letter does,
     so an icon in every row of a list is fine.</p>
 </section>
 
@@ -206,12 +205,11 @@ card.css:5:3: <em>warning[unsupported-property]</em>: `float` isn't supported an
       <tr><th scope="row">Point at a button</th><td>0.06 times</td><td>0.06 times</td></tr>
     </tbody>
   </table>
-  <p>The second column is a day and a half and 109 versions after the first. Most of those did one small thing: make room once instead of ten times,
+  <p>Most versions between those two did one small thing: make room once instead of ten times,
     read a style once, don't draw a letter again if it only moved. Opening the page went from 75,900 allocations to 12,800.</p>
   <p>And when nothing changes, Ruin does next to nothing. That was the first goal on the list, and 0.12.8 already met it: a tenth of a
     microsecond for a still page.</p>
-  <p class="not">CPU time for a frame, on GitHub's machines with no graphics card. Each column is one run on one machine, measured later with today's
-    test. Opening a page is still the race Ruin loses.</p>
+  <p class="not">CPU time for a frame, on GitHub's machines with no graphics card. Each column is one run on one machine, with today's test. Opening a page is still the race Ruin loses.</p>
   <p class="go"><a href="https://azazel-labs.github.io/Ruin/history/">The versions since, on a chart</a></p>
 </section>
 
@@ -219,11 +217,11 @@ card.css:5:3: <em>warning[unsupported-property]</em>: `float` isn't supported an
   <h2>Two changes of mind</h2>
   <p class="quote">“Writing our own would be months for a worse result.”</p>
   <p>That's the first design document on layout, the part that decides where every box goes. Ruin used
-    <a href="https://github.com/DioxusLabs/taffy">taffy</a>, an excellent library. On December 5, less than six days later, 0.15.50
-    took a copy of taffy into Ruin, cut it down to what Ruin needed and began to change it. It wasn't worse, and it didn't take
-    months, but only because taffy was that good to start from.</p>
-  <p>The same document said no floats. Three hours after the copy, Ruin ran 6,800 layout tests for the first time, and half of them
-    passed. By one in the morning it had floats.</p>
+    <a href="https://github.com/DioxusLabs/taffy">taffy</a>, an excellent library. Then 0.15.50
+    took a copy of taffy into Ruin, cut it down to what Ruin needed and began to change it. The result wasn't worse, but only because
+    taffy was that good to start from.</p>
+  <p>The same document said no floats. 0.15.56 ran 6,800 layout tests for the first time, and half of them passed. 0.15.75 had
+    floats.</p>
   <table>
     <thead><tr><th scope="col">Layout tests passed, of 6,800</th><th scope="col">Passed</th></tr></thead>
     <tbody>
@@ -235,7 +233,7 @@ card.css:5:3: <em>warning[unsupported-property]</em>: `float` isn't supported an
 </section>
 
 <section class="feature" id="also">
-  <h2>Also from that week</h2>
+  <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>Scrolling</h3><p>0.13: moving a list rewrites one number on the GPU, however long the list is.</p></li>
     <li><h3>Lists of any length</h3><p>0.14 keeps only a screenful of rows, and fills them again as you scroll.</p></li>
@@ -259,7 +257,7 @@ card.css:5:3: <em>warning[unsupported-property]</em>: `float` isn't supported an
     <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/changelog-0.1-0.199.md">Full changelog</a>
       <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
       <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
-    <p>The picture at the top is the one the first version drew of itself. Times are Eastern.</p>
+    <p>The picture at the top is the one the first version drew of itself.</p>
   </div>
 </footer>
 
