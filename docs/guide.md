@@ -227,7 +227,8 @@ buffer and pipeline has a label. `Renderer::set_debug_name` names a renderer's f
 In Tracy, the same blocks are GPU zones beside Ruin's CPU stages: `cargo xtask tracy examples/map.html` opens both,
 and [profiling.md](profiling.md) says how to do it in an app. A game can show its own frame times, costliest elements
 and rebuilds in its window, shipped builds included, with [the perf overlay](perf-overlay.md) (**Perf** in the
-playground's toolbar).
+playground's toolbar). The playground's **Record to fix** records the page as you use it, then says what was slow and what
+to change ([inspector.md](inspector.md)).
 On DX12 the blocks are always there; on Vulkan, start with `WGPU_DEBUG=1` so wgpu turns on debug labels. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
@@ -1015,8 +1016,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
   `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
-  C. Ruin's own window sets the last two for every page as the user has them in the system: less motion on Windows, macOS
-  and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
+  C. Ruin's own window, and [the engine integrations](engines.md#what-the-player-set-in-their-system), set the last two for every
+  page as the user has them in the system: less motion on Windows, macOS and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
   style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
@@ -1146,8 +1147,12 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
-out (`default-features = false`, with the other defaults named, or `--no-default-features --features api,threads,screen`
-for the C library) and you ship neither; a page with a formula says so in a diagnostic.
+out (`default-features = false`, with the other defaults named, or `--no-default-features --features
+api,threads,screen,settings` for the C library) and you ship neither; a page with a formula says so in a diagnostic.
+
+The feature `settings` lets a program with a window of its own, such as a game engine, keep its pages to what the user set in
+their system: `doc.follow_user_settings()`, each frame ([more](engines.md#what-the-player-set-in-their-system)). Ruin's
+window has it already.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard, or on phones with JNI (Android) and clipboard-rs (iOS). Without it the window keeps a clipboard of its own. Either way
@@ -1432,7 +1437,8 @@ can't tell which it's on, so it has a plain look unless the host says (`Document
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
 another host says so with `Document::set_media_preferences`. On a desktop this page, like any other, also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
-open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
+open; another host calls `Document::follow_user_settings` (the feature `settings`) for them, or says so itself with
+`Document::set_user_settings`. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
 wider once it's on them. Breeze's always show.
 
@@ -1929,6 +1935,25 @@ its Automotive images. It has been played in that emulator only, not in a real c
   first press after that takes hold of the page. The Back button lets go of the page first, so the knob can reach the
   car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
 - A page with [the native style](#the-native-style) turns dark at night with the car.
+
+### A TV
+
+Android TV and Google TV run an Android app of Ruin's too. [Lamplight](../examples/tv) is one, with rows of shows and a
+player: `cargo xtask android --run examples/tv` opens it on the TV or TV emulator that's connected. It has run in Google's
+emulator only, not on a real TV yet.
+
+- **A remote is a keyboard** with arrows, Enter and Back. The arrows move the focus to what's in that direction, with no
+  code, among what Tab reaches: a `button`, a link, `tabindex="0"`. A list with `navkeys="app"` leaves them to the app,
+  as the sample's rows do to remember where each was left.
+- **`:focus-visible` has to be seen from the couch.** There's no pointer and no hover: the sample's show grows and gets a
+  bright edge.
+- **Sizes:** a page is 960 by 540 pixels on every TV, whatever its resolution. Keep 48px from the sides and 27px from the
+  top and bottom, which some TVs cut off, and letters at 14px or more. The sample's tests measure its page.
+- **Back** goes to where the user came from, and from the first screen out of the app. Google Play checks that.
+- The manifest's activity has the `LEANBACK_LAUNCHER` category and the app a banner, or the home screen doesn't list it.
+  `android.hardware.touchscreen` must be marked as not required.
+- The TV sleeps in the middle of a film unless the app asks it not to: the sample does while a show plays, and stops
+  asking when it's paused.
 
 ### Electronic paper
 
@@ -2892,7 +2917,9 @@ for shape in doc.shapes() {
   line drawn along them, or 0 when they're filled.
 - `outline.solid(bevel)` gives it thickness: the triangles of a front, a back and the sides between them, with the front's edge
   sloped by `bevel` so that it catches the light. Its z goes from 0 to 1, to scale to any thickness. It needs no document, and
-  takes up to a few milliseconds, so make them on a thread that no frame waits for.
+  takes up to a few milliseconds for a hundred curves and longer for more, so make them on a thread that no frame waits for. An
+  outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times, gives an
+  empty one.
 - `shape.clip` is where a shape shows when a list that scrolls, say, cuts it off. One that's cut off whole isn't listed.
 - One with a gradient has the average of its colors. Shadows, blurred text, pictures and emoji, effects and what's drawn in
   perspective aren't listed, and a `filter` or a `mask` doesn't change what is.

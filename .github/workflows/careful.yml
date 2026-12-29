@@ -164,7 +164,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: rustup toolchain install && rustup target add aarch64-linux-android
+      - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
       - name: Install what Bevy and macroquad build against
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
       - name: Build the last release's samples with it

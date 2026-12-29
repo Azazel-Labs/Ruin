@@ -66,6 +66,11 @@ pub struct RuinView {
     #[var(set = set_on_screen_keyboard)]
     #[export]
     on_screen_keyboard: bool,
+    /// Tell the page what the player set in their system: less motion (`prefers-reduced-motion`), more contrast
+    /// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color. Turn it off for a game that
+    /// has settings of its own for them.
+    #[export]
+    follow_user_settings: bool,
     keyboard: Keyboard,
     pub(crate) touch: crate::touch::Touch,
     access: Access,
@@ -109,6 +114,7 @@ impl IControl for RuinView {
             touch_device: 0,
             touch_haptics: true,
             on_screen_keyboard: false,
+            follow_user_settings: true,
             keyboard: Keyboard::default(),
             touch: Default::default(),
             access: Access::default(),
@@ -350,6 +356,9 @@ impl RuinView {
             gpu.scene = scene;
         }
         self.textures.flush(page);
+        if self.follow_user_settings {
+            page.doc.follow_user_settings();
+        }
         let wrong = self.data.flush(&mut page.doc);
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());

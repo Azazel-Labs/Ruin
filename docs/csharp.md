@@ -161,7 +161,8 @@ for (int i = 0; i < shapes.Length; i++)
 ```
 
 `Solid` gives an outline thickness, as triangles for a mesh, with its front's edge sloped by as much as you say. It takes up to a
-few milliseconds and needs no document, so call it on a thread that no frame waits for.
+few milliseconds for a hundred curves and longer for more, and needs no document, so call it on a thread that no frame waits
+for. An outline with far more in it than a letter or an icon has no triangles.
 
 Points, places and colors are `System.Numerics`' `Vector2`, `Matrix3x2` and `Vector4`.
 

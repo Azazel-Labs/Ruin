@@ -9267,6 +9267,8 @@ css/css-position/multicol/vrl-ltr-rtl-in-multicols.tentative.html
 css/css-position/nested-inline-abspos-child-with-siblings.html
 css/css-position/nested-inline-abspos-child.html
 css/css-position/overlay/backdrop-outside-top-layer.html
+css/css-position/position-absolute-center-001.html
+css/css-position/position-absolute-center-002.html
 css/css-position/position-absolute-center-003.html
 css/css-position/position-absolute-center-004.html
 css/css-position/position-absolute-center-006.html

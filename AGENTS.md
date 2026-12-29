@@ -36,7 +36,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - The dependencies are glyphux-gpu, pixelsmelt (`ruin::image`'s reader of every image file and decoder of blocks, over png, zune-jpeg, image-webp,
   fdeflate and ruzstd: a kind of file Ruin should read is added there), png and image-webp themselves (what the `ruin` command and a terminal write), wgpu (the newest,
   and with the feature `wgpu-30` the one Bevy has: what differs between them is behind `cfg(feature = "wgpu")`), bytemuck, winit (the host), jni (the window on
-  Android alone, which has it through winit), objc2 with objc2-ui-kit and objc2-quartz-core (in the tree through wgpu), and clipboard-rs (the window on iOS alone), windows and objc2-app-kit (the window on Windows and macOS, for the user's settings; in the tree through wgpu and arboard; on Linux Ruin speaks D-Bus itself, `window/settings/portal.rs`), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), unicode-segmentation (where characters end, `ruin_css::grapheme`; in the tree through winit), rayon-core
+  Android alone, which has it through winit), objc2 with objc2-ui-kit and objc2-quartz-core (in the tree through wgpu), and clipboard-rs (the window on iOS alone), windows and objc2-app-kit (`ruin::settings` on Windows and macOS, for the window and feature `settings`; in the tree through wgpu and arboard; on Linux Ruin speaks D-Bus itself, `settings/portal.rs`), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), unicode-segmentation (where characters end, `ruin_css::grapheme`; in the tree through winit), rayon-core
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), gilrs (gamepads in the window, feature `gamepads`), accesskit with accesskit_winit (screen readers, feature
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,
   feature `tracy`), softbuffer (the CPU's pixels into a window) with raw-window-handle (feature `surface`), termina and signal-hook (a terminal's modes and signals, feature `terminal`), and drm, input, libseat, xkbcommon and rustix (Linux with no window system, feature
@@ -135,6 +135,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   their times don't settle a question about the GPU: the profiling PC's do, once it's on, for any branch pushed
   here (bench/history/README.md, "A machine of your own"). Never register a self-hosted runner with this repository,
   which is public.
+- **One PC of ours runs the hopper's quick Linux checks,** each in a virtual machine that is deleted after it (the runner
+  group `ruin-builder`). `ci.yml` says which and when, and without the repository variable `RUIN_BUILDER` they all run at
+  GitHub. Never send it a pull request's job, one with a secret or write access, or one that builds or publishes what
+  others download.
 - Ruin's stages are marked with `profiling::scope!("ruin ...")` (docs/profiling.md). A new stage, or a slow path one can
   fall into, gets one, but not what runs for every box or glyph. `ruin-css` has none, as
   `ruin-macros` runs it too: mark where it's called.
@@ -156,6 +160,8 @@ Work is checked in to the `hopper`, main moves up to what passes there, and comm
   notes: edit neither.
 - A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
   note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
+- **A release starts only on the maintainer's go,** which is for one commit and one release. Never run `python
+  scripts/gauntlet.py go` without their word for that very release, and quote it.
 - **When a release fails a check or its review, check in a fix,** with a test that would have caught it. It goes on with
   those fixes alone once they're on main and someone names them: `python scripts/gauntlet.py fixed COMMIT...`.
 - Run CI or the Nightly on your branch only for what they alone would see, such as a change for macOS or a device: each run

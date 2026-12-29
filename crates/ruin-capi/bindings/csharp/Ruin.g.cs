@@ -6716,6 +6716,23 @@ namespace Ruin
         public static extern RuinChange ruin_document_set_media_preferences(RuinDocument* doc, RuinMediaPreferences preferences);
 
         /// <summary>
+        /// Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast
+        /// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark
+        /// (`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the
+        /// system once a second, for all the documents that call it.
+        ///
+        /// Windows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its
+        /// settings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
+        /// yourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those
+        /// to something else than the system says stays. A game with settings of its own for all of this needn't call it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_follow_user_settings(RuinDocument* doc);
+
+        /// <summary>
         /// Reads the document's host preferences. On error returns defaults and sets the thread's last status.
         /// Live reload through `ruin_document_keep_state_from` carries these preferences to the replacement document.
         ///
@@ -14417,8 +14434,9 @@ namespace Ruin
         //         draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
         //     }
         //
-        // For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds, so copy the
-        // outline and call it on a thread that no frame waits for, and show the letter once it's there.
+        // For a mesh with thickness, `ruin_shape_outline_solid` makes the triangles. It takes up to a few milliseconds for a hundred
+        // curves and longer for more, so copy the outline and call it on a thread that no frame waits for, and show the letter once
+        // it's there.
 
         /// <summary>
         /// A letter, or any other character with an outline. Its units are ems, with y up, from its place on the baseline.
@@ -14471,8 +14489,10 @@ namespace Ruin
         /// by `bevel`, in the outline's own units, so that it catches the light, and by less in corners too tight for that; 0
         /// leaves it square. A line with a width (`stroke`) is as wide as that.
         ///
-        /// It needs no document, and any thread may call it. It takes up to a few milliseconds, so make them on a thread that no frame
-        /// waits for, and keep them by their shape's `key`.
+        /// It needs no document, and any thread may call it. It takes up to a few milliseconds for a hundred curves and longer for
+        /// more, so make them on a thread that no frame waits for, and keep them by their shape's `key`. An outline with far more in
+        /// it than a letter or an icon, such as a line that crosses itself thousands of times, is too much: `corner_count` and
+        /// `index_count` are then 0, as for one with nothing to fill.
         ///
         /// Safety:
         /// `outline` is null or an outline whose arrays are as long as it says; `out` is null or writable.

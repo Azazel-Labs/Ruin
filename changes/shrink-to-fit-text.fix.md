@@ -1,0 +1,1 @@
+A box as wide as its content (a float, `width: fit-content`, an absolute one, an item that isn't stretched) takes all the room there is when its text wraps, as in a browser, where it was as wide as its longest line. Text in one that sits in the middle may start further left: `text-align: center` centers its lines.

@@ -2,7 +2,8 @@
 # Measures several refs back to back on one machine, so the differences between them exclude the runner. Each ref
 # is checked out beside the harness, has the harness laid over it (overlay.sh) and is built; then every built ref
 # runs the preparation suite once a round, the rounds interleaved and alternating in direction (A B C, C B A,
-# A B C, ...), so a machine that speeds up or slows down during the job moves every ref alike. Each ref also runs
+# A B C, ...), so a machine that speeds up or slows down during the job moves every ref alike. The rounds run on a
+# thread of each of two cores (two-cores.sh). Each ref also runs
 # the memory suite once (counted, not timed) and the stages suite once (--stages, a separate run, as timing the
 # stages costs a little).
 #
@@ -78,7 +79,7 @@ done
 bench() {
   local i="$1"
   shift
-  (cd "$work/ref-$i/bench" && "$work/bin/ruin-bench-$i$exe" "$@")
+  (cd "$work/ref-$i/bench" && "$harness/bench/history/two-cores.sh" "$work/bin/ruin-bench-$i$exe" "$@")
 }
 
 failed=()

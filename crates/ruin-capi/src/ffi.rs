@@ -428,6 +428,7 @@ pub extern "C" fn ruin_build() -> RuinStr {
         feature!("inspector"),
         feature!("math"),
         feature!("screen"),
+        feature!("settings"),
         feature!("threads"),
         feature!("tracy"),
         feature!("tracy-lan"),

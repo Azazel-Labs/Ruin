@@ -90,6 +90,9 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
             &package,
             "-c",
             "android.intent.category.LAUNCHER",
+            // A TV's.
+            "-c",
+            "android.intent.category.LEANBACK_LAUNCHER",
             "1",
         ];
         said(sdk.adb().args(open))?;

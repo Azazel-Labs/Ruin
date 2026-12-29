@@ -3,7 +3,7 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 
-use crate::document::Mirror;
+use crate::document::{ColorScheme, Mirror};
 
 use winit::event::MouseScrollDelta;
 
@@ -887,6 +887,30 @@ fn the_page_hears_only_what_changed_about_the_system() {
     assert_eq!(kinds(heard.changes(now, density)), [false, false, false, true, false]);
     now.dimmed = true;
     assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false, true]);
+}
+
+#[test]
+fn the_page_hears_the_users_settings_and_the_options_own_win() {
+    use crate::document::Contrast;
+    let now = UserSettings {
+        reduced_motion: Some(true),
+        contrast: Some(Contrast::More),
+        text_scale: Some(1.25),
+        ..UserSettings::default()
+    };
+    for (media_preferences, follows) in [(None, true), (Some(MediaPreferences::default()), false)] {
+        let options = Options {
+            media_preferences,
+            ..Options::default()
+        };
+        let doc = Document::from_html("p", "<p>Hi</p>");
+        let mut page = Page::new(PathBuf::from("no-such-page"), options, doc);
+        page.input(Input::Settings(now));
+        let heard = page.doc.media_preferences();
+        assert_eq!(heard.reduced_motion, follows);
+        assert_eq!(heard.contrast == Contrast::More, follows);
+        assert_eq!(page.doc.env_variables().text_scale, 1.25);
+    }
 }
 
 #[test]

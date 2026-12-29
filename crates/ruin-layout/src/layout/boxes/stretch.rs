@@ -131,6 +131,13 @@ impl Boxes {
                 if l.size.width + margins > inner - SAME {
                     return f32::INFINITY;
                 }
+                // So may one whose text wraps or is fitted to it (`text-fit`), which grows with more room.
+                let node = &self.nodes[index(k)];
+                let text = matches!(node.kind, Kind::Text(_) | Kind::TextBox(..));
+                if text && node.stretch_from == f32::INFINITY && ks.size.width == crate::flow::Dimension::fit_content()
+                {
+                    return f32::INFINITY;
+                }
                 from = from.max(l.size.width + margins + SAME);
             } else {
                 let k_from = self.nodes[index(k)].stretch_from;

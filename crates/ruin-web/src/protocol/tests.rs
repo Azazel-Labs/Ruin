@@ -136,6 +136,7 @@ fn every_message() -> Vec<Message> {
         Message::OnScreenKeyboard(true),
         Message::Inspector(true),
         Message::Inspector(false),
+        Message::Record(true),
         Message::PerfOverlay(true),
         Message::PerfOverlay(false),
         Message::Access(true),
@@ -154,6 +155,11 @@ fn every_message() -> Vec<Message> {
         Message::Density {
             css_px_per_inch: 150.0,
             source: "guessed".into(),
+        },
+        Message::Prefers {
+            reduced_motion: true,
+            contrast: Contrast::NoPreference,
+            color_scheme: ColorScheme::Dark,
         },
         Message::Edit {
             seq: 0,

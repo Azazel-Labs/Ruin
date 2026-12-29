@@ -1,8 +1,10 @@
 //! What drawing the prepared list asks of the GPU, counted: render passes, draws, instances, and the fragments
 //! each kind of instance shades, its quad as the vertex stage places it, inside its pass.
 
+use super::heat::of_count;
 use super::*;
 use crate::paint::edges::TileGrid;
+use crate::paint::heat::heat;
 
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
 pub const KIND_NAMES: [&str; 15] = [
@@ -219,35 +221,14 @@ impl Overdraw {
         self.counts.iter().copied().max().unwrap_or(0)
     }
 
-    /// A heat map of the counts, RGBA8 row by row, on a fixed scale so maps of different frames compare: black
-    /// for none, then blending through dark blue (1), blue (2), cyan (4), green (6), yellow (8), orange (12),
-    /// red (16) and magenta (24) to white at 32 or more.
+    /// A heat map of the counts, RGBA8 row by row, on a fixed scale so maps of different frames compare. It's the
+    /// colors of metal getting hotter, evenly brighter for each doubling: black for none, deep red (1 to 2), red (4),
+    /// orange (8 to 12), yellow (16 to 24), and white at 32 or more.
     pub fn heat_map(&self) -> Vec<u8> {
-        const RAMP: [(u32, [u8; 3]); 10] = [
-            (0, [0, 0, 0]),
-            (1, [20, 24, 110]),
-            (2, [30, 70, 220]),
-            (4, [0, 190, 220]),
-            (6, [40, 190, 70]),
-            (8, [235, 225, 40]),
-            (12, [245, 140, 20]),
-            (16, [215, 25, 30]),
-            (24, [200, 40, 200]),
-            (32, [255, 255, 255]),
-        ];
-        let color = |n: u32| {
-            let k = RAMP.iter().rposition(|s| s.0 <= n).unwrap_or(0);
-            let Some(&(to, b)) = RAMP.get(k + 1) else {
-                return RAMP[k].1;
-            };
-            let (from, a) = RAMP[k];
-            let t = (n - from) as f32 / (to - from) as f32;
-            std::array::from_fn(|c| (f32::from(a[c]) + (f32::from(b[c]) - f32::from(a[c])) * t).round() as u8)
-        };
         self.counts
             .iter()
             .flat_map(|&n| {
-                let [r, g, b] = color(n);
+                let [r, g, b] = heat(of_count(n));
                 [r, g, b, 255]
             })
             .collect()

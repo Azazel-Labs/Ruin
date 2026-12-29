@@ -4,8 +4,8 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Pebble, Raspberry Pi Pico, TI-89 and Stream Deck examples, the C API with its examples and Python over it, the HLSL shaders, that the bench
-# builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
+# Game Boy Advance, Pebble, Raspberry Pi Pico, Flipper Zero, TI-89, Stream Deck, smart glasses and Cloud Phone examples, the C API with
+# its examples and Python over it, the HLSL shaders, that the bench builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
 # nightly.yml.
 #
 # Work is checked in to the hopper, where only the quick jobs run, those whose `if` doesn't leave it out, and main moves
@@ -13,6 +13,12 @@ name: CI
 # any branch where someone starts this by hand. One run at a time goes on in the hopper, and what comes in meanwhile
 # shares the next. So the quick ones ought to take ten minutes, and half of GitHub's 20 machines, as a release under way
 # needs the others. `find.yml` runs single jobs on single commits, to find the one that broke them.
+
+# A PC of ours takes the longer of the hopper's quick jobs while it's there (`look`). Each gets a virtual machine that is
+# deleted after it, and that has this repository's code and a build of main already: `clean: false` keeps those, and
+# there's no cache to fetch. A pull request never goes there, nor does a job with a secret, one that writes anything, or
+# what a release is checked or built by. A job that is run again goes to GitHub, and all of them do once the repository's
+# variable RUIN_BUILDER is deleted.
 
 on:
   push:
@@ -55,8 +61,12 @@ jobs:
     if: ${{ !inputs.jobs || contains(inputs.jobs, ' look ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       spared: ${{ steps.look.outputs.spared }}
+      pc: ${{ steps.pc.outputs.pc }}
     steps:
       - uses: actions/checkout@v7
         if: endsWith(github.ref, '/hopper')
@@ -68,6 +78,45 @@ jobs:
       - id: look
         if: endsWith(github.ref, '/hopper')
         run: python3 -B scripts/look.py "refs/remotes/origin/${GITHUB_REF_NAME%hopper}main" >> "$GITHUB_OUTPUT" || true
+      # The name to ask for our PC by, or nothing, and then GitHub's machines are used. Each push to the hopper gives the PC
+      # three empty jobs too (pc.yml). It's off, or hasn't three machines free, when it hasn't done the last of those by now.
+      - id: pc
+        if: >-
+          vars.RUIN_BUILDER && github.ref == 'refs/heads/hopper' && contains('push workflow_dispatch', github.event_name) &&
+          github.run_attempt == 1 && !inputs.commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ vars.RUIN_BUILDER }}
+        run: |
+          for _ in 1 2 3 4 5 6 7 8; do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pc.yml/runs?branch=hopper&per_page=1" --jq '
+              .workflow_runs[0] | if .status != "completed" then "waits"
+              elif .conclusion == "success" and now - (.updated_at | fromdate) < 3600 then "ran" else "none" end') || last=none
+            echo "The PC's last empty jobs: $last"
+            if [ "$last" != waits ]; then break; fi
+            sleep 5
+          done
+          if [ "$last" = ran ]; then echo "pc=$PC" >> "$GITHUB_OUTPUT"; fi
+
+  # Until our PC has begun all it was given. When it doesn't, this stops the run, and the hopper asks GitHub's machines
+  # for the rest (scripts/pc.py).
+  pc:
+    needs: look
+    if: ${{ (!inputs.jobs || contains(inputs.jobs, ' pc ')) && needs.look.outputs.pc && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PC: ${{ needs.look.outputs.pc }}
+        run: python3 -B scripts/pc.py "$GITHUB_RUN_ID" "$PC"
 
   # What's written, rather than what's built, so whatever changed.
   words:
@@ -92,12 +141,13 @@ jobs:
           python3 -B scripts/changes.py --check
           python3 -B -m unittest discover -s scripts
 
-  quality:
+  # What the code looks like, which needs no build: a slip shows within a minute.
+  style:
     needs: look
     if: >-
-      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' quality ')) || contains(inputs.jobs, ' quality '))
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' style ')) || contains(inputs.jobs, ' style '))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,9 +163,6 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/actionlint"
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - name: Keep Rust files under 1500 lines
         run: python3 scripts/long-files.py
@@ -136,6 +183,26 @@ jobs:
           "$RUNNER_TEMP/ruin-draw-roots"
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
           "$RUNNER_TEMP/ruin-image-selectors"
+
+  quality:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' quality ')) || contains(inputs.jobs, ' quality '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       # All features include Linux with no window system, which builds with these libraries' headers.
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
@@ -150,15 +217,6 @@ jobs:
           (cd plugins/setup && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
           sh -n plugins/setup.sh
           python3 -B scripts/plugins.py --crates crates
-      # Each of ruin's features must build on its own, and it must with none.
-      - name: Build each of ruin's features alone
-        run: |
-          cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math screen im bind derive components browser web \
-            widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
-            echo "-- $feature"
-            cargo check -p ruin --no-default-features --features "$feature" --locked
-          done
       - name: Build the viewer without its development inspector
         run: |
           cargo check -p ruin --features cli --locked
@@ -200,6 +258,38 @@ jobs:
       # 0.219.0 and 0.220.0 have no docs there: a feature needed a library that docs.rs lacks and this machine has.
       - name: Build the published crates' docs with only what docs.rs has
         run: python3 -B scripts/docs_rs.py
+
+  # Each of ruin's features must build on its own, and it must with none.
+  features:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' features ')) || contains(inputs.jobs, ' features '))
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          clean: false
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The window reads gamepads with libudev, and Linux with no window system builds with the others.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
+      - name: Build each of ruin's features alone
+        run: |
+          cargo check -p ruin --no-default-features --locked
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math screen im bind derive components browser web \
+            widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
+            echo "-- $feature"
+            cargo check -p ruin --no-default-features --features "$feature" --locked
+          done
 
   # Cargo.lock's crates against deny.toml: no known security hole (rustsec.org), only licenses as free to use as Ruin's,
   # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
@@ -249,15 +339,18 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' breaking ')) || contains(inputs.jobs, ' breaking '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
           # The releases' tags: which notes are new, and the last release's ruin.h.
           fetch-depth: 0
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check that the C API's version goes up when it breaks
         run: python3 -B scripts/abi.py
       - name: Check that each mark raised since the last release has its reason and the maintainer's OK
@@ -277,17 +370,21 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' conformance ')) || contains(inputs.jobs, ' conformance '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
       - name: Check compatibility inventory and report
         run: |
@@ -314,7 +411,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Build ThorVG's reference renderer
         run: |
           command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
@@ -340,19 +437,23 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' smoke ')) || contains(inputs.jobs, ' smoke '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       # And the Rust of docs/binding.md, whose C is the c-api job's.
@@ -383,7 +484,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install the screen and input libraries
         run: |
           sudo apt-get update
@@ -431,6 +532,13 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
+      # The nightly uses it in Google's TV emulator, with a remote's keys.
+      - name: Check the sample for TVs
+        working-directory: examples/tv
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
       # The nightly uses it in real terminals.
       - name: Check the sample for terminals
         working-directory: examples/terminal
@@ -457,7 +565,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install Xvfb
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
       - name: Test Ruin without a GPU
@@ -526,11 +634,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.targets }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check Ruin for each console, with no window and no GPU code
         if: matrix.homebrew
         env:
           RUSTC_BOOTSTRAP: 1
+          # Some crates' build scripts read that, so one folder for this and the other platforms has each compile the
+          # other's crates again.
+          CARGO_TARGET_DIR: target/consoles
         run: |
           for target in $TARGETS; do
             cargo check -Z build-std=std,panic_abort -p ruin -p ruin-capi --no-default-features --features ruin-capi/api \
@@ -540,7 +651,7 @@ jobs:
         if: ${{ !matrix.homebrew }}
         run: |
           crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
-          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/api
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
               # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),
@@ -566,7 +677,7 @@ jobs:
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
   # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
   # browser's GPU process ends. Then a page used by touch, mouse and keyboard, and the VR page in a pretended headset,
-  # which must do what they should. A few samples with WebGL 2 too, which browsers without WebGPU get.
+  # which must do what they should.
   web:
     needs: look
     if: >-
@@ -584,16 +695,12 @@ jobs:
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       # The version Cargo.lock has: the tool and the crate must match.
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@0.2.130
       - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
-      # The site above with a second build in it, which this makes.
-      - name: Open it with WebGL 2
-        if: success() || failure()
-        run: node scripts/web-draws.mjs --webgl --software --out "$RUNNER_TEMP/web-draws-webgl"
       - name: Use it by touch, mouse and keyboard
         if: success() || failure()
         run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
@@ -612,8 +719,36 @@ jobs:
           name: web-drawings
           path: |
             ${{ runner.temp }}/web-draws/*.png
-            ${{ runner.temp }}/web-draws-webgl/*.png
             ${{ runner.temp }}/web-draws/cast/*.png
+          if-no-files-found: ignore
+
+  # The same samples with WebGL 2, which browsers without WebGPU get: a second build, so a job of its own.
+  webgl:
+    needs: look
+    if: >-
+      !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' webgl ')) || contains(inputs.jobs, ' webgl '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --webgl --software --out "$RUNNER_TEMP/web-draws"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webgl-drawings
+          path: ${{ runner.temp }}/web-draws/*.png
           if-no-files-found: ignore
 
   # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by
@@ -643,7 +778,7 @@ jobs:
           workspaces: |
             examples/playdate
             examples/small
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check what small devices share
         working-directory: examples/small
         run: |
@@ -693,7 +828,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/gba
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo fmt --all --check
       - run: |
           cargo clippy --lib --test run --examples --locked -- -D warnings
@@ -730,7 +865,7 @@ jobs:
           workspaces: |
             examples/3ds
             examples/3ds/game
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Get devkitPro's tools
         working-directory: .
         run: docker run --rm devkitpro/devkitarm:20260610 tar -cC /opt devkitpro | sudo tar -xC /opt
@@ -771,7 +906,7 @@ jobs:
           workspaces: |
             examples/vita
             examples/vita/game
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Get VitaSDK
         run: docker run --rm --entrypoint tar vitasdk/vitasdk:nightly-20261227 -cC /usr/local vitasdk | sudo tar -xC /usr/local
       - name: Get cargo-vita
@@ -814,7 +949,7 @@ jobs:
           workspaces: |
             examples/psp
             examples/psp/game
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Get cargo-psp
         working-directory: .
         run: |
@@ -855,7 +990,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/pebble
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo fmt --all --check
       - run: |
           cargo clippy --workspace --lib --locked -- -D warnings
@@ -885,7 +1020,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/pico
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo fmt --all --check
       - run: cargo clippy --lib --test run --locked -- -D warnings
       - run: cargo test --locked
@@ -907,6 +1042,37 @@ jobs:
             examples/pico/target/emulator/*.ppm
           if-no-files-found: ignore
 
+  # The Flipper Zero example: its page compiled by Ruin and its screens checked, and the app for the device. The nightly
+  # plays it in an emulator.
+  flipper:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' flipper ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/flipper
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/flipper
+            examples/flipper/board
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the Flipper
+        working-directory: examples/flipper/board
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+
   # The Stream Deck example, as a Stream Deck gets it: the kernel believes that one is plugged in, and each key has to
   # show its part of the page after every frame. Then the program itself runs on it.
   streamdeck:
@@ -927,7 +1093,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/streamdeck
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
@@ -965,7 +1131,7 @@ jobs:
             examples/calculator
             examples/calculator/pack
             examples/calculator/ti89
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: for part in . pack ti89; do (cd $part && cargo fmt --all --check); done
       - run: |
           cargo clippy --lib --test run --locked -- -D warnings
@@ -984,6 +1150,93 @@ jobs:
             examples/calculator/ti89/target/elemdata.89y
           if-no-files-found: error
 
+  # The smart glasses example: its page compiled by Ruin and its screens checked, then used in Chrome as Meta says to test
+  # an app for its glasses, and in Even's own simulator, where each pixel must be the ones `cargo test` drew.
+  glasses:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' glasses ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/glasses
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/glasses
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version its Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --features g2 --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --features g2 --locked
+      - name: Build it for both
+        run: |
+          npm ci --ignore-scripts --prefix g2
+          node build.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Chrome
+        run: node ray-ban/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Use it in Even's simulator
+        if: success() || failure()
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb xauth libwebkit2gtk-4.1-0 libasound2t64
+          xvfb-run -a node g2/check.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: glasses-screens
+          path: |
+            examples/glasses/target/tmp/*.ppm
+            examples/glasses/target/ray-ban/*.ppm
+            examples/glasses/target/g2/*.ppm
+          if-no-files-found: ignore
+
+  # The Cloud Phone example, in Chrome set up like the phone: its till worked by the phone's keys, on both sizes of screen.
+  cloud-phone:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' cloud-phone ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/cloud-phone
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/cloud-phone
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: node build.mjs
+      - name: Use it by the phone's keys
+        run: node check.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cloud-phone-screens
+          path: examples/cloud-phone/out/shots/*.png
+          if-no-files-found: ignore
+
   # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
   # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
   # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
@@ -992,17 +1245,21 @@ jobs:
     needs: look
     if: >-
       !cancelled() && ((!inputs.jobs && !contains(needs.look.outputs.spared, ' c-api ')) || contains(inputs.jobs, ' c-api '))
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.run_attempt == 1 && needs.look.outputs.pc || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
+          clean: false
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - if: runner.environment == 'self-hosted'
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check that the header and the bindings are current
         run: cargo run --locked -p ruin-capi-gen -- --check
       - run: cargo build --release --locked -p ruin-capi
@@ -1067,7 +1324,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check what it depends on
         run: |
           # On every platform's behalf, and without what only builds it (procedural macros).
@@ -1147,7 +1404,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       # A screen for the windows, and the headers they read gamepads with.
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev xvfb xauth libxkbcommon-x11-0
       - run: cargo test -p ruin-app --locked
@@ -1203,7 +1460,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: bench
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - run: cargo check --manifest-path bench/Cargo.toml --locked
       - name: Check its scenes with the last release
         env:
@@ -1233,7 +1490,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: msrv-${{ steps.msrv.outputs.rust }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked
@@ -1241,9 +1498,11 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [look, words, quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web, playdate,
-      gba, n3ds, vita, psp, pebble, pico, streamdeck, calculator, c-api, c-api-lean, python, hlsl, bench, msrv]
-    if: always() && github.actor == 'github-actions[bot]' && !inputs.commit
+    needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
+      web, webgl, playdate, gba, n3ds, vita, psp, pebble, pico, flipper, streamdeck, calculator, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
+    if: >-
+      always() && !inputs.commit &&
+      (github.actor == 'github-actions[bot]' || github.triggering_actor == 'github-actions[bot]' || cancelled())
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

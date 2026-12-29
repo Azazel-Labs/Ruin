@@ -437,6 +437,7 @@ struct RuinMediaPreferences {
     bool forced_colors;
 };
 RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
+RuinChange ruin_document_follow_user_settings(RuinDocument *doc);
 RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
 

@@ -104,6 +104,7 @@ Add a `RuinView` to a scene and set its properties:
 | `page` | The HTML file. `res://` and `user://` paths work, and the page's stylesheets, images and animations load from beside it. |
 | `gpu` | Draw on the `RenderingDevice` (the default). Off, or when the device can't be had (the Compatibility renderer), the page is drawn by Ruin's CPU renderer into an `ImageTexture`. |
 | `zoom` | CSS pixels to device pixels. The page is laid out at the node's size divided by it. |
+| `follow_user_settings` | Tell the page [what the player set in their system](../../docs/engines.md#what-the-player-set-in-their-system) (the default): less motion, more contrast, the text size and the accent color. Off, for a game with settings of its own for them. |
 | `on_screen_keyboard` | Type on Ruin's on-screen keyboard, which opens on the page and a gamepad can type on: turn it on for a console or a TV. Off (the default), a text field opens the system's own keyboard on a phone or a tablet. |
 | `touch_device` | The gamepad that the page's [touch controls](#touch-controls) play as, by Godot's number for it: 0 unless you say, and -1 for none. |
 | `touch_haptics` | Tick a phone's motor as a finger presses a touch control (the default). An Android export needs the VIBRATE permission for it. |

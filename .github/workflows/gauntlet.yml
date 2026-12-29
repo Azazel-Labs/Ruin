@@ -1,11 +1,11 @@
 name: Gauntlet
 
 # Moves commits from the hopper to a release (RELEASING.md): main moves up to what passed the quick checks in the hopper,
-# and what didn't is found and undone. Once a note in changes/ waits, a release commit on main's newest goes to
-# `stabilize`, where the whole suite and then the careful checks run, and is then tagged
+# and what didn't is found and undone. Once the maintainer says go for a commit on main, it goes to `stabilize` with a
+# release commit on top, where the whole suite and then the careful checks run, and is then tagged
 # and published on GitHub and crates.io. scripts/gauntlet.py decides what's due from what GitHub says now, so
 # this can run at any time and as often as it likes: whenever a check ends, whenever a careful review says what
-# it found, and twice an hour in case one of those was missed. The run's summary says where everything stands.
+# it found or the maintainer says go, and twice an hour in case one of those was missed. The run's summary says where everything stands.
 #
 # To stop every release, disable this workflow (Actions → Gauntlet → ... → Disable workflow). To try a change to it, run
 # it by hand with `rehearsal` on: it then uses the branches dev/rehearsal/hopper, main and stabilize, and
@@ -32,7 +32,7 @@ jobs:
   step:
     if: >-
       github.repository == 'Azazel-Labs/Ruin' &&
-      (github.event_name != 'status' || github.event.context == 'Careful review') &&
+      (github.event_name != 'status' || github.event.context == 'Careful review' || github.event.context == 'Go') &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 15

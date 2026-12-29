@@ -429,7 +429,7 @@ export class Host {
     }
     this.fallBackFor(message);
     const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
-    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll" || tag === "access";
+    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll" || tag === "access" || tag === "prefers";
     if (!this.ruin) {
       // A start tells Ruin the settings and the page first: what was meant for the page before is moot.
       if (setting) {

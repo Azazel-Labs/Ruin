@@ -754,7 +754,7 @@ What goes over the link:
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
 
-**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Pebble, TI-89)
+**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89)
 have no `Document`, so no `FrameCapture` either. They have a small module of their own, which says where the boxes are,
 which of them were drawn again and why, how long that took, and what's on the screen: `ruin_small::inspect` on the
 device, 4 KB of the Playdate's program, and
@@ -1246,13 +1246,21 @@ color preference; `(prefers-color-scheme)` is true for either value. Reduced mot
 comparisons are invalid/unknown, including under negation. They work in nested queries and sheet attributes.
 
 The application supplies platform settings or its own overrides on the document-owning thread. The core
-does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
+does not poll the OS unless it's asked to (below), infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
 page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
 right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
-dark look nobody tried would come up in half of one. On
+dark look nobody tried would come up in half of one. That's `Document::set_user_settings(UserSettings)`: each of its
+fields is `None` where the system doesn't say, and the page remembers what it was last told, so that one an app or a game
+set to something else stays (`document/user_settings.rs`).
+
+A host with a window of its own calls `Document::follow_user_settings` each frame, with the feature `settings`
+(`ruin_document_follow_user_settings` in C). `src/settings.rs` reads the system once a second for every page that calls it,
+and asks it for no callbacks, as an engine may let go of the library that Ruin is in: once no page follows it, no thread or
+handler of it is left. The engine integrations call it; the playground sends what the browser's media queries say
+(`Message::Prefers`). On
 phones the window also sets the safe area insets and text scale below. It asks Android through JNI
 (`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
 (`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
@@ -1852,7 +1860,9 @@ passes and the composites growing them back draw with a fragment shader of their
 so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
 case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only
 where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
-full size, including input outside the requested image that a filter brings into view.
+full size, including input outside the requested image that a filter brings into view. It takes only the taps that have
+something to read, for the pixels that show. From a reach of 256 pixels on, it slides sums of five cosines along instead
+of taking hundreds of taps for each pixel (`paint/cpu/blur.rs`), whose work doesn't grow with the reach.
 
 `filter` and `backdrop-filter` transitions and keyframes interpolate each function's arguments before combining them. Shorter lists
 pad with the matching identity functions; incompatible function orders switch at the midpoint of a keyframe
@@ -2845,12 +2855,12 @@ classes a page names its parts with) followed by the system's own sheet, all in 
 - Light and dark come from winit on Windows, macOS and the web, from the settings portal on Linux, and from the system
   itself on Android and iOS, as the text size does.
 - On Windows the window reads the accent color, the text size and whether animations are on from
-  `Windows.UI.ViewManagement.UISettings` (`window/settings.rs`), through the `windows` crate, whose calls to it are
+  `Windows.UI.ViewManagement.UISettings` (`src/settings.rs`), through the `windows` crate, whose calls to it are
   safe. Windows tells of a change on a thread of its own, which wakes the window's. What an app set itself
   (`Options::media_preferences`) stays.
 - A Mac's accent color and Reduce Motion come from AppKit through `objc2-app-kit`, read again when the window is back
   in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
-  (a small client of Ruin's own, `window/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
+  (a small client of Ruin's own, `src/settings/portal.rs`) and listens to it: `color-scheme`, `accent-color`,
   `contrast` and `reduced-motion`, and GNOME's text size and animation setting.
 - A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
   the Mac (`Document::place_pickers`), and under the select elsewhere.
@@ -3716,6 +3726,12 @@ differences, not a claim of complete browser compatibility. The
   between the keys included, and sends the keys that `Renderer::redrawn` covers. Its keys are touches, each by a user of its
   own. CI runs it over USB against a virtual one (Linux's `uhid`); no real one has been tried, so how fast one takes
   pictures in isn't known. Decks of other sizes, their knobs and their touch strips aren't covered.
+- **Smart glasses:** [the sample](../examples/glasses/README.md) has its page compiled ahead of time, as the other small
+  devices do (`examples/small`), since all of Ruin takes too long to download over the glasses' link. Meta Ray-Ban Display
+  runs it in its browser, in a canvas. For the Even Realities G2, a page on the phone draws, brings colors to 16 levels of
+  light and sends the four pictures that fill the screen, each only when it changed. CI compares every pixel in Chrome and
+  in Even's simulator. No real pair has been tried: whether Meta's browser runs WebAssembly isn't documented, and how fast
+  a G2 takes pictures in isn't known.
 - **A page shown somewhere else:** the feature `cast` ([guide](cast.md)). It's one stream with different players at its
   end: a browser's (`player.js`, for OBS and Twitch) and Ruin's own (`cast::Player`). The tree keeps a list of the nodes
   touched since the last look (`ruin-css`'s `dom::touched`, off until something watches), and `cast::Source` compares
@@ -3723,6 +3739,9 @@ differences, not a claim of complete browser compatibility. The
   numbered and in order; a list that grew too long, or another document, compares everything. Tests make random changes
   and compare the player's page and pixels with the source's after each, for someone who came late too. Canvases, 3D
   views and app-drawn controls don't go. A binary form of a step, the C API and the engines remain open.
+- **Cloud Phone:** [the sample](../examples/cloud-phone/README.md) puts a `cast::Source` and `player.js` in one web page, so
+  that the browser on Cloud Phone's servers draws text and boxes of its own rather than a canvas. Focus goes beside the
+  steps, by `Source::id`. WebAssembly runs there; the sample has run only in Chrome set up like the phone.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a

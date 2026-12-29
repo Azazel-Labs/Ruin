@@ -23,7 +23,8 @@ class Pretend:
         self.marks = {}
         self.hours = 1
         self.alarms = 0
-        self.why = None
+        # Most of these tests are of a maintainer who says go whenever there's something new.
+        self.wanted = True
 
     def alarm(self, sha, why=None):
         self.alarms += 1
@@ -61,10 +62,12 @@ class Pretend:
         return old if workflow != "ci.yml" and self.runs.get((workflow, old)) == PASSED else None
 
     def mark(self, name):
+        if self.wanted and name.startswith("go"):
+            return self.branches["main" if name == "go" else f"stable/{name[3:]}"]
         return self.marks.get(name)
 
-    def paused(self):
-        return self.why
+    def waiting(self, sha):
+        return ("0.6.0", {"a.new.md": "A."}, None) if self.notes else None
 
     def age(self, sha):
         return datetime.timedelta(hours=self.hours)
@@ -214,9 +217,16 @@ class Steps(unittest.TestCase):
         del repo.marks["faulty"]
         self.assertEqual(repo.steps()[0], "stabilize=release1")
 
-    def test_a_pause_keeps_the_next_from_starting_and_lets_the_one_under_way_go_on(self):
-        repo = self.started()
-        repo.why = "The lost speed comes back first"
+    def test_a_go_is_for_one_release_with_its_fixes(self):
+        repo = Pretend()
+        repo.wanted = False
+        repo.land("b")
+        self.assertEqual(repo.steps(2), [])
+        repo.marks["go"] = "b"
+        # What lands after the commit that has the go isn't in it.
+        repo.land("c")
+        self.assertEqual(repo.steps()[0], "stabilize=release1")
+        self.assertEqual(repo.behind["release1"], "b")
         repo.ends("release1", PASSED, "ci.yml", "nightly.yml")
         self.assertIn("run careful.yml on stabilize", repo.steps())
         repo.ends("release1", FAILED, "careful.yml")
@@ -226,10 +236,45 @@ class Steps(unittest.TestCase):
         repo.steps()
         repo.ends("release1b", PASSED, "careful.yml")
         self.assertIn("publish 0.6.0 release1b", repo.steps())
-        repo.land("c")
         self.assertEqual(repo.steps(2), [])
-        repo.why = None
+        repo.marks["go"] = "c"
         self.assertEqual(repo.steps()[0], "stabilize=release2")
+
+    def test_starting_again_from_all_of_main_takes_a_new_go(self):
+        repo = self.started()
+        repo.wanted = False
+        repo.marks["go"] = "b"
+        repo.ends("release1", FAILED, "nightly.yml")
+        repo.land("c")
+        repo.land("fix")
+        repo.marks["retry"] = "fix"
+        self.assertEqual(repo.steps(2), [])
+        # Not one for a commit without the fix.
+        repo.marks["go"] = "c"
+        self.assertEqual(repo.steps(2), [])
+        repo.marks["go"] = "fix"
+        self.assertEqual(repo.steps()[0], "stabilize=release2")
+
+    def test_a_go_doesnt_bring_back_a_mistake_that_was_fixed_since(self):
+        repo = Pretend()
+        repo.wanted = False
+        repo.land("b")
+        repo.land("fix")
+        repo.marks |= {"go": "b", "mended": "fix"}
+        self.assertEqual(repo.steps(2), [])
+        repo.marks["go"] = "fix"
+        self.assertEqual(repo.steps()[0], "stabilize=release1")
+
+    def test_an_urgent_fix_waits_for_a_go_too(self):
+        repo = Pretend()
+        repo.wanted = False
+        repo.branches["stable/0.5"] = "s"
+        repo.versions["s"] = "0.5.1"
+        repo.runs |= {("ci.yml", "s"): PASSED, ("careful.yml", "s"): PASSED}
+        repo.marks["go-0.5"] = "a"
+        self.assertEqual(repo.steps(2), [])
+        repo.marks["go-0.5"] = "s"
+        self.assertEqual(repo.steps(), ["publish 0.5.1 s"])
 
     def test_a_review_stops_one_that_is_still_in_the_suite(self):
         repo = self.started()
@@ -501,6 +546,46 @@ class Fixes(unittest.TestCase):
         self.fixed([self.land("tests/b.rs", "1")])
         self.assertIsNone(self.repo.mark("faulty"))
         self.assertEqual(self.repo.git("diff", "--name-only", faulty, self.repo.mark("retry")), "tests/b.rs")
+
+    def go(self, commit, words="Yes, out with it"):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gauntlet.go(self.repo, commit, words)
+        return out.getvalue()
+
+    def test_a_go(self):
+        with self.assertRaisesRegex(SystemExit, "0.6.0 is under way"):
+            self.go("HEAD")
+        self.repo.git("tag", "v0.6.0", self.release)
+        with self.assertRaisesRegex(SystemExit, "in a release already"):
+            self.go(self.release)
+        words = self.land("b.rs", "1")
+        with self.assertRaisesRegex(SystemExit, "Nothing in changes/"):
+            self.go(words)
+        faulty = self.land("changes/b.new.md", "**B is here.** It's new.")
+        with self.assertRaisesRegex(SystemExit, "neither on main"):
+            self.go(self.write("c.rs", "1"))
+        with self.assertRaisesRegex(SystemExit, "in which words"):
+            self.go(faulty, " ")
+        self.repo.set_mark("faulty", faulty)
+        with self.assertRaisesRegex(SystemExit, "comes first"):
+            self.go(faulty)
+        fix = self.land("tests/a.rs", "1")
+        self.fixed([fix])
+        with self.assertRaisesRegex(SystemExit, f"doesn't have {fix[:8]}, which fixes what a review found"):
+            self.go(faulty)
+        self.assertIsNone(self.repo.mark("go"))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            gauntlet.waiting(self.repo)
+        self.assertRegex(out.getvalue(), rf"^Ruin 0\.7\.0, from main's {fix[:8]}: 1 notes \(1 new\), the first of 20\d\d-\d\d-\d\d\n")
+        self.assertIn(f"- B is here.\n\nAll of it, in a checkout of main: python scripts/changes.py\n\nWhen the maintainer says so: python scripts/gauntlet.py go {fix[:8]}", out.getvalue())
+        self.assertIn("0.7.0 goes out", self.go(fix))
+        self.assertEqual((self.repo.mark("go"), self.said[fix, gauntlet.GO]), (fix, "success"))
+
+    def test_a_go_for_an_urgent_fix(self):
+        fix = self.write("Cargo.toml", '[workspace.package]\nversion = "0.5.1"')
+        self.repo.git("push", "--quiet", "origin", "HEAD:refs/heads/stable/0.5")
+        self.assertIn("0.5.1 goes out", self.go(fix))
+        self.assertEqual(self.repo.mark("go-0.5"), fix)
 
     def test_a_mistake_that_landed_after_the_stopped_one_holds_the_next(self):
         faulty = self.land("b.rs", "1")

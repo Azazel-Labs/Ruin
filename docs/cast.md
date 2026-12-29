@@ -12,6 +12,7 @@ It's one stream, whatever is at the other end:
 | OBS, a phone, a second screen | `ruin::cast::Host`, a small web server in the app | The browser player, which the host serves |
 | A Twitch extension, a website | Your own server, which passes them on | The browser player, in your page |
 | A thin client: the same UI in a program with no game | Your game's own network | `ruin::cast::Player`, in another Ruin |
+| The same web page, where a browser should draw it | Nothing: Ruin is there too, as WebAssembly | The browser player, in that page |
 
 It's the feature `cast`. Nothing listens until the app says so.
 
@@ -113,6 +114,26 @@ source.answer(&mut game, user, &Ask::from_json(&received)?);
 - A field shows what's typed at once, and then what the app made of it.
 - An answer does only what that element does for a player: an element that's disabled, hidden or never sent takes
   nothing. Which user it's from is yours to say, from who is at the end of that connection.
+
+## With both ends in one web page
+
+Ruin as WebAssembly draws a page into a canvas. Where a browser should draw it instead, put a `Source` and the browser
+player in the same web page: Ruin has the page and what it does, and the browser's own text and boxes show it. [The Cloud
+Phone sample](../examples/cloud-phone/README.md) does this, for a service whose servers send a phone drawing commands.
+
+Focus isn't in a step, as each end has its own. Here both ends are one person's, so say which element has it after each
+step, and give it the browser's:
+
+```rust
+// In Rust: the number the player has for the element with the focus.
+source.id(document.focused(User::FIRST)?)
+```
+
+```js
+player.nodes.get(focused)?.focus({ preventScroll: true });
+```
+
+Keys go to Ruin alone. Call `preventDefault` on the ones it takes, or Enter clicks the element in the browser too.
 
 ## On Twitch
 

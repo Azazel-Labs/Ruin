@@ -10,11 +10,13 @@
     python scripts/gauntlet.py verdict pass "..."   # a maintainer's own word on the commit under way, claimed or not
     python scripts/gauntlet.py review --landed --take    # the same for what landed on main and nobody has reviewed
     python scripts/gauntlet.py fixed COMMIT...      # what stopped a release is fixed by these commits on main
+    python scripts/gauntlet.py waiting              # what the next release would have, for the maintainer to decide on
+    python scripts/gauntlet.py go COMMIT "..."      # release that commit of main's: the maintainer said so, in these words
 
 Work is checked in to the hopper, and main moves up to what passes there (scripts/hopper.py), so main always works.
 
-One candidate is under way at a time. When there's none and changes/ has a note no release had, main's newest commit goes
-to `stabilize` with a "Release X.Y.Z" commit on top (scripts/changes.py). That commit passes CI and the whole suite there,
+One candidate is under way at a time, and none starts before the maintainer says so: a go names a commit on main and is good
+for one release. That commit goes to `stabilize` with a "Release X.Y.Z" commit on top (scripts/changes.py). That commit passes CI and the whole suite there,
 then the careful checks and the review, and is tagged and published. What gets to main meanwhile goes together in the next
 one. A candidate that fails stays where it is until someone says which commits on main fix it (`fixed`). It then starts
 over with only those added, so that nothing new can go wrong, and the review has only them to look at. The release's own
@@ -45,6 +47,8 @@ CLAIM = datetime.timedelta(hours=3)
 STUCK = datetime.timedelta(hours=8)
 # The status that a review of what landed leaves, and the name of its claim.
 LANDED, LANDING = "Reviewed as it landed", "landing"
+# The status that keeps the maintainer's words on the commit they said go for.
+GO = "Go"
 # What a fix has to bring one of: a change to a file of tests, or a line that begins a test.
 TESTS = re.compile(r"(^|/)tests?(/|\.rs$)|(^|/)test_[^/]+\.py$|_tests?\.\w+$|^conform/|^scripts/careful/|^scripts/web-[^/]+\.mjs$")
 # What is only read, or only moves releases, and what CI alone checks. A commit that differs from one before it in these
@@ -214,8 +218,8 @@ class GitHub:
         return PASSED if said == "success" else FAILED
 
     # What's kept between steps, each a ref that anyone can read: refs/review/retry is the commit that `fixed` said to go on
-    # with, refs/review/faulty the commit of main's that a review found a mistake in, and refs/review/landed the last one
-    # that was reviewed as it landed.
+    # with, refs/review/faulty the commit of main's that a review found a mistake in, refs/review/mended the last that fixed
+    # one, refs/review/landed the last one that was reviewed as it landed, and refs/review/go the one to release.
     def mark(self, name):
         """The commit refs/review/NAME is at, or None."""
         ref = f"refs/review/{self.prefix}{name}"
@@ -224,12 +228,18 @@ class GitHub:
             self.git("fetch", "--quiet", "origin", ref)
         return found[0] if found else None
 
-    def paused(self):
-        """Why no release may start (RELEASING.md, To pause releases), or None."""
-        sha = self.tip("main")
-        if not self.git("ls-tree", sha, "scripts/PAUSED"):
-            return None
-        return self.git("show", f"{sha}:scripts/PAUSED") or "it doesn't say why"
+    def waiting(self, sha):
+        """What a release of `sha` would have, as (its version, its notes, the day the first of them landed), or None."""
+        with self.checkout(sha) as tree:
+            repo = changes.Repo(tree)
+            planned = changes.plan(repo)
+            if not planned:
+                return None
+            version, notes, _ = planned
+            log = self.git("log", "--reverse", "--diff-filter=A", "--name-only", "--format=%x00%cs", f"{repo.tags()[-1]}..{sha}", "--", "changes/")
+            days = [day for day, *files in (part.split() for part in log.split("\0") if part.strip())
+                    if any(os.path.basename(f) in notes for f in files)]
+            return version, notes, days[0] if days else None
 
     def set_mark(self, name, sha):
         """Moves it to `sha`, or takes it away."""
@@ -383,6 +393,10 @@ class GitHub:
                 return
         sys.exit(f"GitHub took {workflow}'s run on {branch} and doesn't list it")
 
+    def resume(self, run):
+        """Runs what's left of a run that was stopped. False when GitHub won't, as when nothing of it had begun."""
+        return not subprocess.run(["gh", "run", "rerun", str(run), "--repo", REPO, "--failed"]).returncode
+
     def publish(self, sha, version):
         """Tags `sha`; the workflow makes the release of the tag it's told of (GITHUB_OUTPUT)."""
         if REHEARSAL:
@@ -409,6 +423,10 @@ class Watcher:
 
     def start(self, workflow, branch, sha):
         self.say(f"Would run {workflow} on {branch}")
+
+    def resume(self, run):
+        self.say(f"Would run what's left of {run}")
+        return True
 
     def alarm(self, sha, why=None):
         self.say("Would raise the alarm, if it hasn't been")
@@ -468,16 +486,21 @@ def stable(repo, say):
         if state != PASSED:
             say(f"CI on it: {state}")
         elif careful(repo, say, branch, sha, reviewed=False) == PASSED:
+            if repo.mark(go_of(branch)) != sha:
+                say(f"It has passed, and waits for the maintainer: gauntlet.py go {sha[:8]} \"their words\"")
+                continue
             say(f"Publishing {version}")
             repo.publish(sha, version)
             return
 
 
-def step(repo, say=print, reviewed=REVIEWED):
-    """Does whatever is due now."""
-    repo.fetch()
-    stable(repo, say)
-    hopper.step(repo, say)
+def go_of(branch):
+    """The mark that says what of a stable/X.Y branch may go out."""
+    return f"go-{branch.removeprefix('stable/')}"
+
+
+def where(repo):
+    """(The release under way, or None, and what `fixed` said to go on with instead, or None)."""
     tip = under_way = repo.tip("stabilize")
     if under_way and repo.tagged(repo.version(under_way)):
         under_way = None
@@ -485,6 +508,31 @@ def step(repo, say=print, reviewed=REVIEWED):
     # What `fixed` said counts once.
     if retry and (tip and repo.follows(retry, tip) or repo.tagged(repo.version(retry)) == retry):
         retry = None
+    return under_way, retry
+
+
+def unfit(repo, sha, retry):
+    """Why main's `sha` can't be released, or None."""
+    if repo.follows(sha, repo.tip("stabilize")):
+        return "is in a release already"
+    for mark, what in ((repo.mark("mended"), "what a review found"), (retry, "what stopped the last one")):
+        if mark and not repo.follows(mark, sha):
+            return f"doesn't have {mark[:8]}, which fixes {what}"
+    return None
+
+
+def counted(notes):
+    """`notes` as "12 notes (1 breaking, 4 new, 7 fix)"."""
+    kinds = [changes.NAME.fullmatch(n)[2] for n in notes]
+    return f"{len(notes)} notes (" + ", ".join(f"{kinds.count(k)} {k}" for k in changes.KINDS if k in kinds) + ")"
+
+
+def step(repo, say=print, reviewed=REVIEWED):
+    """Does whatever is due now."""
+    repo.fetch()
+    stable(repo, say)
+    hopper.step(repo, say)
+    under_way, retry = where(repo)
     if under_way and not retry:
         version = repo.version(under_way)
         say(f"{version} ({under_way[:8]}) is under way")
@@ -512,11 +560,14 @@ def step(repo, say=print, reviewed=REVIEWED):
     if faulty := repo.mark("faulty"):
         say(f"Nothing starts until what a review found in {faulty[:8]} is fixed on main, and someone says so: gauntlet.py fixed COMMIT...")
         return
-    if why := repo.paused():
-        say(f"No release starts while scripts/PAUSED is on main: {why}")
+    # The next one starts when the maintainer says so, and is made of the commit they named.
+    sha = repo.mark("go")
+    if not sha or (why := unfit(repo, sha, retry)):
+        if sha and not repo.follows(sha, repo.tip("stabilize")):
+            say(f"{sha[:8]} has a go, and {why}: it takes a new one")
+        waits = repo.waiting(repo.tip("main"))
+        say(f"{waits[0]} waits for the maintainer, with {counted(waits[1])}: gauntlet.py waiting" if waits else "Nothing in changes/ waits for a release")
         return
-    # Start the next one, from main's newest, which the hopper's checks have passed on.
-    sha = repo.tip("main")
     made = repo.cut(sha)
     if not made:
         say("Nothing in changes/ waits for a release")
@@ -525,6 +576,64 @@ def step(repo, say=print, reviewed=REVIEWED):
     say(f"Starting {version} from main's {sha[:8]}")
     if repo.push({"stabilize": candidate}):
         run_stage(repo, say, "The full suite", "stabilize", candidate, SUITE)
+
+
+def waiting(repo):
+    """Prints what the next release would have, so that the maintainer can say whether it's time."""
+    repo.fetch()
+    sha = repo.tip("main")
+    waits = repo.waiting(sha)
+    if not waits:
+        print("Nothing in changes/ waits for a release")
+        return
+    version, notes, day = waits
+    print(f"Ruin {version}, from main's {sha[:8]}: {counted(notes)}" + (f", the first of {day}" if day else ""))
+    named = {n: changes.NAME.fullmatch(n) for n in sorted(notes)}
+    if breaks := [m[1] for m in named.values() if m[2] == "breaking"]:
+        print(changes.wrap("Something breaks in: " + ", ".join(breaks), "\n", ""))
+    # The headlines, each a sentence in bold.
+    if heads := [h for n, m in named.items() for text in changes.render(m[2], notes[n])[0] for h in re.findall(r"^\*\*(.+?)\*\*", text, re.S)]:
+        print("\nIts headlines:\n" + "\n".join(changes.wrap(h) for h in heads))
+    print("\nAll of it, in a checkout of main: python scripts/changes.py")
+    under_way, retry = where(repo)
+    faulty = repo.mark("faulty")
+    if under_way and not retry:
+        print(f"\n{repo.version(under_way)} is under way, and this one comes after it")
+    elif faulty:
+        print(f"\nIt can't start before what a review found in {faulty[:8]} is fixed: gauntlet.py fixed COMMIT...")
+    else:
+        print(f"\nWhen the maintainer says so: python scripts/gauntlet.py go {sha[:8]} \"their words\"")
+
+
+def go(repo, commit, words):
+    """Says that the maintainer wants `commit` released, in their `words`: one of main's, or the end of a stable/X.Y branch."""
+    repo.fetch()
+    sha = repo.git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    branch = next((b for b in repo.stable() if repo.tip(b) == sha), None)
+    if not words.strip():
+        sys.exit("Say in which words the maintainer said so")
+    if branch:
+        version, name = repo.version(sha), go_of(branch)
+        if repo.tagged(version):
+            sys.exit(f"{version} is out already")
+    else:
+        if not repo.follows(sha, repo.tip("main")):
+            sys.exit(f"{sha[:8]} is neither on main nor the end of a stable branch")
+        under_way, retry = where(repo)
+        if under_way and not retry:
+            sys.exit(f"{repo.version(under_way)} is under way. A go is for one release: say it once that one is out")
+        if faulty := repo.mark("faulty"):
+            sys.exit(f"What a review found in {faulty[:8]} comes first: gauntlet.py fixed COMMIT...")
+        if why := unfit(repo, sha, retry):
+            sys.exit(f"{sha[:8]} {why}")
+        waits = repo.waiting(sha)
+        if not waits:
+            sys.exit("Nothing in changes/ waits for a release there")
+        version, name = waits[0], "go"
+    repo.set_mark(name, sha)
+    # This starts the Gauntlet.
+    repo.say_status(sha, GO, "success", words)
+    print(f"{version} goes out once all of its checks pass, made of {sha[:8]}")
 
 
 def waits_for_review(repo, take):
@@ -654,9 +763,13 @@ def fixed(repo, commits, newest=False, made=None, untested=None):
     if old:
         repo.set_mark("retry", main if newest else made)
         print(f"{repo.version(old)} goes on as " + (f"main's newest, {main[:8]}" if newest else f"{made[:8]}: {old[:8]} with its fixes"))
+        if newest:
+            print("That's a new release, so it takes a go: gauntlet.py waiting")
     if faulty and old and not newest and not repo.follows(faulty, old):
         print(f"What a review found in {faulty[:8]}, which isn't in it, still holds the release after it: once that's fixed on main, say so too")
     elif faulty:
+        # First, so that no go for a commit without the fix can slip through between the two.
+        repo.set_mark("mended", commits[-1] if commits else main)
         repo.set_mark("faulty", None)
         print(f"What a review found in {faulty[:8]} no longer holds the next release")
     print(f"The next step is within half an hour, or now: gh workflow run gauntlet.yml --repo {REPO} --ref main")
@@ -680,6 +793,10 @@ def options():
     done.add_argument("--newest", action="store_true", help="start again from all that's on main, not only the fixes")
     done.add_argument("--as", dest="made", metavar="COMMIT", help="go on with this one, which has the fixes added by hand")
     done.add_argument("--untested", metavar="WHY", help="why a fix has no test")
+    sub.add_parser("waiting", help="what the next release would have")
+    said = sub.add_parser("go", help="release a commit, once the maintainer has said so")
+    said.add_argument("commit", help="one on main, or the end of a stable/X.Y branch")
+    said.add_argument("words", help="what they said")
     return ap.parse_args()
 
 
@@ -692,6 +809,10 @@ def main():
         return verdict(repo, args.word, args.why, args.claim, args.commit)
     if args.command == "review":
         return (landed_review if args.landed else waits_for_review)(repo, args.take)
+    if args.command == "waiting":
+        return waiting(repo)
+    if args.command == "go":
+        return go(repo, args.commit, args.words)
     if args.command == "fixed":
         return fixed(repo, args.commits, args.newest, args.made, args.untested)
     lines = []

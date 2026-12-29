@@ -78,5 +78,5 @@ Ruin is [MIT-0](LICENSE), and what you contribute is too.
 
 ## When it ships
 
-Once it's merged, your change goes through two more rounds of checks by itself, and out as a new version on GitHub and
-crates.io, often the same day. [RELEASING.md](RELEASING.md) has the details.
+Once it's merged, your change waits on main for the next release, which starts when the maintainer says so. It goes through
+two more rounds of checks by itself, and out as a new version on GitHub and crates.io. [RELEASING.md](RELEASING.md) has the details.

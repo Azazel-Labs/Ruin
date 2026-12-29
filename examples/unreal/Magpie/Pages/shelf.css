@@ -1,0 +1,4 @@
+body { width: 620px; height: 960px; }
+#tray { position: absolute; left: 20px; top: 40px; width: 580px; height: 880px; border-radius: 44px; background: #2f7f7b; --depth: 58; --bevel: 12; --rough: .42; }
+#heading { position: absolute; left: 44px; top: 20px; font-size: 40px; line-height: 52px; letter-spacing: 3px; color: #f2e8d2; --raise: 4; }
+#well { position: absolute; left: 24px; top: 84px; width: 532px; height: 772px; border-radius: 24px; border: 10px solid #b9bcc0; background: #191714; --depth: 2; --bevel: 1; --metal: 1; --rough: .3; --rim: 12; }

@@ -1,14 +1,14 @@
 # Releasing Ruin
 
 Nobody makes a release by hand. A change is checked in to the `hopper` with a note that says what it means for someone
-using Ruin. From there it goes to `main` and then through `stabilize`, each more careful than the last, and is published
-at once, on GitHub and crates.io, when it's through.
+using Ruin. From there it goes to `main`. When the maintainer [says go](#the-go), main goes through `stabilize`, which is
+more careful still, and is published at once, on GitHub and crates.io, when it's through.
 
 ```mermaid
 flowchart LR
     dev["<b>dev/…</b><br/>your work"] -->|"check in"| hopper["<b>hopper</b><br/>the quick checks<br/>about 10 minutes"]
     hopper -->|"it passed"| main["<b>main</b>"]
-    main -->|"a note waits, and<br/>nothing is under way"| stabilize["<b>stabilize</b><br/>the whole suite, on every platform<br/>and in the engines, then the careful<br/>checks, and the careful review"]
+    main -->|"the maintainer<br/>says go"| stabilize["<b>stabilize</b><br/>the whole suite, on every platform<br/>and in the engines, then the careful<br/>checks, and the careful review"]
     stabilize -->|"the same commit"| out(["GitHub and crates.io"])
 ```
 
@@ -28,14 +28,15 @@ you touched pass on your computer, check it in:
 python scripts/hopper.py
 ```
 
-It rebases the branch on the hopper's newest, sees that the notes and every Cargo.lock are right (`python scripts/locks.py
---fix` mends a stale one), pushes, and waits to tell you what became of it. That takes 10 to 30 minutes, so let it run in
+It rebases the branch on the hopper's newest, sees that the notes, every Cargo.lock (`python scripts/locks.py --fix` mends a
+stale one) and the like are right, pushes, and waits to tell you what became of it. That takes 10 to 30 minutes, so let it run in
 the background, or say `--no-wait`. There's no need to run CI on your branch first, nor for anyone to approve it. Check in
 pieces as they're finished: there's no bundle to wait for. From a fork, open a pull request.
 
 - **It's on main**: done. The branch is deleted for you a day later.
 - **It was taken off**: it says which check failed, with a link. Fix it on the same branch with a commit on top, and run the
-  script again. It brings back what was undone, with your fix.
+  script again. It brings back what was undone of what you checked in from the same checkout, with your fix. From another
+  one, name each commit: `--back COMMIT`.
 
 When someone using Ruin would notice the change, the same commit adds a file to [`changes/`](changes/README.md):
 
@@ -59,8 +60,9 @@ it fails:
 
 1. The jobs that failed run again on some of the commits since main, on main itself, and on the newest
    ([find.yml](.github/workflows/find.yml)), until the first commit that fails them is known.
-2. That one is undone by a commit that names it, along with later ones only when they touch the same files. Its own commit
-   gets a red `Hopper` status.
+2. That one is undone by a commit that names it. Three later ones at most go along, and only those it doesn't come out
+   without; when that isn't enough, it stays in, and the Gauntlet fails once so that someone mends it on top. What came in
+   since and touches the same files is tried first, as it may be the mend. The commit gets a red `Hopper` status.
 3. The quick checks run on what's left, and main moves on.
 
 Nobody is blamed when the commit passes on a second try, which means that the check is flaky, or when main fails too, such
@@ -73,6 +75,10 @@ such as after a change to one of those: `gh workflow run ci.yml --ref dev/NAME`.
 
 When all that's in the hopper and not yet on main is documents, only the jobs that read them run, and main moves on in a
 few minutes ([scripts/look.py](scripts/look.py) lists which). A file that it doesn't list runs them all.
+
+The longer quick jobs run on a PC of ours when it has three machines free, and on GitHub's machines otherwise. When it goes
+off before it has begun them all, the run is stopped after a quarter of an hour and goes on at GitHub
+([scripts/pc.py](scripts/pc.py)). Deleting the repository's variable `RUIN_BUILDER` sends everything to GitHub.
 
 ### Branches
 
@@ -153,10 +159,32 @@ changing anything:
 python scripts/gauntlet.py
 ```
 
-When nothing is under way and a note waits, it puts a "Release X.Y.Z" commit on main's newest, with the version, the lock
-files and the changelog, and pushes that to `stabilize`. What gets to main after that goes together in the next release.
+When a commit on main has the maintainer's go and nothing is under way, it puts a "Release X.Y.Z" commit on that one, with
+the version, the lock files and the changelog, and pushes that to `stabilize`. What came to main after the commit goes
+together in the next release.
 The release's own commit isn't on main. Once it's out, a merge in the hopper brings its version and changelog there.
-Only this workflow moves main and `stabilize`.
+Only this workflow moves main and `stabilize`. When a batch changes a workflow and the hopper has another change of one
+since, main waits for the next batch, as GitHub doesn't let a workflow's token push a workflow that no branch has.
+
+### The go
+
+main collects until the maintainer wants a release. To see what one would have, its version and since when it waits:
+
+```sh
+python scripts/gauntlet.py waiting
+```
+
+And to start it, with the commit that printed and what the maintainer said:
+
+```sh
+python scripts/gauntlet.py go COMMIT "their words"
+```
+
+- A go is for that commit and for one release. What came to main since isn't in it.
+- It needs no second one for its fixes, when a check or the review stops it. Starting again from all of main does.
+- [An urgent fix](#an-urgent-fix) needs one as well.
+- Only who may push to this repository can give it. An agent gives it on the maintainer's word alone, and in their words,
+  which stay with the commit as its `Go` status.
 
 ### When a check fails
 
@@ -174,7 +202,7 @@ at.
 
 - When they don't go onto it by themselves, add them by hand on a branch of the commit that was stopped, and say `fixed
   --as BRANCH`.
-- `fixed --newest` starts again from all that's on main instead.
+- `fixed --newest` drops it, to start again from all that's on main, with [a new go](#the-go).
 - A fix that no test can catch says why: `--untested "why"`.
 - When the check itself was at fault, run its failed jobs again, and the release goes on from there.
 
@@ -195,10 +223,7 @@ on your own word, which counts over any review:
 python scripts/gauntlet.py verdict pass "Looked at it myself"
 ```
 
-**To pause releases,** check in `scripts/PAUSED`, a file that says why. The one under way still goes out, and work goes
-on landing, but no other starts until the file is gone.
-
-**To hold every release,** the one under way too, disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
+**To hold the release under way,** disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
 
 **A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
 one that hung), the Gauntlet runs those again: once, or up to seven times while no runner is free. The Nightly retry
@@ -215,8 +240,8 @@ python scripts/changes.py --cut --patch         # X.Y.1: the version, the lock f
 git commit -am "Release X.Y.1" && git push
 ```
 
-It needs CI and the careful checks, about an hour in all, and neither the whole suite nor the careful review. It goes
-out past whatever is on its way from main, whose next release has its changelog section too. It must change nothing
+It needs CI and the careful checks, about an hour in all, and neither the whole suite nor the careful review. When they
+have passed it waits for [the maintainer's go](#the-go), with the branch's last commit as the one it names. It goes out past whatever is on its way from main, whose next release has its changelog section too. It must change nothing
 that people's code uses: CI fails a patch that does.
 
 ## What a release is

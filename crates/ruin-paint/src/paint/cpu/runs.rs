@@ -54,7 +54,13 @@ impl Raster {
                 stroke.to_bits(),
             );
             if let Some(mask) = cache.get(&key) {
-                self.mask(mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
+                self.mask(
+                    mask,
+                    (ox as i32).saturating_add(mask.x),
+                    (oy as i32).saturating_add(mask.y),
+                    c,
+                    None,
+                );
                 continue;
             }
             let mask = blur_mask(
@@ -65,7 +71,13 @@ impl Raster {
                 },
                 blur,
             );
-            self.mask(&mask, ox as i32 + mask.x, oy as i32 + mask.y, c, None);
+            self.mask(
+                &mask,
+                (ox as i32).saturating_add(mask.x),
+                (oy as i32).saturating_add(mask.y),
+                c,
+                None,
+            );
             if !self.shared && self.keeps(size_of_val(&*mask.cov)) {
                 // Kept with the cache held only here, so it isn't copied.
                 drop(cache);

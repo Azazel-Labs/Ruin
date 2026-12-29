@@ -362,3 +362,137 @@ fn nothing_to_fill_makes_no_solid() {
     };
     assert_eq!(outline.solid(1.0), Solid::default());
 }
+
+/// A closed outline of straight lines.
+fn straight(points: &[[f32; 2]]) -> Contour {
+    let mut contour = Contour {
+        points: vec![points[0]],
+        closed: true,
+    };
+    for (i, &a) in points.iter().enumerate() {
+        let b = points[(i + 1) % points.len()];
+        let at = |t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        contour.points.extend([at(1.0 / 3.0), at(2.0 / 3.0), b]);
+    }
+    contour
+}
+
+/// A round outline of `n` bumps, a curve each, that touches itself nowhere.
+fn bumps(n: usize, middle: [f32; 2], size: f32) -> Contour {
+    let at = |i: f32, r: f32| {
+        let (y, x) = (i / n as f32 * std::f32::consts::TAU).sin_cos();
+        [middle[0] + size * r * x, middle[1] + size * r * y]
+    };
+    let mut contour = Contour {
+        points: vec![at(0.0, 0.8)],
+        closed: true,
+    };
+    for i in 0..n {
+        let end = ((i + 1) % n) as f32;
+        let i = i as f32;
+        contour
+            .points
+            .extend([at(i + 0.33, 0.9), at(i + 0.67, 0.9), at(end, 0.8)]);
+    }
+    contour
+}
+
+/// A line that goes `n` times across and `n` times down, over itself.
+fn woven(n: usize) -> Contour {
+    let far = |odd: bool| if odd { 0.0 } else { 100.0 };
+    let step = |i: usize| i as f32 * 100.0 / n as f32;
+    let mut points = vec![[0.0, 0.0]];
+    points.extend((0..n).map(|i| [far(i % 2 == 1), step(i)]));
+    points.extend((0..n).map(|i| [step(i), far(i % 2 == 0)]));
+    straight(&points)
+}
+
+fn filled(contours: Vec<Contour>) -> Outline {
+    Outline {
+        contours,
+        stroke: 0.0,
+        rule: FillRule::NonZero,
+    }
+}
+
+/// The solid of an outline, and how many steps of work it took.
+fn counted(outline: &Outline, bevel: f32) -> (Solid, usize) {
+    let mut work = solid::Work::new();
+    let solid = outline.solid_in(bevel, &mut work).unwrap_or_default();
+    (solid, work.spent())
+}
+
+#[test]
+fn holes_and_lines_that_cross_often_are_whole_solids() {
+    let mut contours = vec![bumps(12, [50.0, 50.0], 60.0)];
+    for i in 0..9 {
+        let at = [35.0 + (i % 3) as f32 * 15.0, 35.0 + (i / 3) as f32 * 15.0];
+        contours.push(bumps(6, at, 5.0));
+    }
+    let area = |outline: &Outline| face(&outline.solid(0.0), 0.0);
+    let (whole_one, dot) = (
+        area(&filled(vec![contours[0].clone()])),
+        area(&filled(vec![contours[1].clone()])),
+    );
+    let mut outline = filled(contours);
+    outline.rule = FillRule::EvenOdd;
+    for bevel in [0.0, 0.5, 4.0] {
+        whole(&outline.solid(bevel), "nine holes");
+    }
+    let with_holes = area(&outline);
+    assert!(
+        (with_holes - (whole_one - 9.0 * dot)).abs() < 0.01,
+        "{with_holes} of {whole_one} with nine of {dot} cut out"
+    );
+    // Rings in rings: each cut out goes to the one right around it.
+    let rings = (1..=40).map(|i| bumps(5, [0.5, 0.5], i as f32 / 80.0));
+    let mut rings = filled(rings.collect());
+    rings.rule = FillRule::EvenOdd;
+    whole(&rings.solid(0.001), "rings in rings");
+    // As big as a letter, which `whole` measures by.
+    let mut line = woven(12);
+    line.points.iter_mut().flatten().for_each(|v| *v /= 100.0);
+    whole(&filled(vec![line]).solid(0.005), "a woven line");
+}
+
+#[test]
+fn a_wide_line_along_fine_curves_keeps_its_hole() {
+    for n in [40, 96, 100] {
+        for width in [0.01, 0.02] {
+            let mut ring = filled(vec![bumps(n, [0.5, 0.5], 0.5)]);
+            let inside = face(&ring.solid(0.0), 0.0);
+            ring.stroke = width;
+            for bevel in [0.0, 0.002] {
+                let solid = ring.solid(bevel);
+                whole(&solid, &format!("{n} curves, {width} wide"));
+                let area = face(&solid, 0.0);
+                assert!(area < inside / 4.0, "{n} curves, {width} wide: {area} of {inside}");
+            }
+        }
+    }
+}
+
+/// Counted in steps, as they're the same on every computer.
+#[test]
+fn a_solids_work_has_a_limit() {
+    let mut doc = page(r#"<p style="font-size: 12px">BGRSaegkx48&amp;@%?øÆ</p>"#);
+    for (i, letter) in doc.shapes().iter().enumerate() {
+        let (_, steps) = counted(&letter.outline(), 0.02);
+        assert!(steps < 1_000_000, "letter {i} takes {steps} steps");
+    }
+    let round = |n: usize, stroke: f32| Outline {
+        stroke,
+        ..filled(vec![bumps(n, [50.0, 50.0], 50.0)])
+    };
+    for (n, stroke, most) in [(100, 0.0, 1_000_000), (400, 0.0, 15_000_000), (100, 2.0, 12_000_000)] {
+        let (solid, steps) = counted(&round(n, stroke), 0.5);
+        assert!(!solid.triangles.is_empty(), "{n} curves, {stroke} wide, make none");
+        assert!(steps < most, "{n} curves, {stroke} wide, take {steps} steps");
+    }
+    // Too much: it ends, and there's nothing.
+    assert_eq!(filled(vec![woven(80)]).solid(0.5), Solid::default());
+    for n in [80, 1000, 20_000] {
+        let outline = filled(vec![woven(n)]);
+        assert_eq!(outline.solid_in(0.5, &mut solid::Work::of(1_000_000)), None, "{n}");
+    }
+}

@@ -270,6 +270,7 @@ namespace RuinLumina
             }
             const std::chrono::duration<double> Time = std::chrono::steady_clock::now() - Start;
             Check(ruin_document_set_time(Document, Time.count()), "set the time");
+            Check(ruin_document_follow_user_settings(Document), "follow the user's settings");
             FWindow* Window = Windowing::TryGetPrimaryWindowHandle();
             const float Density = Window != nullptr ? std::max(Window->GetContentScale(), 1.0f) : 1.0f;
             Check(ruin_document_update(Document, Screen.Extent.x, Screen.Extent.y, Density) != RUIN_DAMAGE_ERROR, "update the page");

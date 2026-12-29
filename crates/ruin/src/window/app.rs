@@ -386,7 +386,7 @@ impl AppFrame<'_> {
         self.state.reloaded
     }
 
-    /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `show(true)` turns it on, as a game's own
+    /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `set_shown(true)` turns it on, as a game's own
     /// setting or debug menu would. [`crate::window::Options::perf_overlay`] starts it on.
     pub fn perf_overlay(&mut self) -> &mut crate::render::PerfOverlay {
         &mut self.state.perf.overlay

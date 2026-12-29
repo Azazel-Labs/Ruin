@@ -655,6 +655,14 @@ impl Leaf {
         p.lines.last().map_or(0.0, |l| l.top + l.height)
     }
 
+    /// How far down a content box as big as `room` its text starts, as `align-items` places a flex row's lone item.
+    pub(crate) fn lowered(&mut self, engine: &mut TextEngine, room: crate::flow::Size<f32>) -> f32 {
+        match self.place.and_then(|p| p.align).filter(|a| *a != 0.0) {
+            Some(share) => share * (room.height - self.text_bottom(engine, room.width)),
+            None => 0.0,
+        }
+    }
+
     /// The first and last baselines of its text laid out `width` wide, from its top; `None` with no lines.
     pub(crate) fn baselines(&mut self, engine: &mut TextEngine, width: f32) -> Option<(f32, f32)> {
         let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
@@ -692,14 +700,26 @@ impl Leaf {
                 height: known.height.unwrap_or(height),
             };
         }
-        // A flex row's lone item is as wide as flex layout makes it, which is the row's width when it shrinks to fit
-        // (as CSS fit-content is), not its widest line's.
+        // Text that wraps to fit the room there is takes all of it (as CSS fit-content is), not its widest line's
+        // width. A flex row's lone item does by a width that's known too, as flex layout makes it that wide.
         if self.wrap
-            && self.place.is_some()
+            && (self.place.is_some() || known.width.is_none() && self.fit().is_none())
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
+            // Most text fits as it is, unwrapped.
+            if let Some(p) = self.fitting(engine, Some(w)).filter(|p| p.content_width <= w) {
+                return crate::flow::Size {
+                    width: known.width.unwrap_or(p.content_width),
+                    height: known.height.unwrap_or(p.height),
+                };
+            }
             let width = self.flex_width(engine, w);
-            let height = self.measured(engine, Some(width)).1;
+            // `w` may be the width its box is set to, narrower than its widest word: that's where its lines break.
+            let height = match width_only {
+                true => 0.0,
+                false if self.place.is_some() => self.measured(engine, Some(width)).1,
+                false => self.measured(engine, Some(w)).1,
+            };
             return crate::flow::Size {
                 width: known.width.unwrap_or(width),
                 height: known.height.unwrap_or(height),
@@ -735,10 +755,13 @@ impl Leaf {
         }
     }
 
-    /// How wide the text is as the lone item of a flex row `width` wide: its max-content width, shrunk to the
-    /// row but not past its min-content width.
+    /// How wide the text is where there's room for `width` (CSS fit-content): its max-content width, shrunk to the
+    /// room but not past its min-content width.
     pub(crate) fn flex_width(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
         let max = self.measured(engine, None).0;
+        if max <= width {
+            return max;
+        }
         width.max(self.min_content(engine)).min(max)
     }
 

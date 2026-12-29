@@ -5,7 +5,7 @@
 
 use ruin::dom::NodeKind;
 use ruin::text::FallbackFont;
-use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User};
+use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User, UserSettings};
 
 use crate::files::SessionFiles;
 use crate::inspector::{Inspector, Routed};
@@ -35,6 +35,8 @@ pub struct Session {
     pub inspector: Inspector,
     on_screen_keyboard: bool,
     density: ScreenDensity,
+    /// What the user set in their system, which every page is told.
+    user: UserSettings,
     /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
     fallbacks: Vec<FallbackFont>,
     files: SessionFiles,
@@ -66,6 +68,7 @@ impl Session {
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
+            user: UserSettings::default(),
             fallbacks: Vec::new(),
             files: SessionFiles::default(),
             access: None,
@@ -134,6 +137,7 @@ impl Session {
                 }
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
+                page.doc.set_user_settings(self.user);
                 page.doc.set_page_scroll(self.scroll.0, self.scroll.1);
                 self.files.page_loaded(&mut page);
                 self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);
@@ -178,6 +182,19 @@ impl Session {
                 }
                 return None;
             }
+            &Message::Prefers {
+                reduced_motion,
+                contrast,
+                color_scheme,
+            } => {
+                self.user.reduced_motion = Some(reduced_motion);
+                self.user.contrast = Some(contrast);
+                self.user.color_scheme = Some(color_scheme);
+                if let Some(page) = &mut self.page {
+                    page.doc.set_user_settings(self.user);
+                }
+                return None;
+            }
             &Message::Scroll { x, y, shifted } => {
                 // A pane that scrolled before it heard of a shift isn't taken to undo it.
                 let left = self.shifting - shifted;
@@ -210,6 +227,10 @@ impl Session {
         }
         if let &Message::Inspector(on) = m {
             self.inspector.set_open(&mut page.doc, on);
+            return None;
+        }
+        if let &Message::Record(on) = m {
+            self.inspector.record(&mut page.doc, on);
             return None;
         }
         if let Message::Edit { seq, edit } = m {
