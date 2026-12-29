@@ -26,5 +26,4 @@ namespace RuinLanguage
 	uint32 Revision();
 	/** The language the game's texts are in, such as "ar". Empty while it has no translation to the player's. */
 	FString Language();
-	bool ReadsRightToLeft();
 }

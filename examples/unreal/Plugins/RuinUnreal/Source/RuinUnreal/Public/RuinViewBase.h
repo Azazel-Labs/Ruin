@@ -265,7 +265,6 @@ public:
 	/** The game's localization: see RuinTranslate. */
 	uint32 TextRevision();
 	FString Language();
-	bool ReadsRightToLeft();
 	FString Word(const FString& Word);
 
 	// For the game.

@@ -64,8 +64,24 @@ Do it once the page is open, and again when the language changes. `{1}` and `{2}
 name goes, and can come in another order. In C they're `ruin_document_words` and `ruin_document_set_word`. A page can still
 name the menu's items itself, with [`--ruin-edit-copy` and the rest](input.md), which win.
 
-In Unreal, all of this is done for you: its Localization Dashboard gathers a page's words and Ruin's, and the page follows the
-player's language ([Translation](../examples/unreal/README.md#translation)).
+## The page's language
+
+Say which language the words are in, once the page is open and when it changes:
+
+```rust
+doc.set_language("ar"); // "" gives the page back what its markup says
+```
+
+It puts `lang` on the page's `html` element, or on every outermost element of a page without one, and `dir="rtl"` for Arabic,
+Hebrew and the other languages that read from the right, so the layout turns around. Quotation marks, line breaks, the shapes
+of letters, `:lang()` and a screen reader's voice go by it. Put `dir="ltr"` on an element inside it that should never turn. An
+engine's `pt_BR` works as `pt-BR` does. In C it's `ruin_document_set_language`, and in C# `Document.SetLanguage`.
+
+## In Unreal and Godot
+
+In both, all of this is done for you, by the engine's own localization. Unreal's Localization Dashboard gathers a page's words and
+Ruin's ([Unreal](../examples/unreal/README.md#translation)), and Godot's editor puts them in its POT file
+([Godot](../examples/godot/README.md#translation)). The page follows the player's language.
 
 ## The translator
 
@@ -189,8 +205,9 @@ fallback.
 
 ## Language-dependent styles
 
-Set `lang` on the translated container, and update it alongside the translator's locale. Descendants inherit it;
-an explicit override changes that subtree's content language. This is independent of message formatting:
+[`Document::set_language`](#the-pages-language) sets `lang` for the whole page. For one part of it, set it on that part's
+container, alongside the translator's locale. Descendants inherit it, and an explicit override changes that subtree's content
+language. This is independent of message formatting:
 
 ```rust
 model.locale_changed();
@@ -198,7 +215,7 @@ doc.set_attr(translated_root, "lang", Some("fr-BE"));
 bindings.flush(&mut doc);
 ```
 
-C hosts use `ruin_document_set_attr` for `lang` and the model's locale-change API as usual.
+C hosts use `ruin_document_set_attr` for it and the model's locale-change API as usual.
 
 ```css
 :lang(fr) .heading { font-size: 22px }
@@ -213,7 +230,7 @@ The range list is strict; quote or escape `*`. Matching ignores ASCII case and u
 styles on the next document update. The C API and both Rust front ends share this behavior.
 
 Ruin reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
-locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` also
+locale. XML namespaced language attributes are not implemented. The attribute alone doesn't set `dir`; it also
 chooses the shapes a font has for a language, and where Chinese and Japanese lines may break, but not casing or editing
 behavior. This is not a replacement for Fluent's locale negotiation or message fallback. The checked Chrome build
 implements older identifier/prefix matching; Ruin's Level 4 range syntax and BCP 47 normalization go further.

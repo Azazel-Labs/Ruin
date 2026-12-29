@@ -302,5 +302,5 @@ impl Document {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "components"))]
 mod tests;

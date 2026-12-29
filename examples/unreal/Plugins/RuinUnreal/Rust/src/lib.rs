@@ -129,7 +129,6 @@ pub trait ViewBase {
     fn text_revision(&self) -> u32;
     /// The language the game's texts are in, or nothing while it has no translation to the player's.
     fn language(&self) -> String;
-    fn reads_right_to_left(&self) -> bool;
     /// What the game says for one of Ruin's own words.
     fn word(&self, word: &str) -> String;
 }

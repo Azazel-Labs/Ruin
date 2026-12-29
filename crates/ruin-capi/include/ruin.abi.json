@@ -11881,7 +11881,7 @@
   },
   {
    "name": "words",
-   "docs": "The words Ruin puts on a page itself (\"Copy\", \"Close\", \"Search\"), in the player's language: go through the lines of\n`ruin_document_words` once the page is open, and when the language changes, and give each with\n`ruin_document_set_word`.",
+   "docs": "The words Ruin puts on a page itself (\"Copy\", \"Close\", \"Search\"), in the player's language: go through the lines of\n`ruin_document_words` once the page is open, and when the language changes, and give each with\n`ruin_document_set_word`. `ruin_document_set_language` says which language that is.",
    "items": [
     {
      "kind": "function",
@@ -11899,6 +11899,23 @@
       {"name": "word_len", "type": "usize", "is": "count", "of": ["word"]},
       {"name": "to", "type": {"pointer": "char", "const": true}, "is": "string", "count": "to_len", "null": "empty"},
       {"name": "to_len", "type": "usize", "is": "count", "of": ["to"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_language",
+     "docs": "Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for\nthe hyphen. `:lang()`, quotation marks, line breaks, the shapes of letters and the voice a screen reader picks go by it, and\na page in a language that reads from the right, such as Arabic or Hebrew, is laid out from the right. An empty text gives\nthe page back what it says itself. Call it with the language of the words you give the page.\n\nIt sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when\nyou add another. A part of the page with a `lang` or `dir` of its own keeps it. `RUIN_ERROR_RANGE` for what isn't a\nlanguage's name.\n\n# Safety\n\n`doc` is live, and `language` is readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "language",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "language_len",
+       "null": "empty"
+      },
+      {"name": "language_len", "type": "usize", "is": "count", "of": ["language"]}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
     },

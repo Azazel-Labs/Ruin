@@ -51,6 +51,17 @@ fn a_narrator_gives_lines_for_a_voice_to_say() {
         assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert!(text(ruin_document_words()).lines().any(|w| w == "Close"));
 
+        // The page is in another language, and then in its own again.
+        for (language, says) in [(c"pt_BR", "!Play, Taste (pt-BR)"), (c"", "!Play, Taste (en)")] {
+            let status = ruin_document_set_language(doc, language.as_ptr(), RUIN_NUL);
+            assert_eq!(status, RUIN_OK);
+            ruin_document_update(doc, 400, 300, 1.0);
+            let here = ruin_narrator_read_focus(narrator, doc, 1, &mut count);
+            assert_eq!(lines(here, count), [says]);
+        }
+        let status = ruin_document_set_language(doc, c"no language".as_ptr(), RUIN_NUL);
+        assert_eq!(status, RUIN_ERROR_RANGE);
+
         // Another language's words, once it's asked where the user is.
         let set = |word, to| ruin_narrator_set_word(narrator, RuinStr::of(word), RuinStr::of(to));
         assert_eq!(set("button", "Schaltfläche"), RUIN_CHANGED);

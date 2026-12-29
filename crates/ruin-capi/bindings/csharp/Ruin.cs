@@ -456,6 +456,21 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// Says that the page is in <paramref name="language"/> now, whatever its markup says: <c>de</c>, <c>pt-BR</c> or
+        /// <c>zh-Hant</c>. A page in a language that reads from the right, such as Arabic, is laid out from the right. An empty
+        /// text gives the page back what it says itself.
+        /// </summary>
+        public void SetLanguage(string language)
+        {
+            var bytes = Utf8.Bytes(language);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_set_language(Raw, p, (nuint)(bytes.Length - 1));
+                RuinException.Check(Keep(status), "ruin_document_set_language");
+            }
+        }
+
         /// <summary>Every word that Ruin says itself, in English, which is also what <see cref="SetWord"/> calls it by.</summary>
         public static string[] Words => RuinNative.ruin_document_words().ToString().Split('\n');
 

@@ -700,7 +700,6 @@ void URuinViewBase::FrameBound()
 
 uint32 URuinViewBase::TextRevision() { return RuinLanguage::Revision(); }
 FString URuinViewBase::Language() { return RuinLanguage::Language(); }
-bool URuinViewBase::ReadsRightToLeft() { return RuinLanguage::ReadsRightToLeft(); }
 FString URuinViewBase::Word(const FString& Word) { return RuinLanguage::Word(Word); }
 
 static FString JsonText(const TSharedPtr<FJsonValue>& Value)

@@ -1,8 +1,8 @@
 //! The page in the player's language. Its words are Unreal's to translate, as any other text of the game's: `RuinLanguage`,
 //! in the C++, looks each up in the game's localization, and `RuinGather` has Unreal gather them.
 
+use ruin::Document;
 use ruin::bind::{Message, Model, Translation, Value};
-use ruin::{Document, NodeId};
 use serde_json::{Map, Value as Json};
 
 use crate::ViewBase;
@@ -47,16 +47,12 @@ fn values(asked: &Translation<'_>) -> String {
     Json::Object(each.collect::<Map<_, _>>()).to_string()
 }
 
-/// The language a page is in.
+/// Which of the game's words a page has.
 #[derive(Default)]
 pub(crate) struct Language {
     /// The game's words as they were when the page was last told of them: Unreal counts their changes.
     revision: Option<u32>,
-    /// The elements that say which language the page is in, with what they said themselves, once the player's is there instead.
-    own: Vec<(NodeId, [Option<String>; 2])>,
 }
-
-const SAID_BY: [&str; 2] = ["lang", "dir"];
 
 impl Language {
     /// Puts Ruin's own words in the player's language when that changed since the last call, or the page is new, and says
@@ -71,38 +67,12 @@ impl Language {
             // Each is one of Ruin's, so it's never refused.
             _ = doc.set_word(word, &view.word(word));
         }
-        if !asks {
-            return true;
-        }
-        for (node, own) in self.own.drain(..) {
-            for (name, was) in SAID_BY.into_iter().zip(own) {
-                doc.set_attr(node, name, was.as_deref());
-            }
-        }
-        // Nothing while the game isn't translated to it: the page is still in the language it's written in.
-        let language = view.language();
-        if language.is_empty() {
-            return true;
-        }
-        let dir = if view.reads_right_to_left() { "rtl" } else { "ltr" };
-        for node in outermost(doc) {
-            let own = SAID_BY.map(|name| doc.attr(node, name).map(str::to_owned));
-            self.own.push((node, own));
-            for (name, now) in SAID_BY.into_iter().zip([language.as_str(), dir]) {
-                doc.set_attr(node, name, Some(now));
-            }
+        if asks {
+            // None while the game isn't translated to it: the page is still in the language it's written in.
+            doc.set_language(&view.language());
         }
         true
     }
-}
-
-/// The page's `html` element, or all its outermost ones when it's written without one.
-fn outermost(doc: &Document) -> Vec<NodeId> {
-    let tree = doc.tree();
-    let elements = tree.children(tree.root()).filter(|&n| tree.element(n).is_some());
-    let all: Vec<_> = elements.collect();
-    let html = (all.iter()).find(|&&n| tree.element(n).is_some_and(|e| doc.atoms().name(e.tag) == "html"));
-    html.map_or_else(|| all.clone(), |&html| vec![html])
 }
 
 /// The page's messages as a C++ file that Unreal's own gathering reads, each on the line it's on in the page, so that a
@@ -210,7 +180,7 @@ mod tests {
     fn a_page_follows_the_players_language() {
         let host = Host::default();
         let mut doc = Document::from_html("hud", HUD);
-        let html = outermost(&doc)[0];
+        let html = doc.tree().children(doc.tree().root()).next().unwrap();
         let mut data = PageData::default();
         data.open(&doc);
         assert!(data.asks());
@@ -219,21 +189,21 @@ mod tests {
         assert!(!language.follow(&host, &mut doc, true));
         assert_eq!((doc.attr(html, "lang"), doc.attr(html, "dir")), (Some("en"), None));
 
-        host.speak("ar", true);
+        host.speak("ar");
         assert!(language.follow(&host, &mut doc, true));
         assert_eq!(
             (doc.attr(html, "lang"), doc.attr(html, "dir")),
             (Some("ar"), Some("rtl"))
         );
         assert_eq!(doc.set_word("Close", "ar:Close"), ruin::Change::Unchanged);
-        host.speak("de", false);
+        host.speak("de");
         assert!(language.follow(&host, &mut doc, true));
         assert_eq!(
             (doc.attr(html, "lang"), doc.attr(html, "dir")),
             (Some("de"), Some("ltr"))
         );
         // One the game has no words in.
-        host.speak("", false);
+        host.speak("");
         assert!(language.follow(&host, &mut doc, true));
         assert_eq!((doc.attr(html, "lang"), doc.attr(html, "dir")), (Some("en"), None));
     }

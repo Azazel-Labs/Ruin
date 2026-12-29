@@ -97,3 +97,16 @@ fn language_filters_match_with_serial_and_worker_cascades() {
         );
     }
 }
+
+#[test]
+fn a_page_put_in_another_language_matches_a_fresh_frame() {
+    let html = "<html lang=en><body><p>One <q>two</q> three!</p><p lang=fr>Un <q>deux</q></p></body></html>";
+    let mut doc = Document::from_html("language.html", html);
+    let mut drawn = Vec::new();
+    for language in ["", "ar", "de", "de", ""] {
+        step(&mut doc, |d| _ = d.set_language(language));
+        drawn.push(doc.current().unwrap().display_list.clone());
+    }
+    assert!(drawn[0] != drawn[1] && drawn[1] != drawn[2] && drawn[2] != drawn[0]);
+    assert!(drawn[2] == drawn[3] && drawn[0] == drawn[4]);
+}

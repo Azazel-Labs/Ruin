@@ -109,6 +109,7 @@ impl Document {
             access_edits: 0,
             words: Default::default(),
             words_shown: Default::default(),
+            language_shown: Default::default(),
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),
             media_resolution: MediaResolution::default(),

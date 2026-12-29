@@ -139,6 +139,9 @@ static unsafe partial class Program
         string all = string.Join("|", narrator.ReadPage(page));
         Check(all == "Settings|Play, Schaltfläche|Ready.", all);
         Check(Narrator.Words.Contains("checked"), "its words");
+        page.SetLanguage("de");
+        page.Update(400, 300, 1);
+        Check(narrator.ReadPage(page)[1].Language == "de", "the page's new language");
         try
         {
             narrator.SetWord("buton", "x");

@@ -143,9 +143,3 @@ FString RuinLanguage::Language()
 	const FCulturePtr Culture = Spoken();
 	return Culture ? Culture->GetName() : FString();
 }
-
-bool RuinLanguage::ReadsRightToLeft()
-{
-	const FCulturePtr Culture = Spoken();
-	return Culture && Culture->IsRightToLeft();
-}

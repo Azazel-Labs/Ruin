@@ -164,6 +164,7 @@ mod imports;
 mod inline_style;
 mod input;
 mod keep;
+mod language;
 mod layouts;
 mod letters;
 mod lint;
@@ -280,6 +281,8 @@ pub struct Document {
     /// What Ruin says itself, in the page's language: see [`Document::set_word`].
     words: Arc<words::Words>,
     words_shown: words::WordsShown,
+    /// See [`Document::set_language`].
+    language_shown: language::Shown,
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,
