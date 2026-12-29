@@ -11,7 +11,6 @@ use crate::components::{
 };
 use crate::document::{Document, EventKind, NodeId, User};
 
-use crate::widgets::basic::set_label;
 use crate::widgets::{Reply, Ui};
 
 /// How the channels' number fields scrub and show: 0 to 1, a 500th a pixel.
@@ -193,7 +192,9 @@ impl Ui {
     #[track_caller]
     fn hex_field<const N: usize>(&mut self, doc: &mut Document, parent: NodeId, value: &Var<[f32; N]>, alpha: bool) {
         let made = self.component(doc, parent, &c::FIELD);
-        set_label(doc, &made, "Hex");
+        if let Some(l) = made.label {
+            doc.set_text_word(l, "Hex");
+        }
         let field = made.body.expect("a field has a text field");
         // Who's typing in it, while someone is.
         let typing: Rc<Cell<Option<User>>> = Rc::new(Cell::new(None));

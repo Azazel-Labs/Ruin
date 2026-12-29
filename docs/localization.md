@@ -45,6 +45,23 @@ context. `--json` prints the same for a tool of your own. When two places give o
 `Model::messages` gives a program the same list, and `ruin_model_find_messages` in C. Text whose key is worked out as the
 page runs, `t(kind)`, isn't in it.
 
+## Ruin's own words
+
+Ruin puts some words on a page by itself: Copy and Paste in the menu over selected text, Done on the on-screen keyboard's
+Enter, Close on a dock's tab, "No properties match" in an empty property grid. Screen readers and a
+[narrator](engines.md#a-voice-of-the-games-own) say more of them, such as "check box" and "not checked". All are English until you give
+others, which changes what's on the page already:
+
+```rust
+for word in Document::words() {
+    doc.set_word(word, my_table.get(word).unwrap_or(word));
+}
+```
+
+Do it once the page is open, and again when the language changes. `{1}` and `{2}` in a word, as in `{1} items`, are where a number or a
+name goes, and can come in another order. In C they're `ruin_document_words` and `ruin_document_set_word`. A page can still
+name the menu's items itself, with [`--ruin-edit-copy` and the rest](input.md), which win.
+
 ## The translator
 
 `Model::translate` receives a `Translation` with `key`, `attribute: Option<&str>` and `args`, a slice of

@@ -210,6 +210,7 @@ mod view_transition;
 mod views3d;
 mod virtual_list;
 mod web_fonts;
+mod words;
 
 use shape_images::ShapeImages;
 use snap::SnapIntent;
@@ -276,6 +277,9 @@ pub struct Document {
     handle_scope: u64,
     /// Counts what may have changed the accessibility tree: see [`Document::access_revision`].
     access_edits: u64,
+    /// What Ruin says itself, in the page's language: see [`Document::set_word`].
+    words: Arc<words::Words>,
+    words_shown: words::WordsShown,
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,

@@ -440,6 +440,25 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// Says <paramref name="to"/> in place of <paramref name="word"/>, one of <see cref="Words"/>, wherever Ruin puts it on
+        /// this page by itself: the "Paste" of the menu over selected text, the "Done" of the on-screen keyboard, and what a
+        /// screen reader or a <see cref="Narrator"/> says of a control. What's on the page already changes with it. <c>{1}</c>
+        /// and <c>{2}</c> in a word are where a number or a name goes.
+        /// </summary>
+        public void SetWord(string word, string to)
+        {
+            byte[] w = Utf8.Bytes(word), t = Utf8.Bytes(to);
+            fixed (byte* wp = w, tp = t)
+            {
+                var status = RuinNative.ruin_document_set_word(Raw, Utf8.View(wp, w), Utf8.View(tp, t));
+                RuinException.Check(Keep(status), "ruin_document_set_word");
+            }
+        }
+
+        /// <summary>Every word that Ruin says itself, in English, which is also what <see cref="SetWord"/> calls it by.</summary>
+        public static string[] Words => RuinNative.ruin_document_words().ToString().Split('\n');
+
         /// <summary>Puts a class on an element, or takes it off.</summary>
         public void SetClass(ulong node, string name, bool on)
         {

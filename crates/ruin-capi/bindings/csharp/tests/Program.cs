@@ -132,6 +132,9 @@ static unsafe partial class Program
         Check(said.Count == 1 && said[0].Text == "Settings" && said[0].Interrupts && said[0].Language == "en", "the title");
         page.Update(400, 300, 1);
         Check(narrator.Update(page).Count == 0, "nothing new");
+        page.SetWord("button", "Taste");
+        Check(string.Join("|", narrator.ReadPage(page)).Contains("Play, Taste"), "the page's word");
+        Check(Array.IndexOf(Document.Words, "Close") >= 0, "the words");
         narrator.SetWord("button", "Schaltfläche");
         string all = string.Join("|", narrator.ReadPage(page));
         Check(all == "Settings|Play, Schaltfläche|Ready.", all);

@@ -12181,6 +12181,31 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_translation_write(RuinTranslationOutput* output, RuinStr text);
 
+        // words ---------------------------------------------------------------------------------------------------
+        //
+        // The words Ruin puts on a page itself ("Copy", "Close", "Search"), in the player's language: go through the lines of
+        // `ruin_document_words` once the page is open, and when the language changes, and give each with
+        // `ruin_document_set_word`.
+
+        /// <summary>
+        /// Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the "Close"
+        /// of a dock's tab, the "Paste" of the menu over selected text, the "Done" of the on-screen keyboard, and what a screen
+        /// reader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a
+        /// number or a name goes. `RUIN_ERROR_RANGE` for a word that isn't one of them.
+        ///
+        /// Safety:
+        /// `doc` is live, and `word` and `to` are readable for their lengths.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_word(RuinDocument* doc, byte* word, nuint word_len, byte* to, nuint to_len);
+
+        /// <summary>
+        /// Every word that Ruin says itself, in English, a line each: which is also what `ruin_document_set_word` calls it by.
+        /// Valid for as long as the library is loaded.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_words();
+
         // effect_shapes -------------------------------------------------------------------------------------------
         //
         // Shapes for a custom effect's paint callback. All edges use Ruin's analytic antialiasing.

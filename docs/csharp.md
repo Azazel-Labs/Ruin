@@ -148,8 +148,8 @@ foreach (var line in narrator.Update(page))
 }
 ```
 
-`ReadFocus(page)` says again where the player is, `ReadPage(page)` reads the page out, and `SetWord("button", "Schaltfläche")`
-gives its own words in another language.
+`ReadFocus(page)` says again where the player is, and `ReadPage(page)` reads the page out. In another language, it says the
+words given to its page with `page.SetWord("button", "Schaltfläche")`, unless its own `SetWord` gave it others.
 
 ## Testing a renderer of your own
 

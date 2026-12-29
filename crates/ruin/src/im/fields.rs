@@ -216,7 +216,8 @@ impl Ui<'_> {
                 let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
                 let mut filter = ui.cx.filters.remove(&id).unwrap_or_default();
                 if len >= SEARCH_FROM {
-                    ui.search_box("Search", &mut filter);
+                    let hint = ui.doc.word("Search");
+                    ui.search_box(&hint, &mut filter);
                 }
                 for i in 0..len {
                     let item = name(i);

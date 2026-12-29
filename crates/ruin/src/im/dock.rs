@@ -413,8 +413,7 @@ impl<'d> Ui<'d> {
                 if k > 0 && matches!(actions[k - 1].0, TabAction::Close(_)) != matches!(action, TabAction::Close(_)) {
                     ui.separator();
                 }
-                ui.id(text);
-                let item = ui.menu_item(text, "");
+                let item = ui.word_item(text);
                 ui.doc.set_attr(item.node(), "disabled", (!can).then_some(""));
                 if item.clicked() && can {
                     chosen = Some(action);

@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 
 use super::PadKind;
 use super::pictures::HOME;
+use crate::document::words::Words;
 
 const BODY: &str = "#24272d";
 const RIM: &str = "#8a919e";
@@ -30,8 +31,8 @@ pub(super) fn caps(label: &str) -> Vec<&str> {
 }
 
 /// A key's name, said.
-pub(super) fn spoken(key: &str) -> &str {
-    match key {
+pub(super) fn spoken(key: &str, words: &Words) -> String {
+    let name = match key {
         "ArrowUp" => "Up arrow",
         "ArrowDown" => "Down arrow",
         "ArrowLeft" => "Left arrow",
@@ -39,7 +40,8 @@ pub(super) fn spoken(key: &str) -> &str {
         "PageUp" => "Page Up",
         "PageDown" => "Page Down",
         _ => key,
-    }
+    };
+    words.said(name).unwrap_or(name).to_owned()
 }
 
 /// What's printed on a key.

@@ -524,7 +524,9 @@ fn a_menu_copies_and_opens() {
     assert_eq!(light.tint, [1.0, 0.5, 0.25]);
     choose(&mut doc, tint, "Expand all", |doc| build(doc, &mut light));
     assert!(names(&doc).contains(&"Delay".to_string()), "{:?}", names(&doc));
-    choose(&mut doc, tint, "Collapse all", |doc| build(doc, &mut light));
+    // In the page's language.
+    assert_eq!(doc.set_word("Collapse all", "Alles zuklappen"), crate::Change::Changed);
+    choose(&mut doc, tint, "Alles zuklappen", |doc| build(doc, &mut light));
     assert_eq!(names(&doc), ["Intensity", "Tint", "Falloff", "Waves", "Tags"]);
 }
 

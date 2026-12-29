@@ -199,8 +199,9 @@ The clock drives the wait, so call `doc.set_time` each frame while `doc.is_anima
 The handles and the menu are elements at the end of `html`, styled as any other: `ruin-handle` (`data-end="start"` or
 `"end"`, `--ruin-line` the height of the text's line, its drop a `::before` in the element's `color`) and
 `ruin-edit-menu` with `ruin-edit-item`s (`data-action="cut"`, `copy`, `paste`, `select-all`), each with the user's
-number in `data-user`. `ruin:native` gives them the system's look. The menu's words are English unless the page has its
-own, in custom properties of `html`, where `:lang()` can pick them:
+number in `data-user`. `ruin:native` gives them the system's look. The menu's words are English unless
+[the app gives others](localization.md#ruins-own-words) or the page has its own, in custom properties of `html`, where
+`:lang()` can pick them:
 
 ```css
 html:lang(de) {

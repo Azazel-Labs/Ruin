@@ -123,6 +123,13 @@ impl Ui<'_> {
         self.response(s, clicked, false)
     }
 
+    /// A menu's item that says a word of Ruin's own, in the page's language.
+    #[track_caller]
+    pub(crate) fn word_item(&mut self, word: &'static str) -> Response {
+        let said = self.doc.word(word);
+        self.id(word).menu_item(&said, "")
+    }
+
     /// A menu's item with a mark for `value`, which choosing it turns over.
     #[track_caller]
     pub fn menu_check(&mut self, label: &str, shortcut: &str, value: &mut bool) -> Response {

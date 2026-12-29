@@ -410,7 +410,7 @@ impl Document {
     }
 
     /// `node` when it's a text node, or the first text right in it.
-    fn text_in(&self, node: NodeId) -> Option<NodeId> {
+    pub(super) fn text_in(&self, node: NodeId) -> Option<NodeId> {
         let is_text = |&n: &NodeId| matches!(self.tree.get(n).map(|n| &n.kind), Some(NodeKind::Text(_)));
         Some(node)
             .filter(is_text)

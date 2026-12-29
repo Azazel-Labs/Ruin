@@ -11859,6 +11859,38 @@
    ]
   },
   {
+   "name": "words",
+   "docs": "The words Ruin puts on a page itself (\"Copy\", \"Close\", \"Search\"), in the player's language: go through the lines of\n`ruin_document_words` once the page is open, and when the language changes, and give each with\n`ruin_document_set_word`.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_set_word",
+     "docs": "Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the \"Close\"\nof a dock's tab, the \"Paste\" of the menu over selected text, the \"Done\" of the on-screen keyboard, and what a screen\nreader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a\nnumber or a name goes. `RUIN_ERROR_RANGE` for a word that isn't one of them.\n\n# Safety\n\n`doc` is live, and `word` and `to` are readable for their lengths.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "word",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "word_len",
+       "null": "empty"
+      },
+      {"name": "word_len", "type": "usize", "is": "count", "of": ["word"]},
+      {"name": "to", "type": {"pointer": "char", "const": true}, "is": "string", "count": "to_len", "null": "empty"},
+      {"name": "to_len", "type": "usize", "is": "count", "of": ["to"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_words",
+     "docs": "Every word that Ruin says itself, in English, a line each: which is also what `ruin_document_set_word` calls it by.\nValid for as long as the library is loaded.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    }
+   ]
+  },
+  {
    "name": "effect_shapes",
    "docs": "Shapes for a custom effect's paint callback. All edges use Ruin's analytic antialiasing.\nCoordinates are page CSS pixels; include the frame's rect origin. Feather adds to the one-pixel edge ramp.",
    "items": [

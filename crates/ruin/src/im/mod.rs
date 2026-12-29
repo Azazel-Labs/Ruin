@@ -820,6 +820,9 @@ impl Context {
                     doc.insert_template(body, before, &template)
                 }
                 .expect("ruin::im's elements stay in the page");
+                if let Some(c) = component_of(kind) {
+                    crate::components::say_own_words(doc, node, c);
+                }
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,

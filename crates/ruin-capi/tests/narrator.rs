@@ -2,7 +2,7 @@
 #![allow(unsafe_code)]
 use std::ffi::CStr;
 
-use ruin_capi::{document::*, domain::*, ffi::*, narrator::*};
+use ruin_capi::{document::*, domain::*, ffi::*, narrator::*, words::*};
 
 fn text(s: RuinStr) -> String {
     // SAFETY: a view of the narrator's is NUL-terminated and lives till the next call on it.
@@ -40,6 +40,16 @@ fn a_narrator_gives_lines_for_a_voice_to_say() {
         let play = ruin_document_element(doc, RuinStr::of("play"));
         assert_eq!(ruin_document_focus(doc, 1, play), RUIN_CHANGED);
         assert_eq!(next(&mut count), ["!Play, button (en)"]);
+
+        // The page's words are the narrator's, until it's given its own.
+        let say = |word, to| ruin_document_set_word(doc, RuinStr::of(word), RuinStr::of(to));
+        assert_eq!(say("button", "Taste"), RUIN_CHANGED);
+        assert_eq!(say("button", "Taste"), RUIN_UNCHANGED);
+        let here = ruin_narrator_read_focus(narrator, doc, 1, &mut count);
+        assert_eq!(lines(here, count), ["!Play, Taste (en)"]);
+        assert_eq!(say("buton", "Taste"), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert!(text(ruin_document_words()).lines().any(|w| w == "Close"));
 
         // Another language's words, once it's asked where the user is.
         let set = |word, to| ruin_narrator_set_word(narrator, RuinStr::of(word), RuinStr::of(to));

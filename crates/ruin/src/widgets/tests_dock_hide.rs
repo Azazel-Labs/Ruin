@@ -304,3 +304,19 @@ fn a_pinned_stack_hides_to_its_side_and_slides_out() {
     assert!(!has_class(&d.doc, d.dock, "side-left"));
     d.same_as_fresh();
 }
+
+/// The menu's items are in the page's language, and still do what they do.
+#[test]
+fn a_tabs_menu_says_the_pages_words() {
+    let mut d = docked_with(layout("[A|B|C]", PanelOptions::new().closable(true)), DockHooks::new());
+    for (word, to) in [("Close all but this", "Andere schließen"), ("Float", "Abdocken")] {
+        assert_eq!(d.doc.set_word(word, to), crate::Change::Changed);
+    }
+    let b = d.tab("B");
+    d.right_click(b);
+    let items: Vec<String> = d.menu_items().into_iter().map(|i| i.0).collect();
+    assert_eq!((items[0].as_str(), items[1].as_str()), ("Close", "Andere schließen"));
+    assert!(items.iter().any(|i| i == "Abdocken"), "{items:?}");
+    d.choose("Andere schließen");
+    assert_eq!(d.layout.peek().to_string(), "[B]");
+}

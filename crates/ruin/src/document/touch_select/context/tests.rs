@@ -345,6 +345,17 @@ fn a_page_has_its_own_words_for_it() {
     d.select("name", 0, 3);
     d.right("name", 1);
     assert_eq!(words(&d), ["Cut", "Copy", "Paste", "Select All"]);
+    // The words Ruin was given change an open menu, and the page's own custom properties win.
+    for (word, to) in [("Copy", "Copier"), ("Select all", "Tout sélectionner")] {
+        assert_eq!(d.doc.set_word(word, to), crate::Change::Changed);
+    }
+    d.update();
+    assert_eq!(words(&d), ["Cut", "Copier", "Paste", "Tout sélectionner"]);
+    let html = d.doc.page_element();
+    d.doc.set_attr(html, "style", Some("--ruin-edit-copy: 'Kopieren'"));
+    d.key("Escape");
+    d.right("name", 1);
+    assert_eq!(words(&d), ["Cut", "Kopieren", "Paste", "Tout sélectionner"]);
 }
 
 /// Keys can come faster than frames: what's chosen before the menu is first laid out is done, and the field, which

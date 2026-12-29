@@ -11,7 +11,7 @@ use crate::components::dock::{
     CloseScope, Dock, DockDrop, DockLayout, FLOAT_MIN, Side, StackAt, TabAction, drop_target, float_at, float_rect,
     show_drop, show_ghost,
 };
-use crate::components::{self as c, DRAG_THRESHOLD, Edge, resize_rect};
+use crate::components::{self as c, DRAG_THRESHOLD, Edge, Made, resize_rect};
 use crate::document::{Document, EventKind, NodeId, Rect};
 
 use crate::widgets::basic::set_label;
@@ -152,7 +152,7 @@ fn frame(
     shelf: &Rc<RefCell<Shelf>>,
     hooks: &Rc<RefCell<DockHooks>>,
     open: &Var<Option<(String, bool)>>,
-    ghost: c::Made,
+    ghost: Made,
 ) {
     let stacks = Rc::new(RefCell::new(Vec::new()));
     let at = Frame {
@@ -277,7 +277,7 @@ pub(crate) struct Frame {
     pub(crate) open: Var<Option<(String, bool)>>,
     stacks: Rc<RefCell<Vec<StackAt>>>,
     pub(crate) dock: NodeId,
-    ghost: c::Made,
+    ghost: Made,
     pub(crate) count: Cell<usize>,
 }
 
@@ -501,6 +501,9 @@ impl Frame {
                     }
                 }
             });
+            if let Some(l) = Made::find(doc, item, &c::MENU_ITEM).label {
+                doc.set_text_word(l, label);
+            }
             if !can {
                 doc.set_attr(item, "disabled", Some(""));
             }

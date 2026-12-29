@@ -372,9 +372,10 @@ impl Document {
             } else {
                 self.new_element(node, "ruin-key", &[("tabindex", "0"), ("data-key", &name)])
             };
-            let label = self
-                .tree
-                .create(NodeKind::Text(k.label(action).as_str().into()), Span::default());
+            let label = self.tree.create(
+                NodeKind::Text(k.label(action, &self.words).as_str().into()),
+                Span::default(),
+            );
             self.tree.append(key, label);
             keys.push(OsKey {
                 node: key,
@@ -434,7 +435,8 @@ impl Document {
             return;
         };
         for key in k.keys() {
-            self.set_text(key.label, &k.label(key.action));
+            let label = k.label(key.action, &self.words);
+            self.set_text(key.label, &label);
             match key.action {
                 Action::Shift => {
                     self.set_class(key.node, "on", k.shift != Shift::Off);
@@ -447,6 +449,13 @@ impl Document {
             }
         }
         self.fields.keyboards[user.index()] = Some(k);
+    }
+
+    /// Says what the open keyboards' keys do in the page's words, which changed.
+    pub(in crate::document) fn keyboard_words_changed(&mut self) {
+        for user in User::ALL {
+            self.relabel(user);
+        }
     }
 
     /// What `user`'s on-screen key `node` does, when it's one and their keyboard is open.

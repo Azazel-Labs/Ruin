@@ -166,6 +166,8 @@ pub mod model_uses;
 #[cfg(feature = "bind")]
 pub mod translation;
 
+pub mod words;
+
 pub mod effect_shapes;
 
 pub mod effects;

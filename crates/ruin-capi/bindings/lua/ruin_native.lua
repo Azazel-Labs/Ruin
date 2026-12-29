@@ -1110,6 +1110,9 @@ typedef bool (*RuinTranslate)(const RuinTranslation *request, RuinTranslationOut
 RuinChange ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
 RuinStatus ruin_translation_write(RuinTranslationOutput *output, RuinStr text);
 
+RuinStatus ruin_document_set_word(RuinDocument *doc, const char *word, size_t word_len, const char *to, size_t to_len);
+RuinStr ruin_document_words(void);
+
 struct RuinFxPoint {
     float x;
     float y;
