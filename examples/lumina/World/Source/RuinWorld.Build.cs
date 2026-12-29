@@ -11,7 +11,7 @@ public class RuinWorld : LuminaGameModuleRules
         // The backend the other sample uses, and what draws a page into a world: ../../Source.
         PrivateIncludePaths.Add("../../Source");
 
-        // The Ruin checkout this is in, with `cargo build --release -p ruin-capi` run in it, or RUIN_ROOT.
+        // The Ruin checkout this is in, with `cargo library` run in it, or RUIN_ROOT.
         string RuinRoot = Environment.GetEnvironmentVariable("RUIN_ROOT") ?? ModulePath("../../../..");
         string Profile = Environment.GetEnvironmentVariable("RUIN_PROFILE") ?? "release";
         string Library = Path.Combine(RuinRoot, "target", Profile);

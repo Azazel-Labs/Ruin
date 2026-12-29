@@ -20,7 +20,7 @@ public class RuinDemo : LuminaModuleRules
 
         PrivateIncludePaths.Add("Source");
 
-        // Ruin's C API, as it lies in a checkout of Ruin with `cargo build --release -p ruin-capi` run in it: RUIN_ROOT,
+        // Ruin's C API, as it lies in a checkout of Ruin with `cargo library` run in it: RUIN_ROOT,
         // the folder Ruin here, which the bundle's setup makes, or a checkout beside this engine's.
         string RuinRoot = Environment.GetEnvironmentVariable("RUIN_ROOT") ?? ModulePath("Ruin");
         if (!Directory.Exists(RuinRoot))

@@ -167,7 +167,7 @@ Handle = World->AddRenderCallback(ERenderStage::AfterTranslucency, [this](FRende
 
 `PanelPoint`, over `ruin_world_trace`, says which point of the page the mouse is over, however it bends.
 
-1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features emoji`. The feature is Google's Noto
+1. In Ruin, build the C library: `cargo library --features emoji`. The feature is Google's Noto
    Color Emoji, for the emoji of every page: 5 MB, under the SIL Open Font License, so ship
    [its text](../../crates/ruin-emoji/OFL.txt) with your game.
 2. In a Lumina checkout that `Setup.bat` has set up, build the project and Lumina's player with it:
@@ -268,7 +268,7 @@ enabled on the Vulkan device. Borrowed slots/textures and selector allocations m
 `ruin-lumina-X.Y.Z.zip` of [the newest release](https://github.com/Azazel-Labs/Ruin/releases/latest) has a `setup.bat` that does
 steps 1, 3 and 4 with Ruin from crates.io: run it with the engine's folder. From a checkout of Ruin:
 
-1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector,emoji`.
+1. In Ruin, build the C library: `cargo library --features inspector,emoji`.
 2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
    if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
 3. Copy this folder, without `World`, to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set

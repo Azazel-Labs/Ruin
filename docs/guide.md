@@ -3412,10 +3412,11 @@ render core behind a C ABI, with the generated `include/ruin.h`), `ruin-app`, a 
 A C or C++ program uses Ruin the way it would use Dear ImGui: link one library, call it every frame, and draw
 what it hands back with your own GPU code. Build the static library with `cargo build -p ruin-capi --release`,
 then link `target/release/libruin_capi.a` (`ruin_capi.lib` on Windows) and include
-[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h). With `--no-default-features --features api` the
-library starts no threads, asks the system nothing about its screens and has no formulas: add back what you want of
-`threads`, `screen` and `math`. The header is the same either way. [Ruin on a console](consoles.md) says what such a library
-needs of the platform under it. To leave out functions too, such as immediate mode, and get a header and wrappers with only
+[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h). For a program that loads a shared library,
+`cargo library` makes one: `target/release/ruin_capi.dll`, `libruin_capi.so` or `libruin_capi.dylib`. It's smaller than the
+one that `cargo build --release` makes. With `--no-default-features --features api` the library starts no threads, asks the
+system nothing about its screens and has no formulas: add back what you want of `threads`, `screen` and `math`. The header is
+the same either way. [Ruin on a console](consoles.md) says what such a library needs of the platform under it. To leave out functions too, such as immediate mode, and get a header and wrappers with only
 what's left, use [`cargo xtask wrappers`](wrappers.md).
 
 ```c

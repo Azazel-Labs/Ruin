@@ -45,7 +45,7 @@ library. PUC Lua (5.1 to 5.5) has no `ffi`, so it can't load them.
 From the repository's root, with [LuaJIT](https://luajit.org):
 
 ```sh
-cargo build --release -p ruin-capi
+cargo library
 RUIN_CAPI_LIB=target/release/libruin_capi.so luajit examples/lua/shop.lua
 ```
 

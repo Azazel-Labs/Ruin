@@ -1381,7 +1381,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
       - name: Check that the header and the bindings are current
         run: cargo run --locked -p ruin-capi-gen -- --check
-      - run: cargo build --release --locked -p ruin-capi
+      # As a game ships it, and the static one for the C examples below.
+      - run: cargo library --locked --crate-type staticlib
       - name: Build the C# bindings and run their tests
         env:
           DOTNET_NOLOGO: 1

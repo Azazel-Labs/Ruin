@@ -416,6 +416,7 @@ fn compile(crate_dir: &Path, app: &App) -> Result<PathBuf, String> {
     cargo
         .args(["rustc", "--locked", "-p", "ruin-capi", "--lib", "--release"])
         .args(["--no-default-features", "--features", &app.named.join(",")])
+        .args(["--config", "profile.release.lto='fat'"])
         .args(["--crate-type", "cdylib", "--target-dir"])
         .arg(&target)
         .current_dir(&root);

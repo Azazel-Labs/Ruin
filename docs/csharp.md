@@ -224,7 +224,7 @@ Points, places and colors are `System.Numerics`' `Vector2`, `Matrix3x2` and `Vec
 
 ## The library
 
-Build it with `cargo build -p ruin-capi` (`--release` for a game): `target/debug/ruin_capi.dll` on Windows,
+Build it with `cargo build -p ruin-capi`, or `cargo library` for a game, which is smaller and in `target/release`: `target/debug/ruin_capi.dll` on Windows,
 `libruin_capi.so` on Linux and `libruin_capi.dylib` on macOS. Put it where the runtime looks for native libraries:
 beside the program, in a NuGet package's `runtimes/<rid>/native`, or in Unity's `Plugins`. Call
 `Document.CheckVersion()` once at startup: it throws unless the library's `ruin_abi_version()` is the

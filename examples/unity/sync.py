@@ -29,7 +29,7 @@ MADE = {
 
 def main():
     debug = "--debug" in sys.argv[1:]
-    command = ["cargo", "build", "-p", "ruin-capi"] + ([] if debug else ["--release"])
+    command = ["cargo", "build", "-p", "ruin-capi"] if debug else ["cargo", "library"]
     features = [f for f in ("emoji", "inspector") if f"--no-{f}" not in sys.argv[1:]]
     if features:
         command += ["--features", ",".join(features)]

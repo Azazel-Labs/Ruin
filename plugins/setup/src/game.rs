@@ -193,7 +193,9 @@ fn emoji_license(crates: &Path, options: &Options, to: &Path) -> Result<(), Stri
 fn library(bundle: &Bundle, options: &Options) -> Result<PathBuf, String> {
     let folder = bundle.from.join("ruin");
     let mut build = cargo(&folder);
-    build.args(["build", "--locked", "--release", "-p", "ruin-capi"]);
+    // The shared library alone, optimized across crates, as Ruin's own `cargo library` makes it.
+    build.args(["rustc", "--locked", "--release", "-p", "ruin-capi", "--lib"]);
+    build.args(["--crate-type", "cdylib", "--config", "profile.release.lto='fat'"]);
     // Only a development build of the game opens the inspector.
     build.args(features(options.inspector.unwrap_or(true), options));
     println!("Building Ruin, a few minutes the first time.");
