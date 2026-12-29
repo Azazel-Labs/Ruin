@@ -40,6 +40,7 @@ It writes a folder, `ruin`, beside the file:
 |---|---|
 | `lib/` | The shared library for this computer: `ruin_capi.dll`, `libruin_capi.so` or `libruin_capi.dylib` |
 | `include/ruin.h` | The C header |
+| `include/ruin_element.hpp` | [An element of a page in C++](guide.md#elements-in-c) |
 | `ruin.abi.json` | The same as data, to make [a wrapper for another language](other-languages.md) of |
 | `csharp/` | With `[csharp]`: the declarations, `Ruin.cs` and what goes with the features, the extras, and `Ruin.csproj` |
 | `lua/` | With `[lua]`: the declarations, and with `bind`, [`ruin.lua`](lua.md) |

@@ -3453,6 +3453,35 @@ RuinNode title = ruin_document_element(doc, "title");
 Ruin copies what it keeps. The function that returns text says how long it's valid. Go by its `len`: an empty one may have a
 null `ptr`.
 
+### Elements in C++
+
+From C++17, [`ruin_element.hpp`](../crates/ruin-capi/include/ruin_element.hpp) makes an element of a page a value with
+everything on it. It's one header over `ruin.h`, and needs neither exceptions nor RTTI:
+
+```cpp
+#include "ruin_element.hpp"
+
+ruin::Element shop = ruin::element(doc, "shop");
+for (ruin::Element row : shop.children()) log(row.text());
+ruin::Element potion = shop.add_element("li", {{"class", "row"}});
+potion.set_text("Potion");
+if (potion.set_class("new", true)) play_sound();   // it wasn't new before
+ruin::Element pressed(doc, event.node);            // of an event's number
+```
+
+- **A setter returns whether it changed anything.**
+- **What fails says why,** to `ruin::on_failure`, and gives an empty value: ``no element has the id `sohp` ``. It prints until you set
+  it to your own log: `ruin::on_failure = [](const std::string &why) { my_log(why); };`.
+- **For an element that may not be there,** `ruin::find(doc, "tip")` says nothing: `if (ruin::Element tip = ruin::find(doc, "tip"))`.
+  `exists()` is `false` for one that was removed, too.
+- **It's a `RuinNode` wherever one is needed,** so every C function takes it. It's a page and a number: copy it freely, and look
+  it up again when the page is loaded again.
+- **Text comes back as a `std::string`** of your own, and as a `std::optional` where there may be none, such as `attribute("title")`.
+
+[`examples/c/element.cpp`](../examples/c/element.cpp) is a whole program.
+
+### Files and drawing
+
 A page made of a string opens no files. Ask it for the style sheets, animations, images and fonts it names, and hand over
 each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
 

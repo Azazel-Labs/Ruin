@@ -36,7 +36,7 @@ for cc in gcc clang; do
   done
 done
 
-# And each as C++, but main.c, which is C alone. strings.cpp, menu.cpp and by_name.cpp are C++ alone, and run too.
+# And each as C++, but main.c, which is C alone. strings.cpp, menu.cpp, by_name.cpp and element.cpp are C++ alone, and run too.
 for example in first strings immediate effects localization binding classes jobs frames layouts looks world; do
   g++ -x c++ -std=c++11 "${strict[@]}" -fsyntax-only "examples/c/$example.c" -Icrates/ruin-capi/include
 done
@@ -55,4 +55,11 @@ for cxx in g++ clang++; do
   "$cxx" -std=c++17 -O2 "${strict[@]}" examples/c/by_name.cpp -Icrates/ruin-capi/include \
     "$lib" -lpthread -ldl -lm -o "$out/ruin-by-name-$cxx"
   "$out/ruin-by-name-$cxx"
+  # Unreal and many a game compile without exceptions and RTTI.
+  for standard in c++17 c++20; do
+    echo "-- element.cpp, $cxx -std=$standard"
+    "$cxx" "-std=$standard" -O2 -fno-exceptions -fno-rtti "${strict[@]}" examples/c/element.cpp -Icrates/ruin-capi/include \
+      "$lib" -lpthread -ldl -lm -o "$out/ruin-element-$cxx"
+    "$out/ruin-element-$cxx"
+  done
 done

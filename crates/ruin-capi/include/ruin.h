@@ -157,7 +157,7 @@ static inline bool ruin_str_is(RuinStr s, const char *text) {
 struct RuinText : RuinStr {
     RuinText(const RuinStr &text) : RuinStr(text) {}
     RuinText(const char *text) : RuinStr(ruin_str(text)) {}
-    RuinText(const char *text, size_t len) : RuinStr{text, len} {}
+    RuinText(const char *text, size_t bytes) : RuinStr{text, bytes} {}
     template <class S>
     RuinText(const S &text, decltype(static_cast<const char *>(text.data())) = nullptr,
              decltype(static_cast<size_t>(text.size())) = 0)

@@ -52,6 +52,8 @@ def main() -> None:
         for tool, language in (("gcc", ["-x", "c", "-std=c99"]), ("g++", ["-x", "c++", "-std=c++11"])):
             if tools[tool]:
                 run(tool, *language, *strict, input=b'#include "ruin.h"\n')
+        if tools["g++"]:
+            run("g++", "-x", "c++", "-std=c++17", *strict, input=b'#include "ruin_element.hpp"\n')
         if tools["dotnet"]:
             run("dotnet", "build", made / "csharp", "--nologo", "-v", "q", "-warnaserror")
         if tools["luajit"]:

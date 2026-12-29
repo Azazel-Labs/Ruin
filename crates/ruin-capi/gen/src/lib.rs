@@ -25,6 +25,7 @@
 
 pub mod abi;
 pub mod app;
+mod cpp;
 mod csharp;
 mod element;
 pub mod features;
@@ -121,10 +122,12 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let csharp = csharp::bindings(&abi, None)?;
     let element = csharp::element(&abi, None)?;
     let lua = lua::bindings(&abi, None)?;
+    let cpp = cpp::element(&abi, None)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
         (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
+        (crate_dir.join("include").join("ruin_element.hpp"), cpp),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_world.hlsl"), world),
         (shaders.join("ruin_fx.hlsl"), fx),
@@ -382,7 +385,7 @@ static inline bool ruin_str_is(RuinStr s, const char *text) {
 struct RuinText : RuinStr {
     RuinText(const RuinStr &text) : RuinStr(text) {}
     RuinText(const char *text) : RuinStr(ruin_str(text)) {}
-    RuinText(const char *text, size_t len) : RuinStr{text, len} {}
+    RuinText(const char *text, size_t bytes) : RuinStr{text, bytes} {}
     template <class S>
     RuinText(const S &text, decltype(static_cast<const char *>(text.data())) = nullptr,
              decltype(static_cast<size_t>(text.size())) = 0)

@@ -203,7 +203,7 @@ impl<'a> Known<'a> {
 }
 
 /// A Rust number type's C name.
-fn c_name(rust: &str) -> Result<&'static str, String> {
+pub fn c_name(rust: &str) -> Result<&'static str, String> {
     Ok(match rust {
         "u8" => "uint8_t",
         "u16" => "uint16_t",

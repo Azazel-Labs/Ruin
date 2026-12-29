@@ -35,6 +35,7 @@ const FILES: &[(&str, &str)] = &[
     ("include/ruin.h", "crates/ruin-capi/include/ruin.h"),
     ("include/ruin.abi.json", "crates/ruin-capi/include/ruin.abi.json"),
     (BY_NAME, "crates/ruin-capi/include/ruin_by_name.hpp"),
+    ("include/ruin_element.hpp", "crates/ruin-capi/include/ruin_element.hpp"),
     ("samples/CMakeLists.txt", "crates/ruin-capi/kit/CMakeLists.txt"),
     ("samples/first.c", "examples/c/first.c"),
     ("samples/first_files.h", "examples/c/first_files.h"),
@@ -43,6 +44,7 @@ const FILES: &[(&str, &str)] = &[
     ("samples/menu.cpp", "examples/c/menu.cpp"),
     ("samples/backend.h", "examples/c/backend.h"),
     ("samples/by_name.cpp", "examples/c/by_name.cpp"),
+    ("samples/element.cpp", "examples/c/element.cpp"),
 ];
 
 /// Finds a page's values in the classes of an engine in C++.

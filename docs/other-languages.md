@@ -196,6 +196,7 @@ takes, what it gives, and how it says that it failed. Each language's part only 
 |---|---|---|
 | C# | [`csharp/element.rs`](../crates/ruin-capi/gen/src/csharp/element.rs) | [`Element.cs`](../crates/ruin-capi/bindings/csharp/Element.cs) |
 | Lua | [`lua/element.rs`](../crates/ruin-capi/gen/src/lua/element.rs) | [`ruin.lua`](../crates/ruin-capi/bindings/lua/ruin.lua) |
+| C++ | [`cpp.rs`](../crates/ruin-capi/gen/src/cpp.rs) | [`cpp.hpp`](../crates/ruin-capi/gen/src/cpp.hpp), which goes into the same header |
 
 ## Rules that hold everywhere
 

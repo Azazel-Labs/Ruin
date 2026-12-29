@@ -33,6 +33,7 @@ fn an_app_gets_what_its_features_have_and_no_more() {
         names,
         [
             "include/ruin.h",
+            "include/ruin_element.hpp",
             "ruin.abi.json",
             "csharp/Ruin.g.cs",
             "csharp/Element.g.cs",
@@ -133,7 +134,7 @@ fn a_file_that_says_nothing_is_the_default_library_in_c() {
     assert_eq!(app.on, features().default().unwrap());
     assert!(app.languages.is_empty());
     let names: Vec<_> = files("").into_iter().map(|(f, _)| f).collect();
-    assert_eq!(names, ["include/ruin.h", "ruin.abi.json"]);
+    assert_eq!(names, ["include/ruin.h", "include/ruin_element.hpp", "ruin.abi.json"]);
 }
 
 #[test]

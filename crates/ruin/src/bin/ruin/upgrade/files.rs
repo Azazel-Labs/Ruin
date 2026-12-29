@@ -203,9 +203,10 @@ fn plugin(path: &Path, name: &str) -> Option<Version> {
 
 /// Whether a file is one of those that go with the C API: its header, or what C# and Lua call it through.
 fn is_binding(name: &str, text: &str) -> bool {
-    const BINDINGS: [&str; 20] = [
+    const BINDINGS: [&str; 21] = [
         "ruin.h",
         "ruin_by_name.hpp",
+        "ruin_element.hpp",
         "ruin_kit.h",
         "ruin.lua",
         "ruin_native.lua",

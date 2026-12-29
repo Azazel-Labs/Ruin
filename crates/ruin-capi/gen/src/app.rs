@@ -12,7 +12,7 @@ use std::process::Command;
 
 use crate::features::Features;
 use crate::toml::{self, Table, Value};
-use crate::{Module, abi, csharp, lua};
+use crate::{Module, abi, cpp, csharp, lua};
 
 /// A language there are wrappers for.
 struct Language {
@@ -244,6 +244,7 @@ impl App {
         let api = abi::description(&modules, Some(&self.on))?;
         let mut files = vec![
             ("include/ruin.h".to_owned(), header),
+            ("include/ruin_element.hpp".to_owned(), cpp::element(&api, Some(&made))?),
             ("ruin.abi.json".to_owned(), api.file()),
         ];
         for (language, extras) in &self.languages {
@@ -284,6 +285,7 @@ impl App {
 fn ever_written() -> Vec<String> {
     let mut all = vec![
         "include/ruin.h".to_owned(),
+        "include/ruin_element.hpp".to_owned(),
         "ruin.abi.json".to_owned(),
         "csharp/Ruin.csproj".to_owned(),
     ];
