@@ -710,4 +710,13 @@ namespace Ruin
             return of.DangerousGetHandle();
         }
     }
+
+    /// <summary>What IL2CPP finds a callback by, whoever declares it: Unity's own is in UnityEngine's assembly.</summary>
+    [AttributeUsage(AttributeTargets.Method)]
+    sealed class MonoPInvokeCallbackAttribute : Attribute
+    {
+        public MonoPInvokeCallbackAttribute(Type type) => Type = type;
+
+        public Type Type { get; }
+    }
 }
