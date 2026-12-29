@@ -128,6 +128,7 @@ mod predefined_counters;
 mod preferences;
 mod preformatted;
 mod preserve3d;
+mod quiet_frames;
 mod quiet_removal;
 mod quotes;
 mod radio_tab;
