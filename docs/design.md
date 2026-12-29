@@ -347,8 +347,10 @@ transparent; on the CPU, and with WebGL 2, whose context draws into its own canv
 2D canvas. The drawing's JSON says the overlay's size, whether it changed, and code sites the panel asked to open,
 which the page shows in its editor or a Rust tab, as a browser opens no editor. Reloading the markup keeps it open,
 re-observes the new document and picks the element at the same place in the tree when it has the same tag. The
-web build always carries the inspector: about 230 KB more compressed on a 3 MB module, against a second module
-that would download the whole renderer again and could not share the page's `Document`.
+web build carries the inspector with its feature `inspector`, which is on by default and in every debug build: about
+300 KB more compressed on a 4 MB module, against a second module that would download the whole renderer again and could
+not share the page's `Document`. An app's own build (`--no-default-features`) leaves it out: `no_inspector.rs` stands in
+for it there.
 
 #### Scheduled documents and worker jobs
 

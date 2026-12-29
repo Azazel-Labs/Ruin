@@ -279,6 +279,10 @@ picking and a second Escape closes it. Edit the markup with it open and it stays
 code site you click in it shows in the playground (a markup location is selected in the editor, a Rust one opens
 its tab at the line); a browser can't open your editor, so any other site is named in the status line's tooltip.
 
+A release build of `ruin-web` for your own app, with `--no-default-features`, has neither the playground's samples nor the
+inspector and its perf overlay, which would be about 0.3 MB more to download. Add `--features inspector` to have
+them. A debug build always does.
+
 `check` is made for the edit loop:
 
 ```

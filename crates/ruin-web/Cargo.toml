@@ -13,9 +13,11 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["samples"]
+default = ["samples", "inspector"]
 # The pages the playground offers, and the Rust that some come with. Without them it's Ruin as an app's web build has it.
 samples = ["dep:katex-rs"]
+# The inspector (Alt+Shift+W) and the perf overlay, about 0.3 MB of the download. A debug build has them anyway.
+inspector = []
 # Draws with WebGL 2, for a browser that has no WebGPU: a build of its own, which the page loads only there.
 webgl = ["ruin/webgl"]
 

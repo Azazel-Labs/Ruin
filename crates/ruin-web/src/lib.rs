@@ -34,6 +34,7 @@ mod ahead;
 #[cfg(all(target_arch = "wasm32", feature = "webgl"))]
 mod ahead_gl;
 mod files;
+#[cfg_attr(not(any(feature = "inspector", debug_assertions)), path = "no_inspector.rs")]
 pub mod inspector;
 pub mod protocol;
 mod session;

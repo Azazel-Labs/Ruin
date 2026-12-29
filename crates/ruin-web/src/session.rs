@@ -8,7 +8,7 @@ use ruin::text::FallbackFont;
 use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User, UserSettings};
 
 use crate::files::SessionFiles;
-use crate::inspector::{Inspector, Routed};
+use crate::inspector::{self, Inspector, Routed};
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
 use crate::{PEN_ERASER, Page, drag_data, drag_json, modifiers, pointer, screen_density};
 
@@ -221,6 +221,11 @@ impl Session {
             }
             return Some(error_json("no page loaded"));
         };
+        if let (Message::PerfOverlay(true) | Message::Inspector(true) | Message::Record(true), Some(why)) =
+            (m, inspector::MISSING)
+        {
+            return Some(error_json(why));
+        }
         if let &Message::PerfOverlay(on) = m {
             self.inspector.set_perf(on);
             return None;

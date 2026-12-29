@@ -18,6 +18,9 @@ use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList,
 
 use crate::Pane;
 
+/// Why a message that asks for it opens nothing: it's here (`no_inspector.rs` is the build without it).
+pub(crate) const MISSING: Option<&str> = None;
+
 /// The inspector of the page a session shows: closed, or open over it.
 #[derive(Default)]
 pub struct Inspector {

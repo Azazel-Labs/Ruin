@@ -712,6 +712,8 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
+      # An app's own build, without the samples and the inspector, which nothing here builds otherwise until a release.
+      - run: cargo check --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
       - name: Use it by touch, mouse and keyboard
         if: success() || failure()
         run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
