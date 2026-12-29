@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::layout::TableMark;
+use crate::style::computed::Display;
 
 impl<'a> Builder<'a> {
     /// What drawing `node`'s box goes by if it's a table or a part of one, drawn otherwise than other boxes are.
@@ -15,6 +16,16 @@ impl<'a> Builder<'a> {
             return None;
         }
         layout.table_mark(layout.box_index(node)?)
+    }
+
+    /// Whether box `b`, whose style has an outline, may draw it: a table's column shows its background and its borders and
+    /// nothing else (CSS 2.2, 17.3), and an inline element's text has what goes around the blocks in it.
+    pub(crate) fn outlined(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
+        match self.table_mark(b.node) {
+            Some(TableMark::Split) => false,
+            Some(TableMark::Part { .. }) => !matches!(style.display, Display::TableColumn | Display::TableColumnGroup),
+            _ => true,
+        }
     }
 
     /// The shape the outline and the decor of box `b` go around: its border box, but a table's without its captions,
