@@ -34,6 +34,7 @@
 mod arrows;
 mod bones;
 mod cube;
+mod curves;
 mod flow;
 mod ground;
 mod heat;
@@ -54,6 +55,7 @@ mod tests;
 
 pub use arrows::lattice;
 pub use cube::{CubeSide, ViewCube};
+pub use curves::SplineFit;
 pub use flow::Stream;
 pub use ground::Ground;
 pub use heat::{MeshHit, Slice};

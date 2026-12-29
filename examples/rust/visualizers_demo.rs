@@ -7,12 +7,13 @@
 
 use std::sync::Arc;
 
+use ruin::fx::Polyline;
 use ruin::layout::Rect;
 use ruin::view3d::gizmo::{GizmoFrame, Gizmos, HandleStyle, Step};
 use ruin::view3d::math::{add, along, length, scale, sub, unit};
 use ruin::view3d::show::{
-    ColorScale, CubeSide, Dial, Frustum, Ground, JointLimits, Knot, LightCone, Plot, Ramp, Slice, Spline, Trail,
-    ViewCube, lattice,
+    ColorScale, CubeSide, Dial, Frustum, Ground, JointLimits, Knot, LightCone, Plot, Ramp, Slice, Spline, SplineFit,
+    Trail, ViewCube, lattice,
 };
 use ruin::view3d::{Camera, Color, Draw3d, Mesh, Orbit, Px, Stroke, Torus, Transform, Vec3, Wedge, World};
 use ruin::{Document, NodeId, User};
@@ -34,14 +35,17 @@ const DARK: u32 = 0x434f61;
 const UP: Vec3 = [0.0, 1.0, 0.0];
 
 /// How many views there are, and which has the cube.
-const VIEWS: usize = SOLIDS + 4;
+const VIEWS: usize = SOLIDS + 6;
 const CUBE: usize = 14;
 const CART: usize = 15;
-/// The cones and pyramids, after the charts, and after those what a guard sees, round solids, and a room with a collider.
+/// The cones and pyramids, after the charts, and after those what a guard sees, round solids, a room with a
+/// collider, the kinds of curve, and throws and springs.
 const SOLIDS: usize = CART + 1 + charts::VIEWS;
 const GUARD: usize = SOLIDS + 1;
 const ROUND: usize = SOLIDS + 2;
 const ROOM: usize = SOLIDS + 3;
+const CURVES: usize = SOLIDS + 4;
+const THROWS: usize = SOLIDS + 5;
 /// Those with handles: the light, the camera, the road, the dial, the joint and the cloud.
 const HANDLED: [usize; 6] = [0, 1, 3, 4, 5, 12];
 
@@ -247,6 +251,8 @@ impl Shown {
             GUARD => guard(t, d),
             ROUND => round(d),
             ROOM => room(d),
+            CURVES => curves(t, d),
+            THROWS => throws(t, d),
             _ => self.charts.draw(view - CART - 1, camera, d),
         }
     }
@@ -489,6 +495,61 @@ fn round(d: &mut Draw3d<'_>) {
     }
 }
 
+/// The same points four times, with a curve of each kind by them, and a ball that rides the smoothest.
+fn curves(t: f32, d: &mut Draw3d<'_>) {
+    // Two are close together, where the kinds differ most.
+    let points = [[-1.6, 0.6], [0.2, -0.7], [0.5, -0.65], [1.7, 0.6], [3.4, -0.5]];
+    let tight = SplineFit::Tcb {
+        tension: 0.7,
+        continuity: 0.0,
+        bias: 0.0,
+    };
+    let kinds = [
+        ("Usual", SplineFit::Through, GOLD),
+        ("Centripetal", SplineFit::Centripetal, GREEN),
+        ("Tight", tight, VIOLET),
+        ("B-spline", SplineFit::BSpline, BLUE),
+    ];
+    for (i, (name, fit, color)) in kinds.into_iter().enumerate() {
+        let row = -2.7 + 1.8 * i as f32;
+        let points = points.map(|[x, z]| [x, 0.06, row + z]);
+        let curve = Spline::fit(&points, fit, Polyline::Open);
+        d.no_fill().stroke(line(color, 2.5)).spline(&curve);
+        d.no_stroke().fill(hex(INK));
+        for p in points {
+            d.sphere(p, World(0.06));
+        }
+        d.fill(hex(color)).label([-2.9, 0.06, row + 0.5], name, 13.0);
+        if fit == SplineFit::BSpline {
+            // There and back.
+            let on = (0.5 - 0.5 * (t * 0.8).cos()) * curve.spans() as f32;
+            d.sphere(curve.at(on), World(0.14));
+        }
+    }
+}
+
+/// A ball's throw, a spring that a weight pulls, and a curve bent by one point as fonts are.
+fn throws(t: f32, d: &mut Draw3d<'_>) {
+    let throw = Spline::thrown([-3.0, 0.1, 1.4], [3.1, 6.6, 0.0], [0.0, -9.81, 0.0], 1.35);
+    d.no_fill()
+        .stroke(line(GOLD, 2.0).dash(Px(6.0), Px(5.0)))
+        .spline(&throw);
+    let at = throw.at((t / 1.35).fract());
+    d.no_stroke().fill(hex(GOLD)).sphere(at, World(0.15));
+
+    let low = 1.1 + 0.35 * (t * 3.0).sin();
+    let spring = Spline::helix([[2.2, 2.9, -0.6], [2.2, low, -0.6]], [1.0, 0.0, 0.0], 0.32, 6.0);
+    d.no_fill().stroke(line(GREEN, 2.5)).spline(&spring);
+    blocks(d, &[(SLATE, [2.2, low - 0.25, -0.6], [0.8, 0.5, 0.8])]);
+
+    let pull = [[-2.6, 0.06, -1.6], [-0.9, 2.4, -1.6], [0.8, 0.06, -1.6]];
+    d.stroke(line(INK, 1.0).color(hex(INK).with_alpha(0.3)).dash(Px(3.0), Px(3.0)));
+    d.segment(pull[0], pull[1]);
+    d.segment(pull[1], pull[2]);
+    d.no_fill().stroke(line(VIOLET, 2.5)).spline(&Spline::quadratic(&pull));
+    d.no_stroke().fill(hex(INK)).sphere(pull[1], World(0.07));
+}
+
 /// A room drawn as its floor's corners, and a rock as its collider's triangles.
 fn room(d: &mut Draw3d<'_>) {
     let floor = [
@@ -650,6 +711,8 @@ impl VisualizersDemo {
             (0.5, 24.0, 30.0, 12.5),
             (0.6, 8.0, 26.0, 11.5),
             (0.5, 24.0, 34.0, 11.0),
+            (0.0, 0.0, 58.0, 13.0),
+            (1.2, 18.0, 16.0, 11.5),
         ];
         let looks = looks.map(|(y, yaw, pitch, far)| {
             Orbit::new([0.0, y, 0.0], yaw, pitch, far)

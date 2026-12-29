@@ -2514,6 +2514,8 @@ Visualizers) has them all, moving, with their handles.
 | A collider made of triangles | `wire_mesh(&mesh, &place, least_deg)` |
 | A donut, part of one, an egg, a dome, an arrow | `torus(&Torus)`, `ellipsoid(&place)`, `half_sphere(center, way, radius)`, `solid_arrow(from, to, radius)`, and `wire_` with each |
 | A road, a rail, a camera's path | `spline(&Spline)`, and `ribs(&spline, width, every)` for how wide it is and how it bends |
+| A curve that isn't Bezier knots yet | `Spline::fit(&points, fit, ends)`, where `SplineFit` is `Through`, `Centripetal`, `BSpline` or `Tcb`; `Spline::hermite`, `Spline::quadratic` |
+| A throw, a spring | `Spline::thrown(from, speed, gravity, seconds)`, `Spline::helix(line, across, radius, turns)` |
 | How far something turns, or may | `dial(&Dial)`, `joint(&JointLimits, pose)` |
 | A rig, and the way a thing faces | `skeleton(&joints, &parents)`, `bone(a, b)`, `axes(&place, size)` |
 | A wind, a current, a gradient | `field(samples, &scale, longest)`, where `lattice(bounds, count)` has the places |
