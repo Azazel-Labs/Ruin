@@ -50,6 +50,13 @@ pub(crate) struct FieldSlot {
     pub(crate) em: f32,
 }
 
+/// A field's font, glyph, skew and stroke width/em.
+pub(crate) type FieldKey = (FontId, u32, u32, u32);
+
+pub(crate) fn field_key(font: FontId, glyph: u32, [skew, stroke_em]: [f32; 2]) -> FieldKey {
+    (font, glyph, skew.to_bits(), stroke_em.to_bits())
+}
+
 /// The bytes of glyphs' fields an [`Atlas`] keeps, to put in the image atlas again: thousands of plain letters'.
 const FIELD_ROOM: usize = 64 << 20;
 
@@ -836,11 +843,13 @@ pub(crate) struct Atlas {
     pub(crate) textures: Textures,
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
-    pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
+    pub(crate) fields: FastMap<FieldKey, FieldImage>,
     /// How many bytes `fields` hold, and how many they may before they're made again as they're drawn: a stroke
     /// whose width animates has another field for every width.
     pub(crate) field_bytes: usize,
     pub(crate) field_room: usize,
+    /// Which text is drawn from them, and how fine they are ([`DisplayList::text_fields`]).
+    pub(crate) text_fields: TextFields,
     /// Color glyphs' images, drawn from the image atlas too.
     pub(crate) emojis: Emojis,
     /// The letters drawn ahead of the build that wants them.
@@ -889,6 +898,7 @@ impl Atlas {
             fields: FastMap::default(),
             field_bytes: 0,
             field_room: FIELD_ROOM,
+            text_fields: TextFields::default(),
             emojis: Emojis::default(),
             letters: Letters::default(),
         }
@@ -1257,32 +1267,30 @@ impl Atlas {
         Ok(slot.map(|s| (s, k as u32)))
     }
 
-    /// Where glyph `glyph` of `font`, sheared by `skew`, has its distance field in the image atlas, made the first
-    /// time and put in the image atlas when it isn't there: `None` for a glyph without an outline, `Err` when
-    /// the image atlas is full.
+    /// Where the first of `glyphs`, of `font` and sheared by `skew`, has its distance field in the image atlas, made the
+    /// first time, along with those the others have none of, and put in the image atlas when it isn't there: `None` for
+    /// a glyph without an outline, `Err` when the image atlas is full.
     pub(crate) fn field(
         &mut self,
         engine: &mut dyn GlyphSource,
         font: FontId,
-        glyph: u32,
-        [skew, stroke_em]: [f32; 2],
+        glyphs: &[GlyphPos],
+        style: [f32; 2],
     ) -> Result<Option<FieldSlot>, ()> {
         if self.field_bytes > self.field_room {
             self.fields.clear();
             self.field_bytes = 0;
         }
-        let bytes = &mut self.field_bytes;
-        let f = self
-            .fields
-            .entry((font, glyph, skew.to_bits(), stroke_em.to_bits()))
-            .or_insert_with(|| {
-                profiling::scope!("ruin glyph distance field");
-                let (f, em) = crate::text::sized_field(&engine.outline(font, glyph), skew, stroke_em);
-                let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
-                let (x, y) = (f.x, f.y);
-                *bytes += (f.w * f.h * 4) as usize;
-                FieldImage { image, x, y, em }
-            });
+        let Some(first) = glyphs.first() else {
+            return Ok(None);
+        };
+        let key = field_key(font, first.glyph, style);
+        if !self.fields.contains_key(&key) {
+            self.fields_of(engine, font, glyphs, style);
+        }
+        let Some(f) = self.fields.get(&key) else {
+            return Ok(None);
+        };
         let Some(image) = &f.image else {
             return Ok(None);
         };
@@ -1294,6 +1302,15 @@ impl Atlas {
             y: f.y,
             em: f.em,
         }))
+    }
+
+    /// Takes which text a page draws from fields, and lets go of those it has when they're to be of another size.
+    pub(crate) fn set_text_fields(&mut self, fields: TextFields) {
+        if self.text_fields.em != fields.em {
+            self.fields.clear();
+            self.field_bytes = 0;
+        }
+        self.text_fields = fields;
     }
 
     /// Puts a mask in the atlas: `None` if it covers nothing, `Err` when the atlas is full.

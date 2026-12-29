@@ -1,5 +1,5 @@
 //! A new page's letters drawn ahead of the build, on several threads, are what drawing each as it's come to gives: the
-//! same masks, in the same places, with room for them all or not.
+//! same masks and distance fields, in the same places, with room for them all or not.
 
 use super::*;
 use crate::jobs::{Pool, Scoped};
@@ -58,6 +58,15 @@ fn letters_drawn_ahead_are_those_drawn_one_by_one() {
         plain.atlas.letters.off = true;
         let whole = drawn(&mut plain, &mut doc);
         assert_eq!(plain.atlas.letters.ahead, 0);
+        let fields = |core: &RenderCore| {
+            let texels = |f: &FieldImage| f.image.as_ref().map(|i| i.pixels(0).to_vec());
+            let all = core.atlas.fields.iter();
+            let mut all: Vec<_> = all.map(|(k, f)| (*k, (f.x, f.y, f.em.to_bits()), texels(f))).collect();
+            all.sort_by_key(|f| f.0);
+            all
+        };
+        let one_by_one = fields(&plain);
+        assert!(one_by_one.len() > 20, "{} fields", one_by_one.len());
         for pool in [Pool::serial(), Pool::new(Scoped(4))] {
             let threads = pool.threads();
             let mut core = RenderCore::new(8192);
@@ -68,6 +77,10 @@ fn letters_drawn_ahead_are_those_drawn_one_by_one() {
                 core.atlas.letters.ahead > 100,
                 "{threads}: {}",
                 core.atlas.letters.ahead
+            );
+            assert!(
+                fields(&core) == one_by_one,
+                "{threads} threads, {budget} bytes: the letters' fields"
             );
             assert_eq!(whole.2, ahead.2, "{threads} threads, {budget} bytes: what's left out");
             assert!(
@@ -87,7 +100,8 @@ fn a_page_drawn_again_draws_no_letter_ahead() {
     let mut doc = page();
     let mut core = RenderCore::new(8192);
     drawn(&mut core, &mut doc);
-    let once = core.atlas.letters.ahead;
+    let once = (core.atlas.letters.ahead, core.atlas.letters.fields_ahead);
+    assert!(once.1 > 20, "{} fields", once.1);
     drawn(&mut core, &mut doc);
-    assert_eq!(core.atlas.letters.ahead, once);
+    assert_eq!((core.atlas.letters.ahead, core.atlas.letters.fields_ahead), once);
 }

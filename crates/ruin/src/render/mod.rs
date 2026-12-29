@@ -95,6 +95,7 @@ mod reuse;
 mod saves;
 pub mod shaders;
 mod sheet;
+mod shown;
 mod stats;
 mod strip;
 mod textures;
@@ -130,6 +131,7 @@ pub use report::*;
 use reuse::Reuse;
 pub use saves::SavedCapture;
 pub(crate) use saves::Saves;
+use shown::TextLimits;
 pub use stats::*;
 pub use textures::{ImageStats, TEXTURES_AT_ONCE, TextureInfo, TextureWrite};
 pub(crate) use textures::{Sources, Textures};
@@ -137,15 +139,15 @@ pub use view3d::*;
 pub use world::*;
 pub use world_panel::*;
 
-use crate::hash::{FastHasher, FastMap};
+use crate::hash::{FastHasher, FastMap, FastSet};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;
 
 use crate::paint::cpu::{
-    Emoji, EmojiAt, Emojis, GlyphMask, MaskScratch, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key, clip_mask_with,
-    glyph_mask, host_shape, image_sampling, level_sampling, path_mask_with, round_px, sampling_scales, snap_glyph,
-    snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
+    Emoji, EmojiAt, Emojis, GlyphMask, MaskScratch, Motion, Seen, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key,
+    clip_mask_with, field_at, glyph_mask, host_shape, image_sampling, level_sampling, path_mask_with, round_px,
+    sampling_scales, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
@@ -157,7 +159,7 @@ use crate::style::computed::BlendMode;
 use crate::style::corner;
 use crate::style::transition::{AnimatedValue, Easing, StepPosition, Track};
 use crate::style::values::Color;
-use crate::text::{FontId, GlyphSource};
+use crate::text::{FontId, GlyphSource, Shown, TextFields};
 
 /// The paint shader, in WGSL: one pipeline draws everything. Translate it with a shader compiler (naga, Tint)
 /// for a backend that doesn't take WGSL.

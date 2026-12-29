@@ -49,6 +49,15 @@ impl ViewBase for Host {
     fn follows_user_settings(&self) -> bool {
         false
     }
+    fn text_fields_from(&self) -> f32 {
+        ruin::text::FIELD_FROM
+    }
+    fn text_fields_zoomed_from(&self) -> f32 {
+        ruin::text::ZOOMED_FIELD_FROM
+    }
+    fn text_fields_em(&self) -> f32 {
+        ruin::text::FIELD_EM
+    }
     fn reads_blocks(&self) -> bool {
         false
     }

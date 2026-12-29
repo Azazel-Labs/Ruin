@@ -430,6 +430,7 @@ func play() -> void:
 	view.set_stylesheet("game", "#bar { height: 25px }")
 	await frames()
 	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
+	check("text fields", [view.set_text_fields(32.0, 16.0, 48.0), view.set_text_fields(32.0, 16.0, 1.0), view.set_text_fields(48.0)], [true, false, true])
 
 	# What the page drew, as shapes.
 	var shapes := view.get_shapes()

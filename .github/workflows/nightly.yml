@@ -578,6 +578,46 @@ jobs:
             examples/linux-phone/vm/out/*.png
             examples/linux-phone/vm/out/*.log
 
+  # The reading app on a reMarkable 2 that's emulated with its maker's own system, read by touch. The program is built on an
+  # old system, as it needs the C library it was built with or a newer one. The emulator is made of downloads from
+  # reMarkable, Debian, Toltec and Entware: when one of those is out of reach, that's a warning and no failure.
+  ereader:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add armv7-unknown-linux-gnueabihf
+      - name: Build it on an old system
+        run: |
+          docker run --rm -v "$PWD:/ruin" -v "$HOME/.rustup:/root/.rustup" -v "$HOME/.cargo:/root/.cargo" \
+            -w /ruin/examples/ereader ubuntu:20.04 bash -c '
+              set -e
+              export DEBIAN_FRONTEND=noninteractive PATH=/root/.cargo/bin:$PATH
+              apt-get update -q
+              apt-get install -qy gcc gcc-arm-linux-gnueabihf libc6-dev-armhf-cross ca-certificates
+              CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc \
+                cargo build --release --no-default-features --locked --target armv7-unknown-linux-gnueabihf'
+      - name: Make the reMarkable
+        id: make
+        continue-on-error: true
+        run: bash examples/ereader/remarkable/image.sh
+      - if: steps.make.outcome != 'success'
+        run: echo "::warning title=E-reader not checked::The emulated reMarkable couldn't be built, so nothing was read on it."
+      - name: Read on it
+        if: steps.make.outcome == 'success'
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-pil
+          python3 examples/ereader/remarkable/check.py
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.make.outcome == 'success'
+        with:
+          name: ereader
+          path: examples/ereader/remarkable/out
+
   # The sample for terminals in a real Kitty and xterm on a screen of no one's, in characters and in pixels, and over SSH:
   # it's used with a mouse and keys, and the shell must be back as it was.
   terminal:
@@ -1043,6 +1083,47 @@ jobs:
           path: |
             examples/pebble/target/emulator/*.png
             examples/pebble/watch/build/watch.pbw
+          if-no-files-found: ignore
+
+  # The Analogue Pocket example, built with openfpgaOS's SDK and played in its emulator (examples/pocket/emulator/check.py):
+  # every picture must be the one `cargo test` draws, pixel for pixel, and on time.
+  pocket:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/pocket
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add riscv32imafc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pocket
+          save-if: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf
+      - name: Install openfpgaOS's SDK
+        working-directory: .
+        run: |
+          cargo xtask sdks install openfpga-sdk --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - name: Draw the pictures to expect
+        run: cargo test --locked
+      - run: ./build.sh
+      - name: Play it
+        run: python3 emulator/check.py "$OPENFPGA_SDK" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Not `out/card`: openfpgaOS's own files aren't ours to hand out.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pocket
+          path: |
+            examples/pocket/out/lantern-bay.elf
+            examples/pocket/out/run/ppm
           if-no-files-found: ignore
 
   # The TI-89 example in MAME, running PedroM, a free operating system for the calculator: every element's screen must be the
@@ -1512,8 +1593,8 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
-      linux-phone, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, calculator, flipper, standard, package, ios,
-      wear, car, harmony, tv, godot, engines]
+      linux-phone, ereader, terminal, orca, gba, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, flipper,
+      standard, package, ios, wear, car, harmony, tv, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

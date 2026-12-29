@@ -70,6 +70,7 @@ pub(crate) struct Build {
     pub(crate) moving: bool,
     /// How little and how much that transition scales it ([`XfInfo::motion`]).
     pub(crate) motion_scales: [f32; 2],
+    pub(crate) motion_reshapes: bool,
     /// The current canvas has animated corner radii and must retain a masked pass even at radius zero.
     pub(crate) rounding: bool,
     pub(crate) any_moving: bool,
@@ -504,6 +505,7 @@ impl Build {
             run_whole: NOT_WHOLE,
             moving: false,
             motion_scales: [1.0; 2],
+            motion_reshapes: false,
             rounding: false,
             any_moving: false,
             layer_budget,
@@ -552,6 +554,7 @@ impl Build {
             };
             b.place(hot, None, None, pack(list.canvas), [0.0, 0.0, w, h]);
         }
+        atlas.set_text_fields(list.text_fields);
         atlas.letters.start();
         let pop_fade = Cmd::PopOpacity;
         for (i, cmd) in list.cmds.iter().enumerate() {
@@ -611,6 +614,7 @@ impl Build {
         let motion = motion_of(list, i);
         self.moving = motion.is_some();
         self.motion_scales = motion.map_or([1.0; 2], |k| list.tracks[k].scales());
+        self.motion_reshapes = motion.is_some_and(|k| list.tracks[k].reshapes());
         self.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
         self.any_moving |= self.moving;
         // What's drawn in a texture first, of a page in a 3D scene, is on a flat page of its own.

@@ -412,6 +412,16 @@ public partial class RuinPage
         CallView(Native.SetStylesheet, name, css).AsBool();
 
     /// <summary>
+    /// Which text is drawn from its letters' distance fields rather than from masks: from <paramref name="from"/> device pixels to the em (48
+    /// to begin with, 0 for all of it), or <paramref name="zoomedFrom"/> where it's scaled or turned (20 to begin with), with <paramref name="em"/> texels of a
+    /// field to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but
+    /// takes more memory and longer to make than one size's mask.
+    /// False when there can't be such fields. Opening another page puts them back.
+    /// </summary>
+    public bool SetTextFields(float from, float zoomedFrom = 20.0f, float em = 64.0f) =>
+        CallView(Native.SetTextFields, from, zoomedFrom, em).AsBool();
+
+    /// <summary>
     /// The problems Ruin found in the page's HTML and CSS, as text. Empty when there are none.
     /// </summary>
     public string GetDiagnostics() =>
@@ -542,6 +552,7 @@ public partial class RuinPage
         public static readonly StringName GetFocusedElement = "get_focused_element";
         public static readonly StringName ScrollToElement = "scroll_to_element";
         public static readonly StringName SetStylesheet = "set_stylesheet";
+        public static readonly StringName SetTextFields = "set_text_fields";
         public static readonly StringName GetDiagnostics = "get_diagnostics";
         public static readonly StringName SetElementScene = "set_element_scene";
         public static readonly StringName SetElementCamera = "set_element_camera";

@@ -11,7 +11,7 @@ scripts/gauntlet.py cuts each release on main, so nobody has to run --cut there.
 that brings it until the release after the one it's in: which notes are new is read from the tags. So a release that
 didn't make it through is cut again, with whatever came since, under the same version.
 """
-import json, os, re, subprocess, sys
+import contextlib, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # How a change counts, in the order a section lists them. Anything new or breaking makes a minor version while Ruin is
@@ -29,6 +29,18 @@ def key(version):
 
 def git(*args, root=ROOT):
     return subprocess.run(["git", "-C", root, *args], check=True, capture_output=True, encoding="utf-8").stdout
+
+
+@contextlib.contextmanager
+def checkout(sha, root=ROOT):
+    """A worktree of `sha`'s own, for as long as it's needed."""
+    with tempfile.TemporaryDirectory() as folder:
+        tree = os.path.join(folder, "tree")
+        git("worktree", "add", "--quiet", "--detach", tree, sha, root=root)
+        try:
+            yield tree
+        finally:
+            git("worktree", "remove", "--force", tree, root=root)
 
 
 def blocks(text):

@@ -159,7 +159,8 @@ impl Shift {
             return false;
         }
         let exact = match cmd {
-            Cmd::Glyphs { size, blur, mask, .. } => *mask || !xf.draws_from_fields(*size, *blur),
+            // From masks, which are on whole pixels, or from fields, read at the same places in them.
+            Cmd::Glyphs { .. } => true,
             Cmd::Fill {
                 shape,
                 paint: Paint::Solid(_),

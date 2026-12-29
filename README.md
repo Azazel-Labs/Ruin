@@ -101,6 +101,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU or WebGL 2, or the CPU without them, and [phones with buttons](examples/cloud-phone/README.md) that get their apps from Cloud Phone's servers |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [Lumina](examples/lumina/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | 📺 **TVs** | [Android TV and Google TV](examples/tv/README.md), from the couch, with a remote |
+| 📖 **E-readers** | [reMarkable and Kobo](examples/ereader/README.md), by touch, in the 16 grays of their ink |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
@@ -108,11 +109,11 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
-The phone apps, TVs, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things have only
-run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody has tried a
-real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
+The phone apps, TVs, e-readers, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things
+have only run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody
+has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#tried-by-humans).
 
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
@@ -378,6 +379,8 @@ need it, builds from source, and puts the plugin where the engine looks.
   Playdate yet ([example](examples/playdate/README.md)).
 - **Game Boy Advance:** the same way, in 116 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
   on the console itself yet ([example](examples/gba/README.md)).
+- **Analogue Pocket:** the same way, at 320 by 240 in 16-bit color, on openfpgaOS. An emulator plays it every night, and it
+  hasn't run on a real Pocket yet ([example](examples/pocket/README.md)).
 - **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 125 KB.
   It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
 - **Raspberry Pi Pico:** the same way, in 76 KB, on a plug-on screen with four buttons. An emulator of its chip runs it on
@@ -389,6 +392,10 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
   between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
   hasn't run on a real panel yet ([example](examples/epaper/README.md), [how](docs/guide.md#electronic-paper)).
+- **E-readers:** a reading app for the reMarkable and Kobo's newer ones, whose pages turn in one refresh with no flash, and
+  whose buttons answer in black and white first. It runs on an emulated reMarkable 2 with its maker's own system, and
+  hasn't run on a real one yet. For the Kobo it has only been compiled, as that has no emulator
+  ([example](examples/ereader/README.md)).
 - **Electronic paper that moves:** a shopping list for the M5Stack PaperS3 that scrolls under a finger and glides on. The
   program works the bare panel itself, and each dot of ink turns round wherever it is, with no refresh to wait for. It
   runs on a simulated panel, and hasn't run on a real one yet ([example](examples/papers3/README.md)).
@@ -471,8 +478,8 @@ make your own](examples/unreal/README.md#controls-the-game-draws) takes a compon
 
 ## On devices, large and small
 
-The small ones, the phones, the watches, a car, a TV, a headset and glasses, each recorded in its emulator or simulator,
-or for Meta's glasses and Cloud Phone in Chrome at their size:
+The small ones, the phones, the watches, a car, a TV, an e-reader, a headset and glasses, each recorded in its emulator or
+simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 
 <table>
 <tr><td width="27%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -511,10 +518,12 @@ or for Meta's glasses and Cloud Phone in Chrome at their size:
 </tr>
 </table>
 <table>
-<tr><td width="57%"><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
+<tr><td width="41%"><a href="examples/linux-phone/README.md"><img src="examples/linux-phone/diary.webp" width="100%" alt="A garden's diary on two virtual phones side by side, with Phosh and with Plasma Mobile, in the look of each: a finger opens it from its icon, turns the beans on and types a note on the phone's keyboard"></a><br>
 <b>Linux phones</b></td>
-<td width="43%"><a href="examples/cloud-phone/README.md"><img src="examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
+<td width="30%"><a href="examples/cloud-phone/README.md"><img src="examples/cloud-phone/market-stall.webp" width="100%" alt="A till for a market stall on a small phone's screen: arrows move over the nine goods, number keys add mangoes, fish and more to the bill, a line of the bill goes down by one, 500 is given for 416, and the change is 84"></a><br>
 <b>Cloud Phone</b></td>
+<td width="30%"><a href="examples/ereader/README.md"><img src="examples/ereader/reading.webp" width="100%" alt="A reading app on an emulated reMarkable: a finger opens a book from the shelf, turns its pages, makes the letters larger from a menu and goes back to the shelf, with one flash along the way that clears the ghosts"></a><br>
+<b>reMarkable</b></td>
 </tr>
 </table>
 <table>
@@ -527,6 +536,8 @@ or for Meta's glasses and Cloud Phone in Chrome at their size:
 </tr>
 <tr><td><a href="examples/flipper/README.md"><img src="examples/flipper/five-dice.webp" width="320" alt="A game of five dice in the emulator, in black on orange: they tumble and stop at two pairs, two of them are kept and come down onto the table, the others are rolled twice more, and a new game starts"></a><br>
 <b>Flipper Zero</b></td>
+<td colspan="2"><a href="examples/pocket/README.md"><img src="examples/pocket/lantern-bay.webp" width="400" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, tips are turned off and on, the list scrolls to its end, the music goes down, and Select shows how long the longest frame took"></a><br>
+<b>Analogue Pocket</b></td>
 </tr>
 </table>
 <table>
@@ -689,6 +700,13 @@ places? Click it and say how it went:
 <td></td>
 </tr>
 <tr>
+<td rowspan="1"><b>📖 E-readers</b></td>
+<td nowrap>reMarkable or Kobo<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20reMarkable%20or%20Kobo&amp;place=reMarkable%20or%20Kobo"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader-dark.svg"><img alt="Rating for reMarkable or Kobo" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ereader.svg"></picture></a></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
 <td rowspan="1"><b>⌚ Watches and cars</b></td>
 <td nowrap>Wear OS watch<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Wear%20OS%20watch&amp;place=Wear%20OS%20watch"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear-dark.svg"><img alt="Rating for Wear OS watch" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/wear.svg"></picture></a></td>
@@ -729,7 +747,7 @@ places? Click it and say how it went:
 <td></td>
 </tr>
 <tr>
-<td rowspan="3"><b>🕹️ Tiny things</b></td>
+<td rowspan="4"><b>🕹️ Tiny things</b></td>
 <td nowrap>Embedded Linux device<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a></td>
 <td nowrap>Playdate<br>
@@ -738,20 +756,26 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Game%20Boy%20Advance&amp;place=Game%20Boy%20Advance"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba-dark.svg"><img alt="Rating for Game Boy Advance" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/gba.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Analogue Pocket<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Analogue%20Pocket&amp;place=Analogue%20Pocket"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket-dark.svg"><img alt="Rating for Analogue Pocket" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/analogue-pocket.svg"></picture></a></td>
 <td nowrap>ESP32<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20ESP32&amp;place=ESP32"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32-dark.svg"><img alt="Rating for ESP32" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/esp32.svg"></picture></a></td>
 <td nowrap>Raspberry Pi Pico<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Raspberry%20Pi%20Pico&amp;place=Raspberry%20Pi%20Pico"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico-dark.svg"><img alt="Rating for Raspberry Pi Pico" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pico.svg"></picture></a></td>
-<td nowrap>Flipper Zero<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Flipper Zero<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 <td nowrap>TI-89<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
 <td nowrap>Pebble<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+</tr>
+<tr>
 <td nowrap>Electronic paper<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
+<td></td>
+<td></td>
 </tr>
 </table>
 

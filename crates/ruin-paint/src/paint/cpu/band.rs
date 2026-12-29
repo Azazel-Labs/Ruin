@@ -318,7 +318,7 @@ pub(super) fn draw(
     for worker in rasters.iter_mut() {
         let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
         (r.w, r.h, r.time, r.shared, r.per_pixel) = (page.w, page.h, page.time, true, false);
-        r.space = page.space;
+        (r.space, r.text_fields) = (page.space, page.text_fields);
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
         r.fields = Arc::clone(&page.fields);
@@ -567,9 +567,9 @@ fn draw_piece(
         }
         if count > 0 {
             let cmd = crate::paint::animated_tracks(cmd, &list.tracks, &tied[..count], list.time);
-            r.cmd(&cmd, &list.glyphs, engine);
+            r.draw(list, i, &cmd, engine);
         } else {
-            r.cmd(cmd, &list.glyphs, engine);
+            r.draw(list, i, cmd, engine);
         }
         if clip && let Some(c) = r.clips.last() {
             wholes.keep((i, list.cmds.len()), drawing, c.xf, c.whole);

@@ -159,6 +159,10 @@ impl Popups {
                         for p in &self.list {
                             if !p.menu && p.open.peek() {
                                 p.open.set(false);
+                                // The focus goes back from what's in it to what opened it.
+                                if contains(doc, p.area, node) {
+                                    self.navigation.defer(e.user, Focus::Restore(p.back.peek()));
+                                }
                             }
                         }
                     }

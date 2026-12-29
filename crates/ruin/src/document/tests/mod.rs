@@ -167,6 +167,7 @@ mod symbols;
 mod tables;
 mod text_box;
 mod text_decor;
+mod text_fields;
 mod text_fill;
 mod text_fit;
 mod text_shadow_animation;

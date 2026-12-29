@@ -1,13 +1,14 @@
 //! A new page's letters, drawn on several threads. A build draws each letter's mask the first time it comes to it. Once
 //! it has come to a few, it looks through the rest of the page for the others and draws them all at once, side by side;
 //! each then waits here for the build to come to it. So what goes where in the atlas, and what the atlas does when it's
-//! full, are the same on one thread or many.
+//! full, are the same on one thread or many. Letters' distance fields are made so too, and the rest of a run's with the
+//! first: one takes some hundreds of times as long as a mask.
 
 use super::*;
 use crate::jobs::Pool;
 use crate::paint::blur_reach;
 use crate::paint::cpu::outline_mask;
-use crate::text::{FIELD_FROM, Outline};
+use crate::text::{GlyphField, Outline};
 
 /// How many new letters a build comes to before it looks ahead for more: fewer (a page that changed a little) aren't
 /// worth the look.
@@ -29,6 +30,9 @@ pub(crate) struct Letters {
     wanted: Vec<Letter>,
     /// About how many texels `wanted` has.
     texels: f32,
+    /// Those whose fields are to be made, and which they are.
+    wanted_fields: Vec<FieldLetter>,
+    wanted_keys: FastSet<FieldKey>,
     /// By face, a bit for each glyph and subpixel offset looked at.
     seen: Vec<Vec<u64>>,
     /// How many new letters the build came to.
@@ -41,12 +45,23 @@ pub(crate) struct Letters {
     /// How many were drawn ahead, for the tests.
     #[cfg(test)]
     pub(crate) ahead: usize,
+    /// How many fields were made, for the tests.
+    #[cfg(test)]
+    pub(crate) fields_ahead: usize,
 }
 
 struct Letter {
     key: GlyphKey,
     outline: Outline,
     mask: GlyphMask,
+}
+
+struct FieldLetter {
+    key: FieldKey,
+    outline: Outline,
+    /// How many texels an em is: as asked for, then as it was made.
+    em: f32,
+    field: GlyphField,
 }
 
 /// What a run's glyphs share: their font, size, skew, blur and centered stroke width.
@@ -62,6 +77,7 @@ impl Letters {
     pub(crate) fn done(&mut self) {
         self.drawn = FastMap::default();
         self.wanted = Vec::new();
+        self.wanted_fields = Vec::new();
         self.seen = Vec::new();
     }
 
@@ -110,6 +126,80 @@ impl Letters {
 }
 
 impl Atlas {
+    /// Makes the distance fields it has none of, of `glyphs` in `font`, sheared and stroked as `style` says.
+    pub(crate) fn fields_of(
+        &mut self,
+        engine: &mut dyn GlyphSource,
+        font: FontId,
+        glyphs: &[GlyphPos],
+        style: [f32; 2],
+    ) {
+        #[cfg(test)]
+        let glyphs = if self.letters.off { &glyphs[..1] } else { glyphs };
+        self.want_fields(engine, font, glyphs, style);
+        // Fields are slow enough to make that one is worth the look for more.
+        self.letters.new += FEW;
+        self.make_fields();
+    }
+
+    /// Adds to the fields wanted those it has none of, of `glyphs`.
+    fn want_fields(&mut self, engine: &mut dyn GlyphSource, font: FontId, glyphs: &[GlyphPos], style: [f32; 2]) {
+        let em = self.text_fields.em;
+        for g in glyphs {
+            let key = field_key(font, g.glyph, style);
+            if self.fields.contains_key(&key) || !self.letters.wanted_keys.insert(key) {
+                continue;
+            }
+            self.letters.texels += em * em;
+            self.letters.wanted_fields.push(FieldLetter {
+                key,
+                outline: engine.outline(font, g.glyph),
+                em,
+                field: GlyphField::default(),
+            });
+            if self.letters.texels > TEXELS {
+                break;
+            }
+        }
+    }
+
+    /// Makes the fields wanted, on several threads when there's more than one.
+    fn make_fields(&mut self) {
+        let letters = &mut self.letters;
+        if letters.wanted_fields.is_empty() {
+            return;
+        }
+        profiling::scope!("ruin glyph distance fields");
+        let threads = match letters.wanted_fields.len() {
+            1 => 1,
+            most => letters.jobs.threads().clamp(1, most),
+        };
+        crate::jobs::split(
+            &*letters.jobs,
+            &mut letters.wanted_fields,
+            &mut vec![(); threads],
+            1,
+            |(), _, letters| {
+                for l in letters {
+                    let [skew, stroke] = [l.key.2, l.key.3].map(f32::from_bits);
+                    (l.field, l.em) = crate::text::sized_field(&l.outline, skew, stroke, l.em);
+                }
+            },
+        );
+        #[cfg(test)]
+        {
+            letters.fields_ahead += letters.wanted_fields.len();
+        }
+        for FieldLetter { key, em, field: f, .. } in letters.wanted_fields.drain(..) {
+            self.field_bytes += f.rgba.len();
+            let (x, y) = (f.x, f.y);
+            let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
+            self.fields.insert(key, FieldImage { image, x, y, em });
+        }
+        letters.wanted_keys.clear();
+        letters.texels = 0.0;
+    }
+
     /// Draws the letters of `glyphs`, a run's from one it has no mask of on, that it has none of, where they may be many
     /// and none wait to be come to (which these may be among).
     pub(crate) fn letters_of(&mut self, engine: &mut dyn GlyphSource, run: RunStyle, glyphs: &[GlyphPos]) {
@@ -128,7 +218,7 @@ impl Atlas {
         self.letters.new >= FEW && at >= self.letters.from
     }
 
-    /// Draws the letters it has no masks of in `list` from command `at` on, which is in no transform. Those in one are
+    /// Draws the letters it has no masks or fields of in `list` from command `at` on, which is in no transform. Those in one are
     /// left for when they're come to: how big they are, and whether they're drawn from masks at all, is up to it.
     pub(crate) fn letters_after(&mut self, engine: &mut dyn GlyphSource, list: &DisplayList, at: usize) {
         self.look_afresh();
@@ -147,9 +237,18 @@ impl Atlas {
                     mask,
                     glyphs,
                     ..
-                } if inside == 0 && (*mask || *blur > 0.0 || *size < FIELD_FROM) => {
-                    let run = (*font, *size, [*skew, *blur, *stroke]);
-                    self.want(engine, run, &list.glyphs[glyphs.range()]);
+                } if inside == 0 => {
+                    let glyphs = &list.glyphs[glyphs.range()];
+                    let fields = list.in_world || list.text_fields.draw(*size, Shown::Still, 0.0);
+                    if !*mask && *blur == 0.0 && fields {
+                        // One in colors of its own is drawn in them.
+                        if !engine.has_color(*font) {
+                            let (stroke, _) = crate::text::stroke_from(*stroke / *size, self.text_fields.em);
+                            self.want_fields(engine, *font, glyphs, [*skew, stroke]);
+                        }
+                    } else {
+                        self.want(engine, (*font, *size, [*skew, *blur, *stroke]), glyphs);
+                    }
                     if self.letters.texels > TEXELS {
                         self.letters.from = i + 1;
                         break;
@@ -159,6 +258,7 @@ impl Atlas {
             }
         }
         self.letters.draw();
+        self.make_fields();
     }
 
     fn look_afresh(&mut self) {

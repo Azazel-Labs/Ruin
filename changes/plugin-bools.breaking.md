@@ -4,6 +4,8 @@
   `URuinViewBase::SetImageTexture` an `ERuinAlpha`. In C++
   the old calls still compile, with a warning that says what to write. In a Blueprint, set the new pin of these nodes
   again, as the checkbox it was doesn't carry over.
+- Breaking: in the Unreal plugin, `URuinViewBase::SetTextFields` returns an `ERuinChange` (Changed, Unchanged or Failed). A size
+  less than 0, or an `Em` that isn't from 16 to 256, fails and changes nothing, where it was brought into range before.
 - Breaking: in the Unreal kit of the C API, `FRuinPage::Key` and `FRuinPage::PointerButton` take `FRuinPage::EPress`,
   `FRuinPage::CommitField` takes `FRuinPage::ESubmit`, and `FRuinPage::SetGamepad` is `GamepadConnected` and
   `GamepadDisconnected`. The old calls still compile, with a warning.

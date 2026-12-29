@@ -1110,6 +1110,15 @@ impl Track {
         out.unwrap_or([1.0, 1.0])
     }
 
+    /// Whether a transform scales, turns or slants things at any time, rather than only move them.
+    pub fn reshapes(&self) -> bool {
+        let does = |v: &AnimatedValue| matches!(v, AnimatedValue::Transform(t) if !t.only_moves());
+        match &self.animation {
+            Some(a) => does(&self.to) || a.stops.iter().any(|s| does(&s.value)),
+            None => does(&self.from) || does(&self.to),
+        }
+    }
+
     /// `m` about the pivot, seen through the perspective ([`placed`]).
     pub fn placed(&self, m: &crate::style::transform3d::M4) -> crate::style::transform3d::M4 {
         placed(self.pivot, self.perspective, m)

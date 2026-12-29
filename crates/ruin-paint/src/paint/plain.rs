@@ -162,6 +162,91 @@ impl<'a> Builder<'a> {
         true
     }
 
+    /// Box `b`'s style, if it's plain now and was drawn plain, as `bc`.
+    #[inline]
+    fn still_plain(&mut self, bc: &BoxCmds, b: &BoxLayout) -> Option<&'a ComputedStyle> {
+        let Plain {
+            still, boxes, unset, ..
+        } = self.plain;
+        if !still || !boxes || !bc.drawn_plain() || !(unset || !self.media.sets(b.node)) {
+            return None;
+        }
+        let (found, style) = self.plain_style(b.node)?;
+        (found & BOX != 0).then_some(style)
+    }
+
+    /// [`Builder::recolor_box`] of box `b`, drawn as `bc`, when it's plain now and was then: false, having pushed
+    /// nothing, when it isn't, or draws something else now.
+    pub(crate) fn plainly_recolored(
+        &mut self,
+        list: &DisplayList,
+        bc: &BoxCmds,
+        b: &BoxLayout,
+        out: &mut Vec<(usize, DecorColor)>,
+    ) -> bool {
+        (self.still_plain(bc, b)).is_some_and(|style| self.recolor_drawn(list, bc, b, style, out))
+    }
+
+    /// Queues what box `i`, plain now and drawn plain in the list `index` is of, draws now: where its group moved to,
+    /// and its background and border. Returns false, having queued nothing, when it's for the long way: it was or is
+    /// anything else, or it draws in another number of commands.
+    pub(crate) fn plainly_patched(
+        &mut self,
+        list: &DisplayList,
+        index: &mut PaintIndex,
+        origins: &mut Origins,
+        i: usize,
+        edits: &mut Vec<Edit>,
+    ) -> bool {
+        let layout = self.layout;
+        let b = &layout.boxes[i];
+        let bc = index.boxes[i];
+        let group = bc.group();
+        if group.is_some() != (b.children.len() >= 2) || !self.parent_boxed(b.node) {
+            return false;
+        }
+        let Some(style) = self.still_plain(&bc, b) else {
+            return false;
+        };
+        // What's seen through its perspective, now or as it was drawn, may be seen another way.
+        let projected = |item: &Item| match item {
+            Item::Box(c) => index.boxes[*c].projected(),
+            Item::Text(_) => false,
+        };
+        if style.perspective.is_some() || layout.children(b).iter().any(projected) {
+            return false;
+        }
+        let around = origins.of(layout, bc.space);
+        self.origin = match group {
+            Some(_) => origins.of(layout, i as u32),
+            None => around,
+        };
+        let (x, y) = self.origin;
+        let rect = Rect::new(b.rect.x - x, b.rect.y - y, b.rect.w, b.rect.h);
+        let at = self.cmds.len();
+        let (seamed, radius_len) = self.plain_decor(b, rect, style);
+        let len = self.cmds.len() - at;
+        if len != bc.decor.len() || radius_len != bc.radius_len as usize {
+            self.cmds.truncate(at);
+            return false;
+        }
+        if len > 0 {
+            edits.push(Edit::new(bc.decor.range(), at));
+        }
+        if seamed {
+            index.seamed.push(b.node);
+        }
+        if let Some(g) = group {
+            let (x, y) = (x - around.0, y - around.1);
+            if !matches!(list.cmds.get(g), Some(Cmd::PushTransform([.., tx, ty])) if *tx == x && *ty == y) {
+                edits.push(Edit::new(g..g + 1, self.cmds.len()));
+                self.cmds.push(group_transform(self.origin, around));
+            }
+        }
+        index.boxes[i].set(BoxCmds::INERT, group.is_none() && !span_decorated(style));
+        true
+    }
+
     /// [`Builder::box_decor`] of a plain box, whose border box is `rect` in the coordinates being drawn in.
     fn plain_decor(&mut self, b: &BoxLayout, rect: Rect, style: &ComputedStyle) -> (bool, usize) {
         let background = style.background_color.resolve(style.color);

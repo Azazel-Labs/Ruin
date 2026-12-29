@@ -32,6 +32,7 @@ mod plain_clips;
 mod recolor;
 mod recorder;
 mod scenes;
+mod shown;
 mod spliced_groups;
 mod spliced_scenes;
 mod spliced_tracks;

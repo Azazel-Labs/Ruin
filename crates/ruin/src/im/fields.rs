@@ -1,6 +1,7 @@
 //! Fields of tool UIs: toggles, number fields dragged to scrub them, vectors, pickers and search boxes.
 
 use crate::components::combo::{self, Combo};
+use crate::components::menu::Focus;
 use crate::components::slider;
 use crate::components::{DRAG_THRESHOLD, DragSpec, PopupSide, SEARCH_FROM, contains_folded};
 use crate::document::{FocusFrom, Key};
@@ -281,6 +282,10 @@ impl Ui<'_> {
             }
         } else {
             self.doc.set_class(popup, "open", open);
+            let user = self.cx.user;
+            if was && !open && self.cx.escape && self.doc.focused(user).is_some_and(|f| self.contains(popup, f)) {
+                self.cx.menu_nav.defer(user, Focus::Restore(Some(handle)));
+            }
         }
         if open && let Some(r) = self.doc.drawn_rect(handle) {
             self.place_popup(popup, r, PopupSide::Below, 2.0);

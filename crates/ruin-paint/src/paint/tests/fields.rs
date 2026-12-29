@@ -4,8 +4,8 @@ use super::*;
 use crate::fx::Polyline;
 use crate::style::computed::FontStyle;
 use crate::text::{
-    FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphSource, OutlineSegment, band_coverage, field_coverage, glyph_field,
-    sized_field, stroke_field, stroke_from,
+    FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphSource, OutlineSegment, TextFields, band_coverage, field_coverage,
+    glyph_field, sized_field, stroke_field, stroke_from,
 };
 
 /// A wide stroke's field has fewer texels to the em, not more of them, and is where the whole field is.
@@ -19,10 +19,10 @@ fn fields_of_wide_strokes_stay_small() {
                 .collect::<Vec<_>>(),
         ]
     };
-    let (field, em) = sized_field(&square(1.0), 0.0, 0.5);
+    let (field, em) = sized_field(&square(1.0), 0.0, 0.5, FIELD_EM);
     assert_eq!((field, em), (stroke_field(&square(1.0), 0.0, 0.5), FIELD_EM));
     for (side, stroke) in [(1.0, 40.0), (1.0, 240.0), (1.0, 1e30), (2000.0, 0.0), (2000.0, 3.0)] {
-        let (field, em) = sized_field(&square(side), 0.0, stroke);
+        let (field, em) = sized_field(&square(side), 0.0, stroke, FIELD_EM);
         assert!(em > 0.0 && em < FIELD_EM, "{side} {stroke}: {em}");
         assert!(
             field.w <= 1024 && field.h <= 1024,
@@ -39,7 +39,7 @@ fn fields_of_wide_strokes_stay_small() {
         assert!(covers(reach - 0.75 / em) > 0.9, "{side} {stroke}: inside");
         assert!(covers(reach + 0.75 / em) < 0.1, "{side} {stroke}: outside");
     }
-    assert_eq!(sized_field(&square(1.0), 0.0, f32::INFINITY).0.w, 0);
+    assert_eq!(sized_field(&square(1.0), 0.0, f32::INFINITY, FIELD_EM).0.w, 0);
 }
 
 /// A letter's mask is cut off where a path's is, and what's left of it is what it was.
@@ -189,8 +189,8 @@ fn thin_outlines_of_big_text_keep_their_ink() {
                 total += mask.cov.iter().sum::<f32>();
                 continue;
             }
-            let (own, band) = stroke_from(stroke / size);
-            let (field, em) = sized_field(&engine.outline(font, g.glyph), 0.0, own);
+            let (own, band) = stroke_from(stroke / size, FIELD_EM);
+            let (field, em) = sized_field(&engine.outline(font, g.glyph), 0.0, own, FIELD_EM);
             let (k, half) = (size / em, band * em / 2.0 / FIELD_RANGE);
             let across = |n: u32| (n as f32 * k).ceil() as i32 + 1;
             for y in -1..across(field.h) {
@@ -233,6 +233,54 @@ fn big_text_draws_from_fields_and_small_text_from_masks() {
     assert!(dark > 500, "{dark} dark pixels");
 }
 
+/// What's drawn from fields, and how fine they are, is as the page says, from one drawing to the next.
+#[test]
+fn a_page_says_which_text_draws_from_fields() {
+    let css = format!("{BASE} p {{ margin: 0; font-size: 30px; color: #000 }} b {{ font-size: 16px }}");
+    let (mut list, _, mut engine) = draw_with_engine("<p>H<b>H</b></p>", &css, 200.0, 60.0);
+    let mut kept = cpu::Renderer::new();
+    kept.render(&list, &mut engine, None);
+    let texels = |r: &cpu::Renderer| r.raster.fields.values().map(|f| f.em).collect::<Vec<_>>();
+    for (from, em, fields) in [
+        (20.0, 64.0, &[64.0][..]),
+        (0.0, 32.0, &[32.0, 32.0]),
+        (f32::INFINITY, 48.0, &[]),
+        (30.0, 48.0, &[48.0]),
+    ] {
+        list.text_fields = TextFields {
+            from,
+            em,
+            ..TextFields::default()
+        };
+        // Nothing else changed.
+        let live = kept.render(&list, &mut engine, Some(&[])).clone();
+        let mut fresh = cpu::Renderer::new();
+        assert!(
+            live == *fresh.render(&list, &mut engine, None),
+            "from {from}, {em} texels"
+        );
+        assert_eq!(texels(&fresh), fields, "from {from}, {em} texels");
+    }
+}
+
+/// A letter's flat edges are as sharp from a field as from a mask, wherever its line is: on whole pixels.
+#[test]
+fn text_from_fields_stands_on_whole_pixels() {
+    let glyph = GlyphPos {
+        glyph: 1,
+        x: 3.3,
+        y: 20.4,
+    };
+    for (size, seen, y) in [
+        (24.0, cpu::Seen::Flat, 30.0),
+        (24.0, cpu::Seen::InPerspective, 30.65),
+        (48.0, cpu::Seen::Flat, 30.65),
+    ] {
+        let at = cpu::field_at([5.5, 10.25], &glyph, size, seen);
+        assert_eq!(at, [8.8, y], "{size}px, {seen:?}");
+    }
+}
+
 #[test]
 fn a_clips_mask_has_an_end_however_far_apart_its_parts_are() {
     use crate::paint::vector::{FillRule, PathBuilder};
@@ -264,4 +312,32 @@ fn a_clips_mask_has_an_end_however_far_apart_its_parts_are() {
     // One far from its origin is where it is.
     let m = mask(&[[5000.0, 0.0], [5100.0, 0.0]]);
     assert_eq!((covers(&m, 5120, 20), covers(&m, 5060, 20)), (1.0, 0.0));
+}
+
+/// Pixels far from a letter's outline are covered as their samples say, without taking them.
+#[test]
+fn a_row_is_covered_as_its_samples_say() {
+    let (list, _, mut engine) = draw_with_engine("<p>OWg8.é</p>", BASE, 200.0, 50.0);
+    let (font, _, glyphs) = first_run(&list);
+    let mut far = 0;
+    for g in glyphs {
+        let field = glyph_field(&mut engine, font, g.glyph, 0.0);
+        let depths = field.depths();
+        far += depths.iter().filter(|d| **d != 0).count();
+        // Letters of 5 to 130 pixels to the em, from half a pixel before the field to past its end.
+        for px in [0.08, 0.3, 0.33, 0.71, 1.0, 2.03] {
+            let at = |i: usize| (i as f32 - 0.37) / px;
+            let columns: Vec<_> = (0..(field.w as f32 * px) as usize + 2)
+                .map(|x| field.column(at(x)))
+                .collect();
+            for y in 0..(field.h as f32 * px) as usize + 2 {
+                let texels = field.rows_at(at(y));
+                let mut row = Vec::new();
+                texels.coverage(&columns, &depths, px, &mut row);
+                let sampled: Vec<_> = columns.iter().map(|x| field_coverage(texels.sample(x), px)).collect();
+                assert_eq!(row, sampled, "glyph {}, {px} pixels to a texel, row {y}", g.glyph);
+            }
+        }
+    }
+    assert!(far > 5000, "texels far from an outline: {far}");
 }

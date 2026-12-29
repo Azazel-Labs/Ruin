@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use crate::style::transition::Track;
 use crate::style::values::Color;
-use crate::text::{GlyphFont, Glyphs};
+use crate::text::{GlyphFont, Glyphs, TextFields};
 
 use crate::paint::{Cmd, DisplayList, GlyphPos, Splice, scaled_glyph};
 
@@ -26,6 +26,7 @@ pub struct FrameDelta {
     size: (f32, f32),
     canvas: Color,
     in_world: bool,
+    text_fields: TextFields,
     time: f64,
     /// The commands that changed, merged and in order: all of them when `full`.
     ranges: Vec<Range<usize>>,
@@ -53,6 +54,7 @@ impl Default for FrameDelta {
             size: (0.0, 0.0),
             canvas: Color::TRANSPARENT,
             in_world: false,
+            text_fields: TextFields::default(),
             time: 0.0,
             ranges: Vec::new(),
             spliced: false,
@@ -123,6 +125,7 @@ impl FrameDelta {
         self.size = (list.size.0 * scale, list.size.1 * scale);
         self.canvas = list.canvas;
         self.in_world = list.in_world;
+        self.text_fields = list.text_fields;
         self.time = list.time;
         self.ranges.clear();
         self.cmds.clear();
@@ -257,6 +260,7 @@ impl Mirror {
         list.size = delta.size;
         list.canvas = delta.canvas;
         list.in_world = delta.in_world;
+        list.text_fields = delta.text_fields;
         list.time = delta.time;
         list.tracks.clone_from(&delta.tracks);
         list.animated.clone_from(&delta.animated);

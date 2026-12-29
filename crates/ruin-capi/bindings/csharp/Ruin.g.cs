@@ -1932,6 +1932,33 @@ namespace Ruin
     // text --------------------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are
+    /// (`ruin_document_set_text_fields`). A mask is a letter's picture at one size; a field is one for every size and place,
+    /// also turned and zoomed, which takes more memory and longer to make.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTextFields
+    {
+        /// <summary>
+        /// The size from which text is drawn from fields, in device pixels to the em: 48 unless it's set. 0 draws all text
+        /// from them, and infinity none but text in perspective, which is always drawn from them.
+        /// </summary>
+        public float from;
+
+        /// <summary>
+        /// The size from which text that's scaled or turned is, by a transform or by a transition of one while it runs, as big
+        /// as that makes it: 20 unless it's set.
+        /// </summary>
+        public float zoomed_from;
+
+        /// <summary>
+        /// How many texels of a field an em is, from 16 to 256: 64 unless it's set. A letter with strokes thinner than a
+        /// texel gets twice as many.
+        /// </summary>
+        public float em;
+    }
+
+    /// <summary>
     /// How a font face stands.
     /// </summary>
     public enum RuinFontStyle : uint
@@ -9337,6 +9364,27 @@ namespace Ruin
         //
         // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
         // (for a system keyboard or a console's text prompt), and the mouse pointer to show.
+
+        /// <summary>
+        /// Says which text is drawn from its letters' distance fields, for every renderer that draws the page, on the GPU or not.
+        /// The next update draws all of the page again when this changes. Fails with
+        /// `RUIN_ERROR_RANGE`, changing nothing, for a size less than 0 or fields finer or coarser
+        /// than there are. To change one of them, start from `ruin_document_text_fields`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_text_fields(RuinDocument* doc, RuinTextFields fields);
+
+        /// <summary>
+        /// Which text is drawn from distance fields (`ruin_document_set_text_fields`); zeros for a null or unusable document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinTextFields ruin_document_text_fields(RuinDocument* doc);
 
         /// <summary>
         /// Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or

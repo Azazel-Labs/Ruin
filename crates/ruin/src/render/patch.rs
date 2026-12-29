@@ -96,7 +96,7 @@ impl RenderCore {
         if !self.prepared {
             return Err(RenderFallback::NotPrepared);
         }
-        if list.size != self.page || list.in_world != self.in_world() {
+        if list.size != self.page || list.in_world != self.in_world() || list.text_fields != self.atlas.text_fields {
             return Err(RenderFallback::PageResized);
         }
         if list.cmds.len() + count(cut) != self.records.len() + count(added)
@@ -271,6 +271,7 @@ impl RenderCore {
             run_whole: NOT_WHOLE,
             moving: false,
             motion_scales: [1.0; 2],
+            motion_reshapes: false,
             rounding: false,
             any_moving: !self.motions.is_empty(),
             layer_budget: self.layer_budget,
@@ -590,6 +591,10 @@ impl RenderCore {
         if list.in_world != self.in_world() || (list.in_world && list.size != self.page) {
             return Err(RenderFallback::PageResized);
         }
+        // Its text is drawn from other fields, or other text is.
+        if list.text_fields != self.atlas.text_fields {
+            return Err(RenderFallback::PageResized);
+        }
         // What a patch draws for the first time is mostly an animation's next frame.
         self.atlas.stable_paths = false;
         // Other transitions are written over the old, after the cold records: more than the buffer has room for
@@ -648,6 +653,7 @@ impl RenderCore {
             run_whole: NOT_WHOLE,
             moving: false,
             motion_scales: [1.0; 2],
+            motion_reshapes: false,
             rounding: false,
             any_moving: false,
             layer_budget: self.layer_budget,
@@ -814,9 +820,24 @@ impl RenderCore {
                         moves.push((i, k, moved_how(&info.local, t)));
                     }
                     if let (Some(m), Some(info)) = (motion, b.xf_info.get_mut(k))
-                        && !info.motion_paths
+                        && info.moving
                     {
-                        info.motion = list.tracks[m].scales();
+                        let track = &list.tracks[m];
+                        let scales = track.scales();
+                        let now = Motion {
+                            most: scales[1],
+                            reshapes: track.reshapes(),
+                        };
+                        // Another transition of it, that has the text inside drawn otherwise.
+                        if info.text_motion() != now && !info.holds_text_motion(now) {
+                            (ok, why) = (false, RenderFallback::TransformChanged);
+                            break;
+                        }
+                        if !info.motion_paths && info.motion != scales {
+                            info.motion = scales;
+                            xforms_from = xforms_from.min(k);
+                            deep_from = deep_from.min(k);
+                        }
                     }
                     match b.xf_info.get_mut(k) {
                         Some(info) if info.moving != motion.is_some() => {
@@ -1161,7 +1182,7 @@ impl RenderCore {
                     self.xf_info[k].trail = [info.trail[1], crate::paint::edges::max_scale(was)];
                 }
                 // What's inside was made for some scales of it.
-                if !info.scales_within(&self.xf_info[k].xf) {
+                if !info.scales_within(&self.xf_info[k].xf) || !info.holds_text(&self.xf_info[k].xf) {
                     (ok, why) = (false, RenderFallback::TransformZoomed);
                     // The transform that changed: this one, or the one it's in that moved first.
                     let moved = moves.iter().find(|m| m.1 == k).or(moves.first());

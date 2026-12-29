@@ -35,3 +35,14 @@ enum class ERuinAlpha : uint8
 	/** What's behind shows through. The colors are premultiplied, as in a render target of Ruin's own. */
 	Transparent,
 };
+
+/** What a call that sets something did. */
+UENUM(BlueprintType)
+enum class ERuinChange : uint8
+{
+	/** Nothing: it can't be that. What was set before stays. */
+	Failed,
+	Changed,
+	/** It was that already. */
+	Unchanged,
+};

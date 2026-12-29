@@ -898,9 +898,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   optional limit) scales broken lines to fill their width: a title as large as its box, a translated label just
   small enough for its button. Ruin's own `text-fit: shrink box` wraps a paragraph again at the one size that
   fits both its box's width and height.
-  Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
-  device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
-  size. Smaller text keeps hinted, cached coverage masks.
+  Text of 48 device pixels to the em and up, and text a transform or a transition scales or turns from 20 up, as big as
+  it gets, is drawn from each glyph's multi-channel distance field (MSDF), 64 texels to the em: one field per glyph
+  serves every size, so text stays sharp as it's zoomed and turned, without a mask per size. Other text is drawn from
+  coverage masks, cached for each size. `Document::set_text_fields` (`ruin_document_set_text_fields` in C and C#,
+  `set_text_fields` in Godot, `SetTextFields` in Unreal) changes all three numbers: `from`, `zoomed_from` and `em`.
+  `from: 20.0` draws still text from fields as soon, which looks the same: a field takes about 40 times the memory of one
+  size's mask and some hundred times as long to make, so a page with much text takes longer to open, by a tenth of a
+  second for 250 Chinese characters on four slow cores. `from: 0.0` draws all text from them.
   Inter (variable weight, upright and italic) is built in, so a page renders the same on every machine.
   Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Ruin finds families
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
@@ -2009,6 +2014,12 @@ a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.
 
 A panel with no controller of its own can move, if your program drives each dot of it. [The PaperS3
 sample](../examples/papers3/README.md) scrolls a list that way, on a simulated panel so far.
+
+An e-reader is a Linux computer with a quick panel and a touch screen over it. [The reading
+app](../examples/ereader/README.md) runs on the reMarkable and Kobo's newer ones: a book is a row of columns
+(`columns: 1` in a box of a set height), so turning a page is a scroll across by one. It sends only the dots that changed,
+answers a press in black and white before the grays come, and flashes only when enough has changed to leave ghosts. It has
+run on an emulated reMarkable, and not on a real e-reader yet.
 
 ### Keyboards a field asks for
 

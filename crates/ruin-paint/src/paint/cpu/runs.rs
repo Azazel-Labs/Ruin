@@ -37,7 +37,7 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let c = self.space.ink(premul(color));
-        if !mask && self.xf().draws_from_fields(size, blur) {
+        if !mask && self.xf().draws_from_fields(&self.text_fields, size, blur) {
             self.field_run(engine, font, size, c, [skew, stroke / size], origin, glyphs);
             return;
         }
@@ -87,8 +87,8 @@ impl Raster {
         }
     }
 
-    /// [`Raster::glyph_run`] for a run drawn from its glyphs' distance fields ([`draws_from_fields`]): each at its
-    /// own place, not snapped to pixels.
+    /// [`Raster::glyph_run`] for a run drawn from its glyphs' distance fields ([`TextFields::draw`]): each at its
+    /// own place across, not snapped to pixels ([`field_at`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn field_run(
         &mut self,
@@ -101,34 +101,24 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let mut cache = Arc::clone(&self.fields);
-        let (stroke_em, band) = stroke_from(stroke_em);
+        let (stroke_em, band) = stroke_from(stroke_em, self.text_fields.em);
+        let seen = match self.xf().persp {
+            Some(_) => Seen::InPerspective,
+            None => Seen::Flat,
+        };
         for g in glyphs {
+            let at = field_at(origin, g, size, seen);
             let key = (font, g.glyph, skew.to_bits(), stroke_em.to_bits());
-            if let Some((field, em)) = cache.get(&key) {
-                if field.w > 0 {
-                    self.field(
-                        field,
-                        field_corner(origin, g, field, size / em),
-                        size / em,
-                        band * em,
-                        c,
-                    );
-                }
+            if let Some(letter) = cache.get(&key) {
+                self.field(letter, at, size, band, c);
                 continue;
             }
-            let (field, em) = sized_field(&engine.outline(font, g.glyph), skew, stroke_em);
-            if field.w > 0 {
-                self.field(
-                    &field,
-                    field_corner(origin, g, &field, size / em),
-                    size / em,
-                    band * em,
-                    c,
-                );
-            }
-            if !self.shared && self.keeps(field.rgba.len()) {
+            let outline = engine.outline(font, g.glyph);
+            let letter = LetterField::new(sized_field(&outline, skew, stroke_em, self.text_fields.em));
+            self.field(&letter, at, size, band, c);
+            if !self.shared && self.keeps(letter.bytes()) {
                 drop(cache);
-                Arc::make_mut(&mut self.fields).insert(key, (field, em));
+                Arc::make_mut(&mut self.fields).insert(key, letter);
                 cache = Arc::clone(&self.fields);
             }
         }
@@ -141,16 +131,26 @@ impl Raster {
         self.kept <= KEPT_BYTES
     }
 
-    /// Blends `c` through a glyph's distance field whose top-left corner is at `at`, a texel `k` pixels wide: the glyph,
-    /// or the band `band` texels wide around its outline when that isn't 0.
-    pub(crate) fn field(&mut self, field: &GlyphField, at: [f32; 2], k: f32, band: f32, c: [f32; 4]) {
+    /// Blends `c` through the distance field of a letter at `at`, `size` pixels to the em: the letter, or the band `band`
+    /// ems wide around its outline when that isn't 0.
+    pub(crate) fn field(&mut self, letter: &LetterField, at: [f32; 2], size: f32, band: f32, c: [f32; 4]) {
+        let field = &letter.field;
+        if field.w == 0 {
+            return;
+        }
+        let k = size / letter.em;
+        let at = field_corner(at, field, k);
         let (w, h) = (field.w as f32 * k, field.h as f32 * k);
         let Some(reg) = self.region([at[0], at[1], at[0] + w, at[1] + h]) else {
             return;
         };
         let xf = self.xf();
         let texels = 1.0 / k;
-        let half = band / 2.0 / FIELD_RANGE;
+        let half = band * letter.em / 2.0 / FIELD_RANGE;
+        if xf.moves_only() && !self.per_pixel {
+            self.field_rows(letter, reg, &xf, at, (texels, half), c);
+            return;
+        }
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let [lx, ly] = local(&xf, x, y);
@@ -165,5 +165,35 @@ impl Raster {
                 }
             }
         }
+    }
+
+    /// [`Raster::field`] in a transform that only moves it, `texels` to a pixel: a row at a time, as a mask is drawn, each
+    /// column's place in the field worked out once.
+    fn field_rows(
+        &mut self,
+        letter: &LetterField,
+        reg: Region,
+        xf: &Xf,
+        at: [f32; 2],
+        (texels, half): (f32, f32),
+        c: [f32; 4],
+    ) {
+        let mut row = std::mem::take(&mut self.row);
+        let mut columns = std::mem::take(&mut self.columns);
+        let field = &letter.field;
+        columns.clear();
+        columns.extend((reg.x0..reg.x1).map(|x| field.column((local(xf, x, 0)[0] - at[0]) * texels - 0.5)));
+        let scale = xf.scale / texels;
+        for y in reg.y0..reg.y1 {
+            let texels = field.rows_at((local(xf, 0, y)[1] - at[1]) * texels - 0.5);
+            row.clear();
+            match half > 0.0 {
+                true => row.extend(columns.iter().map(|x| band_coverage(texels.sample(x), scale, half))),
+                false => texels.coverage(&columns, &letter.depths, scale, &mut row),
+            }
+            let whole = self.clip_interior(y, reg);
+            self.put_mask_row(y, reg.x0, &row, c, whole);
+        }
+        (self.row, self.columns) = (row, columns);
     }
 }

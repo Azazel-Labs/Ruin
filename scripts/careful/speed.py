@@ -21,11 +21,6 @@ LIMIT, FLOOR_US = 1.10, 1.0
 # How much faster one has to be for its mark to move: a small gain could be the machine's, and would hold the next
 # release to a time that was luck.
 GAIN = 0.95
-# Short scenes with rounds that take 1.4 to 2 times as long as others of the same build, in every release: when the bench
-# and the software renderer's own thread get the two halves of one core. How many of those a build gets is luck, so their
-# fastest rounds are compared, and not the middle ones.
-# DEBT(until the bench waits for its copies before it times the next frame): then the middle ones are right here too.
-UNEVEN = {"idle", "hover", "scrolling", "long-list", "feed"}
 
 
 def time(bench, scene=None):
@@ -49,16 +44,11 @@ def rounds(benches, n, scene=None):
     return out
 
 
-def typical(scene, times):
-    """The round that stands for all of a scene's."""
-    return min(times) if scene in UNEVEN else statistics.median(times)
-
-
-def slower(scene, old, new, limit=LIMIT):
+def slower(old, new, limit=LIMIT):
     """How many times slower `new`'s rounds are than `old`'s, or None when that isn't clear."""
-    before, after = typical(scene, old), typical(scene, new)
+    before, after = statistics.median(old), statistics.median(new)
     ratio = after / max(before, 1e-9)
-    return ratio if ratio > limit and (scene in UNEVEN or min(new) > max(old)) and after > FLOOR_US else None
+    return ratio if ratio > limit and min(new) > max(old) and after > FLOOR_US else None
 
 
 def compare(old, new, held, last, again):
@@ -73,19 +63,19 @@ def compare(old, new, held, last, again):
             if name in held:
                 wrong.append(f"{name} is held to {version}, which couldn't be timed")
             continue
-        if slower(key[0], before, after) or slower(key[0], after, before, 1 / GAIN):
+        if slower(before, after) or slower(after, before, 1 / GAIN):
             more_old, more_new = again(version, key)
             before, after = before + more_old, after + more_new
-            if ratio := slower(key[0], before, after):
+            if ratio := slower(before, after):
                 said = "slower"
                 wrong.append(f"{name} takes {ratio:.2f} times as long as in {version}, the fastest it has been")
-            elif ratio := slower(key[0], after, before, 1 / GAIN):
+            elif ratio := slower(after, before, 1 / GAIN):
                 said = "faster"
                 found[name] = round(1 / ratio, 3)
         if name not in held and name not in found:
             # This one is as good a start as the last release.
             found[name] = None
-        a, b = typical(key[0], before), typical(key[0], after)
+        a, b = statistics.median(before), statistics.median(after)
         rows.append((name, version, f"{a:.1f}", f"{b:.1f}", f"{b / max(a, 1e-9) - 1:+.0%}", said))
     return rows, wrong, found
 

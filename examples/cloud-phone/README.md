@@ -7,7 +7,8 @@ which keys were pressed.
 
 The nine things for sale sit on the screen as the keys 1 to 9 do on the phone, so a sale is typed without looking for
 anything. 0 is for paying: type the money that was given, and it says how much change there is. The bill is on #, and the
-arrows and the middle key work everywhere.
+arrows and the middle key work everywhere. [Try it in a browser](https://azazel-labs.github.io/Ruin/cloud-phone/), with a
+computer's keys.
 
 It runs in Chrome set up as [Cloud Phone's guide](https://developer.cloudfone.com/docs/guides/get-started/) says. It hasn't
 run on Cloud Phone's own servers yet, nor on a phone. WebAssembly does run there: Ruin's
@@ -58,7 +59,7 @@ developers](https://developer.cloudfone.com/docs/guides/your-first-widget/), whi
 
 ## Checking it without a phone
 
-CI does both of these on each push:
+CI does both of these each night, and for each release:
 
 | | |
 |---|---|

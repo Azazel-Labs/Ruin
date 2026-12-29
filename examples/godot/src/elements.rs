@@ -321,6 +321,23 @@ impl RuinView {
         true
     }
 
+    /// Which text is drawn from its letters' distance fields rather than from masks: from `from` device pixels to the em (48
+    /// to begin with, 0 for all of it), or `zoomed_from` where it's scaled or turned (20 to begin with), with `em` texels of a
+    /// field to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but
+    /// takes more memory and longer to make than one size's mask.
+    /// False when there can't be such fields. Opening another page puts them back.
+    #[func]
+    pub fn set_text_fields(
+        &mut self,
+        from: f32,
+        #[opt(default = 20.0)] zoomed_from: f32,
+        #[opt(default = 64.0)] em: f32,
+    ) -> bool {
+        let Some(page) = self.page_mut() else { return false };
+        let fields = ruin::text::TextFields { from, zoomed_from, em };
+        !page.doc.set_text_fields(fields).failed()
+    }
+
     /// The problems Ruin found in the page's HTML and CSS, as text. Empty when there are none.
     #[func]
     pub fn get_diagnostics(&mut self) -> GString {

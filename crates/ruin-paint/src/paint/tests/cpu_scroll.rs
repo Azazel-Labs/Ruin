@@ -14,7 +14,7 @@ fn solid(rect: Rect, radii: [f32; 4], color: Color) -> Cmd {
     }
 }
 
-/// Rows of text, some with backgrounds of their own, a border, a rounded box, a box at fractions of pixels and
+/// Rows of text, some big enough to be drawn from distance fields, some with backgrounds of their own, a border, a rounded box, a box at fractions of pixels and
 /// a clip of their own, 300 pixels wide.
 fn rows() -> (DisplayList, TextEngine) {
     let css = "body{margin:0;background:#fafbfc;font-family:Inter;font-size:14px}
@@ -23,10 +23,11 @@ fn rows() -> (DisplayList, TextEngine) {
         .b{border:1px solid #889;border-radius:5px}
         .c{background:#fc8;border-radius:7px;margin:0 9px}
         .f{background:#cfc;margin-left:3.3px;height:23.7px}
+        .g{font-size:21px}
         .o{overflow:hidden;height:18px;background:#eee}";
     let mut body = String::new();
     for k in 0..40 {
-        let class = ["r", "r a", "r b", "r c", "r f", "r o", "r a"][k % 7];
+        let class = ["r", "r a", "r b", "r c", "r f", "r o", "r a g"][k % 7];
         body.push_str(&format!("<div class=\"{class}\">Row {k:03} of the list</div>"));
     }
     let (list, _, engine) = draw_with_engine(&body, css, 300.0, 960.0);
@@ -171,8 +172,8 @@ fn rows_that_slide_off_the_page_draw_in_it() {
         &mut engine,
         "sliding rows",
     );
-    // The two long jumps leave nothing to move.
-    assert_eq!(moved, (4, 4), "pixels moved");
+    // The long jump down leaves nothing to move.
+    assert_eq!(moved, (5, 5), "pixels moved");
 }
 
 /// What changes in the rows as they scroll is drawn again where it was, where its pixels moved and where it is;

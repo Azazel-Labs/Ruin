@@ -7706,6 +7706,50 @@
    "docs": "Fonts and typing: font faces added from memory, an input method's composition, the field the user types into\n(for a system keyboard or a console's text prompt), and the mouse pointer to show.",
    "items": [
     {
+     "kind": "struct",
+     "name": "RuinTextFields",
+     "docs": "Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are\n(`ruin_document_set_text_fields`). A mask is a letter's picture at one size; a field is one for every size and place,\nalso turned and zoomed, which takes more memory and longer to make.",
+     "size": {"64": 12, "32": 12},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "from",
+       "type": "f32",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The size from which text is drawn from fields, in device pixels to the em: 48 unless it's set. 0 draws all text\nfrom them, and infinity none but text in perspective, which is always drawn from them."
+      },
+      {
+       "name": "zoomed_from",
+       "type": "f32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "The size from which text that's scaled or turned is, by a transform or by a transition of one while it runs, as big\nas that makes it: 20 unless it's set."
+      },
+      {
+       "name": "em",
+       "type": "f32",
+       "offset": {"64": 8, "32": 8},
+       "docs": "How many texels of a field an em is, from 16 to 256: 64 unless it's set. A letter with strokes thinner than a\ntexel gets twice as many."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_text_fields",
+     "docs": "Says which text is drawn from its letters' distance fields, for every renderer that draws the page, on the GPU or not.\nThe next update draws all of the page again when this changes. Fails with\n`RUIN_ERROR_RANGE`, changing nothing, for a size less than 0 or fields finer or coarser\nthan there are. To change one of them, start from `ruin_document_text_fields`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "fields", "type": "RuinTextFields"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_text_fields",
+     "docs": "Which text is drawn from distance fields (`ruin_document_set_text_fields`); zeros for a null or unusable document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinTextFields", "failure": "zeros"}
+    },
+    {
      "kind": "function",
      "name": "ruin_document_load_font",
      "docs": "Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or\nWOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next\nupdate. Fails with `RUIN_ERROR_FORMAT` when the bytes aren't a font.\n\n# Safety\n\n`doc` is null or a live document; `src` is readable; `bytes` points to `len` readable bytes.",

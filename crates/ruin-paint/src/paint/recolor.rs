@@ -56,6 +56,18 @@ impl Builder<'_> {
         {
             return false;
         }
+        self.recolor_drawn(list, bc, b, style, out)
+    }
+
+    /// [`Builder::recolor_box`] of a box that draws nothing its colors aren't all of.
+    pub(crate) fn recolor_drawn(
+        &self,
+        list: &DisplayList,
+        bc: &BoxCmds,
+        b: &BoxLayout,
+        style: &ComputedStyle,
+        out: &mut Vec<(usize, DecorColor)>,
+    ) -> bool {
         let mark = out.len();
         let visible = style.visibility == Visibility::Visible;
         let mut decor = list.cmds[bc.decor.range()].iter().enumerate();

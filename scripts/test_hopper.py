@@ -117,6 +117,12 @@ class Main(Repos):
         self.step()
         self.assertEqual(self.tips(), (a, b))
         self.assertIn(("workflow", "run", "pages.yml"), self.started)
+        self.assertNotIn(("workflow", "run", "ratings.yml"), self.started)
+        self.checked()
+        self.check_in("scripts/ratings/ratings.py")
+        self.checked()
+        self.step()
+        self.assertIn(("workflow", "run", "ratings.yml"), self.started)
 
     def test_main_waits_when_a_workflow_changed_again(self):
         """GitHub would refuse to let main move there."""
@@ -324,6 +330,18 @@ class Branches(Repos):
         self.assertEqual(said, ["dev/done is all on main: deleted", "Nothing has happened for two weeks on dev/quiet (20 days)"])
         left = self.repo.git("ls-remote", "origin", "refs/heads/dev/*")
         self.assertEqual(re.findall(r"dev/\w+", left), ["dev/new", "dev/quiet"])
+
+
+class First(Repos):
+    def test_what_fails_already_keeps_nobody_out(self):
+        self.write("scripts/long-files.py", "import os, sys\nsys.exit(os.path.exists('long.txt'))\n")
+        self.check_in("a.txt")
+        self.write("long.txt", "1\n")
+        self.commit("Too long")
+        with self.assertRaisesRegex(SystemExit, "Mend that first: scripts/long-files.py"):
+            self.lands()
+        self.git("push", "--quiet", "origin", "HEAD:refs/heads/hopper")
+        self.assertEqual(self.check_in("b.txt"), self.git("rev-parse", "HEAD"))
 
 
 class Back(Repos):

@@ -221,6 +221,11 @@ impl TransformValue {
             .all(|p| matches!(p, Prim::Translate(..) | Prim::Rotate(_)))
     }
 
+    /// Whether it only moves things, whatever its arguments.
+    pub fn only_moves(&self) -> bool {
+        self.prims().iter().all(|p| matches!(p, Prim::Translate(..)))
+    }
+
     /// Whether a function of it takes anything off the plane.
     pub fn is_3d(&self) -> bool {
         self.prims().iter().any(|p| p.is_3d())

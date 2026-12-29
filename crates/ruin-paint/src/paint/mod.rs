@@ -86,7 +86,7 @@ use crate::style::transition::{Animatable, Track};
 use crate::style::values::{
     BG_ORIGIN, BgImage, BgRepeat, BgSize, Color, Gradient, GradientKind, Hue, Length, LengthCtx, Mixing, TransformFn,
 };
-use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine};
+use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextAlign, TextEngine, TextFields};
 use discrete::{Running, kind, kinds};
 use fade::Fades;
 
