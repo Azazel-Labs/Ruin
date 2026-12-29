@@ -282,7 +282,7 @@ mod tests {
                 }
                 if set.name == VIEW3D_SCENE.name {
                     // Those of the shader it adds to, which its own stand in for.
-                    let plain = [("fs_lit", Stage::Fragment), ("fs_flat", Stage::Fragment)];
+                    let plain = ["fs_lit", "fs_flat", "fs_hidden"].map(|name| (name, Stage::Fragment));
                     written.retain(|e| !plain.contains(e));
                 }
                 written.sort_by_key(|(name, _)| *name);
@@ -347,8 +347,8 @@ mod tests {
     }
 
     /// Every shader a page is drawn with on a device without storage buffers is one that wgpu can write for WebGL 2, and
-    /// that it takes there: a uniform block fills a multiple of 16 bytes. (Not a page in a 3D scene: OpenGL's shaders
-    /// can't look its depth up, as wgpu writes them.)
+    /// that it takes there: a uniform block fills a multiple of 16 bytes. (Not a page in a 3D scene, nor lines told
+    /// inside a solid from behind it: OpenGL's shaders can't look depth up, as wgpu writes them.)
     #[cfg(not(target_vendor = "apple"))]
     #[test]
     fn webgl_2_can_have_every_shader() {
@@ -384,7 +384,7 @@ mod tests {
                 naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
                     .validate(&module)
                     .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&wgsl)));
-            for entry in entries {
+            for entry in entries.iter().filter(|entry| entry.name != "fs_hidden") {
                 let pipeline = glsl::PipelineOptions {
                     shader_stage: match entry.stage {
                         Stage::Vertex => naga::ShaderStage::Vertex,

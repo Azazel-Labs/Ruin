@@ -84,10 +84,23 @@ pub enum Shape {
     Mesh,
     Flat,
     Hidden,
+    /// Where rounds end, for the lines they hide, and blocks and meshes.
+    RoundFar,
+    BlockFar,
+    MeshFar,
 }
 
 impl Shape {
-    pub const ALL: [Shape; VIEWS.len()] = [Shape::Round, Shape::Block, Shape::Mesh, Shape::Flat, Shape::Hidden];
+    pub const ALL: [Shape; VIEWS.len()] = [
+        Shape::Round,
+        Shape::Block,
+        Shape::Mesh,
+        Shape::Flat,
+        Shape::Hidden,
+        Shape::RoundFar,
+        Shape::BlockFar,
+        Shape::MeshFar,
+    ];
 
     /// The one that draws with `pipeline`.
     pub fn of(pipeline: Pipeline3d) -> Shape {
@@ -98,6 +111,20 @@ impl Shape {
             Pipeline3d::Flat => Shape::Flat,
             Pipeline3d::Hidden => Shape::Hidden,
         }
+    }
+
+    /// The one that draws where what `pipeline` draws ends.
+    pub fn far(pipeline: Pipeline3d) -> Shape {
+        match Shape::of(pipeline) {
+            Shape::Round => Shape::RoundFar,
+            Shape::Block => Shape::BlockFar,
+            _ => Shape::MeshFar,
+        }
+    }
+
+    /// Whether it draws where solids end, into depth alone.
+    pub fn is_far(self) -> bool {
+        matches!(self, Shape::RoundFar | Shape::BlockFar | Shape::MeshFar)
     }
 }
 
@@ -120,12 +147,15 @@ pub const SHADERS: [Shader; 11] = [
 pub const FIRST: usize = Kind::Page as usize;
 
 /// Those that draw 3D views, by [`Shape`]. A page without a view never makes them.
-pub const VIEWS: [Shader; 5] = [
+pub const VIEWS: [Shader; 8] = [
     shader!("view3d_round", "view3d_lit", "view3d_round"),
     shader!("view3d_block", "view3d_lit", "view3d_block"),
     shader!("view3d_mesh", "view3d_lit", "view3d_mesh"),
     shader!("view3d_stored_flat", "view3d_flat", "view3d_flat"),
-    shader!("view3d_stored_hidden", "view3d_flat", "view3d_hidden"),
+    shader!("view3d_stored_hidden", "view3d_hidden", "view3d_hidden"),
+    shader!("view3d_round", "view3d_far", "view3d_round_far"),
+    shader!("view3d_block_far", "view3d_far", "view3d_block_far"),
+    shader!("view3d_mesh_far", "view3d_mesh_far", "view3d_mesh_far"),
 ];
 
 /// Which of [`WORLD`]: the parts of the shader that draws a page into a 3D scene, which [`ruin::render::RenderCore::world_runs`]

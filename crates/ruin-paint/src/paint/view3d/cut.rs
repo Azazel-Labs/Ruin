@@ -89,7 +89,7 @@ impl Mesh {
                 _ => [first, first + i, first + i + 1],
             }));
         }
-        Mesh::new(points, triangles).normals(normals)
+        Mesh::new(points, triangles).normals(normals).closed()
     }
 
     /// A pyramid from `a` to `b` with its top cut off: `sizes` is how wide and how deep each of the two ends is, with the width
@@ -133,7 +133,7 @@ impl Mesh {
                 }
             }
         }
-        Mesh::new(points, triangles).normals(normals)
+        Mesh::new(points, triangles).normals(normals).closed()
     }
 }
 

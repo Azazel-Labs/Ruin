@@ -47,16 +47,37 @@ pub(crate) fn for_opengl() -> String {
 pub(crate) struct Shared3d {
     layout: wgpu::BindGroupLayout,
     plain: Shading3d,
+    far: FarSides,
     /// What draws a view over a game's scene, made for the first of them.
     in_scene: OnceLock<in_scene::Shared>,
+}
+
+/// What draws where a view's solids end, which tells the lines inside one from those behind it.
+struct FarSides {
+    /// None on OpenGL, whose shaders can't look a depth up, as wgpu writes them: every hidden line is dashed there.
+    layouts: Option<FarLayouts>,
+    /// Of blocks, rounds and meshes, each made for the first view that needs it.
+    pipelines: [OnceLock<wgpu::RenderPipeline>; 3],
+}
+
+struct FarLayouts {
+    /// The pass': the uniforms.
+    pass: wgpu::PipelineLayout,
+    /// What it leaves, as `fs_hidden` reads it, at group 2.
+    read: wgpu::BindGroupLayout,
+    /// With nothing in it, for a view without solids, and what's at group 1 where no scene is.
+    none: wgpu::BindGroup,
+    no_scene: (wgpu::BindGroupLayout, wgpu::BindGroup),
 }
 
 /// A shader and the pipelines that draw with it, a set a sample count.
 struct Shading3d {
     module: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
-    /// What shades the solids, and the flat shapes.
-    fragments: [&'static str; 2],
+    /// The hidden lines', which has where solids end too.
+    hidden_layout: wgpu::PipelineLayout,
+    /// What shades the solids, the flat shapes and the hidden lines.
+    fragments: [&'static str; 3],
     /// By sample count.
     pipelines: Mutex<HashMap<u32, Arc<Pipelines>>>,
 }
@@ -114,11 +135,43 @@ impl Shared3d {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        let gl = device.adapter_info().backend == wgpu::Backend::Gl;
+        let layouts = (!gl).then(|| FarLayouts::new(device, pipeline_layout.clone()));
+        let (hidden_layout, hidden) = match &layouts {
+            Some(far) => (far.hidden(device, &layout, &far.no_scene.0), "fs_hidden"),
+            None => (pipeline_layout.clone(), "fs_flat"),
+        };
+        let fragments = ["fs_lit", "fs_flat", hidden];
         Shared3d {
             layout,
-            plain: Shading3d::new(module, pipeline_layout, ["fs_lit", "fs_flat"]),
+            plain: Shading3d::new(module, [pipeline_layout, hidden_layout], fragments),
+            far: FarSides {
+                layouts,
+                pipelines: Default::default(),
+            },
             in_scene: OnceLock::new(),
         }
+    }
+
+    /// The pipeline that draws where solids of `which` end.
+    fn far_pipeline(&self, device: &wgpu::Device, far: &FarLayouts, which: Pipeline3d) -> &wgpu::RenderPipeline {
+        let (at, entries, cull) = match which {
+            Pipeline3d::Block => (0, ("vs_block_far", None), None),
+            Pipeline3d::Round => (1, ("vs_round", None), Some(wgpu::Face::Front)),
+            _ => (2, ("vs_mesh_far", Some("fs_mesh_far")), None),
+        };
+        self.far.pipelines[at].get_or_init(|| {
+            let how = How {
+                layout: &far.pass,
+                entries,
+                samples: 1,
+                cull,
+                compare: wgpu::CompareFunction::Greater,
+                writes_depth: true,
+                target: None,
+            };
+            how.pipeline(device, &self.plain.module, which)
+        })
     }
 
     fn bind(&self, device: &wgpu::Device, uniforms: &wgpu::Buffer) -> wgpu::BindGroup {
@@ -137,15 +190,75 @@ impl Shared3d {
     }
 }
 
+impl FarLayouts {
+    fn new(device: &wgpu::Device, pass: wgpu::PipelineLayout) -> FarLayouts {
+        let layout = |entries: &[_]| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("ruin 3D far sides"),
+                entries,
+            })
+        };
+        let read = layout(&[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Depth,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        }]);
+        let no_scene = layout(&[]);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ruin 3D over no scene"),
+            layout: &no_scene,
+            entries: &[],
+        });
+        let [one, _] = crate::gpu::no_depth(device);
+        FarLayouts {
+            pass,
+            none: Self::bind(device, &read, &one),
+            read,
+            no_scene: (no_scene, group),
+        }
+    }
+
+    /// The layout of the pipeline that draws hidden lines, `views` and `scene` that of the groups before.
+    fn hidden(
+        &self,
+        device: &wgpu::Device,
+        views: &wgpu::BindGroupLayout,
+        scene: &wgpu::BindGroupLayout,
+    ) -> wgpu::PipelineLayout {
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ruin 3D hidden lines"),
+            bind_group_layouts: &[Some(views), Some(scene), Some(&self.read)],
+            immediate_size: 0,
+        })
+    }
+
+    fn bind(device: &wgpu::Device, read: &wgpu::BindGroupLayout, depth: &wgpu::TextureView) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ruin 3D far sides"),
+            layout: read,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(depth),
+            }],
+        })
+    }
+}
+
 impl Shading3d {
     fn new(
         module: wgpu::ShaderModule,
-        pipeline_layout: wgpu::PipelineLayout,
-        fragments: [&'static str; 2],
+        [pipeline_layout, hidden_layout]: [wgpu::PipelineLayout; 2],
+        fragments: [&'static str; 3],
     ) -> Shading3d {
         Shading3d {
             module,
             pipeline_layout,
+            hidden_layout,
             fragments,
             pipelines: Mutex::default(),
         }
@@ -176,6 +289,53 @@ impl Shading3d {
     }
 
     fn pipeline(&self, device: &wgpu::Device, samples: u32, which: Pipeline3d) -> wgpu::RenderPipeline {
+        let [lit, flat, hidden] = self.fragments;
+        let (vertex, fragment) = match which {
+            Pipeline3d::Round | Pipeline3d::FadedRound => ("vs_round", lit),
+            Pipeline3d::Block | Pipeline3d::FadedBlock => ("vs_block", lit),
+            Pipeline3d::Mesh | Pipeline3d::FadedMesh => ("vs_mesh", lit),
+            Pipeline3d::Flat => ("vs_flat", flat),
+            Pipeline3d::Hidden => ("vs_hidden", hidden),
+        };
+        let is_hidden = which == Pipeline3d::Hidden;
+        let how = How {
+            layout: if is_hidden {
+                &self.hidden_layout
+            } else {
+                &self.pipeline_layout
+            },
+            entries: (vertex, Some(fragment)),
+            samples,
+            cull: matches!(which, Pipeline3d::Round | Pipeline3d::FadedRound).then_some(wgpu::Face::Back),
+            // Solids write depth and replace; flat shapes test it, Greater or (hidden lines) Less, and blend.
+            compare: if is_hidden {
+                wgpu::CompareFunction::Less
+            } else {
+                wgpu::CompareFunction::Greater
+            },
+            writes_depth: !matches!(which, Pipeline3d::Flat | Pipeline3d::Hidden),
+            target: Some(which.blends()),
+        };
+        how.pipeline(device, &self.module, which)
+    }
+}
+
+/// How a pipeline draws, besides the buffers it reads.
+struct How<'a> {
+    layout: &'a wgpu::PipelineLayout,
+    /// Its vertex stage, and its fragment one if it has any.
+    entries: (&'a str, Option<&'a str>),
+    samples: u32,
+    cull: Option<wgpu::Face>,
+    compare: wgpu::CompareFunction,
+    writes_depth: bool,
+    /// Whether it blends over what's there, if it draws into a color target.
+    target: Option<bool>,
+}
+
+impl How<'_> {
+    /// The pipeline that draws so what `which` does.
+    fn pipeline(&self, device: &wgpu::Device, module: &wgpu::ShaderModule, which: Pipeline3d) -> wgpu::RenderPipeline {
         let round_attrs = wgpu::vertex_attr_array![0 => Float32x4];
         let round_instance = wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4];
         let block_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
@@ -188,35 +348,31 @@ impl Shading3d {
             5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Uint32x4
         ];
         type Attributes<'a> = (u64, &'a [wgpu::VertexAttribute]);
-        let (entry, vertex, instance): (&str, Attributes<'_>, Option<Attributes<'_>>) = match which {
+        let (vertex, instance): (Attributes<'_>, Option<Attributes<'_>>) = match which {
             Pipeline3d::Round | Pipeline3d::FadedRound => (
-                "vs_round",
                 (CAPSULE_VERTEX_STRIDE, &round_attrs),
                 Some((ROUND_STRIDE, &round_instance)),
             ),
             Pipeline3d::Block | Pipeline3d::FadedBlock => (
-                "vs_block",
                 (CUBE_VERTEX_STRIDE, &block_attrs),
                 Some((BLOCK_STRIDE, &block_instance)),
             ),
-            Pipeline3d::Mesh | Pipeline3d::FadedMesh => ("vs_mesh", (MESH_STRIDE, &mesh_attrs), None),
-            Pipeline3d::Flat => ("vs_flat", (FLAT_STRIDE, &flat_attrs), None),
-            Pipeline3d::Hidden => ("vs_hidden", (FLAT_STRIDE, &flat_attrs), None),
+            Pipeline3d::Mesh | Pipeline3d::FadedMesh => ((MESH_STRIDE, &mesh_attrs), None),
+            Pipeline3d::Flat | Pipeline3d::Hidden => ((FLAT_STRIDE, &flat_attrs), None),
         };
-        // Solids write depth and replace; flat shapes test it, Greater or (hidden lines) Less, and blend.
-        let flat = matches!(which, Pipeline3d::Flat | Pipeline3d::Hidden);
-        let round = matches!(which, Pipeline3d::Round | Pipeline3d::FadedRound);
-        let compare = if which == Pipeline3d::Hidden {
-            wgpu::CompareFunction::Less
-        } else {
-            wgpu::CompareFunction::Greater
-        };
+        let targets = self.target.map(|blends| {
+            Some(wgpu::ColorTargetState {
+                format: FORMAT,
+                blend: blends.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })
+        });
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("ruin 3D"),
-            layout: Some(&self.pipeline_layout),
+            layout: Some(self.layout),
             vertex: wgpu::VertexState {
-                module: &self.module,
-                entry_point: Some(entry),
+                module,
+                entry_point: Some(self.entries.0),
                 compilation_options: Default::default(),
                 buffers: &[
                     Some(wgpu::VertexBufferLayout {
@@ -235,29 +391,25 @@ impl Shading3d {
                 topology: wgpu::PrimitiveTopology::TriangleList,
                 // The meshes are wound counterclockwise seen from outside, on an image whose y is up.
                 front_face: wgpu::FrontFace::Ccw,
-                cull_mode: round.then_some(wgpu::Face::Back),
+                cull_mode: self.cull,
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH,
-                depth_write_enabled: Some(!flat),
-                depth_compare: Some(compare),
+                depth_write_enabled: Some(self.writes_depth),
+                depth_compare: Some(self.compare),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: samples,
+                count: self.samples,
                 ..Default::default()
             },
-            fragment: Some(wgpu::FragmentState {
-                module: &self.module,
-                entry_point: Some(self.fragments[usize::from(flat)]),
+            fragment: self.entries.1.map(|entry| wgpu::FragmentState {
+                module,
+                entry_point: Some(entry),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: FORMAT,
-                    blend: which.blends().then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: targets.as_slice(),
             }),
             multiview_mask: None,
             cache: None,
@@ -291,6 +443,8 @@ struct Target {
     /// With more than one sample a pixel, the color they're drawn in.
     samples: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
+    /// Where solids end, a sample a pixel, for `fs_hidden`: made for the first view with hidden lines and solids.
+    far: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     /// Whether one was drawn since the last [`Views3d::finish`].
     used: bool,
 }
@@ -322,7 +476,9 @@ pub(crate) struct Views3d {
 struct Drawing<'a> {
     pass: &'a Pass3d,
     calls: &'a [Call3d],
+    far: &'a [Call3d],
     uniforms: &'a wgpu::BindGroup,
+    shared: &'a Shared3d,
     shading: &'a Shading3d,
     scene: Option<&'a wgpu::BindGroup>,
 }
@@ -342,24 +498,58 @@ impl Drawing<'_> {
     ) {
         let (shading, (width, height)) = (self.shading, self.pass.size);
         let samples = crate::render::supported_samples(self.pass.samples, supported);
-        let target = targets.entry((width, height, samples)).or_insert_with(|| {
-            let target = |label, format| {
-                let texture = device.create_texture(&wgpu::TextureDescriptor {
-                    sample_count: samples,
-                    ..texture_desc(label, (width, height), format, wgpu::TextureUsages::RENDER_ATTACHMENT)
-                });
-                texture.create_view(&Default::default())
-            };
-            Target {
-                samples: (samples > 1).then(|| target("ruin 3D samples", FORMAT)),
-                depth: target("ruin 3D depth", DEPTH),
-                used: true,
-            }
+        let attached = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let made = |label, format, sample_count, usage| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                sample_count,
+                ..texture_desc(label, (width, height), format, usage)
+            });
+            texture.create_view(&Default::default())
+        };
+        let target = targets.entry((width, height, samples)).or_insert_with(|| Target {
+            samples: (samples > 1).then(|| made("ruin 3D samples", FORMAT, samples, attached)),
+            depth: made("ruin 3D depth", DEPTH, samples, attached),
+            far: None,
+            used: true,
         });
         target.used = true;
-        let samples_view = target.samples.as_ref();
         let pipelines = shading.pipelines(samples);
         encoder.push_debug_group(name);
+        // Where the solids end, first: what's timed starts with it.
+        let mut timestamps = timestamps;
+        let far = self.shared.far.layouts.as_ref();
+        if let (Some(far), false) = (far, self.far.is_empty()) {
+            let (depth, _) = target.far.get_or_insert_with(|| {
+                let usage = attached | wgpu::TextureUsages::TEXTURE_BINDING;
+                let depth = made("ruin 3D far sides", DEPTH, 1, usage);
+                let bind = FarLayouts::bind(device, &far.read, &depth);
+                (depth, bind)
+            });
+            let first = timestamps.as_mut().map(|t| wgpu::RenderPassTimestampWrites {
+                query_set: t.query_set,
+                beginning_of_pass_write_index: t.beginning_of_pass_write_index.take(),
+                end_of_pass_write_index: None,
+            });
+            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ruin 3D far sides"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: first.filter(|t| t.beginning_of_pass_write_index.is_some()),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.replay(&mut rp, buffers, self.far, |rp, which| {
+                rp.set_pipeline(self.shared.far_pipeline(device, far, which));
+            });
+        }
+        let samples_view = target.samples.as_ref();
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(name),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -387,17 +577,39 @@ impl Drawing<'_> {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        // What's bound, so a call like the last sets only what differs.
-        let (mut pipeline, mut uniforms, mut vertices, mut indices) = (None, None, None, None);
         if let Some(scene) = self.scene {
             rp.set_bind_group(1, scene, &[]);
         }
-        for call in self.calls {
+        self.replay(&mut rp, buffers, self.calls, |rp, which| {
+            rp.set_pipeline(shading.pick(device, samples, &pipelines, which));
+            if let (Pipeline3d::Hidden, Some(far)) = (which, far) {
+                let ends = target.far.as_ref().filter(|_| !self.far.is_empty());
+                rp.set_bind_group(2, ends.map_or(&far.none, |(_, bind)| bind), &[]);
+                if self.scene.is_none() {
+                    rp.set_bind_group(1, &far.no_scene.1, &[]);
+                }
+            }
+        });
+        drop(rp);
+        encoder.pop_debug_group();
+    }
+
+    /// Records `calls` into `rp`, `set` setting the pipeline of each that isn't the last one's.
+    fn replay(
+        &self,
+        rp: &mut wgpu::RenderPass<'_>,
+        buffers: &HashMap<u32, wgpu::Buffer>,
+        calls: &[Call3d],
+        set: impl Fn(&mut wgpu::RenderPass<'_>, Pipeline3d),
+    ) {
+        // What's bound, so a call like the last sets only what differs.
+        let (mut pipeline, mut uniforms, mut vertices, mut indices) = (None, None, None, None);
+        for call in calls {
             let (Some(v), Some(i)) = (buffers.get(&call.vertices.0), buffers.get(&call.indices)) else {
                 continue;
             };
             if pipeline.replace(call.pipeline) != Some(call.pipeline) {
-                rp.set_pipeline(shading.pick(device, samples, &pipelines, call.pipeline));
+                set(rp, call.pipeline);
             }
             if uniforms.replace(call.uniforms) != Some(call.uniforms) {
                 rp.set_bind_group(0, self.uniforms, &[call.uniforms * UNIFORMS_STEP as u32]);
@@ -415,8 +627,6 @@ impl Drawing<'_> {
             let range = call.first_index..call.first_index + call.index_count;
             rp.draw_indexed(range, 0, 0..call.instance_count);
         }
-        drop(rp);
-        encoder.pop_debug_group();
     }
 }
 
@@ -568,7 +778,9 @@ impl Views3d {
         let drawing = Drawing {
             pass,
             calls: &self.passes.calls()[pass.calls.clone()],
+            far: self.passes.far_calls(pass),
             uniforms,
+            shared,
             shading: &shared.plain,
             scene: None,
         };
@@ -594,7 +806,8 @@ impl Views3d {
         self.targets.retain(|_, target| {
             let kept = std::mem::take(&mut target.used);
             if !kept {
-                for view in target.samples.iter().chain([&target.depth]) {
+                let far = target.far.iter().map(|(depth, _)| depth);
+                for view in target.samples.iter().chain([&target.depth]).chain(far) {
                     retired.texture(view.texture().clone());
                 }
             }

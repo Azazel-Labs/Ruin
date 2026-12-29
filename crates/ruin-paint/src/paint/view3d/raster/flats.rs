@@ -10,6 +10,9 @@ use super::super::flat::{
 use super::super::piece::{add, cross, dot, scale, sub, unit, unpack};
 use super::super::render3d::{Frame3d, SHINE, shone};
 
+/// The dashes and gaps, in pixels, of a line that's behind a solid.
+const BEHIND: [f32; 2] = [6.0, 5.0];
+
 /// How much longer than a line's half width a miter may reach.
 const MITER_LIMIT: f32 = 4.0;
 
@@ -298,9 +301,17 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
     } else {
         qp[2]
     };
-    if flags & DASHED != 0 {
-        let mut on = fr.units(f(v, 24), (v[38] & 3) as f32, zm);
-        let off = fr.units(f(v, 25), ((v[38] >> 2) & 3) as f32, zm);
+    // One that shows whole behind solids is drawn there as it is in sight.
+    if flags & DASHED != 0 || (hidden && f(v, 27) < 1.0) {
+        let (mut on, off) = if flags & DASHED != 0 {
+            (
+                fr.units(f(v, 24), (v[38] & 3) as f32, zm),
+                fr.units(f(v, 25), ((v[38] >> 2) & 3) as f32, zm),
+            )
+        } else {
+            // What a line that isn't dashed is drawn with where it's behind a solid.
+            BEHIND.map(|px| fr.units(px, 1.0, zm)).into()
+        };
         let mut period = on + off;
         let mut at = along * s;
         if flags & CLOSED != 0 && period > 0.0 {
@@ -439,7 +450,7 @@ pub(super) fn raster(
     rows: [usize; 2],
     ss: (usize, usize),
     sw: usize,
-    depth: Option<&[f32]>,
+    depth: Option<(&[f32], &[f32])>,
     color: &mut [[f32; 4]],
 ) {
     if t.hidden && depth.is_none() {
@@ -474,7 +485,9 @@ pub(super) fn raster(
     let mode = t.flags & MODE;
     let line = mode == LINE || mode == OUTLINE;
     let round = line && (t.flags >> CAP_SHIFT) & 3 == 1;
-    let dashed = line && t.flags & DASHED != 0 && t.dash[1] > 0.0;
+    let dashed = line && t.dash[1] > 0.0;
+    // One a solid hides is dashed only behind it, unless it is everywhere.
+    let own = t.flags & DASHED != 0;
     let per_area = 1.0 / area;
     let interpolate = |w: [f32; 3]| -> [f32; 4] {
         let k = 1.0 / (w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2]);
@@ -541,11 +554,13 @@ pub(super) fn raster(
                     if t.far && d < 0.0 {
                         continue;
                     }
-                    if let Some(depth) = depth {
+                    let mut dashed = dashed;
+                    if let Some((depth, back)) = depth {
                         let behind = depth[at];
                         if (t.hidden && d >= behind) || (!t.hidden && d <= behind) {
                             continue;
                         }
+                        dashed &= own || back.get(at).is_none_or(|&end| d <= end || end == 0.0);
                     }
                     if round {
                         let s: [f32; 4] =

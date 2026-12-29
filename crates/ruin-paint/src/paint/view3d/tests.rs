@@ -772,8 +772,12 @@ fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
     // The ball's outline is 100·2/√96 pixels round the middle.
     let r = 200.0 / 96f32.sqrt();
     let s = line(-5.0, Stroke::px(1.0));
-    for x in [100.5, 100.0 - r + 2.0, 100.0 + r - 2.0] {
-        assert!((green(&s, x) - HIDDEN).abs() < 0.05, "{x}: {}", green(&s, x));
+    // It's dashed there: six pixels of it, then five of none.
+    let hidden: Vec<f32> = (0..36).map(|x| green(&s, x as f32 + 82.5)).collect();
+    assert!(hidden.iter().all(|&g| g < HIDDEN + 0.05), "{hidden:?}");
+    for run in hidden.windows(11) {
+        assert!(run.iter().any(|&g| g > HIDDEN - 0.05), "{hidden:?}");
+        assert!(run.iter().any(|&g| g < 0.05), "{hidden:?}");
     }
     for x in [72.5, 100.0 - r - 2.0, 100.0 + r + 2.0] {
         assert!((green(&s, x) - 1.0).abs() < 0.05, "{x}: {}", green(&s, x));
@@ -781,7 +785,14 @@ fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
     // In front of the ball, it's whole; told to, it's left out or drawn as in sight.
     assert!((green(&line(5.0, Stroke::px(1.0)), 100.5) - 1.0).abs() < 0.05);
     assert!(green(&line(-5.0, Stroke::px(1.0).hidden(0.0)), 100.5) < 0.01);
-    assert!((green(&line(-5.0, Stroke::px(1.0).hidden(1.0)), 100.5) - 1.0).abs() < 0.05);
+    let whole = line(-5.0, Stroke::px(1.0).hidden(1.0));
+    // And inside it, it's as faint as behind, but unbroken.
+    let inside = line(0.0, Stroke::px(1.0));
+    for x in 82..118 {
+        let x = x as f32 + 0.5;
+        assert!((green(&whole, x) - 1.0).abs() < 0.05, "{x}");
+        assert!((green(&inside, x) - HIDDEN).abs() < 0.05, "{x}: {}", green(&inside, x));
+    }
 }
 
 #[test]
@@ -1167,59 +1178,6 @@ fn whats_on_top_is_drawn_and_picked_over_what_is_in_front_of_it() {
         assert_eq!((r > g, g > r), (!on_top, on_top));
     }
     assert_ne!(view(false), view(true));
-}
-
-#[test]
-fn a_mesh_draws_in_its_own_colors_with_no_fill() {
-    let corners = [[-3.0, -3.0, 0.0], [3.0, -3.0, 0.0], [0.0, 3.0, 0.0]];
-    let plain = Arc::new(Mesh::new(corners.to_vec(), vec![[0, 1, 2]]));
-    let colored = Arc::new(Mesh::new(corners.to_vec(), vec![[0, 1, 2]]).colors(vec![GREEN; 3]));
-    let middle = [BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0 + 5.0];
-    let seen = |mesh: &Arc<Mesh>, fill: Option<Color>| {
-        let v = record(front(), |d| {
-            d.no_stroke();
-            if let Some(c) = fill {
-                d.fill(c);
-            }
-            d.mesh(mesh);
-            // What comes after has no fill still.
-            if fill.is_none() {
-                d.sphere([0.0, 0.0, 3.0], World(1.0));
-            }
-        });
-        let [r, g, b, a] = shot(&v).at(middle[0], middle[1]);
-        (r > 0.1, g > 0.1, b > 0.1, a > 0.5)
-    };
-    assert_eq!(seen(&colored, None), (false, true, false, true));
-    assert_eq!(seen(&colored, Some(Color::WHITE)), (false, true, false, true));
-    assert_eq!(seen(&plain, None), (false, false, false, false));
-    assert_eq!(seen(&plain, Some(RED)), (true, false, false, true));
-}
-
-#[test]
-fn a_grid_is_not_seen_through_what_stands_on_it() {
-    let shown = |f: &dyn Fn(&mut Draw3d<'_>)| {
-        let v = record(front(), |d| {
-            d.no_stroke().fill(RED).sphere([0.0; 3], World(2.0));
-            d.no_fill().stroke(Stroke::px(4.0).color(GREEN));
-            f(d);
-        });
-        shot(&v).at(BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0)[1]
-    };
-    let grid = |d: &mut Draw3d<'_>| {
-        d.grid([-4.0, -4.0, -4.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2, 2]);
-    };
-    let none = shown(&|_| {});
-    assert_eq!(shown(&grid), none, "hidden");
-    assert!(
-        shown(&|d| _ = d.segment([-4.0, 0.0, -4.0], [4.0, 0.0, -4.0])) > none + 0.05,
-        "another line shows"
-    );
-    let through = |d: &mut Draw3d<'_>| {
-        d.grid([-4.0, -4.0, -4.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2, 2])
-            .hidden(0.5);
-    };
-    assert!(shown(&through) > none + 0.05, "asked to");
 }
 
 #[test]

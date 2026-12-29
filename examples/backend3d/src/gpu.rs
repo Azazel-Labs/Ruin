@@ -1,5 +1,6 @@
-//! What an engine adds to draw Ruin's 3D views on its GPU: buffers by id, eight pipelines, and a render pass a view. It's
-//! ruin.h's "3D views on the backend's GPU", step by step.
+//! What an engine adds to draw Ruin's 3D views on its GPU: buffers by id, eight pipelines, and a render pass a view, with
+//! three more pipelines and a pass before it where a line may be hidden. It's ruin.h's "3D views on the backend's GPU", step
+//! by step.
 
 use std::collections::HashMap;
 use std::sync::mpsc;
@@ -47,7 +48,11 @@ pub struct Backend {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipelines: Vec<wgpu::RenderPipeline>,
+    /// What says where solids end, by the same numbers: blocks, rounds and meshes.
+    far_pipelines: Vec<wgpu::RenderPipeline>,
     layout: wgpu::BindGroupLayout,
+    /// What `fs_hidden` reads that from.
+    far_layout: wgpu::BindGroupLayout,
     buffers: HashMap<u32, wgpu::Buffer>,
     /// The views' textures, by the id a page's items name them with.
     pub textures: HashMap<u32, wgpu::Texture>,
@@ -80,14 +85,32 @@ impl Backend {
                 count: None,
             }],
         });
+        let far_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
         let pipelines = (0..=RUIN_PIPELINE3D_HIDDEN)
-            .map(|which| pipeline(&device, &module, &layout, which))
+            .map(|which| pipeline(&device, &module, [&layout, &far_layout], which, false))
+            .collect();
+        let far_pipelines = (0..=RUIN_PIPELINE3D_MESH)
+            .map(|which| pipeline(&device, &module, [&layout, &far_layout], which, true))
             .collect();
         Some(Backend {
             device,
             queue,
             pipelines,
+            far_pipelines,
             layout,
+            far_layout,
             buffers: HashMap::new(),
             textures: HashMap::new(),
         })
@@ -138,9 +161,16 @@ impl Backend {
             cost.uniform_bytes = size_of_val(uniforms);
             let bind = self.uniforms(uniforms);
             let mut encoder = self.device.create_command_encoder(&Default::default());
-            for p in passes {
+            for (i, p) in passes.iter().enumerate() {
                 let calls = &calls[p.first_call as usize..][..p.call_count as usize];
-                self.pass(&mut encoder, p, calls, &bind);
+                let mut count = 0;
+                let first = ruin_core_far_calls3d(core, i, &mut count);
+                let far_calls = if count == 0 {
+                    &[]
+                } else {
+                    std::slice::from_raw_parts(first, count)
+                };
+                self.pass(&mut encoder, p, [calls, far_calls], &bind);
             }
             self.queue.submit([encoder.finish()]);
             ruin_core_clear_writes(core);
@@ -179,11 +209,35 @@ impl Backend {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         pass: &RuinPass3d,
-        calls: &[RuinCall3d],
+        [calls, far_calls]: [&[RuinCall3d]; 2],
         bind: &wgpu::BindGroup,
     ) {
         let size = (pass.width, pass.height);
         let on = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        // Where solids end, for the lines they hide. Cleared alone, to 0, it says that nothing does.
+        let far_size = if far_calls.is_empty() { (1, 1) } else { size };
+        let far = target(
+            &self.device,
+            far_size,
+            DEPTH,
+            1,
+            on | wgpu::TextureUsages::TEXTURE_BINDING,
+        )
+        .create_view(&Default::default());
+        let far_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.far_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&far),
+            }],
+        });
+        let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            depth_stencil_attachment: Some(depth_of(&far, wgpu::StoreOp::Store)),
+            ..Default::default()
+        });
+        self.replay(&mut rp, &self.far_pipelines, far_calls, bind);
+        drop(rp);
         let color = target(&self.device, size, COLOR, SAMPLES, on).create_view(&Default::default());
         let depth = target(&self.device, size, DEPTH, SAMPLES, on).create_view(&Default::default());
         let out = self.textures[&pass.texture].create_view(&Default::default());
@@ -197,18 +251,22 @@ impl Backend {
                     store: wgpu::StoreOp::Discard,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(depth_of(&depth, wgpu::StoreOp::Discard)),
             ..Default::default()
         });
+        rp.set_bind_group(2, &far_bind, &[]);
+        self.replay(&mut rp, &self.pipelines, calls, bind);
+    }
+
+    fn replay(
+        &self,
+        rp: &mut wgpu::RenderPass<'_>,
+        pipelines: &[wgpu::RenderPipeline],
+        calls: &[RuinCall3d],
+        bind: &wgpu::BindGroup,
+    ) {
         for c in calls {
-            rp.set_pipeline(&self.pipelines[c.pipeline as usize]);
+            rp.set_pipeline(&pipelines[c.pipeline as usize]);
             rp.set_bind_group(0, bind, &[c.uniforms * STEP as u32]);
             rp.set_vertex_buffer(0, self.buffers[&c.vertex_buffer].slice(c.vertex_offset..));
             if c.instance_buffer != 0 {
@@ -260,6 +318,18 @@ impl Backend {
     }
 }
 
+/// Depth to draw into, cleared to 0, which is far away.
+fn depth_of(view: &wgpu::TextureView, store: wgpu::StoreOp) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+    wgpu::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(wgpu::Operations {
+            load: wgpu::LoadOp::Clear(0.0),
+            store,
+        }),
+        stencil_ops: None,
+    }
+}
+
 fn target(
     device: &wgpu::Device,
     (width, height): (u32, u32),
@@ -284,12 +354,13 @@ fn target(
     })
 }
 
-/// Pipeline `which`, as the table in ruin.h has it.
+/// Pipeline `which`, as the tables in ruin.h have it: with `far`, the one that says where solids end.
 fn pipeline(
     device: &wgpu::Device,
     module: &wgpu::ShaderModule,
-    layout: &wgpu::BindGroupLayout,
+    [layout, far_layout]: [&wgpu::BindGroupLayout; 2],
     which: u32,
+    far: bool,
 ) -> wgpu::RenderPipeline {
     use wgpu::VertexFormat::{Float32x3, Float32x4, Snorm8x4, Uint32x4, Unorm8x4};
     let (round, block, mesh) = (
@@ -329,15 +400,29 @@ fn pipeline(
     };
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: None,
-        bind_group_layouts: &[Some(layout)],
+        bind_group_layouts: &[Some(layout), None, hidden.then_some(far_layout)],
         immediate_size: 0,
     });
     let entry = match which {
         _ if round => "vs_round",
+        _ if block && far => "vs_block_far",
         _ if block => "vs_block",
+        _ if mesh && far => "vs_mesh_far",
         _ if mesh => "vs_mesh",
         _ if hidden => "vs_hidden",
         _ => "vs_flat",
+    };
+    let shaded = [Some(wgpu::ColorTargetState {
+        format: COLOR,
+        blend: (which > RUIN_PIPELINE3D_MESH).then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    let fragment = match which {
+        _ if far && mesh => Some("fs_mesh_far"),
+        _ if far => None,
+        _ if solid => Some("fs_lit"),
+        _ if hidden => Some("fs_hidden"),
+        _ => Some("fs_flat"),
     };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
@@ -361,7 +446,7 @@ fn pipeline(
         },
         primitive: wgpu::PrimitiveState {
             front_face: wgpu::FrontFace::Ccw,
-            cull_mode: round.then_some(wgpu::Face::Back),
+            cull_mode: round.then_some(if far { wgpu::Face::Front } else { wgpu::Face::Back }),
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -376,18 +461,14 @@ fn pipeline(
             bias: Default::default(),
         }),
         multisample: wgpu::MultisampleState {
-            count: SAMPLES,
+            count: if far { 1 } else { SAMPLES },
             ..Default::default()
         },
-        fragment: Some(wgpu::FragmentState {
+        fragment: fragment.map(|entry| wgpu::FragmentState {
             module,
-            entry_point: Some(if solid { "fs_lit" } else { "fs_flat" }),
+            entry_point: Some(entry),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: COLOR,
-                blend: (which > RUIN_PIPELINE3D_MESH).then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
+            targets: if far { &[] } else { &shaded },
         }),
         multiview_mask: None,
         cache: None,

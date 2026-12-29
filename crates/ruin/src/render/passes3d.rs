@@ -15,6 +15,11 @@
 //! 6. [`Passes3d::clear`].
 //!
 //! [`Pipeline3d`] says how each pipeline is made.
+//!
+//! A line that a solid hides is dashed where it's behind one and unbroken inside one. To tell which, a pass that has such lines
+//! first draws where its solids end, [`Passes3d::far_calls`], with one sample a pixel and no color: into a `Depth32Float` target
+//! of the pass' size, cleared to 0, compared `Greater` and written, for `fs_hidden` to read at group 2 binding 0. A backend that
+//! draws its [`Pipeline3d::Hidden`] calls with `fs_flat` instead needs none of that, and has those lines dashed in both.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -37,10 +42,18 @@ use crate::paint::view3d::render3d::{Render3d, UNIFORM_FLOATS};
 /// | `Round` | `vs_round`, `fs_lit` | [`CAPSULE_VERTEX_STRIDE`] | [`ROUND_STRIDE`] | `Greater`, written | back faces |
 /// | `Mesh` | `vs_mesh`, `fs_lit` | [`MESH_STRIDE`] | none | `Greater`, written | nothing |
 /// | `Flat` | `vs_flat`, `fs_flat` | [`FLAT_STRIDE`] | none | `Greater`, kept | nothing |
-/// | `Hidden` | `vs_hidden`, `fs_flat` | [`FLAT_STRIDE`] | none | `Less`, kept | nothing |
+/// | `Hidden` | `vs_hidden`, `fs_hidden` or `fs_flat` | [`FLAT_STRIDE`] | none | `Less`, kept | nothing |
 ///
 /// The first three replace what's there, and their `Faded` ones are the same but blended over it, premultiplied, as the
 /// last two are. The attributes are listed with the strides.
+///
+/// Among [`Passes3d::far_calls`], those that say where solids end, the first three are made another way, with the same buffers:
+///
+/// | Pipeline | Entry points | Culls |
+/// | --- | --- | --- |
+/// | `Block` | `vs_block_far`, no fragment stage | nothing |
+/// | `Round` | `vs_round`, no fragment stage | front faces |
+/// | `Mesh` | `vs_mesh_far`, `fs_mesh_far` | nothing |
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pipeline3d {
@@ -223,6 +236,9 @@ pub struct Passes3d {
     uniforms: Vec<[f32; UNIFORM_FLOATS]>,
     passes: Vec<Pass3d>,
     calls: Vec<Call3d>,
+    /// Where the solids end of each of the passes that ask, by its texture.
+    fars: Vec<(u32, Range<usize>)>,
+    far_calls: Vec<Call3d>,
 }
 
 /// Room for `need` bytes of arena.
@@ -248,6 +264,8 @@ impl Passes3d {
         self.uniforms.clear();
         self.passes.clear();
         self.calls.clear();
+        self.fars.clear();
+        self.far_calls.clear();
         for view in core.textures().filter_map(|t| render3d_of(t.image?)) {
             if let Some(v) = self.views.get_mut(&view.key()) {
                 v.seen = true;
@@ -267,6 +285,13 @@ impl Passes3d {
     /// The passes' draws.
     pub fn calls(&self) -> &[Call3d] {
         &self.calls
+    }
+
+    /// The draws of `pass`, one of [`Passes3d::passes`], that say where its solids end, for its hidden lines to be dashed behind
+    /// them and not inside: none where it has no such lines or no solids.
+    pub fn far_calls(&self, pass: &Pass3d) -> &[Call3d] {
+        let of = self.fars.iter().find(|(texture, _)| *texture == pass.texture);
+        of.map_or(&[], |(_, calls)| &self.far_calls[calls.clone()])
     }
 
     /// The uniforms the calls name, [`VIEW3D_UNIFORMS_SIZE`] bytes each.
@@ -304,6 +329,8 @@ impl Passes3d {
         self.uniforms.clear();
         self.passes.clear();
         self.calls.clear();
+        self.fars.clear();
+        self.far_calls.clear();
     }
 
     /// The pass of the view whose texture `w` writes, if it's one a GPU can draw: its geometry's writes, then its draws.
@@ -320,6 +347,7 @@ impl Passes3d {
         }
         let first = self.calls.len();
         self.draw(view.key(), &job);
+        self.end(w.id, first);
         self.passes.push(Pass3d {
             texture: w.id,
             key: view.key(),
@@ -517,6 +545,32 @@ impl Passes3d {
                 FlatStep::Own(r) => flats(calls, Pipeline3d::Flat, &scene.flat_draws[r]),
                 FlatStep::Model(k) => of_model(calls, Pipeline3d::Flat, k),
             }
+        }
+    }
+
+    /// The draws that say where the solids end of the pass into `texture`, whose calls start at `first`, if a line may be hidden by
+    /// one: those solids', each once.
+    fn end(&mut self, texture: u32, first: usize) {
+        let calls = &self.calls[first..];
+        if !calls.iter().any(|c| c.pipeline == Pipeline3d::Hidden) {
+            return;
+        }
+        let start = self.far_calls.len();
+        let (uniforms, far) = (&self.uniforms, &mut self.far_calls);
+        far.extend(calls.iter().filter_map(|c| {
+            use Pipeline3d::*;
+            let pipeline = match c.pipeline {
+                Block | FadedBlock => Block,
+                Round | FadedRound => Round,
+                Mesh | FadedMesh => Mesh,
+                Flat | Hidden => return None,
+            };
+            // A faded one is drawn twice: clear, a hair farther than it is, and then in its colors.
+            let shows = !c.pipeline.blends() || uniforms[c.uniforms as usize][OPACITY] > 0.0;
+            shows.then_some(Call3d { pipeline, ..*c })
+        }));
+        if self.far_calls.len() > start {
+            self.fars.push((texture, start..self.far_calls.len()));
         }
     }
 

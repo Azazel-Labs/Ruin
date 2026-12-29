@@ -314,6 +314,8 @@ public sealed unsafe class PainterTests
         RuinException.Check(RuinNative.ruin_view3d_hidden_lines(doc.Raw, 0.3f), "ruin_view3d_hidden_lines");
         d.Stroke(0xff2030ff, RuinLength3d.Px(3));
         d.Segment(new RuinVec3(-6, 1, -5), new RuinVec3(6, 1, 4));
+        // Inside a house, where it isn't dashed.
+        d.Segment(new RuinVec3(-4.2f, 0.9f, 0), new RuinVec3(-1.8f, 0.9f, 0));
     });
 
     // A layer more keeps what the others hold: the text and the first shape, drawn before.

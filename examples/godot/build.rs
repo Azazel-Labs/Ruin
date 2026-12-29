@@ -59,8 +59,16 @@ const SHADERS: [Source; 6] = [
         VIEWS,
         ruin::render::VIEW3D_SHADER,
         "src/view3d_godot.wgsl",
-        &["vs_round", "vs_block", "vs_mesh", "vs_stored_flat", "vs_stored_hidden"],
-        &["fs_lit", "fs_flat"],
+        &[
+            "vs_round",
+            "vs_block",
+            "vs_mesh",
+            "vs_stored_flat",
+            "vs_stored_hidden",
+            "vs_block_far",
+            "vs_mesh_far",
+        ],
+        &["fs_lit", "fs_flat", "fs_hidden", "fs_far", "fs_mesh_far"],
     ),
 ];
 
@@ -105,8 +113,12 @@ fn main() {
 fn with_placements(shader: &str) -> String {
     let uniforms = "@group(0) @binding(0) var<uniform> cam: Camera;";
     assert!(shader.contains(uniforms), "the 3D shader's uniforms have changed");
+    // Beside them, where a set has room for it.
+    let ends = "@group(2) @binding(0) var far_sides";
+    assert!(shader.contains(ends), "the 3D shader's texture has changed");
     shader
         .replace(uniforms, "")
+        .replace(ends, "@group(0) @binding(2) var far_sides")
         .replace("cam.", "placements[draw.placement].")
 }
 

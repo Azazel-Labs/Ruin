@@ -1946,6 +1946,7 @@ struct RuinBufferWrite3d {
 RuinChange ruin_core_set_draws_3d(RuinCore *core, bool draws);
 const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
 const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
+const RuinCall3d *ruin_core_far_calls3d(RuinCore *core, size_t pass, size_t *count);
 const float *ruin_core_uniforms3d(RuinCore *core, size_t *count);
 const RuinBufferWrite3d *ruin_core_buffer_writes3d(RuinCore *core, size_t *count);
 const uint32_t *ruin_core_buffer_drops3d(RuinCore *core, size_t *count);

@@ -127,13 +127,17 @@ float4 ruin_picture(float2 p, uint source)
 }
 #endif";
 
-/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with only uniforms,
-/// which an engine binds, or with `RUIN_OWN_UNIFORMS` defined sets itself.
+/// The WGSL shader `wgsl`, bindings and entry points and all, as HLSL headed by `header`: for one with uniforms, which an
+/// engine binds, or with `RUIN_OWN_UNIFORMS` defined sets itself, and at most a texture.
 pub fn whole_hlsl(wgsl: &str, header: &str) -> Result<String, String> {
     let lines: Vec<String> = hlsl(wgsl)?
         .lines()
         .map(|l| {
             let l = single_parens(l);
+            // `Texture2D<float> far_sides : register(t0, space2);`: Direct3D 11 has no spaces, and an engine binds by name.
+            if let Some((texture, _)) = l.split_once(" : register(t") {
+                return format!("#ifdef RUIN_OWN_UNIFORMS\n{texture};\n#else\n{texture} : register(t0);\n#endif");
+            }
             // `cbuffer cam : register(b0) { Camera cam; }`, or the engine's own way to it.
             match l.strip_prefix("cbuffer ").and_then(|c| c.split_once("{ ")) {
                 Some((_, inside)) => {

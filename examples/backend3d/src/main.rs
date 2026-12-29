@@ -6,7 +6,7 @@
 
 mod gpu;
 
-use std::ptr::{null, null_mut};
+use std::ptr::null;
 
 use gpu::{Backend, Cost, list};
 use ruin_capi::{document::*, ffi::*, models3d::*, passes3d::*, render::*, scenes3d::*, views3d::*, voxels3d::*};

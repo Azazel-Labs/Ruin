@@ -5,6 +5,7 @@
 // strides of ruin.h's "3D views on the backend's GPU".
 
 #define RUIN_OWN_UNIFORMS
+#define far_sides _RuinFarSides
 #include "Packages/com.azazel-labs.ruin/Runtime/Shaders/ruin_view3d.hlsl"
 
 ByteAddressBuffer _RuinVertices;
@@ -59,7 +60,67 @@ float4 RuinSnorm(uint c)
     return max((int4)(c << uint4(24, 16, 8, 0)) >> 24, -127) / 127.0;
 }
 
-#if defined(RUIN_BLOCK)
+// Whether the triangle at `world`, whose outside is where `normal` points, is turned to the eye. Which way round one is drawn
+// depends on the graphics API and on what's drawn into, so the way it faces is worked out from its normal instead.
+bool RuinNear(float3 world, float3 normal)
+{
+    float3 out_of = cross(ddx(world), ddy(world));
+    out_of = dot(out_of, normal) < 0 ? -out_of : out_of;
+    return dot(out_of, toward_eye(world)) > 0;
+}
+
+#if defined(RUIN_BLOCK) && defined(RUIN_FAR)
+
+// The faces turned away, which the shader leaves alone of the others.
+float4 Vertex(uint id : SV_VertexID, uint instance : SV_InstanceID) : SV_Position
+{
+    RuinSetCamera();
+    const uint at = RuinVertexAt(id, 24);
+    return RuinPlace3D(vs_block_far(asfloat(_RuinVertices.Load3(at)), asfloat(_RuinVertices.Load3(at + 12)),
+        RuinPlaced(instance, 96, 0), RuinPlaced(instance, 96, 1), RuinPlaced(instance, 96, 2),
+        RuinPlaced(instance, 96, 3), RuinPlaced(instance, 96, 4), RuinPlaced(instance, 96, 5)).position_7);
+}
+
+void Fragment()
+{
+}
+
+#elif defined(RUIN_MESH) && defined(RUIN_FAR)
+
+struct RuinEnd
+{
+    float4 position : SV_Position;
+    float3 world : TEXCOORD0;
+    float3 normal : TEXCOORD1;
+    // 1 for a mesh with an inside, whose near side isn't where it ends.
+    nointerpolation float closed : TEXCOORD2;
+};
+
+RuinEnd Vertex(uint id : SV_VertexID)
+{
+    RuinSetCamera();
+    const uint at = RuinVertexAt(id, 24);
+    const uint3 packed = _RuinVertices.Load3(at + 12);
+    VertexOutput_vs_mesh v = vs_mesh(
+        asfloat(_RuinVertices.Load3(at)), RuinUnorm(packed.x), RuinSnorm(packed.y), RuinSnorm(packed.z));
+    RuinEnd end;
+    end.position = RuinPlace3D(v.position_2);
+    end.world = v.world_2;
+    end.normal = v.normal_4;
+    end.closed = RuinSnorm(packed.y).w;
+    return end;
+}
+
+void Fragment(RuinEnd v)
+{
+    RuinSetCamera();
+    if (v.closed > 0.5 && RuinNear(v.world, v.normal))
+    {
+        discard;
+    }
+}
+
+#elif defined(RUIN_BLOCK)
 
 VertexOutput_vs_block Vertex(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
@@ -134,24 +195,39 @@ VertexOutput_vs_flat Vertex(uint id : SV_VertexID)
 }
 #endif
 
+#if defined(RUIN_HIDDEN) && !defined(SHADER_API_GLCORE)
+float4 Fragment(FragmentInput_fs_hidden v) : SV_Target0
+{
+    RuinSetCamera();
+    return fs_hidden(v);
+}
+#else
+// OpenGL's depth goes the other way, so there a hidden line is dashed inside a solid too.
 float4 Fragment(FragmentInput_fs_flat v) : SV_Target0
 {
     RuinSetCamera();
     return fs_flat(v);
 }
+#endif
 
 #endif
 
-#if defined(RUIN_BLOCK) || defined(RUIN_ROUND) || defined(RUIN_MESH)
+#if defined(RUIN_ROUND) && defined(RUIN_FAR)
+void Fragment(FragmentInput_fs_lit v)
+{
+    RuinSetCamera();
+    if (RuinNear(v.world_3, v.normal_5))
+    {
+        discard;
+    }
+}
+#elif !defined(RUIN_FAR) && (defined(RUIN_BLOCK) || defined(RUIN_ROUND) || defined(RUIN_MESH))
 float4 Fragment(FragmentInput_fs_lit v) : SV_Target0
 {
     RuinSetCamera();
 #if defined(RUIN_ROUND) && defined(RUIN_FADED)
-    // The faces turned from the eye, which would show through the others. Which way round a triangle is drawn depends on the
-    // graphics API and on what's drawn into, so the way it faces is worked out from its normal instead.
-    float3 out_of = cross(ddx(v.world_3), ddy(v.world_3));
-    out_of = dot(out_of, v.normal_4) < 0 ? -out_of : out_of;
-    if (dot(out_of, toward_eye(v.world_3)) <= 0)
+    // The faces turned from the eye, which would show through the others.
+    if (!RuinNear(v.world_3, v.normal_5))
     {
         discard;
     }

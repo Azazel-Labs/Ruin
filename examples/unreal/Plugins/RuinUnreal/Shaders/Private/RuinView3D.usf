@@ -1,9 +1,10 @@
-// Ruin's 3D views in Unreal: the entry points of its seven shaders, over Unreal's vertex attributes and parameters. The math
+// Ruin's 3D views in Unreal: the entry points of its shaders, over Unreal's vertex attributes and parameters. The math
 // is Ruin's own: RuinView3DMath.ush is crates/ruin-capi/shaders/ruin_view3d.hlsl (naga's translation of the WGSL the wgpu
 // renderer runs), copied here by RuinRender.Build.cs. RuinViews.cpp has the attributes' layouts, at ruin.h's strides.
 
 #include "/Engine/Public/Platform.ush"
 #define RUIN_OWN_UNIFORMS
+#define far_sides RuinFarSides // where solids end, for HiddenPS
 #include "/Plugin/RuinUnreal/Private/RuinView3DMath.ush"
 
 float4 RuinCamera[10]; // a draw's camera, and where what it draws is
@@ -98,4 +99,33 @@ float4 FlatPS(FragmentInput_fs_flat V) : SV_Target0
 {
 	RuinSetCamera();
 	return fs_flat(V);
+}
+
+float4 HiddenPS(FragmentInput_fs_hidden V) : SV_Target0
+{
+	RuinSetCamera();
+	return fs_hidden(V);
+}
+
+// Where solids end, into depth alone.
+VertexOutput_vs_block_far BlockFarVS(float3 Corner : ATTRIBUTE0, float3 Face : ATTRIBUTE1, float4 CenterTaper : ATTRIBUTE2,
+	float4 Across : ATTRIBUTE3, float4 Up : ATTRIBUTE4, float4 Deep : ATTRIBUTE5, float4 Color : ATTRIBUTE6, float4 Light : ATTRIBUTE7)
+{
+	RuinSetCamera();
+	return vs_block_far(Corner, Face, CenterTaper, Across, Up, Deep, Color, Light);
+}
+
+VertexOutput_vs_mesh_far MeshFarVS(float3 At : ATTRIBUTE0, float4 Normal : ATTRIBUTE2)
+{
+	RuinSetCamera();
+	return vs_mesh_far(At, Normal);
+}
+
+void FarPS()
+{
+}
+
+void MeshFarPS(FragmentInput_fs_mesh_far V)
+{
+	fs_mesh_far(V);
 }

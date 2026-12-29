@@ -69,6 +69,8 @@ impl Scene {
         // Fainter where the houses hide it.
         d.stroke(Stroke::px(3.0).color(Color::from_hex(0xff3020)))
             .segment([-7.0, 1.0, -5.0], [7.0, 1.0, 4.0]);
+        // Inside a house, where it isn't dashed.
+        d.segment([-4.7, 1.0, 1.0], [-2.3, 1.0, 1.0]);
         d.stroke(Stroke::px(2.0).color(Color::WHITE).dash(Px(8.0), Px(5.0)))
             .ring([0.0, 0.05, 0.0], World(7.0));
         d.no_stroke()

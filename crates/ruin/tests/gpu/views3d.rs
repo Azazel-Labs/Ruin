@@ -264,6 +264,54 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     }
 }
 
+/// Lines that solids hide are dashed where they're behind one and unbroken inside one, whatever the solid is: a block, a ball,
+/// a cut cone, a model's, one that's faded, and ground that has no inside.
+fn hiding(d: &mut Draw3d<'_>, model: &Model3d, ground: &Arc<Mesh>) {
+    d.no_stroke().fill(Color::from_hex(0x3c4a52)).mesh(ground);
+    d.fill(teal()).block([-6.0, 2.0, 0.0], [3.0, 3.0, 3.0]);
+    d.fill(orange()).sphere([-1.5, 2.0, 0.0], World(1.7));
+    d.cut_cone([2.5, 0.5, 0.0], [2.5, 3.5, 0.0], [1.6, 0.8]);
+    d.model(model).at([6.5, 2.0, 0.0]).turn([0.0, 1.0, 0.0], 30.0);
+    d.model(model).at([10.5, 2.0, 0.0]).fade(0.5);
+    d.no_fill().stroke(Stroke::px(3.0).color(Color::WHITE));
+    // Through them all, behind them all and under the ground.
+    d.segment([-9.0, 2.0, 0.0], [13.0, 2.0, 0.0]);
+    d.segment([-9.0, 1.2, -4.0], [13.0, 1.2, -4.0]);
+    d.segment([-9.0, -1.5, 0.0], [13.0, -1.5, 0.0]);
+    d.ring([-1.5, 2.0, 0.0], World(1.2));
+    // Its own dashes stay as they are in both.
+    d.stroke(Stroke::px(3.0).color(Color::WHITE).dash(Px(12.0), Px(4.0)));
+    d.segment([-9.0, 2.8, 0.0], [13.0, 2.8, 0.0]);
+    d.segment([-9.0, 2.6, -4.0], [13.0, 2.6, -4.0]);
+}
+
+#[test]
+fn hidden_lines_are_dashed_behind_solids_and_not_inside() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-hidden.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let ground = Arc::new(hills(6, 30.0, true).matte());
+    let model = Model3d::record(|d| {
+        d.no_stroke().fill(orange()).block([0.0; 3], [2.0, 2.4, 2.0]);
+        d.fill(teal()).sphere([0.0, 1.4, 0.0], World(0.9));
+        d.no_fill()
+            .stroke(Stroke::px(2.0).color(Color::BLACK))
+            .segment([0.0, -1.0, 0.0], [0.0, 2.0, 0.0]);
+    });
+    for (yaw, pitch) in [(10.0, 15.0), (160.0, 40.0)] {
+        for (v, flat) in [(a, false), (b, true), (c, false)] {
+            let look = Camera::orbit([2.0, 1.5, 0.0], yaw, pitch, 26.0).fov_deg(34.0);
+            doc.set_camera3d(v, if flat { look.orthographic(14.0) } else { look });
+            doc.draw3d(v, |d| hiding(d, &model, &ground));
+        }
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(&format!("hidden3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
 /// A faded model's blocks show what's behind the model through them, not their own far sides: big ones, tapered, turned,
 /// stretched, mirrored and put inside out, so a side that shows is most of the picture.
 #[test]

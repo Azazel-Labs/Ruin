@@ -1,5 +1,5 @@
-// Ruin's 3D views in Unity: a pass for each of the C API's pipelines, in the order of RUIN_PIPELINE3D_*. RuinViews.cs draws
-// them; RuinView3D.hlsl has their functions, over Ruin's own shader (ruin_view3d.hlsl, copied in by sync.py).
+// Ruin's 3D views in Unity: a pass for each of the C API's pipelines, in the order of RUIN_PIPELINE3D_*, then those of
+// its far calls. RuinViews.cs draws them; RuinView3D.hlsl has their functions, over Ruin's own shader (ruin_view3d.hlsl, copied in by sync.py).
 //
 // Unity turns ZTest and the depth a texture is cleared to around where the near plane's depth is 1, so "Less" is nearer
 // everywhere, and _RuinDepthRange has the shader's own depth follow.
@@ -134,6 +134,51 @@ Shader "Hidden/Ruin/View3D"
             #pragma vertex Vertex
             #pragma fragment Fragment
             #define RUIN_HIDDEN
+            #include "Packages/com.azazel-labs.ruin/Runtime/RuinView3D.hlsl"
+            ENDHLSL
+        }
+
+        // 8 to 10: where solids end, into depth alone, for the lines they hide: blocks' faces that are turned away.
+        Pass
+        {
+            Name "BlockFar"
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #define RUIN_BLOCK
+            #define RUIN_FAR
+            #include "Packages/com.azazel-labs.ruin/Runtime/RuinView3D.hlsl"
+            ENDHLSL
+        }
+
+        // 9: those of spheres and capsules.
+        Pass
+        {
+            Name "RoundFar"
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #define RUIN_ROUND
+            #define RUIN_FAR
+            #include "Packages/com.azazel-labs.ruin/Runtime/RuinView3D.hlsl"
+            ENDHLSL
+        }
+
+        // 10: triangles, but the near side of a mesh with an inside.
+        Pass
+        {
+            Name "MeshFar"
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex Vertex
+            #pragma fragment Fragment
+            #define RUIN_MESH
+            #define RUIN_FAR
             #include "Packages/com.azazel-labs.ruin/Runtime/RuinView3D.hlsl"
             ENDHLSL
         }

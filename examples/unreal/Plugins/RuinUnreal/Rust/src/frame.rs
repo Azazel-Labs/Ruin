@@ -211,15 +211,17 @@ fn send_views(views: &mut Passes3d, core: &RenderCore, game: &HashSet<u64>, base
     bytes
 }
 
-/// The views to draw, as `FRuinViewFrame::Passes` takes them: for each `picture, width, height, samples, draw count`, then
-/// ten numbers a draw, `pipeline, uniforms, vertices' buffer and byte, instances' buffer (or 0), byte and count, indices'
-/// buffer, first and count`.
+/// The views to draw, as `FRuinViewFrame::Passes` takes them: for each `picture, width, height, samples, draw count, count
+/// of those that say where its solids end`, then ten numbers a draw, `pipeline, uniforms, vertices' buffer and byte, instances' buffer (or 0), byte and count, indices'
+/// buffer, first and count`: all of the first, then the others.
 pub fn encode_views(views: &Passes3d) -> Vec<u32> {
     let mut out = Vec::new();
     for view in views.passes() {
         let calls = &views.calls()[view.calls.clone()];
-        out.extend([view.texture, view.size.0, view.size.1, view.samples, calls.len() as u32]);
-        for c in calls {
+        let ends = views.far_calls(view);
+        out.extend([view.texture, view.size.0, view.size.1, view.samples]);
+        out.extend([calls.len() as u32, ends.len() as u32]);
+        for c in calls.iter().chain(ends) {
             let (instances, from) = c.instances.unwrap_or_default();
             out.extend([
                 c.pipeline as u32,

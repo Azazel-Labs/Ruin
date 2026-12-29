@@ -1,6 +1,7 @@
 #include "RuinViews.h"
 #include "RuinShaders.h"
 #include "CommonRenderResources.h"
+#include "GlobalRenderResources.h"
 #include "PipelineStateCache.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
@@ -25,7 +26,7 @@ namespace
 	/** The vectors of a call's uniforms (RUIN_UNIFORMS3D_FLOATS, four at a time). */
 	constexpr int32 CameraRows = 10;
 	constexpr int32 CallWords = 10;
-	constexpr int32 PassWords = 5;
+	constexpr int32 PassWords = 6;
 
 	constexpr uint32 Strides[2][PipelineCount] = {
 		{ 24, 16, 24, 24, 16, 24, 160, 160 },
@@ -38,12 +39,18 @@ BEGIN_SHADER_PARAMETER_STRUCT(FRuinViewParameters, )
 	SHADER_PARAMETER_ARRAY(FVector4f, RuinCamera, [CameraRows])
 END_SHADER_PARAMETER_STRUCT()
 
-#define RUIN_VIEW_SHADER(Name, Entry, Frequency) \
+/** What a hidden line's color takes too: where solids end. */
+BEGIN_SHADER_PARAMETER_STRUCT(FRuinHiddenParameters, )
+	SHADER_PARAMETER_ARRAY(FVector4f, RuinCamera, [CameraRows])
+	SHADER_PARAMETER_TEXTURE(Texture2D<float>, RuinFarSides)
+END_SHADER_PARAMETER_STRUCT()
+
+#define RUIN_VIEW_SHADER(Name, Entry, Frequency, Parameters_) \
 	class Name : public FGlobalShader \
 	{ \
 	public: \
 		DECLARE_GLOBAL_SHADER(Name); \
-		using FParameters = FRuinViewParameters; \
+		using FParameters = Parameters_; \
 		SHADER_USE_PARAMETER_STRUCT(Name, FGlobalShader); \
 		static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters) \
 		{ \
@@ -56,13 +63,18 @@ END_SHADER_PARAMETER_STRUCT()
 	}; \
 	IMPLEMENT_GLOBAL_SHADER(Name, "/Plugin/RuinUnreal/Private/RuinView3D.usf", Entry, Frequency)
 
-RUIN_VIEW_SHADER(FRuinBlockVS, "BlockVS", SF_Vertex);
-RUIN_VIEW_SHADER(FRuinRoundVS, "RoundVS", SF_Vertex);
-RUIN_VIEW_SHADER(FRuinMeshVS, "MeshVS", SF_Vertex);
-RUIN_VIEW_SHADER(FRuinFlatVS, "FlatVS", SF_Vertex);
-RUIN_VIEW_SHADER(FRuinHiddenVS, "HiddenVS", SF_Vertex);
-RUIN_VIEW_SHADER(FRuinLitPS, "LitPS", SF_Pixel);
-RUIN_VIEW_SHADER(FRuinFlatPS, "FlatPS", SF_Pixel);
+RUIN_VIEW_SHADER(FRuinBlockVS, "BlockVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinRoundVS, "RoundVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinMeshVS, "MeshVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinFlatVS, "FlatVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinHiddenVS, "HiddenVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinLitPS, "LitPS", SF_Pixel, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinFlatPS, "FlatPS", SF_Pixel, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinHiddenPS, "HiddenPS", SF_Pixel, FRuinHiddenParameters);
+RUIN_VIEW_SHADER(FRuinBlockFarVS, "BlockFarVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinMeshFarVS, "MeshFarVS", SF_Vertex, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinFarPS, "FarPS", SF_Pixel, FRuinViewParameters);
+RUIN_VIEW_SHADER(FRuinMeshFarPS, "MeshFarPS", SF_Pixel, FRuinViewParameters);
 
 namespace
 {
@@ -136,14 +148,15 @@ TArray<FRuinViewPass> ReadRuinViews(const FRuinViewFrame& Frame)
 		View.Picture = D[0];
 		View.Extent = FIntPoint((int32)D[1], (int32)D[2]);
 		View.Samples = D[3];
-		const uint32 Count = D[4];
+		const uint32 Count = D[4], FarCount = D[5], Room = uint32((Data.Num() - At - PassWords) / CallWords);
 		At += PassWords;
-		if (View.Extent.X <= 0 || View.Extent.Y <= 0 || Count > uint32((Data.Num() - At) / CallWords)) { return {}; }
-		for (uint32 C = 0; C < Count; ++C, At += CallWords)
+		if (View.Extent.X <= 0 || View.Extent.Y <= 0 || Count > Room || FarCount > Room - Count) { return {}; }
+		for (uint32 C = 0; C < Count + FarCount; ++C, At += CallWords)
 		{
 			const uint32* E = Data.GetData() + At;
-			if (E[0] >= PipelineCount || E[1] >= Cameras) { return {}; }
-			View.Calls.Add({ E[0], E[1], E[2], E[3], E[4], E[5], E[6], E[7], E[8], E[9] });
+			const bool bFar = C >= Count;
+			if (E[0] >= (bFar ? PipelineFadedBlock : PipelineCount) || E[1] >= Cameras) { return {}; }
+			(bFar ? View.FarCalls : View.Calls).Add({ E[0], E[1], E[2], E[3], E[4], E[5], E[6], E[7], E[8], E[9] });
 		}
 		Views.Add(MoveTemp(View));
 	}
@@ -204,11 +217,11 @@ void AddRuinViewCopies(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, F
 
 BEGIN_SHADER_PARAMETER_STRUCT(FRuinViewDrawParameters, )
 	RDG_BUFFER_ACCESS_ARRAY(Buffers)
+	RDG_TEXTURE_ACCESS(FarSides, ERHIAccess::SRVGraphics)
 	RENDER_TARGET_BINDING_SLOTS()
 END_SHADER_PARAMETER_STRUCT()
 
-void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, const FRuinViewBuffers& Buffers,
-	FRuinViewPass&& View, FRDGTextureRef Target)
+namespace
 {
 	/** A call with the graph's buffers. */
 	struct FDraw
@@ -218,27 +231,117 @@ void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, con
 		FRDGBufferRef Instances;
 		FRDGBufferRef Indices;
 	};
-	FRuinViewDrawParameters* Parameters = GraphBuilder.AllocParameters<FRuinViewDrawParameters>();
-	TArray<FDraw> Draws;
-	TArray<FRDGBufferRef> Read;
-	auto Reads = [&](uint32 Id) -> FRDGBufferRef
+
+	/** Calls with the graph's buffers, which Parameters is told of. */
+	TArray<FDraw> ReadDraws(FRDGBuilder& GraphBuilder, const FRuinViewBuffers& Buffers, const TArray<FRuinViewPass::FCall>& Calls,
+		FRuinViewDrawParameters* Parameters)
 	{
-		const TRefCountPtr<FRDGPooledBuffer>* Buffer = Buffers.Find(Id);
-		if (!Buffer) { return nullptr; }
-		FRDGBufferRef Registered = GraphBuilder.RegisterExternalBuffer(*Buffer);
-		if (!Read.Contains(Registered))
+		TArray<FDraw> Draws;
+		TArray<FRDGBufferRef> Read;
+		auto Reads = [&](uint32 Id) -> FRDGBufferRef
 		{
-			Read.Add(Registered);
-			Parameters->Buffers.Emplace(Registered, ERHIAccess::VertexOrIndexBuffer);
+			const TRefCountPtr<FRDGPooledBuffer>* Buffer = Buffers.Find(Id);
+			if (!Buffer) { return nullptr; }
+			FRDGBufferRef Registered = GraphBuilder.RegisterExternalBuffer(*Buffer);
+			if (!Read.Contains(Registered))
+			{
+				Read.Add(Registered);
+				Parameters->Buffers.Emplace(Registered, ERHIAccess::VertexOrIndexBuffer);
+			}
+			return Registered;
+		};
+		for (const FRuinViewPass::FCall& Call : Calls)
+		{
+			const bool bInstanced = Strides[1][Call.Pipeline] != 0;
+			FDraw Draw = { Call, Reads(Call.Vertices), bInstanced ? Reads(Call.Instances) : nullptr, Reads(Call.Indices) };
+			if (Draw.Vertices && Draw.Indices && (Draw.Instances || !bInstanced) && Call.IndexCount >= 3) { Draws.Add(Draw); }
 		}
-		return Registered;
-	};
-	for (const FRuinViewPass::FCall& Call : View.Calls)
-	{
-		const bool bInstanced = Strides[1][Call.Pipeline] != 0;
-		FDraw Draw = { Call, Reads(Call.Vertices), bInstanced ? Reads(Call.Instances) : nullptr, Reads(Call.Indices) };
-		if (Draw.Vertices && Draw.Indices && (Draw.Instances || !bInstanced) && Call.IndexCount >= 3) { Draws.Add(Draw); }
+		return Draws;
 	}
+
+	/** The camera a call is drawn with, into Shader. */
+	template <typename TParameters>
+	void SetCamera(TParameters& Shader, const FRuinViewFrame& Frame, uint32 Uniforms)
+	{
+		const float* Camera = Frame.Uniforms.GetData() + Uniforms * CameraRows * 4;
+		for (int32 Row = 0; Row < CameraRows; ++Row, Camera += 4)
+		{
+			Shader.RuinCamera[Row] = FVector4f(Camera[0], Camera[1], Camera[2], Camera[3]);
+		}
+	}
+
+	void DrawIndexed(FRHICommandList& RHICmdList, const FDraw& Draw)
+	{
+		const FRuinViewPass::FCall& Call = Draw.Call;
+		RHICmdList.SetStreamSource(0, Draw.Vertices->GetRHI(), Call.VerticesAt);
+		if (Draw.Instances) { RHICmdList.SetStreamSource(1, Draw.Instances->GetRHI(), Call.InstancesAt); }
+		const uint32 Vertices = (uint32(Draw.Vertices->Desc.GetSize()) - Call.VerticesAt) / Strides[0][Call.Pipeline];
+		RHICmdList.DrawIndexedPrimitive(Draw.Indices->GetRHI(), 0, 0, Vertices, Call.FirstIndex, Call.IndexCount / 3, Call.InstanceCount);
+	}
+
+	/** The pass that draws where View's solids end, for the lines they hide: into a depth texture of its size, or null when it has none. */
+	FRDGTextureRef AddFarPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, const FRuinViewBuffers& Buffers, const FRuinViewPass& View)
+	{
+		if (View.FarCalls.Num() == 0) { return nullptr; }
+		FRuinViewDrawParameters* Parameters = GraphBuilder.AllocParameters<FRuinViewDrawParameters>();
+		TArray<FDraw> Draws = ReadDraws(GraphBuilder, Buffers, View.FarCalls, Parameters);
+		FRDGTextureRef Depth = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(View.Extent, PF_DepthStencil, FClearValueBinding::DepthFar,
+			TexCreate_DepthStencilTargetable | TexCreate_ShaderResource), TEXT("Ruin.ViewFarSides"));
+		Parameters->RenderTargets.DepthStencil = FDepthStencilBinding(Depth, ERenderTargetLoadAction::EClear, ERenderTargetLoadAction::EClear,
+			FExclusiveDepthStencil::DepthWrite_StencilWrite);
+		const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
+		TShaderMapRef<FRuinBlockFarVS> BlockVS(ShaderMap);
+		TShaderMapRef<FRuinRoundVS> RoundVS(ShaderMap);
+		TShaderMapRef<FRuinMeshFarVS> MeshVS(ShaderMap);
+		TShaderMapRef<FRuinFarPS> FarPS(ShaderMap);
+		TShaderMapRef<FRuinMeshFarPS> MeshPS(ShaderMap);
+		const FIntPoint Size = View.Extent;
+		GraphBuilder.AddPass(RDG_EVENT_NAME("Ruin.ViewFarSides %dx%d", Size.X, Size.Y), Parameters, ERDGPassFlags::Raster | ERDGPassFlags::NeverCull,
+			[&Frame, Draws = MoveTemp(Draws), Size, BlockVS, RoundVS, MeshVS, FarPS, MeshPS](FRHICommandList& RHICmdList)
+			{
+				RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, (float)Size.X, (float)Size.Y, 1.0f);
+				RHICmdList.SetScissorRect(false, 0, 0, 0, 0);
+				FGraphicsPipelineStateInitializer Pipeline;
+				RHICmdList.ApplyCachedRenderTargets(Pipeline);
+				Pipeline.PrimitiveType = PT_TriangleList;
+				Pipeline.BlendState = TStaticBlendState<>::GetRHI();
+				Pipeline.DepthStencilState = TStaticDepthStencilState<true, CF_Greater>::GetRHI();
+				for (const FDraw& Draw : Draws)
+				{
+					const uint32 Kind = Draw.Call.Pipeline;
+					// A round's front faces, which are its near side. The shaders leave out those of the others.
+					if (Kind == PipelineRound) { Pipeline.RasterizerState = TStaticRasterizerState<FM_Solid, CM_CCW>::GetRHI(); }
+					else { Pipeline.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI(); }
+					FRuinViewParameters Shader;
+					SetCamera(Shader, Frame, Draw.Call.Uniforms);
+					auto Bind = [&](FRHIVertexDeclaration* Layout, const auto& VertexShader, const auto& PixelShader)
+					{
+						Pipeline.BoundShaderState.VertexDeclarationRHI = Layout;
+						Pipeline.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
+						Pipeline.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+						SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
+						SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), Shader);
+					};
+					switch (Kind)
+					{
+					case PipelineBlock: Bind(GRuinViewLayouts.Block, BlockVS, FarPS); break;
+					case PipelineRound: Bind(GRuinViewLayouts.Round, RoundVS, FarPS); break;
+					default: Bind(GRuinViewLayouts.Mesh, MeshVS, MeshPS); break;
+					}
+					DrawIndexed(RHICmdList, Draw);
+				}
+			});
+		return Depth;
+	}
+}
+
+void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, const FRuinViewBuffers& Buffers,
+	FRuinViewPass&& View, FRDGTextureRef Target)
+{
+	FRDGTextureRef FarSides = AddFarPass(GraphBuilder, Frame, Buffers, View);
+	FRuinViewDrawParameters* Parameters = GraphBuilder.AllocParameters<FRuinViewDrawParameters>();
+	Parameters->FarSides = FarSides;
+	TArray<FDraw> Draws = ReadDraws(GraphBuilder, Buffers, View.Calls, Parameters);
 
 	const uint8 Samples = View.TargetSamples();
 	FRDGTextureRef Color = Target;
@@ -266,9 +369,10 @@ void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, con
 	TShaderMapRef<FRuinHiddenVS> HiddenVS(ShaderMap);
 	TShaderMapRef<FRuinLitPS> LitPS(ShaderMap);
 	TShaderMapRef<FRuinFlatPS> FlatPS(ShaderMap);
+	TShaderMapRef<FRuinHiddenPS> HiddenPS(ShaderMap);
 	const FIntPoint Size = View.Extent;
 	GraphBuilder.AddPass(RDG_EVENT_NAME("Ruin.View %dx%d", Size.X, Size.Y), Parameters, ERDGPassFlags::Raster | ERDGPassFlags::NeverCull,
-		[&Frame, Draws = MoveTemp(Draws), Size, BlockVS, RoundVS, MeshVS, FlatVS, HiddenVS, LitPS, FlatPS](FRHICommandList& RHICmdList)
+		[&Frame, Draws = MoveTemp(Draws), Size, FarSides, BlockVS, RoundVS, MeshVS, FlatVS, HiddenVS, LitPS, FlatPS, HiddenPS](FRHICommandList& RHICmdList)
 		{
 			RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, (float)Size.X, (float)Size.Y, 1.0f);
 			RHICmdList.SetScissorRect(false, 0, 0, 0, 0);
@@ -277,8 +381,7 @@ void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, con
 			Pipeline.PrimitiveType = PT_TriangleList;
 			for (const FDraw& Draw : Draws)
 			{
-				const FRuinViewPass::FCall& Call = Draw.Call;
-				const uint32 Kind = Call.Pipeline;
+				const uint32 Kind = Draw.Call.Pipeline;
 				if (Kind <= PipelineMesh) { Pipeline.BlendState = TStaticBlendState<>::GetRHI(); }
 				else { Pipeline.BlendState = TStaticBlendState<CW_RGBA, BO_Add, BF_One, BF_InverseSourceAlpha, BO_Add, BF_One, BF_InverseSourceAlpha>::GetRHI(); }
 				// What's flat leaves depth as it is, and hidden lines are drawn where something nearer is.
@@ -290,35 +393,36 @@ void AddRuinViewPass(FRDGBuilder& GraphBuilder, const FRuinViewFrame& Frame, con
 				else { Pipeline.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI(); }
 
 				FRuinViewParameters Shader;
-				const float* Camera = Frame.Uniforms.GetData() + Call.Uniforms * CameraRows * 4;
-				for (int32 Row = 0; Row < CameraRows; ++Row, Camera += 4)
-				{
-					Shader.RuinCamera[Row] = FVector4f(Camera[0], Camera[1], Camera[2], Camera[3]);
-				}
-				auto Bind = [&](FRHIVertexDeclaration* Layout, const auto& VertexShader, const auto& PixelShader)
+				SetCamera(Shader, Frame, Draw.Call.Uniforms);
+				auto Bind = [&](FRHIVertexDeclaration* Layout, const auto& VertexShader, const auto& PixelShader, const auto& PixelParameters)
 				{
 					Pipeline.BoundShaderState.VertexDeclarationRHI = Layout;
 					Pipeline.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
 					Pipeline.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
 					SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
 					SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), Shader);
-					SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), Shader);
+					SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), PixelParameters);
 				};
 				switch (Kind)
 				{
 				case PipelineBlock:
-				case PipelineFadedBlock: Bind(GRuinViewLayouts.Block, BlockVS, LitPS); break;
+				case PipelineFadedBlock: Bind(GRuinViewLayouts.Block, BlockVS, LitPS, Shader); break;
 				case PipelineRound:
-				case PipelineFadedRound: Bind(GRuinViewLayouts.Round, RoundVS, LitPS); break;
+				case PipelineFadedRound: Bind(GRuinViewLayouts.Round, RoundVS, LitPS, Shader); break;
 				case PipelineMesh:
-				case PipelineFadedMesh: Bind(GRuinViewLayouts.Mesh, MeshVS, LitPS); break;
-				case PipelineFlat: Bind(GRuinViewLayouts.Flat, FlatVS, FlatPS); break;
-				default: Bind(GRuinViewLayouts.Flat, HiddenVS, FlatPS); break;
+				case PipelineFadedMesh: Bind(GRuinViewLayouts.Mesh, MeshVS, LitPS, Shader); break;
+				case PipelineFlat: Bind(GRuinViewLayouts.Flat, FlatVS, FlatPS, Shader); break;
+				default:
+				{
+					FRuinHiddenParameters Hidden;
+					SetCamera(Hidden, Frame, Draw.Call.Uniforms);
+					// Black where no solid ends.
+					Hidden.RuinFarSides = FarSides ? FarSides->GetRHI() : GBlackTexture->TextureRHI.GetReference();
+					Bind(GRuinViewLayouts.Flat, HiddenVS, HiddenPS, Hidden);
+					break;
 				}
-				RHICmdList.SetStreamSource(0, Draw.Vertices->GetRHI(), Call.VerticesAt);
-				if (Draw.Instances) { RHICmdList.SetStreamSource(1, Draw.Instances->GetRHI(), Call.InstancesAt); }
-				const uint32 Vertices = (uint32(Draw.Vertices->Desc.GetSize()) - Call.VerticesAt) / Strides[0][Kind];
-				RHICmdList.DrawIndexedPrimitive(Draw.Indices->GetRHI(), 0, 0, Vertices, Call.FirstIndex, Call.IndexCount / 3, Call.InstanceCount);
+				}
+				DrawIndexed(RHICmdList, Draw);
 			}
 		});
 }

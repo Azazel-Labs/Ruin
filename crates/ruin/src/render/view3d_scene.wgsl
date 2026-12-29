@@ -1,4 +1,5 @@
-// What a 3D view over a game's scene adds to view3d.wgsl: the scene's own depth, which fades what it hides.
+// What a 3D view over a game's scene adds to view3d.wgsl: the scene's own depth, which fades what it hides
+// and dashes the lines among it.
 
 struct SceneDepth {
     // Where the view's content box is in the depth texture, in its texels: x, y, width, height.
@@ -32,8 +33,8 @@ fn in_front(distance: f32, depth: f32) -> f32 {
     return 1.0 - smoothstep(1.0 + ON_SURFACE, 1.0 + BEHIND, share);
 }
 
-// How much shows of what's drawn at `position` of the image, its depth reversed.
-fn shown(position: vec4f) -> f32 {
+// How much shows of what's drawn at `position` of the image, its depth reversed, where `hidden` does of what the scene hides.
+fn shown(position: vec4f, hidden: f32) -> f32 {
     // Kept from infinity, which times a sky's share, nothing, isn't a number.
     var distance = cam.eye.w / max(position.z, 1e-20);
     if even() {
@@ -67,15 +68,28 @@ fn shown(position: vec4f) -> f32 {
             }
         }
     }
-    return mix(scene.hidden, 1.0, front);
+    return mix(hidden, 1.0, front);
+}
+
+// What a flat shape shows: a line that fades behind the scene is dashed there. What's inside the scene's own shapes can't be
+// told from what's behind them, whose far sides its depth doesn't have.
+fn flat_shown(in: Flat) -> f32 {
+    let mode = in.flags & 15u;
+    let gap = (mode == LINE || mode == OUTLINE) && scene.hidden < 1.0 && in_gap(in);
+    return shown(in.position, select(scene.hidden, 0.0, gap));
 }
 
 @fragment
 fn fs_lit_in_scene(in: Lit) -> @location(0) vec4f {
-    return lit(in) * shown(in.position);
+    return lit(in) * shown(in.position, scene.hidden);
 }
 
 @fragment
 fn fs_flat_in_scene(in: Flat) -> @location(0) vec4f {
-    return inked(in) * shown(in.position);
+    return inked(in) * flat_shown(in);
+}
+
+@fragment
+fn fs_hidden_in_scene(in: Flat) -> @location(0) vec4f {
+    return inked(whole_inside(in)) * flat_shown(in);
 }

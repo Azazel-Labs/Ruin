@@ -161,8 +161,12 @@ pub const VIEW3D: ShaderSet = ShaderSet {
         Entry::vertex("vs_mesh"),
         Entry::vertex("vs_flat"),
         Entry::vertex("vs_hidden"),
+        Entry::vertex("vs_block_far"),
+        Entry::vertex("vs_mesh_far"),
+        Entry::fragment("fs_mesh_far"),
         Entry::fragment("fs_lit"),
         Entry::fragment("fs_flat"),
+        Entry::fragment("fs_hidden"),
     ],
 };
 
@@ -178,8 +182,12 @@ pub const VIEW3D_SCENE: ShaderSet = ShaderSet {
         Entry::vertex("vs_mesh"),
         Entry::vertex("vs_flat"),
         Entry::vertex("vs_hidden"),
+        Entry::vertex("vs_block_far"),
+        Entry::vertex("vs_mesh_far"),
+        Entry::fragment("fs_mesh_far"),
         Entry::fragment("fs_lit_in_scene"),
         Entry::fragment("fs_flat_in_scene"),
+        Entry::fragment("fs_hidden_in_scene"),
     ],
 };
 

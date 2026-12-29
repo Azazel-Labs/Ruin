@@ -7634,8 +7634,9 @@ RuinStatus ruin_view3d_light(RuinDocument *doc, RuinVec3 toward);
 // `doc` is null or live.
 RuinStatus ruin_view3d_sphere(RuinDocument *doc, RuinVec3 center, RuinLength3d radius);
 
-// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where they pass behind
-// a solid: with `share` of their stroke's alpha, held to 0 to 1, so 1 draws them as in sight and 0 leaves them out.
+// Sets how the lines added after it (not spheres', capsules' or text's outlines) are drawn where a solid hides them:
+// with `share` of their stroke's alpha, held to 0 to 1, dashed behind it and unbroken inside it. 1 draws them as in
+// sight and 0 leaves them out.
 // It starts at `RUIN_HIDDEN_LINES` each frame for all but a grid's, which start at 0: a floor's lines aren't seen
 // through what stands on it. Not a number returns `RUIN_ERROR_RANGE`.
 //
@@ -10488,8 +10489,14 @@ RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 //    the pass' size and samples, cleared to transparent and to 0, its `RuinCall3d`s in order, resolved into the texture.
 // 6. `ruin_core_clear_writes`, as always, which clears these too.
 //
+// A line that a solid hides is dashed where it's behind one, and unbroken inside one if the backend says which it is: before a
+// pass, draw the calls `ruin_core_far_calls3d` gives for it, where there are any, into a depth target (32-bit float) alone,
+// of the pass' size and a sample a pixel, cleared to 0. Then draw the pass' `RUIN_PIPELINE3D_HIDDEN` calls with `fs_hidden`,
+// that target bound as a texture at group 2 binding 0 (register t0), or one of a texel holding 0 where there are none. With
+// `fs_flat` instead it needs none of this, and those lines are dashed in both.
+//
 // The shader is `ruin_view3d_shader_wgsl` or `ruin_view3d_shader_hlsl`, whole: uniforms at group 0 binding 0 (register
-// b0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The
+// b0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures but `fs_hidden`'s. Its positions have +y up, as Direct3D, Metal and wgpu want. The
 // pipelines draw triangles from 32-bit indices:
 //
 // | Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |
@@ -10498,14 +10505,22 @@ RuinStatus ruin_core_apply_frame(RuinCore *core, const RuinFrame *frame);
 // | `RUIN_PIPELINE3D_ROUND` | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |
 // | `RUIN_PIPELINE3D_MESH` | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |
 // | `RUIN_PIPELINE3D_FLAT` | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |
-// | `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |
+// | `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_hidden` or `fs_flat` | as flat's | none | less, doesn't write | nothing |
 //
 // The first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended
 // over it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise
 // seen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.
 //
+// The pipelines of `ruin_core_far_calls3d`'s draws read the same buffers, test greater and write depth:
+//
+// | Pipeline | Stages | Culls |
+// | --- | --- | --- |
+// | `RUIN_PIPELINE3D_BLOCK` | `vs_block_far`, and no fragment stage | nothing |
+// | `RUIN_PIPELINE3D_ROUND` | `vs_round`, and no fragment stage | front faces |
+// | `RUIN_PIPELINE3D_MESH` | `vs_mesh_far`, `fs_mesh_far` | nothing |
+//
 // An engine that binds no vertex buffers, or no constant buffers of its own, wraps the HLSL: with `RUIN_OWN_UNIFORMS` defined
-// its uniforms are a variable, `cam`, for a wrapper's entry points to set, and its entry points are functions to call with
+// its uniforms are a variable, `cam`, for a wrapper's entry points to set, its texture is `far_sides`, at no register, and its entry points are functions to call with
 // what a wrapper read. The Unity package's `RuinView3D.shader` is made so.
 
 // The floats of a call's uniforms (`ruin_core_uniforms3d`).
@@ -10611,6 +10626,14 @@ const RuinPass3d *ruin_core_passes3d(RuinCore *core, size_t *count);
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const RuinCall3d *ruin_core_calls3d(RuinCore *core, size_t *count);
+
+// The draws that say where the solids end of the pass at `pass` among those `ruin_core_passes3d` gave, and their count at
+// `count`: none where it has no lines that a solid may hide, or no solids. With them a backend has hidden lines dashed behind
+// solids and unbroken inside them, as the start of this part of the header says.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const RuinCall3d *ruin_core_far_calls3d(RuinCore *core, size_t pass, size_t *count);
 
 // The uniforms those draws name, `RUIN_UNIFORMS3D_FLOATS` floats each, one after another, and the count of floats in all
 // at `count`.

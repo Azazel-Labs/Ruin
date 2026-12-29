@@ -17,8 +17,14 @@
 //!    the pass' size and samples, cleared to transparent and to 0, its [`RuinCall3d`]s in order, resolved into the texture.
 //! 6. `ruin_core_clear_writes`, as always, which clears these too.
 //!
+//! A line that a solid hides is dashed where it's behind one, and unbroken inside one if the backend says which it is: before a
+//! pass, draw the calls [`ruin_core_far_calls3d`] gives for it, where there are any, into a depth target (32-bit float) alone,
+//! of the pass' size and a sample a pixel, cleared to 0. Then draw the pass' [`RUIN_PIPELINE3D_HIDDEN`] calls with `fs_hidden`,
+//! that target bound as a texture at group 2 binding 0 (register t0), or one of a texel holding 0 where there are none. With
+//! `fs_flat` instead it needs none of this, and those lines are dashed in both.
+//!
 //! The shader is [`ruin_view3d_shader_wgsl`] or [`ruin_view3d_shader_hlsl`], whole: uniforms at group 0 binding 0 (register
-//! b0), [`RUIN_UNIFORMS3D_FLOATS`] floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The
+//! b0), [`RUIN_UNIFORMS3D_FLOATS`] floats, and no textures but `fs_hidden`'s. Its positions have +y up, as Direct3D, Metal and wgpu want. The
 //! pipelines draw triangles from 32-bit indices:
 //!
 //! | Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |
@@ -27,22 +33,31 @@
 //! | [`RUIN_PIPELINE3D_ROUND`] | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |
 //! | [`RUIN_PIPELINE3D_MESH`] | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |
 //! | [`RUIN_PIPELINE3D_FLAT`] | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |
-//! | [`RUIN_PIPELINE3D_HIDDEN`] | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |
+//! | [`RUIN_PIPELINE3D_HIDDEN`] | `vs_hidden`, `fs_hidden` or `fs_flat` | as flat's | none | less, doesn't write | nothing |
 //!
 //! The first three replace what's drawn. [`RUIN_PIPELINE3D_FADED_BLOCK`], `_FADED_ROUND` and `_FADED_MESH` are the same, blended
 //! over it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise
 //! seen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.
 //!
+//! The pipelines of [`ruin_core_far_calls3d`]'s draws read the same buffers, test greater and write depth:
+//!
+//! | Pipeline | Stages | Culls |
+//! | --- | --- | --- |
+//! | [`RUIN_PIPELINE3D_BLOCK`] | `vs_block_far`, and no fragment stage | nothing |
+//! | [`RUIN_PIPELINE3D_ROUND`] | `vs_round`, and no fragment stage | front faces |
+//! | [`RUIN_PIPELINE3D_MESH`] | `vs_mesh_far`, `fs_mesh_far` | nothing |
+//!
 //! An engine that binds no vertex buffers, or no constant buffers of its own, wraps the HLSL: with `RUIN_OWN_UNIFORMS` defined
-//! its uniforms are a variable, `cam`, for a wrapper's entry points to set, and its entry points are functions to call with
+//! its uniforms are a variable, `cam`, for a wrapper's entry points to set, its texture is `far_sides`, at no register, and its entry points are functions to call with
 //! what a wrapper read. The Unity package's `RuinView3D.shader` is made so.
 
 #![cfg_attr(abi, values(RuinPipeline3d = RUIN_PIPELINE3D_*))]
 
 use ruin::Change;
+use std::ops::Range;
 use std::sync::LazyLock;
 
-use ruin::render::{Passes3d, Pipeline3d, RenderCore};
+use ruin::render::{Call3d, Passes3d, Pipeline3d, RenderCore};
 
 use crate::ffi::{RuinChange, RuinStr, guard, put, with, with_change};
 use crate::render::RuinCore;
@@ -149,6 +164,9 @@ pub(crate) struct Views {
     kept: Option<Passes3d>,
     passes: Vec<RuinPass3d>,
     calls: Vec<RuinCall3d>,
+    /// Those that say where each pass' solids end, and which of them each has.
+    far_calls: Vec<RuinCall3d>,
+    fars: Vec<Range<usize>>,
     writes: Vec<RuinBufferWrite3d>,
 }
 
@@ -168,6 +186,8 @@ impl Views {
     fn update(&mut self, core: &RenderCore) {
         self.passes.clear();
         self.calls.clear();
+        self.far_calls.clear();
+        self.fars.clear();
         let Some(kept) = &mut self.kept else { return };
         kept.update(core, core.texture_writes());
         self.passes.extend(kept.passes().iter().map(|p| RuinPass3d {
@@ -179,21 +199,29 @@ impl Views {
             first_call: p.calls.start as u32,
             call_count: p.calls.len() as u32,
         }));
-        self.calls.extend(kept.calls().iter().map(|c| {
-            let (instance_buffer, instance_offset) = c.instances.unwrap_or((0, 0));
-            RuinCall3d {
-                vertex_offset: c.vertices.1,
-                instance_offset,
-                pipeline: c.pipeline as u32,
-                uniforms: c.uniforms,
-                vertex_buffer: c.vertices.0,
-                instance_buffer,
-                instance_count: c.instance_count,
-                index_buffer: c.indices,
-                first_index: c.first_index,
-                index_count: c.index_count,
-            }
-        }));
+        self.calls.extend(kept.calls().iter().map(given));
+        for pass in kept.passes() {
+            let first = self.far_calls.len();
+            self.far_calls.extend(kept.far_calls(pass).iter().map(given));
+            self.fars.push(first..self.far_calls.len());
+        }
+    }
+}
+
+/// `c`, as C reads it.
+fn given(c: &Call3d) -> RuinCall3d {
+    let (instance_buffer, instance_offset) = c.instances.unwrap_or((0, 0));
+    RuinCall3d {
+        vertex_offset: c.vertices.1,
+        instance_offset,
+        pipeline: c.pipeline as u32,
+        uniforms: c.uniforms,
+        vertex_buffer: c.vertices.0,
+        instance_buffer,
+        instance_count: c.instance_count,
+        index_buffer: c.indices,
+        first_index: c.first_index,
+        index_count: c.index_count,
     }
 }
 
@@ -254,6 +282,31 @@ pub unsafe extern "C" fn ruin_core_calls3d(core: *mut RuinCore, count: *mut usiz
         with(core, std::ptr::null(), |c| {
             put(count, c.views3d.calls.len());
             Ok(c.views3d.calls.as_ptr())
+        })
+    }
+}
+
+/// The draws that say where the solids end of the pass at `pass` among those [`ruin_core_passes3d`] gave, and their count at
+/// `count`: none where it has no lines that a solid may hide, or no solids. With them a backend has hidden lines dashed behind
+/// solids and unbroken inside them, as the start of this part of the header says.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_far_calls3d(
+    core: *mut RuinCore,
+    pass: usize,
+    count: *mut usize,
+) -> *const RuinCall3d {
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            let of = c.views3d.fars.get(pass).cloned().unwrap_or_default();
+            let calls = &c.views3d.far_calls[of];
+            put(count, calls.len());
+            Ok(calls.as_ptr())
         })
     }
 }

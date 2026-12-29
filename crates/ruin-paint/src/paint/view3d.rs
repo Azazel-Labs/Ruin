@@ -194,7 +194,7 @@ pub struct Stroke {
     pub least_px: f32,
 }
 
-/// How faded the parts of lines behind solids are drawn unless a stroke says otherwise ([`Stroke::hidden`]).
+/// How faded the parts of lines that solids hide are drawn unless a stroke says otherwise ([`Stroke::hidden`]).
 pub const HIDDEN: f32 = 0.3;
 
 impl Stroke {
@@ -250,8 +250,8 @@ impl Stroke {
         }
     }
 
-    /// Draws the parts of its lines behind a filled sphere or capsule with `share` of its alpha (held to 0 to 1;
-    /// not a number leaves it as it was): 1 draws them as those in sight, 0 leaves them out.
+    /// Draws the parts of its lines that a solid hides with `share` of its alpha (held to 0 to 1; not a number leaves it
+    /// as it was): dashed behind it and unbroken inside it. 1 draws them as those in sight, 0 leaves them out.
     pub fn hidden(self, share: f32) -> Stroke {
         Stroke {
             hidden: if share.is_nan() {

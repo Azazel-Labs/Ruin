@@ -16,8 +16,10 @@ namespace Ruin.Unity
     {
         const string ShaderName = "Ruin/RuinView3D";
 
-        // The shader's passes are the C API's pipelines, by their numbers.
-        internal const int Passes = (int)RuinNative.RUIN_PIPELINE3D_HIDDEN + 1;
+        // The shader's passes are the C API's pipelines, by their numbers, then those of its far calls: blocks, rounds and
+        // meshes.
+        const int FarPass = (int)RuinNative.RUIN_PIPELINE3D_HIDDEN + 1;
+        internal const int Passes = FarPass + (int)RuinNative.RUIN_PIPELINE3D_MESH + 1;
 
         // A call's uniforms, as vectors.
         const int CameraRows = (int)RuinNative.RUIN_UNIFORMS3D_FLOATS / 4;
@@ -26,7 +28,7 @@ namespace Ruin.Unity
             IndicesId = Shader.PropertyToID("_RuinIndices"), CameraId = Shader.PropertyToID("_RuinCamera"),
             VerticesAtId = Shader.PropertyToID("_RuinVerticesAt"), PlacedAtId = Shader.PropertyToID("_RuinPlacedAt"),
             IndexAtId = Shader.PropertyToID("_RuinIndexAt"), DepthId = Shader.PropertyToID("_RuinDepthRange"),
-            ReachId = Shader.PropertyToID("_RuinReach");
+            ReachId = Shader.PropertyToID("_RuinReach"), FarId = Shader.PropertyToID("_RuinFarSides");
 
         internal readonly Material material;
         readonly Dictionary<uint, GraphicsBuffer> buffers = new Dictionary<uint, GraphicsBuffer>();
@@ -109,10 +111,35 @@ namespace Ruin.Unity
                 RuinPass3d pass = passes[p];
                 if (pictures.TryGetValue(pass.texture, out RuinPainter.Picture picture) && picture.own is RenderTexture into)
                 {
+                    RuinCall3d* farCalls = RuinNative.ruin_core_far_calls3d(core, (nuint)p, &count);
+                    RenderTexture far = DrawFar(commands, pass, farCalls, (uint)count, uniforms);
                     Draw(commands, pass, calls + pass.first_call, uniforms, into);
+                    if (far != null)
+                    {
+                        RenderTexture.ReleaseTemporary(far);
+                    }
                 }
             }
             passCount = 0;
+        }
+
+        // Where the solids of a view end, as a depth texture, and bound for the lines they hide: null when nothing asks for it.
+        RenderTexture DrawFar(CommandBuffer commands, RuinPass3d pass, RuinCall3d* calls, uint count, float* uniforms)
+        {
+            if (count == 0)
+            {
+                // Bound even when it isn't read, as buffers are.
+                commands.SetGlobalTexture(FarId, Texture2D.blackTexture);
+                return null;
+            }
+            RenderTexture far = RenderTexture.GetTemporary(new RenderTextureDescriptor(
+                (int)pass.width, (int)pass.height, GraphicsFormat.None, GraphicsFormat.D32_SFloat));
+            commands.SetRenderTarget(far, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.DontCare,
+                RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
+            commands.ClearRenderTarget(true, false, Color.clear, 1);
+            Replay(commands, calls, count, uniforms, FarPass);
+            commands.SetGlobalTexture(FarId, far, RenderTextureSubElement.Depth);
+            return far;
         }
 
         void Draw(CommandBuffer commands, RuinPass3d pass, RuinCall3d* calls, float* uniforms, RenderTexture into)
@@ -128,22 +155,7 @@ namespace Ruin.Unity
             commands.SetRenderTarget(scratch, RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store,
                 RenderBufferLoadAction.DontCare, RenderBufferStoreAction.DontCare);
             commands.ClearRenderTarget(true, true, Color.clear, 1);
-            uint uniformsSet = uint.MaxValue;
-            for (uint c = 0; c < pass.call_count; c++)
-            {
-                RuinCall3d call = calls[c];
-                if (uniformsSet != call.uniforms)
-                {
-                    uniformsSet = call.uniforms;
-                    fixed (Vector4* rows = camera)
-                    {
-                        long bytes = CameraRows * sizeof(Vector4);
-                        UnsafeUtility.MemCpy(rows, uniforms + call.uniforms * RuinNative.RUIN_UNIFORMS3D_FLOATS, bytes);
-                    }
-                    commands.SetGlobalVectorArray(CameraId, camera);
-                }
-                Draw(commands, call);
-            }
+            Replay(commands, calls, pass.call_count, uniforms, 0);
             if (size.msaaSamples > 1)
             {
                 commands.ResolveAntiAliasedSurface(scratch, into);
@@ -156,7 +168,28 @@ namespace Ruin.Unity
             RenderTexture.ReleaseTemporary(scratch);
         }
 
-        void Draw(CommandBuffer commands, RuinCall3d call)
+        // Draws `calls`, whose pipelines are the shader's passes from `firstPass` on.
+        void Replay(CommandBuffer commands, RuinCall3d* calls, uint count, float* uniforms, int firstPass)
+        {
+            uint uniformsSet = uint.MaxValue;
+            for (uint c = 0; c < count; c++)
+            {
+                RuinCall3d call = calls[c];
+                if (uniformsSet != call.uniforms)
+                {
+                    uniformsSet = call.uniforms;
+                    fixed (Vector4* rows = camera)
+                    {
+                        long bytes = CameraRows * sizeof(Vector4);
+                        UnsafeUtility.MemCpy(rows, uniforms + call.uniforms * RuinNative.RUIN_UNIFORMS3D_FLOATS, bytes);
+                    }
+                    commands.SetGlobalVectorArray(CameraId, camera);
+                }
+                Draw(commands, call, firstPass + (int)call.pipeline);
+            }
+        }
+
+        void Draw(CommandBuffer commands, RuinCall3d call, int shaderPass)
         {
             GraphicsBuffer indices = buffers[call.index_buffer];
             commands.SetGlobalBuffer(VerticesId, buffers[call.vertex_buffer]);
@@ -168,7 +201,7 @@ namespace Ruin.Unity
                 commands.SetGlobalBuffer(PlacedId, buffers[call.instance_buffer]);
                 commands.SetGlobalInteger(PlacedAtId, checked((int)call.instance_offset));
             }
-            int count = (int)call.index_count, instances = (int)call.instance_count, shaderPass = (int)call.pipeline;
+            int count = (int)call.index_count, instances = (int)call.instance_count;
             if (call.first_index == 0)
             {
                 // The GPU works out a vertex once for the triangles that share it.

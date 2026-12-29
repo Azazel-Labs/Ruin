@@ -29,3 +29,7 @@ fn vs_stored_flat(@builtin(vertex_index) i: u32) -> Flat {
 fn vs_stored_hidden(@builtin(vertex_index) i: u32) -> Flat {
     return flat(flats[draw.first + i], true);
 }
+
+// Where solids end, into depth alone.
+@fragment
+fn fs_far() {}

@@ -31,7 +31,8 @@ pub(super) struct Shared {
 const UNIFORMS_SIZE: u64 = (VIEW3D_SCENE_FLOATS * 4) as u64;
 
 impl Shared {
-    fn new(device: &wgpu::Device, views: &wgpu::BindGroupLayout) -> Shared {
+    fn new(device: &wgpu::Device, shared: &Shared3d) -> Shared {
+        let views = &shared.layout;
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -67,9 +68,14 @@ impl Shared {
             label: Some("ruin 3D over a scene"),
             source: wgpu::ShaderSource::Wgsl(VIEW3D_SCENE_SHADER.into()),
         });
+        let (hidden_layout, hidden) = match &shared.far.layouts {
+            Some(far) => (far.hidden(device, views, &layout), "fs_hidden_in_scene"),
+            None => (pipeline_layout.clone(), "fs_flat_in_scene"),
+        };
+        let fragments = ["fs_lit_in_scene", "fs_flat_in_scene", hidden];
         Shared {
             layout,
-            shading: Shading3d::new(module, pipeline_layout, ["fs_lit_in_scene", "fs_flat_in_scene"]),
+            shading: Shading3d::new(module, [pipeline_layout, hidden_layout], fragments),
             no_depth: crate::gpu::no_depth(device),
         }
     }
@@ -106,6 +112,8 @@ struct Drawn {
     pass: Pass3d,
     /// Its draws, the uniforms they name counted from the view's first.
     calls: Vec<Call3d>,
+    /// Those that say where its solids end, likewise.
+    far: Vec<Call3d>,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
     texture: wgpu::TextureView,
@@ -145,7 +153,7 @@ impl Views3d {
         };
         let samples = given.depth.texture().sample_count();
         let record = given.scene.view3d_uniforms(samples, given.hidden);
-        let shared = shared.in_scene.get_or_init(|| Shared::new(device, &shared.layout));
+        let shared = shared.in_scene.get_or_init(|| Shared::new(device, shared));
         if let Some(held) = self.in_scene.get_mut(&key) {
             if (held.given.scene, held.given.hidden) != (given.scene, given.hidden)
                 || held.given.depth.texture().sample_count() != samples
@@ -194,7 +202,8 @@ impl Views3d {
         let mut calls = self.passes.calls()[pass.calls.clone()].to_vec();
         let first = calls.iter().map(|c| c.uniforms).min().unwrap_or(0);
         let end = calls.iter().map(|c| c.uniforms + 1).max().unwrap_or(first);
-        for c in &mut calls {
+        let mut far = self.passes.far_calls(pass).to_vec();
+        for c in calls.iter_mut().chain(&mut far) {
             c.uniforms -= first;
         }
         let bytes = &mut self.bytes;
@@ -217,6 +226,7 @@ impl Views3d {
         view.drawn = Some(Drawn {
             pass: pass.clone(),
             calls,
+            far,
             uniforms,
             bind,
             texture: texture.create_view(&Default::default()),
@@ -244,7 +254,7 @@ impl Views3d {
         timer: Option<&timing::GpuTimer>,
         supported: u32,
     ) {
-        let Some(scenes) = shared.and_then(|s| s.in_scene.get()) else {
+        let Some((shared, scenes)) = shared.and_then(|s| Some((s, s.in_scene.get()?))) else {
             return;
         };
         for (key, view) in &self.in_scene {
@@ -255,7 +265,9 @@ impl Views3d {
             let drawing = Drawing {
                 pass: &d.pass,
                 calls: &d.calls,
+                far: &d.far,
                 uniforms: &d.bind,
+                shared,
                 shading: &scenes.shading,
                 scene: Some(&view.bind),
             };

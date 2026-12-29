@@ -42,10 +42,17 @@ held to what the device supports) with a depth buffer the size of the part of th
 1. Opaque solids, depth written (reversed-Z, `Depth32Float`, an infinite far plane), instanced from the shared
    meshes, lit per pixel (ambient, Lambert, Blinn): blocks, then spheres and capsules. Fixed-function
    depth, so early-z works.
-2. Lines with the depth test reversed, at their stroke's hidden share: the faded parts behind solids.
+2. Lines with the depth test reversed, at their stroke's hidden share: the faded parts behind solids, dashed.
 3. Every chunk in recorded order (fills, lines, heads, text, translucent solids with their back faces left out),
    depth tested a hair nearer than it is so lines on a surface show, not written, alpha blended. Round caps and
    joins and dashes are cut per fragment.
+
+**A line inside a solid isn't dashed**, only one behind it. A depth buffer holds where solids begin, not where they end,
+so a view with hidden lines draws its solids once more, first and into a depth texture of its own without multisampling:
+the sides turned away, keeping the nearest. A line that a solid hides and that's nearer than that is inside it. A mesh that
+isn't closed has no inside, so a line behind any of it is dashed, and so is one that's inside a solid but behind another. A
+view without hidden lines or without solids skips that pass, and OpenGL, whose shaders can't look depth up as wgpu writes
+them, dashes both.
 
 **The CPU draws the same geometry with a z-buffer.** A triangle rasterizer with the same vertex math ported to
 Rust, spheres and capsules tessellated by their projected size, lit per vertex; no supersampling at 1 sample,

@@ -11,7 +11,7 @@ use godot::classes::rendering_device::{
 };
 use godot::classes::{RdFramebufferPass, RdTextureView, RenderingDevice};
 use godot::prelude::*;
-use ruin::render::{Call3d, FLAT_STRIDE, Pass3d, Passes3d, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE};
+use ruin::render::{Call3d, FLAT_STRIDE, Pass3d, Passes3d, Pipeline3d, RenderCore, TextureWrite, VIEW3D_UNIFORMS_SIZE};
 
 use super::{free_texture, texture_format, uniform};
 use crate::shader::Shape;
@@ -38,6 +38,8 @@ type Size = (u32, u32, u32);
 struct Shared {
     samples: Option<Rid>,
     depth: Rid,
+    /// Where the solids of the view that's drawn end, and the framebuffer that draws it, once one has hidden lines.
+    far: Option<(Rid, Rid)>,
 }
 
 struct Buffer {
@@ -49,8 +51,9 @@ struct Buffer {
 type Vertices = (Shape, (u32, u64), Option<(u32, u64)>);
 /// And its indices: their buffer, the first and how many.
 type Indices = (u32, u32, u32);
-/// What it binds: a set is its shader's, by samples and shape, and has the buffer of a flat shape's vertices.
-type Bound = (u32, Shape, Option<u32>);
+/// What it binds: a set is its shader's, by samples and shape, and has the buffer of a flat shape's vertices, and for hidden
+/// lines the texture that says where solids end.
+type Bound = (u32, Shape, Option<u32>, Option<Rid>);
 
 /// The 3D views a page draws.
 #[derive(Default)]
@@ -68,6 +71,10 @@ pub struct Views {
     shared: HashMap<Size, Shared>,
     /// Godot's name for what the framebuffers of each number of samples are.
     formats: HashMap<u32, i64>,
+    /// And for those that draw where solids end.
+    far_format: Option<i64>,
+    /// A texel that says none does.
+    nowhere: Option<(Rid, Rid)>,
     /// Why they're the CPU's, once a pipeline can't be made.
     failed: bool,
     /// How many views the GPU has drawn: for tests.
@@ -87,7 +94,8 @@ pub fn samples_of(n: u32) -> TextureSamples {
 /// A texture to draw a view into, of `size`. One that's only drawn `through` isn't kept once a view is done.
 fn target(rd: &mut Gd<RenderingDevice>, format: DataFormat, (w, h, samples): Size, through: bool) -> Rid {
     let usage = match (format, through) {
-        (DEPTH, _) => TextureUsageBits::DEPTH_STENCIL_ATTACHMENT_BIT,
+        (DEPTH, true) => TextureUsageBits::DEPTH_STENCIL_ATTACHMENT_BIT,
+        (DEPTH, _) => TextureUsageBits::DEPTH_STENCIL_ATTACHMENT_BIT | TextureUsageBits::SAMPLING_BIT,
         (_, true) => TextureUsageBits::COLOR_ATTACHMENT_BIT,
         _ => TextureUsageBits::COLOR_ATTACHMENT_BIT | TextureUsageBits::SAMPLING_BIT,
     };
@@ -95,6 +103,65 @@ fn target(rd: &mut Gd<RenderingDevice>, format: DataFormat, (w, h, samples): Siz
     f.set_samples(samples_of(samples));
     f.set_is_discardable(through);
     rd.texture_create(&f, &RdTextureView::new_gd())
+}
+
+/// A texture of `size` for where solids end, and the framebuffer that draws into it.
+fn far_target(rd: &mut Gd<RenderingDevice>, (w, h): (u32, u32)) -> (Rid, Rid) {
+    let texture = target(rd, DEPTH, (w, h, 1), false);
+    let mut pass = RdFramebufferPass::new_gd();
+    pass.set_depth_attachment(0);
+    let (mut textures, mut passes): (Array<Rid>, _) = (Array::new(), Array::new());
+    textures.push(texture);
+    passes.push(&pass);
+    (texture, rd.framebuffer_create_multipass(&textures, &passes))
+}
+
+/// Frees what [`far_target`] made.
+fn free_far(rd: &mut Gd<RenderingDevice>, (texture, framebuffer): (Rid, Rid)) {
+    if rd.framebuffer_is_valid(framebuffer) {
+        rd.free_rid(framebuffer);
+    }
+    free_texture(rd, texture);
+}
+
+/// A list that draws into `framebuffer`, one of [`far_target`]'s, cleared to say that nothing ends anywhere.
+fn far_list(rd: &mut Gd<RenderingDevice>, framebuffer: Rid) -> i64 {
+    rd.draw_list_begin_ex(framebuffer)
+        .draw_flags(DrawFlags::CLEAR_DEPTH)
+        .clear_depth_value(0.0)
+        .done()
+}
+
+/// A call, the shape it's drawn as, and Godot's objects for its set, vertices and indices.
+type Ready = (Call3d, Shape, [Rid; 3]);
+
+/// Puts `calls` in `list`.
+fn draw(rd: &mut Gd<RenderingDevice>, list: i64, calls: &[Ready], made: &Made) {
+    let (mut pipeline, mut bound, mut read) = (None, Rid::Invalid, [Rid::Invalid; 2]);
+    for &(call, shape, [set, vertices, indices]) in calls {
+        if pipeline.replace((call.pipeline, shape)) != Some((call.pipeline, shape)) {
+            let Some(program) = made[shape as usize] else { continue };
+            let blends = call.pipeline.blends() && program.faded.is_valid();
+            rd.draw_list_bind_render_pipeline(list, if blends { program.faded } else { program.pipeline });
+            bound = Rid::Invalid;
+        }
+        if bound != set {
+            rd.draw_list_bind_uniform_set(list, set, 0);
+            bound = set;
+        }
+        if read[0] != vertices && vertices.is_valid() {
+            rd.draw_list_bind_vertex_array(list, vertices);
+        }
+        if read[1] != indices {
+            rd.draw_list_bind_index_array(list, indices);
+        }
+        read = [vertices, indices];
+        let mut draw = [0u8; 16];
+        draw[..4].copy_from_slice(&call.uniforms.to_le_bytes());
+        draw[4..8].copy_from_slice(&((call.vertices.1 / FLAT_STRIDE) as u32).to_le_bytes());
+        rd.draw_list_set_push_constant(list, &PackedByteArray::from(&draw[..]), 16);
+        rd.draw_list_draw(list, true, call.instance_count);
+    }
 }
 
 impl Views {
@@ -124,7 +191,7 @@ impl Views {
                 }
                 buffer != id
             });
-            self.sets.retain(|(.., flats), set| {
+            self.sets.retain(|(_, _, flats, _), set| {
                 let kept = *flats != Some(*id);
                 if !kept && rd.uniform_set_is_valid(*set) {
                     rd.free_rid(*set);
@@ -173,8 +240,8 @@ impl Views {
         }
         let pass = self.passes.passes().iter().find(|p| p.texture == texture)?.clone();
         let of = (pass.size.0, pass.size.1, pass.samples);
-        let format = self.format(rd, pass.samples);
-        let made = programs::get(rd, pass.samples, format).unwrap_or_else(|e| {
+        let formats = [self.format(rd, pass.samples), self.far_format(rd)];
+        let made = programs::get(rd, pass.samples, formats).unwrap_or_else(|e| {
             godot_warn!("Ruin draws 3D views on the CPU instead: {e}");
             self.failed = true;
             None
@@ -205,12 +272,27 @@ impl Views {
         format
     }
 
+    /// The format of the framebuffers that draw where solids end.
+    fn far_format(&mut self, rd: &mut Gd<RenderingDevice>) -> i64 {
+        if let Some(format) = self.far_format {
+            return format;
+        }
+        let (_, framebuffer) = *self.nowhere.get_or_insert_with(|| far_target(rd, (1, 1)));
+        // It's never drawn to but here, and says nothing ends anywhere.
+        far_list(rd, framebuffer);
+        rd.draw_list_end();
+        let format = rd.framebuffer_get_format(framebuffer);
+        self.far_format = Some(format);
+        format
+    }
+
     /// A texture for a view of `of`, and the framebuffer that draws into it.
     fn target(&mut self, rd: &mut Gd<RenderingDevice>, of: Size) -> Drawn {
         let (w, h, samples) = of;
         let shared = *self.shared.entry(of).or_insert_with(|| Shared {
             samples: (samples > 1).then(|| target(rd, COLOR, of, true)),
             depth: target(rd, DEPTH, of, true),
+            far: None,
         });
         let texture = target(rd, COLOR, (w, h, 1), false);
         let mut pass = RdFramebufferPass::new_gd();
@@ -233,18 +315,20 @@ impl Views {
     }
 
     fn replay(&mut self, rd: &mut Gd<RenderingDevice>, pass: &Pass3d, into: Drawn, made: &Made) {
-        // Godot takes no new object while a list is open.
-        let calls: Vec<(Call3d, [Rid; 3])> = pass
-            .calls
-            .clone()
-            .filter_map(|i| {
-                let call = self.passes.calls()[i];
-                let shape = Shape::of(call.pipeline);
-                let flats = matches!(shape, Shape::Flat | Shape::Hidden).then_some(call.vertices.0);
-                let set = self.set(rd, (pass.samples, shape, flats), made)?;
-                Some((call, [set, self.vertices(rd, &call)?, self.indices(rd, &call)?]))
-            })
-            .collect();
+        let mut ends = None;
+        if !self.passes.far_calls(pass).is_empty()
+            && let Some(shared) = self.shared.get_mut(&into.of)
+        {
+            let (texture, framebuffer) = *shared.far.get_or_insert_with(|| far_target(rd, pass.size));
+            let calls = self.passes.far_calls(pass).to_vec();
+            let calls = self.ready(rd, pass.samples, calls, (Shape::far, None), made);
+            let list = far_list(rd, framebuffer);
+            draw(rd, list, &calls, made);
+            rd.draw_list_end();
+            ends = Some(texture);
+        }
+        let calls = self.passes.calls()[pass.calls.clone()].to_vec();
+        let calls = self.ready(rd, pass.samples, calls, (Shape::of, ends), made);
         let clear = PackedColorArray::from(&[Color::from_rgba(0.0, 0.0, 0.0, 0.0)][..]);
         let list = rd
             .draw_list_begin_ex(into.framebuffer)
@@ -252,33 +336,29 @@ impl Views {
             .clear_color_values(&clear)
             .clear_depth_value(0.0)
             .done();
-        let (mut pipeline, mut bound, mut read) = (None, Rid::Invalid, [Rid::Invalid; 2]);
-        for (call, [set, vertices, indices]) in calls {
-            if pipeline.replace(call.pipeline) != Some(call.pipeline) {
-                let shape = Shape::of(call.pipeline);
-                let Some(program) = made[shape as usize] else { continue };
-                let blends = call.pipeline.blends() && program.faded.is_valid();
-                rd.draw_list_bind_render_pipeline(list, if blends { program.faded } else { program.pipeline });
-                bound = Rid::Invalid;
-            }
-            if bound != set {
-                rd.draw_list_bind_uniform_set(list, set, 0);
-                bound = set;
-            }
-            if read[0] != vertices && vertices.is_valid() {
-                rd.draw_list_bind_vertex_array(list, vertices);
-            }
-            if read[1] != indices {
-                rd.draw_list_bind_index_array(list, indices);
-            }
-            read = [vertices, indices];
-            let mut draw = [0u8; 16];
-            draw[..4].copy_from_slice(&call.uniforms.to_le_bytes());
-            draw[4..8].copy_from_slice(&((call.vertices.1 / FLAT_STRIDE) as u32).to_le_bytes());
-            rd.draw_list_set_push_constant(list, &PackedByteArray::from(&draw[..]), 16);
-            rd.draw_list_draw(list, true, call.instance_count);
-        }
+        draw(rd, list, &calls, made);
         rd.draw_list_end();
+    }
+
+    /// `calls` with the shapes `shape` says they are and Godot's objects for what they read, `ends` being where solids do:
+    /// it takes no new object while a list is open.
+    fn ready(
+        &mut self,
+        rd: &mut Gd<RenderingDevice>,
+        samples: u32,
+        calls: Vec<Call3d>,
+        (shape, ends): (fn(Pipeline3d) -> Shape, Option<Rid>),
+        made: &Made,
+    ) -> Vec<Ready> {
+        let nowhere = self.nowhere.map(|(texture, _)| texture);
+        let ready = calls.into_iter().filter_map(|call| {
+            let shape = shape(call.pipeline);
+            let flats = matches!(shape, Shape::Flat | Shape::Hidden).then_some(call.vertices.0);
+            let ends = (shape == Shape::Hidden).then_some(ends.or(nowhere)).flatten();
+            let set = self.set(rd, (samples, shape, flats, ends), made)?;
+            Some((call, shape, [set, self.vertices(rd, &call)?, self.indices(rd, &call)?]))
+        });
+        ready.collect()
     }
 
     /// The set that binds what `of` says.
@@ -290,6 +370,9 @@ impl Views {
         uniforms.push(&uniform(UniformType::STORAGE_BUFFER, 0, self.placements?.0));
         if let Some(flats) = of.2 {
             uniforms.push(&uniform(UniformType::STORAGE_BUFFER, 1, self.buffers.get(&flats)?.rid));
+        }
+        if let Some(ends) = of.3 {
+            uniforms.push(&uniform(UniformType::TEXTURE, 2, ends));
         }
         let set = rd.uniform_set_create(&uniforms, made[of.1 as usize]?.shader, 0);
         self.sets.insert(of, set);
@@ -353,6 +436,16 @@ impl Views {
             self.shared.retain(|of, shared| {
                 let kept = sizes.contains(of);
                 if !kept {
+                    // What reads a texture goes before it does.
+                    if let Some((ends, _)) = shared.far {
+                        self.sets.retain(|bound, set| {
+                            let kept = bound.3 != Some(ends);
+                            if !kept && rd.uniform_set_is_valid(*set) {
+                                rd.free_rid(*set);
+                            }
+                            kept
+                        });
+                    }
                     shared.free(rd);
                 }
                 kept
@@ -400,6 +493,10 @@ impl Views {
         for (_, shared) in self.shared.drain() {
             shared.free(rd);
         }
+        if let Some(nowhere) = self.nowhere.take() {
+            free_far(rd, nowhere);
+        }
+        self.far_format = None;
     }
 }
 
@@ -407,6 +504,9 @@ impl Shared {
     fn free(&self, rd: &mut Gd<RenderingDevice>) {
         for rid in self.samples.into_iter().chain([self.depth]) {
             free_texture(rd, rid);
+        }
+        if let Some(far) = self.far {
+            free_far(rd, far);
         }
     }
 }

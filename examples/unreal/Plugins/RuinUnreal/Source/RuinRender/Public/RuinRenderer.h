@@ -72,9 +72,9 @@ struct RUINRENDER_API FRuinViewFrame
 	/** The cameras and places the draws name, forty numbers each. */
 	TArray<float> Uniforms;
 	/**
-	 * For each view `picture, width, height, samples, draw count`, and ten numbers per draw: `pipeline, uniforms, vertices'
-	 * buffer, byte they start at, instances' buffer (or 0), byte they start at, instance count, indices' buffer, first index,
-	 * index count`.
+	 * For each view `picture, width, height, samples, draw count, count of those that say where its solids end`, and ten
+	 * numbers per draw: `pipeline, uniforms, vertices' buffer, byte they start at, instances' buffer (or 0), byte they start
+	 * at, instance count, indices' buffer, first index, index count`, all of the first, then the others.
 	 */
 	TArray<uint32> Passes;
 

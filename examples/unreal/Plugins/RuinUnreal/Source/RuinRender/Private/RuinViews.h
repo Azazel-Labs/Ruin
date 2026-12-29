@@ -21,6 +21,8 @@ struct FRuinViewPass
 		uint32 Indices, FirstIndex, IndexCount;
 	};
 	TArray<FCall> Calls;
+	/** What says where its solids end, for the lines they hide: drawn before the others, into depth alone. */
+	TArray<FCall> FarCalls;
 
 	/** How many samples a pixel it's drawn with. Every graphics card Unreal draws on has 1 and 4 for its formats. */
 	uint8 TargetSamples() const { return Samples >= 4 ? 4 : 1; }

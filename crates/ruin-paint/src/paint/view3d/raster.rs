@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use super::Vec3;
 use super::flat::Chunk;
-use super::model::{MeshPiece, Placement, Sighted, is_matte, sighted, unpack_dir};
+use super::model::{MeshPiece, Placement, Sighted, is_closed, is_matte, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, SHINE, lit, shone};
 
@@ -61,6 +61,10 @@ struct Target {
     /// The image's size in samples.
     size: (usize, usize),
     tris: Vec<Tri>,
+    /// Where solids end: closed ones' far sides, and all of what isn't closed. A line that a solid hides is inside it
+    /// where it's nearer than these, and behind it where it isn't. Kept only where a view has lines solids may hide.
+    backs: Vec<Tri>,
+    keeps_backs: bool,
     /// Flat shapes' triangles, in the order drawn.
     flats: Vec<flats::FlatTri>,
     /// Capsule meshes made, by points round.
@@ -103,6 +107,8 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         ss,
         size: (w as usize * ss.0, h as usize * ss.1),
         tris: Vec::new(),
+        backs: Vec::new(),
+        keeps_backs: hides(r),
         flats: Vec::new(),
         meshes: HashMap::new(),
     };
@@ -130,6 +136,11 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
     t.flats = t.flat_triangles(r, &models, jobs, least);
     t.draw(&mut out, (w as usize, h as usize), jobs, least);
     out
+}
+
+/// Whether `r` has lines that solids may hide.
+fn hides(r: &Render3d) -> bool {
+    (r.pieces.list.iter()).any(|s| s.hides || matches!(&s.piece, Piece::Model(m) if m.model.hides))
 }
 
 /// Whether point `at` (in `frame`'s image pixels) is on what `chunk` draws through `frame`, or within `slop` pixels
@@ -184,18 +195,34 @@ impl Target {
 
     /// Adds the triangle between projected corners `p`, colored `c` (sRGB, straight alpha).
     fn tri(&mut self, p: [[f32; 3]; 3], c: [[f32; 4]; 3]) {
+        if let Some(t) = self.made(p, c) {
+            self.tris.push(t);
+        }
+    }
+
+    /// Adds the triangle between projected corners `p` to what says where solids end.
+    fn back(&mut self, p: [[f32; 3]; 3]) {
+        if !self.keeps_backs {
+            return;
+        }
+        if let Some(t) = self.made(p, [[0.0; 4]; 3]) {
+            self.backs.push(Tri { over: Over::Hides, ..t });
+        }
+    }
+
+    fn made(&self, p: [[f32; 3]; 3], c: [[f32; 4]; 3]) -> Option<Tri> {
         let y0 = p.iter().map(|q| q[1]).fold(f32::INFINITY, f32::min);
         let y1 = p.iter().map(|q| q[1]).fold(f32::NEG_INFINITY, f32::max);
         let bottom = self.size.1 as f32;
         if !(y1 >= 0.0 && y0 <= bottom) {
-            return;
+            return None;
         }
         let rows = [
             (y0 - 0.5).max(0.0).ceil() as usize,
             ((y1 - 0.5).floor() + 1.0).clamp(0.0, bottom) as usize,
         ];
         if rows[0] >= rows[1] {
-            return;
+            return None;
         }
         let even = self.frame.even();
         let c = std::array::from_fn(|k| {
@@ -208,7 +235,7 @@ impl Target {
         } else {
             Over::Replaces
         };
-        self.tris.push(Tri { p, c, rows, over, even });
+        Some(Tri { p, c, rows, over, even })
     }
 
     /// An opaque sphere or capsule ([`super::piece::ROUND_FLOATS`]), tessellated as finely as its size needs,
@@ -274,6 +301,7 @@ impl Target {
             // Counterclockwise from outside is clockwise on the image, its y down: the others face away.
             let area = (b.0[0] - a.0[0]) * (c.0[1] - a.0[1]) - (b.0[1] - a.0[1]) * (c.0[0] - a.0[0]);
             if area > 0.0 {
+                self.back([a.0, b.0, c.0]);
                 continue;
             }
             self.tri([a.0, b.0, c.0], [a.1, b.1, c.1]);
@@ -312,6 +340,9 @@ impl Target {
                 n = scale(n, -1.0);
             }
             if dot(f.place.facing(n), f.toward_eye(put[face[0]])) <= 0.0 {
+                let q = face.map(|i| projected[i]);
+                self.back([q[0], q[1], q[2]]);
+                self.back([q[0], q[2], q[3]]);
                 continue;
             }
             let n = f.place.spin(n);
@@ -343,8 +374,11 @@ impl Target {
         let shown: Vec<[f32; 3]> = corners.iter().map(|q| self.shown(q.0)).collect();
         for t in m.index.as_chunks::<3>().0 {
             let t = t.map(|i| i as usize);
+            let closed = is_closed(m.verts[t[0]][4]);
             if t.iter().all(|&i| corners[i].0[2] >= f.near) {
-                self.tri(t.map(|i| shown[i]), t.map(|i| corners[i].1));
+                let p = t.map(|i| shown[i]);
+                self.tri(p, t.map(|i| corners[i].1));
+                self.end(p, closed);
                 continue;
             }
             // What of it is ahead of the near plane: nothing, a triangle or two.
@@ -364,8 +398,18 @@ impl Target {
             }
             let at: Vec<[f32; 3]> = cut.iter().map(|q| self.shown(q.0)).collect();
             for k in 1..cut.len().saturating_sub(1) {
-                self.tri([at[0], at[k], at[k + 1]], [cut[0].1, cut[k].1, cut[k + 1].1]);
+                let p = [at[0], at[k], at[k + 1]];
+                self.tri(p, [cut[0].1, cut[k].1, cut[k + 1].1]);
+                self.end(p, closed);
             }
+        }
+    }
+
+    /// Adds a mesh's triangle to where solids end, but the near side of a closed one.
+    fn end(&mut self, p: [[f32; 3]; 3], closed: bool) {
+        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+        if !closed || area > 0.0 {
+            self.back(p);
         }
     }
 
@@ -445,7 +489,7 @@ impl Target {
         // Each band's triangles (solids' by their place in `tris`, then flat ones' after them), and the columns of
         // samples they reach.
         let mut bands: Vec<(Vec<u32>, [usize; 2])> = vec![(Vec::new(), [sw, 0]); sh.div_ceil(BAND)];
-        let solids = self.tris.iter().map(|t| (t.p, t.rows));
+        let solids = self.tris.iter().chain(&self.backs).map(|t| (t.p, t.rows));
         let flats = self.flats.iter().map(|t| (t.p, t.rows));
         // The samples in the triangles' boxes: a rough measure of the work.
         let mut work = 0usize;
@@ -459,7 +503,8 @@ impl Target {
                 *span = [span[0].min(x0), span[1].max(x1)];
             }
         }
-        let n = self.tris.len();
+        let ends = self.tris.len();
+        let n = ends + self.backs.len();
         let (ssx, ssy) = self.ss;
         let pw = size.0;
         // Each band is drawn apart from the others, into its own rows of `out`, so the pixels are the same however
@@ -481,6 +526,7 @@ impl Target {
             // band's are averaged down, so only what a band drew is ever cleared.
             let mut depth = vec![0f32; if n > 0 { sw * BAND } else { 0 }];
             let mut color = vec![[0f32; 4]; sw * BAND];
+            let mut back = vec![0f32; if self.backs.is_empty() { 0 } else { sw * BAND }];
             while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
                 let mut item = item.lock().unwrap_or_else(PoisonError::into_inner);
                 let (b, (tris, span), out) = &mut *item;
@@ -498,8 +544,17 @@ impl Target {
                 }
                 match depth {
                     Some(depth) => {
-                        for &k in &tris[..solids] {
+                        let near = tris.partition_point(|&k| (k as usize) < ends);
+                        for &k in &tris[..near] {
                             raster(&self.tris[k as usize], rows, self.ss, sw, depth, &mut color);
+                        }
+                        if !back.is_empty() {
+                            for y in 0..rows[1] - rows[0] {
+                                back[y * sw + span[0]..y * sw + span[1]].fill(0.0);
+                            }
+                        }
+                        for &k in &tris[near..solids] {
+                            raster(&self.backs[k as usize - ends], rows, self.ss, sw, &mut back, &mut color);
                         }
                         for &k in &tris[solids..] {
                             flats::raster(
@@ -507,7 +562,7 @@ impl Target {
                                 rows,
                                 self.ss,
                                 sw,
-                                Some(&*depth),
+                                Some((&*depth, &back)),
                                 &mut color,
                             );
                         }

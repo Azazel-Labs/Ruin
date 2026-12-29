@@ -72,7 +72,7 @@ for shader in paint fx; do
 done
 # 3D views' shader, whole as it is.
 for stage in "vs_block vs_6_0" "vs_round vs_6_0" "vs_mesh vs_6_0" "vs_flat vs_6_0" "vs_hidden vs_6_0" "fs_lit ps_6_0" \
-    "fs_flat ps_6_0"; do
+    "fs_flat ps_6_0" "vs_block_far vs_6_0" "vs_mesh_far vs_6_0" "fs_mesh_far ps_6_0" "fs_hidden ps_6_0"; do
     set -- $stage
     for version in 2021 2018; do
         run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" ruin_view3d.hlsl -Fo "$work/view3d.dxil"
@@ -119,7 +119,7 @@ done
         ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinView3D.usf
 } >"$work/unreal3d.hlsl"
 for stage in "BlockVS vs_6_0" "RoundVS vs_6_0" "MeshVS vs_6_0" "FlatVS vs_6_0" "HiddenVS vs_6_0" "LitPS ps_6_0" \
-    "FlatPS ps_6_0"; do
+    "FlatPS ps_6_0" "BlockFarVS vs_6_0" "MeshFarVS vs_6_0" "FarPS ps_6_0" "MeshFarPS ps_6_0" "HiddenPS ps_6_0"; do
     set -- $stage
     for version in 2021 2018; do
         run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" "$work/unreal3d.hlsl" -Fo "$work/unreal3d.dxil"
@@ -155,7 +155,7 @@ for shader in Paint:RUIN_PLAIN Paint:RUIN_PAGE Paint:RUIN_PATH Paint:RUIN_FILTER
 done
 
 # And its 3D views' shader: every pass, with what each defines.
-for pass in Block Round Mesh FadedBlock FadedRound FadedMesh Flat Hidden; do
+for pass in Block Round Mesh FadedBlock FadedRound FadedMesh Flat Hidden BlockFar RoundFar MeshFar; do
     {
         cat "$unity/RuinDraw.hlsl"
         sed -n "/Name \"$pass\"/,/ENDHLSL/p" "$unity/Resources/Ruin/RuinView3D.shader" | grep '#define'

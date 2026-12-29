@@ -29,17 +29,20 @@ thread_local! {
         const { ManuallyDrop::new(RefCell::new(BTreeMap::new())) };
 }
 
-/// The programs that draw `samples` samples a pixel into framebuffers of `format`, once all are made, which this starts.
-/// An error when one can't be.
-pub fn get(rd: &Gd<RenderingDevice>, samples: u32, format: i64) -> Result<Option<Made>, String> {
+/// The programs that draw `samples` samples a pixel into framebuffers of the first of `formats`, and where solids end into
+/// those of the second, once all are made, which this starts. An error when one can't be.
+pub fn get(rd: &Gd<RenderingDevice>, samples: u32, into: [i64; 2]) -> Result<Option<Made>, String> {
     PROGRAMS.with(|programs| {
         let mut programs = programs.borrow_mut();
         let of = programs.entry(samples).or_insert_with(|| {
             let formats = Shape::ALL.map(|shape| vertex_format(&mut rd.clone(), shape));
             let link = move |rd: &Gd<RenderingDevice>, i: usize, shader: Rid| {
+                let far = Shape::ALL[i].is_far();
+                let (samples, format) = if far { (1, into[1]) } else { (samples, into[0]) };
                 let one = |over| link(rd, (Shape::ALL[i], over), samples, (format, formats[i]), shader);
                 match Shape::ALL[i] {
                     Shape::Flat | Shape::Hidden => (one(true), None),
+                    _ if far => (one(false), None),
                     _ => (one(false), Some(one(true))),
                 }
             };
@@ -77,12 +80,12 @@ pub fn layout(shape: Shape) -> (u64, u64, &'static [Attribute]) {
     const F3: DataFormat = DataFormat::R32G32B32_SFLOAT;
     const F4: DataFormat = DataFormat::R32G32B32A32_SFLOAT;
     match shape {
-        Shape::Round => (
+        Shape::Round | Shape::RoundFar => (
             CAPSULE_VERTEX_STRIDE,
             ROUND_STRIDE,
             &[(0, 0, F4), (1, 0, F4), (1, 16, F4), (1, 32, F4), (1, 48, F4)],
         ),
-        Shape::Block => (
+        Shape::Block | Shape::BlockFar => (
             CUBE_VERTEX_STRIDE,
             BLOCK_STRIDE,
             &[
@@ -96,7 +99,7 @@ pub fn layout(shape: Shape) -> (u64, u64, &'static [Attribute]) {
                 (1, 80, F4),
             ],
         ),
-        Shape::Mesh => (
+        Shape::Mesh | Shape::MeshFar => (
             MESH_STRIDE,
             0,
             &[
@@ -146,6 +149,9 @@ fn link(
     raster.set_front_face(PolygonFrontFace::COUNTER_CLOCKWISE);
     if shape == Shape::Round {
         raster.set_cull_mode(PolygonCullMode::BACK);
+    }
+    if shape == Shape::RoundFar {
+        raster.set_cull_mode(PolygonCullMode::FRONT);
     }
     let mut multisample = RdPipelineMultisampleState::new_gd();
     multisample.set_sample_count(samples_of(samples));

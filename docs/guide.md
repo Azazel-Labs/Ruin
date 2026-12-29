@@ -2425,12 +2425,19 @@ letters standing toward the second), as the radar's range labels are. A click an
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
 Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
-line, ring or arc passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
-side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
+line, ring or arc passes behind one, that part is drawn dashed and with 0.3 of its stroke's alpha, so a planet's far
+side and the orbits going round behind it still show, faintly. Where it's inside the solid, as a wireframe in a
+ball is, it's as faint but unbroken, so the two can be told apart. `Stroke::px(1.0).hidden(0.0)` leaves those parts
 out and `.hidden(1.0)` draws them as if in sight. A grid's are left out unless told otherwise
 (`d.grid(…).hidden(0.3)`), as a floor isn't seen through what stands on it. Fills, text and the outlines of spheres, capsules and blocks
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
+
+Telling behind from inside costs graphics time: a view with such faded lines draws its solids twice, and keeps a second
+depth texture (4 bytes a pixel). A usual editor scene won't notice. On a slow graphics card, with a scene of many or
+detailed solids, turn it off with `.hidden(0.0)` on the strokes (`hidden-line-opacity: 0` in a scene written in markup, share 0 in
+C's `ruin_view3d_hidden_lines`). The second drawing is left out only when every line of the view has share 0,
+so one stroke with another share brings it back.
 
 A shape recorded after `on_top()` is drawn over the scene, whatever in it is nearer, and a click takes it first, until
 `in_scene()`. Shapes on top still hide each other by depth.

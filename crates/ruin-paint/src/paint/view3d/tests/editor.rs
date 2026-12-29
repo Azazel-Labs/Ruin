@@ -328,7 +328,11 @@ fn a_grid_is_not_seen_through_what_stands_on_it() {
             d.no_fill().stroke(Stroke::px(4.0).color(GREEN));
             f(d);
         });
-        shot(&v).at(BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0)[1]
+        // The most there is along a dash and the gap after it.
+        let (s, y) = (shot(&v), BOX.y + BOX.h / 2.0);
+        (-6..=6)
+            .map(|x| s.at(BOX.x + BOX.w / 2.0 + x as f32, y)[1])
+            .fold(0.0, f32::max)
     };
     let grid = |d: &mut Draw3d<'_>| {
         d.grid([-4.0, -4.0, -4.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [2, 2]);
