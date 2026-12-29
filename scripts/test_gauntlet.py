@@ -567,6 +567,23 @@ class Fixes(unittest.TestCase):
         self.assertEqual(self.repo.git("rev-parse", f"{candidate}^"), sha)
         self.assertEqual(run.call_args.args[4], candidate)
 
+    def test_a_review_that_words_overtook_still_counts(self):
+        claim = self.repo.claim(self.release)
+        self.repo.git("reset", "--quiet", "--hard", self.release)
+        newer = self.write("scripts/careful/best.json", "{}")
+        self.repo.git("push", "--quiet", "origin", f"{newer}:refs/heads/stabilize")
+        self.repo.fetch()
+        with contextlib.redirect_stdout(None):
+            gauntlet.verdict(self.repo, "pass", "Fine", claim)
+        self.assertEqual((self.repo.review(self.release), self.repo.review(newer)), (PASSED, MISSING))
+        self.assertEqual(self.repo.reviewed(newer), (self.release, "success", "why", True))
+        # Not once more than words have changed.
+        claim = self.repo.claim(newer)
+        self.repo.git("push", "--quiet", "origin", f"{self.write('a.rs', '4')}:refs/heads/stabilize")
+        self.repo.fetch()
+        with self.assertRaisesRegex(SystemExit, "isn't yours any more"):
+            gauntlet.verdict(self.repo, "pass", "Fine", claim)
+
     def test_letting_a_job_through(self):
         jobs = [{"name": "ios", "conclusion": "success"}, {"name": "kit", "conclusion": "cancelled"}]
         api = self.repo.api
@@ -646,6 +663,7 @@ class Words(unittest.TestCase):
         self.passed, self.ran = set(), "2100-01-01T00:00:00Z"
         self.repo.api = lambda path: {"workflow_runs": [
             {"event": "workflow_dispatch", "created_at": self.ran}] * (re.search(r"head_sha=(\w+)", path)[1] in self.passed)}
+        self.repo.let_through = lambda sha: set()
         self.repo.git("init", "--quiet")
         self.write("crates/a.rs", "1")
         self.first = self.write("README.md", "Hello")
@@ -664,6 +682,15 @@ class Words(unittest.TestCase):
         for name in ("changes/a.fix.md", "CHANGELOG.md", "docs/guide.md", "deny.toml", "scripts/gauntlet.py", ".github/workflows/gauntlet.yml"):
             sha = self.write(name, name)
             self.assertEqual([self.repo.carried(w, sha) for w in ("ci.yml", "nightly.yml", "careful.yml")], [None, self.first, self.first], name)
+
+    def test_so_does_one_that_the_maintainer_let_through(self):
+        self.passed.clear()
+        sha = self.write("scripts/careful/best.json", "{}")
+        self.repo.checks = lambda workflows, sha: {w: PASSED if sha == self.first else FAILED for w in workflows}
+        with unittest.mock.patch.object(self.repo, "let_through", lambda sha: {"ios"} if sha == self.first else set()):
+            self.assertEqual([self.repo.carried(w, sha) for w in ("ci.yml", "nightly.yml", "careful.yml")], [None, self.first, None])
+            self.repo.checks = lambda workflows, sha: {w: FAILED for w in workflows}
+            self.assertIsNone(self.repo.carried("nightly.yml", sha))
 
     def test_anything_else_ends_it(self):
         for name in ("crates/a.rs", "README.md", "Cargo.toml", "docs/fixtures/a.md", "scripts/careful/costs.py", ".github/workflows/nightly.yml"):
@@ -738,6 +765,21 @@ class Runs(unittest.TestCase):
         self.assertEqual(with_jobs(ended, test="cancelled", ios="cancelled"), (FAILED, True))
         self.assertEqual(with_jobs(ended, test="success", ios="failure"), (FAILED, True))
         self.assertEqual(with_jobs(ended, let=(), test="success", ios="cancelled"), (FAILED, True))
+
+    def test_a_review_needs_all_of_the_careful_checks_but_the_costs(self):
+        def only_costs(run, **jobs):
+            answers = iter([{"workflow_runs": [run]}, {"jobs": [{"name": n, "conclusion": c} for n, c in jobs.items()]}])
+            repo = gauntlet.GitHub(look=False)
+            with unittest.mock.patch.object(repo, "api", lambda path: next(answers)):
+                return repo.only_costs("abc")
+
+        ended = self.run_(conclusion="failure")
+        self.assertEqual(only_costs(ended, pictures="success", sizes="failure", gauntlet="skipped"), ended)
+        self.assertIsNone(only_costs(ended, pictures="failure", sizes="failure"))
+        self.assertIsNone(only_costs(self.run_("in_progress", None), pictures="success", sizes=None))
+        with open(os.path.join(gauntlet.changes.ROOT, ".github/workflows/careful.yml"), encoding="utf-8") as f:
+            jobs = f.read()
+        self.assertTrue(all(re.search(rf"(?m)^  {name}:$", jobs) for name in gauntlet.COSTS))
 
     def test_a_job_that_got_no_machine_is_tried_longer_than_one_that_hung(self):
         def again(attempt, *notes):

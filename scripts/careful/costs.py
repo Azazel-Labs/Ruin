@@ -43,11 +43,12 @@ AGENT = "careful-checks"
 
 @functools.cache
 def packed(root):
-    """What each crate packs to, {crate: (its own code, all of it)}: a released version's from crates.io, and another's
-    as it'd be packed."""
+    """What each crate packs to, {crate: (its own code, all of it)}: a release's from crates.io, and any other checkout's as
+    it'd be packed. Between releases a checkout still has the last one's version, so its tag says which it is."""
     version = re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', open(f"{root}/Cargo.toml", encoding="utf-8").read(), re.M | re.S)[1]
+    tags = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout.split()
     with tempfile.TemporaryDirectory() as folder:
-        for crate in sorted(os.listdir(f"{root}/crates")):
+        for crate in sorted(os.listdir(f"{root}/crates")) if f"v{version}" in tags else []:
             url = f"https://static.crates.io/crates/{crate}/{crate}-{version}.crate"
             try:
                 with tarfile.open(fileobj=io.BytesIO(fetch(url, AGENT, timeout=60))) as tar:

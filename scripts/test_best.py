@@ -101,6 +101,27 @@ class Costs(unittest.TestCase):
         self.assertFalse(self.compare(1_000_000, 1_200_000, held)[1])
 
 
+class Packed(unittest.TestCase):
+    def test_a_checkout_between_releases_isnt_the_last_one(self):
+        """It still has the last one's version, and the last one's crates from crates.io would hide how it grew."""
+        def ran(command, **how):
+            if "--points-at" in command:
+                return unittest.mock.Mock(stdout=self.tags)
+            os.makedirs(os.path.join(command[-1], "ruin"))
+
+        with tempfile.TemporaryDirectory() as root, unittest.mock.patch("costs.subprocess.run", ran), unittest.mock.patch("costs.fetch") as fetch:
+            os.makedirs(os.path.join(root, "crates", "ruin"))
+            with open(os.path.join(root, "Cargo.toml"), "w") as f:
+                f.write('[workspace.package]\nversion = "0.5.0"\n')
+            self.tags = "v0.4.0\n"
+            self.assertEqual(list(costs.packed(root)), ["ruin"])
+            fetch.assert_not_called()
+            costs.packed.cache_clear()
+            self.tags, fetch.side_effect = "v0.5.0\n", ConnectionError
+            with self.assertRaises(ConnectionError):
+                costs.packed(root)
+
+
 class Work(unittest.TestCase):
     def test_it_goes_by_whole_runs_under_the_marks_names(self):
         rows = [{"scene": "live-numbers", "library": "ruin-im", "allocations": 4.7, "bytes": 255264}, {"scene": "feed", "library": "ruin", "unavailable": "why"}]

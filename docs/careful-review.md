@@ -3,7 +3,8 @@
 The last thing between a commit and a release ([RELEASING.md](../RELEASING.md)). By now every test has passed, and so
 have the [careful checks](../.github/workflows/careful.yml). What's left is what a script can't judge: whether the
 change does what its note says, whether what looks different looks right, and whether someone upgrading is told
-enough. A person can do it. Usually an agent does, on a schedule, on a computer with a real GPU and the engines
+enough. (Only what the release costs may still be open, when its size or speed was over a mark: the maintainer settles
+that, not you.) A person can do it. Usually an agent does, on a schedule, on a computer with a real GPU and the engines
 installed.
 
 It takes 30 minutes to an hour. Don't run tests again that the workflows ran.

@@ -51,6 +51,8 @@ STUCK = datetime.timedelta(hours=8)
 LANDED, LANDING = "Reviewed as it landed", "landing"
 # The status that keeps the maintainer's words on the commit they said go for.
 GO = "Go"
+# The careful checks of what a release costs. A review looks at nothing they say, so it needn't wait until they pass.
+COSTS = {"sizes", "speed"}
 # Begins the status that says a job of the Nightly isn't waited for, on the maintainer's word: GitHub had no machine for it.
 LET = "Let through: "
 # What a fix has to bring one of: a change to a file of tests, or a line that begins a test.
@@ -159,9 +161,20 @@ class GitHub:
     def rest_passed(self, sha, run):
         """Whether all of `run` passed but jobs that were let through. One of those that ran and failed still counts."""
         let = self.let_through(sha)
-        jobs = self.api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"] if let else []
-        return bool(jobs) and all(j["conclusion"] in ("success", "skipped", "neutral") or j["name"] in let and j["conclusion"] != "failure"
-                                  for j in jobs if j["name"] != BACK)
+        left = self.left(run) if let else None
+        return left is not None and all(name in let and said != "failure" for name, said in left.items())
+
+    def left(self, run):
+        """What each of `run`'s jobs that hasn't passed says, {name: its conclusion or None}, or None when it has no jobs yet."""
+        jobs = self.api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
+        return {j["name"]: j["conclusion"] for j in jobs if j["name"] != BACK and j["conclusion"] not in ("success", "skipped", "neutral")} if jobs else None
+
+    def only_costs(self, sha):
+        """The careful checks' newest run on `sha`, when all of it passed but COSTS, or None."""
+        runs = self.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={sha}&per_page=30")["workflow_runs"]
+        runs = [r for r in runs if r["event"] != "pull_request"]
+        left = self.left(runs[0]) if runs and runs[0]["status"] == "completed" else None
+        return runs[0] if left is not None and left.keys() <= COSTS else None
 
     def words_since(self, sha):
         """The newest commits behind `sha` that differ from it in WORDS alone, the nearest first."""
@@ -186,6 +199,8 @@ class GitHub:
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={old}&status=success&per_page=30")["workflow_runs"]
             # They compare with the last release, so one that came since makes them stale.
             if any(r["event"] != "pull_request" and when(r["created_at"]).timestamp() > released for r in runs):
+                return old
+            if workflow == SUITE[1] and self.let_through(old) and self.checks([workflow], old)[workflow] == PASSED:
                 return old
         return None
 
@@ -454,7 +469,8 @@ def run_stage(repo, say, name, branch, sha, workflows):
     states = repo.checks(workflows, sha)
     for workflow, state in states.items():
         if state in (MISSING, RUNNING) and (old := repo.carried(workflow, sha)):
-            say(f"{workflow} passed on {old[:8]}, and only words have changed since")
+            without = f" without {', '.join(sorted(let))}" if workflow == SUITE[1] and (let := repo.let_through(old)) else ""
+            say(f"{workflow} passed on {old[:8]}{without}, and only words have changed since")
             states[workflow] = PASSED
     if together(states.values()) == FAILED:
         say(f"{name} failed: {', '.join(w for w, s in states.items() if s == FAILED)}")
@@ -678,8 +694,9 @@ def waits_for_review(repo, take):
     repo.fetch()
     sha = repo.tip("stabilize")
     state = sha and repo.checks(CAREFUL, sha)[CAREFUL[0]]
-    # The commit that the careful checks ran on.
-    checked = sha if state == PASSED else sha and state != FAILED and repo.carried(CAREFUL[0], sha)
+    # The commit that the careful checks ran on, and their run when only what the release costs has failed.
+    costs = repo.only_costs(sha) if state == FAILED else None
+    checked = sha if state == PASSED or costs else sha and state != FAILED and repo.carried(CAREFUL[0], sha)
     if not checked or repo.tagged(repo.version(sha)) or repo.review(sha) != MISSING:
         print("Nothing waits for a careful review")
         return
@@ -689,7 +706,7 @@ def waits_for_review(repo, take):
             print("Nothing waits for a careful review: another has just taken it on")
             return
         print(f"This review is yours for {CLAIM.total_seconds() / 3600:g} hours. End it with: verdict pass|fail \"why\" --claim {claim}\n")
-    run = repo.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={checked}&status=success&per_page=1")["workflow_runs"][0]
+    run = costs or repo.api(f"actions/workflows/{CAREFUL[0]}/runs?head_sha={checked}&status=success&per_page=1")["workflow_runs"][0]
     last = [t for t in changes.Repo(repo.root).tags() if changes.key(t) < changes.key(repo.version(sha))][-1]
     print(f"Ruin {repo.version(sha)} waits for its careful review (docs/careful-review.md)\n"
           f"commit: {sha}\nlast release: {last}\ncareful checks: {run['html_url']}\n"
@@ -738,6 +755,9 @@ def verdict(repo, word, why, claim=None, commit=None):
         return
     sha = repo.tip("stabilize")
     if claim and repo.claim_at(sha)[0] != claim:
+        # What was under way may have got a change of WORDS since. The review of it as it is now is then a short one.
+        sha = sha and next((old for old in repo.words_since(sha) if repo.claim_at(old)[0] == claim), None)
+    if not sha:
         sys.exit("This review isn't yours any more: it took too long and another took it over, or another release is under way. Say nothing.")
     if claim and repo.status(sha, VERDICT) not in (None, "pending"):
         sys.exit("A maintainer has given the verdict meanwhile. Say nothing.")
