@@ -34,6 +34,7 @@
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#write-it-your-way">Write it your way</a> ·
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
+  <a href="#ui-for-everybody">UI for everybody</a> ·
   <a href="#tried-by-humans">Tried by humans</a> ·
   <a href="#fast-and-measured">Fast</a> ·
   <a href="#web-standards">Web standards</a> ·
@@ -141,8 +142,8 @@ has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#trie
   Or ignore the system and make it look like nothing else.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.
-- 🌍 **Real text.** Shaped text in any script, right-to-left pages from the same style sheet, color emoji, math, MSDF
-  text that stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
+- 🌍 **Real text.** Shaped text, right-to-left pages from the same style sheet, color emoji, math, MSDF text
+  that stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
 - ✨ **The good stuff.** Backdrop blur, filters, 3D transforms and 3D views, border images, SVG, Lottie, gradients,
   custom GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
 - 🔍 **An inspector and a frame debugger built in.** Press Ctrl+Shift+W in a Ruin window, or inside your game in any of
@@ -601,6 +602,32 @@ Nobody needed any of these. Each one still starts as a page in HTML and CSS, and
 The last four have only run in emulators and simulators so far, and on a virtual Stream Deck that Linux believes is real.
 Got one of them? [Tell us how it went](#tried-by-humans). And if you've ruined something worse,
 [show us on Discord](https://discord.gg/utUp8xXV9e).
+
+## UI for everybody
+
+A menu that someone can't read, reach or hear is a locked door. Here's what opens it today, each with tests behind it, and
+what doesn't yet.
+
+- 🔊 **Screen readers.** Every page says what's on it: names, roles, values, tables, and what just changed. Tests
+  look for all of it in Chrome's own accessibility tree, and check what Unity and Bevy are told. Orca, a real screen reader,
+  has read pages aloud in Ruin's window on Linux and in Chrome.
+- ⌨️ **No mouse needed.** Tab, the arrow keys or a gamepad go from control to control, and players who share a screen each
+  have a focus of their own.
+- 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
+  language while it runs. The same page goes right to left, lines can stand upright, and text can shrink to fit a longer
+  translation. [How](docs/localization.md)
+- 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
+  browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
+  want text in, too.
+- 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
+  are too small.
+
+**Not there yet:** screen readers in Unreal, macroquad, Lumina, audio plugins and on consoles, plurals and dates in
+translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
+
+**Not tried yet:** Orca is the only screen reader we've listened to. Godot's is told what's on a page as well, but no test
+reads one there. If you use NVDA, Narrator, VoiceOver, TalkBack, a switch or a braille display,
+[say how it went](#tried-by-humans). We'd rather hear that it's bad than guess that it's good.
 
 ## Tried by humans
 
