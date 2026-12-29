@@ -80,7 +80,10 @@ def step(repo, say):
                 return say(f"{sha[:8]} passed, and changes a workflow that has changed again since: main moves with the next that passes")
             say(f"main moves up to {sha[:8]}, which passed")
             if repo.push({"main": sha}) and not repo.prefix:
-                subprocess.run(["gh", "workflow", "run", "pages.yml", "--ref", "main"], check=True)
+                # GitHub starts nothing by itself for what this pushes.
+                more = ["ratings.yml"] if repo.git("diff", "--name-only", main, sha, "--", "scripts/ratings/ratings.py") else []
+                for workflow in ("pages.yml", *more):
+                    subprocess.run(["gh", "workflow", "run", workflow, "--ref", "main"], check=True)
             return
         find(repo, say, main, tip, list(reversed(waiting)), run)
         return
@@ -343,6 +346,13 @@ def rebase(root, also=()):
         sys.exit("It doesn't go onto the hopper's newest by itself. Rebase it by hand: git rebase --reapply-cherry-picks origin/hopper")
 
 
+def fails(root, script, quiet=False):
+    """Whether the check `script` fails in the checkout `root`."""
+    path, *args = script.split()
+    out = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
+    return os.path.exists(os.path.join(root, path)) and subprocess.run([sys.executable, "-B", path, *args], cwd=root, **out).returncode != 0
+
+
 def check_in(root, also=()):
     """Pushes this checkout's commits to the hopper, with the commits `also` that were undone there, and returns them."""
     also = [changes.git("rev-parse", "--verify", f"{c}^{{commit}}", root=root).strip() for c in also]
@@ -362,9 +372,12 @@ def check_in(root, also=()):
         if not mine:
             sys.exit("The hopper has all of this already")
         for script in FIRST:
-            path, *args = script.split()
-            if os.path.exists(os.path.join(root, path)) and subprocess.run([sys.executable, "-B", path, *args], cwd=root).returncode:
-                sys.exit(f"Mend that first: {script}")
+            if fails(root, script):
+                # What's wrong in the hopper already keeps nobody out of it.
+                with changes.checkout("origin/hopper", root) as tree:
+                    if not fails(tree, script, quiet=True):
+                        sys.exit(f"Mend that first: {script}")
+                print(f"The hopper has that already, so it isn't yours: {script}")
         done = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", f"{mine[-1]}:refs/heads/hopper"], stderr=subprocess.PIPE, encoding="utf-8")
         if not done.returncode:
             with open(own(root), "a", encoding="utf-8") as f:

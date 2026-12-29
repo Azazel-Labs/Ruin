@@ -13,10 +13,7 @@ on:
     types: [opened, edited, deleted, transferred, labeled, unlabeled]
   schedule:
     - cron: "0 9 * * 1"
-  # A new place needs its picture.
-  push:
-    branches: [main]
-    paths: [scripts/ratings/ratings.py]
+  # A new place needs its picture: scripts/hopper.py starts this when main has one.
   workflow_dispatch:
 
 permissions: {}

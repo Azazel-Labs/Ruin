@@ -29,7 +29,7 @@ Everything is read from GitHub each time, the branches, the checks' runs and the
 between steps: a step that was lost or ran twice does no harm. With GAUNTLET_REHEARSAL=1 the branches are
 dev/rehearsal/hopper and so on, and a release is only reported, never tagged or published.
 """
-import argparse, contextlib, datetime, glob, json, os, re, subprocess, sys, tempfile, time
+import argparse, datetime, glob, json, os, re, subprocess, sys, tempfile, time
 
 import changes, hopper, retry
 
@@ -338,16 +338,9 @@ class GitHub:
                         subprocess.run([sys.executable, "-B", "scripts/careful/best.py", "learn", last[1:], *found], cwd=tree, check=True)
                 return
 
-    @contextlib.contextmanager
     def checkout(self, sha):
         """A worktree of `sha`'s own, for as long as it's needed."""
-        with tempfile.TemporaryDirectory() as folder:
-            tree = os.path.join(folder, "tree")
-            self.git("worktree", "add", "--quiet", "--detach", tree, sha)
-            try:
-                yield tree
-            finally:
-                self.git("worktree", "remove", "--force", tree)
+        return changes.checkout(sha, self.root)
 
     def write_release(self, tree):
         """Commits what the notes in `tree` make of its version and changelog, if it isn't there yet, and returns the version.
