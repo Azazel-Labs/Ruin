@@ -45,7 +45,7 @@ fn files_may_start_with_what_marks_them_as_unicode() {
     let dir = std::env::temp_dir().join(format!("ruin-unicode-files-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let wide = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
-    let page = "\u{feff}<link rel=stylesheet href=a.css><link rel=stylesheet href=b.css><p class=é></p>";
+    let page = "\u{feff}<link rel='stylesheet' href='a.css'><link rel='stylesheet' href='b.css'><p class='é'></p>";
     std::fs::write(dir.join("page.html"), page).unwrap();
     std::fs::write(dir.join("a.css"), "\u{feff}p { height: 10px }").unwrap();
     std::fs::write(
