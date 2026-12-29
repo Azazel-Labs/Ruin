@@ -115,7 +115,7 @@ fn a_cut_off_table_is_no_table() {
     let math = table_at(&whole, 0, b"MATH").unwrap();
     // At every length, reading says nothing rather than panicking.
     for cut in (math..math + 400).step_by(7).chain([0, 3, 11, 40]) {
-        let data = Arc::new(whole[..cut].to_vec());
+        let data = Arc::new(whole[..cut].to_vec()).into();
         if let Some(t) = MathTable::read(&data, 0, 1000.0) {
             _ = t.constants();
             for glyph in 0..50 {

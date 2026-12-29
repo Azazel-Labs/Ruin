@@ -119,7 +119,7 @@ pub(crate) struct FontMath {
 
 /// Where a font's `MATH` table and the ones read with it are in its bytes.
 struct MathTable {
-    data: Arc<Vec<u8>>,
+    data: FontBytes,
     math: usize,
     hmtx: usize,
     /// How many glyphs have an advance of their own in `hmtx`.
@@ -191,7 +191,7 @@ fn covered(data: &[u8], at: usize, glyph: u32) -> Option<usize> {
 }
 
 impl MathTable {
-    fn read(data: &Arc<Vec<u8>>, index: u32, upem: f32) -> Option<MathTable> {
+    fn read(data: &FontBytes, index: u32, upem: f32) -> Option<MathTable> {
         let math = table_at(data, index, b"MATH")?;
         let hhea = table_at(data, index, b"hhea")?;
         Some(MathTable {
@@ -370,7 +370,7 @@ impl TextEngine {
         if let Some(data) = bytes {
             self.faces.push(Face {
                 family: MATH_FAMILY.into(),
-                data: data.clone(),
+                data: data.clone().into(),
                 index: 0,
                 info: FaceInfo::default(),
                 reach: tuned::FaceReach::of(data, 0, &FaceInfo::default()),

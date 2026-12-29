@@ -26,6 +26,7 @@ use glyphux_gpu::{Shaper, ShapingFont};
 
 use crate::style::computed::{FontDetails, Language};
 
+mod bytes;
 mod cells;
 mod chain;
 mod emoji;
@@ -47,6 +48,7 @@ mod tuned;
 mod woff2;
 mod words;
 
+use bytes::{BuiltIn, FontBytes};
 pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
 pub use field::{
@@ -181,7 +183,7 @@ impl Default for FaceInfo {
 #[derive(Clone)]
 struct Face {
     family: String,
-    data: Arc<Vec<u8>>,
+    data: FontBytes,
     index: u32,
     info: FaceInfo,
     /// Found among the installed fonts, so chosen only while they're used.
@@ -1347,10 +1349,11 @@ impl TextEngine {
             #[cfg(feature = "math")]
             maths: FastMap::default(),
         };
-        // Every engine shares the built-in fonts' bytes, copied once.
+        static UPRIGHT: BuiltIn = BuiltIn::new(INTER);
+        static ITALIC: BuiltIn = BuiltIn::new(INTER_ITALIC);
         static BUILTIN: OnceLock<[Face; 2]> = OnceLock::new();
         let faces = BUILTIN.get_or_init(|| {
-            [(INTER, false), (INTER_ITALIC, true)].map(|(font, italic)| {
+            [(INTER, &UPRIGHT, false), (INTER_ITALIC, &ITALIC, true)].map(|(font, bytes, italic)| {
                 let info = FaceInfo {
                     italic,
                     variable_weight: Some((100, 900)),
@@ -1358,7 +1361,7 @@ impl TextEngine {
                 };
                 Face {
                     family: "inter".into(),
-                    data: Arc::new(font.to_vec()),
+                    data: FontBytes::BuiltIn(bytes),
                     index: 0,
                     info,
                     reach: tuned::FaceReach::of(font, 0, &info),

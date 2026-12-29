@@ -142,7 +142,7 @@ impl TextEngine {
             };
             self.faces.push(Face {
                 family: FAMILY.into(),
-                data: planes[0].clone(),
+                data: planes[0].clone().into(),
                 index: 0,
                 info,
                 reach: tuned::FaceReach::of(&planes[0], 0, &info),

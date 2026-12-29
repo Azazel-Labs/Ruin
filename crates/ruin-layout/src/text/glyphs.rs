@@ -9,6 +9,7 @@ use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 use glyphux_gpu::glyphux::color::FontPalette;
 pub use glyphux_gpu::glyphux::color::{ColorArt, ColorPicture};
 
+use crate::text::bytes::FontBytes;
 use crate::text::{FontId, Outline, OutlineSegment};
 
 /// Where a renderer gets the outlines of the glyphs it hasn't drawn before: a [`TextEngine`](crate::text::TextEngine),
@@ -32,7 +33,7 @@ pub trait GlyphSource {
 /// where its axes are.
 #[derive(Clone, Debug)]
 pub struct GlyphFont {
-    data: Arc<Vec<u8>>,
+    data: FontBytes,
     index: u32,
     /// Where a variable font's axes are.
     axes: Box<[([u8; 4], f32)]>,
@@ -54,7 +55,7 @@ pub(super) fn has_color(data: &[u8], index: u32) -> bool {
 }
 
 impl GlyphFont {
-    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, axes: &[([u8; 4], f32)], bold: bool, scale: f32) -> GlyphFont {
+    pub(super) fn new(data: FontBytes, index: u32, axes: &[([u8; 4], f32)], bold: bool, scale: f32) -> GlyphFont {
         let color = has_color(&data, index);
         GlyphFont {
             data,

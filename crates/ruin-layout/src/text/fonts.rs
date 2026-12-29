@@ -114,7 +114,7 @@ impl TextEngine {
         self.faces.push(Face {
             family,
             reach,
-            data,
+            data: data.into(),
             index: 0,
             info,
             system: false,
@@ -130,14 +130,14 @@ impl TextEngine {
     /// `wght` axis (`info.variable_weight`). Returns false, adding nothing, if it isn't a font or was added
     /// already. A family names it only once it's also added with [`TextEngine::add_face`].
     pub fn add_fallback_face(&mut self, font: &FallbackFont) -> bool {
-        let added = |face: &Face| face.family.is_empty() && Arc::ptr_eq(&face.data, &font.data);
+        let added = |face: &Face| face.family.is_empty() && face.data.are(&font.data);
         if self.faces.iter().any(added) || ShapingFont::new(u32::MAX, font.data.clone(), 0).is_none() {
             return false;
         }
         self.faces.push(Face {
             family: String::new(),
             reach: tuned::FaceReach::of(&font.data, 0, &font.info),
-            data: font.data.clone(),
+            data: font.data.clone().into(),
             index: 0,
             info: font.info,
             system: false,
@@ -428,7 +428,7 @@ impl TextEngine {
             self.faces.push(Face {
                 family: family.to_string(),
                 reach: tuned::FaceReach::of(&data, face.index, &face.info),
-                data,
+                data: data.into(),
                 index: face.index,
                 info: face.info,
                 system: true,
@@ -565,7 +565,7 @@ impl TextEngine {
         } = making;
         let id = FontId(self.fonts.len() as u32);
         let f = &self.faces[face];
-        let mut font = ShapingFont::new(id.0, f.data.clone(), f.index).expect("checked when added");
+        let mut font = ShapingFont::new(id.0, f.data.shared(), f.index).expect("checked when added");
         if !axes.is_empty() {
             let named = |(tag, v): &'_ ([u8; 4], f32)| (String::from_utf8_lossy(tag).into_owned(), *v);
             let named: Vec<(String, f32)> = axes.iter().map(named).collect();
