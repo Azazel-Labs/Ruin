@@ -1,8 +1,9 @@
 # Development tasks: `cargo xtask` lists them.
 [alias]
 xtask = "run --quiet --package xtask --"
-# Ruin's C API as a shared library alone, for a game to ship. It's about 7% smaller than what `cargo build` makes, and
-# faster: Cargo doesn't optimize across crates for a package that it makes a Rust library of too. In target/release.
+# Ruin's C API as a shared library alone, for a game to ship. It's faster than what `cargo build` makes, as Cargo
+# doesn't optimize across crates for a package that it makes a Rust library of too. On Linux it's also 7% smaller, on Windows
+# as big. In target/release.
 library = ["rustc", "--release", "-p", "ruin-capi", "--lib", "--crate-type", "cdylib", "--config", "profile.release.lto='fat'"]
 
 # The playground's web build (ruin-web) uses WebAssembly's 128-bit SIMD, which every current browser has.
