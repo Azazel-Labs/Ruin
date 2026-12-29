@@ -114,7 +114,7 @@ void URuinPointerComponent::Follow()
 		{
 			FVector2D There;
 			float Distance = 0;
-			if (It->GetWorld() == GetWorld() && It->IsVisible() && (Kept ? Kept == *It : It->bTakesPointer)
+			if (It->IsRegistered() && It->GetWorld() == GetWorld() && It->IsVisible() && (Kept ? Kept == *It : It->bTakesPointer)
 				&& It->Trace(Start, Direction, There, Distance) && Distance < Reach)
 			{
 				Met.Add({ *It, There, Distance });
