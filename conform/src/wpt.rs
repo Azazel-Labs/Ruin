@@ -83,9 +83,10 @@ fn monospaced(font: &[u8]) -> Vec<u8> {
     font
 }
 
-/// `font` with lines of whole pixels at the usual sizes: 1em over the baseline and a quarter under it. A browser rounds
-/// a font's ascent and descent; Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased
-/// where its reference's isn't, over the same place.
+/// `font` with lines of whole pixels at the usual sizes: 15/16em over the baseline and 5/16em under it, about where
+/// Inter's own are, so that no letter reaches out of its line. A browser rounds a font's ascent and descent;
+/// Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased where its reference's isn't,
+/// over the same place.
 fn whole_font(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
     let table = |f: &[u8], tag: &[u8; 4]| Some(table(f, tag)?.1);
@@ -96,18 +97,18 @@ fn whole_font(font: &[u8]) -> Vec<u8> {
     let em = u16_at(&font, head + 18) as i16;
     let mut put = |at: usize, v: i16| font[at..at + 2].copy_from_slice(&v.to_be_bytes());
     for (at, v) in [
-        (hhea + 4, em),
-        (hhea + 6, -em / 4),
+        (hhea + 4, em / 16 * 15),
+        (hhea + 6, -em / 16 * 5),
         (hhea + 8, 0),
-        (os2 + 68, em),
-        (os2 + 70, -em / 4),
+        (os2 + 68, em / 16 * 15),
+        (os2 + 70, -em / 16 * 5),
         (os2 + 72, 0),
     ] {
         put(at, v);
     }
     // The Windows ones count down as well as up from the baseline.
-    put(os2 + 74, em);
-    put(os2 + 76, em / 4);
+    put(os2 + 74, em / 16 * 15);
+    put(os2 + 76, em / 16 * 5);
     font
 }
 
