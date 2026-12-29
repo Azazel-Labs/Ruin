@@ -154,7 +154,14 @@ fn drawn_of(gpu: &mut Gpu, mut doc: Document, scene: &Scene, view: &WorldView) -
         depth: &scene.depth,
     };
     gpu.renderer.render_in_world(&mut encoder, pipelines, into, view);
-    read(gpu, encoder, scene.color.texture())
+    let image = read(gpu, encoder, scene.color.texture());
+    // Two frames that are both empty are alike, so a test that compares them would pass.
+    let empty = image.pixels.chunks(4).filter(|p| p[3] == 0).count();
+    assert_eq!(
+        empty, 0,
+        "the scene is opaque, and the GPU left pixels of it empty: it may have stopped"
+    );
+    image
 }
 
 fn read(gpu: &Gpu, mut encoder: wgpu::CommandEncoder, texture: &wgpu::Texture) -> Image {

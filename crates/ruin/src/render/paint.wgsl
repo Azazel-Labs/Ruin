@@ -1033,10 +1033,13 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     //
     // All in one loop, so that `track_mix` is called in one place: FXC inlines every call, and takes twice as long over
     // this shader with a call for each.
+    //
+    // It ends by itself, after a turn for each: the count is for GitHub's Intel Macs, whose graphics card is a virtual one.
+    // Without it that card hung here in some in-world pages, and drew nothing from then on.
     var following = follows;
     var fade = ruin_clip(inst.head.y).alpha;
     var alpha = 1.0;
-    loop {
+    for (var turn = 0u; turn < 1024u; turn++) {
         let fades = following == 0u;
         if fades && (fade == 0u || alpha <= 0.0) { break; }
         let binding_index = following;

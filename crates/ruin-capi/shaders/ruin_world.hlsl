@@ -537,15 +537,15 @@ float4 world_page_bounds(uint x_27, float4 b_31)
     Xform _e14 = f_12;
     const Rows _e15 = forward(_e14);
     uint2 loop_bound_29 = uint2(4294967295u, 4294967295u);
-    bool loop_init_24 = true;
+    bool loop_init_25 = true;
     while(true) {
         if (all(loop_bound_29 == uint2(0u, 0u))) { break; }
         loop_bound_29 -= uint2(loop_bound_29.y == 0u, 1u);
-        if (!loop_init_24) {
+        if (!loop_init_25) {
             uint _e67 = i_36;
             i_36 = (_e67 + 1u);
         }
-        loop_init_24 = false;
+        loop_init_25 = false;
         uint _e24 = i_36;
         if (_e24 < 4u) {
         } else {
@@ -653,23 +653,23 @@ WorldSides world_sides(WorldBox o_4, float4 b_34, WorldCorners c_32, uint steps,
     float4 dx_3 = (c_32.x.yzwx - c_32.x);
     float4 dy_3 = (c_32.y.yzwx - c_32.y);
     float4 long_ = max(sqrt(((dx_3 * dx_3) + (dy_3 * dy_3))), (1e-6).xxxx);
-    float turn_2 = (((c_32.x.z - c_32.x.x) * (c_32.y.w - c_32.y.y)) - ((c_32.y.z - c_32.y.x) * (c_32.x.w - c_32.x.y)));
-    float way_2 = ((turn_2 >= 0.0) ? 1.0 : -1.0);
+    float turn_3 = (((c_32.x.z - c_32.x.x) * (c_32.y.w - c_32.y.y)) - ((c_32.y.z - c_32.y.x) * (c_32.x.w - c_32.x.y)));
+    float way_2 = ((turn_3 >= 0.0) ? 1.0 : -1.0);
     s_16.nx = ((way_2 * dy_3) / long_);
     s_16.ny = ((-(way_2) * dx_3) / long_);
     float4 _e58 = s_16.nx;
     float4 _e62 = s_16.ny;
     s_16.k = ((_e58 * c_32.x) + (_e62 * c_32.y));
     uint2 loop_bound_30 = uint2(4294967295u, 4294967295u);
-    bool loop_init_25 = true;
+    bool loop_init_26 = true;
     while(true) {
         if (all(loop_bound_30 == uint2(0u, 0u))) { break; }
         loop_bound_30 -= uint2(loop_bound_30.y == 0u, 1u);
-        if (!loop_init_25) {
+        if (!loop_init_26) {
             uint _e130 = i_41;
             i_41 = (_e130 + 1u);
         }
-        loop_init_25 = false;
+        loop_init_26 = false;
         uint _e68 = i_41;
         if (_e68 < 4u) {
             local_243 = (steps > 1u);
@@ -689,15 +689,15 @@ WorldSides world_sides(WorldBox o_4, float4 b_34, WorldCorners c_32, uint steps,
             float4 mine_1 = float4(float((_e77 == 0u)), float((_e81 == 1u)), float((_e85 == 2u)), float((_e89 == 3u)));
             j_5 = 1u;
             uint2 loop_bound_31 = uint2(4294967295u, 4294967295u);
-            bool loop_init_26 = true;
+            bool loop_init_27 = true;
             while(true) {
                 if (all(loop_bound_31 == uint2(0u, 0u))) { break; }
                 loop_bound_31 -= uint2(loop_bound_31.y == 0u, 1u);
-                if (!loop_init_26) {
+                if (!loop_init_27) {
                     uint _e127 = j_5;
                     j_5 = (_e127 + 1u);
                 }
-                loop_init_26 = false;
+                loop_init_27 = false;
                 uint _e96 = j_5;
                 if (_e96 < steps) {
                 } else {
@@ -793,11 +793,11 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
     const WorldCorners _e40 = world_corners(_e14, _e16, _e20, _e18);
     float2 size_20 = (b_37.zw - b_37.xy);
     if (_e4.eye.w != 0.0) {
-        float turn_3 = ((max(size_20.x, size_20.y) * o_6.f.t.z) / abs(_e4.eye.w));
-        if (turn_3 > 0.02) {
+        float turn_4 = ((max(size_20.x, size_20.y) * o_6.f.t.z) / abs(_e4.eye.w));
+        if (turn_4 > 0.02) {
             steps_1 = 8u;
             float across_6 = (length(float2((_e40.x.z - _e40.x.x), (_e40.y.z - _e40.y.x))) + length(float2((_e40.x.w - _e40.x.y), (_e40.y.w - _e40.y.y))));
-            slack = ((across_6 * min(turn_3, 6.3)) / 512.0);
+            slack = ((across_6 * min(turn_4, 6.3)) / 512.0);
         }
     }
     uint _e96 = steps_1;
@@ -806,15 +806,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
     sides = _e100;
     if (_e4.mark.w == WORLD_DOME) {
         uint2 loop_bound_32 = uint2(4294967295u, 4294967295u);
-        bool loop_init_27 = true;
+        bool loop_init_28 = true;
         while(true) {
             if (all(loop_bound_32 == uint2(0u, 0u))) { break; }
             loop_bound_32 -= uint2(loop_bound_32.y == 0u, 1u);
-            if (!loop_init_27) {
+            if (!loop_init_28) {
                 uint _e142 = i_43;
                 i_43 = (_e142 + 1u);
             }
-            loop_init_27 = false;
+            loop_init_28 = false;
             uint _e108 = i_43;
             if (_e108 < 49u) {
                 uint _e113 = steps_1;
@@ -840,15 +840,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
         }
     }
     uint2 loop_bound_33 = uint2(4294967295u, 4294967295u);
-    bool loop_init_28 = true;
+    bool loop_init_29 = true;
     while(true) {
         if (all(loop_bound_33 == uint2(0u, 0u))) { break; }
         loop_bound_33 -= uint2(loop_bound_33.y == 0u, 1u);
-        if (!loop_init_28) {
+        if (!loop_init_29) {
             uint _e163 = i_44;
             i_44 = (_e163 + 1u);
         }
-        loop_init_28 = false;
+        loop_init_29 = false;
         uint _e148 = i_44;
         if (_e148 < 4u) {
         } else {
@@ -892,15 +892,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
         float _e193 = slack;
         const WorldSides _e196 = world_sides(o_6, _e167, _e191, _e192, (-2.0 - _e193));
         uint2 loop_bound_34 = uint2(4294967295u, 4294967295u);
-        bool loop_init_29 = true;
+        bool loop_init_30 = true;
         while(true) {
             if (all(loop_bound_34 == uint2(0u, 0u))) { break; }
             loop_bound_34 -= uint2(loop_bound_34.y == 0u, 1u);
-            if (!loop_init_29) {
+            if (!loop_init_30) {
                 uint _e237 = i_45;
                 i_45 = (_e237 + 1u);
             }
-            loop_init_29 = false;
+            loop_init_30 = false;
             uint _e201 = i_45;
             if (_e201 < 4u) {
             } else {
@@ -950,15 +950,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
         return _e260;
     }
     uint2 loop_bound_35 = uint2(4294967295u, 4294967295u);
-    bool loop_init_30 = true;
+    bool loop_init_31 = true;
     while(true) {
         if (all(loop_bound_35 == uint2(0u, 0u))) { break; }
         loop_bound_35 -= uint2(loop_bound_35.y == 0u, 1u);
-        if (!loop_init_30) {
+        if (!loop_init_31) {
             uint _e292 = i_46;
             i_46 = (_e292 + 1u);
         }
-        loop_init_30 = false;
+        loop_init_31 = false;
         uint _e269 = i_46;
         if (_e269 < 4u) {
         } else {
@@ -967,15 +967,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
         {
             j_6 = 0u;
             uint2 loop_bound_36 = uint2(4294967295u, 4294967295u);
-            bool loop_init_31 = true;
+            bool loop_init_32 = true;
             while(true) {
                 if (all(loop_bound_36 == uint2(0u, 0u))) { break; }
                 loop_bound_36 -= uint2(loop_bound_36.y == 0u, 1u);
-                if (!loop_init_31) {
+                if (!loop_init_32) {
                     uint _e289 = j_6;
                     j_6 = (_e289 + 1u);
                 }
-                loop_init_31 = false;
+                loop_init_32 = false;
                 uint _e274 = j_6;
                 uint _e275 = steps_1;
                 if (_e274 < _e275) {
@@ -997,15 +997,15 @@ float4 world_corner(uint vi_4, Varyings v_52, WorldBox o_6, float4 b_37)
     }
     if (_e4.mark.w == WORLD_DOME) {
         uint2 loop_bound_37 = uint2(4294967295u, 4294967295u);
-        bool loop_init_32 = true;
+        bool loop_init_33 = true;
         while(true) {
             if (all(loop_bound_37 == uint2(0u, 0u))) { break; }
             loop_bound_37 -= uint2(loop_bound_37.y == 0u, 1u);
-            if (!loop_init_32) {
+            if (!loop_init_33) {
                 uint _e318 = i_47;
                 i_47 = (_e318 + 1u);
             }
-            loop_init_32 = false;
+            loop_init_33 = false;
             uint _e300 = i_47;
             if (_e300 < 49u) {
                 uint _e305 = steps_1;
@@ -1432,15 +1432,15 @@ float4 ruin_world_mark_vertex(uint vi_6)
     const World _e1 = ruin_world();
     float reach_9 = (_e1.mark.z + (2.0 / _e1.ray_y.w));
     uint2 loop_bound_38 = uint2(4294967295u, 4294967295u);
-    bool loop_init_33 = true;
+    bool loop_init_34 = true;
     while(true) {
         if (all(loop_bound_38 == uint2(0u, 0u))) { break; }
         loop_bound_38 -= uint2(loop_bound_38.y == 0u, 1u);
-        if (!loop_init_33) {
+        if (!loop_init_34) {
             uint _e41 = i_49;
             i_49 = (_e41 + 1u);
         }
-        loop_init_33 = false;
+        loop_init_34 = false;
         uint _e19 = i_49;
         if (_e19 < 4u) {
         } else {
