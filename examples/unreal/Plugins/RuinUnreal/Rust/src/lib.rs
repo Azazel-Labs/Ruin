@@ -17,7 +17,7 @@ use ruin::style::Bend;
 use ruin::text::TextFields;
 use ruin::{
     Button, Change, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, Narrator, NodeId, PadAxis, PadButton,
-    PadKind, Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
+    PadKind, PageFiles, Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
 };
 use ruin_capi::document::RuinDocument;
 
@@ -31,6 +31,7 @@ mod host;
 #[cfg(feature = "inspector")]
 mod inspector;
 pub mod keys;
+mod language;
 mod pointing;
 mod scenes;
 pub mod selftest;
@@ -42,6 +43,7 @@ use controls::Controls;
 use data::PageData;
 use files::Files;
 use frame::Surface;
+use language::Language;
 
 ferreal::module!();
 
@@ -123,6 +125,13 @@ pub trait ViewBase {
     fn watches_files(&self) -> bool;
     /// The page opened again, as its files changed: the C++ tells the game once the view is let go of.
     fn page_reloaded(&self);
+    /// Another number once any text of the game's may be another, as when the player picks a language.
+    fn text_revision(&self) -> u32;
+    /// The language the game's texts are in, or nothing while it has no translation to the player's.
+    fn language(&self) -> String;
+    fn reads_right_to_left(&self) -> bool;
+    /// What the game says for one of Ruin's own words.
+    fn word(&self, word: &str) -> String;
 }
 
 /// The slot the view shows.
@@ -173,6 +182,7 @@ struct Page {
     told: bool,
     /// What the last frame drew, when the game last asked for its shapes.
     shapes: shapes::Shapes,
+    language: Language,
 }
 
 #[uclass_impl]
@@ -182,6 +192,25 @@ impl RuinView {
     #[uoverride]
     fn open_page(&mut self, path: &str) -> bool {
         self.open(path).is_some()
+    }
+
+    /// The words of the page at `path`, for Unreal's localization to gather: see [`language::gathered`]. `page` is what the
+    /// page is called there.
+    #[uoverride]
+    fn gather_page(&self, path: &str, page: &str) -> String {
+        match PageFiles::open(path, |file| files::read(self, file)) {
+            Ok((doc, _)) => language::gathered(&doc, page),
+            Err(e) => {
+                ferreal::error!("Ruin: can't gather the words of {path}: {e}");
+                String::new()
+            }
+        }
+    }
+
+    /// Ruin's own words, for the same.
+    #[uoverride]
+    fn gather_words(&self) -> String {
+        language::gathered_words()
     }
 
     /// Cooks the page at `path` for a packaged game, whose cook puts it beside the page. Nothing when it can't be read; what's
@@ -550,6 +579,9 @@ impl RuinView {
             zoomed_from: self.text_fields_zoomed_from(),
             em: self.text_fields_em(),
         });
+        if page.language.follow(self, &mut page.doc, self.data.asks()) {
+            self.data.language_changed();
+        }
         let (mut wrote, mut problems) = (false, Vec::new());
         // Two would both fill in what the page asks for.
         if !self.bound {
@@ -848,7 +880,8 @@ impl RuinView {
                 if self.page.as_ref().is_some_and(|p| p.inspector.visible()) {
                     self.release_slot(inspector::SLOT);
                 }
-                self.data.close();
+                self.data.translate(language::from_unreal);
+                self.data.open(&doc);
                 let mut surface = Surface::new();
                 surface.core.set_reads_blocks(self.reads_blocks());
                 self.opened += 1;
@@ -865,6 +898,7 @@ impl RuinView {
                     clicks: 0,
                     told: false,
                     shapes: Default::default(),
+                    language: Language::default(),
                 });
                 ferreal::info!("Ruin: opened {path}");
                 Some(self.page.replace(page))

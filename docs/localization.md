@@ -62,6 +62,9 @@ Do it once the page is open, and again when the language changes. `{1}` and `{2}
 name goes, and can come in another order. In C they're `ruin_document_words` and `ruin_document_set_word`. A page can still
 name the menu's items itself, with [`--ruin-edit-copy` and the rest](input.md), which win.
 
+In Unreal, all of this is done for you: its Localization Dashboard gathers a page's words and Ruin's, and the page follows the
+player's language ([Translation](../examples/unreal/README.md#translation)).
+
 ## The translator
 
 `Model::translate` receives a `Translation` with `key`, `attribute: Option<&str>` and `args`, a slice of

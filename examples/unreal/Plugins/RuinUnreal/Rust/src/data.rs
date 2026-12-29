@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ruin::bind::{BindError, Bindings, Data, Model, Var};
+use ruin::bind::{BindError, Bindings, Data, Model, Translation, Var};
 use ruin::{Document, EventCursor};
 use serde_json::Value as Json;
 
@@ -21,6 +21,8 @@ pub struct PageData {
     named: bool,
     /// The handlers events called, for the game once the page is let go of.
     called: Rc<RefCell<Vec<Called>>>,
+    /// Whether the open page has messages for a translator, which bind it without a value of the game's too.
+    asks: bool,
     /// The open page's bindings, once it's bound: when there's first a value for it.
     bound: Option<Vec<ruin::bind::Binding>>,
     /// Where the page's events were read to.
@@ -37,6 +39,7 @@ impl Default for PageData {
             model,
             given: HashMap::new(),
             named: false,
+            asks: false,
             called: Rc::default(),
             bound: None,
             seen: EventCursor::default(),
@@ -94,17 +97,39 @@ impl PageData {
         true
     }
 
+    /// Has `translate` say the page's messages: `None` is one it doesn't know.
+    pub fn translate(&mut self, translate: impl Fn(Translation<'_>) -> Option<String> + 'static) {
+        self.model.translate(translate);
+    }
+
+    /// The player's language may be another: the next [`PageData::flush`] asks for every message again.
+    pub fn language_changed(&mut self) {
+        self.model.locale_changed();
+    }
+
+    /// Takes the page `doc` for the one that's open, before anything fills in its markup.
+    pub fn open(&mut self, doc: &Document) {
+        self.close();
+        self.asks = !Model::messages(doc, doc.tree().root()).is_empty();
+    }
+
+    /// Whether the open page asks for its words, with `data-t` or `t()`.
+    pub fn asks(&self) -> bool {
+        self.asks
+    }
+
     /// Whether the open page's markup is filled in with these.
     pub fn is_bound(&self) -> bool {
         self.bound.is_some()
     }
 
     /// Lets go of the page, for the next one to be bound.
-    pub fn close(&mut self) {
+    fn close(&mut self) {
         for b in self.bound.take().into_iter().flatten() {
             self.binds.remove(b);
         }
         self.seen = EventCursor::default();
+        self.asks = false;
     }
 
     /// Takes what the user changed in the page's controls, and gives the handlers its events called.
@@ -124,7 +149,7 @@ impl PageData {
     /// Writes what changed to the page, binding it first if it isn't yet, and returns whether it wrote anything and
     /// what's wrong.
     pub fn flush(&mut self, doc: &mut Document) -> (bool, Vec<BindError>) {
-        if !self.named {
+        if !self.named && !self.asks {
             return (false, Vec::new());
         }
         let mut wrong = Vec::new();
@@ -259,6 +284,27 @@ mod tests {
             "",
             "a name is the game's to give"
         );
+    }
+
+    #[test]
+    fn a_page_nothing_is_set_for_is_translated() {
+        let mut doc = Document::from_html("menu", r#"<p id="hi" data-t="hi">Hello</p>"#);
+        let hi = doc.element_by_id("hi").expect("#hi");
+        let mut data = PageData::default();
+        let language = Rc::new(RefCell::new("de"));
+        let now = language.clone();
+        data.translate(move |t| Some(format!("{}:{}", now.borrow(), t.source?)));
+        data.open(&doc);
+        assert!(data.asks() && data.flush(&mut doc).0);
+        assert_eq!(shown(&doc, hi), "de:Hello");
+        *language.borrow_mut() = "fr";
+        assert!(!data.flush(&mut doc).0);
+        data.language_changed();
+        assert!(data.flush(&mut doc).0);
+        assert_eq!(shown(&doc, hi), "fr:Hello");
+
+        data.open(&Document::from_html("plain", "<p>Hello</p>"));
+        assert!(!data.asks());
     }
 
     #[test]

@@ -20,6 +20,8 @@ public class RuinUnreal : ModuleRules
 		{
 			// The cook asks it for each platform's packaging settings.
 			PrivateDependencyModuleNames.Add("TargetPlatform");
+			// Its localization gathers the pages' words.
+			PrivateDependencyModuleNames.Add("UnrealEd");
 		}
 
 		// Ruin's C API, whose functions are in the Rust library: beside it in the plugin people download, or in Ruin's repository.

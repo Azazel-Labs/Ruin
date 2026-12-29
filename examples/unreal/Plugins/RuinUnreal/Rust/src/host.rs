@@ -12,6 +12,9 @@ pub struct Host {
     /// What's in each file, and when it was last changed.
     files: RefCell<HashMap<String, (Vec<u8>, u64)>>,
     clock: Cell<u64>,
+    /// The game's language and whether it's read right to left, and how often that changed.
+    language: RefCell<(String, bool)>,
+    revision: Cell<u32>,
 }
 
 impl Host {
@@ -24,6 +27,14 @@ impl Host {
         self.clock.set(self.clock.get() + 1);
         let file = (bytes.to_vec(), self.clock.get());
         self.files.borrow_mut().insert(path.to_owned(), file);
+    }
+}
+
+impl Host {
+    /// The player's language is `language` now: every word of Ruin's is `language:word` in it.
+    pub fn speak(&self, language: &str, right_to_left: bool) {
+        *self.language.borrow_mut() = (language.to_owned(), right_to_left);
+        self.revision.set(self.revision.get() + 1);
     }
 }
 
@@ -92,4 +103,19 @@ impl ViewBase for Host {
         true
     }
     fn page_reloaded(&self) {}
+    fn text_revision(&self) -> u32 {
+        self.revision.get()
+    }
+    fn language(&self) -> String {
+        self.language.borrow().0.clone()
+    }
+    fn reads_right_to_left(&self) -> bool {
+        self.language.borrow().1
+    }
+    fn word(&self, word: &str) -> String {
+        match &*self.language.borrow().0 {
+            "" => word.to_owned(),
+            language => format!("{language}:{word}"),
+        }
+    }
 }

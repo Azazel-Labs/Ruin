@@ -1,6 +1,7 @@
 #include "Modules/ModuleManager.h"
 #include "Ferreal/FerrealRuinUnreal.h"
 #include "RuinCook.h"
+#include "RuinGather.h"
 #include "RuinWorldDraw.h"
 
 class FRuinUnrealModule : public IModuleInterface
@@ -10,10 +11,12 @@ public:
 	{
 		Ferreal::RuinUnreal::Register();
 		RuinCook::Start();
+		RuinGather::Start();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		RuinGather::Stop();
 		RuinCook::Stop();
 		RuinWorldDraw::Stop();
 	}

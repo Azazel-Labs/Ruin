@@ -159,6 +159,8 @@ public:
 
 	virtual bool OpenPage(const FString& Path) { return false; }
 	virtual TArray<uint8> CookPage(const FString& Path) { return {}; }
+	virtual FString GatherPage(const FString& Path, const FString& Page) { return FString(); }
+	virtual FString GatherWords() { return FString(); }
 	virtual uint64 FindElement(const FString& Id) { return 0; }
 	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
 	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
@@ -260,6 +262,11 @@ public:
 	uint64 FileTime(const FString& Path);
 	bool WatchesFiles() const { return !UE_BUILD_SHIPPING; }
 	void PageReloaded() { bReloaded = true; }
+	/** The game's localization: see RuinTranslate. */
+	uint32 TextRevision();
+	FString Language();
+	bool ReadsRightToLeft();
+	FString Word(const FString& Word);
 
 	// For the game.
 

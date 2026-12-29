@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- A page whose words Unreal gathers and translates: localization_test.py takes it through that. -->
+<html lang="en">
+<title>The ship</title>
+<style>
+body { margin: 0; padding: 20px; font: 18px sans-serif; color: #e8eef4; background: #14202c }
+.row { display: flex; gap: 10px }
+button { padding: 8px 14px; border-radius: 6px; color: inherit; background: #2b4a66 }
+</style>
+<body>
+<h1 data-t="ship">The ship</h1>
+<div class="row">
+<button id="repair" data-t="repair">Repair "all" of it</button>
+<button id="hull" data-t="hull">Hull: {{max_health}}</button>
+<button id="crew">{{t('crew', '{count} {count}|plural(one=hand,other=hands)', count: max_health)}}</button>
+<button id="leave" aria-label="Leave" data-attr-aria-label="t_attr('leave', 'aria-label')">&times;</button>
+</div>
+</body>
+</html>
