@@ -911,6 +911,18 @@ fn the_page_hears_the_users_settings_and_the_options_own_win() {
         assert_eq!(heard.contrast == Contrast::More, follows);
         assert_eq!(page.doc.env_variables().text_scale, 1.25);
     }
+    // A text size to preview stays, the usual one too.
+    for text_scale in [1.0, 2.0] {
+        let options = Options {
+            text_scale: Some(text_scale),
+            ..Options::default()
+        };
+        let mut doc = Document::from_html("p", "<p>Hi</p>");
+        configure(&mut doc, &options);
+        let mut page = Page::new(PathBuf::from("no-such-page"), options, doc);
+        page.input(Input::Settings(now));
+        assert_eq!(page.doc.env_variables().text_scale, text_scale);
+    }
 }
 
 #[test]

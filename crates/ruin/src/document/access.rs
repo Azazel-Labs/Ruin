@@ -25,6 +25,7 @@ use crate::style::computed::{ContentVisibility, Visibility};
 use crate::document::{Document, FocusFrom, Key, KeyOutcome, User};
 use own::Owned;
 
+mod flash;
 #[cfg(feature = "access")]
 mod kit;
 pub(crate) mod lint;
@@ -37,6 +38,7 @@ mod role;
 mod table;
 #[cfg(test)]
 mod tests;
+mod text_size;
 
 #[cfg(feature = "access")]
 pub use kit::{accesskit_id, from_accesskit_id, kit_role};

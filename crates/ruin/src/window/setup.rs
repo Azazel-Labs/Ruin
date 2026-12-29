@@ -1,12 +1,18 @@
 //! What the window's options say about its page.
 
 use super::Options;
-use crate::document::{Document, KeyboardMode, User};
+use crate::document::{Document, EnvVariables, KeyboardMode, User};
 
 /// Sets a newly read document up as the options say.
 pub(super) fn configure(doc: &mut Document, options: &Options) {
     if let Some(preferences) = options.media_preferences {
         doc.set_media_preferences(preferences);
+    }
+    if let Some(text_scale) = options.text_scale {
+        doc.set_env_variables(EnvVariables {
+            text_scale,
+            ..doc.env_variables()
+        });
     }
     if options.platform.is_some() {
         doc.set_platform(options.platform);

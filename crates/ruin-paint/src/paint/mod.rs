@@ -63,6 +63,7 @@ mod transform;
 pub mod vector;
 pub mod view3d;
 mod view_transition;
+pub mod vision;
 mod windows;
 
 pub use crate::dom::NodeId;

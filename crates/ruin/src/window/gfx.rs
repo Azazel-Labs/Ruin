@@ -241,8 +241,12 @@ impl Gfx {
     }
 
     fn backend(window: Arc<Window>, options: &Options) -> Result<Backend, String> {
+        let renderer = match options.color_vision {
+            Some(_) => Renderer::Software,
+            None => options.renderer,
+        };
         select(
-            options.renderer,
+            renderer,
             || {
                 #[cfg(feature = "window")]
                 {

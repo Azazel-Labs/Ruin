@@ -316,6 +316,11 @@ impl Animating {
         self.custom.iter().any(|t| t.moving(time))
     }
 
+    /// Whether `node` has a keyframe animation of a custom property.
+    pub fn has_custom(&self, node: NodeId) -> bool {
+        self.custom.iter().any(|t| t.node == node)
+    }
+
     /// Whether an animation the clock has yet to start or end will change which of several of a property is drawn.
     pub fn overlap_pending(&self, time: f64) -> bool {
         self.overlaps.iter().any(|o| o.pending(time))
