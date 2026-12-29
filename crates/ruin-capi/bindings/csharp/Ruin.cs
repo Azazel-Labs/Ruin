@@ -466,7 +466,7 @@ namespace Ruin
             var bytes = Utf8.Bytes(language);
             fixed (byte* p = bytes)
             {
-                var status = RuinNative.ruin_document_set_language(Raw, p, (nuint)(bytes.Length - 1));
+                var status = RuinNative.ruin_document_set_language(Raw, Utf8.View(p, bytes));
                 RuinException.Check(Keep(status), "ruin_document_set_language");
             }
         }

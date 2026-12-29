@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Gizmos3D.cs`, `Drawing.cs`, `Narrator.cs` and `Translation.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -85,6 +85,22 @@ using var model = Model.Follow(doc, shop); // then TakeEvents and Flush each fra
 ```
 
 [wrappers.md](wrappers.md#mvvm-for-c) says what it does with each kind of property.
+
+## Translation
+
+What a page asks for by key ([localization.md](localization.md)) is answered by a function of yours, whatever your translations
+come from:
+
+```csharp
+model.Translate(asked => strings.TryGetValue(asked.Name, out var words) ? asked.Fill(words) : null);
+doc.SetLanguage("fr");
+```
+
+`asked.Name` is the key, with an attribute after a dot (`search.placeholder`), and `asked.Args` has the message's values. Null
+shows the page's own words, which are in `asked.Source` and `asked.Plural` for a library that finds a translation by those. When
+the player picks another language, call `model.LocaleChanged()`. `model.FindMessages()`, before `Bind`, lists what the page asks
+for, for a tool that gathers it. In Unity all of this is done for you: see
+[Translation](../examples/unity/README.md#translation).
 
 ## 3D views
 

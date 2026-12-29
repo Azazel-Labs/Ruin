@@ -376,13 +376,18 @@ namespace Ruin
         }
 
         /// <summary>
-        /// What went wrong in the page's functions since this was last asked, a line for each with its place in the page.
+        /// What went wrong in the page's functions and its translator since this was last asked, a line for each with its place in the page.
         /// Empty when nothing did.
         /// </summary>
         public string TakeProblems()
         {
             string problems = RuinNative.ruin_model_take_problems(Raw).ToString();
             GC.KeepAlive(this);
+            if (translator != null && translator.Problems.Length > 0)
+            {
+                problems = problems.Length > 0 ? translator.Problems + problems : translator.Problems.TrimEnd('\n');
+                translator.Problems = "";
+            }
             return problems;
         }
 

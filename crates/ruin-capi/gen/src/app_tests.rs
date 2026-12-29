@@ -39,6 +39,7 @@ fn an_app_gets_what_its_features_have_and_no_more() {
             "csharp/Model.cs",
             "csharp/ByName.cs",
             "csharp/Narrator.cs",
+            "csharp/Translation.cs",
             "csharp/Follow.cs",
             "csharp/Ruin.csproj",
             "lua/ruin_native.lua",

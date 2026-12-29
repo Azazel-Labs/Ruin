@@ -36,6 +36,7 @@ static unsafe partial class Program
         Run("typing edits a text field", Typing);
         Run("markup shows a model's values and lists", Markup);
         Run("markup calls C# functions and handlers", MarkupCalls);
+        Run("a page is in the player's language", Translates);
         Run("a page follows a view model", FollowTests.PageFollows);
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
         Run("a row that changes while it is read is shown again", FollowTests.ChangesWhileReadCount);
@@ -388,6 +389,49 @@ input { width: 200px; }
         public string Name;
         public int Price;
         public bool Sold;
+    }
+
+    static void Translates()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=title data-t=title>Repair</p><p id=crew>{{t('crew', '{count} hand', plural: '{count} hands', count: n)}}</p>"
+            + "<input placeholder=Find data-attr-placeholder=\"t_attr('find', 'placeholder')\"><p id=bad>{{t('bad', 'As it was')}}</p>");
+        using var model = new Model(doc);
+        var asked = model.FindMessages();
+        string List() => string.Join(";", asked.Select(
+            m => $"{m.Name}={m.Source}/{m.Plural ?? "-"}({string.Join(",", m.Args)})"));
+        Check(List() == "title=Repair/-();crew={count} hand/{count} hands(count);find.placeholder=Find/-();bad=As it was/-()", List());
+        string[] french = { "Réparer", "{count} marin sur { count } {x} {" };
+        model.Set("n", 2);
+        model.Translate(m => m.Name switch
+        {
+            "title" => french[0],
+            "crew" => m.Fill(french[1]),
+            "bad" => throw new FormatException("no"),
+            _ => null,
+        });
+        model.Bind();
+        GC.Collect();
+        string Shown(string id) => doc.TextContent(doc.Element(id));
+        Check(Shown("title") == "Réparer" && Shown("bad") == "As it was", Shown("title") + Shown("bad"));
+        Check(Shown("crew") == "2 marin sur 2 {x} {", Shown("crew"));
+        string problems = model.TakeProblems();
+        Check(problems == "translating `bad` failed: FormatException: no", problems);
+        Check(model.TakeProblems() == "", "they're taken");
+
+        french[0] = "Réparez";
+        model.LocaleChanged();
+        model.Flush();
+        Check(Shown("title") == "Réparez", Shown("title"));
+        // What the page says by itself is what C# would say for it.
+        string said = "";
+        model.Translate(m => { said += m.Fallback() + ";"; return null; });
+        model.Flush();
+        Check(said.Contains("2 hands;") && Shown("crew") == "2 hands", said + Shown("crew"));
+        model.Translate(null);
+        model.Set("n", 1);
+        model.Flush();
+        Check(Shown("title") == "Repair" && Shown("crew") == "1 hand", Shown("title") + Shown("crew"));
     }
 
     static void MarkupCalls()
