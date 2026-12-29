@@ -115,12 +115,14 @@ const PROBES: [LengthCtx; 2] = [
             ch: 0.63,
             cap: 0.59,
             ic: 0.87,
+            line: 1.31,
         },
         root_units: FontUnits {
             ex: 0.43,
             ch: 0.67,
             cap: 0.61,
             ic: 0.89,
+            line: 1.27,
         },
     },
 ];

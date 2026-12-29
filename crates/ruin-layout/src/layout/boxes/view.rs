@@ -273,11 +273,33 @@ pub(crate) trait Measure {
     /// How far the inline elements that leaf `kind`'s `i`th of [`Measure::floats`] is in move it, by `position: relative`.
     fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> Point<f32>;
 
+    /// Whether a clamp cut what holds leaf `kind`'s `i`th of [`Measure::floats`], a `float` or a positioned box: see
+    /// [`Leaf::cuts`].
+    ///
+    /// [`Leaf::cuts`]: crate::layout::leaf::Leaf::cuts
+    fn cuts(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+        float: bool,
+    ) -> bool;
+
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);
 
     /// Whether floats narrow the lines of what was laid out since this was last asked elsewhere than they did.
     fn rebanded(&mut self) -> bool;
+
+    /// Keeps `lines` of leaf `kind`'s lines, all of them for `None`, and has the last end in its `block-ellipsis` if what
+    /// comes after it is `cut`.
+    fn clamp(&mut self, kind: Kind, lines: Option<u16>, cut: bool);
+
+    /// The bottom of each of leaf `kind`'s lines laid out `width` wide beside `bands`, from its content box's top, into
+    /// `out`.
+    fn bottoms(&mut self, kind: Kind, width: f32, bands: &[crate::text::Band], out: &mut Vec<f32>);
 
     /// The first and last baselines of leaf `kind`'s text laid out `width` wide, from its content box's top; `None`
     /// for a leaf with no lines.
@@ -359,9 +381,10 @@ where
                 && self.node(n).len == 0
                 && inputs.run_mode == RunMode::PerformLayout
                 && self.boxes.floaters == 0
+                && !block_ctx.as_ref().is_some_and(|ctx| ctx.clamps())
             {
                 if keep {
-                    self.boxes.keep_input(n, inputs);
+                    self.boxes.keep_input(n, inputs, false);
                 }
                 return self.cached_layout(n, inputs, |tree, n, inputs| tree.uncached_layout(n, inputs, block_ctx));
             }
@@ -377,7 +400,17 @@ where
             inputs.available_space.height = AvailableSpace::MaxContent;
         }
         if keep && inputs.run_mode == RunMode::PerformLayout {
-            self.boxes.keep_input(n, inputs);
+            let clamped = block_ctx.as_ref().is_some_and(|ctx| ctx.clamps());
+            self.boxes.keep_input(n, inputs, clamped);
+        }
+        // Which of a leaf's lines are kept may be a matter of the others around it, or of its height.
+        if matches!(self.boxes.kind(n), Kind::Text(_) | Kind::TextBox(..))
+            && (block_ctx.as_ref().is_some_and(|ctx| ctx.clamps())
+                || self.boxes.style_at(n).clamp.is_some_and(|c| c.height()))
+            && !(inputs.run_mode == RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal)
+            && self.boxes.style_at(n).display != crate::flow::Display::None
+        {
+            return self.clamped_leaf(n, inputs, block_ctx);
         }
         // A leaf with inline boxes is laid out with them, which are its children.
         if self.node(n).len > 0 && matches!(self.boxes.nodes[index(n)].kind, Kind::Text(_) | Kind::TextBox(..)) {
@@ -421,9 +454,11 @@ where
             return output;
         }
         // A block in another's formatting context is laid out by the floats placed before it, and places its own
-        // floats there: neither is in what its cache keeps, so while there are floats it's laid out afresh.
-        if block_ctx.is_some()
-            && self.boxes.floaters > 0
+        // floats there: neither is in what its cache keeps, so while there are floats it's laid out afresh. So it is where
+        // its lines count towards a clamp.
+        if block_ctx
+            .as_ref()
+            .is_some_and(|ctx| self.boxes.floaters > 0 || ctx.clamps())
             && self.boxes.style_at(n).display == crate::flow::Display::Block
             && self.node(n).len > 0
         {
@@ -648,6 +683,7 @@ where
     pub(crate) fn alike_unstretched(&self, k: NodeId) -> bool {
         let s = self.boxes.style_at(k);
         if self.boxes.floaters > 0
+            || s.clamp.is_some_and(|c| c.height())
             || !matches!(s.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
             || self.node(k).len == 0
         {
@@ -1149,6 +1185,10 @@ where
 
     fn may_have_floats(&self) -> bool {
         self.boxes.floaters > 0
+    }
+
+    fn suppress(&mut self, n: NodeId, suppressed: bool) {
+        self.boxes.suppress(n, suppressed);
     }
 }
 

@@ -112,7 +112,7 @@ impl Walk<'_> {
         };
         let block = match s.display {
             Display::Block | Display::ListItem | Display::FlowRoot | Display::ListItemFlowRoot => true,
-            Display::Inline => matches!(boxes.table_mark(child), Some(TableMark::Split)),
+            Display::Inline => matches!(boxes.table_mark(child), Some(TableMark::Split { .. })),
             _ => false,
         };
         // An item of a flex row or a grid is drawn as an inline block is, with all that's in it.
@@ -163,7 +163,7 @@ impl Walk<'_> {
         } else if s.float != Float::None {
             Phase::Float
         } else if (s.display.is_inline() || s.display.is_inline_box())
-            && !matches!(self.out.table_mark(b), Some(TableMark::Split))
+            && !matches!(self.out.table_mark(b), Some(TableMark::Split { .. }))
         {
             Phase::Inline
         } else {

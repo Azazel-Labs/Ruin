@@ -264,12 +264,13 @@ impl<M: Measure> View<'_, M> {
                 let Some(&k) = self.boxes.kids_of(n).get(i) else {
                     break;
                 };
-                // A box on a line a `line-clamp` cut sits just below the text, where clipping hides it.
+                // A box on a line a clamp cut isn't there.
                 let below = Point {
                     x: 0.0,
                     y: output.size.height - top + b.ascent,
                 };
                 let at = places.get(i).unwrap_or(&below);
+                self.boxes.suppress(k, i >= places.len());
                 let ks = self.boxes.style_at(k);
                 let calc = |v, basis| self.boxes.resolve_calc(v, basis);
                 let within = Size {
@@ -307,9 +308,11 @@ impl<M: Measure> View<'_, M> {
                 let by = self.measure.moved_by(kind, width, (layout.order - first) as usize);
                 layout.location.x += by.x;
                 layout.location.y += by.y;
+                let i = (layout.order - first) as usize;
+                let cut = self.measure.cuts(kind, boxes, width, bands, i, true);
+                self.boxes.suppress(k, cut);
                 self.set_unrounded_layout(k, &layout);
                 found.translate(layout.location);
-                let i = (layout.order - first) as usize;
                 self.held_in_text(kind, boxes, width, bands, i, (left, top), found, &mut held, &mut output);
             }
             if let Some(at) = &floats {
@@ -412,6 +415,11 @@ impl<M: Measure> View<'_, M> {
                 continue;
             }
             let (block, edged) = (at & BLOCK_LEVEL != 0, at & EDGED != 0);
+            let cut = self.measure.cuts(kind, boxes, width, bands, i, false);
+            self.boxes.suppress(k, cut);
+            if cut {
+                continue;
+            }
             let line = self
                 .measure
                 .line_at(kind, boxes, width, bands, (at & !(BLOCK_LEVEL | EDGED)) as usize);

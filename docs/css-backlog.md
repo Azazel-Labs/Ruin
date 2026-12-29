@@ -444,13 +444,10 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
 
-### Overflow (17, 0 everywhere, 0 most, 1 half)
+### Overflow (14, 0 everywhere, 0 most, 1 half)
 
 - `scroll-axis-lock`: property, **half** (Chrome and Edge)
 - `overflow-clip-margin`: property
-- `block-ellipsis`: property
-- `continue`: property
-- `max-lines`: property
 - `overflow-clip-margin-block`: property
 - `overflow-clip-margin-block-end`: property
 - `overflow-clip-margin-block-start`: property

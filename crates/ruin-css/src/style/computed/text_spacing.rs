@@ -2,7 +2,7 @@
 //! where words break (`overflow-wrap` and `word-break`), and the rarer text spacing, justification and
 //! hyphenation properties, kept together behind a pointer.
 
-use super::{ComputedStyle, Language};
+use super::{BlockEllipsis, ComputedStyle, Language};
 use std::sync::{Arc, LazyLock};
 
 /// Where a word too wide for its line may break (CSS `overflow-wrap`): only between words (`Normal`), anywhere in it
@@ -165,6 +165,7 @@ pub struct TextSpacing {
     /// for `auto`). Only automatic hyphenation heeds it, which Ruin doesn't do.
     pub hyphenate_limit_chars: [Option<u16>; 3],
     pub line_break: LineBreak,
+    pub block_ellipsis: BlockEllipsis,
     /// The text's language, by the nearest `lang`: not a property, but fonts and `line-break` ask.
     pub language: Language,
 }
@@ -184,6 +185,7 @@ impl Default for TextSpacing {
             hyphenate_character: None,
             hyphenate_limit_chars: [None; 3],
             line_break: LineBreak::Auto,
+            block_ellipsis: BlockEllipsis::No,
             language: Language::UNKNOWN,
         }
     }

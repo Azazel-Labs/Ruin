@@ -35,6 +35,8 @@ pub(crate) struct NodeInfo {
     pub(crate) white_space: Option<WhiteSpace>,
     /// What made it a box whatever its display when it was laid out.
     pub(crate) floated: LiftedOut,
+    /// Whether what's in it was clamped.
+    pub(crate) clamps: bool,
     /// The text leaf holding it, for inline content.
     pub(crate) leaf: Option<LeafAt>,
     /// The leaves made while building its box: its own and its descendants'.

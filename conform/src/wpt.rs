@@ -40,7 +40,7 @@ const NEAR: u32 = 5;
 /// What the HTML standard gives every page that Ruin leaves out on purpose (its images are blocks until told), and the
 /// fonts below: a user's style sheet, over Ruin's defaults and under the page's own.
 const BROWSER_CSS: &str = "html { font-family: serif } img, svg, canvas { display: inline } \
-     center, details, dialog, dir, fieldset, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
+     center, details, dialog, dir, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
 
 /// Families the built-in font stands for, added as faces of [`whole_font`].
 const FAMILIES: [&str; 5] = ["serif", "sans-serif", "system-ui", "arial", "helvetica"];

@@ -9,6 +9,7 @@ mod custom;
 
 pub use anchored::Anchored;
 pub(crate) use anchors::Area;
+mod clamp;
 mod fits;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
@@ -252,8 +253,10 @@ fn uniform_item(style: &Style) -> bool {
         && style.aspect_ratio.is_none()
         && stretch(style.align_self)
         && stretch(style.justify_self)
-        && !style.item_is_replaced
-        && !style.item_is_table
+        && !matches!(
+            style.item,
+            crate::flow::ItemKind::Replaced | crate::flow::ItemKind::Table
+        )
         && style.overflow.x == crate::flow::Overflow::Visible
         && style.overflow.y == crate::flow::Overflow::Visible
 }
@@ -389,6 +392,8 @@ pub(crate) struct Boxes {
     pub(crate) pulls: usize,
     /// Where floats narrow a leaf's lines, as it's laid out: grown into once and kept.
     pub(crate) bands: Vec<crate::text::Band>,
+    /// The bottoms of a leaf's lines, kept for its room.
+    bottoms: Vec<f32>,
     caches: Vec<Cache>,
     /// By inline box with others or a table in it, and by cell with a table in it: what it came out as each way it was
     /// laid out to measure the text or the table it's in, so that measuring that again leaves it, and all in it, as it
@@ -537,6 +542,7 @@ impl Default for Boxes {
             floaters: 0,
             pulls: 0,
             bands: Vec::new(),
+            bottoms: Vec::new(),
             caches: Vec::new(),
             measured: FastMap::default(),
             known_lines: FastMap::default(),

@@ -69,7 +69,23 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
     let mut has_active_floats = block_ctx.has_active_floats(committed_y_offset);
 
+    // The last child in flow, where the content may be clamped after it.
+    let clamps = block_ctx.clamps();
+    let mut clamp_after = None;
+    if clamps && block_ctx.is_bfc_root() {
+        block_ctx.clamp_from(Ends {
+            end: resolved_content_box_inset.bottom,
+            margin: 0.0,
+            height: None,
+            least: None,
+            most: None,
+        });
+    }
+
     for item in items.iter_mut() {
+        if clamps && block_ctx.clamp_found() {
+            break;
+        }
         if item.position.is_out_of_flow() {
             let x = match direction {
                 Direction::Ltr => resolved_content_box_inset.left,
@@ -80,6 +96,27 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                 y: y_offset_for_absolute,
             }
         } else {
+            // What comes after a clamp takes no part in the layout.
+            if clamps {
+                let past = block_ctx.past_clamp();
+                if run_mode == RunMode::PerformLayout {
+                    tree.suppress(item.node_id, past);
+                }
+                if past {
+                    item.can_be_collapsed_through = true;
+                    continue;
+                }
+            }
+            if clamps && !item.float.is_floated() {
+                if own_margins_collapse_with_children.start {
+                    block_ctx.clamp_moved(first_child_top_margin_set);
+                }
+                block_ctx.clamp_between(clamp_after, committed_y_offset, active_collapsible_margin_set);
+                if block_ctx.clamp_found() {
+                    break;
+                }
+                clamp_after = Some(item.node_id);
+            }
             let item_margin = item
                 .margin
                 .map(|margin| margin.resolve_to_option(container_inner_width, |val, basis| tree.calc(val, basis)));
@@ -387,6 +424,21 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
             let inputs = item_inputs(tree, stretch_width);
 
+            if clamps {
+                let through = is_collapsing_with_first_margin_set && own_margins_collapse_with_children.start;
+                let above = if through {
+                    first_child_top_margin_set
+                } else {
+                    active_collapsible_margin_set
+                };
+                block_ctx.clamp_into(
+                    committed_y_offset,
+                    above.collapse_with_margin(item_non_auto_margin.top),
+                    through,
+                    clamp_ends(tree, item, &inputs, item_non_auto_margin.bottom),
+                );
+            }
+
             let clear_threshold = block_ctx.cleared_threshold(item.clear);
             let clear_pos = clear_threshold.unwrap_or(f32::NEG_INFINITY);
 
@@ -434,6 +486,9 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             } else {
                 tree.compute_child_layout(item.node_id, inputs)
             };
+            if clamps {
+                block_ctx.clamp_out(item.node_id);
+            }
             item.oof_candidates = item_layout.oof_candidates.take();
             let final_size = item_layout.size;
 
@@ -726,6 +781,10 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         }
     }
 
+    if clamps && block_ctx.is_bfc_root() {
+        block_ctx.clamp_end(committed_y_offset, active_collapsible_margin_set);
+    }
+
     // The margins of a self-collapsing element with clearance do not collapse with the bottom
     // margin of the parent block: they extend the parent's content height instead of escaping it
     let last_child_bottom_margin_set = if active_margin_set_has_clearance {
@@ -751,4 +810,18 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         last_child_bottom_margin_set,
         first_baseline,
     )
+}
+
+/// What of `item`, laid out from `inputs` with a bottom `margin`, says how tall it is when it's clamped.
+fn clamp_ends<Tree: LayoutBlockContainer>(tree: &Tree, item: &BlockItem, inputs: &LayoutInput, margin: f32) -> Ends {
+    // One whose content doesn't size it is as tall as if it had none.
+    let style = tree.get_block_child_style(item.node_id);
+    let height = crate::flow::size_contained(inputs, &style, |val, basis| tree.calc(val, basis)).height;
+    Ends {
+        end: item.padding.bottom + item.border.bottom,
+        margin,
+        height,
+        least: item.min_size.height,
+        most: item.max_size.height,
+    }
 }

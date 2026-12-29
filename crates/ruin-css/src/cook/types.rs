@@ -722,7 +722,7 @@ mod props_decl {
             OffsetAnchor(a), OffsetPosition(a), Color(a), TextFillColor(a), TextStrokeColor(a), TextStrokeWidth(a),
             FontFamily(a), FontSize(a), FontWeight(a), FontStyle(a), LineHeight(a), TextAlign(a), Direction(a),
             WritingMode(a), TextOrientation(a), TextCombine(a), WhiteSpaceCollapse(a), TextWrapMode(a), Spacing(a),
-            OverflowWrap(a), WordBreak(a), TextOverflow(a), LineClamp(a), TextFit(a), TextTransform(a),
+            OverflowWrap(a), WordBreak(a), TextOverflow(a), Clamp(a), TextFit(a), TextTransform(a),
             LetterSpacing(a), Content(a), ListStyleType(a), ListStylePosition(a), ListStyleImage(a), Quotes(a),
             CounterSet(a), CounterIncrement(a), CounterReset(a), VerticalAlign(a), VerticalAlignLength(a),
             TextDecorationLine(a), TextDecorationColor(a), TextDecorationStyle(a), TextDecorationThickness(a),
@@ -774,6 +774,18 @@ mod props_math {
     }
 }
 
+mod props_clamp {
+    use super::wire;
+    use crate::style::computed::{BlockEllipsis, Continue};
+    use crate::style::props::ClampDecl;
+
+    wire! {
+        enum ClampDecl { MaxLines(a, b), Continue(a), LegacyBox(a), LegacyOrient(a) }
+        enum Continue { Normal, Collapse, Legacy }
+        enum BlockEllipsis { No, Ellipsis, Text(a) }
+    }
+}
+
 mod props_multicol {
     use super::wire;
     use crate::style::props::ColumnDecl;
@@ -792,7 +804,7 @@ mod props_text_spacing {
     wire! {
         enum Spacing {
             WordSpacing(a), TabSize(a), TextIndent(a, b), AlignLast(a), Justify(a), WrapStyle(a), Hyphens(a),
-            HyphenateCharacter(a), HyphenateLimitChars(a), LineBreak(a), Language(a),
+            HyphenateCharacter(a), HyphenateLimitChars(a), LineBreak(a), BlockEllipsis(a), Language(a),
         }
         enum TabSizeValue { Spaces(a), Length(a) }
     }

@@ -277,6 +277,7 @@ impl Built {
             || leaf.run() != Run::of(n)
             || leaf.place.is_some()
             || leaf.first().is_some()
+            || leaf.ending().is_some_and(|e| e.cut)
             || leaf.align.distributes()
             || old.runs.len() != 1
             || old.run_styles.len() != 1

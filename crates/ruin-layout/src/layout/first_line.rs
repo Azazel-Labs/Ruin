@@ -4,7 +4,7 @@
 //! the block's width, known only then.
 
 use super::*;
-use crate::text::{Band, LineTrim, TextAlign, paragraph_id};
+use crate::text::{Band, LineTrim, TextAlign, clip, paragraph_id};
 
 /// How many layouts of a text with a first line are kept: at the widths it's measured at, then laid out at.
 const KEPT: usize = 4;
@@ -58,6 +58,7 @@ struct Laid {
     width: Option<f32>,
     align: TextAlign,
     breaks: crate::text::BreakWords,
+    lines: Option<u16>,
     bands: Vec<Band>,
     paragraph: Arc<Paragraph>,
     content: Arc<InlineText>,
@@ -107,7 +108,8 @@ impl FirstLine {
         bands: &[Band],
     ) -> (Arc<Paragraph>, Arc<InlineText>) {
         let kept = |l: &Laid| {
-            (l.width, l.align, l.breaks) == (params.width, params.align, params.break_words) && l.bands[..] == *bands
+            let how = (params.width, params.align, params.break_words, params.max_lines);
+            (l.width, l.align, l.breaks, l.lines) == how && l.bands[..] == *bands
         };
         if let Some(l) = self.laid.iter().find(|l| kept(l)) {
             return (l.paragraph.clone(), l.content.clone());
@@ -132,6 +134,7 @@ impl FirstLine {
             width: params.width,
             align: params.align,
             breaks: params.break_words,
+            lines: params.max_lines,
             bands: bands.to_vec(),
             paragraph: p.clone(),
             content: content.clone(),
@@ -162,6 +165,8 @@ impl FirstLine {
                 trim: each.metrics.trim,
                 ..self.metrics
             },
+            // One more than the first, which says where that ends.
+            max_lines: each.max_lines.map(|m| m.max(2)),
             ..each
         };
         let mut p = engine.layout_around(&self.line.text, &self.line.runs, &first, bands);
@@ -205,7 +210,7 @@ impl FirstLine {
                 },
                 ..params.metrics
             },
-            max_lines: params.max_lines.map(|m| m.saturating_sub(1).max(1)),
+            max_lines: params.max_lines.map(|m| m.saturating_sub(1)),
             ..*params
         };
         let under = engine.layout_around(&self.rest.text[end..], &runs, &params, &bands);
@@ -267,30 +272,6 @@ impl FirstLine {
     }
 }
 
-/// Adds the parts of `runs` in bytes `within` of their text to `out`, moved back `back` bytes, their styles counted
-/// from `styles`.
-fn clip(runs: &[TextRun], within: Range<usize>, back: usize, styles: u32, out: &mut Few<TextRun>) {
-    for r in runs {
-        let range = r.range.start.max(within.start)..r.range.end.min(within.end);
-        if range.start >= range.end {
-            continue;
-        }
-        let mut edges = r.edges;
-        if range.start > r.range.start {
-            edges[0] = 0.0;
-        }
-        if range.end < r.range.end {
-            edges[1] = 0.0;
-        }
-        out.push(TextRun {
-            range: range.start - back..range.end - back,
-            edges,
-            style: r.style + styles,
-            ..r.clone()
-        });
-    }
-}
-
 impl Leaf {
     /// Its paragraph as `params` has it, beside `bands`, its lines aligned, when it has a first line of its own style; its
     /// content is then as that has it when `keep`.
@@ -301,10 +282,31 @@ impl Leaf {
         bands: &[Band],
         keep: bool,
     ) -> Option<Arc<Paragraph>> {
+        // With no lines kept, there's no first one.
+        if params.max_lines == Some(0) {
+            return None;
+        }
         let first = self.rare.as_mut()?.first.as_mut()?;
         let bands = if params.wrap { bands } else { &[] };
-        let (mut p, content) = first.lay(engine, params, bands);
-        let (indent, by) = (first.indent, first.indent.px(params));
+        let (p, content) = first.lay(engine, params, bands);
+        let indent = first.indent;
+        let p = self.sided_first(p, &content, params, indent);
+        if keep {
+            self.content = content;
+        }
+        Some(p)
+    }
+
+    /// `p`, just laid out as `params` says by its first line's [`FirstLine::lay`], with the edges of its inline elements and
+    /// its `indent` where they go, and what moves off its line moved.
+    pub(crate) fn sided_first(
+        &self,
+        mut p: Arc<Paragraph>,
+        content: &InlineText,
+        params: &ParagraphParams,
+        indent: Indent,
+    ) -> Arc<Paragraph> {
+        let by = indent.px(params);
         let sides = self.sides();
         let turns = || sides.is_some() || self.base_rtl || visual::may_turn(&content.text);
         let widened = |s: &Side| s.of_width != [0.0; 2];
@@ -323,10 +325,7 @@ impl Leaf {
         if let Some(moves) = self.moves() {
             p = moves::place(p, moves, moves::room(params));
         }
-        if keep {
-            self.content = content;
-        }
-        Some(p)
+        p
     }
 }
 

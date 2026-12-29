@@ -58,5 +58,6 @@ fn an_ordinary_page_is_told_the_names_arent_supported() {
         assert!(told.iter().any(|d| d.message.contains(part)), "{part}: {told:?}");
     }
     let [one, two] = ["one", "two"].map(|id| doc.element_rect(doc.element_by_id(id).unwrap()).unwrap());
-    assert_eq!((one.x, two.x, two.y), (0.0, 0.0, 10.0));
+    // The old box is every page's, for its line clamp, but not what else it had.
+    assert_eq!((one.x, two.x, two.y), (0.0, 30.0, 0.0));
 }

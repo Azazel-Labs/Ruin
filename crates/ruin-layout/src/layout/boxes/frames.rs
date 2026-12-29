@@ -167,7 +167,7 @@ where
             return crate::flow::compute_hidden_layout(self, n);
         }
         if inputs.run_mode == RunMode::PerformLayout {
-            self.boxes.keep_input(n, inputs);
+            self.boxes.keep_input(n, inputs, false);
         }
         let node = &self.boxes.nodes[index(n)];
         let across = node.frame.vertical() != node.outer.vertical();

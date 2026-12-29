@@ -22,7 +22,7 @@ impl<'a> Builder<'a> {
     /// nothing else (CSS 2.2, 17.3), and an inline element's text has what goes around the blocks in it.
     pub(crate) fn outlined(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         match self.table_mark(b.node) {
-            Some(TableMark::Split) => false,
+            Some(TableMark::Split { .. }) => false,
             Some(TableMark::Part { .. }) => !matches!(style.display, Display::TableColumn | Display::TableColumnGroup),
             _ => true,
         }
@@ -35,7 +35,7 @@ impl<'a> Builder<'a> {
             return style.clips();
         }
         match self.table_mark(b.node) {
-            Some(TableMark::Split) => false,
+            Some(TableMark::Split { .. }) => false,
             Some(TableMark::Cell { clipped: true, .. }) => true,
             // The parts in it do, and its captions stay out of that, unless what's in the whole of it is contained.
             Some(TableMark::Table { captions, .. }) if *captions != [0.0; 4] => style.contains_paint(),
@@ -124,7 +124,7 @@ impl<'a> Builder<'a> {
         };
         match mark {
             // The text of an inline element has what it draws.
-            TableMark::Unseen | TableMark::Split | TableMark::Cell { drawn: false, .. } => return 0,
+            TableMark::Unseen | TableMark::Split { .. } | TableMark::Cell { drawn: false, .. } => return 0,
             &TableMark::Cell { bordered, .. } => {
                 self.decorate_shaped(b.node, style, &ctx, shape, b.border, &edges(bordered));
             }

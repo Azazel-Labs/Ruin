@@ -192,6 +192,8 @@ pub struct FontUnits {
     pub cap: f32,
     /// The advance of its `水`.
     pub ic: f32,
+    /// How tall its lines are with `line-height: normal`, for `lh`.
+    pub line: f32,
 }
 
 impl FontUnits {
@@ -201,6 +203,7 @@ impl FontUnits {
         ch: 0.5,
         cap: 0.7,
         ic: 1.0,
+        line: crate::style::computed::NORMAL_LINE_HEIGHT,
     };
 }
 

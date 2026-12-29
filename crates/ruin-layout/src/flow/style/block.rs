@@ -1,6 +1,6 @@
 //! Style types for Block layout
 use crate::flow::style::{AlignContent, AlignItems, AlignSelf};
-use crate::flow::{CoreStyle, Style};
+use crate::flow::{Clamp, CoreStyle, Style};
 
 /// The set of styles required for a Block layout container
 pub trait BlockContainerStyle: CoreStyle {
@@ -22,6 +22,12 @@ pub trait BlockContainerStyle: CoreStyle {
     #[inline(always)]
     fn justify_items(&self) -> AlignItems {
         Style::<Self::CustomIdent>::DEFAULT.justify_items
+    }
+
+    /// What this block container's content is clamped to: one that is holds a formatting context of its own.
+    #[inline(always)]
+    fn clamp(&self) -> Option<Clamp> {
+        None
     }
 }
 

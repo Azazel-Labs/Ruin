@@ -319,20 +319,39 @@ impl Boxes {
         self.table_marks.get(&n)
     }
 
-    /// Whether box `n` isn't there to be drawn: a cell of a collapsed column.
+    /// Whether box `n` isn't there to be drawn: a cell of a collapsed column, or what a clamp cut.
     pub(crate) fn unseen(&self, n: NodeId) -> bool {
-        matches!(self.table_mark(n), Some(TableMark::Unseen))
+        matches!(
+            self.table_mark(n),
+            Some(TableMark::Unseen | TableMark::Split { cut: true })
+        )
     }
 
     /// Marks box `n`, just made, as that of the blocks in an inline element.
     pub(crate) fn mark_split(&mut self, n: NodeId) {
-        self.table_marks.insert(n, TableMark::Split);
+        self.table_marks.insert(n, TableMark::Split { cut: false });
     }
 
     /// Whether box `n` is that of the blocks in an inline element, which is split around them.
     #[inline]
     pub(crate) fn split(&self, n: NodeId) -> bool {
-        matches!(self.table_mark(n), Some(TableMark::Split))
+        matches!(self.table_mark(n), Some(TableMark::Split { .. }))
+    }
+
+    /// Has box `n` not there to be drawn, as a clamp cut it, or there again.
+    pub(crate) fn suppress(&mut self, n: NodeId, suppressed: bool) {
+        if self.unseen(n) == suppressed {
+            return;
+        }
+        let mark = match self.split(n) {
+            true => Some(TableMark::Split { cut: suppressed }),
+            false => suppressed.then_some(TableMark::Unseen),
+        };
+        self.mark_table(n, mark);
+        // A table marks itself as it's laid out.
+        if !suppressed {
+            self.clear_cache(index(n));
+        }
     }
 
     /// Keeps box `n`'s mark, or that it has none. One that's new is a change, as another place is.

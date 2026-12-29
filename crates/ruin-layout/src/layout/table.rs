@@ -26,8 +26,8 @@ pub enum TableMark {
     /// A cell that isn't there: its column is collapsed.
     Unseen,
     /// Not of a table: the box of the blocks in an inline element, which the element draws nothing around (see
-    /// `Builder::split`).
-    Split,
+    /// `Builder::split`), and whether a clamp cut it, so that it isn't there.
+    Split { cut: bool },
 }
 
 /// The borders a table whose cells share them draws, in the order they're drawn.
@@ -222,7 +222,10 @@ fn anonymous_style(part: Part, style: &ComputedStyle) -> crate::flow::Style {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,
         },
-        item_is_table: part == Part::Table,
+        item: match part {
+            Part::Table => crate::flow::ItemKind::Table,
+            _ => crate::flow::ItemKind::Plain,
+        },
         ..crate::flow::Style::DEFAULT
     }
 }

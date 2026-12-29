@@ -19,14 +19,15 @@ use crate::flow::tree::{Baselines, CollapsibleMarginSet, Layout, LayoutInput, La
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::pool::{Pool, Scratch};
-use crate::flow::util::sys::Vec;
 use crate::flow::util::sys::f32_max;
+use crate::flow::util::sys::{Box, Vec};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{
     BlockContainerStyle, BlockItemStyle, BoxGenerationMode, BoxSizing, Contain, Dimension, Direction,
     LayoutBlockContainer, RequestedAxis, TextAlign,
 };
 
+use super::clamp::{Clamping, Ends};
 use super::float::{
     BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, KeptBands, SharedArea,
 };
@@ -49,6 +50,8 @@ pub fn compute_block_align_content_offset(align_content: AlignContent, free_spac
 pub struct BlockFormattingContext {
     /// The float positioning context that handles positioning floats within this Block Formatting Context
     float_context: FloatContext,
+    /// The clamp of the box this is the context of
+    clamping: Option<Box<Clamping>>,
 }
 
 impl BlockFormattingContext {
@@ -127,6 +130,17 @@ impl BlockContext<'_> {
             adjoining_floats: self.adjoining_floats,
             top_adjoining_floats: None,
         }
+    }
+
+    /// The clamp its content is laid out by, if any
+    #[inline(always)]
+    pub(crate) fn clamping(&self) -> Option<&Clamping> {
+        self.bfc.clamping.as_deref()
+    }
+
+    /// The same, to go on with
+    pub(crate) fn clamping_mut(&mut self) -> Option<&mut Clamping> {
+        self.bfc.clamping.as_deref_mut()
     }
 
     /// Returns whether this block is the root block of it's Block Formatting Context
@@ -463,6 +477,7 @@ pub fn compute_block_layout(
             .size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
     });
+    let clamp = style.clamp();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -533,7 +548,11 @@ pub fn compute_block_layout(
     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
     // is ComputeSize (and thus the container's size is all that we're interested in). A block in its parent's
     // formatting context still places its floats there, which the formatting context's root may grow to hold.
-    let places_floats = block_ctx.is_some() && !establishes_new_bfc && tree.may_have_floats();
+    // One whose lines count towards a clamp around it lays them out too.
+    let places_floats = !establishes_new_bfc
+        && block_ctx
+            .as_ref()
+            .is_some_and(|ctx| tree.may_have_floats() || ctx.clamps());
     if run_mode == RunMode::ComputeSize {
         if let Size {
             width: Some(width),
@@ -568,16 +587,19 @@ pub fn compute_block_layout(
         ),
         _ => {
             let mut root_bfc = BlockFormattingContext::new();
-            let mut root_ctx = root_bfc.root_block_context();
-            compute_inner(
-                tree,
-                node_id,
-                LayoutInput {
-                    known_dimensions: styled_based_known_dimensions,
-                    ..inputs
-                },
-                &mut root_ctx,
-            )
+            let inputs = LayoutInput {
+                known_dimensions: styled_based_known_dimensions,
+                ..inputs
+            };
+            let sized = clamp.and_then(|clamp| {
+                let most = max_size.height.maybe_max(min_size.height);
+                let room = styled_based_known_dimensions.height.or(most);
+                find_clamp(tree, node_id, inputs, clamp, room, &mut root_bfc)
+            });
+            match sized {
+                Some(output) => output,
+                None => compute_inner(tree, node_id, inputs, &mut root_bfc.root_block_context()),
+            }
         }
     };
 
@@ -587,6 +609,31 @@ pub fn compute_block_layout(
     }
 
     output
+}
+
+/// Finds where `clamp` cuts the content of `node_id`, which may be `room` tall, for `bfc` to be laid out by. Its size, when
+/// that's all `inputs` asks for and nothing is cut.
+fn find_clamp(
+    tree: &mut impl LayoutBlockContainer,
+    node_id: NodeId,
+    inputs: LayoutInput,
+    clamp: super::Clamp,
+    room: Option<f32>,
+    bfc: &mut BlockFormattingContext,
+) -> Option<LayoutOutput> {
+    let sizing = inputs.run_mode == RunMode::ComputeSize;
+    let mut finding = BlockFormattingContext {
+        clamping: Some(Box::new(Clamping::find(clamp, room))),
+        ..Default::default()
+    };
+    let inputs = LayoutInput {
+        run_mode: RunMode::ComputeSize,
+        ..inputs
+    };
+    let output = compute_inner(tree, node_id, inputs, &mut finding.root_block_context());
+    let (clamping, cut) = finding.clamping?.found();
+    bfc.clamping = Some(Box::new(clamping));
+    (sizing && !cut).then_some(output)
 }
 
 /// Computes the layout of [`LayoutBlockContainer`] according to the block layout algorithm
@@ -735,6 +782,7 @@ fn compute_inner(
     // through its top or bottom edge, or whether its own collapse through it (when it's no height at all).
     if let (RunMode::ComputeSize, Some(container_outer_height)) = (run_mode, known_dimensions.height)
         && (block_ctx.is_bfc_root() || !tree.may_have_floats())
+        && !block_ctx.clamps()
         && !own_margins_collapse_with_children.start
         && !own_margins_collapse_with_children.end
         && (container_outer_height > 0.0 || has_styles_preventing_being_collapsed_through)

@@ -80,6 +80,7 @@ i { display: block; }
 #ellipsis div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100px; }
 #lines div { line-height: 20px; }
 #clamp div { line-clamp: 2; overflow: hidden; line-height: 20px; }
+#clamp p { margin: 0; } #clamp p:last-child { background: #f00; }
 #float i { float: right; width: 40px; height: 40px; }
 #float-shape { line-height: 16px; }
 #float-shape i { float: left; width: 80px; height: 80px; shape-outside: polygon(0 0, 100% 0, 0 100%); clip-path: polygon(0 0, 100% 0, 0 100%); }
@@ -241,7 +242,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="anchor"><i class="anchor u"></i><i class="follower g" data-at="40 30"></i></div>
 <div class="t" id="ellipsis"><div data-size="100 *" data-ink>A line much too long to fit in its box</div></div>
 <div class="t" id="lines"><div data-size="112 60">one<br>two<br>three</div></div>
-<div class="t" id="clamp"><div data-size="112 40">one<br>two<br>three<br>four</div></div>
+<div class="t" id="clamp"><div data-size="112 40"><p>one</p><p>two<br>three</p><p>four</p></div></div>
 <div class="t" id="float"><i class="g" data-at="72 0"></i>Text flows beside the float on the right.</div>
 <div class="t" id="float-shape"><i class="g"></i><b data-at="80 0"></b><br><b data-at="64 16"></b><br><b data-at="48 32"></b><br><b data-at="32 48"></b><br><b data-at="16 64"></b></div>
 <div class="t" id="float-in-text"><p data-size="112 20"><b>A <i class="g" data-at="72 0"></i>line</b></p>

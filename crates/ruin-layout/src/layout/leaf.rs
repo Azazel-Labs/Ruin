@@ -163,6 +163,8 @@ pub(crate) struct Rare {
     /// Whether its first line starts before its box does, by a negative `text-indent` or margin: a later line can be wider
     /// than all of the text on one.
     pub(crate) outdented: bool,
+    /// What it ends in where a clamp cuts it (`block-ellipsis`).
+    pub(crate) ending: Option<Box<Ending>>,
     /// How it comes by its nodes, when it goes into or out of an element split around a block.
     pub(crate) how: How,
 }
@@ -377,7 +379,7 @@ impl Leaf {
     /// Its paragraph `p`, just laid out in lines with `room`, with the edges of its inline elements where they go, and what
     /// moves off its line moved.
     #[inline]
-    fn sided(&self, p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
+    pub(crate) fn sided(&self, p: Arc<Paragraph>, room: f32) -> Arc<Paragraph> {
         match &self.rare {
             None => p,
             Some(rare) => self.sided_by(rare, p, room),
@@ -411,6 +413,9 @@ impl Leaf {
 
     /// Its lines as `params` has them, beside `bands`, for something asked of them rather than to be painted.
     pub(crate) fn laid(&mut self, engine: &mut TextEngine, params: &ParagraphParams, bands: &[Band]) -> Arc<Paragraph> {
+        if let Some(p) = self.ended(engine, params, bands, false) {
+            return p;
+        }
         if let Some(p) = self.first_lines(engine, params, bands, false) {
             return p;
         }
@@ -445,6 +450,17 @@ impl Leaf {
         rect: Rect,
     ) -> (Arc<Paragraph>, crate::text::TextAlign) {
         let width = rect.w + 1e-3;
+        if self.ending().is_some() {
+            let params = self.params(Some(width), crate::text::TextAlign::Left);
+            let bands = self.bands().cloned();
+            if let Some(p) = self.ended(engine, &params, bands.as_deref().unwrap_or(&[]), true) {
+                if !self.align.distributes() {
+                    return (p, self.align);
+                }
+                let spread = crate::text::align_paragraph(&p, &self.content.text, Some(width), self.align);
+                return (Arc::new(spread), crate::text::TextAlign::Left);
+            }
+        }
         if self.first().is_some() {
             let params = self.params(Some(width), self.align);
             let bands = self.bands().cloned();
@@ -498,9 +514,10 @@ impl Leaf {
     /// fits unbroken, as [`TextEngine`] has it.
     pub(crate) fn fitting(&mut self, engine: &mut TextEngine, limit: Option<f32>) -> Option<&Arc<Paragraph>> {
         // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are. Nor are they with
-        // a first line of its own style, laid out apart.
+        // a first line of its own style, laid out apart, or an ellipsis after them.
         if let Some(rare) = &self.rare
-            && (rare.first.is_some() || rare.bands.is_some() && limit.is_some())
+            && (rare.first.is_some()
+                || (rare.bands.is_some() || rare.ending.as_ref().is_some_and(|e| e.cut)) && limit.is_some())
         {
             return None;
         }
@@ -563,7 +580,10 @@ impl Leaf {
     /// Takes new content, dropping what was measured of the old, and keeping the old in `spare` to fill again.
     pub(crate) fn set(&mut self, c: LeafContent, spare: &mut VecDeque<Arc<InlineText>>) {
         // Where its box had room for it and where floats left it stay until it's laid out again.
-        if let Some(old) = std::mem::replace(&mut self.rare, c.rare)
+        let old = std::mem::replace(&mut self.rare, c.rare);
+        let cut = old.as_ref().and_then(|r| r.ending.as_ref()).is_some_and(|e| e.cut);
+        self.set_cut(cut);
+        if let Some(old) = old
             && (old.how.is_cut() || old.room.is_some() || old.bands.is_some())
         {
             let rare = self.rare.get_or_insert_default();
@@ -780,7 +800,11 @@ impl Leaf {
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
             let params = self.params(Some(w), self.align);
-            let height = match self.first_lines(engine, &params, bands, false) {
+            let special = match self.ended(engine, &params, bands, false) {
+                Some(p) => Some(p),
+                None => self.first_lines(engine, &params, bands, false),
+            };
+            let height = match special {
                 Some(p) => p.height,
                 None => {
                     engine
@@ -868,29 +892,46 @@ impl Leaf {
         if let Some(p) = self.fitting(engine, limit) {
             return (limit.map_or(p.content_width, |l| p.content_width.min(l)), p.height);
         }
-        match self.cache.get(limit) {
-            Some(size) => size,
+        if let Some(size) = self.cache.get(limit) {
+            return size;
+        }
+        let ended = match self.ending() {
+            Some(_) => {
+                let params = self.params(limit, crate::text::TextAlign::Left);
+                self.ended(engine, &params, &[], false)
+            }
+            None => None,
+        };
+        let laid = match ended {
             None if self.first().is_some() => {
                 // As it's painted at a width, so that it's laid out once for both.
                 let align = limit.map_or(crate::text::TextAlign::Left, |_| self.align);
                 let params = self.params(limit, align);
-                let p = self.first_lines(engine, &params, &[], false).unwrap_or_default();
-                let w = limit.map_or(p.content_width, |l| p.content_width.min(l));
-                self.cache.put(limit, w, p.height);
-                (w, p.height)
+                Some(self.first_lines(engine, &params, &[], false).unwrap_or_default())
             }
+            ended => ended,
+        };
+        let (content_width, height) = match laid {
+            Some(p) => (p.content_width, p.height),
             None => {
                 self.cached = true;
-                let (content_width, height) = engine.measure(
+                engine.measure(
                     &self.content.text,
                     &self.content.runs,
                     &self.params(limit, crate::text::TextAlign::Left),
-                );
-                let w = limit.map_or(content_width, |l| content_width.min(l));
-                self.cache.put(limit, w, height);
-                (w, height)
+                )
             }
-        }
+        };
+        let w = match limit {
+            Some(l) => content_width.min(l),
+            // The lines a clamp cuts make it no narrower.
+            None if self.max_lines.is_some() && self.unwrapped.as_ref().is_some_and(Option::is_some) => {
+                content_width.max(self.unwrapped_size.0)
+            }
+            None => content_width,
+        };
+        self.cache.put(limit, w, height);
+        (w, height)
     }
 
     /// Its width unwrapped, when its min-content width is surely no more: `None` where a line it breaks into may be

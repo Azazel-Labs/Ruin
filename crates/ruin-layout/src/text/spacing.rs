@@ -188,8 +188,8 @@ impl TextEngine {
     }
 
     /// [`TextEngine::lay_lines`], then each tab narrowed to its stop and each line broken at a soft hyphen ended
-    /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then, with
-    /// a [`WrapStyle`], lines balanced. Returns whether any line is right to left.
+    /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then those past
+    /// the most it may have are cut and, with a [`WrapStyle`], the others balanced. Returns whether any line is right to left.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn lay_spaced(
         &mut self,
@@ -199,7 +199,7 @@ impl TextEngine {
         style: &ParagraphStyle,
         fallback: FontId,
         runs: &[TextRun],
-        wrap_style: WrapStyle,
+        (wrap_style, most): (WrapStyle, Option<u16>),
         out: &mut Paragraph,
     ) -> bool {
         let rtl = self.lay_lines(text, ids, spans, style, fallback, out);
@@ -218,7 +218,10 @@ impl TextEngine {
                 self.space_lines(out, text, runs, None);
             }
         }
+        clamp_lines(out, most);
+        // Cut, its last line isn't one to make longer.
         if wrap_style != WrapStyle::Auto
+            && !(out.clamped && wrap_style == WrapStyle::Pretty)
             && style.wrap
             && self.bands.is_empty()
             && let Some(width) = style.width
@@ -332,6 +335,8 @@ impl TextEngine {
             WrapStyle::Pretty => (width, 0.75 * width, 6),
         };
         let unbalanced = out.content_width;
+        // Cut, it's to have as much of the text in as many lines.
+        let cut = out.clamped.then(|| out.lines.last().map_or(0, |l| l.range.end));
         let mut trial = Paragraph::default();
         let lay = |engine: &mut TextEngine, w: f32, p: &mut Paragraph| {
             let at = ParagraphStyle {
@@ -341,6 +346,13 @@ impl TextEngine {
             engine.lay_lines(text, ids, spans, &at, fallback, p);
             if spaced {
                 engine.space_lines(p, text, runs, None);
+            }
+            if let Some(end) = cut {
+                clamp_lines(p, Some(n as u16));
+                if p.lines.last().is_none_or(|l| l.range.end < end) {
+                    return false;
+                }
+                p.content_width = p.lines.iter().map(|l| l.width).fold(0.0, f32::max);
             }
             p.lines.len() == n && p.content_width <= w + 1e-3 && (wrap_style == WrapStyle::Balance || words(p))
         };

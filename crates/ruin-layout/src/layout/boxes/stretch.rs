@@ -17,11 +17,11 @@ impl Boxes {
     }
 
     /// Keeps what box `n` was just laid out with if it's of a fixed size, to lay it out again on its own; lets
-    /// go of what it kept if not.
-    pub(crate) fn keep_input(&mut self, n: NodeId, input: LayoutInput) {
+    /// go of what it kept if not, or if its lines count towards a clamp around it (`clamped`).
+    pub(crate) fn keep_input(&mut self, n: NodeId, input: LayoutInput, clamped: bool) {
         let i = index(n);
         let kept = self.nodes[i].input;
-        if fixed_size(&self.styles[self.style_of[i] as usize]) {
+        if !clamped && fixed_size(&self.styles[self.style_of[i] as usize]) {
             if kept != NONE {
                 self.inputs[kept as usize] = (input, false);
             } else if let Some(k) = self.free_inputs.pop() {
@@ -319,6 +319,13 @@ impl Boxes {
         }
         self.asked[last as usize].next = self.free;
         self.free = first;
+    }
+
+    /// Has leaf `n` keep no records of what it was asked: other lines in it than were there change what's laid out around
+    /// it, whatever its size.
+    pub(crate) fn keep_none(&mut self, n: NodeId) {
+        self.forget_asked(index(n));
+        self.nodes[index(n)].full = true;
     }
 
     /// Keeps what leaf `n` is asked from now on, for [`Boxes::asked`].

@@ -3,6 +3,7 @@
 mod background;
 mod blend;
 mod changes;
+mod clamp;
 mod color_adjust;
 mod custom_layout;
 mod decor;
@@ -37,6 +38,7 @@ mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
 pub use changes::{affects_layout, drawn_whole, holds_absolute, holds_fixed, may_fade, stacks};
+pub use clamp::{BlockEllipsis, ClampTo, Continue, LineClamp};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
@@ -647,7 +649,7 @@ pub type Sides<T> = [T; 4];
 /// Top-left, top-right, bottom-right, bottom-left.
 pub type Corners<T> = [T; 4];
 
-/// The line height `normal` is taken as where the font isn't known: for `lh` and `rlh`.
+/// The line height `normal` is taken as where the font isn't known, for `lh` and `rlh`.
 pub const NORMAL_LINE_HEIGHT: f32 = 1.2;
 
 /// Custom properties (`--name`) and their values as text, in the order they were set: the last of a name wins.
@@ -683,9 +685,8 @@ pub struct ComputedStyle {
     pub overflow_y: Overflow,
     /// Not inherited: it's the container's, for the lines in it.
     pub text_overflow: TextOverflow,
-    /// `line-clamp` (and `-webkit-line-clamp`): the most lines of its text a block keeps, the last ending in
-    /// `…` when more were cut; `None` for all. Not inherited.
-    pub line_clamp: Option<u16>,
+    /// `max-lines` and `continue`: what the box is clamped to (see [`ComputedStyle::clamped_to`]). Not inherited.
+    pub line_clamp: LineClamp,
     pub margin: Sides<LengthAuto>,
     pub padding: Sides<Length>,
     pub row_gap: Length,
@@ -1098,7 +1099,7 @@ impl ComputedStyle {
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,
-            line_clamp: None,
+            line_clamp: LineClamp::default(),
             margin: [LengthAuto::Length(zero); 4],
             padding: [zero; 4],
             row_gap: zero,
@@ -1334,11 +1335,11 @@ impl ComputedStyle {
         }
     }
 
-    /// The line height in pixels, as `lh` has it: [`NORMAL_LINE_HEIGHT`] for `normal`, which style doesn't
-    /// know the font's own of.
+    /// The line height in pixels, as `lh` has it: the font's own for `normal`, or [`NORMAL_LINE_HEIGHT`] when that isn't
+    /// known.
     #[inline]
     pub fn lh(&self) -> f32 {
-        self.line_height_px(NORMAL_LINE_HEIGHT)
+        self.line_height_px(self.measured.as_ref().map_or(NORMAL_LINE_HEIGHT, |u| u.line))
     }
 
     /// The line height in pixels, given the font's own line height (in em) for `normal`.

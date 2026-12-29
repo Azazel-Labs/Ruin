@@ -17,6 +17,7 @@ pub enum Spacing {
     HyphenateCharacter(Option<char>),
     HyphenateLimitChars([Option<u16>; 3]),
     LineBreak(LineBreak),
+    BlockEllipsis(BlockEllipsis),
     /// The text's language, which a `lang` attribute declares and no sheet can.
     Language(Language),
 }
@@ -41,6 +42,7 @@ impl Spacing {
             Spacing::HyphenateCharacter(_) => "hyphenate-character",
             Spacing::HyphenateLimitChars(_) => "hyphenate-limit-chars",
             Spacing::LineBreak(_) => "line-break",
+            Spacing::BlockEllipsis(_) => "block-ellipsis",
             Spacing::Language(_) => "lang",
         }
     }
@@ -77,6 +79,7 @@ impl Spacing {
             Spacing::HyphenateCharacter(v) => t.hyphenate_character = v,
             Spacing::HyphenateLimitChars(v) => t.hyphenate_limit_chars = v,
             Spacing::LineBreak(v) => t.line_break = v,
+            Spacing::BlockEllipsis(v) => t.block_ellipsis = v,
             Spacing::Language(v) => t.language = v,
         });
     }
@@ -98,6 +101,7 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
         "hyphenate-character" => |t, p| t.hyphenate_character = p.hyphenate_character,
         "hyphenate-limit-chars" => |t, p| t.hyphenate_limit_chars = p.hyphenate_limit_chars,
         "line-break" => |t, p| t.line_break = p.line_break,
+        "block-ellipsis" => |t, p| t.block_ellipsis.clone_from(&p.block_ellipsis),
         _ => return false,
     };
     s.set_text_spacing(|t| copy(t, &p));

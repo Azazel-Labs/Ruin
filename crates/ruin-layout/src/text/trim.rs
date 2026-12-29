@@ -128,7 +128,7 @@ impl TextEngine {
         edges
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses. `ch` and `ic` are how much of its line a `0` and a
+    /// What `ex`, `ch`, `cap`, `ic` and a normal `lh` are of the font `style` chooses. `ch` and `ic` are how much of its line a `0` and a
     /// `水` take: their height, where they stand upright in a vertical one.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
         let font = self.choose_for(style).font;
@@ -162,6 +162,7 @@ impl TextEngine {
             return *units;
         }
         let edges = self.font_edges(font);
+        let line = self.metrics(font).2;
         let mut advance = |text: &str| {
             let face = self.fonts.get(font.0 as usize)?;
             face.glyph(text.chars().next()?)?;
@@ -172,6 +173,7 @@ impl TextEngine {
             ch: advance("0").unwrap_or(FontUnits::DEFAULT.ch),
             cap: edges.cap_height,
             ic: advance("水").unwrap_or(FontUnits::DEFAULT.ic),
+            line,
         };
         self.units.insert(font, units);
         units

@@ -37,6 +37,11 @@ impl Holders {
     pub(crate) fn by(&self, i: usize) -> Option<Area> {
         self.holders.get(*self.of.get(i)? as usize).cloned()
     }
+
+    /// The byte of the text it starts at.
+    pub(crate) fn start(&self, i: usize) -> Option<usize> {
+        Some(self.holders.get(*self.of.get(i)? as usize)?.range.start)
+    }
 }
 
 impl Builder<'_> {
