@@ -145,3 +145,43 @@ fn a_3d_view_drawn_again_into_old_textures_shows_the_new_frame() {
         );
     }
 }
+
+/// A page brought up to date without being drawn, behind a loading screen say, keeps no more for that however long it
+/// goes on, and shows its newest frame once it's drawn.
+#[test]
+fn a_3d_view_updated_without_being_drawn_keeps_no_more_memory() {
+    let Some(gpu) = gpu() else { return };
+    let mut doc = Document::from_html("view3d.html", VIEW3D);
+    let v = doc.element_by_id("v").unwrap();
+    let mut hidden = gpu.renderer.sibling();
+    let mut update = |renderer: &mut ruin::gpu::Renderer, i: u32| {
+        doc.set_camera3d(v, Camera::orbit([0.0; 3], i as f32 * 20.0, 35.0, 22.0).fov_deg(40.0));
+        doc.draw3d(v, crate::views3d::radar);
+        let frame = doc.frame(VIEW);
+        renderer.prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());
+    };
+    for i in 0..20 {
+        update(&mut hidden, i);
+    }
+    let early = hidden.gpu_memory();
+    for i in 20..80 {
+        update(&mut hidden, i);
+    }
+    assert_eq!(
+        hidden.gpu_memory(),
+        early,
+        "60 more updates kept more, and nothing was drawn"
+    );
+    let shown = hidden.capture(&gpu.device, &gpu.queue, SIZE);
+    let mut fresh = gpu.renderer.sibling();
+    update(&mut fresh, 79);
+    let fresh = fresh.capture(&gpu.device, &gpu.queue, SIZE);
+    if shown.pixels != fresh.pixels {
+        save(&out_dir().join("released-hidden.png"), &shown);
+        save(&out_dir().join("released-hidden-fresh.png"), &fresh);
+        panic!(
+            "the page drawn at last isn't its newest frame (images in {})",
+            out_dir().display()
+        );
+    }
+}

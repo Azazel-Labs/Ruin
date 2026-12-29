@@ -548,15 +548,8 @@ impl Views3d {
 
     /// A texture for `pass` to draw into: RGBA8 unorm, premultiplied sRGB values, as an external image's texture is.
     pub(crate) fn texture(device: &wgpu::Device, pass: &Pass3d, retired: &mut Retired) -> wgpu::Texture {
-        let (width, height) = pass.size;
-        let size = wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        };
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        (retired.reuse_texture(size, FORMAT, usage))
-            .unwrap_or_else(|| device.create_texture(&texture_desc("ruin 3D view", (width, height), FORMAT, usage)))
+        retired.picture_texture(device, &texture_desc("ruin 3D view", pass.size, FORMAT, usage))
     }
 
     /// Draws `pass`, one of [`Views3d::pass`], into `out`, a view of its texture. The draw is recorded into `encoder`, to be submitted before

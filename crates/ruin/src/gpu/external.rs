@@ -263,8 +263,7 @@ impl Renderer {
                     texel,
                     wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 );
-                let texture = (self.retired.reuse_texture(desc.size, desc.format, desc.usage))
-                    .unwrap_or_else(|| device.create_texture(&desc));
+                let texture = self.retired.picture_texture(device, &desc);
                 queue.write_texture(
                     texture.as_image_copy(),
                     &bytes,
