@@ -3535,6 +3535,90 @@ uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode 
 // `doc` is null or a live document.
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
 
+// narrator ------------------------------------------------------------------------------------------------------------
+//
+// ## A voice of the game's own
+//
+// Where the platform's screen reader can't read the page, on a console, or for players who have none: a narrator follows
+// a page and gives lines of text for the engine's speech to say, as a screen reader would say them.
+//
+// Make one for each user with `ruin_narrator_new`, call `ruin_narrator_update` after each `ruin_document_update`, and
+// hand each line to what speaks. A line whose `interrupts` is true cuts off what's being said; the others wait for it.
+
+// Follows one user through a page and says what a screen reader would. Make one with `ruin_narrator_new`, and free it
+// with `ruin_narrator_free`. It keeps no page: it may outlive one, and be given another.
+typedef struct RuinNarrator RuinNarrator;
+
+// A line for a voice to say.
+typedef struct RuinSpoken {
+    // What it's about: an element, or a run of text.
+    RuinNode node;
+    // Whether it cuts off what's being said, as the player has moved on. Otherwise it waits for that to end.
+    bool interrupts;
+    // What to say, in words alone.
+    RuinStr text;
+    // The language the page says it's in, a tag such as `pt-BR`, to pick a voice by. Empty when it doesn't say.
+    RuinStr language;
+} RuinSpoken;
+
+// A narrator that has seen no page. Free it with `ruin_narrator_free`.
+RuinNarrator *ruin_narrator_new(void);
+
+// Frees a narrator. Null does nothing.
+//
+// Safety:
+// `narrator` is null or a live narrator that isn't used again.
+void ruin_narrator_free(RuinNarrator *narrator);
+
+// Takes in `doc` as its last `ruin_document_update` left it for `user` (1 to 8), and gives what there is to say since the
+// last call, in order, and how many lines at `count`. The first time that's the page's title and what has the focus, and
+// so it is when `doc` is another page. The lines are there until the narrator's next call. When nothing changed it costs
+// next to nothing, so it can be called each frame.
+//
+// Safety:
+// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+const RuinSpoken *ruin_narrator_update(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+
+// Says what `user` is on once more, with all it's in, as `ruin_narrator_update` gives lines: for a button that asks
+// "where am I?".
+//
+// Safety:
+// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+const RuinSpoken *ruin_narrator_read_focus(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+
+// Says the whole page from its top, a line for each thing on it, as `ruin_narrator_update` gives lines: for a button
+// that reads it out.
+//
+// Safety:
+// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+const RuinSpoken *ruin_narrator_read_page(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+
+// Forgets the page it follows, so that the next `ruin_narrator_update` starts from the title: for a player who turns the
+// voice on again. Its words stay.
+//
+// Safety:
+// `narrator` is null or a live narrator.
+RuinStatus ruin_narrator_restart(RuinNarrator *narrator);
+
+// Whether what the pointer is on is said too, for those who see a little and look with the mouse or a finger. It isn't
+// until this says so.
+//
+// Safety:
+// `narrator` is null or a live narrator.
+RuinChange ruin_narrator_set_follows_pointer(RuinNarrator *narrator, bool follow);
+
+// Says `to` in place of `word`, one of `ruin_narrator_words`, for a page in another language: "Schaltfläche" for
+// "button". `{1}` and `{2}` in a word are where numbers go. It fails with
+// `RUIN_ERROR_RANGE` for a word that isn't one of them.
+//
+// Safety:
+// `narrator` is null or a live narrator; `word` and `to` are readable.
+RuinChange ruin_narrator_set_word(RuinNarrator *narrator, RuinText word, RuinText to);
+
+// Every word of a narrator's own, in English, a line each: which is also what `ruin_narrator_set_word` calls it by.
+// Valid for as long as the library is loaded.
+RuinStr ruin_narrator_words(void);
+
 // domain --------------------------------------------------------------------------------------------------------------
 //
 // Each user's focus, and focus domains: documents that share it, apart from those that keep their own.

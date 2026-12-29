@@ -299,7 +299,7 @@ impl<'a> Builder<'a> {
         {
             return false;
         }
-        let node = run_style.node;
+        let node = run_style.of(t);
         let Some((found, style)) = self.plain_style(node) else {
             return false;
         };

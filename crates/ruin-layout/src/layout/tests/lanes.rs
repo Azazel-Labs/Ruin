@@ -471,6 +471,7 @@ fn plain_text_changes_skip_reading_the_run() {
             assert_eq!(a.content.text, b.content.text, "{what}");
             assert_eq!(a.content.runs, b.content.runs, "{what}");
             assert_eq!(a.content.run_styles, b.content.run_styles, "{what}");
+            assert!(a.nodes().eq(b.nodes()), "{what}");
         }
     }
 }

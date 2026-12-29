@@ -279,6 +279,38 @@ func the_games_own_values(view: Hud) -> void:
 	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
 
+## A page read aloud: `spoken` has what a screen reader would say of it. The project leaves Godot's text to speech off.
+func it_reads_aloud() -> void:
+	var view := RuinView.new()
+	view.gpu = false
+	view.read_aloud = true
+	var said := []
+	view.spoken.connect(func(text, interrupts, language): said.append([text, interrupts, language]))
+	view.load_html("<html lang=en><title>Pause</title><button id=resume>Resume</button><input id=music type=checkbox aria-label=Music>")
+	add_child(view)
+	view.size = Vector2(300, 200)
+	await frames(3)
+	check("a page says its title", said, [["Pause", true, "en"]])
+	said.clear()
+	view.focus_element("resume")
+	await frames()
+	check("and what has the focus", said, [["Resume, button", true, "en"]])
+	said.clear()
+	check("a word of its own", [view.set_voice_word("button", "Knopf"), view.set_voice_word("no such word", "x")], [true, false])
+	check("which is one of these", view.get_voice_words().has("button"), true)
+	view.read_focus()
+	check("where am I?", said.map(func(s): return s[0]), ["Resume, Knopf"])
+	said.clear()
+	view.read_page()
+	check("the whole page", said.map(func(s): return s[0]), ["Pause", "Resume, Knopf", "Music, check box, not checked"])
+	said.clear()
+	view.read_aloud = false
+	view.focus_element("music")
+	await frames()
+	check("not when it's off", said, [])
+	view.queue_free()
+
+
 func frames(n := 2) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -431,6 +463,7 @@ func play() -> void:
 	await frames()
 	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
 	check("text fields", [view.set_text_fields(32.0, 16.0, 48.0), view.set_text_fields(32.0, 16.0, 1.0), view.set_text_fields(48.0)], [true, false, true])
+	await frames()
 
 	# What the page drew, as shapes.
 	var shapes := view.get_shapes()
@@ -497,6 +530,7 @@ func play() -> void:
 	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
 	await the_games_own_values(view)
 	await a_script_is_its_page()
+	await it_reads_aloud()
 	view.page = PAGE
 	await frames()
 
@@ -525,6 +559,22 @@ func play() -> void:
 	view.page = PAGE
 	await frames()
 	heard.clear()
+
+	# An input method composes in the field, which has none of it until it's typed. As DisplayServer tells it, which has no
+	# input method without a window.
+	var typed: String = view.get_element_value("name")
+	click(view.position + Vector2(150, 145))
+	key(KEY_END)
+	view.call("_compose", "ni", 2)
+	await frames()
+	check("what's composed isn't typed yet", view.get_element_value("name"), typed)
+	key(KEY_NONE, "你".unicode_at(0))
+	view.call("_compose", "", 0)
+	await frames()
+	check("what's committed is, in its place", view.get_element_value("name"), typed + "你")
+	key(KEY_BACKSPACE)
+	await frames()
+	check("and is one character", view.get_element_value("name"), typed)
 
 	# A console's keyboard, on the page under the field: a click on a key types, and the field keeps the focus.
 	view.on_screen_keyboard = true

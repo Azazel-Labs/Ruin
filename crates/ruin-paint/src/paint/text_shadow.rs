@@ -62,11 +62,10 @@ impl Builder<'_> {
         let styles = self.styles;
         let (media, tree, animated) = (self.media, self.tree, self.animates(Animatable::TextShadow));
         let style_of = |s: u32| {
-            let run = t.content.run_styles.get(s as usize)?;
-            styles.get(run.node).filter(|st| {
+            let node = t.node_of(s)?;
+            styles.get(node).filter(|st| {
                 st.visibility == Visibility::Visible
-                    && (!st.text_shadow.is_empty()
-                        || animated && media.text_shadow_track(tree, styles, run.node).is_some())
+                    && (!st.text_shadow.is_empty() || animated && media.text_shadow_track(tree, styles, node).is_some())
             })
         };
         if !t
@@ -83,7 +82,7 @@ impl Builder<'_> {
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
         for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
-            let Some(style) = style_of(first.style) else {
+            let (Some(style), Some(node)) = (style_of(first.style), t.node_of(first.style)) else {
                 continue;
             };
             let skew = if t.content.run_styles[first.style as usize].synthetic_italic {
@@ -91,7 +90,6 @@ impl Builder<'_> {
             } else {
                 0.0
             };
-            let node = t.content.run_styles[first.style as usize].node;
             self.fade_to(t, fades, Some(node), first_cmd);
             let from = (line, shift);
             let size = first.size * self.engine.drawn(first.font).1;
@@ -123,10 +121,9 @@ impl Builder<'_> {
             }
         }
         for c in &cuts {
-            let Some(style) = style_of(c.style) else {
+            let (Some(style), Some(node)) = (style_of(c.style), t.node_of(c.style)) else {
                 continue;
             };
-            let node = t.content.run_styles[c.style as usize].node;
             self.fade_to(t, fades, Some(node), first_cmd);
             let skew = self.skew(t, c.style);
             let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {

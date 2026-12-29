@@ -46,9 +46,9 @@ impl Walk<'_> {
             align,
             align_width: across.w + 1e-3,
             frame,
-            upright: Vec::new(),
+            upright: Uprights::default(),
         };
-        t.upright = self.upright(&t);
+        t.upright = self.upright(&t).into();
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,
             None => self.out.texts.push(t),
@@ -63,7 +63,7 @@ impl Walk<'_> {
         let p = &*t.paragraph;
         let content = &*t.content;
         let mut out = Vec::new();
-        if content.run_styles.iter().all(|r| r.spacing.standing == Standing::Along) {
+        if content.runs.iter().all(|r| r.spacing.standing == Standing::Along) {
             return out;
         }
         for line in &p.lines {
@@ -80,7 +80,7 @@ impl Walk<'_> {
                 let first = k;
                 k += cluster(k);
                 let char_at = |g: &Glyph| content.text.get(g.cluster as usize..).and_then(|s| s.chars().next());
-                let (Some(run), Some(c)) = (content.run_styles.get(g.style as usize), char_at(&g)) else {
+                let (Some(run), Some(c)) = (content.runs.iter().find(|r| r.style == g.style), char_at(&g)) else {
                     continue;
                 };
                 // A soft hyphen a line breaks at is drawn as the run's hyphen.

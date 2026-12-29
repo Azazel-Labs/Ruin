@@ -126,9 +126,21 @@ const F_CODES: [&str; 24] = [
     "F18", "F19", "F20", "F21", "F22", "F23", "F24",
 ];
 
+/// The byte of `text` that UTF-16 unit `at` is in: its end, for one past it.
+pub fn byte_of(text: &str, at: i32) -> usize {
+    let (at, mut units) = (usize::try_from(at).unwrap_or(0), 0);
+    for (byte, c) in text.char_indices() {
+        units += c.len_utf16();
+        if at < units {
+            return byte;
+        }
+    }
+    text.len()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::key_names;
+    use super::{byte_of, key_names};
 
     #[test]
     fn unreal_keys_become_ui_events_names() {
@@ -147,5 +159,11 @@ mod tests {
         assert_eq!(k("Semicolon", "", false), ui(";", "Semicolon"));
         assert_eq!(k("F5", "", false), ui("F5", "F5"));
         assert_eq!(k("Gamepad_FaceButton_Bottom", "", false), ui("Unidentified", ""));
+    }
+
+    #[test]
+    fn a_caret_in_utf_16_is_one_in_bytes() {
+        assert_eq!([0, 1, 2, 3, 9].map(|at| byte_of("に𠮷a", at)), [0, 3, 3, 7, 8]);
+        assert_eq!(byte_of("", 1), 0);
     }
 }

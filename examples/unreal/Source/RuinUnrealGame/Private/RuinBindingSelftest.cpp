@@ -9,6 +9,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 #include "Ferreal/RuinView.h"
+#include "RuinInputMethod.h"
 
 void URuinBindingCheck::SetNick(const FString& Now)
 {
@@ -216,6 +217,28 @@ FString CheckRuinBinding(UWorld* World)
 	Page.Type(TEXT("volume"), TEXT("700"));
 	Need(Page.Did(), TEXT("Al to Grace;"));
 	Need(FString::FromInt(Game.Volume), TEXT("70"));
+
+	// An input method composes in the field, which has none of it until it's committed. By hand, as Windows would.
+	Page.View->FocusElement(TEXT("nick"));
+	Page.View->KeyInput(TEXT("End"), TEXT(""), true, false, 0);
+	Page.Frame();
+	Need(FString::FromInt(Page.View->TypingAt().Num()), TEXT("4"));
+	const TSharedRef<FRuinInputMethod> Method = MakeShared<FRuinInputMethod>(Page.View.Get());
+	Method->BeginComposition();
+	Method->SetTextInRange(0, 0, TEXT("ni"));
+	Page.Frame();
+	Need(Page.Did(), TEXT(""));
+	Method->SetTextInRange(0, 2, TEXT("\u4F60"));
+	Method->EndComposition();
+	Method->EndComposition();
+	Page.Frame();
+	Need(Page.Did(), TEXT("Grace to Grace\u4F60;"));
+	Method->BeginComposition();
+	Method->SetTextInRange(1, 0, TEXT("ha"));
+	Method->SetTextInRange(1, 2, TEXT(""));
+	Method->EndComposition();
+	Page.Frame();
+	Need(Page.Did(), TEXT(""));
 
 	// Another object takes over the page, and the first hears no more of it.
 	const TStrongObjectPtr<URuinBindingCheck> Second(NewObject<URuinBindingCheck>());

@@ -102,7 +102,7 @@ fn elements_in_the_first_line_inherit_from_it() {
         .iter()
         .filter(|g| t.content.text.as_bytes()[g.cluster as usize] != b'\n')
         .map(|g| {
-            let s = frame.styles.get(t.content.run_styles[g.style as usize].node).unwrap();
+            let s = frame.styles.get(t.node_of(g.style).unwrap()).unwrap();
             (&t.content.text[g.cluster as usize..][..1], s.color, g.size)
         })
         .collect();

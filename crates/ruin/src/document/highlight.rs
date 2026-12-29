@@ -209,11 +209,12 @@ fn elements<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
 ) -> impl Iterator<Item = (NodeId, Range<usize>)> + 'a {
-    let t = &layout.texts[l.text].content;
-    let first = t.runs.partition_point(|r| r.range.end <= l.range.start);
-    let runs = t.runs[first..].iter().take_while(|r| r.range.start < l.range.end);
+    let t = &layout.texts[l.text];
+    let all = &t.content.runs;
+    let first = all.partition_point(|r| r.range.end <= l.range.start);
+    let runs = all[first..].iter().take_while(|r| r.range.start < l.range.end);
     runs.filter_map(move |r| {
-        let node = t.run_styles.get(r.style as usize)?.node;
+        let node = t.node_of(r.style)?;
         let is = |shows: fn(&ComputedStyle) -> bool| styles.get(node).is_some_and(shows);
         let shown = match l.shows {
             Shows::All => true,

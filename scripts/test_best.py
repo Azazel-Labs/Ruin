@@ -101,6 +101,14 @@ class Costs(unittest.TestCase):
         self.assertFalse(self.compare(1_000_000, 1_200_000, held)[1])
 
 
+class Work(unittest.TestCase):
+    def test_it_goes_by_whole_runs_under_the_marks_names(self):
+        rows = [{"scene": "live-numbers", "library": "ruin-im", "allocations": 4.7, "bytes": 255264}, {"scene": "feed", "library": "ruin", "unavailable": "why"}]
+        with unittest.mock.patch("costs.bench", lambda root, *how: self.assertNotIn("--smoke", how) or rows):
+            self.assertEqual(costs.work("."), {"Live numbers (Ruin im), allocations": 5, "Live numbers (Ruin im), bytes": 255264})
+        self.assertLessEqual({"Live numbers (Ruin im), allocations", "Startup (Ruin), bytes"}, best.load()["counted"]["work"].keys())
+
+
 class Speed(unittest.TestCase):
     KEY = ("idle", "ruin")
 

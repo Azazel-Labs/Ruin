@@ -240,11 +240,14 @@ mod tests {
                 eprintln!("no GPU adapter: skipping the comparison");
                 return None;
             };
-            // Where `WGPU_ADAPTER_NAME` asks for WARP, which crashes on these pages. lavapipe runs these comparisons on a
-            // CPU already.
+            // Where `WGPU_ADAPTER_NAME` asks for Windows' own WARP, which crashes on these pages. lavapipe
+            // runs these comparisons on a CPU already.
             let info = device.adapter_info();
-            if crate::gpu::stand_in::is_warp(&info) {
-                eprintln!("{} is WARP: skipping the comparison", info.name);
+            if crate::gpu::stand_in::crashes(&info) {
+                eprintln!(
+                    "{} {} crashes on these: skipping the comparison",
+                    info.name, info.driver
+                );
                 return None;
             }
             renderer.set_backdrop(Some(wgpu::Color::WHITE));

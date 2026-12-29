@@ -762,7 +762,7 @@ impl Builder<'_> {
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
     pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
         let alike = self.alike_key(owner, run);
-        if let Some(c) = alike.and_then(|key| self.alike(key, owner, run.0)) {
+        if let Some(c) = alike.and_then(|key| self.alike(key, run.0)) {
             return Some(c);
         }
         let style = self.styles.get(owner).expect("owner style");
@@ -868,7 +868,7 @@ impl Builder<'_> {
         c.text.clear();
         c.text.push_str(&b.text);
         c.run_styles.clear();
-        c.run_styles.extend_from_slice(&b.styles);
+        c.run_styles.extend(b.styles.iter().map(|s| s.kept(owner)));
         c.spans.clear();
         c.spans.extend_from_slice(&b.spans);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
@@ -934,9 +934,9 @@ impl Builder<'_> {
         {
             return None;
         }
-        let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
+        let (run, style) = (old.runs[0].clone(), old.run_styles[0]);
         // Text drawn in another case, or with its spaces discarded, is made by reading it again.
-        if self.styles.get(style.node).is_none_or(|s| {
+        if self.styles.get(style.node.unwrap_or(leaf.owner)).is_none_or(|s| {
             s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
         }) {
             return None;
@@ -1134,9 +1134,9 @@ impl Builder<'_> {
         }
     }
 
-    pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (RunStyle, f32) {
+    pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (InlineStyle, f32) {
         let choice = self.engine.choose_for(style);
-        let run = RunStyle {
+        let run = InlineStyle {
             node,
             font: choice.font,
             synthetic_italic: choice.synthetic_italic,

@@ -28,6 +28,8 @@ CONTEXT = "Hopper"
 # Those of CI's checks that take a moment and need no build: nothing that fails one is checked in.
 FIRST = ("scripts/changes.py --check", "scripts/locks.py", "scripts/long-files.py", "scripts/update-quotes.py --check",
          "scripts/careful/best.py check", "scripts/llms.py", "examples/godot/csharp.py --check")
+# What only a change of these files can make fail, where a check takes longer than the others.
+ONLY = {"scripts/locks.py": re.compile(r"(^|/)(Cargo\.(toml|lock)|\.cargo/[^/]+)$|^scripts/locks\.py$")}
 
 
 def jobs_of(repo, run):
@@ -371,7 +373,10 @@ def check_in(root, also=()):
         mine = changes.git("rev-list", "--reverse", "origin/hopper..HEAD", root=root).split()
         if not mine:
             sys.exit("The hopper has all of this already")
+        files = changes.git("diff", "--name-only", "origin/hopper", "HEAD", root=root).splitlines()
         for script in FIRST:
+            if script in ONLY and not any(map(ONLY[script].search, files)):
+                continue
             if fails(root, script):
                 # What's wrong in the hopper already keeps nobody out of it.
                 with changes.checkout("origin/hopper", root) as tree:

@@ -241,9 +241,29 @@ impl BoxLayout {
     }
 }
 
-/// The style of one run of a text leaf.
-#[derive(Clone, Debug, PartialEq)]
+/// What drawing a run of a text needs of its style beside what's in the run ([`TextRun`]): every text on a page keeps
+/// one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunStyle {
+    /// The element whose computed style gives the run its color, unless it's the text's [owner](TextLayout::owner):
+    /// see [`TextLayout::node_of`]. Texts that differ in nothing but whose they are share one record so.
+    pub(crate) node: Option<NodeId>,
+    /// Of an inline box: the shares of its ascent and descent it's raised by once it's sized (see [`RunAlign`]).
+    pub(crate) shares: [f32; 2],
+    pub synthetic_italic: bool,
+}
+
+impl RunStyle {
+    /// The element whose computed style gives the run its color, in text `t`.
+    #[inline]
+    pub fn of(&self, t: &TextLayout) -> NodeId {
+        self.node.unwrap_or(t.owner)
+    }
+}
+
+/// The style of a run of inline content, as its text is put together.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InlineStyle {
     /// The element whose computed style gives the run its color.
     pub node: NodeId,
     pub font: FontId,
@@ -259,6 +279,17 @@ pub struct RunStyle {
     pub align: RunAlign,
     /// How its words and tabs are spaced (its tab size kept for its tabs' runs) and where it hyphenates.
     pub spacing: crate::text::RunSpacing,
+}
+
+impl InlineStyle {
+    /// What's kept of it with a text of `owner`'s.
+    pub(crate) fn kept(&self, owner: NodeId) -> RunStyle {
+        RunStyle {
+            node: Some(self.node).filter(|&n| n != owner),
+            shares: [self.align.ascent, self.align.descent],
+            synthetic_italic: self.synthetic_italic,
+        }
+    }
 }
 
 /// How `style`'s `text-fit` scales its lines; `None` for `none`.
@@ -358,7 +389,27 @@ pub struct TextLayout {
     pub frame: Frame,
     /// In vertical text, the glyphs that stand upright rather than turned with their lines, in order: drawn on
     /// the page as they are, not through [`TextLayout::turn`].
-    pub upright: Vec<Upright>,
+    pub upright: Uprights,
+}
+
+/// The upright glyphs of a vertical text ([`TextLayout::upright`]), of which most texts have none: as small as it can
+/// be then, as every text on a page is kept with one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Uprights(Option<Arc<Vec<Upright>>>);
+
+impl std::ops::Deref for Uprights {
+    type Target = [Upright];
+
+    #[inline]
+    fn deref(&self) -> &[Upright] {
+        self.0.as_ref().map_or(&[], |u| u)
+    }
+}
+
+impl From<Vec<Upright>> for Uprights {
+    fn from(u: Vec<Upright>) -> Uprights {
+        Uprights((!u.is_empty()).then(|| Arc::new(u)))
+    }
 }
 
 /// A glyph of vertical text that stands upright (CSS `text-orientation`, `text-combine-upright`).
@@ -498,6 +549,18 @@ impl<T> From<Arc<T>> for Held<T> {
 }
 
 impl TextLayout {
+    /// The element whose computed style colors its runs of style `style`.
+    #[inline]
+    pub fn node_of(&self, style: u32) -> Option<NodeId> {
+        self.content.run_styles.get(style as usize).map(|r| r.of(self))
+    }
+
+    /// The elements that [`TextLayout::node_of`] has, by style.
+    #[inline]
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + Clone + '_ {
+        self.content.run_styles.iter().map(|r| r.of(self))
+    }
+
     /// How far to move a line's glyphs (from the paragraph) right to align them.
     #[inline]
     pub fn shift(&self, line: &Line) -> f32 {
@@ -598,6 +661,15 @@ impl InlineText {
     #[inline]
     pub fn has_boxes(&self) -> bool {
         self.runs.iter().any(|r| r.inline_box.is_some())
+    }
+
+    /// Whether it's nothing but an inline box, such as a button alone on its line. A page can have thousands alike, so
+    /// they share one, and none is kept to be filled with another text.
+    #[inline]
+    pub(crate) fn is_box(&self) -> bool {
+        matches!(&self.runs[..], [run] if run.inline_box.is_some() && run.range.len() == self.text.len())
+            && self.run_styles.len() == 1
+            && self.spans.is_empty()
     }
 }
 

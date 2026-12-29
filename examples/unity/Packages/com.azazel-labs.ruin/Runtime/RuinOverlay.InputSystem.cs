@@ -24,6 +24,7 @@ namespace Ruin.Unity
             public Key key; // None for a character
             public bool down;
             public char character;
+            public string composed; // null but for what an input method composes
         }
 
         readonly List<Typed> typed = new List<Typed>();
@@ -59,6 +60,11 @@ namespace Ruin.Unity
                 {
                     typed.Add(new Typed { keyboard = keyboard, character = unit });
                 }
+            }
+            else if (e.IsA<IMECompositionEvent>())
+            {
+                string text = ((IMECompositionEvent*)e.data)->compositionString.ToString();
+                typed.Add(new Typed { keyboard = keyboard, composed = text });
             }
             else if (e.IsA<StateEvent>() || e.IsA<DeltaStateEvent>())
             {
@@ -222,6 +228,12 @@ namespace Ruin.Unity
         {
             foreach (var t in typed)
             {
+                if (t.composed != null)
+                {
+                    Compose(doc, t.composed);
+                    repeatAt = float.PositiveInfinity;
+                    continue;
+                }
                 if (t.key == Key.None)
                 {
                     SendCharacter(doc, t.character, mods);
@@ -229,6 +241,10 @@ namespace Ruin.Unity
                 }
                 uint mod = Modifier(t.key);
                 mods = t.down ? mods | mod : mods & ~mod;
+                if (t.down && Composing)
+                {
+                    continue;
+                }
                 SendKey(doc, t, t.down ? RuinPress.Down : RuinPress.Up);
                 if (t.down && mod == 0)
                 {
@@ -248,6 +264,10 @@ namespace Ruin.Unity
                 SendKey(doc, repeating, RuinPress.Held);
             }
         }
+
+        static void UseIme(bool on) => Keyboard.current?.SetIMEEnabled(on);
+
+        static void PlaceIme(Vector2 at) => Keyboard.current?.SetIMECursorPosition(at);
 
         void SendKey(Document doc, Typed t, RuinPress press)
         {

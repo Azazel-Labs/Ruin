@@ -69,7 +69,7 @@ ruin spec                                                             the suppor
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
 requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
 renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
-llvmpipe), which spends minutes compiling the paint shader, and in WARP's case crashes on it.
+llvmpipe), which spends minutes compiling the paint shader. The WARP in Windows crashes on it.
 Rust apps enable `window-software` instead for a window
 without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
@@ -1078,7 +1078,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   ([below](#a-web-page-that-screen-readers-read)), and an engine reads the tree through
   [the C API](engines.md#screen-readers). Live regions (`aria-live`, `role="status"`, `alert` or `log`) are announced as
   they change; where nothing does that from the tree, an `Announcer` says what to announce, by `aria-atomic`,
-  `aria-relevant` and `aria-busy`. `Document::access_revision` differs once the tree may, so that a host builds it only
+  `aria-relevant` and `aria-busy`. Where no screen reader can read the page, such as on a console, a `Narrator` gives lines of
+  text for [a voice of the game's own](engines.md#a-voice-of-the-games-own) to say. `Document::access_revision` differs once the tree may, so that a host builds it only
   then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
@@ -3064,15 +3065,34 @@ When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_
 `ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
 so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
 
-A Windows PC without a graphics driver still has an adapter: WARP, the CPU standing in for a GPU. Its shader compiler
-crashes on most of Ruin's pages, which ends the program, so ask before you make a renderer, and draw on the CPU there.
-Ruin's own window does this by itself, and `ruin::gpu::headless_device` returns `None`:
+A Windows PC without a graphics driver still has an adapter: WARP, the CPU standing in for a GPU. The shader compiler of the
+one in Windows crashes on most of Ruin's pages, which ends the program, so ask before you make a renderer, and draw on the
+CPU there. Ruin's own window does this by itself, and `ruin::gpu::headless_device` returns `None`:
 
 ```rust
 if ruin::gpu::is_cpu_adapter(&adapter.get_info()) {
     // Draw with `ruin::paint::cpu::Renderer` instead.
 }
 ```
+
+Microsoft ships a newer WARP apart from Windows, which draws every page. Ruin's CPU renderer is the simpler way: it needs
+no file, starts sooner, and draws most pages faster. A program that has to draw with the GPU renderer on such a PC, for a
+scene of its own around the page, say, can bring that WARP along. Turn on `precompiled` too (below), as it takes much longer
+to start when the shaders are compiled there:
+
+1. Get the NuGet package [`Microsoft.Direct3D.WARP`](https://www.nuget.org/packages/Microsoft.Direct3D.WARP), 1.0.23 or
+   newer. Its license says what you may do with it and what your own license has to say: read it before you ship the file.
+2. Put `d3d10warp.dll` from its `build/native/bin/x64` (or `arm64`, as your program is) in a folder `WARP` beside your
+   program's `.exe`, not in the `.exe`'s own folder.
+
+`ruin::gpu::headless_device` and Ruin's own window load it from there, and the environment variable `RUIN_WARP` can name
+another by its full path. The window still draws with the CPU renderer unless you ask for `Renderer::Gpu`. A program that
+makes the wgpu instance itself loads the file first, by its full path, with Windows' `LoadLibraryExW`: Direct3D takes the
+one that's loaded over its own. `adapter.get_info().driver` says which it is: `1.0.23.0` is Microsoft's package, and
+`10.0` and up is Windows' own.
+
+WARP 1.0.21 to 1.0.23 drops the device at a fragment shader that returns inside an `if` where depth is tested, if FXC,
+wgpu's default, compiled it. Ruin's shaders don't; give your scene's one `return` at its end, or compile them with DXC.
 
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 

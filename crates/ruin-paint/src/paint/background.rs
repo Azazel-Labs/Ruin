@@ -444,10 +444,8 @@ impl<'a> Builder<'a> {
         for (a, b) in glyph_runs(p) {
             let first = p.glyphs[a];
             let shown = t
-                .content
-                .run_styles
-                .get(first.style as usize)
-                .and_then(|r| self.styles.get(r.node))
+                .node_of(first.style)
+                .and_then(|n| self.styles.get(n))
                 .is_some_and(|s| s.visibility == Visibility::Visible);
             if !shown {
                 continue;

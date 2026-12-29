@@ -218,3 +218,34 @@ fn the_last_entry_naming_a_property_wins() {
     assert_eq!(t.of(Animatable::Color).map(|t| t.duration), Some(1.0));
     assert_eq!(Transitions::initial().of(Animatable::Color), None);
 }
+
+#[test]
+fn a_property_the_list_does_not_name_does_not_transition() {
+    let lists: [&[TransitionProperty]; 6] = [
+        &[],
+        &[TransitionProperty::All],
+        &[TransitionProperty::One(Animatable::Place)],
+        &[
+            TransitionProperty::FontSize,
+            TransitionProperty::One(Animatable::Opacity),
+        ],
+        &[
+            TransitionProperty::Many(Arc::from(Animatable::RADII)),
+            TransitionProperty::Display,
+        ],
+        &[TransitionProperty::One(Animatable::Color), TransitionProperty::All],
+    ];
+    for property in lists {
+        let t = Transitions {
+            property: property.into(),
+            duration: Arc::from([1.0]),
+            behavior: Arc::from([TransitionBehavior::AllowDiscrete]),
+            ..Transitions::initial()
+        };
+        for p in Animatable::ALL {
+            let named = t.named() & p.bit() != 0;
+            assert_eq!(named, t.of(p).is_some(), "{p:?} in {property:?}");
+            assert_eq!(named, t.covers(p), "{p:?} in {property:?}");
+        }
+    }
+}

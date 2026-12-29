@@ -55,6 +55,10 @@ namespace Ruin.Unity
             "color. Turn it off for a game that has settings of its own for them.")]
         public bool followUserSettings = true;
 
+        [Tooltip("Raise Spoken with what a screen reader would say of the page, for a voice of the game's own to read it to a " +
+            "player who has no reader.")]
+        public bool readAloud = false;
+
         [Header("Look")]
         [Tooltip("The page's light, as a multiple of its colors: over 1, bright parts glow through the camera's bloom.")]
         [Min(0)]
@@ -107,6 +111,21 @@ namespace Ruin.Unity
         /// <summary>Raised for each event of the page's event log, before each update: activations, presses, keys.</summary>
         public event Action<RuinEvent> PageEvent;
 
+        /// <summary>
+        /// Raised for each line a voice is to say, while <see cref="readAloud"/> is on: what the focus comes to, what the
+        /// player changes and what the page announces.
+        /// </summary>
+        public event Action<Spoken> Spoken;
+
+        /// <summary>What finds those lines: it can say them in the page's language, or follow the pointer too.</summary>
+        public Narrator Narrator => voice.Narrator;
+
+        /// <summary>Says again what the player is on, for a button that asks "where am I?".</summary>
+        public void ReadFocus() => RuinVoice.Say(Narrator.ReadFocus(Document), Spoken);
+
+        /// <summary>Reads the whole page out from its top.</summary>
+        public void ReadPage() => RuinVoice.Say(Narrator.ReadPage(Document), Spoken);
+
         /// <summary>How the panel is bent now, in degrees: as its page says, or else <see cref="curve"/>.</summary>
         public float Curve => pageBend?.curve ?? curve;
 
@@ -130,6 +149,7 @@ namespace Ruin.Unity
         static bool saidWhy;
 
         readonly RuinTextures textures = new RuinTextures();
+        readonly RuinVoice voice = new RuinVoice();
         Model model;
         OwnPage own;
         (float curve, RuinBend bend)? pageBend;
@@ -189,6 +209,7 @@ namespace Ruin.Unity
             Painter?.Dispose();
             Painter = null;
             textures.Clear();
+            voice.Dispose();
         }
 
         // After the game's scripts have moved the panel.
@@ -230,6 +251,7 @@ namespace Ruin.Unity
             uint width = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.x * resolution), 1);
             uint height = (uint)Mathf.Max(Mathf.RoundToInt(pageSize.y * resolution), 1);
             var damage = doc.Update(width, height, resolution);
+            voice.Follow(doc, readAloud, Spoken);
             pageBend = PageBend(doc);
             bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;
             if (Painter != null && !Painter.IsIntact)

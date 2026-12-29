@@ -343,6 +343,17 @@ class First(Repos):
         self.git("push", "--quiet", "origin", "HEAD:refs/heads/hopper")
         self.assertEqual(self.check_in("b.txt"), self.git("rev-parse", "HEAD"))
 
+    def test_lock_files_are_read_only_where_one_can_be_stale(self):
+        def ran(name):
+            with unittest.mock.patch.object(hopper, "fails", return_value=False) as fails:
+                self.check_in(name)
+            scripts = [call.args[1] for call in fails.call_args_list]
+            self.assertEqual([s for s in hopper.FIRST if s != "scripts/locks.py"], [s for s in scripts if s != "scripts/locks.py"])
+            return "scripts/locks.py" in scripts
+
+        self.assertFalse(ran("a.txt") or ran("docs/Cargo.toml.md"))
+        self.assertTrue(ran("examples/a/Cargo.toml") and ran("examples/a/Cargo.lock") and ran("examples/a/.cargo/config.toml"))
+
 
 class Back(Repos):
     def came_to(self, mine):

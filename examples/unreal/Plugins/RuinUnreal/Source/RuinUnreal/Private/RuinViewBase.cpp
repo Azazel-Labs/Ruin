@@ -426,6 +426,11 @@ void URuinViewBase::HandlerCalled(const FString& Name, const FString& Args)
 	Called.Emplace(Name, Args);
 }
 
+void URuinViewBase::Said(const FString& Text, bool bInterrupts, const FString& Language)
+{
+	ToSay.Add({Text, Language, bInterrupts});
+}
+
 TArray<uint8> URuinViewBase::ReadFile(const FString& Path)
 {
 	TArray<uint8> Bytes;
@@ -556,6 +561,11 @@ void URuinViewBase::RunHandlers()
 		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Call.Value), Args);
 		const FRuinHandler Handler = Handlers.FindRef(Call.Key);
 		Handler.ExecuteIfBound(Args);
+	}
+	const TArray<FLine> Lines = MoveTemp(ToSay);
+	for (const FLine& Line : Lines)
+	{
+		OnSpoken.Broadcast(Line.Text, Line.bInterrupts, Line.Language);
 	}
 }
 

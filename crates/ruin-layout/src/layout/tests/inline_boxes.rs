@@ -380,7 +380,7 @@ fn a_line_of_one_box_after_others_is_as_it_is_alone() {
     }
     let lines = |p: &Page| -> Vec<(TextLayout, NodeId)> {
         let boxed = p.result.texts.iter().filter(|t| t.content.has_boxes());
-        boxed.map(|t| (t.clone(), t.content.run_styles[0].node)).collect()
+        boxed.map(|t| (t.clone(), t.node_of(0).unwrap())).collect()
     };
     // Each twice running, then all once more, in the other order.
     let twice = cards.iter().flat_map(|c| [c, c]).chain(cards.iter().rev());
@@ -402,12 +402,96 @@ fn a_line_of_one_box_after_others_is_as_it_is_alone() {
         assert_eq!(t.content.runs, one.content.runs, "{card}");
         let places = |t: &TextLayout| -> Vec<[f32; 2]> { t.paragraph.glyphs.iter().map(|g| [g.x, g.y]).collect() };
         assert_eq!(places(t), places(&one), "{card}");
-        let but_whose = |t: &TextLayout| {
-            let mut s = t.content.run_styles[0].clone();
-            s.node = all.tree.root();
-            s
+        assert_eq!(t.content.run_styles, one.content.run_styles, "{card}");
+    }
+}
+
+/// Boxes of one size that are alone on their lines share what's kept of their lines, each with an element of its own;
+/// restyling some, or changing what's in them, leaves the others as they were.
+#[test]
+fn boxes_alone_on_their_lines_share_their_text() {
+    let card = |i: usize| {
+        format!(
+            r#"<div class="card"><p>a</p><b id="b{i}">{}</b></div>"#,
+            if i == 5 { "wide one" } else { "x" }
+        )
+    };
+    let html: String = (0..12).map(card).collect();
+    let css = "body { margin: 0; width: 300px } p { margin: 0 } b { display: inline-block; padding: 2px }";
+    let vp = fixed(400.0, 3000.0);
+    let (mut tree, atoms, plain) = styled(&html, css, vp);
+    let (_, _, two) = styled(&html, &format!("{css} #b2, #b9 {{ padding: 9px }}"), vp);
+    let find = |tree: &Tree, id: &str| {
+        let a = atoms.get(id).unwrap();
+        let mut all = tree.descendants(tree.root());
+        all.find(|&n| tree.element(n).is_some_and(|e| e.id == Some(a))).unwrap()
+    };
+    let (b2, b9) = (find(&tree, "b2"), find(&tree, "b9"));
+    let inner = tree.children(find(&tree, "b7")).next().unwrap();
+    // How many records its lone boxes have between them.
+    let records = |l: &LayoutResult| {
+        let of_boxes = l.texts.iter().filter(|t| t.content.has_boxes());
+        let at: Vec<_> = of_boxes
+            .inspect(|t| assert_eq!(t.node_of(0), Some(t.owner)))
+            .map(|t| t.content.as_ptr())
+            .collect();
+        assert_eq!(at.len(), 12);
+        at.iter().collect::<std::collections::HashSet<_>>().len()
+    };
+    let mut engine = TextEngine::new();
+    let mut live = Layouter::default();
+    let mut last = live.layout(&tree, &atoms, &plain, &mut engine, vp, None);
+    assert_eq!(records(&last), 2);
+    let (mut texts, mut moved) = (Vec::new(), Vec::new());
+    for (f, (styles, text)) in [
+        (&two, None),
+        (&two, Some("longer")),
+        (&plain, None),
+        (&plain, Some("x")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let changed = match text {
+            Some(s) => {
+                let NodeKind::Text(t) = &mut tree.get_mut(inner).unwrap().kind else {
+                    panic!("text")
+                };
+                t.set(s);
+                vec![inner]
+            }
+            None => vec![b2, b9],
         };
-        assert!(but_whose(t) == but_whose(&one), "{card}");
+        texts.clear();
+        let new = live.update(
+            &tree,
+            &atoms,
+            styles,
+            &mut engine,
+            vp,
+            &changed,
+            &mut last,
+            &mut moved,
+            &mut texts,
+        );
+        if let Some(new) = new {
+            live.recycle(std::mem::replace(&mut last, new));
+        }
+        moved.clear();
+        let fresh = layout(&tree, &atoms, styles, &mut TextEngine::new(), vp);
+        assert_same_layout(&last, &fresh, &format!("step {f}"));
+        assert!(records(&last) <= 5, "step {f}");
+        assert_eq!(
+            records(&fresh),
+            if f == 1 {
+                4
+            } else if f == 3 {
+                2
+            } else {
+                3
+            },
+            "step {f}"
+        );
     }
 }
 
@@ -457,13 +541,9 @@ fn a_text_after_others_alike_is_as_it_is_alone() {
             assert_eq!(places(t), places(one), "{card}");
             assert_eq!(t.content.run_styles.len(), one.content.run_styles.len(), "{card}");
             let plain = t.content.spans.is_empty();
-            assert!(
-                !plain || t.content.run_styles.iter().all(|s| s.node == t.owner),
-                "{card}"
-            );
+            assert!(!plain || t.nodes().all(|n| n == t.owner), "{card}");
             for (a, b) in t.content.run_styles.iter().zip(one.content.run_styles.iter()) {
-                let mut a = a.clone();
-                a.node = b.node;
+                let a = RunStyle { node: b.node, ..*a };
                 assert!(a == *b, "{card}");
             }
         }

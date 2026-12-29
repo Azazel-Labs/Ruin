@@ -395,16 +395,13 @@ impl<'a> Placer<'a> {
         let (tree, layout) = (self.tree, self.layout);
         let mut out: Vec<(usize, Range<usize>)> = Vec::new();
         for (k, t) in layout.texts.iter().enumerate().take(j + 1).skip(i) {
-            let t = &t.content;
+            let runs = &t.content.runs;
             let start = if k == i { from } else { 0 };
-            let end = if k == j { to } else { t.text.len() };
-            let first = t.runs.partition_point(|run| run.range.end <= start);
-            for run in t.runs[first..].iter().take_while(|run| run.range.start < end) {
+            let end = if k == j { to } else { t.content.text.len() };
+            let first = runs.partition_point(|run| run.range.end <= start);
+            for run in runs[first..].iter().take_while(|run| run.range.start < end) {
                 let r = run.range.start.max(start)..run.range.end.min(end);
-                let own = t
-                    .run_styles
-                    .get(run.style as usize)
-                    .is_some_and(|s| !made(tree, s.node));
+                let own = t.node_of(run.style).is_some_and(|n| !made(tree, n));
                 if !own || r.is_empty() {
                     continue;
                 }
@@ -555,10 +552,8 @@ impl Block {
 
 /// Whether the user can see any of text `t`.
 fn visible(styles: &Styles, t: &TextLayout) -> bool {
-    t.content
-        .run_styles
-        .iter()
-        .any(|r| styles.get(r.node).is_some_and(|s| s.visibility == Visibility::Visible))
+    t.nodes()
+        .any(|n| styles.get(n).is_some_and(|s| s.visibility == Visibility::Visible))
 }
 
 impl Document {

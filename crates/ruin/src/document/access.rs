@@ -31,6 +31,7 @@ pub(crate) mod lint;
 mod live;
 mod mirror;
 mod name;
+mod narrator;
 mod own;
 mod role;
 mod table;
@@ -42,6 +43,7 @@ pub use kit::{accesskit_id, from_accesskit_id, kit_role};
 pub use lint::MIN_TARGET;
 pub use live::{Announcement, Announcer};
 pub use mirror::AccessMirror;
+pub use narrator::{Narrator, Spoken};
 pub use role::{Role, role_names};
 pub use table::TablePlace;
 

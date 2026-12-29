@@ -1017,7 +1017,7 @@ impl Walk<'_> {
                 align: leaf.align,
                 align_width: rect.w + 1e-3,
                 frame: Frame::Page,
-                upright: Vec::new(),
+                upright: Uprights::default(),
             };
             match self.out.texts.get_mut(index) {
                 Some(old) => *old = t,
@@ -1040,7 +1040,7 @@ impl Walk<'_> {
             align,
             align_width: rect.w + 1e-3,
             frame: Frame::Page,
-            upright: Vec::new(),
+            upright: Uprights::default(),
         };
         match self.out.texts.get_mut(index) {
             Some(old) => *old = t,
@@ -1050,8 +1050,8 @@ impl Walk<'_> {
     }
 }
 
-/// Whether two contents of a text are styled by the same nodes, in its runs and spans, so its paint can be
-/// patched from one to the other.
+/// Whether two contents of texts with one owner are styled by the same nodes, in their runs and spans, so the paint can
+/// be patched from one to the other.
 pub fn same_nodes(a: &InlineText, b: &InlineText) -> bool {
     a.run_styles
         .iter()

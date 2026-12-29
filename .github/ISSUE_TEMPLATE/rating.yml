@@ -56,6 +56,7 @@ body:
         - Apple Vision Pro
         - Meta Ray-Ban Display
         - Even Realities G2
+        - Nintendo DS
         - Nintendo 3DS
         - PS Vita
         - Sony PSP
@@ -68,6 +69,7 @@ body:
         - Raspberry Pi Pico
         - Flipper Zero
         - TI-89
+        - NumWorks
         - Pebble
         - Electronic paper
     validations:

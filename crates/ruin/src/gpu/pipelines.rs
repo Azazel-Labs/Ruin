@@ -240,7 +240,8 @@ impl Pipelines {
     /// its parts.
     fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         profiling::scope!("ruin create pipelines");
-        let paint = self.paint(device, format);
+        let mut paint = self.paint(device, format);
+        paint.shaders.waited_for = true;
         let (whole, first) = both(&paint, || compile_whole(&paint), || self.compile_first(&paint, false));
         _ = self.first.set(Some(first));
         _ = self.whole.set(Some(whole));

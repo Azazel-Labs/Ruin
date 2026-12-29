@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use bevy_ruin::bind::{Bind, calls};
 use bevy_ruin::ruin::document::{Input, Key};
-use bevy_ruin::{RuinPage, RuinPageOf, RuinPanel, RuinPlugin, User};
+use bevy_ruin::{RuinPage, RuinPageOf, RuinPanel, RuinPlugin, RuinSpoken, User};
 
 #[derive(Component, Bind)]
 struct Shop {
@@ -92,6 +92,37 @@ fn a_component_is_what_its_page_shows_and_calls() {
     assert_eq!(app.world().get::<Shop>(page).unwrap().gold, 8);
     assert_eq!(text(&mut app, page), "8 gold Rope Buy");
     assert_eq!(app.world().resource::<Changes>().0, before + 1);
+}
+
+/// A page read aloud says its title, then what the focus comes to, and nothing in between.
+#[test]
+fn a_page_is_read_aloud() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), RuinPlugin::default()));
+    let html = "<title>Pause</title><button>Resume</button>";
+    let mut ruin = RuinPage::from_html("pause.html", html);
+    ruin.read_aloud = true;
+    let page = app.world_mut().spawn((ruin, RuinPanel::default())).id();
+    let said = |app: &mut App| {
+        app.update();
+        let mut messages = app.world_mut().resource_mut::<Messages<RuinSpoken>>();
+        let lines: Vec<_> = messages
+            .drain()
+            .map(|m| (m.page, m.said.text, m.said.interrupts))
+            .collect();
+        lines
+    };
+    assert_eq!(said(&mut app), [(page, "Pause".into(), true)]);
+    assert_eq!(said(&mut app), []);
+
+    let mut there = app.world_mut().get_mut::<RuinPage>(page).unwrap();
+    let tab = Input::Nav {
+        key: Key::Tab,
+        down: true,
+        shift: false,
+    };
+    there.doc_mut().unwrap().input(User::FIRST, tab);
+    assert_eq!(said(&mut app), [(page, "Resume, button".into(), true)]);
 }
 
 fn text(app: &mut App, page: Entity) -> String {

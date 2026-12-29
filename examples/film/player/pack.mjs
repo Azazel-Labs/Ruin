@@ -53,12 +53,29 @@ const text = (bytes) => {
 };
 const pack = (bytes) => gzipSync(bytes, { level: constants.Z_BEST_COMPRESSION });
 const packed = pack(bytes);
+// In parts of 1%, for the bar the page shows as it arrives. Each is a multiple of 7 bytes long, so whole characters hold it.
+const size = Math.ceil(packed.length / 100 / 7) * 7;
+const parts = Array.from({ length: Math.ceil(packed.length / size) }, (_, i) => packed.subarray(i * size, (i + 1) * size));
+// What the page says until then, in each language: words it has before the film does.
+const says = ["The secret life of a button", "Loading the film", "Getting the film ready"];
+const languages = fs.readFileSync(path.join(here, "../words/languages.txt"), "utf8").trim().split("\n").map((l) => l.split(" ")[0]);
+const loading = languages.filter((code) => code === "en" || !process.env.FILM_ENGLISH).map((code) => {
+  if (code === "en") return [code, says];
+  const lines = fs.readFileSync(path.join(here, `../words/${code}.txt`), "utf8").split("\n");
+  return [code, says.map((english) => {
+    const line = lines.find((l) => l.startsWith(`${english} => `));
+    if (!line) throw new Error(`words/${code}.txt has no words for ${english}`);
+    return line.slice(english.length + 4).trim();
+  })];
+});
 const glue = fs.readFileSync(path.join(work, "film.js"), "utf8").replaceAll("</script", "<\\/script");
 const page = fs.readFileSync(path.join(here, "page.html"), "utf8")
   .replace("/*LICENSE*/", () => fs.readFileSync(path.join(here, "../emoji-LICENSE.txt"), "utf8").trim())
   .replace("/*WORDS*/", () => process.env.FILM_ENGLISH ? "" : `Its other languages have fonts of their own (examples/film/words).\n\n${fs.readFileSync(path.join(here, "../words/OFL.txt"), "utf8").trim().replace(/-{2,}/g, "")}`)
   .replace("/*GLUE*/", () => glue)
-  .replace("/*WASM*/", () => text(packed))
+  .replace("/*PARTS*/", () => parts.length)
+  .replace("/*WASM*/", () => parts.map((part) => `<script type="application/octet-stream">${text(part)}</script><script>film_parts.here();</script>`).join("\n"))
+  .replace("/*LOADING*/", () => loading.map(([code, words]) => `${JSON.stringify(code)}: ${JSON.stringify(words)}`).join(", "))
   .replace("/*AWAKE*/", () => text(pack(fs.readFileSync(path.join(here, "awake.mp4")))));
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, page);

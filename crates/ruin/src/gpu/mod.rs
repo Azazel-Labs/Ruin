@@ -28,6 +28,7 @@ mod backdrop;
 pub(crate) mod capture;
 mod external;
 mod fx;
+mod fxc;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod live;
@@ -40,6 +41,7 @@ mod records;
 mod release;
 mod retained;
 mod scissor;
+mod stages;
 pub(crate) mod stand_in;
 mod view3d;
 pub use pictures::wanted_limits;
@@ -337,9 +339,14 @@ impl Renderer {
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
     ///
-    /// Not for WARP, the CPU that stands in for a GPU on a Windows PC without a graphics driver: its shader compiler
-    /// crashes on most pages, which ends the program, so a renderer made there says so once on standard error. Ask
-    /// [`is_cpu_adapter`] first, and draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
+    /// On Direct3D 12 it can take minutes, and this waits for all of it: unless wgpu finds Microsoft's DXC, it compiles
+    /// with FXC, the old compiler Windows has. Then this says so on standard error before it starts. Turn on the feature
+    /// `precompiled`, which compiles the shaders as your program builds, and make the device with [`wanted_features`];
+    /// or use [`Renderer::new_in_background`], and show something else until it's ready.
+    ///
+    /// Not for the WARP in Windows, the CPU that stands in for a GPU on a PC without a graphics driver: its shader
+    /// compiler crashes on most pages, which ends the program, so a renderer made there says so once on standard error.
+    /// Ask [`is_cpu_adapter`] first, and draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
         Renderer::with_blend(device, format, Blend::Srgb)
     }
@@ -363,7 +370,7 @@ impl Renderer {
                 "blending in linear light takes an sRGB or a float target format, not {format:?}"
             ),
         }
-        stand_in::warn_of_warp(device);
+        stand_in::warn_of_crashes(device);
         Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
     }
 
@@ -392,7 +399,7 @@ impl Renderer {
             !is_srgb(format),
             "Ruin blends in sRGB: use a non-sRGB target format or view"
         );
-        stand_in::warn_of_warp(device);
+        stand_in::warn_of_crashes(device);
         Renderer::with_pipelines(
             device,
             format,

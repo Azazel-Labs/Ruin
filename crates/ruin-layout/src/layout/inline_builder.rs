@@ -8,7 +8,7 @@ pub(crate) struct InlineBuilder {
     pub(crate) text: String,
     /// Run starts: byte offset, style index and font size.
     pub(crate) starts: Vec<(usize, u32, f32)>,
-    pub(crate) styles: Vec<RunStyle>,
+    pub(crate) styles: Vec<InlineStyle>,
     pub(crate) spans: Vec<InlineSpan>,
     /// Where its inline boxes are: the byte offset of each one's U+FFFC, in order.
     pub(crate) boxes: Vec<usize>,
@@ -34,7 +34,7 @@ pub(crate) struct InlineBuilder {
 }
 
 impl InlineBuilder {
-    pub(crate) fn begin(&mut self, (s, size): (RunStyle, f32)) {
+    pub(crate) fn begin(&mut self, (s, size): (InlineStyle, f32)) {
         let i = match self.styles.iter().position(|x| *x == s) {
             Some(i) => i,
             None => {
@@ -50,7 +50,7 @@ impl InlineBuilder {
         }
     }
 
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
+    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (InlineStyle, f32)) {
         // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
         let soft_hyphens = style.0.spacing.hyphen.is_some();
         let letter = |b: &mut InlineBuilder, c: char| match c {
@@ -118,7 +118,7 @@ impl InlineBuilder {
 
     /// An inline box, in the font and size of the text it's in (its line is at least as tall as that text's): a
     /// U+FFFC that is a run of its own.
-    pub(crate) fn inline_box(&mut self, node: NodeId, style: (RunStyle, f32)) {
+    pub(crate) fn inline_box(&mut self, node: NodeId, style: (InlineStyle, f32)) {
         self.begin(style);
         self.objects.push(node);
         self.boxes.push(self.text.len());
@@ -127,7 +127,7 @@ impl InlineBuilder {
         self.in_word = false;
     }
 
-    pub(crate) fn line_break(&mut self, style: (RunStyle, f32)) {
+    pub(crate) fn line_break(&mut self, style: (InlineStyle, f32)) {
         self.trim_collapsible_tail();
         self.begin(style);
         self.text.push('\n');

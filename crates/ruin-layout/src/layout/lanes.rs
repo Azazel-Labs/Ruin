@@ -282,7 +282,7 @@ impl Built {
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
             || styles
-                .get(old.run_styles[0].node)
+                .get(before.nodes().next()?)
                 .is_none_or(|s| s.text_transform != TextTransform::None)
         {
             return None;

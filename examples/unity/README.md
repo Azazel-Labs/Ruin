@@ -20,6 +20,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
   - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/PageReader.cs`: the page for screen readers (see [Screen readers](#screen-readers)).
+  - `Runtime/RuinVoice.cs`: the page read aloud (see [A voice of the game's own](#a-voice-of-the-games-own)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -246,6 +247,9 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
 - Touches, as touches, each finger its own pointer. The old Input Manager's mouse simulation of them is turned off.
 - Keys and text, with the characters the user's layout types. Copy and cut put the page's selection on
   `GUIUtility.systemCopyBuffer`, and paste types it in: set `ReadClipboard` and `WriteClipboard` to use another.
+- Chinese, Japanese and Korean, through the system's input method: what's being composed shows in the field as it goes, and
+  the candidates open under the caret. It's on only while a field is typed into, and never for a password. The tests
+  send compositions as Unity would; nobody has typed one with a real input method yet.
 - Gamepads: south activates, east goes back, the bumpers step through the Tab order, and the d-pad and left stick move
   the focus. In the old Input Manager the d-pad and sticks are axes, which a default project doesn't define for the
   joystick alone: set `padHorizontalAxis` and `padVerticalAxis` to axes of your own there.
@@ -264,7 +268,7 @@ cover it, and before bloom and tonemapping. In a pipeline of your own, call `Rui
   submits the field. On a console it opens Ruin's keyboard, on the page, which a gamepad types on. The component's
   `keyboard` setting chooses one of them for every device.
 
-Not yet: IME composition (`ruin_document_compose`), and the mouse cursor the page asks for (`ruin_document_cursor`).
+Not yet: the mouse cursor the page asks for (`ruin_document_cursor`).
 
 ## Inspector
 
@@ -299,6 +303,25 @@ value, and a table is its cells in order. A page in world space isn't read: its 
 In Unity's editor, tests find a page's nodes in its hierarchy (6000.7), and the C# bindings' tests press, step and choose through a
 stand-in for Unity's API. No reader has read it yet, nor has it run on a phone.
 
+## A voice of the game's own
+
+A player who has no screen reader can have the page read to them, and so can one on a platform that has none. Set `readAloud`
+on a `RuinOverlay` or a `RuinPanel`, and `Spoken` is raised with each line a reader would say: what the focus comes to, what
+the player changes, and what the page announces. Unity has no speech of its own, so the lines go to whichever voice your game
+has:
+
+```csharp
+overlay.readAloud = true;
+overlay.Spoken += line =>
+{
+    if (line.Interrupts) { voice.Stop(); }   // the player has moved on
+    voice.Queue(line.Text, line.Language);   // "pt-BR", or empty when the page doesn't say
+};
+```
+
+`ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and
+`Narrator.SetWord("button", "Schaltfläche")` gives the voice's own words in another language.
+
 ## Testing
 
 `VirtualInput` plays a page as a person would, with devices of its own in Unity's Input System. What they do goes the
@@ -324,7 +347,7 @@ public IEnumerator PlayGreetsThePlayer()
 
 An element is named by its `id`, and pressed in the middle; when it isn't drawn, or something covers it there, that's a
 logged error, which fails a Unity test. Besides `Click` there are `Move`, `Down`, `Up`, `Drag` and `Wheel` for the
-mouse, `Type`, `Press`, `KeyDown` and `KeyUp` for the keyboard, `Tap`, `Swipe`, `TouchDown`, `TouchMove` and `TouchUp`
+mouse, `Type`, `Press`, `KeyDown`, `KeyUp` and `Compose` for the keyboard, `Tap`, `Swipe`, `TouchDown`, `TouchMove` and `TouchUp`
 for fingers, and `PadPress`, `PadDown`, `PadUp` and `Sticks` for the gamepad. Each step takes a frame, and `Done` waits
 for the page to have seen them all. The real devices are off for the game until the `VirtualInput` is disposed.
 

@@ -44,8 +44,13 @@ namespace Ruin.Unity
 
         void ReleaseKeys() => held.Clear();
 
+        static void UseIme(bool on) => Input.imeCompositionMode = on ? IMECompositionMode.On : IMECompositionMode.Auto;
+
+        static void PlaceIme(Vector2 at) => Input.compositionCursorPos = at;
+
         void ReadInput(Document doc, uint height)
         {
+            Compose(doc, Input.compositionString);
             if (Input.mousePresent)
             {
                 Vector2 at = MouseAt(doc, Input.mousePosition, height);
@@ -110,7 +115,7 @@ namespace Ruin.Unity
             if (e.control) mods |= RuinNative.RUIN_MOD_CTRL;
             if (e.alt) mods |= RuinNative.RUIN_MOD_ALT;
             if (e.command) mods |= RuinNative.RUIN_MOD_META;
-            if (e.keyCode != KeyCode.None)
+            if (e.keyCode != KeyCode.None && !(down && Composing))
             {
                 var (key, code) = RuinKeys.Name(e.keyCode, e.modifiers);
                 if (key != null)
@@ -146,6 +151,14 @@ namespace Ruin.Unity
         }
 
         void ReleaseKeys()
+        {
+        }
+
+        static void UseIme(bool on)
+        {
+        }
+
+        static void PlaceIme(Vector2 at)
         {
         }
 

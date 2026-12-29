@@ -4,8 +4,10 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crate::gpu::fxc;
 use crate::gpu::parsed::Shader;
 use crate::paint::Blend;
+use crate::render::shaders::Stage;
 
 /// How many times this process compiled the paint shader.
 static COMPILES: AtomicUsize = AtomicUsize::new(0);
@@ -18,10 +20,13 @@ pub(crate) struct Shaders {
     device: wgpu::Device,
     shader: Shader,
     blend: Blend,
-    /// The whole shader from its WGSL, which wgpu compiles: made for the first pipeline that needs it.
-    whole: OnceLock<wgpu::ShaderModule>,
+    /// The vertex and the fragment stage from the shader's WGSL, which wgpu compiles: made for the first pipeline that
+    /// needs them.
+    stages: OnceLock<[wgpu::ShaderModule; 2]>,
     /// Set when it is.
     wgsl: Arc<AtomicBool>,
+    /// Whether the app waits for them, so it's told when that takes minutes ([`fxc::warn_of_wait`]).
+    pub waited_for: bool,
     #[cfg(all(feature = "precompiled", windows))]
     ahead: Option<ruin_precompiled::Compiled>,
 }
@@ -33,8 +38,9 @@ impl Shaders {
             device: device.clone(),
             shader,
             blend,
-            whole: OnceLock::new(),
+            stages: OnceLock::new(),
             wgsl: wgsl.clone(),
+            waited_for: false,
             #[cfg(all(feature = "precompiled", windows))]
             ahead: ruin_precompiled::Compiled::of(device, &shader.parsed(blend).wgsl()),
         }
@@ -49,8 +55,11 @@ impl Shaders {
         if let Some(made) = self.pipeline_ahead(entries, &make) {
             return made;
         }
-        let whole = self.whole.get_or_init(|| {
+        let [vertex, fragment] = self.stages.get_or_init(|| {
             self.wgsl.store(true, Ordering::Relaxed);
+            if self.waited_for {
+                fxc::warn_of_wait(&self.device, self.blend);
+            }
             let paint = matches!(self.shader, Shader::Paint(_));
             if paint && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
                 eprintln!(
@@ -59,13 +68,18 @@ impl Shaders {
                      one compile"
                 );
             }
-            self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(&format!("ruin {}", self.shader.name())),
-                // Parsed by the first renderer in the process; translated and compiled for each device.
-                source: self.shader.parsed(self.blend).source(),
-            })
+            let module = |stage| {
+                self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some(&format!("ruin {}", self.shader.name())),
+                    // Parsed by the first renderer in the process; translated and compiled for each device.
+                    source: self.shader.parsed(self.blend).source(stage),
+                })
+            };
+            // The bigger one first, before the other takes any memory.
+            let fragment = module(Stage::Fragment);
+            [module(Stage::Vertex), fragment]
         });
-        make(whole, whole)
+        make(vertex, fragment)
     }
 
     /// The same of modules compiled ahead, or `None` when there are none or the device refuses them, as one older than

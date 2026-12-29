@@ -1541,6 +1541,43 @@ namespace Ruin
         public byte focus_moved;
     }
 
+    // narrator ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Follows one user through a page and says what a screen reader would. Make one with `ruin_narrator_new`, and free it
+    /// with `ruin_narrator_free`. It keeps no page: it may outlive one, and be given another.
+    /// </summary>
+    public partial struct RuinNarrator
+    {
+    }
+
+    /// <summary>
+    /// A line for a voice to say.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinSpoken
+    {
+        /// <summary>
+        /// What it's about: an element, or a run of text.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// Whether it cuts off what's being said, as the player has moved on. Otherwise it waits for that to end.
+        /// </summary>
+        public byte interrupts;
+
+        /// <summary>
+        /// What to say, in words alone.
+        /// </summary>
+        public RuinStr text;
+
+        /// <summary>
+        /// The language the page says it's in, a tag such as `pt-BR`, to pick a voice by. Empty when it doesn't say.
+        /// </summary>
+        public RuinStr language;
+    }
+
     // domain ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -8279,6 +8316,101 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_access_stop(RuinDocument* doc, uint user);
+
+        // narrator ------------------------------------------------------------------------------------------------
+        //
+        // ## A voice of the game's own
+        //
+        // Where the platform's screen reader can't read the page, on a console, or for players who have none: a narrator follows
+        // a page and gives lines of text for the engine's speech to say, as a screen reader would say them.
+        //
+        // Make one for each user with `ruin_narrator_new`, call `ruin_narrator_update` after each `ruin_document_update`, and
+        // hand each line to what speaks. A line whose `interrupts` is true cuts off what's being said; the others wait for it.
+
+        /// <summary>
+        /// A narrator that has seen no page. Free it with `ruin_narrator_free`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinNarrator* ruin_narrator_new();
+
+        /// <summary>
+        /// Frees a narrator. Null does nothing.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator that isn't used again.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_narrator_free(RuinNarrator* narrator);
+
+        /// <summary>
+        /// Takes in `doc` as its last `ruin_document_update` left it for `user` (1 to 8), and gives what there is to say since the
+        /// last call, in order, and how many lines at `count`. The first time that's the page's title and what has the focus, and
+        /// so it is when `doc` is another page. The lines are there until the narrator's next call. When nothing changed it costs
+        /// next to nothing, so it can be called each frame.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinSpoken* ruin_narrator_update(RuinNarrator* narrator, RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// Says what `user` is on once more, with all it's in, as `ruin_narrator_update` gives lines: for a button that asks
+        /// "where am I?".
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinSpoken* ruin_narrator_read_focus(RuinNarrator* narrator, RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// Says the whole page from its top, a line for each thing on it, as `ruin_narrator_update` gives lines: for a button
+        /// that reads it out.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinSpoken* ruin_narrator_read_page(RuinNarrator* narrator, RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// Forgets the page it follows, so that the next `ruin_narrator_update` starts from the title: for a player who turns the
+        /// voice on again. Its words stay.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_narrator_restart(RuinNarrator* narrator);
+
+        /// <summary>
+        /// Whether what the pointer is on is said too, for those who see a little and look with the mouse or a finger. It isn't
+        /// until this says so.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_narrator_set_follows_pointer(RuinNarrator* narrator, [MarshalAs(UnmanagedType.U1)] bool follow);
+
+        /// <summary>
+        /// Says `to` in place of `word`, one of `ruin_narrator_words`, for a page in another language: "Schaltfläche" for
+        /// "button". `{1}` and `{2}` in a word are where numbers go. It fails with
+        /// `RUIN_ERROR_RANGE` for a word that isn't one of them.
+        ///
+        /// Safety:
+        /// `narrator` is null or a live narrator; `word` and `to` are readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_narrator_set_word(RuinNarrator* narrator, RuinStr word, RuinStr to);
+
+        /// <summary>
+        /// Every word of a narrator's own, in English, a line each: which is also what `ruin_narrator_set_word` calls it by.
+        /// Valid for as long as the library is loaded.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_narrator_words();
 
         // domain --------------------------------------------------------------------------------------------------
         //

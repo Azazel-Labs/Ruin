@@ -16,8 +16,9 @@ use ruin::document::RenderNote;
 use ruin::dom::NodeKind;
 use ruin::render::Bend;
 use ruin::{
-    Change, Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport,
+    Change, Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, Narrator, NodeId, PointerAccuracy,
 };
+use ruin::{Spoken, User, Viewport};
 
 use crate::asset::{RuinHtml, report};
 use crate::input::PageInput;
@@ -43,6 +44,13 @@ pub struct RuinPage {
     /// Whether it's told what the player set in their system: less motion (`prefers-reduced-motion`), more contrast, the
     /// text size and the accent color. It is unless you turn it off, for a game that has settings of its own for them.
     pub follow_user_settings: bool,
+    /// Whether [`crate::RuinSpoken`] is sent with what a screen reader would say of the page, for a voice of the game's own
+    /// to read it to a player who has no reader. It's off unless you turn it on.
+    pub read_aloud: bool,
+    /// What finds the lines to say: it can say them in the page's language, follow the pointer too, or read the page out.
+    pub narrator: Narrator,
+    /// Whether it was read aloud after the last update.
+    reading: bool,
     asset: Option<Handle<RuinHtml>>,
     pictures: Pictures,
     /// A `Document` is `Send` but not `Sync`, so it's only ever reached through `&mut`.
@@ -157,6 +165,9 @@ impl RuinPage {
             visible: true,
             input: PageInput::default(),
             follow_user_settings: true,
+            read_aloud: false,
+            narrator: Narrator::default(),
+            reading: false,
             asset,
             pictures: Pictures::default(),
             live: SyncCell::new(doc.map(Live::new)),
@@ -276,6 +287,18 @@ impl RuinPage {
         };
         change(doc, node);
         true
+    }
+
+    /// What there is to say of it since the last call.
+    pub(crate) fn take_lines(&mut self) -> Vec<Spoken> {
+        let read = self.read_aloud && self.visible;
+        if std::mem::replace(&mut self.reading, read) != read {
+            self.narrator.restart();
+        }
+        match self.live.get() {
+            Some(live) if read => self.narrator.update(&live.doc, User::FIRST).to_vec(),
+            _ => Vec::new(),
+        }
     }
 
     pub(crate) fn live_mut(&mut self) -> Option<&mut Live> {

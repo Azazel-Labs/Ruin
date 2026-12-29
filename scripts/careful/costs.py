@@ -105,23 +105,28 @@ def came(old, new):
         print(f"{name}: {' '.join(moved) or 'the same crates'}")
 
 
+def bench(root, *how):
+    """What a whole run of the bench says of each scene. It only runs all of its frames where it's told it's in CI."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "rows.json")
+        subprocess.run([f"{root}/bench/target/release/ruin-bench", *how, "--library", "ruin,ruin-im", "--json", path],
+                       check=True, stdout=subprocess.DEVNULL, env={**os.environ, "CI": "1"})
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+
+def titled(key):
+    """A key as the bench's tables have it, which the marks go by: "Live numbers" for "live-numbers"."""
+    return key.replace("-", " ").capitalize()
+
+
 def work(root):
-    smoke = subprocess.run([f"{root}/bench/target/release/ruin-bench", "--smoke", "--library", "ruin,ruin-im"],
-                           check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
-    out = {}
-    for scene, library, allocations, size in re.findall(r"^\| ([^|]+) \| ([^|]+) \| (\d+) \| (\d+) \|$", smoke, re.M):
-        out[f"{scene} ({library}), allocations"] = int(allocations)
-        out[f"{scene} ({library}), bytes"] = int(size)
-    return out
+    """Of all of a scene's frames: the first few after it opens do more than those that follow (`--smoke` has only those)."""
+    return {f"{titled(r['scene'])} ({titled(r['library'])}), {kind}": round(r[kind]) for r in bench(root) for kind in ("allocations", "bytes") if kind in r}
 
 
 def memory(root):
-    with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "memory.json")
-        subprocess.run([f"{root}/bench/target/release/ruin-bench", "--memory", "--library", "ruin,ruin-im", "--json", path], check=True, stdout=subprocess.DEVNULL)
-        with open(path, encoding="utf-8") as f:
-            rows = json.load(f)
-    return {f"{r['scene']} ({r['library']}), {kind}": r[kind] for r in rows for kind in ("held", "peak") if kind in r}
+    return {f"{r['scene']} ({r['library']}), {kind}": r[kind] for r in bench(root, "--memory") for kind in ("held", "peak") if kind in r}
 
 
 MEASURE = {

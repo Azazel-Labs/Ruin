@@ -263,21 +263,23 @@ fn vs_mesh(
 }
 
 // Lit as both renderers light: ambient, Lambert and a Blinn highlight, on the color's sRGB values; premultiplied.
+// It has one return, at the end: WARP 1.0.21 to 1.0.23 drops the device where a shader FXC compiled returns inside an `if`
+// and depth is tested.
 fn lit(in: Lit) -> vec4f {
-    if dot(in.light.xyz, in.light.xyz) < 0.01 {
-        return vec4f(in.color.rgb * in.color.a, in.color.a);
+    var rgb = in.color.rgb;
+    if dot(in.light.xyz, in.light.xyz) >= 0.01 {
+        let n = normalize(in.normal);
+        let l = normalize(in.light.xyz);
+        let v = normalize(toward_eye(in.world));
+        let diffuse = max(dot(n, l), 0.0);
+        let h = l + v;
+        var spec = 0.0;
+        if diffuse > 0.0 && dot(h, h) > 0.0 {
+            spec = SHINE * (1.0 - in.light.w) * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
+        }
+        let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
+        rgb = clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
     }
-    let n = normalize(in.normal);
-    let l = normalize(in.light.xyz);
-    let v = normalize(toward_eye(in.world));
-    let diffuse = max(dot(n, l), 0.0);
-    let h = l + v;
-    var spec = 0.0;
-    if diffuse > 0.0 && dot(h, h) > 0.0 {
-        spec = SHINE * (1.0 - in.light.w) * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
-    }
-    let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
-    let rgb = clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
     return vec4f(rgb * in.color.a, in.color.a);
 }
 

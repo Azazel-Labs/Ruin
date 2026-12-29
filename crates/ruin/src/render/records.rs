@@ -602,6 +602,9 @@ pub(crate) const NO_PUSH: u32 = u32::MAX;
 pub(crate) const MOVED: u8 = 1;
 /// In `RenderCore::xf_moved`: a patch scaled, turned or slanted it ([`XfInfo::zoomed`]).
 pub(crate) const ZOOMED: u8 = 2;
+/// In `RenderCore::xf_seen`: the last list didn't have the transform, so one that changes in the next is likely moved
+/// each frame.
+pub(crate) const NEW: u8 = 4;
 
 impl XfInfo {
     /// A transform's info as a build opens it, with no limit yet on how a patch may scale it.

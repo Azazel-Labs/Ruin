@@ -5,3 +5,8 @@ xtask = "run --quiet --package xtask --"
 # The playground's web build (ruin-web) uses WebAssembly's 128-bit SIMD, which every current browser has.
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "target-feature=+simd128"]
+
+# Where `python scripts/warp.py` puts the newer WARP, Direct3D's CPU standing in for a GPU on Windows. What cargo runs draws
+# with it once it's there, as the one in Windows crashes on Ruin's shaders. Without the file, nothing changes.
+[env]
+RUIN_WARP = { value = "target/warp/d3d10warp.dll", relative = true }

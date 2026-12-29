@@ -34,6 +34,7 @@
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#write-it-your-way">Write it your way</a> ·
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
+  <a href="#ui-for-everybody">UI for everybody</a> ·
   <a href="#tried-by-humans">Tried by humans</a> ·
   <a href="#fast-and-measured">Fast</a> ·
   <a href="#web-standards">Web standards</a> ·
@@ -107,9 +108,9 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
-| 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
+| 👾 **Handheld consoles** | [Nintendo DS](examples/nds/README.md), with a page on each screen and a stylus, [Nintendo 3DS](examples/3ds/README.md), with real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md), [NumWorks](examples/numworks/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, TVs, e-readers, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things
 have only run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody
@@ -141,8 +142,8 @@ has tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](#trie
   Or ignore the system and make it look like nothing else.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.
-- 🌍 **Real text.** Shaped text in any script, right-to-left pages from the same style sheet, color emoji, math, MSDF
-  text that stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
+- 🌍 **Real text.** Shaped text, right-to-left pages from the same style sheet, color emoji, math, MSDF text
+  that stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
 - ✨ **The good stuff.** Backdrop blur, filters, 3D transforms and 3D views, border images, SVG, Lottie, gradients,
   custom GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
 - 🔍 **An inspector and a frame debugger built in.** Press Ctrl+Shift+W in a Ruin window, or inside your game in any of
@@ -364,6 +365,9 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Stream Deck:** one page behind all fifteen keys, with what's between them hidden, sent over USB only where it changed. It
   runs with a virtual one that Linux believes is plugged in, and hasn't run on a real one yet
   ([example](examples/streamdeck/README.md)).
+- **Nintendo DS:** a xylophone with a page on each screen, tapped by stylus, its pages [compiled ahead of
+  time](examples/small/README.md) into 277 KB. An emulator plays it every night, both pictures and sound, and it hasn't run
+  on the console itself yet ([example](examples/nds/README.md)).
 - **Nintendo 3DS:** the whole of Ruin, drawn on the CPU and put on both screens by the console's graphics chip, the top one
   with depth. An emulator plays it every night, and it hasn't run on the console itself yet
   ([example](examples/3ds/README.md)).
@@ -389,6 +393,9 @@ need it, builds from source, and puts the plugin where the engine looks.
   every night, and it hasn't run on a real one yet ([example](examples/flipper/README.md)).
 - **TI-89:** a periodic table on a graphing calculator from 1998, made the same way for its 68000 and its 256 KB of memory. An
   emulator plays it every night, and it hasn't run on a real one yet ([example](examples/calculator/README.md)).
+- **NumWorks:** what grade you need on the final, on a graphing calculator with a color screen, made the same way in 82 KB.
+  NumWorks' own simulator runs it every night, and it hasn't run on a real one yet
+  ([example](examples/numworks/README.md)).
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
   between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
   hasn't run on a real panel yet ([example](examples/epaper/README.md), [how](docs/guide.md#electronic-paper)).
@@ -498,7 +505,9 @@ simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 <td><a href="examples/vita/README.md"><img src="examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
 <b>PS Vita</b></td>
 </tr>
-<tr><td colspan="2"><a href="examples/psp/README.md"><img src="examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<tr><td align="center"><a href="examples/nds/README.md"><img src="examples/nds/xylophone.webp" width="230" alt="A toy xylophone on both screens in the emulator: a stylus taps notes into a grid on the lower one, and the bars on the upper one flash as they play them, faster and faster"></a><br>
+<b>Nintendo DS</b></td>
+<td><a href="examples/psp/README.md"><img src="examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
 <b>Sony PSP</b></td>
 </tr>
 </table>
@@ -538,6 +547,9 @@ simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 <b>Flipper Zero</b></td>
 <td colspan="2"><a href="examples/pocket/README.md"><img src="examples/pocket/lantern-bay.webp" width="400" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, tips are turned off and on, the list scrolls to its end, the music goes down, and Select shows how long the longest frame took"></a><br>
 <b>Analogue Pocket</b></td>
+</tr>
+<tr><td><a href="examples/numworks/README.md"><img src="examples/numworks/final-grade.webp" width="320" alt="The app in the simulator: marks are typed for homework, quizzes and the midterm, and the panel says what an A takes on the final. With the midterm counting for more it says 103, too late. With 88 on the midterm it says 93, and a 96 on the final makes it 91 overall: got it"></a><br>
+<b>NumWorks</b></td>
 </tr>
 </table>
 <table>
@@ -603,6 +615,32 @@ Nobody needed any of these. Each one still starts as a page in HTML and CSS, and
 The last four have only run in emulators and simulators so far, and on a virtual Stream Deck that Linux believes is real.
 Got one of them? [Tell us how it went](#tried-by-humans). And if you've ruined something worse,
 [show us on Discord](https://discord.gg/utUp8xXV9e).
+
+## UI for everybody
+
+A menu that someone can't read, reach or hear is a locked door. Here's what opens it today, each with tests behind it, and
+what doesn't yet.
+
+- 🔊 **Screen readers.** Every page says what's on it: names, roles, values, tables, and what just changed. Tests
+  look for all of it in Chrome's own accessibility tree, and check what Unity, Unreal and Bevy are told. Orca, a real
+  screen reader, has read pages aloud in Ruin's window on Linux and in Chrome.
+- ⌨️ **No mouse needed.** Tab, the arrow keys or a gamepad go from control to control, and players who share a screen each
+  have a focus of their own.
+- 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
+  language while it runs. The same page goes right to left, lines can stand upright, and text can shrink to fit a longer
+  translation. [How](docs/localization.md)
+- 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
+  browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
+  want text in, too.
+- 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
+  are too small.
+
+**Not there yet:** screen readers in macroquad, Lumina, audio plugins and on consoles, plurals and dates in
+translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
+
+**Not tried yet:** Orca is the only screen reader we've listened to. Godot's is told what's on a page as well, but no test
+reads one there. If you use NVDA, Narrator, VoiceOver, TalkBack, a switch or a braille display,
+[say how it went](#tried-by-humans). We'd rather hear that it's bad than guess that it's good.
 
 ## Tried by humans
 
@@ -733,17 +771,18 @@ places? Click it and say how it went:
 </tr>
 <tr>
 <td rowspan="2"><b>👾 Handheld consoles</b></td>
+<td nowrap>Nintendo DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%20DS&amp;place=Nintendo%20DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds-dark.svg"><img alt="Rating for Nintendo DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds.svg"></picture></a></td>
 <td nowrap>Nintendo 3DS<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
 <td nowrap>PS Vita<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
-<td nowrap>Sony PSP<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 <td nowrap>Linux retro handheld<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 <tr>
@@ -768,13 +807,14 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 <td nowrap>TI-89<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>NumWorks<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20NumWorks&amp;place=NumWorks"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks-dark.svg"><img alt="Rating for NumWorks" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>Electronic paper<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>

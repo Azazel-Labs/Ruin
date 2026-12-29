@@ -224,7 +224,8 @@ features = ["math", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "preco
     "tracy-lan", "cli"]
 
 # The workspace's lints, but unsafe code is denied rather than forbidden: `screen` asks Windows for the screen's
-# density, and allows it there alone. Every unsafe block says why it's sound.
+# density, and `gpu::stand_in` loads the WARP that came with a program. They allow it there alone. Every unsafe block says
+# why it's sound.
 [lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "deny"

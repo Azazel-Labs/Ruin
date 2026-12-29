@@ -1,19 +1,9 @@
 //! The one list of what Ruin's samples and engine integrations build with: which tools, at which version, from where.
-//! `cargo xtask sdks` checks and installs from it, on a developer's machine and in the nightly. A new sample gets a
-//! [`Platform`] here, and what it needs that nothing else did gets a [`Tool`].
+//! `cargo xtask sdks` checks and installs from it, on a developer's machine and in the nightly. A new sample gets
+//! a `Platform` in `platforms.rs`, and what it needs that nothing else did gets a [`Tool`] here.
 //!
 //! `cargo xtask sdks --newer` says what has a newer version than the list. After raising one, change its files' sizes
 //! and checksums with it: they're from the vendor's own page or package index, or from GitHub's list of a release.
-
-/// A sample or integration, and the tools it takes.
-pub(crate) struct Platform {
-    pub(crate) name: &'static str,
-    pub(crate) what: &'static str,
-    /// The names of the [`Tool`]s it's built with.
-    pub(crate) needs: &'static [&'static [&'static str]],
-    /// Those it can do without, such as an emulator, which are large: installed when named, or with `--extras`.
-    pub(crate) extras: &'static [&'static str],
-}
 
 pub(crate) struct Tool {
     pub(crate) name: &'static str,
@@ -147,200 +137,7 @@ const fn target(name: &'static str, title: &'static str) -> Tool {
     }
 }
 
-const ANDROID: &[&str] = &[
-    "java",
-    "android-tools",
-    "android-platform-tools",
-    "android-build-tools",
-    "android-platform",
-    "android-ndk",
-];
-const SMALL_CHIPS: &[&str] = &["rust-src", "llvm-tools"];
-const NONE: &[&str] = &[];
-
-const fn platform(
-    name: &'static str,
-    what: &'static str,
-    needs: &'static [&'static [&'static str]],
-    extras: &'static [&'static str],
-) -> Platform {
-    Platform {
-        name,
-        what,
-        needs,
-        extras,
-    }
-}
-
 const PPSSPP: &str = if cfg!(windows) { "PPSSPPWindows64" } else { "PPSSPPSDL" };
-
-pub(crate) const PLATFORMS: &[Platform] = &[
-    platform(
-        "web",
-        "The playground, in a browser",
-        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node", "chrome"]],
-        NONE,
-    ),
-    platform(
-        "cloud-phone",
-        "Cloud Phone, a browser on a server for phones with buttons",
-        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node", "chrome"]],
-        NONE,
-    ),
-    platform(
-        "android",
-        "Android phones and tablets",
-        &[ANDROID, &["aarch64-linux-android"]],
-        &["x86_64-linux-android", "android-emulator", "android-phone-image"],
-    ),
-    platform(
-        "harmony",
-        "HarmonyOS phones and tablets",
-        &[&[
-            "aarch64-unknown-linux-ohos",
-            "openharmony-sdk",
-            "openharmony-ability",
-            "java",
-            "node",
-        ]],
-        &["x86_64-unknown-linux-ohos", "oniro-emulator", "qemu"],
-    ),
-    platform(
-        "wear",
-        "Wear OS watches",
-        &[ANDROID, &["armv7-linux-androideabi"]],
-        &["x86_64-linux-android", "android-emulator", "android-watch-image"],
-    ),
-    platform(
-        "car",
-        "Android Automotive, the Android built into cars",
-        &[ANDROID, &["x86_64-linux-android"]],
-        &["android-emulator", "android-car-image"],
-    ),
-    platform(
-        "tv",
-        "Android TV and Google TV",
-        &[ANDROID, &["x86_64-linux-android"]],
-        &["android-emulator", "android-tv-image"],
-    ),
-    platform(
-        "ios",
-        "iPhone and iPad",
-        &[&["xcode", "aarch64-apple-ios", "aarch64-apple-ios-sim"]],
-        NONE,
-    ),
-    platform(
-        "apple-watch",
-        "Apple Watch",
-        &[&["xcode", "aarch64-apple-watchos", "aarch64-apple-watchos-sim"]],
-        NONE,
-    ),
-    platform(
-        "linux-phone",
-        "Linux phones, with Phosh or Plasma Mobile",
-        &[&["rust"]],
-        &["linux-phone-vm"],
-    ),
-    platform("unreal", "Unreal Engine", &[&["unreal"]], NONE),
-    platform("unity", "Unity", &[&["unity"]], NONE),
-    platform("godot", "Godot, with GDScript and C#", &[&["godot", "dotnet"]], NONE),
-    platform("bevy", "Bevy", &[&["rust"]], NONE),
-    platform(
-        "macroquad",
-        "macroquad, also in a browser",
-        &[&["rust", "wasm32-unknown-unknown"]],
-        NONE,
-    ),
-    platform("csharp", "The C# bindings", &[&["dotnet"]], NONE),
-    platform("playdate", "Playdate", &[SMALL_CHIPS, &["playdate-sdk"]], NONE),
-    platform("gba", "Game Boy Advance", &[SMALL_CHIPS, &["rust-for-gba"]], &["mgba"]),
-    platform(
-        "pocket",
-        "Analogue Pocket, on openfpgaOS",
-        &[&[
-            "riscv32imafc-unknown-none-elf",
-            "openfpga-sdk",
-            "riscv64-unknown-elf-gcc",
-        ]],
-        NONE,
-    ),
-    platform("3ds", "Nintendo 3DS", &[&["rust-for-gba", "devkitarm"]], &["azahar"]),
-    platform(
-        "vita",
-        "PS Vita",
-        &[&["rust-for-vita", "vitasdk", "cargo-vita"]],
-        &["vita3k"],
-    ),
-    platform("psp", "Sony PSP", &[&["rust-for-psp", "cargo-psp"]], &["ppsspp"]),
-    platform(
-        "esp32",
-        "ESP32-C3",
-        &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "pico",
-        "Raspberry Pi Pico",
-        &[&["thumbv6m-none-eabi", "llvm-tools", "picotool"]],
-        &["node"],
-    ),
-    platform(
-        "flipper",
-        "Flipper Zero",
-        &[&["thumbv7em-none-eabihf"]],
-        &["flipper-emulator"],
-    ),
-    platform(
-        "calculator",
-        "TI-89",
-        &[SMALL_CHIPS, &["calculator-assembler"]],
-        &["mame"],
-    ),
-    platform(
-        "epaper",
-        "Electronic paper, on an ESP32-C3",
-        &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "papers3",
-        "The M5Stack PaperS3, on an ESP32-S3",
-        &[&["rust", "rust-for-esp32-s3", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "pebble",
-        "Pebble Time 2",
-        &[SMALL_CHIPS, &["clang", "uv", "pebble-tool", "pebble-sdk"]],
-        NONE,
-    ),
-    platform(
-        "installer",
-        "Linux with no desktop",
-        &[&["linux-screen"]],
-        &["linux-vm"],
-    ),
-    platform(
-        "handheld",
-        "A Linux retro handheld",
-        &[&["linux-buttons"]],
-        &["linux-vm"],
-    ),
-    platform(
-        "ereader",
-        "A reMarkable or a Kobo",
-        &[&["armv7-unknown-linux-gnueabihf", "docker"]],
-        NONE,
-    ),
-    platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
-    platform("streamdeck", "A Stream Deck", &[&["rust", "linux-usb"]], &[]),
-    platform(
-        "glasses",
-        "Smart glasses: Meta Ray-Ban Display and the Even Realities G2",
-        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node"]],
-        &["chrome"],
-    ),
-];
 
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
@@ -368,7 +165,10 @@ pub(crate) const TOOLS: &[Tool] = &[
         "Rust for the Analogue Pocket's openfpgaOS",
     ),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
-    target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
+    target(
+        "thumbv7em-none-eabihf",
+        "Rust for the Flipper Zero and NumWorks calculators",
+    ),
     target("armv7-unknown-linux-gnueabihf", "Rust for e-readers"),
     Tool {
         name: "rust-src",
@@ -386,7 +186,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rust-for-gba",
-        title: "The Rust that the samples for the Game Boy Advance and the Nintendo 3DS build with",
+        title: "The Rust that the samples for the Game Boy Advance, the Nintendo DS and the 3DS build with",
         version: Version::Is("1.100.0"),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
@@ -447,7 +247,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks, the Pico's emulator and the glasses",
+        title: "Node.js, for the web checks, the Pico's emulator, the glasses and NumWorks' app builder",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
@@ -840,6 +640,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "melonds",
+        title: "melonDS, the Nintendo DS emulator, built from its source",
+        version: Version::In("examples/nds/melonds.sh", "\nversion="),
+        how: How::Own(&[MAC, LINUX], 40_000_000),
+        by_hand: &[(
+            WINDOWS,
+            "With CMake and WinLibs' gcc, run examples/nds/melonds.sh in Git's Bash, and set MELONDS to where it is",
+        )],
+        disk: 200,
+        found_by: FoundBy::Folder("MELONDS"),
+        newest: Newest::LeadsTo("https://github.com/melonDS-emu/melonDS/releases/latest"),
+        ..TOOL
+    },
+    Tool {
         name: "openfpga-sdk",
         title: "openfpgaOS's SDK, with its emulator of the Analogue Pocket",
         version: Version::Is("1.0.0"),
@@ -1198,6 +1012,26 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "mame",
         title: "MAME, which emulates the calculator",
         by_hand: &[(LINUX, "sudo apt-get install mame, or your system's name for it")],
+        elsewhere: "The check runs on Linux, and in WSL",
+        ..TOOL
+    },
+    Tool {
+        name: "arm-gcc",
+        title: "Arm's gcc, for the C half of the NumWorks app",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install gcc-arm-none-eabi, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/numworks/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "epsilon-simulator",
+        title: "NumWorks' simulator of its calculators, built from its source",
+        by_hand: &[(
+            LINUX,
+            "Run examples/numworks/simulator/get.sh, which says what it takes",
+        )],
         elsewhere: "The check runs on Linux, and in WSL",
         ..TOOL
     },

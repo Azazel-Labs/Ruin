@@ -134,10 +134,7 @@ pub(super) fn selectable_style(s: &ComputedStyle) -> bool {
 
 /// Whether the user can select any of text `t`.
 fn selectable(styles: &Styles, t: &TextLayout) -> bool {
-    t.content
-        .run_styles
-        .iter()
-        .any(|r| styles.get(r.node).is_some_and(selectable_style))
+    t.nodes().any(|n| styles.get(n).is_some_and(selectable_style))
 }
 
 /// `at`, moved back to a char boundary of `s` and into it.
@@ -507,10 +504,10 @@ impl Document {
             }
             goes_on = self.starts_next(t.owner);
             for run in t.content.runs.iter() {
-                let Some(style) = t.content.run_styles.get(run.style as usize) else {
+                let Some(node) = t.node_of(run.style) else {
                     continue;
                 };
-                if !styles.get(style.node).is_some_and(selectable_style) {
+                if !styles.get(node).is_some_and(selectable_style) {
                     continue;
                 }
                 let from = (run.range.start as u32).max(range.start) as usize;

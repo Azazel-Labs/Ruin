@@ -151,6 +151,11 @@ It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, t
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
 
+An input method, such as those that Chinese, Japanese and Korean are typed with, composes in the page's text fields, with
+its candidates by the caret, on Windows and Mac. A password has none. It sees what it composes, not what the field already
+has, so it can't take back a word that's typed to write it another way. The selftest composes as Windows would; nobody has
+typed with a real input method yet.
+
 While the view has the keyboard's focus, a gamepad moves the page's focus, activates and scrolls, and
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
 key for the keyboard and mouse. A panel in the world shows them too. When your game keeps some buttons for itself, the shoulder
@@ -231,6 +236,53 @@ Set **Default Touch Interface** to None in the project's input settings, or Unre
 **Use Mouse for Touch** there tries it with the mouse, one finger at a time.
 
 It builds in Unreal 5.9, and nobody has played with it there or on a phone yet. A phone's keyboard doesn't open for a page's text field yet.
+
+## Screen readers
+
+While a screen reader is on, the page's headings, text, buttons, fields, lists and tabs are in Unreal's own support for
+them, which hands them to NVDA and JAWS on Windows and to VoiceOver on iOS. The reader follows the page's focus and says
+what its live regions announce, and what the reader's user does is done on the page. There's nothing to call, but Unreal
+leaves its support off until the game's `Config/DefaultEngine.ini` turns it on:
+
+```ini
+[SystemSettings]
+Accessibility.Enable=1
+```
+
+Epic calls that support experimental, and it has less to say than a web browser: a heading or a tab is a text or a list's
+item, with "heading level 2" or "tab" as its help text, and a table is its cells in order. It reaches what's in a Slate
+widget: for a page on a panel in the world, or on a console, there's [a voice of the game's own](#a-voice-of-the-games-own).
+
+The selftest goes through a page as a reader does. Nobody has listened to it with NVDA, JAWS or VoiceOver yet.
+
+## A voice of the game's own
+
+A player who has no screen reader can have the page read to them. After `SetReadAloud(true)`, `OnSpoken` gets each line that
+a reader would say: what the focus comes to, what the player changes, and what the page announces. Unreal's own Text To Speech
+plugin can say them. It cuts itself off with each new line, so keep the ones that wait:
+
+```cpp
+// Once, with "TextToSpeech" in your module's dependencies and the plugin on.
+UTextToSpeechEngineSubsystem* Speech = GEngine->GetEngineSubsystem<UTextToSpeechEngineSubsystem>();
+Speech->AddDefaultChannel("Ruin");
+Speech->ActivateChannel("Ruin");
+Page->SetReadAloud(true);
+Page->OnSpoken.AddWeakLambda(this, [this, Speech](const FString& Text, bool bInterrupts, const FString& Language)
+{
+	if (bInterrupts) { Lines.Reset(); Speech->StopSpeakingOnChannel("Ruin"); }
+	Lines.Add(Text);
+});
+
+// Each tick.
+if (Lines.Num() && !Speech->IsSpeakingOnChannel("Ruin"))
+{
+	Speech->SpeakOnChannel("Ruin", Lines[0]);
+	Lines.RemoveAt(0);
+}
+```
+
+`ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and `SetVoiceWord("button", "Schaltfläche")`
+gives the voice's own words in another language.
 
 ## Controls the game draws
 

@@ -212,7 +212,11 @@ fn own_text(n: &AccessNode) -> String {
 
 /// All that the node at `at` says, after its label.
 fn whole_text(tree: &AccessTree, at: usize) -> String {
-    let n = &tree.nodes[at];
+    text_of(tree, &tree.nodes[at])
+}
+
+/// All that `n` says, after its label.
+pub(super) fn text_of(tree: &AccessTree, n: &AccessNode) -> String {
     if n.children.is_empty() {
         return own_text(n);
     }

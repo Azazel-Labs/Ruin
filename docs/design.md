@@ -754,7 +754,7 @@ What goes over the link:
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
 
-**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89)
+**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, Nintendo DS, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89, NumWorks)
 have no `Document`, so no `FrameCapture` either. They have a small module of their own, which says where the boxes are,
 which of them were drawn again and why, how long that took, and what's on the screen: `ruin_small::inspect` on the
 device, 4 KB of the Playdate's program, and
@@ -2956,8 +2956,8 @@ step); those draws are left out at no cost, and so is the opaque fill under ever
 the window to instead (`RenderCore::root_clear`). Real GPU time comes from
 timestamp queries on a replay (`ruin capture --gpu-time`): each run also draws a fixed reference workload, and
 times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
-more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP, which is
-only taken by name, as its shader compiler crashes on most pages), to time a frame on a software rasterizer.
+more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP: the one in
+Windows is only taken by name, as its shader compiler crashes on most pages), to time a frame on a software rasterizer.
 Parts are timed by taking their draws out, alternating with the whole run by run,
 with differences inside the pairs' spread reported as within noise. Every kind is timed: each kind of
 instance, and the commands that draw without instances of the paint pipeline (registered effects' shapes,
@@ -2982,6 +2982,10 @@ are the documents' node ids, so a node keeps its id while it lives.
 in, and owned elements come after the owner's own. Live regions are announced by the platform's adapter from the tree
 (AccessKit's, or a browser). `Announcer` works the same out from one tree to the next for hosts with neither, such as an
 engine that hands text to the system's speech.
+
+`Narrator` says what a screen reader would, in words, for a host with a voice and no reader. It compares the trees of two
+frames, so it needs nothing of the page or of how it was written: an immediate mode's page is read as one in HTML is. What
+the focus is in is said only on the way in, and what the user changes without its name again.
 
 `Document::access_revision` says whether the tree may differ without building it: it moves with the frame and with what
 changes nothing drawn, such as an `aria-label` or the focus. The window, the web and the C API build a tree only when it
@@ -3074,7 +3078,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 | HDR (G23) | All of it: floating-point color, HDR output, and bloom where the display has none ([Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom), [the order](#delivery-and-evidence)). |
 | Remote inspection (G25) | Trying it on phones, consoles and serial ports ([Remote inspection](#remote-inspection)). |
 | Inspector | What an inherited animation moves, and which handlers an event reached. |
-| Accessibility | Screen readers in Unreal and macroquad, letter-by-letter reading outside Ruin's window and Bevy, and people trying it with NVDA, Narrator, VoiceOver and TalkBack ([Accessibility](#accessibility)). |
+| Accessibility | Screen readers in macroquad, letter-by-letter reading outside Ruin's window and Bevy, and people trying it with NVDA, Narrator, VoiceOver and TalkBack ([Accessibility](#accessibility)). |
 | Bindless | [Bindless Advantage](#bindless-advantage). |
 
 ### One core, equal front ends

@@ -320,9 +320,11 @@ A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_
 included: none takes the place of one of Ruin's. What `_draw` draws goes over the page.
 
 The node takes the mouse, the wheel, and keys and gamepads while it has focus. It shows the page's CSS cursor, uses
-Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. For a page that only shows things,
-set `mouse_filter` to Ignore. `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as
-it is on the gamepad in use, or its key for the keyboard and mouse.
+Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. An input method, such as those that
+Chinese, Japanese and Korean are typed with, composes in the page's text fields, with its candidates by the caret; nobody has
+typed with a real one there yet. For a page that only shows things, set `mouse_filter` to Ignore. `<img src="pad:south">`
+shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its key for the keyboard
+and mouse.
 
 ### Touch controls
 
@@ -348,6 +350,12 @@ included. There's nothing to turn on: Godot does it while a reader runs, unless 
 settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with
 `--accessibility always`. Godot has no headings and no landmarks: they're panels, which it names in words on Windows and
 macOS.
+
+A player who has no screen reader can have the page read to them. Set `read_aloud`, and it says what a screen reader would:
+what the focus comes to, what the player changes, and what the page announces. Godot's own text to speech says it once
+**Audio > General > Text to Speech** is on in the project's settings, `voice_rate` times as fast as the system's voice. The
+signal `spoken` has each line for a voice of the game's own. `read_focus()` says again where the player is, `read_page()` reads
+the page out, and `set_voice_word("button", "Schaltfläche")` gives the voice's own words in another language.
 
 ## C#
 
@@ -555,6 +563,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
 | [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
+| [voice.rs](src/voice.rs) | The page read aloud |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; its input goes through `ruin::reflector`'s router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |

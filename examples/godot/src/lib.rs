@@ -10,6 +10,7 @@ mod access;
 mod background;
 mod baked;
 mod by_name;
+mod compose;
 mod data;
 mod elements;
 mod export_pages;
@@ -32,6 +33,7 @@ mod sync;
 mod textures;
 mod touch;
 mod view;
+mod voice;
 
 struct RuinExtension;
 

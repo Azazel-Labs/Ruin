@@ -186,12 +186,7 @@ impl Builder<'_> {
     /// in vertical typographic mode (`vertical`), right or left of it standing upright, on the page.
     pub(crate) fn emphasis_marks(&mut self, t: &TextLayout, vertical: bool) {
         let styles = self.styles;
-        if !t
-            .content
-            .run_styles
-            .iter()
-            .any(|r| styles.get(r.node).is_some_and(emphasized))
-        {
+        if !t.nodes().any(|n| styles.get(n).is_some_and(emphasized)) {
             return;
         }
         let p = &t.paragraph;
@@ -203,10 +198,8 @@ impl Builder<'_> {
         for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
             let Some(style) = t
-                .content
-                .run_styles
-                .get(first.style as usize)
-                .and_then(|r| styles.get(r.node))
+                .node_of(first.style)
+                .and_then(|n| styles.get(n))
                 .filter(|s| s.visibility == Visibility::Visible)
             else {
                 continue;

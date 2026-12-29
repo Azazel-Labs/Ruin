@@ -289,31 +289,33 @@ Lit nothing()
 
 float4 lit_(Lit in_4)
 {
+    float3 rgb = (float3)0;
     float spec = 0.0;
     bool local_4 = (bool)0;
 
-    if (dot(in_4.light.xyz, in_4.light.xyz) < 0.01) {
-        return float4((in_4.color.xyz * in_4.color.w), in_4.color.w);
+    rgb = in_4.color.xyz;
+    if (dot(in_4.light.xyz, in_4.light.xyz) >= 0.01) {
+        float3 n_3 = normalize(in_4.normal);
+        float3 l = normalize(in_4.light.xyz);
+        const float3 _e17 = toward_eye(in_4.world);
+        float3 v_5 = normalize(_e17);
+        float diffuse = max(dot(n_3, l), 0.0);
+        float3 h = (l + v_5);
+        if (diffuse > 0.0) {
+            local_4 = (dot(h, h) > 0.0);
+        } else {
+            local_4 = false;
+        }
+        bool _e33 = local_4;
+        if (_e33) {
+            spec = ((SHINE * (1.0 - in_4.light.w)) * pow(max(dot(n_3, normalize(h)), 0.0), SHININESS));
+        }
+        float k_1 = (AMBIENT + (0.7 * diffuse));
+        float _e54 = spec;
+        rgb = clamp(((in_4.color.xyz * k_1) + (_e54).xxx), (0.0).xxx, (1.0).xxx);
     }
-    float3 n_3 = normalize(in_4.normal);
-    float3 l = normalize(in_4.light.xyz);
-    const float3 _e22 = toward_eye(in_4.world);
-    float3 v_5 = normalize(_e22);
-    float diffuse = max(dot(n_3, l), 0.0);
-    float3 h = (l + v_5);
-    if (diffuse > 0.0) {
-        local_4 = (dot(h, h) > 0.0);
-    } else {
-        local_4 = false;
-    }
-    bool _e38 = local_4;
-    if (_e38) {
-        spec = ((SHINE * (1.0 - in_4.light.w)) * pow(max(dot(n_3, normalize(h)), 0.0), SHININESS));
-    }
-    float k_1 = (AMBIENT + (0.7 * diffuse));
-    float _e59 = spec;
-    float3 rgb = clamp(((in_4.color.xyz * k_1) + (_e59).xxx), (0.0).xxx, (1.0).xxx);
-    return float4((rgb * in_4.color.w), in_4.color.w);
+    float3 _e62 = rgb;
+    return float4((_e62 * in_4.color.w), in_4.color.w);
 }
 
 Flat no_flat()

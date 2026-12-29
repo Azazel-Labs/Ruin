@@ -157,6 +157,9 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .iter()
         .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
         .count();
+    // The player's cone, masked, comes back into view with the continent: a mask out of view has no passes.
+    let shown = |f: &&Frame| f.1 == Some(RenderFallback::MaskResized) && f.2.contains("cone");
+    let shown = frames.iter().filter(shown).count();
     // The card shown for another zone moves there, resized for what it says, with its backdrop's passes, which keep
     // their size while they hold it: it patches.
     let moved = frames
@@ -168,16 +171,16 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .count();
     // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
     // made for a power of two's scales; 0.214.0 built 5, 1 for the card moved to another zone. Now the card's fading
-    // and moving patch, and the zoom builds whole only the two frames that learn it's zoomed: the map's cut, picked for
+    // and moving patch, and the zoom builds whole only the frame that learns it's zoomed: the map's cut, picked for
     // where its ease is going, holds from the continent to a zone and back.
     assert!(
-        built <= 4 && zoomed <= 2,
+        built <= 4 && zoomed <= 1 && shown <= 1,
         "{built} frames built whole:\n{}",
         whole.join("\n")
     );
     assert_eq!(
         moved,
-        0,
+        shown,
         "frames built whole for more than the zoom:\n{}",
         whole.join("\n")
     );
