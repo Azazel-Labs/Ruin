@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use super::*;
 use crate::Change;
-use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PaintPath, Toward};
+use crate::document::{
+    CapturedDeclaration, CapturedElement, Document, Fallback, NodeId, PageCapture, PaintPath, Toward,
+};
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
 /// What a recording file starts with, and the version of its form this writes: it reads those from 2 on. It's a `.ruincap` as a
@@ -223,8 +225,13 @@ impl FrameRecorder {
     /// assert!(one.page.elements.iter().any(|e| e.label == "p#p"));
     /// ```
     pub fn capture(&self, i: usize, page: &mut Document, scale: f32) -> Option<capture::FrameCapture> {
-        let page = self.drawings.capture(i, &self.frames, page, scale)?;
+        let page = self.capture_page(i, page, scale)?;
         Some(capture::FrameCapture::of_page(page))
+    }
+
+    /// [`FrameRecorder::capture`] without the renderer's side.
+    pub(crate) fn capture_page(&self, i: usize, page: &mut Document, scale: f32) -> Option<PageCapture> {
+        self.drawings.capture(i, &self.frames, page, scale)
     }
 
     /// The frame `by` frames on from frame `at` (an index into [`FrameRecorder::frames`]; `None`, the live

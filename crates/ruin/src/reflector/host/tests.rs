@@ -108,6 +108,26 @@ fn an_engine_records_frames_and_captures_one() {
     let frames = host.inspector.panel().unwrap().recorder().frames().len();
     assert!(frames >= 5, "{frames} frames kept");
     assert!(host.inspector.panel().unwrap().cost_report().is_some());
+    // Counting is for the frames that are looked at: recording asked for none, but what the section showed live.
+    let panel = host.inspector.panel_mut().unwrap();
+    let counted = |p: &InspectorPanel| p.recorder().frames().iter().filter(|f| f.counted()).count();
+    let before = counted(panel);
+    assert!(before < frames, "{before} of {frames} counted");
+    let at = panel.recorder().frames().iter().position(|f| !f.counted()).unwrap();
+    panel.reflector.show_recorded(Some(at));
+    host.frame();
+    let panel = host.inspector.panel_mut().unwrap();
+    assert_eq!(counted(panel), before + 1);
+    let shown = panel.reflector.recorded_frame().unwrap();
+    assert!(shown.counted() && !shown.drawn);
+    let labels = shown.elements.iter().filter_map(|e| e.element.as_ref());
+    assert!(
+        labels.map(|e| e.label.as_str()).any(|l| l == "button#target"),
+        "{shown:?}"
+    );
+    assert_eq!(panel.cost_report(), panel.reflector.recorded_frame());
+    panel.reflector.show_recorded(None);
+    host.frame();
 
     host.inspector.panel_mut().unwrap().show_section("Draw");
     host.frame();

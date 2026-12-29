@@ -47,13 +47,14 @@ impl PageFrame<'_> {
 impl InspectorPanel {
     /// Brings the panel up to date with `page` after its update, before `overlay`'s own: [`InspectorPanel::sync`],
     /// and what the Cost and Draw sections ask for, so they work wherever this is called. The costs are counted while
-    /// they're shown, a few times a second, or each frame while they're recorded; for Capture frame, the page's next
+    /// they're shown, a few times a second, and a recorded frame's when it's gone to; for Capture frame, the page's next
     /// update records what it touched, and the frame it makes is captured.
     ///
     /// A core that has the frame says what it did with it first ([`Document::note_render`]); one on another thread
     /// says so later, with [`InspectorPanel::note_render`]. The host then asks for what only it can do:
     /// [`InspectorPanel::take_close_request`] and [`InspectorPanel::take_open_request`].
     pub fn follow(&mut self, overlay: &mut Document, page: &mut Document, frame: PageFrame<'_>) {
+        self.reflector.record_frame(page);
         if self.costs_wanted(page) {
             let costs = match frame.drawn {
                 Some((core, list)) => Some(core.costs(list)),

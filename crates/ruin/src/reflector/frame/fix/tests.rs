@@ -144,6 +144,9 @@ fn a_saved_recording_opens_beside_another_page() {
     let recording = crate::render::Recording::load(&saved).unwrap();
     let n = recording.frames().len();
     assert!((0..n).all(|i| recording.has_drawing(i)));
+    // Only the slowest frame, which recording ends at, had its costs counted.
+    let uncounted: Vec<usize> = (0..n).filter(|&i| !recording.frames()[i].counted()).collect();
+    assert_eq!(uncounted.len(), n - 1);
     // Its elements say what styles them, as they do in the page it was recorded in.
     let glow = |c: &crate::render::capture::FrameCapture| {
         let glow = c.page.elements.iter().find(|e| e.label == "div#glow").unwrap();
@@ -176,6 +179,26 @@ fn a_saved_recording_opens_beside_another_page() {
     other.ask(Ask::Show(i));
     assert!(!other.fix().marks.peek().is_empty());
     assert_eq!(other.panel.selected(), before);
+
+    // A frame's costs are counted from the file when it's gone to, and no other's.
+    let &[.., before, last] = &uncounted[..] else {
+        panic!("{uncounted:?}")
+    };
+    other.panel.show_section("Cost");
+    other.panel.reflector.show_recorded(Some(last));
+    other.frame();
+    let frames = other.panel.recorder().frames();
+    assert!(frames[last].counted() && !frames[before].counted());
+    let glow = frames[last].elements.iter().find(|e| {
+        let element = e.element.as_ref();
+        element.is_some_and(|e| e.label == "div#glow")
+    });
+    assert!(
+        glow.is_some_and(|g| g.cost.cost > 0.0 && g.rect.is_some()),
+        "{:?}",
+        frames[last]
+    );
+    assert_eq!(other.panel.cost_report(), Some(&frames[last]));
 }
 
 #[test]
@@ -250,6 +273,8 @@ fn the_slow_moment_is_told_against_the_usual_frame() {
         "No frame was slow enough to see. The slowest was frame 7: 0.8 ms of the 16.7 ms a 60 Hz screen waits."
     );
     assert_eq!(headline(9.0, 0.0, None, 7), "The slowest moment was frame 7: 9.0 ms.");
+    let unknown = headline(0.0, 0.0, None, 7);
+    assert!(unknown.starts_with("No times are known here"), "{unknown}");
 }
 
 /// An icon is told by its button's words, and what has no words near it by an id or a class.

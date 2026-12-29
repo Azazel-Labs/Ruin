@@ -2910,6 +2910,8 @@ A frame whose paint path is `None` shares the list of the one before, at its own
 drawn, as they may be gone later. The copies take at most 32 MB (`FrameRecorder::set_drawing_limit`), counting outlines
 the lists share once and pictures only when nothing else has them. Past that the frames with the quickest updates lose
 theirs first, and those built again last; a frame that would be the first to go isn't copied at all.
+The inspector counts what a recorded frame cost when it's gone to (`FrameReport::of_capture`), from its copy: counting
+each while recording would slow the page that's recorded.
 
 A saved `Recording` has what its frames drew, so they open the same with no page (`Recording::capture`), on another
 machine too. For each page recorded, the file keeps every command, outline, picture, glyph and element once, and each

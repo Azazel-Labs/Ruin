@@ -119,10 +119,15 @@ impl FrameCosts {
 
     /// [`FrameCosts::of_list`] with a core kept for it, which has the glyphs of the last list counted.
     fn of_list_with(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
+        FrameCosts::of(&FrameCosts::afresh(core, list, engine))
+    }
+
+    /// The draws of `list` drawn afresh, every layer drawn.
+    pub(super) fn afresh(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> DrawTable {
         core.prepare(list, engine);
         // No backend takes what it has to upload, which would pile up frame after frame.
         core.clear_writes();
-        FrameCosts::of(&DrawTable::of(core, list, &[]))
+        DrawTable::of(core, list, &[])
     }
 
     /// What the draws of `table` cost, command by command.

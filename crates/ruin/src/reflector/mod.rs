@@ -31,11 +31,11 @@
 //! ```
 
 use crate::Change;
-use crate::render::CostSource;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use crate::document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, Toward, User};
+use crate::render::{CostSource, FrameReport};
 use crate::widgets::{DockLayout, Reply, TreeMove, Ui, Var, ui};
 
 use sections::{Problem, Row};
@@ -484,10 +484,16 @@ impl Reflector {
     pub(super) fn follow_draw(&mut self, page: &mut Document, scale: f32) -> bool {
         self.frame.listen(page);
         let mut changed = self.cost.save_recording(Some(page));
+        let mut uncounted = self.cost.uncounted();
         if let Some(frame) = self.frame.take_open() {
             let recorder = self.cost.recorder();
             let at = recorder.position(frame);
             let mut capture = at.and_then(|i| recorder.capture(i, page, scale));
+            if let Some(c) = capture.as_ref().filter(|_| uncounted == Some(frame)) {
+                self.cost.show_counted(&FrameReport::of_capture(&c.page, cost::ROWS));
+                uncounted = None;
+            }
+            let recorder = self.cost.recorder();
             if let Some(c) = &mut capture
                 && self.cost.opened()
             {
@@ -497,6 +503,14 @@ impl Reflector {
             let report = at.and_then(|i| recorder.frames().get(i));
             self.frame.show_recorded(capture, report);
             changed = true;
+        }
+        if let Some(frame) = uncounted {
+            let recorder = self.cost.recorder();
+            let at = recorder.position(frame);
+            if let Some(c) = at.and_then(|i| recorder.capture_page(i, page, scale)) {
+                self.cost.show_counted(&FrameReport::of_capture(&c, cost::ROWS));
+                changed = true;
+            }
         }
         self.frame.work(page, scale) | changed
     }
@@ -595,16 +609,22 @@ impl Reflector {
         self.cost.wanted(page)
     }
 
-    /// Whether the Cost section shows or records, so a frame soon may have its costs counted.
+    /// Records `page`'s live frame, if the recorder is recording, and leaves its costs for when it's looked at, so that
+    /// [`Reflector::costs_wanted`] doesn't ask for them.
+    pub(crate) fn record_frame(&mut self, page: &Document) {
+        self.cost.record_frame(page);
+    }
+
+    /// Whether the Cost section shows, so a frame soon may have its costs counted.
     pub(crate) fn may_want_costs(&self) -> bool {
-        self.cost.may_want()
+        self.cost.is_open()
     }
 
     /// Takes what each element of `page`'s live frame costs, for the Cost section to show and its recorder to
     /// keep: `costs` are the renderer's for that frame ([`crate::render::RenderCore::costs`] by the renderer that
     /// drew it, `drawn`, or else [`crate::render::FrameCosts::of_list`]).
     pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
-        let report = crate::render::FrameReport::of(page, costs, CostSource::when(drawn), cost::ROWS);
+        let report = FrameReport::of(page, costs, CostSource::when(drawn), cost::ROWS);
         self.cost.take(page, report);
     }
 
@@ -652,8 +672,8 @@ impl Reflector {
     }
 
     /// The recorded frame the Cost section shows, if it shows one: picks on the page find its elements
-    /// ([`crate::render::FrameReport::element_at`]) and the highlight is where it drew them.
-    pub fn recorded_frame(&self) -> Option<&crate::render::FrameReport> {
+    /// ([`FrameReport::element_at`]) and the highlight is where it drew them.
+    pub fn recorded_frame(&self) -> Option<&FrameReport> {
         self.cost.pinned()
     }
 
@@ -668,12 +688,12 @@ impl Reflector {
 
     /// Shows `report` in the Cost section: the live frame's, or one kept from an earlier frame (a recorder's),
     /// which it names its elements and picks against by value.
-    pub fn show_report(&mut self, page: &Document, report: crate::render::FrameReport) {
+    pub fn show_report(&mut self, page: &Document, report: FrameReport) {
         self.cost.show(page, report);
     }
 
     /// The frame report the Cost section shows, if it has one.
-    pub fn cost_report(&self) -> Option<&crate::render::FrameReport> {
+    pub fn cost_report(&self) -> Option<&FrameReport> {
         self.cost.report()
     }
 

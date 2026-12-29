@@ -159,6 +159,20 @@ impl RecordView {
         self.recorder.wants(page)
     }
 
+    /// Keeps `page`'s last update, if it's one to record, with what it drew: its costs wait until it's looked at.
+    pub(crate) fn record(&mut self, page: &Document) {
+        if self.wants(page) {
+            self.push(Some(page), FrameReport::uncounted(page));
+        }
+    }
+
+    /// Gives the frame of `report` its costs, if it was recorded without them.
+    pub(crate) fn count(&mut self, report: &FrameReport) {
+        if let Some(r) = self.recorder.frame_mut(report.frame).filter(|r| !r.counted()) {
+            r.take_costs(report.clone());
+        }
+    }
+
     /// Keeps `report`, of the page's last update, with what it drew when the `page` is here.
     pub(crate) fn push(&mut self, page: Option<&Document>, report: FrameReport) {
         match page {

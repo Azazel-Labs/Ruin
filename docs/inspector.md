@@ -198,6 +198,7 @@ The section shows, top down:
   opaque. Each has the CSS it comes from, with its line, and what to change it to. **Show me** marks it on the picture and
   selects its element. **Try it** makes the change on the page itself and says what painting the page costs now against
   before; press it again to take it back. Nothing is written to your files.
+  Recording takes little time from the page, as what a frame's drawing cost is counted only when you go to it.
   A recording that you **Save** in the Cost section keeps what each frame drew. Opened later, on any machine and beside
   any page, its frames open in all three views. **Try it** isn't offered there, as the page that was recorded isn't the
   one open.

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use ruin::Document;
 use ruin::paint::Cmd;
 use ruin::render::capture::{CaptureFile, FindingKind, FrameCapture, NONE};
-use ruin::render::{FrameRecorder, Recording};
+use ruin::render::{FrameRecorder, FrameReport, Recording};
 
 use crate::gpu_time::GpuClock;
 use crate::{Args, samples, write_png};
@@ -148,6 +148,13 @@ fn recorded_frame(recording: &Recording, n: u64, scale: f32) -> Result<FrameCapt
 /// A recording's frames, a line each (`!` before those built again), then the `top` costliest elements of each
 /// frame built again.
 fn describe_recording(recording: Recording, top: usize) -> String {
+    // The costs of a frame nobody looked at weren't counted.
+    let counted = |(i, f): (usize, &FrameReport)| {
+        let count = f.rebuilt.is_some() && f.elements.is_empty();
+        let capture = count.then(|| recording.capture(i, 1.0)).flatten()?;
+        Some((f.frame, FrameReport::of_capture(&capture.page, top)))
+    };
+    let counted: Vec<(u64, FrameReport)> = recording.frames().iter().enumerate().filter_map(counted).collect();
     let mut recorder = FrameRecorder::default();
     recorder.open(recording);
     let frames = recorder.frames();
@@ -159,6 +166,7 @@ fn describe_recording(recording: Recording, top: usize) -> String {
     }
     for f in frames.iter().filter(|f| f.rebuilt.is_some()) {
         out += &format!("\nFrame {}, costliest elements:\n", f.frame);
+        let f = counted.iter().find(|(n, _)| *n == f.frame).map_or(f, |(_, r)| r);
         for e in f.elements.iter().take(top) {
             let label = e.element.as_ref().map_or("(the canvas)", |e| e.label.as_str());
             out += &format!(

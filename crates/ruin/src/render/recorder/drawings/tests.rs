@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::*;
 use crate::document::{Button, Input, Pointer, User};
 use crate::paint::capture::Writer;
-use crate::render::{CostSource, FrameCosts, FrameRecorder, Recording};
+use crate::render::{CostSource, FrameCosts, FrameRecorder, FrameReport, Recording};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -125,7 +125,23 @@ fn opens_as_captured(path: &std::path::Path) -> (usize, bool) {
         record(&doc, &mut recorder);
         // Few, as a capture draws effects on the CPU: the first, one after the press and one after the removal.
         if [0, 3, 6].contains(&i) {
-            taken.push((i as usize, bytes(doc.capture_page(1.0).unwrap())));
+            // Counted when it's opened, it costs what its list does, as the capture settled it.
+            let capture = doc.capture_page(1.0).unwrap();
+            let costs = FrameCosts::of_list(&capture.list.list, doc.engine_mut());
+            let then = FrameReport::of(&doc, &costs, CostSource::List, 8);
+            let later = FrameReport::of_capture(&capture, 8);
+            assert_eq!(
+                (later.frame, later.total, later.more),
+                (then.frame, then.total, then.more),
+                "{name}: {i}"
+            );
+            let elements = |r: &FrameReport| {
+                let all = r.elements.iter();
+                all.map(|e| (e.cost, e.element.clone(), e.css.clone()))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(elements(&later), elements(&then), "{name}: frame {i}");
+            taken.push((i as usize, bytes(capture)));
         }
     }
     doc.set_time(5.0);
