@@ -4,6 +4,7 @@
 -- sources and run `cargo run -p ruin-capi-gen` (CI fails when this file isn't what that writes).
 --
 -- `require "ruin_native"` declares the types and functions and returns the constants. ruin.h says what each one does.
+-- What an element of a page has comes last, for ruin.lua.
 -- ruin.lua, beside this file, loads the library and has pages, images and errors as Lua has them.
 
 local ffi = require "ffi"
@@ -2088,7 +2089,7 @@ RuinStr ruin_browser_diagnostics(RuinBrowser *browser);
 RuinStatus ruin_browser_add_font(RuinBrowser *browser, RuinStr family, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, RuinFontStyle style);
 ]]
 
-return {
+local K = {
     RUIN_ABI_VERSION = 26,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
@@ -2925,3 +2926,784 @@ return {
         RuinNavigation = { 40, 20 },
     },
 }
+
+-- What an element of a page has. ruin.lua makes its elements of it: `get` and `set` are what reads and sets a property, by its
+-- name, and `method` the rest. `h` is what they call there. Where a comment says that a call fails, it's an error here.
+
+---@class ruin.Element
+--- A text field's value, as typed (a textarea's with its line breaks); a range input's number, as text; a checkbox's or
+--- radio button's `value` (`on` without one); a select's chosen option's `value` (or its text). Empty for a node that's
+--- none of these. In C: `ruin_document_value` and `ruin_document_set_value`.
+---@field value string
+--- Writes where an element is drawn in the last frame to `out`, in target pixels: its border box, moved by the scroll
+--- containers it's in. Fails with `RUIN_ERROR_RANGE` when it isn't drawn. In C: `ruin_document_element_rect`.
+---@field rect ffi.cdata* a `RuinRect`
+--- The frame `node`'s animation shows (in the file's frames), or NaN when it plays none. In C:
+--- `ruin_document_lottie_frame`.
+---@field lottie_frame number
+--- The node `node` is in, or `RUIN_NO_NODE` for the document node (and when it fails). In C: `ruin_document_parent`.
+---@field parent ruin.Element
+--- The first node in `node`, or `RUIN_NO_NODE` when it has none. In C: `ruin_document_first_child`.
+---@field first_child ruin.Element
+--- The node after `node` in its parent, or `RUIN_NO_NODE` when it's the last. In C: `ruin_document_next_sibling`.
+---@field next_sibling ruin.Element
+--- The `id` of `node` or, when it has none, of the nearest element around it that has one; empty when none has. An
+--- event's or a response's node is the deepest element there, such as the icon in a button, so this is how a program
+--- tells which of its buttons that was. A node that's gone fails with `RUIN_ERROR_RANGE` and gives an empty string. In
+--- C: `ruin_document_closest_id`.
+---@field closest_id string
+--- An element's tag name, lowercase (`div`); empty for a text node or the document node. In C: `ruin_document_tag`.
+---@field tag string
+--- Whether a checkbox or radio button is checked. False for a node that's neither, which `ruin_last_error` says. In C:
+--- `ruin_document_checked` and `ruin_document_set_checked`.
+---@field checked boolean
+--- Whether a form control, or a form with all its controls, is filled in as it asks: false when `:invalid` matches it,
+--- and for a node that's neither a control nor a `form`, which `ruin_last_error` says. A control that's never validated
+--- (a disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
+--- so ask this before sending what the form says. In C: `ruin_document_is_valid`.
+---@field is_valid boolean
+--- The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the node isn't
+--- a select. In C: `ruin_document_selected_option`.
+---@field selected_option ruin.Element
+--- Whether an option is chosen; a `multiple` select can have several that are. False for a node that isn't an option of
+--- a select, which `ruin_last_error` says. In C: `ruin_document_option_selected` and
+--- `ruin_document_set_option_selected`.
+---@field selected boolean
+--- Whether a select's list of options is open. False for a node that isn't a select, which `ruin_last_error` says. In
+--- C: `ruin_document_is_open`.
+---@field is_select_open boolean
+--- Whether a checkbox is indeterminate (`:indeterminate`). False for a node that isn't a checkbox, which
+--- `ruin_last_error` says. In C: `ruin_document_indeterminate` and `ruin_document_set_indeterminate`.
+---@field indeterminate boolean
+--- What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
+--- the next call on the document. In C: `ruin_document_dialog_return_value`.
+---@field dialog_return_value string
+--- Whether `node` is a dialog that's open over the page and holds the users in it (`:modal`). In C:
+--- `ruin_document_is_modal`.
+---@field is_modal boolean
+--- Whether `node` is a popover that's shown (`:popover-open`). In C: `ruin_document_is_popover_open`.
+---@field is_popover_open boolean
+--- Writes what keyboard text field `node` wants to `out`; false when it isn't a text field. In C:
+--- `ruin_document_input_hints_of`.
+---@field input_hints ffi.cdata*? a `RuinInputHints`
+--- The player `node` belongs to: the nearest `player` attribute at or above it, from 1 to 8. 0 for UI that belongs to
+--- no one, which every player's input may use, and for a node that isn't the document's. In C:
+--- `ruin_document_player_of`.
+---@field player integer
+--- Concatenates a node's descendant text in document order (including the node itself if it is text). Does not
+--- serialize tags or read a field's edited value; use ruin_document_value for that. In C: `ruin_document_text_content`
+--- and `ruin_document_set_text`.
+---@field text string
+--- Reads a node's scroll offset in target pixels. `x` and `y` must be writable. In C: `ruin_document_scroll_offset`.
+---@field scroll_offset { x: number, y: number }
+--- Reads control `node` into `out` as the last update has it: false when the host doesn't draw it. In C:
+--- `ruin_document_host_control`.
+---@field host_control ffi.cdata*? a `RuinControl`
+local method = {}
+
+function K.elements(C, h)
+    local get, set = {}, {}
+
+    --- Adds class `name` to an element, or takes it away when `on` is false. The name must be one nonempty token
+    --- without ASCII whitespace (it fails with `RUIN_ERROR_FORMAT` otherwise). A removed node fails with
+    --- `RUIN_ERROR_RANGE`, and one that isn't an element with `RUIN_ERROR_STATE`. For repeated edits, register a class
+    --- with `ruin_document_class` and use `ruin_document_set_class_id`. In C: `ruin_document_set_class`.
+    ---@param name string
+    ---@param on boolean
+    ---@return boolean changed
+    function method:set_class(name, on)
+        name = h.string(name, "name", false)
+        h.check(on, "on", "boolean")
+        local r = C.ruin_document_set_class(h.raw(self), self.node, h.view(name), on)
+        return h.changed(r)
+    end
+
+    --- Sets attribute `name` of an element to `value`, or removes it when `value` has a null `ptr`. In C:
+    --- `ruin_document_set_attr`.
+    ---@param name string
+    ---@param value? string
+    ---@return boolean changed
+    function method:set_attribute(name, value)
+        name = h.string(name, "name", false)
+        value = h.string(value, "value", true)
+        local r = C.ruin_document_set_attr(h.raw(self), self.node, h.view(name), h.view(value))
+        return h.changed(r)
+    end
+
+    --- Sets one CSS property of an element, `width` say, in its `style` attribute, and leaves what else is in there. A
+    --- null or empty `value` takes the property away. `value` is as CSS writes it: `40%`, or `40% !important`. Fails
+    --- with `RUIN_ERROR_FORMAT` when that isn't one declaration Ruin takes, a misspelled property say, and
+    --- `RUIN_ERROR_STATE` for a node that isn't an element; `ruin_last_error` says why, and the element stays as it
+    --- was. In C: `ruin_document_set_style`.
+    ---@param property string
+    ---@param value? string
+    ---@return boolean changed
+    function method:set_style(property, value)
+        property = h.string(property, "property", false)
+        value = h.string(value, "value", true)
+        local r = C.ruin_document_set_style(h.raw(self), self.node, h.view(property), h.view(value))
+        return h.changed(r)
+    end
+
+    function get:value()
+        local r = C.ruin_document_value(h.ask(self), self.node)
+        local text = h.text(r, false)
+        h.answered()
+        return text
+    end
+
+    function set:value(text)
+        text = h.string(text, "text", false)
+        local r = C.ruin_document_set_value(h.raw(self), self.node, h.view(text))
+        h.changed(r)
+    end
+
+    function get:rect()
+        local out = ffi.new "RuinRect"
+        local r = C.ruin_document_element_rect(h.raw(self), self.node, out)
+        h.worked(r)
+        return out
+    end
+
+    --- Plays `node`'s animation on from the frame it shows, or from the start of what it plays when it has finished. In
+    --- C: `ruin_document_lottie_play`.
+    function method:lottie_play()
+        local r = C.ruin_document_lottie_play(h.raw(self), self.node)
+        h.worked(r)
+    end
+
+    --- Pauses `node`'s animation on the frame it shows. In C: `ruin_document_lottie_pause`.
+    function method:lottie_pause()
+        local r = C.ruin_document_lottie_pause(h.raw(self), self.node)
+        h.worked(r)
+    end
+
+    --- Shows frame `frame` (in the file's frames) of `node`'s animation, playing on from it unless paused. In C:
+    --- `ruin_document_lottie_seek`.
+    ---@param frame number
+    function method:lottie_seek(frame)
+        h.check(frame, "frame", "number")
+        local r = C.ruin_document_lottie_seek(h.raw(self), self.node, frame)
+        h.worked(r)
+    end
+
+    --- Plays `node`'s animation `speed` times as fast as its file says, from the frame it shows: 0 holds it, and a
+    --- negative speed plays it backwards. In C: `ruin_document_lottie_set_speed`.
+    ---@param speed number
+    ---@return boolean changed
+    function method:set_lottie_speed(speed)
+        h.check(speed, "speed", "number")
+        local r = C.ruin_document_lottie_set_speed(h.raw(self), self.node, speed)
+        return h.changed(r)
+    end
+
+    --- Plays frames `from` up to `to` (in the file's frames) of `node`'s animation, from the first (the last, playing
+    --- backwards), looping or holding the last as the element says. In C: `ruin_document_lottie_play_segment`.
+    ---@param from number
+    ---@param to number
+    function method:lottie_play_segment(from, to)
+        h.check(from, "from", "number")
+        h.check(to, "to", "number")
+        local r = C.ruin_document_lottie_play_segment(h.raw(self), self.node, from, to)
+        h.worked(r)
+    end
+
+    --- Plays `node`'s whole animation again, from its start, after a segment or marker. In C:
+    --- `ruin_document_lottie_play_all`.
+    function method:lottie_play_all()
+        local r = C.ruin_document_lottie_play_all(h.raw(self), self.node)
+        h.worked(r)
+    end
+
+    --- Plays the stretch of `node`'s animation its marker `name` marks, as `ruin_document_lottie_play_segment` does.
+    --- Fails with `RUIN_ERROR_STATE` too when the animation has no such marker. In C:
+    --- `ruin_document_lottie_play_marker`.
+    ---@param name string
+    function method:lottie_play_marker(name)
+        name = h.string(name, "name", false)
+        local r = C.ruin_document_lottie_play_marker(h.raw(self), self.node, h.view(name))
+        h.worked(r)
+    end
+
+    function get:lottie_frame()
+        local r = C.ruin_document_lottie_frame(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    --- Makes a text node of `text`, puts it into `parent` before its child `before` (`RUIN_NO_NODE`: after its last
+    --- child), and returns it; `RUIN_NO_NODE` when it fails. In C: `ruin_document_create_text`.
+    ---@param text string
+    ---@param before? ruin.Element
+    ---@return ruin.Element
+    function method:add_text(text, before)
+        text = h.string(text, "text", false)
+        local r = C.ruin_document_create_text(h.ask(self), self.node, h.other(self, before, "before", true), h.view(text))
+        h.answered()
+        return h.at(self, r, "add_text")
+    end
+
+    --- Moves `node` and its subtree into `parent` before its child `before` (`RUIN_NO_NODE`: after its last child). It
+    --- keeps its interaction state, and the users' pointers, presses and focus stay on what they were on. Fails with
+    --- `RUIN_ERROR_STATE` for a move under itself, of the document node, or into a text node. In C:
+    --- `ruin_document_move`.
+    ---@param parent ruin.Element
+    ---@param before? ruin.Element
+    function method:move_into(parent, before)
+        local r = C.ruin_document_move(h.raw(self), self.node, h.other(self, parent, "parent", false), h.other(self, before, "before", true))
+        h.worked(r)
+    end
+
+    --- Removes `node` and its subtree from the page. Their handles name nothing after. In C: `ruin_document_remove`.
+    function method:remove()
+        local r = C.ruin_document_remove(h.raw(self), self.node)
+        h.worked(r)
+    end
+
+    --- Puts a copy of `node` and its subtree into `parent` before its child `before` (`RUIN_NO_NODE`: after its last
+    --- child), without any user's interaction state, and returns it; `RUIN_NO_NODE` when it fails. In C:
+    --- `ruin_document_insert_clone`.
+    ---@param parent ruin.Element
+    ---@param before? ruin.Element
+    ---@return ruin.Element
+    function method:clone_into(parent, before)
+        local r = C.ruin_document_insert_clone(h.ask(self), self.node, h.other(self, parent, "parent", false), h.other(self, before, "before", true))
+        h.answered()
+        return h.at(self, r, "clone_into")
+    end
+
+    --- Puts a copy of template `source` into `parent` before its child `before` (`RUIN_NO_NODE`: after its last child),
+    --- and returns it; `RUIN_NO_NODE` when it fails. In C: `ruin_document_insert_template`.
+    ---@param source ffi.cdata*|table a `RuinTemplate`
+    ---@param before? ruin.Element
+    ---@return ruin.Element
+    function method:add_template(source, before)
+        local r = C.ruin_document_insert_template(h.ask(self), source, self.node, h.other(self, before, "before", true))
+        h.answered()
+        return h.at(self, r, "add_template")
+    end
+
+    function get:parent()
+        local r = C.ruin_document_parent(h.ask(self), self.node)
+        h.answered()
+        return h.at(self, r, "parent")
+    end
+
+    function get:first_child()
+        local r = C.ruin_document_first_child(h.ask(self), self.node)
+        h.answered()
+        return h.at(self, r, "first_child")
+    end
+
+    function get:next_sibling()
+        local r = C.ruin_document_next_sibling(h.ask(self), self.node)
+        h.answered()
+        return h.at(self, r, "next_sibling")
+    end
+
+    function get:closest_id()
+        local r = C.ruin_document_closest_id(h.ask(self), self.node)
+        local text = h.text(r, false)
+        h.answered()
+        return text
+    end
+
+    function get:tag()
+        local r = C.ruin_document_tag(h.ask(self), self.node)
+        local text = h.text(r, false)
+        h.answered()
+        return text
+    end
+
+    --- Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A
+    --- foreign/unregistered class or a removed node fails with `RUIN_ERROR_RANGE`, a node that isn't an element with
+    --- `RUIN_ERROR_STATE`, and the page stays as it was. In C: `ruin_document_set_class_id`.
+    ---@param class_id ffi.cdata*|table a `RuinClass`
+    ---@param on boolean
+    ---@return boolean changed
+    function method:set_class_id(class_id, on)
+        h.check(on, "on", "boolean")
+        local r = C.ruin_document_set_class_id(h.raw(self), self.node, h.struct(class_id, "class_id", "RuinClass", false), on)
+        return h.changed(r)
+    end
+
+    --- Whether an element has class `name`: false for a class it doesn't have, and when it fails, which
+    --- `ruin_last_error` says. For asking again and again, register the class with `ruin_document_class` and use
+    --- `ruin_document_has_class_id`. In C: `ruin_document_has_class`.
+    ---@param name string
+    ---@return boolean
+    function method:has_class(name)
+        name = h.string(name, "name", false)
+        local r = C.ruin_document_has_class(h.ask(self), self.node, h.view(name))
+        h.answered()
+        return r
+    end
+
+    --- Reads whether an element has a registered class. On success, writes the result to `out_present` if it is
+    --- non-null. On failure, leaves the output unchanged. Rejects foreign class handles and removed/non-element nodes.
+    --- The returned status distinguishes an absent class from invalid input. In C: `ruin_document_has_class_id`.
+    ---@param class_id ffi.cdata*|table a `RuinClass`
+    ---@return boolean
+    function method:has_class_id(class_id)
+        local present = ffi.new "bool[1]"
+        local r = C.ruin_document_has_class_id(h.raw(self), self.node, h.struct(class_id, "class_id", "RuinClass", false), present)
+        h.worked(r)
+        return present[0]
+    end
+
+    function get:checked()
+        local r = C.ruin_document_checked(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function set:checked(checked)
+        h.check(checked, "checked", "boolean")
+        local r = C.ruin_document_set_checked(h.raw(self), self.node, checked)
+        h.changed(r)
+    end
+
+    function get:is_valid()
+        local r = C.ruin_document_is_valid(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function get:selected_option()
+        local r = C.ruin_document_selected_option(h.ask(self), self.node)
+        h.answered()
+        return h.at(self, r, "selected_option")
+    end
+
+    --- Chooses an option of the select it's in, as a script would; in a `multiple` select, adds it to those chosen.
+    --- Fails for a node that isn't an option of a select. In C: `ruin_document_select_option`.
+    ---@return boolean changed
+    function method:select()
+        local r = C.ruin_document_select_option(h.raw(self), self.node)
+        return h.changed(r)
+    end
+
+    function get:selected()
+        local r = C.ruin_document_option_selected(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function set:selected(selected)
+        h.check(selected, "selected", "boolean")
+        local r = C.ruin_document_set_option_selected(h.raw(self), self.node, selected)
+        h.changed(r)
+    end
+
+    function get:is_select_open()
+        local r = C.ruin_document_is_open(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function get:indeterminate()
+        local r = C.ruin_document_indeterminate(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function set:indeterminate(on)
+        h.check(on, "on", "boolean")
+        local r = C.ruin_document_set_indeterminate(h.raw(self), self.node, on)
+        h.changed(r)
+    end
+
+    --- Makes an element the document's target (`:target`), as a URL's fragment names one; `RUIN_NO_NODE` leaves it with
+    --- none. A host following a link to `#id` finds the element with `ruin_document_element`. In C:
+    --- `ruin_document_set_target`.
+    ---@return boolean changed
+    function method:make_target()
+        local r = C.ruin_document_set_target(h.raw(self), self.node)
+        return h.changed(r)
+    end
+
+    --- Opens dialog `node` over the whole page for `user` (1 to 8). No user can use anything else until it closes: it
+    --- matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. `RUIN_UNCHANGED` is that it was open
+    --- like this already. It fails for what isn't a `dialog`, isn't on the page, or is open in another way. In C:
+    --- `ruin_document_show_modal`.
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:show_modal(user)
+        local r = C.ruin_document_show_modal(h.raw(self), user or 1, self.node)
+        return h.changed(r)
+    end
+
+    --- Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. It answers as
+    --- `ruin_document_show_modal` does. In C: `ruin_document_show_dialog`.
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:show_dialog(user)
+        local r = C.ruin_document_show_dialog(h.raw(self), user or 1, self.node)
+        return h.changed(r)
+    end
+
+    --- Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
+    --- then says; one with a null `ptr` leaves what it said. `RUIN_UNCHANGED` is that it wasn't open. In C:
+    --- `ruin_document_close_dialog`.
+    ---@param value? string
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:close_dialog(value, user)
+        value = h.string(value, "value", true)
+        local r = C.ruin_document_close_dialog(h.raw(self), user or 1, self.node, h.view(value))
+        return h.changed(r)
+    end
+
+    function get:dialog_return_value()
+        local r = C.ruin_document_dialog_return_value(h.ask(self), self.node)
+        local text = h.text(r, false)
+        h.answered()
+        return text
+    end
+
+    function get:is_modal()
+        local r = C.ruin_document_is_modal(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    --- Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of.
+    --- `invoker` is the button it's shown for, or `RUIN_NO_NODE`: a press on that leaves it open, for the button to
+    --- close. `RUIN_UNCHANGED` is that it was shown already. It fails for what has no `popover`, isn't on the page, or
+    --- is a dialog that's open as one. In C: `ruin_document_show_popover`.
+    ---@param invoker? ruin.Element
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:show_popover(invoker, user)
+        local r = C.ruin_document_show_popover(h.raw(self), user or 1, self.node, h.other(self, invoker, "invoker", true))
+        return h.changed(r)
+    end
+
+    --- Hides popover `node`, and those shown from it. `RUIN_UNCHANGED` is that it wasn't shown. In C:
+    --- `ruin_document_hide_popover`.
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:hide_popover(user)
+        local r = C.ruin_document_hide_popover(h.raw(self), user or 1, self.node)
+        return h.changed(r)
+    end
+
+    --- Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's shown. Returns
+    --- whether it's shown now. In C: `ruin_document_toggle_popover`.
+    ---@param invoker? ruin.Element
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean
+    function method:toggle_popover(invoker, user)
+        local r = C.ruin_document_toggle_popover(h.ask(self), user or 1, self.node, h.other(self, invoker, "invoker", true))
+        h.answered()
+        return r
+    end
+
+    function get:is_popover_open()
+        local r = C.ruin_document_is_popover_open(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    --- Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the new
+    --- `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input from a
+    --- user has, which the event log has too: a button clicked this way is acted on as any other. It's
+    --- `RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone. In C:
+    --- `ruin_document_access_action`.
+    ---@param action integer a `RuinAccessAction`, such as `ruin.K.RUIN_ACCESS_ACTION_FOCUS`
+    ---@param value string
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return integer
+    function method:access_action(action, value, user)
+        h.check(action, "action", "number")
+        value = h.string(value, "value", false)
+        local r = C.ruin_document_access_action(h.ask(self), user or 1, self.node, action, h.view(value))
+        h.answered()
+        return r
+    end
+
+    --- Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer),
+    --- or takes it away with `RUIN_NO_NODE`. In a focus domain, it takes the user's focus from the other documents
+    --- there. Fails for an element that can't take the focus, which leaves it where it was. In C:
+    --- `ruin_document_focus`.
+    ---@param user? integer whose doing it is: 1 when it's left out
+    ---@return boolean changed
+    function method:focus(user)
+        local r = C.ruin_document_focus(h.raw(self), user or 1, self.node)
+        return h.changed(r)
+    end
+
+    --- Writes how far across and down an element's border box the target pixel `x`, `y` is (a press's or a drag's) to
+    --- `across` and `down`, each from 0 to 1 and held there when it's outside: through the transforms and the scrolls
+    --- it's drawn under, as hit testing goes, so it's where the pointer is on what's seen. A slider's value or a color
+    --- square's saturation is read from it, with no pixels to get wrong. Fails with `RUIN_ERROR_RANGE` when the element
+    --- isn't drawn. In C: `ruin_document_fraction_in`.
+    ---@param x number
+    ---@param y number
+    ---@return number across
+    ---@return number down
+    function method:fraction_at(x, y)
+        h.check(x, "x", "number")
+        h.check(y, "y", "number")
+        local across = ffi.new "float[1]"
+        local down = ffi.new "float[1]"
+        local r = C.ruin_document_fraction_in(h.raw(self), self.node, x, y, across, down)
+        h.worked(r)
+        return across[0], down[0]
+    end
+
+    --- Starts the element's keyframe animations (and its pseudo-elements') again from their first keyframe at the next
+    --- update, as a shake replays on each hit of a wall. False when `node` isn't an element. In C:
+    --- `ruin_document_restart_animations`.
+    ---@return boolean
+    function method:restart_animations()
+        local r = C.ruin_document_restart_animations(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    function get:input_hints()
+        local out = ffi.new "RuinInputHints"
+        local r = C.ruin_document_input_hints_of(h.ask(self), self.node, out)
+        h.answered()
+        if r then
+            return out
+        end
+    end
+
+    --- Gives text field `node` the keyboard `hints` say, as its attributes: `inputmode` (`type=number` for
+    --- `RUIN_INPUT_MODE_NUMBER`), `enterkeyhint`, `autocapitalize`, `autocorrect`, and `type=password` for a secret
+    --- `input`. `multiline` is the element's and isn't set. Fails when `node` isn't a text field, or a number in
+    --- `hints` isn't one this library knows. In C: `ruin_document_set_input_hints`.
+    ---@param hints ffi.cdata*|table a `RuinInputHints`
+    ---@return boolean changed
+    function method:set_input_hints(hints)
+        local r = C.ruin_document_set_input_hints(h.raw(self), self.node, h.struct(hints, "hints", "RuinInputHints", false))
+        return h.changed(r)
+    end
+
+    function get:player()
+        local r = C.ruin_document_player_of(h.ask(self), self.node)
+        h.answered()
+        return r
+    end
+
+    --- Puts touch control `node` `x` and `y` from where its page has it, `scale` times as large: what was saved. 0, 0
+    --- and 1 put it back. Fails with RUIN_ERROR_RANGE for a control with no `id`. In C:
+    --- `ruin_document_set_touch_place`.
+    ---@param x number
+    ---@param y number
+    ---@param scale number
+    ---@return boolean changed
+    function method:set_touch_place(x, y, scale)
+        h.check(x, "x", "number")
+        h.check(y, "y", "number")
+        h.check(scale, "scale", "number")
+        local r = C.ruin_document_set_touch_place(h.raw(self), self.node, x, y, scale)
+        return h.changed(r)
+    end
+
+    --- Reads an element's attribute. A null result pointer means absent; an empty attribute has a nonnull pointer and
+    --- length zero. In C: `ruin_document_attr`.
+    ---@param name string
+    ---@return string?
+    function method:attribute(name)
+        name = h.string(name, "name", false)
+        local r = C.ruin_document_attr(h.ask(self), self.node, h.view(name))
+        local text = h.text(r, true)
+        h.answered()
+        return text
+    end
+
+    function get:text()
+        local r = C.ruin_document_text_content(h.ask(self), self.node)
+        local text = h.text(r, false)
+        h.answered()
+        return text
+    end
+
+    function set:text(text)
+        text = h.string(text, "text", false)
+        local r = C.ruin_document_set_text(h.raw(self), self.node, h.view(text))
+        h.changed(r)
+    end
+
+    --- Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Update before the first call
+    --- and after any change, as with other document edits. In C: `ruin_document_scroll_to`.
+    ---@param x number
+    ---@param y number
+    ---@return boolean changed
+    function method:scroll_to(x, y)
+        h.check(x, "x", "number")
+        h.check(y, "y", "number")
+        local r = C.ruin_document_scroll_to(h.raw(self), self.node, x, y)
+        return h.changed(r)
+    end
+
+    function get:scroll_offset()
+        local x = ffi.new "float[1]"
+        local y = ffi.new "float[1]"
+        local r = C.ruin_document_scroll_offset(h.raw(self), self.node, x, y)
+        h.worked(r)
+        return { x = x[0], y = y[0] }
+    end
+
+    --- Raises an event of the host's own on `node` for the current input user (as `ruin_document_set_input_user` set
+    --- it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of the host's own tells the page what it
+    --- did, as `on:knob-change` reads it from Rust. Returns false when the event log is off, so nothing was logged.
+    --- Fails with `RUIN_ERROR_RANGE` when `node` isn't an element, or `name` has no hyphen in it (which keeps it apart
+    --- from Ruin's own events) or has whitespace. In C: `ruin_document_emit`.
+    ---@param name string
+    ---@param detail string
+    ---@return boolean
+    function method:emit(name, detail)
+        name = h.string(name, "name", false)
+        detail = h.string(detail, "detail", false)
+        local r = C.ruin_document_emit(h.ask(self), self.node, h.view(name), h.view(detail))
+        h.answered()
+        return r
+    end
+
+    --- Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
+    --- `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Fails with
+    --- `RUIN_ERROR_RANGE` when `node` isn't an element, or `state` is empty or has whitespace or parentheses. In C:
+    --- `ruin_document_set_custom_state`.
+    ---@param state string
+    ---@param on boolean
+    ---@return boolean changed
+    function method:set_custom_state(state, on)
+        state = h.string(state, "state", false)
+        h.check(on, "on", "boolean")
+        local r = C.ruin_document_set_custom_state(h.raw(self), self.node, h.view(state), on)
+        return h.changed(r)
+    end
+
+    --- Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it. In C:
+    --- `ruin_document_has_custom_state`.
+    ---@param state string
+    ---@return boolean
+    function method:has_custom_state(state)
+        state = h.string(state, "state", false)
+        local r = C.ruin_document_has_custom_state(h.ask(self), self.node, h.view(state))
+        h.answered()
+        return r
+    end
+
+    --- Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()` would put
+    --- in its place, after `@property` initial values and inheritance. A null result pointer means the element has no
+    --- such property, or wasn't styled. Fails with `RUIN_ERROR_STATE` before the first update. In C:
+    --- `ruin_document_custom_property`.
+    ---@param name string
+    ---@return string?
+    function method:custom_property(name)
+        name = h.string(name, "name", false)
+        local r = C.ruin_document_custom_property(h.ask(self), self.node, h.view(name))
+        local text = h.text(r, true)
+        h.answered()
+        return text
+    end
+
+    --- Sets a host override for one element's effect input. It takes precedence over CSS and its transitions, without
+    --- inheriting to children. Lengths are CSS pixels, colors are straight RGBA8 (red in the low byte). `kind` must
+    --- match the registered parameter. An invalid input leaves the document untouched. Replacing/unregistering an
+    --- effect clears its overrides. Live reload keeps compatible overrides by element. In C:
+    --- `ruin_document_set_effect_input`.
+    ---@param effect string
+    ---@param param string
+    ---@param kind integer a `RuinEffectKind`, such as `ruin.K.RUIN_EFFECT_NUMBER`
+    ---@param value ffi.cdata*|table a `RuinEffectValue`
+    ---@return boolean changed
+    function method:set_effect_input(effect, param, kind, value)
+        effect = h.string(effect, "effect", false)
+        param = h.string(param, "param", false)
+        h.check(kind, "kind", "number")
+        local r = C.ruin_document_set_effect_input(h.raw(self), self.node, h.view(effect), h.view(param), kind, h.struct(value, "value", "RuinEffectValue", false))
+        return h.changed(r)
+    end
+
+    --- Clears a host override, restoring the current CSS input or default at the next update. In C:
+    --- `ruin_document_clear_effect_input`.
+    ---@param effect string
+    ---@param param string
+    function method:clear_effect_input(effect, param)
+        effect = h.string(effect, "effect", false)
+        param = h.string(param, "param", false)
+        local r = C.ruin_document_clear_effect_input(h.raw(self), self.node, h.view(effect), h.view(param))
+        h.worked(r)
+    end
+
+    function get:host_control()
+        local out = ffi.new "RuinControl"
+        local r = C.ruin_document_host_control(h.ask(self), self.node, out)
+        h.answered()
+        if r then
+            return out
+        end
+    end
+
+    --- The mouse of the current input user is on element `node`, wherever the page has it: what a host that finds what
+    --- its pointer is on in its own world (a line trace) sends in place of `ruin_document_pointer_move` and the rest.
+    --- `node` is 0 on nothing. `across` and `down` are how far along the element it is, from 0 to 1: a slider takes the
+    --- first as its value; on a button neither matters. `phase` is `RUIN_PHASE_MOVE`, `RUIN_PHASE_DOWN`,
+    --- `RUIN_PHASE_UP`, `RUIN_PHASE_LEAVE` or `RUIN_PHASE_CANCEL`, and `button` which button went down or up. The
+    --- element is hovered, pressed, focused, dragged and clicked as the mouse would. Send a held control's moves with
+    --- its own node until the button comes up: a click is a button that comes up on what it went down on. A hidden
+    --- element, or one behind an open `aria-modal` dialog, takes nothing. In C: `ruin_document_point_on`.
+    ---@param across number
+    ---@param down number
+    ---@param phase integer a `RuinPhase`, such as `ruin.K.RUIN_PHASE_MOVE`
+    ---@param button integer a `RuinButton`, such as `ruin.K.RUIN_BUTTON_PRIMARY`
+    ---@return ffi.cdata* a `RuinResponse`
+    function method:point_on(across, down, phase, button)
+        h.check(across, "across", "number")
+        h.check(down, "down", "number")
+        h.check(phase, "phase", "number")
+        h.check(button, "button", "number")
+        local r = C.ruin_document_point_on(h.ask(self), self.node, across, down, phase, button)
+        h.answered()
+        return r
+    end
+
+    --- Says where element `node` is seen, in target pixels, when that isn't where it's laid out: a control the host
+    --- draws in its world. The arrow keys and the gamepad then go to it and from it by where it's seen, a box anchored
+    --- to it (`position-anchor`) is beside it there, and a screen reader finds it there. Null puts it back. Say so
+    --- again whenever the camera or the control moves. In C: `ruin_document_place_control`.
+    ---@param rect? ffi.cdata*|table a `RuinRect`
+    function method:place_control(rect)
+        local r = C.ruin_document_place_control(h.raw(self), self.node, h.struct(rect, "rect", "RuinRect", true))
+        h.worked(r)
+    end
+
+    --- Reads custom property `name` (`--` and all) of an element as a number, a length in CSS pixels, as the last
+    --- update computed it: part way through a transition, for one that's registered (`@property`) and transitions.
+    --- False when it isn't set or isn't a number. In C: `ruin_document_custom_number`.
+    ---@param name string
+    ---@return number?
+    function method:custom_number(name)
+        name = h.string(name, "name", false)
+        local out = ffi.new "float[1]"
+        local r = C.ruin_document_custom_number(h.ask(self), self.node, h.view(name), out)
+        h.answered()
+        if r then
+            return out[0]
+        end
+    end
+
+    --- Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte:
+    --- see `ruin_document_custom_number`. False when it isn't set or isn't a color. In C: `ruin_document_custom_color`.
+    ---@param name string
+    ---@return integer?
+    function method:custom_color(name)
+        name = h.string(name, "name", false)
+        local out = ffi.new "uint32_t[1]"
+        local r = C.ruin_document_custom_color(h.ask(self), self.node, h.view(name), out)
+        h.answered()
+        if r then
+            return out[0]
+        end
+    end
+
+    return get, set, method
+end
+
+return K

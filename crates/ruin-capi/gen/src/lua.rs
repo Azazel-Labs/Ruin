@@ -5,11 +5,15 @@
 //! `ruin.h`: this file is parsed each time a program starts. What only a library built with a feature has comes last,
 //! after a line that says so. (A function's symbol is looked up when it's first used, so declaring one that isn't
 //! there is fine.)
+//!
+//! `lua/element.rs` writes the last of it: what an element has, which `ruin.lua` makes its elements of.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use crate::json::Json;
+
+mod element;
 
 const TOP: &str = "\
 -- ruin_native.lua: Ruin's C API for LuaJIT, everything ruin.h declares, under its C names.
@@ -24,6 +28,7 @@ const MADE: &str = "\
 const ABOUT: &str = "\
 --
 -- `require \"ruin_native\"` declares the types and functions and returns the constants. ruin.h says what each one does.
+-- What an element of a page has comes last, for ruin.lua.
 -- ruin.lua, beside this file, loads the library and has pages, images and errors as Lua has them.
 
 local ffi = require \"ffi\"
@@ -102,8 +107,9 @@ pub fn bindings(api: &Json, made: Option<&str>) -> Result<String, String> {
     }
     let _ = write!(
         out,
-        "]]\n\nreturn {{\n{constants}\n    -- Each struct's size where a pointer is 8 bytes, and where it's 4, for a test of the layouts.\n    sizes = \
-         {{\n{sizes}    }},\n}}\n"
+        "]]\n\nlocal K = {{\n{constants}\n    -- Each struct's size where a pointer is 8 bytes, and where it's 4, for a test of the layouts.\n    sizes = \
+         {{\n{sizes}    }},\n}}\n{}\nreturn K\n",
+        element::elements(api)?
     );
     Ok(out)
 }

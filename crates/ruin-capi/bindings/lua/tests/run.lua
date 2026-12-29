@@ -66,7 +66,7 @@ test("a page's letters and boxes are shapes", function()
     equal(#shapes, 2)
     local box, o = shapes[1], shapes[2]
     equal(box.kind, K.RUIN_SHAPE_BOX)
-    assert(box.element == page:element "box")
+    assert(page:element(box.element) == page:element "box")
     equal(box.color[2], 1)
     equal(o.kind, K.RUIN_SHAPE_LETTER)
     equal(o.color[0], 1)
@@ -244,13 +244,116 @@ test("typing writes the state", function()
     equal(page:text "p", "Bo")
 end)
 
+test("an element is read, changed and gone through", function()
+    local page = ruin.page [[<style>.on { --size: 4px; color: #f00 }</style><body>
+        <button id="play" class="big">Play</button>
+        <ul id="list"><li>One</li> and <li id="two">Two</li></ul>
+        <input id="name" value="Ada"><input type="checkbox" id="box">]]
+    page:update(300, 200)
+    local play, list = page:element "play", page:element "list"
+    equal(play.text, "Play")
+    equal(play.tag, "button")
+    equal(play.id, "play")
+    equal(tostring(play), "button#play")
+    play.text = "Again"
+    equal(play.text, "Again")
+    play.text = 7
+    equal(page:text "play", "7")
+    equal(play:set_class("on", true), true)
+    equal(play:set_class("on", true), false)
+    equal(play:has_class "on", true)
+    equal(play:attribute "class", "big on")
+    equal(play:attribute "title", nil)
+    equal(play:set_attribute("title", "Start"), true)
+    equal(play:attribute "title", "Start")
+    equal(play:set_attribute "title", true) -- without a value it's removed
+    equal(play:attribute "title", nil)
+    page:update(300, 200)
+    equal(play:custom_property "--size", "4px")
+    equal(play:custom_property "--none", nil)
+    equal(play:custom_number "--none", nil)
+    assert(play.rect.width > 0)
+    equal(list.scroll_offset.y, 0)
+    local across, down = play:fraction_at(play.rect.x, play.rect.y)
+    equal(across, 0)
+    equal(down, 0)
+
+    local texts = {}
+    for i, row in ipairs(list.children) do
+        texts[i] = row.text
+        row:set_class("row", true)
+    end
+    equal(table.concat(texts, ","), "One,Two")
+    equal(#list.child_nodes, 3)
+    equal(list.child_nodes[2].tag, "")
+    local two = page:element "two"
+    assert(list.children[2] == two and list.children[1] ~= two)
+    assert(two.parent == list)
+    assert(page:element(two.node) == two)
+    equal(two.next_sibling.exists, false)
+    assert(page:body() == list.parent)
+    equal(page:body().tag, "body")
+
+    local three = list:add_element("li", { class = "row", id = "three", hidden = true, title = false })
+    three.text = "Three"
+    equal(three:attribute "hidden", "")
+    equal(three:attribute "title", nil)
+    three:move_into(list, two)
+    local made = list:add_html("<li>Four</li>, <li>Five</li>", list.first_child)
+    equal(#made, 3)
+    equal(made[3].text, "Five")
+    equal(list.text, "Four, FiveOne and ThreeTwo")
+    two:remove()
+    equal(two.exists, false)
+    equal(tostring(two), "an element that was removed")
+    raises("run.lua:", function() return two.text end)
+
+    local name, box = page:element "name", page:element "box"
+    equal(name.value, "Ada")
+    name.value = "Grace"
+    equal(name.value, "Grace")
+    box.checked = true
+    equal(box.checked, true)
+    equal(name:focus(), true)
+    equal(name:focus(), false)
+end)
+
+test("what is wrong with an element is said at the caller's line", function()
+    local page = ruin.page "<p id=p>One</p><p id=q>Two</p>"
+    page:update(100, 100)
+    local p, none = page:element "p", page:element "sadi"
+    equal(none.exists, false)
+    equal(tostring(none), "no element has the id `sadi`")
+    for what, f in pairs {
+        ["no element has the id `sadi`"] = function() none.text = "x" end,
+        ["`first_child` found none"] = function() return p.first_child.first_child.first_child.text end,
+        ["an element has no `txet`"] = function() return p.txet end,
+        ["an element has no `onclick`"] = function() p.onclick = print end,
+        ["`tag` can't be set"] = function() p.tag = "b" end,
+        ["`on` is a boolean, not nil"] = function() p:set_class "on" end,
+        ["`text` is a string, not a table"] = function() p.text = {} end,
+        ["`parent` is an element, not a string"] = function() p:move_into "q" end,
+        ["no element has the id `sadi` "] = function() p:add_text("x", none) local _ = nil end,
+        ["with a colon"] = function() p.remove() end,
+        ["another page"] = function() p:move_into(ruin.page("<b id=b>"):element "b") end,
+    } do
+        raises(what:gsub(" $", ""), f)
+        raises("run.lua:" .. debug.getinfo(f, "S").linedefined .. ":", f)
+    end
+    page:free()
+    equal(p.exists, false)
+    equal(tostring(p), "an element of a page that was freed")
+    raises("was freed", function() return p.text end)
+    raises("was freed", function() return page:element "p" end)
+end)
+
 test("errors say what to do, at the caller's line", function()
     raises("run.lua:", function() local page = ruin.open "nowhere.html" return page end)
     local page = ruin.page "<p id='p'>{{gold}}</p>"
     page:bind { state = { gold = 1 } }
     local function update() page:update(10, 10) end
     raises("bound already", page.bind, page, {})
-    raises('no element with the id "q"', page.text, page, "q")
+    raises("no element has the id `q`", page.text, page, "q")
     page.state.gold = {}
     raises("keeps its kind", update)
     raises("run.lua:", update)

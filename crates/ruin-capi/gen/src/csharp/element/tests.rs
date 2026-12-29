@@ -108,5 +108,5 @@ fn what_it_cant_write_is_an_error() {
         pub unsafe extern "C" fn ruin_document_set_size(doc: *mut RuinDocument, node: RuinNode, size: f32) -> RuinChange { todo!() }
     })
     .expect_err("nothing reads it");
-    assert!(e.contains("Size") && e.contains("element(method)"), "{e}");
+    assert!(e.contains("size") && e.contains("element(method)"), "{e}");
 }

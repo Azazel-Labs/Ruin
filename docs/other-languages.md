@@ -189,8 +189,13 @@ The type itself holds the document and the number. Keep these in the part you wr
   such a getter and look at `ruin_last_status` after it.
 - **`ruin_document_contains`** says whether an element is still in the page.
 
-[`csharp/element.rs`](../crates/ruin-capi/gen/src/csharp/element.rs) makes C#'s, and
-[`Element.cs`](../crates/ruin-capi/bindings/csharp/Element.cs) is the part written by hand.
+[`element.rs`](../crates/ruin-capi/gen/src/element.rs) reads the members from the description, for every language: what each
+takes, what it gives, and how it says that it failed. Each language's part only writes them down:
+
+| | Made from the description | By hand |
+|---|---|---|
+| C# | [`csharp/element.rs`](../crates/ruin-capi/gen/src/csharp/element.rs) | [`Element.cs`](../crates/ruin-capi/bindings/csharp/Element.cs) |
+| Lua | [`lua/element.rs`](../crates/ruin-capi/gen/src/lua/element.rs) | [`ruin.lua`](../crates/ruin-capi/bindings/lua/ruin.lua) |
 
 ## Rules that hold everywhere
 

@@ -561,37 +561,307 @@ end
 
 ---------------------------------------------------------------------------------------------------------- elements
 
-local function element(self, id)
-    local node = C.ruin_document_element(self.doc, view(id))
-    if node == K.RUIN_NO_NODE then
-        error(("ruin: the page has no element with the id %q"):format(id), 3)
+-- An element is a page and a node's number. What it can do is mostly in ruin_native.lua, for each of the C API's functions
+-- that is an element's own. This has the rest: how one is found, compared and counted among its parent's children, and
+-- what says why a call can't be made.
+
+---@class ruin.Element
+---@field page ruin.Page the page it's in
+---@field node ffi.cdata* its number, a `uint64_t`, for the C API's own functions: `ruin.K.RUIN_NO_NODE`, 0, for one that wasn't found
+---@field exists boolean whether it was found, and is in its page still: this is never an error for one that isn't
+---@field id string? its `id`: `closest_id` is its own or the nearest one's around it
+---@field children ruin.Element[] the elements directly in it, in order, without the text between them: those there are now, so the page can be changed while they're gone through
+---@field child_nodes ruin.Element[] its `children`, and the pieces of text among them, whose `tag` is empty
+---@operator eq(ruin.Element): boolean
+local Element = {}
+
+--- An element of `page`. `asked` is the `id` it was looked up by, or the member that gave it: for saying what isn't there.
+local function element(page, node, asked, by_id)
+    return setmetatable({ page = page, node = node, asked = asked or false, by_id = by_id or false }, Element)
+end
+
+-- The files that an error isn't at: it's at the line that called them.
+local ours = { [debug.getinfo(1, "S").source] = true, [debug.getinfo(K.elements, "S").source] = true }
+
+local function raise(message)
+    local level, info = 1, nil
+    repeat
+        level = level + 1
+        info = debug.getinfo(level, "S")
+    until not info or not ours[info.source]
+    error("ruin: " .. message, level)
+end
+
+--- What to say of an element that isn't there.
+local function missing(e)
+    return e.by_id and ("no element has the id `%s`"):format(e.asked)
+        or e.asked and ("there's no element here: `%s` found none"):format(e.asked)
+        or "this is no element"
+end
+
+local function is_element(e)
+    return getmetatable(e) == Element
+end
+
+--- What the members in ruin_native.lua call.
+local h = {}
+
+--- The page, for a call about this element.
+function h.raw(e)
+    if not is_element(e) then
+        raise "call it on an element, with a colon: element:remove()"
+    elseif e.node == K.RUIN_NO_NODE then
+        raise(missing(e))
+    elseif not e.page.doc then
+        raise "the element's page was freed"
     end
-    return node
+    return e.page.doc
 end
 
---- The element whose `id` is `id`, for the C API's own functions.
----@param id string
----@return ffi.cdata* node
+--- `raw`, for a call whose answer may look like a failure: `answered` says which it was.
+function h.ask(e)
+    local doc = h.raw(e)
+    C.ruin_clear_last_error()
+    return doc
+end
+
+function h.answered()
+    if C.ruin_last_status() ~= K.RUIN_OK then
+        raise(text(C.ruin_last_error()))
+    end
+end
+
+function h.worked(status)
+    if status ~= K.RUIN_OK then
+        raise(text(C.ruin_last_error()))
+    end
+end
+
+function h.changed(change)
+    if change == K.RUIN_CHANGE_FAILED then
+        raise(text(C.ruin_last_error()))
+    end
+    return change == K.RUIN_CHANGED
+end
+
+--- What member `from` found.
+function h.at(e, node, from)
+    return element(e.page, node, from)
+end
+
+function h.text(s, none)
+    if none and s.ptr == nil then
+        return nil
+    end
+    return text(s)
+end
+
+local function mistaken(name, wanted, got)
+    raise(("`%s` is a %s, not a %s"):format(name, wanted, type(got)):gsub("a nil$", "nil"):gsub(" a element", " an element"))
+end
+
+function h.check(value, name, wanted)
+    if type(value) ~= wanted then
+        mistaken(name, wanted, value)
+    end
+end
+
+--- A string, or a number as one.
+function h.string(s, name, none)
+    if type(s) == "number" then
+        return tostring(s)
+    elseif type(s) ~= "string" and not (s == nil and none) then
+        mistaken(name, "string", s)
+    end
+    return s
+end
+
+function h.view(s)
+    return s and view(s) or Str()
+end
+
+--- A struct, or a table that has its fields.
+function h.struct(value, name, of, none)
+    if type(value) == "table" then
+        return ffi.new(of, value)
+    elseif type(value) ~= "cdata" and not (value == nil and none) then
+        mistaken(name, "table", value)
+    end
+    return value
+end
+
+--- The number of another element in a call. One that the call can go without may be nil, or not there, but not when it was
+--- looked up by its `id`: a misspelled one isn't left out in silence.
+function h.other(e, other, name, none)
+    if other == nil and none then
+        return K.RUIN_NO_NODE
+    elseif not is_element(other) then
+        mistaken(name, "element", other)
+    elseif other.node == K.RUIN_NO_NODE and (other.by_id or not none) then
+        raise(missing(other))
+    elseif other.node ~= K.RUIN_NO_NODE and other.page ~= e.page then
+        raise(("`%s` is an element of another page"):format(name))
+    end
+    return other.node
+end
+
+local get, set, method = K.elements(C, h)
+
+function get:exists()
+    return self.node ~= K.RUIN_NO_NODE and self.page.doc ~= nil and C.ruin_document_contains(self.page.doc, self.node)
+end
+
+function get:id()
+    return self:attribute "id"
+end
+
+local function inside(e, texts)
+    local found, at = {}, e.first_child
+    while at.node ~= K.RUIN_NO_NODE do
+        if texts or at.tag ~= "" then
+            found[#found + 1] = at
+        end
+        at = at.next_sibling
+    end
+    return found
+end
+
+function get:children()
+    return inside(self, false)
+end
+
+function get:child_nodes()
+    return inside(self, true)
+end
+
+--- Makes an element `tag` with `attributes`, puts it into this one before its child `before` (after its last when that's
+--- left out), and returns it: `list:add_element("li", { class = "row" })`. An attribute that's `true` is there without a value,
+--- as `disabled` is, and one that's `false` isn't. Nothing is parsed. In C: `ruin_document_create_element`.
+---@param tag string
+---@param attributes? table<string, string|number|boolean>
+---@param before? ruin.Element
+---@return ruin.Element
+function method:add_element(tag, attributes, before)
+    tag = h.string(tag, "tag", false)
+    if attributes ~= nil and (type(attributes) ~= "table" or is_element(attributes)) then
+        mistaken("attributes", "table", attributes)
+    end
+    -- By name, so that the page is the same each time.
+    local names, values = {}, {}
+    for name, value in pairs(attributes or {}) do
+        if type(name) ~= "string" then
+            raise "`attributes` has a name for each value: { class = \"row\" }"
+        elseif value ~= false then
+            names[#names + 1] = name
+            values[name] = value == true and "" or h.string(value, name, false)
+        end
+    end
+    table.sort(names)
+    local attrs = ffi.new("RuinAttr[?]", math.max(#names, 1))
+    for i, name in ipairs(names) do
+        attrs[i - 1].name, attrs[i - 1].value = view(name), view(values[name])
+    end
+    local node = C.ruin_document_create_element(
+        h.ask(self), self.node, h.other(self, before, "before", true), view(tag), attrs, #names)
+    h.answered()
+    return h.at(self, node, "add_element")
+end
+
+--- Parses `html`, puts what it makes into this element before its child `before` (after its last when that's left out), and
+--- returns that: the elements and pieces of text that aren't in another of them. What's wrong with the markup is in
+--- `page:diagnostics()`. In C: `ruin_document_insert_html`.
+---@param html string
+---@param before? ruin.Element
+---@return ruin.Element[]
+function method:add_html(html, before)
+    html = h.string(html, "html", false)
+    local first, count = ffi.new "RuinNode[1]", ffi.new "size_t[1]"
+    h.worked(C.ruin_document_insert_html(
+        h.raw(self), self.node, h.other(self, before, "before", true), view(html), first, 1, count))
+    -- They're one after another, so the first leads to the rest.
+    local made = {}
+    for i = 1, tonumber(count[0]) do
+        made[i] = i == 1 and h.at(self, first[0], "add_html") or made[i - 1].next_sibling
+    end
+    return made
+end
+
+function Element:__index(name)
+    local read = get[name]
+    if read then
+        return read(self)
+    end
+    return method[name] or raise(("an element has no `%s`"):format(tostring(name)))
+end
+
+function Element:__newindex(name, value)
+    local write = set[name]
+    if write then
+        write(self, value)
+    elseif get[name] or method[name] then
+        raise(("an element's `%s` can't be set"):format(name))
+    else
+        raise(("an element has no `%s`"):format(tostring(name)))
+    end
+end
+
+--- Whether both are the same element of the same page. All that aren't there are the same.
+function Element.__eq(a, b)
+    return a.node == b.node and (a.node == K.RUIN_NO_NODE or a.page == b.page)
+end
+
+--- Its tag and its `id`, for a log: `button#play`. This is never an error.
+function Element:__tostring()
+    if self.node == K.RUIN_NO_NODE then
+        return missing(self)
+    elseif not self.page.doc then
+        return "an element of a page that was freed"
+    elseif not self.exists then
+        return "an element that was removed"
+    end
+    local tag, id = self.tag, nil
+    if tag == "" then
+        return ("%q"):format(self.text)
+    end
+    id = self.id
+    return id and tag .. "#" .. id or tag
+end
+
+--- The element whose `id` is `id`, or the one with a number that the C API gave: `page:element "play".text = "Go"`. When there's
+--- none, its `exists` is false, and anything else asked of it is an error that says what was looked for.
+---@param id string|ffi.cdata*
+---@return ruin.Element
 function Page:element(id)
-    local node = element(self, id)
-    return node
+    if not self.doc then
+        raise "the page was freed"
+    elseif type(id) == "cdata" then
+        return element(self, id)
+    end
+    id = h.string(id, "id", false)
+    return element(self, C.ruin_document_element(self.doc, view(id)), id, true)
 end
 
---- The text inside an element.
+--- The page's `<body>`.
+---@return ruin.Element
+function Page:body()
+    if not self.doc then
+        raise "the page was freed"
+    end
+    return element(self, C.ruin_document_body(self.doc), "body")
+end
+
+--- The text inside an element: `page:element(id).text`.
 ---@param id string
 ---@return string
 function Page:text(id)
-    return text(C.ruin_document_text_content(self.doc, element(self, id)))
+    return self:element(id).text
 end
 
 --- Where an element is, in the target's pixels: left, top, width and height.
 ---@param id string
 ---@return number x, number y, number width, number height
 function Page:rect(id)
-    local r = ffi.new "RuinRect"
-    if C.ruin_document_element_rect(self.doc, element(self, id), r) ~= K.RUIN_OK then
-        fail()
-    end
+    local r = self:element(id).rect
     return r.x, r.y, r.width, r.height
 end
 

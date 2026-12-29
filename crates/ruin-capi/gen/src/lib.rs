@@ -26,6 +26,7 @@
 pub mod abi;
 pub mod app;
 mod csharp;
+mod element;
 pub mod features;
 mod json;
 mod lua;

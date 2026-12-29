@@ -2,18 +2,12 @@
 //! is an element's own (its `element` key), and `PageEvent`, a `RuinEvent` that knows its page. `Element.cs`, by hand, has
 //! the rest of both types, and what these call.
 //!
-//! What C says with pointers, numbers and an error to ask for, C# says in its own way:
-//!
-//! - a `get` and a `set` of the same name are a property, and a `method` a method;
-//! - text is a `string`, null where there's none, and an element is an `Element`, left out where it may be;
-//! - a pointer that's read is its value, and one that's written is the result: several are a tuple, and one that's only
-//!   written when the function returns true is null when it doesn't;
-//! - a failure throws, whatever the function returns for one, and a setter's `bool` is whether it changed anything;
-//! - the user a call is for is the last argument, and the first player's when it's left out.
+//! [`crate::element`] says what the members are. Here text is a `string`, null where there's none; an element is an
+//! `Element`; several results are a tuple, and none is null; and a failure throws.
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use crate::element::{Gives, Is, Kind, Member, members};
 use crate::json::Json;
 
 use super::{Known, MADE, doc, ident, wrap};
@@ -37,56 +31,24 @@ namespace Ruin
     {
 ";
 
-/// The members that take or give a list, which Element.cs has by hand.
-const BY_HAND: [&str; 2] = ["add_element", "add_html"];
-
 /// The C# for the elements of the API that `api` describes. `made` says where it's from, when it isn't the one beside the crate.
 pub fn element(api: &Json, made: Option<&str>) -> Result<String, String> {
     let known = Known::new(api);
     let mut out = [TOP, &crate::provenance("//", made, MADE), ABOUT].concat();
-    let mut modules = Vec::new();
-    let mut setters: BTreeMap<String, (Option<&Json>, Member<'_>)> = BTreeMap::new();
-    for m in api.list("modules") {
-        let feature = m.get("feature");
-        let mut members = Vec::new();
-        for f in m.list("items") {
-            let Some(e) = f.get("element") else { continue };
-            let member = Member::read(&known, f, e)
-                .map_err(|e| format!("{}, as a member of C#'s Element: {e}", f.text("name")))?;
-            match member {
-                Some(set) if set.kind == "set" => _ = setters.insert(set.name.clone(), (feature, set)),
-                member => members.extend(member),
-            }
-        }
-        modules.push((feature, members));
-    }
-    for (feature, members) in modules {
+    let mut members = members(api)?.into_iter().peekable();
+    while let Some(first) = members.next() {
+        let feature = first.feature;
         let mut body = String::new();
-        for m in &members {
-            let set = match setters.remove(&m.name) {
-                Some((with, set)) if m.kind == "get" && with == feature => Some(set),
-                Some(set) => {
-                    setters.insert(m.name.clone(), set);
-                    None
-                }
-                None => None,
-            };
-            m.write(set.as_ref(), &mut body)?;
+        CSharp::of(&known, &first)?.write(&known, &mut body)?;
+        while let Some(m) = members.next_if(|m| m.feature == feature) {
+            CSharp::of(&known, &m)?.write(&known, &mut body)?;
         }
         let symbol = api
             .list("features")
             .iter()
             .find(|f| feature.is_some() && f.get("name") == feature)
             .map(|f| f.text("symbol"));
-        if !body.is_empty() {
-            wrap(&mut out, symbol, &body);
-        }
-    }
-    if let Some((name, (_, set))) = setters.first_key_value() {
-        return Err(format!(
-            "C#'s Element would have a {name} that can be set and not read, for {}: make it element(method)",
-            set.function.text("name")
-        ));
+        wrap(&mut out, symbol, &body);
     }
     // The first has no blank line above it.
     let mut out = out.replacen(
@@ -126,12 +88,9 @@ fn event(api: &Json, known: &Known<'_>, out: &mut String) -> Result<(), String> 
     Ok(())
 }
 
-/// A function as a member.
-#[derive(Clone)]
-struct Member<'a> {
-    kind: &'a str,
-    name: String,
-    function: &'a Json,
+/// A member as C# has it.
+struct CSharp<'a> {
+    member: &'a Member<'a>,
     /// The C# type it gives.
     ty: String,
     /// Its parameters, as they're declared.
@@ -145,23 +104,10 @@ struct Member<'a> {
     after: Vec<String>,
 }
 
-impl<'a> Member<'a> {
-    /// `f`, of which the description says `e`; none for one that's written by hand.
-    fn read(known: &Known<'_>, f: &'a Json, e: &'a Json) -> Result<Option<Member<'a>>, String> {
-        let Some((kind, name)) = ["get", "set", "method"]
-            .iter()
-            .find_map(|k| Some((*k, e.get(k)?.as_text())))
-        else {
-            return Err("is no get, set or method".to_string());
-        };
-        if BY_HAND.contains(&name) {
-            return Ok(None);
-        }
-        let function = f.text("name");
-        let mut m = Member {
-            kind,
-            name: pascal(name),
-            function: f,
+impl<'a> CSharp<'a> {
+    fn of(known: &Known<'_>, member: &'a Member<'a>) -> Result<CSharp<'a>, String> {
+        let mut m = CSharp {
+            member,
             ty: String::new(),
             params: Vec::new(),
             pinned: Vec::new(),
@@ -169,105 +115,76 @@ impl<'a> Member<'a> {
             call: String::new(),
             after: Vec::new(),
         };
-        // Those that can be left out, and the user after them.
-        let (mut last, mut user) = (Vec::new(), None);
-        let mut args = Vec::new();
-        // What it writes: each one's type and name.
-        let mut outs: Vec<(String, String)> = Vec::new();
-        for p in f.list("params") {
-            let (name, ty) = (p.text("name"), p.get("type").unwrap_or(&Json::Null));
-            let cs = if kind == "set" {
+        let named = |name: &str| {
+            if member.kind == Kind::Set {
                 "value".to_string()
             } else {
                 ident(&camel(name))
-            };
-            let none = p.text("null") == "none";
-            if name == e.text("param") {
-                args.push("node".to_string());
-            } else if ty.get("pointer").is_some_and(|t| t.as_text() == "RuinDocument") {
-                args.push("doc".to_string());
-            } else if p.text("is") == "string" && ty.as_text() == "RuinStr" {
-                let bytes = format!("{}Bytes", camel(name));
-                m.before.push(if none {
-                    format!("var {bytes} = {cs} == null ? null : Utf8.Bytes({cs});")
-                } else {
-                    format!("var {bytes} = Utf8.Bytes({cs});")
-                });
-                args.push(format!("Utf8.View({}At, {bytes})", camel(name)));
-                m.pinned.push(camel(name));
-                m.params.push(format!("string {cs}"));
-            } else if ty.as_text() == "RuinNode" {
-                if none {
-                    last.push(format!("Element {cs} = default"));
-                    args.push(format!("OrNone({cs})"));
-                } else {
-                    m.params.push(format!("Element {cs}"));
-                    args.push(format!("Other({cs})"));
-                }
-            } else if name == "user" && ty.as_text() == "u32" {
-                user = Some("uint user = 1".to_string());
-                args.push("user".to_string());
-            } else if let Some(to) = ty.get("pointer") {
-                let to = known.cs(to)?;
-                match (p.text("is"), p.text("direction")) {
-                    ("value", "out") => {
-                        let written = ident(&camel(name.strip_prefix("out_").unwrap_or(name)));
-                        m.before.push(format!("{to} {written};"));
-                        args.push(format!("&{written}"));
-                        outs.push((to, written));
-                    }
-                    ("value", "in") if none => {
-                        m.params.push(format!("{to}? {cs}"));
-                        m.before.push(format!("var {cs}Value = {cs}.GetValueOrDefault();"));
-                        args.push(format!("{cs}.HasValue ? &{cs}Value : null"));
-                    }
-                    ("value", "in") => {
-                        m.params.push(format!("{to} {cs}"));
-                        args.push(format!("&{cs}"));
-                    }
-                    (is, direction) => {
-                        return Err(format!(
-                            "its {name} is {is} {direction}, which it can't write: write it in Element.cs and name it in BY_HAND"
-                        ));
-                    }
-                }
-            } else {
-                let ty = known.cs(ty)?;
-                m.params.push(format!("{ty} {cs}"));
-                args.push(cs);
             }
+        };
+        let mut args = Vec::new();
+        for a in &member.args {
+            let cs = named(a.name);
+            args.push(match a.is {
+                Is::Doc => "doc".to_string(),
+                Is::This => "node".to_string(),
+                Is::User => "user".to_string(),
+                Is::Text { none } => {
+                    let name = camel(a.name);
+                    m.before.push(if none {
+                        format!("var {name}Bytes = {cs} == null ? null : Utf8.Bytes({cs});")
+                    } else {
+                        format!("var {name}Bytes = Utf8.Bytes({cs});")
+                    });
+                    m.pinned.push(name.clone());
+                    format!("Utf8.View({name}At, {name}Bytes)")
+                }
+                Is::Element { none: true } => format!("OrNone({cs})"),
+                Is::Element { none: false } => format!("Other({cs})"),
+                Is::Written(of) => {
+                    let written = ident(&camel(a.name.strip_prefix("out_").unwrap_or(a.name)));
+                    m.before.push(format!("{} {written};", known.cs(of)?));
+                    format!("&{written}")
+                }
+                Is::Read { none: true, .. } => {
+                    m.before.push(format!("var {cs}Value = {cs}.GetValueOrDefault();"));
+                    format!("{cs}.HasValue ? &{cs}Value : null")
+                }
+                Is::Read { none: false, .. } => format!("&{cs}"),
+                Is::Value(_) => cs,
+            });
         }
-        // Text that may be none is left out where it's all there is to say.
-        if let ([only], [_]) = (&mut m.params[..], &m.pinned[..])
-            && m.before[0].contains("null")
-        {
-            only.push_str(" = null");
+        for a in member.taken() {
+            let cs = named(a.name);
+            m.params.push(match a.is {
+                // Text that may be none is left out where it's all there is to say, but for the user.
+                Is::Text { none: true } if member.taken().all(|b| b.name == a.name || b.is == Is::User) => {
+                    format!("string {cs} = null")
+                }
+                Is::Text { .. } => format!("string {cs}"),
+                Is::Element { none: true } => format!("Element {cs} = default"),
+                Is::Element { none: false } => format!("Element {cs}"),
+                Is::User => "uint user = 1".to_string(),
+                Is::Read { of, none: true } => format!("{}? {cs}", known.cs(of)?),
+                Is::Read { of, none: false } | Is::Value(of) => format!("{} {cs}", known.cs(of)?),
+                Is::Doc | Is::This | Is::Written(_) => continue,
+            });
         }
-        m.params.extend(last.into_iter().chain(user));
-        m.call = format!("RuinNative.{function}({})", args.join(", "));
-        m.result(known, &outs)?;
-        if kind == "get" && !m.params.is_empty() {
-            return Err("a get has no parameters: make it element(method)".to_string());
-        }
-        if kind == "set" && (m.params.len() != 1 || m.ty != "bool") {
-            return Err("a set has one parameter, and says whether it changed: make it element(method)".to_string());
-        }
-        Ok(Some(m))
+        m.call = format!("RuinNative.{}({})", member.function.text("name"), args.join(", "));
+        m.result(known)?;
+        Ok(m)
     }
 
-    /// Its result, from what the function returns and the `outs` it writes.
-    fn result(&mut self, known: &Known<'_>, outs: &[(String, String)]) -> Result<(), String> {
-        let function = self.function.text("name");
-        let returns = self.function.get("returns").ok_or("returns nothing")?;
-        let ty = returns.get("type").unwrap_or(&Json::Null);
-        let is = ty.as_text();
-        let raw = if is == "RuinChange" || returns.text("is") == "status" {
-            "Raw()"
-        } else {
-            "Ask()"
-        };
+    /// Its result, from what the function returns and what it writes.
+    fn result(&mut self, known: &Known<'_>) -> Result<(), String> {
+        let function = self.member.function.text("name");
+        let raw = if self.member.says_failure() { "Raw()" } else { "Ask()" };
         self.before.insert(0, format!("var doc = {raw};"));
-        let one = |outs: &[(String, String)]| match outs {
+        let mut outs = Vec::new();
+        for (name, ty) in self.member.written() {
+            outs.push((known.cs(ty)?, ident(&camel(name))));
+        }
+        let (written, value) = match &outs[..] {
             [(ty, name)] => (ty.clone(), name.clone()),
             _ => {
                 let types: Vec<String> = outs.iter().map(|(t, n)| format!("{t} {}", pascal(n))).collect();
@@ -276,27 +193,17 @@ impl<'a> Member<'a> {
             }
         };
         let answered = format!("Answered(\"{function}\");");
-        let (ty, after) = match (is, outs) {
-            ("RuinChange", []) => ("bool".to_string(), vec![format!("return Changed(r, \"{function}\");")]),
-            (_, []) if returns.text("is") == "status" => {
-                ("void".to_string(), vec![format!("Worked(r, \"{function}\");")])
-            }
-            (_, outs) if returns.text("is") == "status" => {
-                let (ty, value) = one(outs);
-                (
-                    ty,
-                    vec![format!("Worked(r, \"{function}\");"), format!("return {value};")],
-                )
-            }
-            ("bool", outs @ [_, ..]) => {
-                let (ty, value) = one(outs);
-                (
-                    format!("{ty}?"),
-                    vec![answered, format!("return r ? ({ty}?){value} : null;")],
-                )
-            }
-            ("RuinStr", []) => {
-                let text = if returns.text("null") == "none" {
+        let worked = format!("Worked(r, \"{function}\");");
+        (self.ty, self.after) = match self.member.gives {
+            Gives::Change => ("bool".to_string(), vec![format!("return Changed(r, \"{function}\");")]),
+            Gives::Done => ("void".to_string(), vec![worked]),
+            Gives::Written => (written, vec![worked, format!("return {value};")]),
+            Gives::WrittenOrNone => (
+                format!("{written}?"),
+                vec![answered, format!("return r ? ({written}?){value} : null;")],
+            ),
+            Gives::Text { none } => {
+                let text = if none {
                     "r.ptr == null ? null : r.ToString()"
                 } else {
                     "r.ToString()"
@@ -307,71 +214,43 @@ impl<'a> Member<'a> {
                     vec![format!("var text = {text};"), answered, "return text;".to_string()],
                 )
             }
-            ("RuinNode", []) => (
+            Gives::Element => (
                 "Element".to_string(),
-                vec![answered, format!("return At(r, \"{}\");", self.name)],
+                vec![answered, format!("return At(r, \"{}\");", pascal(self.member.name))],
             ),
-            (_, []) => (known.cs(ty)?, vec![answered, "return r;".to_string()]),
-            _ => return Err("returns a value and writes others, which it can't write".to_string()),
+            Gives::Value(ty) => (known.cs(ty)?, vec![answered, "return r;".to_string()]),
         };
-        self.ty = ty;
-        self.after = after;
         Ok(())
     }
 
-    /// Writes it, with `set` when it's a property that can be set.
-    fn write(&self, set: Option<&Member<'_>>, out: &mut String) -> Result<(), String> {
+    /// Writes it, with what sets it when it's a property that can be set.
+    fn write(&self, known: &Known<'_>, out: &mut String) -> Result<(), String> {
         out.push('\n');
-        self.docs(set, out);
-        if self.kind == "method" {
-            let _ = writeln!(
-                out,
-                "        public {} {}({})",
-                self.ty,
-                self.name,
-                self.params.join(", ")
-            );
+        self.docs(out);
+        let name = pascal(self.member.name);
+        if self.member.kind == Kind::Method {
+            let _ = writeln!(out, "        public {} {name}({})", self.ty, self.params.join(", "));
             self.body("        ", out);
             return Ok(());
         }
-        let _ = writeln!(
-            out,
-            "        public {} {}\n        {{\n            get",
-            self.ty, self.name
-        );
+        let _ = writeln!(out, "        public {} {name}\n        {{\n            get", self.ty);
         self.body("            ", out);
-        if let Some(set) = set {
-            if set.params[0] != format!("{} value", self.ty) {
-                return Err(format!(
-                    "C#'s Element would give a {} for {}, and take a {}",
-                    self.ty, self.name, set.params[0]
-                ));
-            }
+        if let Some(set) = &self.member.set {
             out.push_str("            set\n");
-            set.body("            ", out);
+            CSharp::of(known, set)?.body("            ", out);
         }
         out.push_str("        }\n");
         Ok(())
     }
 
-    /// What the function does, as far as its comment says it to someone who isn't writing C.
-    fn docs(&self, set: Option<&Member<'_>>, out: &mut String) {
-        let about = |m: &Member<'_>| {
-            let docs = m.function.text("docs");
-            let docs = docs.split("\n# Safety").next().unwrap_or_default().trim_end();
-            // How long the text lasts: it's been copied.
-            if m.ty == "string" {
-                without_lasting(docs)
-            } else {
-                docs.to_string()
-            }
-        };
-        let mut text = about(self);
-        if let Some(set) = set {
-            let _ = write!(text, "\n\nTo set it: {}", about(set));
+    fn docs(&self, out: &mut String) {
+        let mut text = self.member.docs();
+        let mut both = String::new();
+        if let Some(set) = &self.member.set {
+            let _ = write!(text, "\n\nTo set it: {}", set.docs());
+            both = format!(" and `{}`", set.function.text("name"));
         }
-        let both = set.map_or(String::new(), |s| format!(" and `{}`", s.function.text("name")));
-        let _ = write!(text, "\n\nIn C: `{}`{both}.", self.function.text("name"));
+        let _ = write!(text, "\n\nIn C: `{}`{both}.", self.member.function.text("name"));
         doc(out, "        ", &Json::Map(vec![("docs", text.as_str().into())]));
     }
 
@@ -391,7 +270,7 @@ impl<'a> Member<'a> {
         let _ = writeln!(out, "{inner}var r = {};", self.call);
         for line in &self.after {
             // A setter's `value` is all it has to say.
-            let line = if self.kind == "set" {
+            let line = if self.member.kind == Kind::Set {
                 line.trim_start_matches("return ")
             } else {
                 line
@@ -403,22 +282,6 @@ impl<'a> Member<'a> {
         }
         let _ = writeln!(out, "{indent}}}");
     }
-}
-
-/// `docs` without the sentence that says how long the text is valid.
-fn without_lasting(docs: &str) -> String {
-    let flat = docs
-        .replace("the next\ncall", "the next call")
-        .replace("the\nnext call", "the next call");
-    let Some(at) = flat.find("until the next call") else {
-        return docs.to_string();
-    };
-    let start = flat[..at]
-        .rfind(". ")
-        .or_else(|| flat[..at].rfind(".\n"))
-        .map_or(0, |i| i + 1);
-    let end = flat[at..].find(['.']).map_or(flat.len(), |i| at + i + 1);
-    format!("{}{}", &flat[..start], &flat[end..])
 }
 
 /// `set_class` as `SetClass`.
