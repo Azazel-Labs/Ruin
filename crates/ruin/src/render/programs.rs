@@ -175,7 +175,7 @@ impl Programs {
     /// Makes those of `cuts` it doesn't have, on several threads when there are enough.
     pub(crate) fn make<'a>(&mut self, cuts: impl Iterator<Item = Cut<'a>>, jobs: &Pool) {
         self.new = 0;
-        let mut seen = crate::hash::FastSet::default();
+        let mut seen = FastSet::default();
         let mut wanted: Vec<(Key, Cut<'_>, Made)> = cuts
             .filter(|cut| !cut.path.is_live())
             .map(|cut| (cut.key(), cut, None))
