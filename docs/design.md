@@ -2667,6 +2667,12 @@ renderer draws it and its pixels are copied into the window's surface, which tak
 thread then asks for a frame, and the GPU renderer takes the whole list in and draws it. Surfaces that can't be
 copied into, and pages with an app's textures, wait for the shaders instead.
 
+The Bevy sample compiles them on a thread too, but the CPU draws nothing there: a page is missing until the shaders it
+needs are there, and one that comes to need another stays as it was. The HarmonyOS sample has a window of its own and
+still waits for every shader before its first picture (`Painter::open` in `examples/harmony/src/screen/gpu.rs`). It
+could start as Ruin's window does, with the CPU's pixels copied into the surface. That has to be tried in
+OpenHarmony's emulator first.
+
 The page shader takes longest to compile, so three stand in for it (`Shading::Boxes`, `Gradients` and `Pictures`: the
 same WGSL, each with some kinds of item), which compile first and in about half the time. It compiles after them, with
 those for curved clip paths, and draws from then on: with the three, a page that goes back and forth between boxes,

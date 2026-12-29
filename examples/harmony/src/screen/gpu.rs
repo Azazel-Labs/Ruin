@@ -53,6 +53,8 @@ impl Painter {
         if format != config.format {
             config.view_formats.push(format);
         }
+        // DEBT(until this starts on the CPU, as `ruin::window` does in `window/start.rs`): the app shows nothing until
+        // every shader has compiled, the first time a phone runs it.
         let mut renderer = Renderer::new(&device, format);
         renderer.set_backdrop(Some(wgpu::Color::WHITE));
         surface.configure(&device, &config);
