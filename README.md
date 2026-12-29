@@ -110,7 +110,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 👾 **Handheld consoles** | [Nintendo DS](examples/nds/README.md), with a page on each screen and a stylus, [Nintendo 3DS](examples/3ds/README.md), with real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md), [NumWorks](examples/numworks/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, TVs, e-readers, watches, cars, headsets, smart glasses, handheld consoles, the Stream Deck and tiny things
 have only run in emulators and simulators so far, the phones with buttons only in a browser set up like one, and nobody
@@ -391,6 +391,9 @@ need it, builds from source, and puts the plugin where the engine looks.
   every night, and it hasn't run on a real one yet ([example](examples/flipper/README.md)).
 - **TI-89:** a periodic table on a graphing calculator from 1998, made the same way for its 68000 and its 256 KB of memory. An
   emulator plays it every night, and it hasn't run on a real one yet ([example](examples/calculator/README.md)).
+- **NumWorks:** what grade you need on the final, on a graphing calculator with a color screen, made the same way in 82 KB.
+  NumWorks' own simulator runs it every night, and it hasn't run on a real one yet
+  ([example](examples/numworks/README.md)).
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
   between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
   hasn't run on a real panel yet ([example](examples/epaper/README.md), [how](docs/guide.md#electronic-paper)).
@@ -542,6 +545,9 @@ simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 <b>Flipper Zero</b></td>
 <td colspan="2"><a href="examples/pocket/README.md"><img src="examples/pocket/lantern-bay.webp" width="400" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, tips are turned off and on, the list scrolls to its end, the music goes down, and Select shows how long the longest frame took"></a><br>
 <b>Analogue Pocket</b></td>
+</tr>
+<tr><td><a href="examples/numworks/README.md"><img src="examples/numworks/final-grade.webp" width="320" alt="The app in the simulator: marks are typed for homework, quizzes and the midterm, and the panel says what an A takes on the final. With the midterm counting for more it says 103, too late. With 88 on the midterm it says 93, and a 96 on the final makes it 91 overall: got it"></a><br>
+<b>NumWorks</b></td>
 </tr>
 </table>
 <table>
@@ -798,13 +804,14 @@ places? Click it and say how it went:
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Flipper%20Zero&amp;place=Flipper%20Zero"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper-dark.svg"><img alt="Rating for Flipper Zero" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/flipper.svg"></picture></a></td>
 <td nowrap>TI-89<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20TI-89&amp;place=TI-89"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89-dark.svg"><img alt="Rating for TI-89" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/ti89.svg"></picture></a></td>
-<td nowrap>Pebble<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
+<td nowrap>NumWorks<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20NumWorks&amp;place=NumWorks"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks-dark.svg"><img alt="Rating for NumWorks" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/numworks.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Pebble<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Pebble&amp;place=Pebble"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble-dark.svg"><img alt="Rating for Pebble" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/pebble.svg"></picture></a></td>
 <td nowrap>Electronic paper<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Electronic%20paper&amp;place=Electronic%20paper"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper-dark.svg"><img alt="Rating for Electronic paper" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/epaper.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 </table>

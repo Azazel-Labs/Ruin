@@ -4,7 +4,7 @@ name: CI
 # breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
 # simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
 # Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate,
-# Game Boy Advance, Nintendo DS, Pebble, Raspberry Pi Pico, Flipper Zero, TI-89, Stream Deck, smart glasses and Cloud Phone examples, the C API with
+# Game Boy Advance, Nintendo DS, Pebble, Raspberry Pi Pico, Flipper Zero, TI-89, NumWorks, Stream Deck, smart glasses and Cloud Phone examples, the C API with
 # its examples and Python over it, the HLSL shaders, that the bench builds, and the minimum Rust version Cargo.toml declares. The whole test suite, on Linux, Windows and macOS, is
 # nightly.yml.
 #
@@ -1225,6 +1225,47 @@ jobs:
             examples/calculator/ti89/target/elemdata.89y
           if-no-files-found: error
 
+  # The NumWorks example: its page compiled by Ruin and its screens checked, and the calculator's own program, on an
+  # emulated chip. The nightly uses it in NumWorks' simulator.
+  numworks:
+    if: ${{ (!inputs.jobs && !endsWith(github.ref, '/hopper')) || contains(inputs.jobs, ' numworks ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/numworks
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/numworks
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.commit }}
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --locked -- -D warnings
+          cargo clippy -p final-grade-glue --locked -- -D warnings
+      - run: |
+          cargo test --locked
+          cargo test --locked -p final-grade-glue --features headers
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Build it for the calculator
+        run: ./build.sh
+      - name: Run that program
+        run: |
+          python3 -m venv target/venv
+          target/venv/bin/pip install --quiet unicorn==2.1.4 pyelftools==0.32
+          target/venv/bin/python chip/check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: numworks
+          path: examples/numworks/target/numworks/grade.nwa
+          if-no-files-found: error
+
   # The smart glasses example: its page compiled by Ruin and its screens checked, then used in Chrome as Meta says to test
   # an app for its glasses, and in Even's own simulator, where each pixel must be the ones `cargo test` drew.
   glasses:
@@ -1573,7 +1614,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py), for the branches that it looks after.
   gauntlet:
     needs: [look, pc, words, style, quality, features, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms,
-      web, webgl, playdate, gba, nds, n3ds, vita, psp, pebble, pocket, pico, flipper, streamdeck, calculator, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
+      web, webgl, playdate, gba, nds, n3ds, vita, psp, pebble, pocket, pico, flipper, streamdeck, calculator, numworks, glasses, cloud-phone, c-api, c-api-lean, python, hlsl, bench, msrv]
     if: >-
       always() && !inputs.commit &&
       (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||

@@ -6,7 +6,7 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the launcher for handhelds one with their processor and buttons, the Game Boy
-# Advance, Nintendo DS, Pebble, Flipper Zero and TI-89 examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
+# Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32 and e-paper examples a run in a simulator of their
 # boards, the PaperS3's program a run in one of its chip, the watch, car and TV samples a run in Google's emulators, and
 # the terminal's a run in Kitty and xterm. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
 # their engines. The CSS tests that browser makers share run too.
@@ -1226,6 +1226,49 @@ jobs:
             examples/calculator/target/tmp
           if-no-files-found: ignore
 
+  # The NumWorks example in the calculator's own software, which its maker lets anyone build for a computer: each screen has
+  # to be the one `cargo test` drew. That software isn't ours to pass on, so it's built here each time and kept nowhere.
+  numworks:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/numworks
+    env:
+      EPSILON: ${{ github.workspace }}/../epsilon
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/numworks
+          save-if: false
+      - run: cargo test --locked
+      - name: Build it for the simulator
+        run: ./build.sh simulator
+      - name: Install what the simulator needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick libfreetype6-dev libjpeg-dev libpng-dev libx11-dev libxext-dev python3-venv \
+            python3-pil
+      - name: Build the simulator
+        run: simulator/get.sh > "$RUNNER_TEMP/epsilon.log" 2>&1 || { tail -40 "$RUNNER_TEMP/epsilon.log"; exit 1; }
+      - name: Use it in the simulator
+        run: python3 simulator/check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: numworks
+          path: |
+            examples/numworks/target/simulator
+            examples/numworks/target/tmp/*.ppm
+          if-no-files-found: ignore
+
   # The dice game for the Flipper Zero, played in an emulator that runs the Flipper's own firmware: each screen has to be
   # what `cargo test` drew, on every pixel, and the game has to give its memory back.
   flipper:
@@ -1637,8 +1680,8 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, unoptimized, software, playdate, arm32, musl, library, kit, installer, handheld,
-      linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, flipper,
-      standard, package, ios, wear, car, harmony, tv, godot, engines]
+      linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, numworks,
+      flipper, standard, package, ios, wear, car, harmony, tv, godot, engines]
     if: >-
       always() && github.actor == 'github-actions[bot]' &&
       (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||

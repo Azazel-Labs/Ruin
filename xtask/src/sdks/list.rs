@@ -298,6 +298,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["mame"],
     ),
     platform(
+        "numworks",
+        "NumWorks calculators",
+        &[&["thumbv7em-none-eabihf", "node", "arm-gcc"]],
+        &["epsilon-simulator"],
+    ),
+    platform(
         "epaper",
         "Electronic paper, on an ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
@@ -369,7 +375,10 @@ pub(crate) const TOOLS: &[Tool] = &[
         "Rust for the Analogue Pocket's openfpgaOS",
     ),
     target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
-    target("thumbv7em-none-eabihf", "Rust for the Flipper Zero"),
+    target(
+        "thumbv7em-none-eabihf",
+        "Rust for the Flipper Zero and NumWorks calculators",
+    ),
     target("armv7-unknown-linux-gnueabihf", "Rust for e-readers"),
     Tool {
         name: "rust-src",
@@ -448,7 +457,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks, the Pico's emulator and the glasses",
+        title: "Node.js, for the web checks, the Pico's emulator, the glasses and NumWorks' app builder",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
@@ -1213,6 +1222,26 @@ pub(crate) const TOOLS: &[Tool] = &[
         name: "mame",
         title: "MAME, which emulates the calculator",
         by_hand: &[(LINUX, "sudo apt-get install mame, or your system's name for it")],
+        elsewhere: "The check runs on Linux, and in WSL",
+        ..TOOL
+    },
+    Tool {
+        name: "arm-gcc",
+        title: "Arm's gcc, for the C half of the NumWorks app",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install gcc-arm-none-eabi, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/numworks/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "epsilon-simulator",
+        title: "NumWorks' simulator of its calculators, built from its source",
+        by_hand: &[(
+            LINUX,
+            "Run examples/numworks/simulator/get.sh, which says what it takes",
+        )],
         elsewhere: "The check runs on Linux, and in WSL",
         ..TOOL
     },

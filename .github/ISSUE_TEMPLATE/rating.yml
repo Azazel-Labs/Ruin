@@ -69,6 +69,7 @@ body:
         - Raspberry Pi Pico
         - Flipper Zero
         - TI-89
+        - NumWorks
         - Pebble
         - Electronic paper
     validations:
