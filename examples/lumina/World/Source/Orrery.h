@@ -8,11 +8,9 @@
 #include "World/Subsystems/WorldSubsystem.h"
 
 #include <memory>
+#include <ruin.h>
 
 #include "Orrery.generated.h"
-
-struct RuinCore;
-struct RuinDocument;
 
 namespace RuinLumina
 {

@@ -619,7 +619,7 @@ bool FRuinPageReader::Act(RuinNode Node, uint32 Action, const FString& Value) co
 {
 	if (!Open || Open != Reading) { return false; }
 	const FTCHARToUTF8 Bytes(*Value, Value.Len());
-	return ruin_document_access_action(Open, ReaderUser, Node, Action, Bytes.Get(), (size_t)Bytes.Length()) != RUIN_OUTCOME_IGNORED;
+	return ruin_document_access_action(Open, ReaderUser, Node, Action, RuinText(Bytes.Get(), (size_t)Bytes.Length())) != RUIN_OUTCOME_IGNORED;
 }
 
 #undef LOCTEXT_NAMESPACE
