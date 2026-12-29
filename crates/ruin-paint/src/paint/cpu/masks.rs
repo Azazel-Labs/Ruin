@@ -5,19 +5,55 @@ use super::*;
 /// Fills a glyph outline at `size` pixels per em, sheared by `skew`, shifted right by `sub` quarter pixels; for a
 /// color glyph, the coverage of its colors. Cut off past [`MAX_PATH_MASK`] pixels, as a path's mask is.
 pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: f32, skew: f32, sub: u8) -> GlyphMask {
+    glyph_mask_with(engine, font, glyph, size, skew, sub, &mut MaskScratch::default())
+}
+
+/// [`glyph_mask`] with room for its lines and coverage kept in `scratch`: hand the mask back with
+/// [`MaskScratch::reuse`] once it's been used.
+#[doc(hidden)]
+pub fn glyph_mask_with(
+    engine: &mut dyn GlyphSource,
+    font: FontId,
+    glyph: u32,
+    size: f32,
+    skew: f32,
+    sub: u8,
+    scratch: &mut MaskScratch,
+) -> GlyphMask {
     if let Some(mask) = emoji::emoji_mask(engine, font, glyph, size, skew, sub) {
         return mask;
     }
-    outline_mask(&engine.outline(font, glyph), size, skew, sub)
+    outline_mask(&engine.outline(font, glyph), size, skew, sub, &mut scratch.letter)
+}
+
+/// The most texels of a letter's mask kept for the next one's: 128 KB, a letter of about 180 pixels.
+const MOST_KEPT: usize = 32 << 10;
+
+/// The room [`outline_mask`] draws a letter in, whatever it holds.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct LetterRoom {
+    /// The outline's straight lines, each from one end to the other.
+    lines: Vec<([f32; 2], [f32; 2])>,
+    /// Room for the next mask's coverage, which leaves with the mask.
+    cov: Vec<f32>,
 }
 
 /// [`glyph_mask`] of a glyph that's its `outline` alone, on any thread.
 #[doc(hidden)]
-pub fn outline_mask(outline: &[Vec<OutlineSegment>], size: f32, skew: f32, sub: u8) -> GlyphMask {
+pub fn outline_mask(
+    outline: &[Vec<OutlineSegment>],
+    size: f32,
+    skew: f32,
+    sub: u8,
+    room: &mut LetterRoom,
+) -> GlyphMask {
+    let LetterRoom { lines, cov } = room;
     let sub = f32::from(sub) / 4.0;
     let tf = |p: [f32; 2]| [p[0] * size + skew * p[1] * size + sub, -p[1] * size];
     // A curve is about three lines at the sizes text is.
-    let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::with_capacity(3 * outline.iter().map(Vec::len).sum::<usize>());
+    lines.clear();
+    lines.reserve(3 * outline.iter().map(Vec::len).sum::<usize>());
     for contour in outline.iter() {
         for seg in contour {
             match *seg {
@@ -70,7 +106,7 @@ pub fn outline_mask(outline: &[Vec<OutlineSegment>], size: f32, skew: f32, sub: 
     }
     let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
     // Compared rather than `min` and `max`, which do more to pass a NaN over, as this does.
-    for (a, b) in &lines {
+    for (a, b) in lines.iter() {
         for p in [a, b] {
             x0 = if p[0] < x0 { p[0] } else { x0 };
             y0 = if p[1] < y0 { p[1] } else { y0 };
@@ -85,27 +121,40 @@ pub fn outline_mask(outline: &[Vec<OutlineSegment>], size: f32, skew: f32, sub: 
     // One cut off has two spare columns, so what's past the right still ends each row's sum within the row.
     let aw = w + if w == MAX_PATH_MASK { 2 } else { 0 };
     let right = w as f32;
-    let mut acc = vec![0.0f32; aw * h + 2];
-    for (a, b) in &lines {
+    let mut acc = std::mem::take(cov);
+    acc.clear();
+    acc.resize(aw * h + 2, 0.0);
+    for (a, b) in lines.iter() {
         let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
         let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
         accumulate_line(&mut acc, aw, h, a, b);
     }
+    // Summed up where it is: each texel is read before the ones written so far reach it.
+    acc.truncate(aw * h);
     let mut sum = 0.0;
-    let mut cov = Vec::with_capacity(w * h);
-    for row in acc[..aw * h].chunks_exact(aw) {
-        cov.extend(row[..w].iter().map(|&d| {
-            sum += d;
-            sum.abs().min(1.0)
-        }));
-        row[w..].iter().for_each(|&d| sum += d);
+    let mut covered = |d: f32| {
+        sum += d;
+        sum.abs().min(1.0)
+    };
+    if aw == w {
+        acc.iter_mut().for_each(|d| *d = covered(*d));
+    } else {
+        for y in 0..h {
+            for x in 0..aw {
+                let c = covered(acc[y * aw + x]);
+                if x < w {
+                    acc[y * w + x] = c;
+                }
+            }
+        }
+        acc.truncate(w * h);
     }
     GlyphMask {
         x: mx,
         y: my,
         w,
         h,
-        cov,
+        cov: acc,
     }
 }
 
@@ -341,6 +390,18 @@ pub struct MaskScratch {
     pub(crate) mask: GlyphMask,
     /// A clip's parts' masks, for [`clip_mask_with`] to combine.
     pub(crate) parts: Vec<GlyphMask>,
+    letter: LetterRoom,
+}
+
+impl MaskScratch {
+    /// Takes back a mask that's been used: the next letter's is drawn in its room.
+    pub fn reuse(&mut self, mask: GlyphMask) {
+        // A space's mask has no room of its own to give, and a huge letter's isn't worth holding.
+        let room = mask.cov.capacity();
+        if room > self.letter.cov.capacity() && room <= MOST_KEPT {
+            self.letter.cov = mask.cov;
+        }
+    }
 }
 
 /// [`path_mask`] in `scratch`, which holds the mask until the next.
@@ -350,7 +411,7 @@ pub fn path_mask_with<'a>(
     style: &PathStyle,
     sub: [u8; 2],
     scratch: &'a mut MaskScratch,
-) -> &'a GlyphMask {
+) -> &'a mut GlyphMask {
     let MaskScratch {
         polys,
         lines,

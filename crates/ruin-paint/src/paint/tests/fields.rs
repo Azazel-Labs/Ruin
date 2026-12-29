@@ -63,6 +63,21 @@ fn masks_of_huge_letters_are_cut_off() {
     );
 }
 
+/// Letters drawn one after another in kept room, from big to small and back and past an empty one, are as in new room.
+#[test]
+fn a_letter_in_the_last_ones_room_is_as_in_new_room() {
+    let (list, _, mut engine) = draw_with_engine("<p>Wig</p>", BASE, 200.0, 50.0);
+    let (font, _, glyphs) = first_run(&list);
+    let [w, i, g] = [0, 1, 2].map(|n| glyphs[n].glyph);
+    let mut room = cpu::MaskScratch::default();
+    for (glyph, size) in [(w, 60.0), (i, 12.0), (w, 0.0), (g, 30.0), (w, 900.0), (g, 16.0)] {
+        let new = cpu::glyph_mask(&mut engine, font, glyph, size, 0.0, 0);
+        let kept = cpu::glyph_mask_with(&mut engine, font, glyph, size, 0.0, 0, &mut room);
+        assert_eq!(kept, new, "glyph {glyph} at {size} px");
+        room.reuse(kept);
+    }
+}
+
 /// A letter as broken fonts can have them, millions of ems big, takes no more than another.
 #[test]
 fn masks_of_letters_that_start_too_far_away_are_empty() {

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::jobs::{Pool, Scoped};
+use crate::render::atlas::trim;
 
 /// A page of labels in many sizes, a long text, shadows, slanted, stroked and turned text, and text too big for masks.
 fn page() -> Document {
@@ -104,4 +105,34 @@ fn a_page_drawn_again_draws_no_letter_ahead() {
     assert!(once.1 > 20, "{} fields", once.1);
     drawn(&mut core, &mut doc);
     assert_eq!((core.atlas.letters.ahead, core.atlas.letters.fields_ahead), once);
+}
+
+#[test]
+fn a_mask_is_trimmed_to_its_ink_in_place() {
+    let mask = |w: usize, h: usize, cov: &[f32]| GlyphMask {
+        x: -2,
+        y: 5,
+        w,
+        h,
+        cov: cov.to_vec(),
+    };
+    // A texel under half of 1/255 draws nothing.
+    let mut m = mask(
+        4,
+        4,
+        &[
+            0.0, 0.001, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        ],
+    );
+    trim(&mut m);
+    assert_eq!(
+        (m.x, m.y, m.w, m.h, &m.cov[..]),
+        (-1, 6, 2, 2, &[0.0, 0.5, 1.0, 0.0][..])
+    );
+    // One with ink to its edges, and one with none, stay as they are.
+    for cov in [[1.0, 0.0, 0.0, 1.0], [0.0; 4]] {
+        let mut m = mask(2, 2, &cov);
+        trim(&mut m);
+        assert_eq!(m, mask(2, 2, &cov));
+    }
 }

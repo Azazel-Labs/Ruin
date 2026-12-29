@@ -7,7 +7,7 @@
 use super::*;
 use crate::jobs::Pool;
 use crate::paint::blur_reach;
-use crate::paint::cpu::outline_mask;
+use crate::paint::cpu::{LetterRoom, outline_mask};
 use crate::text::{GlyphField, Outline};
 
 /// How many new letters a build comes to before it looks ahead for more: fewer (a page that changed a little) aren't
@@ -105,14 +105,16 @@ impl Letters {
         crate::jobs::split(
             &*self.jobs,
             &mut self.wanted,
-            &mut vec![(); threads],
+            &mut std::iter::repeat_with(LetterRoom::default)
+                .take(threads)
+                .collect::<Vec<_>>(),
             A_THREAD,
-            |(), _, letters| {
+            |room, _, letters| {
                 for l in letters {
                     let (_, _, size, sub, skew, blur, _) = l.key;
                     let [size, skew, blur] = [size, skew, blur].map(f32::from_bits);
-                    let mask = blur_mask(outline_mask(&l.outline, size, skew, sub), blur);
-                    l.mask = trimmed(&mask).unwrap_or(mask);
+                    l.mask = blur_mask(outline_mask(&l.outline, size, skew, sub, room), blur);
+                    trim(&mut l.mask);
                 }
             },
         );

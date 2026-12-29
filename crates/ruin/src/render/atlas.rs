@@ -149,16 +149,19 @@ fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
     })
 }
 
-/// `mask` without the rows and columns along its sides whose texels are all clear, as a glyph's or a thin stroke's
+/// Takes the rows and columns along `mask`'s sides whose texels are all clear off it, as a glyph's or a thin stroke's
 /// raster leaves them around its ink: a glyph's quad is its mask's, a texel to a pixel, and the pixels over them
-/// shade nothing. `None` when it has none, or nothing but. Through a transform, which filters it, a mask's quad
+/// shade nothing. One that's nothing but those stays as it is. Through a transform, which filters it, a mask's quad
 /// reaches half a texel past it (paint.wgsl `ruin_vertex`), where the clear texels it reads are past its edge.
-pub(crate) fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
+pub(crate) fn trim(mask: &mut GlyphMask) {
     let w = mask.w;
     let ink = |c: &f32| texel(*c) != 0;
     let rows = || mask.cov.chunks_exact(w.max(1));
-    let top = rows().position(|r| r.iter().any(ink))?;
-    let bottom = mask.h - rows().rev().position(|r| r.iter().any(ink))?;
+    let any = |r: &[f32]| r.iter().any(ink);
+    let (Some(top), Some(under)) = (rows().position(any), rows().rev().position(any)) else {
+        return;
+    };
+    let bottom = mask.h - under;
     let (mut left, mut right) = (w, 0);
     for r in rows().take(bottom).skip(top) {
         // Only past the ink found so far on either side: most of a glyph's texels aren't looked at.
@@ -170,19 +173,15 @@ pub(crate) fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
         }
     }
     if (left, top, right, bottom) == (0, 0, w, mask.h) {
-        return None;
+        return;
     }
-    let mut cov = Vec::with_capacity((right - left) * (bottom - top));
-    for r in rows().take(bottom).skip(top) {
-        cov.extend_from_slice(&r[left..right]);
+    let across = right - left;
+    for (to, from) in (top..bottom).enumerate() {
+        mask.cov.copy_within(from * w + left..from * w + right, to * across);
     }
-    Some(GlyphMask {
-        x: mask.x + left as i32,
-        y: mask.y + top as i32,
-        w: right - left,
-        h: bottom - top,
-        cov,
-    })
+    (mask.w, mask.h) = (across, bottom - top);
+    (mask.x, mask.y) = (mask.x + left as i32, mask.y + top as i32);
+    mask.cov.truncate(mask.w * mask.h);
 }
 
 /// A mask's coverage as an atlas texel.
@@ -1186,12 +1185,15 @@ impl Atlas {
                     profiling::scope!("ruin rasterize glyph");
                     let mask = match stroke > 0.0 {
                         true => crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub),
-                        false => glyph_mask(engine, font, glyph, size, skew, sub),
+                        false => glyph_mask_with(engine, font, glyph, size, skew, sub, &mut self.mask),
                     };
-                    let mask = blur_mask(mask, blur);
-                    trimmed(&mask).unwrap_or(mask)
+                    let mut mask = blur_mask(mask, blur);
+                    trim(&mut mask);
+                    mask
                 });
-                let slot = self.upload(&mask, false)?;
+                let slot = self.upload(&mask, false);
+                self.mask.reuse(mask);
+                let slot = slot?;
                 self.slots.insert(key, slot);
                 slot
             }
@@ -1227,8 +1229,7 @@ impl Atlas {
                 profiling::scope!("ruin rasterize path");
                 let mut scratch = std::mem::take(&mut self.mask);
                 let mask = path_mask_with(path, t, style, sub, &mut scratch);
-                let trim = trimmed(mask);
-                let mask = trim.as_ref().unwrap_or(mask);
+                trim(mask);
                 let slot = self.upload(mask, true);
                 if let Ok(Some(s)) = &slot {
                     match mask_tiles(mask) {

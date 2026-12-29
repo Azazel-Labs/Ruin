@@ -128,7 +128,7 @@ impl GlyphFont {
         let shape = self
             .parse()
             .and_then(|f| Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape));
-        let mut contours: Vec<Vec<OutlineSegment>> = shape
+        let mut contours: Outline = shape
             .map(|shape| {
                 shape
                     .contours
@@ -147,9 +147,10 @@ impl GlyphFont {
             })
             .unwrap_or_default();
         if self.bold {
-            super::tuned::embolden(&mut contours, self.scale);
+            let contours = Arc::get_mut(&mut contours).expect("an outline nobody else has yet");
+            super::tuned::embolden(contours, self.scale);
         }
-        contours.into()
+        contours
     }
 }
 
