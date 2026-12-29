@@ -170,6 +170,13 @@ def find(repo, say, main, tip, commits, run):
     near = max((i for i, c in enumerate(commits) if i > at and files & set(repo.changed(c))), default=None)
     if near is not None and all(passes(c) is None for c in commits[near:]):
         return ask(tip)
+    if off := trailers(repo.root, did, OFF):
+        # Undoing that would only bring back what was wrong.
+        why = f"{what} fails since {off[-1][:8]} was taken off: something later builds on it. Mend it on top, or bring that back mended"
+        repo.say_status(did, CONTEXT, "failure", why)
+        if repo.alarm(did, why):
+            sys.exit(f"{why}. Main waits for that: this fails once, so that someone looks")
+        return
     if take_off(repo, say, tip, commits, did, what, run["html_url"]) and busy:
         subprocess.run(["gh", "run", "cancel", str(busy)])
 
@@ -185,20 +192,37 @@ def again(repo, say, run, why):
         subprocess.run(["gh", "run", "rerun", str(run["id"]), "--failed"], check=True)
 
 
+def piece(repo, runs, bad, after):
+    """Those of `after`, the commits after `bad`, that were checked in with it and go on with its files: one piece of work,
+    which may not build without all of it. A check-in ends where checks started, as `runs` say."""
+    ends = {r["head_sha"] for r in runs}
+    end = next((i for i, c in enumerate([bad, *after]) if c in ends), 0)
+    out, files = [], set(repo.changed(bad))
+    for c in after[:end]:
+        if files & set(repo.changed(c)):
+            files |= set(repo.changed(c))
+            out.append(c)
+    return out
+
+
 def take_off(repo, say, tip, commits, bad, what, link):
-    """Undoes the commit `bad` in the hopper, with as few later ones as it takes. True when that's done."""
+    """Undoes the commit `bad` in the hopper, with the rest of its piece and as few others as it takes. True when that's done."""
     subject = repo.git("log", "-1", "--format=%s", bad)
     say(f"{bad[:8]} did it: {subject}")
     if repo.look:
         return False
-    files = set(repo.changed(bad))
-    # Not what this script made: a commit that brings others back, or takes them off, isn't undone for another's sake.
-    later = [c for c in reversed(commits[commits.index(bad) + 1:])
-             if files & set(repo.changed(c)) and not trailers(repo.root, c, OFF) and not trailers(repo.root, c, BACK_ON)]
+    runs = repo.api(f"actions/workflows/ci.yml/runs?branch={repo.prefix}hopper&per_page=50")["workflow_runs"]
+    # Not what's undone already, nor what this script made: a commit that brings others back, or takes them off, isn't undone
+    # for another's sake.
+    ours = set(undone(repo.root, tip)) | {c for c in commits if trailers(repo.root, c, OFF) or trailers(repo.root, c, BACK_ON)}
+    after = commits[commits.index(bad) + 1:]
+    whole = [c for c in piece(repo, runs, bad, after) if c not in ours]
+    files = {f for c in (bad, *whole) for f in repo.changed(c)}
+    later = [c for c in reversed(after) if files & set(repo.changed(c)) and c not in ours and c not in whole]
     with repo.checkout(tip) as tree:
         for others in (o for n in range(ALONG + 1) for o in itertools.combinations(later, n)):
-            undone = [*others, bad]
-            if all(undo(tree, c) for c in undone):
+            gone = [*sorted([*whole, *others], key=commits.index, reverse=True), bad]
+            if all(undo(tree, c) for c in gone):
                 break
             changes.git("reset", "--quiet", "--hard", root=tree)
         else:
@@ -208,15 +232,15 @@ def take_off(repo, say, tip, commits, bad, what, link):
                 sys.exit(f"{why}, so it stays in, and main waits for a mend: this fails once, so that someone looks")
             return False
         message = (f"Taken off the hopper: {subject}\n\n{what} failed on it: {link}\n"
-                   + ("It doesn't come out without the others.\n" if len(undone) > 1 else "")
+                   + ("What was checked in with it or builds on it went as well.\n" if len(gone) > 1 else "")
                    + "Fix it on its branch, and check it in again: python scripts/hopper.py\n\n"
-                   + "\n".join(f"{OFF}: {c}" for c in undone))
+                   + "\n".join(f"{OFF}: {c}" for c in gone))
         changes.git(*repo.bot, "commit", "--quiet", "--allow-empty", "-m", message, root=tree)
         new = changes.git("rev-parse", "HEAD", root=tree).strip()
         # When something came in meanwhile, the next step does it again.
         if not repo.push({"hopper": new}):
             return False
-    for c in undone:
+    for c in gone:
         repo.say_status(c, CONTEXT, "failure", f"Taken off: {what} failed on {bad[:8]}")
     # Those under way have it too, and the new one would wait for them.
     for r in repo.api(f"actions/workflows/ci.yml/runs?branch={repo.prefix}hopper&per_page=10")["workflow_runs"]:
