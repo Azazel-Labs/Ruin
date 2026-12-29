@@ -173,6 +173,7 @@ impl IControl for RuinView {
                 // Once every node's `_process` is done, so the frame has what they set wherever they are in the tree.
                 self.base_mut().call_deferred("_frame", &[]);
             }
+            ControlNotification::TRANSLATION_CHANGED => self.data.language_changed(),
             ControlNotification::Unknown(access::UPDATE) => self.update_access(),
             ControlNotification::Unknown(access::INVALIDATE) => self.access.forget(),
             _ => {}
@@ -402,6 +403,7 @@ impl RuinView {
         let pixels = (pixels.x.max(1.0) as u32, pixels.y.max(1.0) as u32);
         let (scale, time) = (self.scale() * resolution, self.time);
         let scene = self.scene_texture(pixels);
+        let node = self.to_gd().upcast::<Node>();
         let Some(page) = self.open.as_mut() else { return };
         page.set_in_world(on.is_some());
         if let Some(gpu) = page.gpu() {
@@ -411,6 +413,7 @@ impl RuinView {
         if self.follow_user_settings {
             page.doc.follow_user_settings();
         }
+        self.data.follow_language(&node, &mut page.doc);
         let wrong = self.data.flush(&mut page.doc);
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
@@ -756,6 +759,8 @@ impl RuinView {
                     if let Some(old) = &old {
                         page.doc.keep_state_from(&old.doc);
                     }
+                    let node = self.to_gd().upcast();
+                    self.data.open(&node, &page.doc);
                     self.open = Some(page);
                     self.announce = true;
                 }

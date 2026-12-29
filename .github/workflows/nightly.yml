@@ -1643,6 +1643,8 @@ jobs:
           timeout 300 "$GODOT" --headless --path project res://api-selftest.tscn
           timeout 300 "$GODOT" --headless --path project res://csharp-selftest.tscn
           timeout 300 "$GODOT" --headless --path project res://binding-selftest.tscn
+      - name: List a page's words for translators
+        run: python3 translation_test.py "$GODOT"
       - name: Draw pages with Godot's renderer
         run: timeout 900 xvfb-run -a "$GODOT" --path project --rendering-driver vulkan res://selftest.tscn
       - name: Stand pages in a 3D world
