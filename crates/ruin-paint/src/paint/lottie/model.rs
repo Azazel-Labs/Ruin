@@ -1,6 +1,7 @@
 //! The animation as read from its JSON: geometry, transforms, layers, masks, strokes, gradients, shape items.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// A geometry item: what it is, and whether it's drawn the other way round (`"d": 3`).
 #[derive(Clone, Debug)]
@@ -639,7 +640,7 @@ impl Grad {
         offsets.clear();
         offsets.extend(cs.as_chunks::<4>().0.iter().map(|s| s[0]));
         offsets.extend(alpha_pairs.iter().map(|s| s[0]));
-        offsets.sort_by(f32::total_cmp);
+        offsets.order_by(f32::total_cmp);
         offsets.dedup();
         let stops: Arc<[Stop]> = offsets
             .iter()

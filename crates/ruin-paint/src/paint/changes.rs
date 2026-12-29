@@ -1,6 +1,7 @@
 //! The ranges of commands that changed, merged into the few that a renderer visits.
 
 use super::*;
+use ruin_css::sort::Starts as _;
 
 /// Changes below this many are merged by sorting them; more, by marking a bit per command.
 pub(crate) const SORTED_CHANGES: usize = 256;
@@ -34,7 +35,7 @@ pub(crate) fn merge_changes(
     let in_order = changed.is_sorted_by_key(|r| r.start);
     if in_order || changed.len() < SORTED_CHANGES {
         if !in_order {
-            changed.sort_unstable_by_key(|r| r.start);
+            changed.order_by_start();
         }
         for r in changed.drain(..) {
             match merged.last_mut() {

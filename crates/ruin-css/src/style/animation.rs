@@ -6,6 +6,7 @@ mod important;
 mod parts;
 mod timeline;
 mod trigger;
+use crate::sort::Sort as _;
 pub use important::Important;
 pub(crate) use timeline::cycled;
 pub use timeline::{
@@ -631,7 +632,7 @@ fn frames<V: Clone>(
         return None;
     }
     // In order, a later keyframe at the same offset winning.
-    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    stops.order_by(|a, b| a.0.total_cmp(&b.0));
     stops.reverse();
     stops.dedup_by(|later, earlier| later.0 == earlier.0);
     stops.reverse();

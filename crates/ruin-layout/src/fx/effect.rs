@@ -44,6 +44,7 @@
 //! assert!(effects.get("orbit").is_some());
 //! ```
 
+use ruin_css::sort::Sort as _;
 use std::fmt;
 use std::sync::Arc;
 
@@ -431,7 +432,7 @@ impl Call {
         if ramps.is_empty() {
             return self;
         }
-        ramps.sort_by_key(|r| r.0);
+        ramps.order_by_key(|r| r.0);
         ramps.dedup_by_key(|r| r.0);
         let mut from = self.values.to_vec();
         for (i, r) in &ramps {

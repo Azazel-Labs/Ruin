@@ -3,6 +3,7 @@
 //! with an `@-ruin-exit-style` leaves as such a picture too.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Part of a page as it was drawn: its commands, with every transition where it was. Drawn anywhere, at any size, as
 /// sharp as it was: it's no bitmap.
@@ -133,7 +134,7 @@ impl Snapshot {
             .filter_map(|&n| Some(place(n)?.1))
             .filter(|r| r.start >= range.start && r.end <= range.end)
             .collect();
-        cuts.sort_unstable_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
+        cuts.order_by_key(|r| (r.start, std::cmp::Reverse(r.end)));
         let (mut cmds, mut glyphs) = (Vec::with_capacity(range.len()), Vec::new());
         // Where each command went, for the old pictures among them.
         let mut went = vec![None; if view.is_some() { range.len() } else { 0 }];
@@ -192,8 +193,7 @@ impl Snapshot {
     /// Lets go of the old pictures whose transitions would be over at `time`, and of those [`DEEPEST`] down: what came
     /// in their place is all there.
     fn let_go(&mut self, time: f64) {
-        self.fades
-            .sort_unstable_by_key(|f| (f.old.start, std::cmp::Reverse(f.old.end)));
+        self.fades.order_by_key(|f| (f.old.start, std::cmp::Reverse(f.old.end)));
         let mut gone: Vec<Range<usize>> = Vec::new();
         // Where those around the next one end.
         let mut around: Vec<usize> = Vec::new();

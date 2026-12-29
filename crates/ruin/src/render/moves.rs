@@ -2,6 +2,7 @@
 //! builds after make those that change again and again (a map panned and zoomed) ones a patch can change alone.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
 /// moves a glyph run's instances from there when the run only moved by whole pixels.
@@ -47,7 +48,7 @@ impl Was {
                 local: x.local,
             })
             .collect();
-        were.sort_unstable_by_key(|w| w.cmd);
+        were.order_by_key(|w| w.cmd);
         were
     }
 }
@@ -138,7 +139,7 @@ impl MarksByCmd {
             .filter(|(_, (x, m))| **m != 0 && x.cmd != NO_PUSH)
             .map(|(k, (x, &m))| (x.cmd, m, cuts.get(k).copied().unwrap_or(0.0)))
             .collect();
-        at.sort_unstable_by_key(|&(cmd, ..)| cmd);
+        at.order_by_key(|&(cmd, ..)| cmd);
         MarksByCmd { at, shift }
     }
 
@@ -287,7 +288,7 @@ impl RenderCore {
 
     /// Whether what `moves` holds outgrew what was made for it, for [`Self::outgrows_transform`].
     fn outgrown(&mut self, list: &DisplayList, moves: &mut [ChangedMove]) -> Option<RenderFallback> {
-        moves.sort_unstable_by_key(|m| m.2);
+        moves.order_by_key(|m| m.2);
         let local = |k: usize| {
             let m = moves.binary_search_by_key(&k, |m| m.2).ok()?;
             match list.cmds[moves[m].0] {

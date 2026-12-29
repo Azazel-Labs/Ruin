@@ -17,6 +17,7 @@
 //! those that differ are changed.
 
 use super::*;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 /// A box a patch draws again whole, with what it holds: box `i` and the `boxes` after it, the texts `texts`,
 /// the run of commands it drew, `at..end` (empty where one that drew nothing goes), and the space it's drawn in.
@@ -101,7 +102,7 @@ pub(crate) fn plan(
     redraws: &mut Vec<Redraw>,
 ) -> Result<(), Fallback> {
     holders.reset();
-    redraws.sort_unstable_by_key(|r| (r.i, std::cmp::Reverse(r.boxes)));
+    redraws.order_by_key(|r| (r.i, std::cmp::Reverse(r.boxes)));
     let mut last = None;
     redraws.retain(|r| {
         let inside = last.is_some_and(|l: Redraw| l.holds(r.i as usize));
@@ -157,7 +158,7 @@ pub(crate) fn plan(
     // In the order they're drawn, and [`apply`] draws them from the last: of two at one place, the one that had
     // commands there first, then the one that goes in before it. Those that go in at one place are children of
     // one box, in their order (with what's drawn between them drawing nothing); others there can't be told apart.
-    redraws.sort_unstable_by_key(|r| (r.at, r.end, r.order));
+    redraws.order_by_key(|r| (r.at, r.end, r.order));
     let apart = redraws.windows(2).all(|w| {
         let together = w[0].at == w[0].end && w[1].at == w[1].end && w[0].at == w[1].at;
         w[0].end <= w[1].at && (!together || w[0].parent == w[1].parent)
@@ -300,11 +301,11 @@ pub(crate) fn apply(
         }
     }
     (b.cmds, b.glyphs) = (cmds, glyphs);
-    index.scenes.sort_unstable_by_key(|d| d.node);
+    index.scenes.order_by_key(|d| d.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
-    edit.cut.sort_unstable_by_key(|r| r.start);
-    edit.added.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
+    edit.added.order_by_start();
     splice::merge_touching(&mut edit.cut);
     splice::merge_touching(&mut edit.added);
     // Scenes written over what they drew alone are a patch, to a renderer.

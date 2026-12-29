@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::document::{Fallback, NO_ELEMENT, PaintPath};
+use ruin_css::sort::Sort as _;
 
 /// What a plain fill fragment is taken to cost, in nanoseconds, to rank GPU findings against CPU ones: about a
 /// mid-range GPU's rate for Ruin's shader.
@@ -107,7 +108,7 @@ impl FrameCapture {
         self.overdrawn(&mut out);
         let floor = MIN_FRAGMENTS.max(self.table.cost() * MIN_SHARE);
         out.retain(|f| f.cpu_ms > 0.0 || f.gpu >= floor);
-        out.sort_by(|a, b| b.estimate_us().total_cmp(&a.estimate_us()).then(a.kind.cmp(&b.kind)));
+        out.order_by(|a, b| b.estimate_us().total_cmp(&a.estimate_us()).then(a.kind.cmp(&b.kind)));
         out
     }
 
@@ -183,7 +184,7 @@ impl FrameCapture {
             f.draws.extend(draws);
         }
         let mut found: Vec<Finding> = by_cmd.into_values().collect();
-        found.sort_by(|a, b| b.gpu.total_cmp(&a.gpu));
+        found.order_by(|a, b| b.gpu.total_cmp(&a.gpu));
         out.extend(found);
     }
 
@@ -237,7 +238,7 @@ impl FrameCapture {
             );
         }
         let mut found: Vec<Finding> = found.into_values().collect();
-        found.sort_by(|a, b| b.gpu.total_cmp(&a.gpu));
+        found.order_by(|a, b| b.gpu.total_cmp(&a.gpu));
         out.extend(found);
     }
 
@@ -640,7 +641,7 @@ impl FrameCapture {
                     ))
                 })
                 .collect();
-            there.sort_by(|a, b| b.1.total_cmp(&a.1));
+            there.order_by(|a, b| b.1.total_cmp(&a.1));
             let mut elements: Vec<u32> = Vec::new();
             for &(i, _) in &there {
                 if let Some(e) = self.element_index(self.table.draws[i as usize].cmd)

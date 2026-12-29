@@ -1,6 +1,7 @@
 //! Scenes in 3D views: a tree of nodes kept between frames ([`Scene`]), drawn into its view at each update it
 //! changed, its `var()`s reading the custom properties of the view's element.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::Change;
@@ -129,7 +130,7 @@ impl Document {
                 "add a `<camera eye=\"0 0 10\" target=\"0 0 0\" />` to it, or give the view one with `set_camera3d`",
             )
         }));
-        all.sort_by_key(|d| (d.source.0, d.span.start));
+        all.order_by_key(|d| (d.source.0, d.span.start));
         all
     }
 

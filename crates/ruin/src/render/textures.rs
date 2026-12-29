@@ -15,6 +15,7 @@
 use super::*;
 use crate::Change;
 use crate::paint::image::Format;
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Weak;
@@ -338,7 +339,7 @@ impl Textures {
             .filter(|(_, h)| h.drawn != look)
             .map(|(&id, h)| (h.drawn, id))
             .collect();
-        idle.sort_unstable_by(|a, b| b.cmp(a));
+        idle.order_by(|a, b| b.cmp(a));
         for (at, id) in idle {
             let h = &self.held[&id];
             // One made by a build that was made again, and never drawn, holds nothing yet.

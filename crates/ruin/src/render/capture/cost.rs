@@ -6,6 +6,7 @@
 //! GPU ([`crate::render::capture`] on a host that measures) is what says how long it takes.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// The weight of a fragment of each kind (by [`KIND_NAMES`] index), against a plain fill's.
 pub const KIND_WEIGHTS: [f64; KIND_NAMES.len()] = [
@@ -67,7 +68,7 @@ impl DrawTable {
     /// The draws' indices, costliest first.
     pub fn by_cost(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.draws.len()).collect();
-        order.sort_by(|&a, &b| self.draws[b].cost().total_cmp(&self.draws[a].cost()).then(a.cmp(&b)));
+        order.order_by(|&a, &b| self.draws[b].cost().total_cmp(&self.draws[a].cost()).then(a.cmp(&b)));
         order
     }
 }

@@ -1,6 +1,7 @@
 //! An [`Outline`] with thickness: the triangles of a letter, an icon or a border as a solid thing, with its front edge
 //! sloped so that it catches the light.
 
+use ruin_css::sort::Sort as _;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -335,7 +336,7 @@ fn unite(lines: &[Vec<P>], rule: FillRule, work: &mut Work) -> Option<Vec<Vec<P>
     // The pieces with the inside on one side only are its edge.
     let mut edge: Vec<(usize, usize)> = Vec::new();
     for on in &mut met {
-        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        on.order_by(|a, b| a.0.total_cmp(&b.0));
         for pair in on.windows(2) {
             let (a, b) = (pair[0].1, pair[1].1);
             if a == b {
@@ -513,7 +514,7 @@ fn fill(lines: &[Vec<P>], work: &mut Work) -> Option<Vec<[u32; 3]>> {
         }
     }
     // Each hole is in the smallest line around it.
-    outer.sort_by(|a, b| a.0.total_cmp(&b.0));
+    outer.order_by(|a, b| a.0.total_cmp(&b.0));
     let mut inside: Vec<Vec<Vec<usize>>> = vec![Vec::new(); outer.len()];
     if !holes.is_empty() {
         // The sides of the outer lines, each with its line's number.
@@ -563,7 +564,7 @@ fn fill(lines: &[Vec<P>], work: &mut Work) -> Option<Vec<[u32; 3]>> {
         // The rightmost first: nothing but the outer line is to its right.
         let right = |ring: &[usize]| ring.iter().map(|&k| points[k][0]).fold(f64::MIN, f64::max);
         let mut holes: Vec<_> = holes.into_iter().map(|h| (right(&h), h)).collect();
-        holes.sort_by(|a, b| b.0.total_cmp(&a.0));
+        holes.order_by(|a, b| b.0.total_cmp(&a.0));
         let holes: Vec<Vec<usize>> = holes.into_iter().map(|h| h.1).collect();
         for (i, hole) in holes.iter().enumerate() {
             join(&points, &mut ring, hole, &holes[i + 1..], work)?;
@@ -591,7 +592,7 @@ fn join(points: &[P], ring: &mut Vec<usize>, hole: &[usize], others: &[Vec<usize
     // About what sorting them costs.
     work.spend(n * 8)?;
     let mut near: Vec<(f64, usize)> = (0..n).map(|i| (length(sub(points[ring[i]], from)), i)).collect();
-    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.order_by(|a, b| a.0.total_cmp(&b.0));
     let crosses = |line: &[usize], to: P| {
         let next = line.iter().cycle().skip(1);
         line.iter()

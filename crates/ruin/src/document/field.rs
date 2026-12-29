@@ -16,6 +16,7 @@
 //! A `<textarea>` is a text field over several lines: see [`area`].
 
 use crate::Change;
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 
 use ruin_css::grapheme;
@@ -1104,7 +1105,7 @@ pub(crate) fn join(a: Damage, b: Damage, now: usize) -> Damage {
         }
         (Damage::Paint(mut a), Damage::Paint(b)) => {
             a.extend(b);
-            a.sort_by_key(|r| r.start);
+            a.order_by_key(|r| r.start);
             let mut out: Vec<Range<usize>> = Vec::with_capacity(a.len());
             for r in a {
                 match out.last_mut() {

@@ -11,6 +11,7 @@
 //! child that isn't drawn has its reach moved with it.
 
 use super::*;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 mod redrawn;
 use redrawn::Root;
@@ -361,7 +362,7 @@ pub fn slide(
             .filter(|r| !r.is_empty())
             .map(|r| r.start as usize..r.end as usize),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     merge_touching(&mut edit.cut);
     let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     let windows = std::mem::take(&mut index.windows);
@@ -418,7 +419,7 @@ pub fn slide(
 /// Puts the index's 3D scenes back in order, by the elements starting them, and the boxes drawn in them, once
 /// some were drawn anew.
 fn sort_scenes(index: &mut PaintIndex) {
-    index.scenes.sort_unstable_by_key(|d| d.node);
+    index.scenes.order_by_key(|d| d.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
 }
@@ -1041,7 +1042,7 @@ fn cut(
     }
     let gone = |u: u32| u != NO_CMD && drop.binary_search(&u).is_ok();
     let mut dead = 0;
-    cuts.sort_unstable_by_key(|r| r.start);
+    cuts.order_by_start();
     let PaintIndex {
         boxes,
         box_units,
@@ -1319,7 +1320,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
             .chain(roots.iter().filter(|r| r.drawn).map(|r| r.at as usize..r.end as usize))
             .filter(|r| !r.is_empty()),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     merge_touching(&mut edit.cut);
     let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     // Named while the index is still the old layout's.
@@ -1407,7 +1408,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
                 .filter(|r| !r.is_empty()),
         ),
     );
-    edit.added.sort_unstable_by_key(|r| r.start);
+    edit.added.order_by_start();
     merge_touching(&mut edit.added);
     draws_only &= edit.added.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     index.unspliced = match draws_only {

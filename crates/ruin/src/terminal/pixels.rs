@@ -4,6 +4,7 @@
 //! The screen is tiles of a few cells each. A frame is drawn by the CPU renderer, which says what it drew again, and the
 //! tiles that look different from what the terminal has are sent, each a picture of its own.
 
+use ruin_css::sort::Sort as _;
 use std::collections::HashMap;
 use std::io::Write as _;
 use std::ops::Range;
@@ -334,7 +335,7 @@ fn palette(pixels: &[[u8; 3]]) -> (Vec<[u8; 3]>, Vec<u8>) {
             };
             let mut one = boxes.swap_remove(i);
             let channel = widest(&one).1;
-            one.sort_unstable_by_key(|(c, _)| (c[channel], *c));
+            one.order_by_key(|(c, _)| (c[channel], *c));
             let all: u64 = one.iter().map(|(_, n)| u64::from(*n)).sum();
             let mut so_far = 0;
             let half = one

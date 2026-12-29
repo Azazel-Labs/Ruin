@@ -1,6 +1,7 @@
 //! List boxes, with one choice or many, and tables: headings that sort and size their columns over rows of
 //! text, only those in view built.
 
+use ruin_css::sort::Sort as _;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -251,7 +252,7 @@ impl Ui {
                     order.extend(0..r.len());
                     let s = sort.peek();
                     if let Some(col) = s.column {
-                        order.sort_by(|&a, &b| s.order(compare(&r[a], &r[b], col)));
+                        order.order_by(|&a, &b| s.order(compare(&r[a], &r[b], col)));
                     }
                     list.set_count(doc, r.len());
                     rebind.set(true);

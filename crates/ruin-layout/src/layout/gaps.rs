@@ -8,6 +8,7 @@
 use super::*;
 use crate::flow::{DetailedGridInfo, DetailedGridTracksInfo, FlexLines};
 use crate::style::computed::RuleAxis;
+use ruin_css::sort::Sort as _;
 
 /// The most cells between gaps, in all of a page's boxes, that lines are drawn between. What's kept of a grid's gaps
 /// grows with its cells, and those with nothing in them count too, so a page of few elements could ask for any number.
@@ -381,7 +382,7 @@ fn grid(info: &DetailedGridInfo, rtl: bool, room: usize) -> Gaps {
 /// The gaps between the items of a flex line, or of two lines beside each other, as their edges along the lines, from
 /// the start of the axis; those that touch or overlap are one.
 fn merged(mut gaps: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
-    gaps.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    gaps.order_by(|a, b| a[0].total_cmp(&b[0]));
     let mut out: Vec<[f32; 2]> = Vec::with_capacity(gaps.len());
     for g in gaps {
         match out.last_mut() {

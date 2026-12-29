@@ -1,6 +1,7 @@
 //! Building a display list from a layout: the builder, and what a build keeps for the next.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// No media.
 pub(crate) static NO_MEDIA: std::sync::LazyLock<Media> = std::sync::LazyLock::new(Media::default);
@@ -305,7 +306,7 @@ pub fn rebuild(
     index.work.running = std::mem::take(&mut b.running.keys);
     sort_near(&mut index.node_texts);
     index.node_texts.dedup();
-    index.scenes.sort_unstable_by_key(|s| s.node);
+    index.scenes.order_by_key(|s| s.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
     index.lottie = b.lottie;

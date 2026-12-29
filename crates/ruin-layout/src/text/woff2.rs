@@ -1,6 +1,7 @@
 //! Font files as the shaper reads them: TrueType and OpenType as they are, WOFF2 decompressed and its tables
 //! rebuilt (<https://www.w3.org/TR/WOFF2/>).
 
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::io::Read;
 
@@ -489,7 +490,7 @@ fn hmtx(t: &[u8], metrics: u16, x_mins: &[i16]) -> Option<Vec<u8>> {
 
 /// An sfnt of `tables`, sorted by tag, each on four bytes, with their checksums and head's adjustment.
 fn sfnt(flavor: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
-    tables.sort_by_key(|t| t.0);
+    tables.order_by_key(|t| t.0);
     let n = tables.len() as u16;
     let pow = if n == 0 { 0 } else { 15 - n.leading_zeros() as u16 };
     let range = (1u16 << pow) * 16;

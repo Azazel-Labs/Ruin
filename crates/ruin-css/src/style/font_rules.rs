@@ -7,6 +7,7 @@ mod tests;
 
 pub(crate) use parse::{features, palette};
 
+use crate::sort::Sort as _;
 use crate::style::StyleSheet;
 use crate::style::computed::{FontDetails, FontPalette};
 use crate::style::layers::LayerOrder;
@@ -168,8 +169,8 @@ impl FontRules {
             }
         }
         // Stable: those as strong stay in source order.
-        palettes.sort_by_key(|r| r.0);
-        features.sort_by_key(|r| r.0);
+        palettes.order_by_key(|r| r.0);
+        features.order_by_key(|r| r.0);
         Arc::new(FontRules {
             palettes: palettes.into_iter().map(|r| r.1).collect(),
             features: features.into_iter().map(|r| r.1).collect(),

@@ -2,6 +2,7 @@
 //! `font-palette`.
 
 use super::*;
+use crate::sort::Sort as _;
 use crate::style::computed::{AdjustMetric, FontPalette, FontSizeAdjust, FontVariations, PaletteMix, StyleSynthesis};
 use crate::style::values::Mixing;
 
@@ -273,7 +274,7 @@ pub(crate) fn variations(i: &mut Input<'_, '_>) -> Option<FontVariations> {
             break;
         }
     }
-    axes.sort_unstable_by_key(|a| a.0);
+    axes.order_by_key(|a| a.0);
     Some(axes.into())
 }
 

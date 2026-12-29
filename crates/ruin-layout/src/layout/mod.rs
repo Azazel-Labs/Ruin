@@ -486,6 +486,7 @@ impl<T> Held<T> {
 impl<T: Clone + Default> Held<T> {
     /// What it holds, to change: made its own first, if it's shared, in a box from `boxes`, with the shared one
     /// put in `arcs` for [`Held::share`] to fill again.
+    #[inline]
     fn own(&mut self, boxes: &mut Vec<Box<T>>, arcs: &mut Vec<Arc<T>>) -> &mut T {
         if let Held::Shared(a) = self {
             let mut own = boxes.pop().unwrap_or_default();

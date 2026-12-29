@@ -4,6 +4,7 @@ use super::*;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
 use crate::style::{GRID_CSS, read_sheet_in};
+use ruin_css::sort::Sort as _;
 
 pub(crate) fn condition(
     tree: &Tree,
@@ -177,7 +178,7 @@ impl Document {
             .map(|(i, n)| (n, i))
             .collect();
         let mut sorted = slots.clone();
-        sorted.sort_by_key(|&i| {
+        sorted.order_by_key(|&i| {
             self.sheet_info[i]
                 .owner
                 .and_then(|n| order.get(&n))

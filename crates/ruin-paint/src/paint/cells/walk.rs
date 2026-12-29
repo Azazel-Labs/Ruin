@@ -6,6 +6,7 @@ use super::{CELL, Lines, Mark, Underline};
 use crate::paint::*;
 use crate::style::cells::HEAVY;
 use crate::text::{CellChar, cells_of};
+use ruin_css::sort::Sort as _;
 
 /// Where a character's baseline is in its row, in pixels: what the grid's font says.
 const BASELINE: f32 = 13.0;
@@ -159,7 +160,7 @@ fn placed(list: &DisplayList, engine: &TextEngine) -> (Vec<Area>, Vec<Area>) {
             _ => {}
         }
     }
-    texts.sort_unstable_by_key(|a| (a.r0, a.c0));
+    texts.order_by_key(|a| (a.r0, a.c0));
     texts.dedup();
     (texts, borders)
 }

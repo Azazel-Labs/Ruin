@@ -8,6 +8,7 @@
 use super::*;
 use crate::style::transition::AnimatedValue;
 use crate::style::transition::image::{ImageValue, ImagesValue, LayerImage};
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 
 /// Where a background's layer is drawn.
@@ -110,7 +111,7 @@ impl Builder<'_> {
     ) {
         let mut images: Vec<&LayerImage> = images.iter().collect();
         // Those that may let what's under them through first; the others keep their order.
-        images.sort_by_key(|i| i.image.opaque());
+        images.order_by_key(|i| i.image.opaque());
         let clear = images.iter().filter(|i| !i.image.opaque()).count();
         let whole = images.iter().map(|i| i.weight).sum::<f32>() > 1.0 - 1e-4;
         match images[..] {

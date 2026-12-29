@@ -55,7 +55,7 @@ impl Scratch {
     fn nearest_last(&mut self) {
         if !self.nearness.is_sorted() {
             let mut order: Vec<usize> = (0..self.matched.len()).collect();
-            order.sort_by_key(|&i| self.nearness[i]);
+            order.order_by_key(|&i| self.nearness[i]);
             self.matched = order.iter().map(|&i| self.matched[i]).collect();
         }
     }

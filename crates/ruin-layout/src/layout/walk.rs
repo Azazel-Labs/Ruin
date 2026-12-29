@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::hash::FastMap;
+use ruin_css::sort::Sort as _;
 
 pub(crate) mod plain;
 
@@ -517,14 +518,14 @@ impl Walk<'_> {
         // Those lifted to it, by `z-index` and then in tree order, which they were read in but for those out of flow.
         let raised = if holds == Holds::All && self.lifted.len() > lifted {
             let lifts = &mut self.lifted[lifted..];
-            lifts.sort_by_key(|l| l.z);
+            lifts.order_by_key(|l| l.z);
             if lifts.iter().any(|l| l.hoisted) {
                 let leaves = &*self.leaves;
                 let mut near = 0;
                 let mut sorted =
                     |a: &Lift, b: &Lift| a.z != b.z || in_tree_order(boxes, leaves, a.node, b.node, &mut near);
                 if !lifts.windows(2).all(|w| sorted(&w[0], &w[1])) {
-                    lifts.sort_by(|a, b| {
+                    lifts.order_by(|a, b| {
                         a.z.cmp(&b.z)
                             .then_with(|| match in_tree_order(boxes, leaves, a.node, b.node, &mut near) {
                                 _ if a.node == b.node => std::cmp::Ordering::Equal,

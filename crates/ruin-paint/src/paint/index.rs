@@ -1,6 +1,7 @@
 //! The paint index: where each box and text drew in the list, so a change can be painted in place.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Where each box's and each text's commands are in a display list, so that a change to an element that
 /// doesn't affect layout can repaint just its commands ([`patch`]).
@@ -367,7 +368,7 @@ impl PaintIndex {
             }
         }
         // Outer boxes first, so the boxes they hold write over them.
-        spans.sort_by_key(|(r, _)| (std::cmp::Reverse(r.len()), r.start));
+        spans.order_by_key(|(r, _)| (std::cmp::Reverse(r.len()), r.start));
         for (r, node) in spans {
             owners[r].fill(Some(node));
         }

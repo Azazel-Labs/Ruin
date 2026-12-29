@@ -1,5 +1,6 @@
 //! BCP 47 registry aliases and RFC 5646 section 4.5 extlang form.
 use super::registry::*;
+use crate::sort::Sort as _;
 
 fn lookup<'a>(table: &'a [(&str, &str)], key: &str) -> Option<&'a str> {
     table.binary_search_by_key(&key, |&(k, _)| k).ok().map(|i| table[i].1)
@@ -67,7 +68,7 @@ fn normalize(raw: &str, extlang: bool) -> String {
         extensions.push(&parts[at..stop]);
         at = stop;
     }
-    extensions.sort_by_key(|e| (e[0] == "x", e[0]));
+    extensions.order_by_key(|e| (e[0] == "x", e[0]));
     let mut result = Vec::new();
     if extlang && let Some(prefix) = lookup(EXTLANGS, parts[0]) {
         result.push(prefix);

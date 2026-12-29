@@ -1,6 +1,7 @@
 //! Passes: where each draws, the layers and masks that open them, and their order.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// One drawing pass: the root target (pass 0), or a texture of its own for an opacity layer, a mask, what a mask
 /// masks, or a rounded canvas. A pass's texture is the size of its bounds and starts transparent; the root target
@@ -455,7 +456,7 @@ pub(crate) fn place_passes(
     }
     order.clear();
     order.extend((1..passes.len()).filter(|&i| passes[i].composited));
-    order.sort_unstable_by_key(|&i| (depths[i], std::cmp::Reverse(passes[i].size().1), i));
+    order.order_by_key(|&i| (depths[i], std::cmp::Reverse(passes[i].size().1), i));
     let own = |p: &Pass| p.late || p.items.iter().any(|item| matches!(item, PassItem::Host(_)));
     let mut at = 0;
     while at < order.len() {

@@ -1,6 +1,7 @@
 //! A build: turning display list commands into instances, clips and passes.
 
 use super::*;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 /// How many texels of path masks a full build draws before it covers the rest of its paths from their edges, the
 /// same whatever the atlas, so a frame is drawn the same way on any: over a third of a 4096 atlas, more than any
@@ -237,7 +238,7 @@ pub(crate) fn carve(items: &mut Vec<PassItem>, cut: Range<u32>) {
 pub(crate) fn merge_ranges(ranges: &mut Vec<Range<u32>>, gap: u32) {
     // A patch writes in order: most come sorted.
     if !ranges.is_sorted_by_key(|r| r.start) {
-        ranges.sort_unstable_by_key(|r| r.start);
+        ranges.order_by_start();
     }
     let mut n = 0;
     for k in 0..ranges.len() {
@@ -468,7 +469,7 @@ impl Build {
             b.pop_layer();
         }
         // Closed innermost first.
-        b.filter_logs.sort_unstable_by_key(|l| l.cmd);
+        b.filter_logs.order_by_key(|l| l.cmd);
         b
     }
 

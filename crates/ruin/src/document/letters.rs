@@ -4,6 +4,7 @@
 //! In a line of both directions, characters that follow one another may be drawn apart. A caret goes at the near side
 //! of the character after it, the right side of a right-to-left one, or at the far side of the last one.
 
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 
 use ruin_css::grapheme::{self, Bounds};
@@ -208,7 +209,7 @@ pub(crate) fn pieces(letters: &[Letter], range: Range<usize>) -> Vec<[f32; 2]> {
 /// `pieces`, from the left, with those that touch as one.
 pub(crate) fn joined(mut pieces: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
     pieces.retain(|p| p[1] > p[0]);
-    pieces.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    pieces.order_by(|a, b| a[0].total_cmp(&b[0]));
     pieces.dedup_by(|b, a| {
         let touch = b[0] <= a[1] + 0.01;
         if touch {

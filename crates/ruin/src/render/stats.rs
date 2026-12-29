@@ -5,6 +5,7 @@ use super::heat::of_count;
 use super::*;
 use crate::paint::edges::TileGrid;
 use crate::paint::heat::heat;
+use ruin_css::sort::Sort as _;
 
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
 pub const KIND_NAMES: [&str; 15] = [
@@ -112,7 +113,7 @@ impl std::fmt::Display for FrameStats {
             .zip(&self.kinds)
             .filter(|(_, k)| k.instances > 0)
             .collect();
-        kinds.sort_by_key(|(_, k)| std::cmp::Reverse(k.fragments));
+        kinds.order_by_key(|(_, k)| std::cmp::Reverse(k.fragments));
         for (name, k) in kinds {
             writeln!(
                 f,

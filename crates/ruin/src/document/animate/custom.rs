@@ -3,6 +3,7 @@
 //! their elements (see `crate::document::property`), so whatever reads them with `var()` follows. Keyframes of `font-size`
 //! run the same way, in pixels.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
@@ -141,7 +142,7 @@ impl CustomTrack {
         out: &mut Vec<CustomTrack>,
     ) {
         // In order, a later keyframe at the same offset winning; missing ends are the element's own value.
-        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        stops.order_by(|a, b| a.0.total_cmp(&b.0));
         stops.reverse();
         stops.dedup_by(|later, earlier| later.0 == earlier.0);
         stops.reverse();

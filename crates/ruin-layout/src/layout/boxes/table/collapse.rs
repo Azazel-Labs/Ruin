@@ -1,6 +1,7 @@
 //! `border-collapse: collapse`: which border is drawn on each edge between cells, out of all those that meet there
 //! (CSS 2.2, 17.6.2.1), how much of it each cell keeps room for, and where the lines go.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use super::grid::Grid;
@@ -373,7 +374,7 @@ impl Boxes {
             .filter(|(_, t)| t.part == Part::Table && t.collapse)
             .map(|(&n, _)| n)
             .collect();
-        tables.sort_unstable_by_key(|&n| u64::from(n));
+        tables.order_by_key(|&n| u64::from(n));
         // A cell that says its borders collapse, in a table whose don't, has its own all the same: the table's say.
         let separate: Vec<NodeId> = (self.tables.iter())
             .filter(|&(_, t)| t.part == Part::Table && !t.collapse)

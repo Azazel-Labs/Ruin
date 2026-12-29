@@ -2,6 +2,7 @@
 //! device whose shaders read no storage buffers, as WebGL 2's and OpenGL ES 3.0's don't. Everything else is drawn as ever:
 //! the shader reads the same bytes from another place ([`in_textures`]).
 
+use ruin_css::sort::Starts as _;
 use std::ops::Range;
 
 use crate::gpu::release::Retired;
@@ -190,7 +191,7 @@ struct Piece {
 /// The rectangles that cover the bytes in `dirty`, which is empty after: part of a row, or whole rows.
 fn pieces(dirty: &mut Vec<Range<usize>>) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = Vec::new();
-    dirty.sort_unstable_by_key(|r| r.start);
+    dirty.order_by_start();
     let mut push = |r: Range<usize>| {
         let (first, last) = (r.start / ROW, (r.end - 1) / ROW);
         let bytes = match first == last {

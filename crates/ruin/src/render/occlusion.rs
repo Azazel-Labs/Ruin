@@ -283,8 +283,10 @@ const CELLS: i64 = 8192;
 /// The most cells for each occluder it lists: a page with a panel or two isn't cut into thousands to find them.
 const CELLS_EACH: i64 = 16;
 
+// Its functions stay out of `occlude`, which is large and slower with them in it.
 impl Cells {
     /// Over `within` (whole pixels), the occluders `mine` (in paint order) meeting it.
+    #[inline(never)]
     fn build(&mut self, mine: &[Occluder], within: [i32; 4]) {
         let (w, h) = (within[2] - within[0], within[3] - within[1]);
         self.shift = 5;
@@ -337,6 +339,7 @@ impl Cells {
     }
 
     /// Whether any occluder from `from` on in paint order meets rectangle `d`.
+    #[inline(never)]
     fn any(&self, mine: &[Occluder], from: usize, d: [i32; 4]) -> bool {
         let Some([c0, r0, c1, r1]) = self.span(d) else {
             return false;
@@ -351,6 +354,7 @@ impl Cells {
 
     /// Into `out`, the occluders from `from` on in paint order that meet rectangle `d`: the biggest first, which
     /// cut what shows into the fewest pieces, each as [`biggest_first`] has it.
+    #[inline(never)]
     fn near(&mut self, mine: &[Occluder], from: usize, d: [i32; 4], out: &mut Vec<u64>) {
         out.clear();
         let Some([c0, r0, c1, r1]) = self.span(d) else {

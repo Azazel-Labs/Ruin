@@ -1,6 +1,7 @@
 //! Starting transitions from a restyle, and the moves and inputs they animate.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Adds to `nodes` the boxes whose geometry changed from `old` to `new`, and to `texts` the texts whose layout
 /// did, when the two have the same shape: the same boxes and texts in the same order, styled by the same
@@ -156,7 +157,7 @@ pub(crate) fn transition(
     let mut added: Vec<Track> = Vec::new();
     let mut gone: Vec<usize> = Vec::new();
     let mut waiting = Vec::new();
-    from.sort_by_key(|(node, _)| *node);
+    from.order_by_key(|(node, _)| *node);
     for (node, was) in from.drain(..) {
         if !rendered(tree, styles, node) {
             continue;
@@ -363,7 +364,7 @@ pub(crate) fn transition(
     });
     if sort {
         // Two sorted runs, the tracks there were and the new ones: merged in one pass.
-        media.tracks.sort_by_key(|t| (t.node, t.property));
+        media.tracks.order_by_key(|t| (t.node, t.property));
     }
     // The same of effects' inputs.
     let effects = media.effects.clone();

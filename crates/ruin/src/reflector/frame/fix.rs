@@ -3,6 +3,7 @@
 
 use cards::Card;
 use moments::Moments;
+use ruin_css::sort::Sort as _;
 use trials::Trials;
 
 use super::watch::Opened;
@@ -434,7 +435,7 @@ impl Fix {
                 .filter_map(|s| s.bounds)
                 .collect();
         }
-        quads.sort_by(|a, b| area(b).total_cmp(&area(a)));
+        quads.order_by(|a, b| area(b).total_cmp(&area(a)));
         let (w, h) = (c.size.0.max(1) as f32, c.size.1.max(1) as f32);
         let mut marks: Vec<Mark> = Vec::new();
         for q in quads {
@@ -539,7 +540,7 @@ impl Fix {
                 starts.push((i, m));
             }
         }
-        starts.sort_by_key(|&(i, m)| (i != slow, std::cmp::Reverse(m.rank()), i));
+        starts.order_by_key(|&(i, m)| (i != slow, std::cmp::Reverse(m.rank()), i));
         let mut flags: Vec<Flag> = Vec::new();
         // Where those there are begin.
         let mut taken: Vec<f64> = Vec::new();
@@ -597,7 +598,7 @@ fn millis(r: &FrameReport) -> f64 {
 
 fn median(ms: &[f64]) -> f64 {
     let mut sorted = ms.to_vec();
-    sorted.sort_by(f64::total_cmp);
+    sorted.order_by(f64::total_cmp);
     sorted.get(sorted.len() / 2).copied().unwrap_or(0.0)
 }
 

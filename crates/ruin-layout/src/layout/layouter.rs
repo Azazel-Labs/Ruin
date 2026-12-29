@@ -3,6 +3,7 @@
 use super::built::ReadOut;
 use super::*;
 use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 
 /// A leaf's place in [`Built::leaves`], kept so that an `Option` of one is no bigger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -539,7 +540,7 @@ impl Layouter {
                 roots.push(host);
             }
         }
-        roots.sort_unstable_by_key(|&n| u64::from(n));
+        roots.order_by_key(|&n| u64::from(n));
         roots.dedup();
         // Only the outermost: what's under one is read with it. Where the box holding each is doesn't change, as
         // it's under none of them.

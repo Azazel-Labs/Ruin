@@ -15,6 +15,7 @@ use crate::paint::{Fading, Snapshot, ViewPicture, ViewTransition};
 use crate::style::transition::{Ops, transform_pair};
 use crate::style::values::TransformFn;
 use crate::style::view_transition::{ACTIVE, BOTH, NAME, PARTS, PICTURE, ViewName};
+use ruin_css::sort::Sort as _;
 
 /// The animation the user agent's sheet gives a group: its way from where its element was.
 const TRAVEL: &str = "-ua-view-transition-group-anim";
@@ -475,7 +476,7 @@ impl Document {
             self.repainted.push(t.node);
         }
         self.media.tracks.append(&mut tracks);
-        self.media.tracks.sort_by_key(|t| (t.node, t.property));
+        self.media.tracks.order_by_key(|t| (t.node, t.property));
     }
 
     /// Puts what a running transition shows where the page has it now.

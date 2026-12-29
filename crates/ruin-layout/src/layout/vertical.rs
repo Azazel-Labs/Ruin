@@ -2,6 +2,7 @@
 //! [`TextLayout::turn`]), with the glyphs that stand upright placed on the page as they are.
 
 use crate::text::{Form, Glyph, Standing, joins};
+use ruin_css::sort::Sort as _;
 
 use super::*;
 
@@ -141,7 +142,7 @@ impl Walk<'_> {
                 }));
             }
         }
-        out.sort_unstable_by_key(|u| u.glyph);
+        out.order_by_key(|u| u.glyph);
         out
     }
 }

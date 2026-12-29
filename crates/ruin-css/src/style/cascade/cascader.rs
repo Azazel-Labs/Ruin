@@ -3,6 +3,7 @@
 use super::rollback::Scope;
 use super::*;
 use crate::dom::{LETTER, LINE};
+use crate::sort::Sort as _;
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
 
@@ -541,7 +542,7 @@ impl<'a> Cascader<'a> {
             Moment::Starting => s.candidates.extend_from_slice(&index.starting),
             Moment::Exit => s.candidates.extend_from_slice(&index.exiting),
         }
-        s.candidates.sort_by_key(|e| e.key);
+        s.candidates.order_by_key(|e| e.key);
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
     }
 

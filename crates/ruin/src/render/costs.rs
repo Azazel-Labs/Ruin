@@ -22,6 +22,7 @@
 use super::capture::{DrawTable, LeftOut, NONE};
 use super::*;
 use crate::document::{Document, NodeId};
+use ruin_css::sort::Sort as _;
 
 /// What one command of a list costs a frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -236,7 +237,7 @@ impl FrameCosts {
                 e
             })
             .collect();
-        elements.sort_by(|a, b| {
+        elements.order_by(|a, b| {
             b.cost
                 .total_cmp(&a.cost)
                 .then(b.layer_pixels.cmp(&a.layer_pixels))

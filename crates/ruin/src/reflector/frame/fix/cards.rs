@@ -5,6 +5,7 @@ use crate::document::{CapturedDeclaration, CapturedElement, NodeId};
 use crate::reflector::frame::watch::Opened;
 use crate::reflector::frame::words;
 use crate::render::capture::{Finding, FindingKind, FrameCapture, NONE};
+use ruin_css::sort::Sort as _;
 
 /// The most cards shown: the rest cost little beside them.
 const MOST: usize = 8;
@@ -69,7 +70,7 @@ pub(super) fn of(o: &Opened) -> Vec<Card> {
             painting.push((cost, card));
         }
     }
-    painting.sort_by(|a, b| b.0.total_cmp(&a.0));
+    painting.order_by(|a, b| b.0.total_cmp(&a.0));
     cards.extend(painting.into_iter().map(|(_, card)| card));
     cards.truncate(MOST);
     if cards.is_empty() {

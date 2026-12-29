@@ -1,6 +1,7 @@
 //! Finds letters with strokes too thin for a field's texels.
 
 use glyphux_gpu::glyphux::{Segment, Shape, Vec2};
+use ruin_css::sort::Sort as _;
 
 /// How many lines a texel has, each way, that are looked along.
 const LINES: f64 = 2.0;
@@ -78,7 +79,7 @@ fn thin(edges: &[[f64; 4]]) -> bool {
     if !cross(edges, &mut hits) {
         return false;
     }
-    hits.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    hits.order_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let (mut winding, mut from, mut last, mut row) = (0, 0.0, i32::MIN, 0);
     for (line, x, way) in hits {
         if winding == 0 {

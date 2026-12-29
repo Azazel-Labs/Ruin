@@ -13,6 +13,7 @@ use crate::document::snap::pick;
 use crate::dom::{ElementState, Side};
 use crate::hash::{FastMap, FastSet};
 use crate::style::computed::SnapAlign;
+use ruin_css::sort::Sort as _;
 
 /// The most times an update styles these boxes again: a layout that a button's or marker's new look changes can
 /// change how far there is to scroll.
@@ -621,7 +622,7 @@ fn spread(at: &mut [f32], range: f32, port: f32) {
 /// before is further than that. The first when there's none.
 fn selected(at: &[f32], position: f32, port: f32) -> Option<f32> {
     let mut sorted = at.to_vec();
-    sorted.sort_by(f32::total_cmp);
+    sorted.order_by(f32::total_cmp);
     sorted.dedup();
     let half = port / 2.0;
     let found = (0..sorted.len()).rev().find(|&i| {

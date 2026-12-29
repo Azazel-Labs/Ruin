@@ -38,6 +38,7 @@
 //! `vs_flat`, `vs_hidden` and `fs_flat`. Mesh vertices are [`MESH_STRIDE`] bytes: a `Float32x3`, a `Unorm8x4` and
 //! two `Snorm8x4` at locations 0 to 3, drawn from both sides.
 
+use ruin_css::sort::{Sort as _, Starts as _};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
@@ -262,7 +263,7 @@ fn take<T: Copy>(free: &mut Vec<Range<u32>>, data: &mut Vec<T>, n: u32, zero: T)
 
 /// Merges touching ranges of `free`, after sorting it.
 fn coalesce(free: &mut Vec<Range<u32>>) {
-    free.sort_unstable_by_key(|r| r.start);
+    free.order_by_start();
     free.dedup_by(|r, last| {
         let touch = last.end == r.start;
         if touch {
@@ -275,7 +276,7 @@ fn coalesce(free: &mut Vec<Range<u32>>) {
 /// `ranges` sorted and merged where they touch or overlap.
 fn runs(ranges: &mut Vec<Range<u32>>) -> Vec<Range<u32>> {
     if !ranges.is_sorted_by_key(|r| r.start) {
-        ranges.sort_unstable_by_key(|r| r.start);
+        ranges.order_by_start();
     }
     ranges.dedup_by(|r, last| {
         let touch = last.end >= r.start;
@@ -343,7 +344,7 @@ impl<const N: usize> Arena3d<N> {
     /// Packs every chunk kept to the arenas' starts, in the order they were put.
     fn repack(&mut self) {
         let mut placed: Vec<(u64, Placed)> = self.by_hash.drain().collect();
-        placed.sort_unstable_by_key(|(_, p)| p.verts.start);
+        placed.order_by_key(|(_, p)| p.verts.start);
         let (mut verts, mut index) = (Vec::new(), Vec::new());
         for (h, p) in placed {
             let v0 = verts.len() as u32;

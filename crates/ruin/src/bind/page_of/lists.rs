@@ -1,5 +1,6 @@
 //! The program's lists and maps, as markup goes through them with `data-for`.
 
+use ruin_css::sort::Sort as _;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::BuildHasher;
 
@@ -71,7 +72,7 @@ impl<K: Bind, V: Bind> Bind for BTreeMap<K, V> {
 /// A `HashMap`'s entries in the order of their keys, as it has no order of its own.
 fn in_order<K: Ord, V, S>(map: &HashMap<K, V, S>) -> Vec<(&K, &V)> {
     let mut entries: Vec<_> = map.iter().collect();
-    entries.sort_unstable_by_key(|(k, _)| *k);
+    entries.order_by_key(|(k, _)| *k);
     entries
 }
 

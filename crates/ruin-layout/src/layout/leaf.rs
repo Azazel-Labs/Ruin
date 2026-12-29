@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::text::{Band, InlineBox};
+use ruin_css::sort::Sort as _;
 
 /// What a `ruin::flow` node stands for. Leaves are counted in `u32`s, which keeps it to 16 bytes.
 #[derive(Clone, Copy)]
@@ -633,7 +634,7 @@ impl Leaf {
                     }
                 }
             }
-            found.sort_unstable_by_key(|f| f.0);
+            found.order_by_key(|f| f.0);
             out.extend(found.iter().map(|f| f.1));
         }
     }

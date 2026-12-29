@@ -199,7 +199,7 @@ pub(super) fn draw(
 ) {
     let layout = b.layout;
     holders.reset();
-    roots.sort_unstable_by_key(|r| (r.drawn, r.at));
+    roots.order_by_key(|r| (r.drawn, r.at));
     for root in roots.iter().rev().take_while(|r| r.drawn) {
         let (s, e) = (root.at, root.end);
         if root.empty {

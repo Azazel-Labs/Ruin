@@ -11,6 +11,7 @@
 //! those move boxes a little each frame, and are to be followed as they are.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// How far, in pixels, boxes may be apart and be where they were.
 const STILL: f32 = 0.01;
@@ -114,7 +115,7 @@ impl Gliders {
         let zero = [0.0; 4];
         // From the outside in: a box goes along with those that hold it.
         let mut order: Vec<&Place> = after.0.iter().collect();
-        order.sort_by_key(|p| p.depth);
+        order.order_by_key(|p| p.depth);
         let mut now: FastMap<NodeId, [f32; 4]> = FastMap::default();
         let mut started: Vec<Track> = Vec::new();
         let mut gone: Vec<NodeId> = Vec::new();
@@ -200,7 +201,7 @@ impl Gliders {
             .tracks
             .retain(|t| t.property != Animatable::Place || gone.binary_search(&t.node).is_err());
         media.tracks.append(&mut started);
-        media.tracks.sort_by_key(|t| (t.node, t.property));
+        media.tracks.order_by_key(|t| (t.node, t.property));
     }
 }
 

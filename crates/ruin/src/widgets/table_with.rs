@@ -1,6 +1,7 @@
 //! A table whose cells hold widgets: a row is built as it scrolls into view and taken away as it leaves, and an
 //! edit in a cell goes back to the app's rows.
 
+use ruin_css::sort::Sort as _;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -58,7 +59,7 @@ impl<T: Clone + PartialEq + 'static> Table<T> {
             .filter(|&n| focus.iter().any(|&f| contains(doc, n, f)))
             .collect();
         // Those the user is in choose first.
-        built.sort_by_key(|b| !focused.contains(&b.node));
+        built.order_by_key(|b| !focused.contains(&b.node));
         // What was where, so that an item that was there already isn't taken for one like it having moved.
         let before: Vec<(usize, T)> = built
             .iter()
@@ -244,7 +245,7 @@ impl Ui {
                     order.clear();
                     order.extend(0..r.len());
                     if let Some(col) = s.column {
-                        order.sort_by(|&a: &usize, &b: &usize| s.order(compare(&r[a], &r[b], col)));
+                        order.order_by(|&a: &usize, &b: &usize| s.order(compare(&r[a], &r[b], col)));
                     }
                 });
             }

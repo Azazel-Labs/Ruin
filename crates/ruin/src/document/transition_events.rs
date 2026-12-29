@@ -6,6 +6,7 @@ use crate::style::{
     selector::PseudoElement,
     transition::{Animatable, Track},
 };
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -165,7 +166,7 @@ impl Reporter {
                 );
             }
             self.next
-                .sort_by(|a, b| (a.node, &a.property).cmp(&(b.node, &b.property)));
+                .order_by(|a, b| (a.node, &a.property).cmp(&(b.node, &b.property)));
         }
     }
     /// Start from current state, without replaying run/start for transitions already in progress.

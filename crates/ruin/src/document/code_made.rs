@@ -5,6 +5,7 @@ use crate::dom::markup::{
     attribute_problems, duplicate_attribute, element_problem, is_known_attribute, unknown_attribute,
 };
 use crate::dom::{Atom, Diagnostic, NodeId, NodeKind, Source, SourceId};
+use ruin_css::sort::Sort as _;
 
 use crate::document::edit::intern_lowercase;
 use crate::document::field::{hint_problem, is_hint_attr, planned_type};
@@ -178,7 +179,7 @@ impl Document {
             self.problems_of(node, what, |d| found.push(d));
         }
         let key = |d: &Diagnostic| (d.source.0, d.span.start);
-        found.sort_by(|a, b| {
+        found.order_by(|a, b| {
             key(a)
                 .cmp(&key(b))
                 .then_with(|| (a.code, &a.message).cmp(&(b.code, &b.message)))
@@ -216,7 +217,7 @@ impl Document {
 }
 
 fn each_once(mut wrong: Vec<(NodeId, Wrong)>) -> Vec<(NodeId, Wrong)> {
-    wrong.sort_unstable_by_key(|&(node, what)| (node.to_bits(), what));
+    wrong.order_by_key(|&(node, what)| (node.to_bits(), what));
     wrong.dedup();
     wrong
 }

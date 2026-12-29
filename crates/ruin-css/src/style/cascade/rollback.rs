@@ -104,7 +104,7 @@ pub(super) fn prioritize(declarations: &mut [ScopedDecl]) {
         .windows(2)
         .any(|pair| priority(&pair[0]) > priority(&pair[1]))
     {
-        declarations.sort_by_key(priority);
+        declarations.order_by_key(priority);
     }
 }
 

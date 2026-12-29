@@ -4,6 +4,7 @@
 use super::*;
 use crate::style::computed::FontStyle;
 use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 
 use crate::text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
 
@@ -163,7 +164,7 @@ pub(crate) fn text(v: &Value, w: &mut Warnings) -> Text {
         let k = w.obj(k, &TEXT_KEYFRAME);
         docs.push((k.num("t").unwrap_or(0.0), doc(k.at("s"), w)));
     }
-    docs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    docs.order_by(|a, b| a.0.total_cmp(&b.0));
     Text {
         docs,
         animators,
@@ -630,7 +631,7 @@ fn shape(
             });
         }
     }
-    clusters.sort_by_key(|c| c.start);
+    clusters.order_by_key(|c| c.start);
     clusters
 }
 

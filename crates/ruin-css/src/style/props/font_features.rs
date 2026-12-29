@@ -1,6 +1,7 @@
 //! The font feature longhands and font-variant shorthand.
 
 use super::*;
+use crate::sort::Sort as _;
 use crate::style::computed::AlternateNames;
 use crate::style::font_rules::Alternate;
 
@@ -110,7 +111,7 @@ pub(crate) fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Opt
             break;
         }
     }
-    settings.sort_unstable_by_key(|setting| setting.0);
+    settings.order_by_key(|setting| setting.0);
     Ok(Some(settings.into()))
 }
 

@@ -12,6 +12,7 @@ mod syntax;
 mod tests;
 mod value;
 
+use crate::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
@@ -148,7 +149,7 @@ impl Registry {
             by_name.insert(r.name.clone(), r.clone());
         }
         let mut list: Vec<_> = by_name.values().cloned().collect();
-        list.sort_by(|a, b| a.name.cmp(&b.name));
+        list.order_by(|a, b| a.name.cmp(&b.name));
         Arc::new(Registry { by_name, list })
     }
 

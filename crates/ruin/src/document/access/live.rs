@@ -5,6 +5,7 @@
 
 use crate::dom::NodeId;
 use crate::hash::FastMap;
+use ruin_css::sort::Sort as _;
 
 use crate::document::access::name::{collapse, push_words};
 use crate::document::{AccessNode, AccessStates, AccessTree, Live, Relevant, Role};
@@ -168,7 +169,7 @@ impl Announcer {
     ) {
         // A map has no order: the oldest nodes first, the same each time.
         let mut gone: Vec<_> = gone.into_iter().collect();
-        gone.sort_unstable_by_key(|(n, _)| n.to_bits());
+        gone.order_by_key(|(n, _)| n.to_bits());
         let kept = out.len();
         for (node, was) in gone {
             if busy.contains(&was.region) {

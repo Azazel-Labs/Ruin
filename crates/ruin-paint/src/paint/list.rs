@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::paint::vector::Polyline;
+use ruin_css::sort::Starts as _;
 
 /// A gradient color stop: offset along the gradient (0 to 1) and color.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -813,7 +814,7 @@ impl Splice {
     /// Adds `more` (indices into the list now) to what changed in place, merging them.
     pub fn change(&mut self, more: &[Range<usize>]) {
         self.changed.extend_from_slice(more);
-        self.changed.sort_unstable_by_key(|r| r.start);
+        self.changed.order_by_start();
         let mut n = 0;
         for k in 0..self.changed.len() {
             let r = self.changed[k].clone();

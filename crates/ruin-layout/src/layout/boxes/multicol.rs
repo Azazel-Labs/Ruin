@@ -16,6 +16,7 @@
 use crate::flow::{Line, MaybeMath, MaybeResolve, ResolveOrZero, SizingMode};
 use crate::style::computed::{Break, BreakInside, ColumnFill, ComputedStyle, Display};
 use crate::style::values::LengthCtx;
+use ruin_css::sort::Sort as _;
 
 use super::view::{Measure, View};
 use super::*;
@@ -489,7 +490,7 @@ impl<M: Measure> View<'_, M> {
                 None => (f32::INFINITY, f32::INFINITY, (0.0, 0.0, 0.0, 0.0)),
             };
             let pieces = &mut gathered.pieces;
-            pieces.sort_by(|a, b| a.top.total_cmp(&b.top));
+            pieces.order_by(|a, b| a.top.total_cmp(&b.top));
             let rest = most.map(|m| (m - y).max(0.0));
             let fill_auto = spec.fill_auto && spanner.is_none();
             let (runs, height) = balance(pieces, segment_start, count, rest, fill_auto);

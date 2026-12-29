@@ -4,6 +4,7 @@
 use super::*;
 use crate::layout::Frame;
 use crate::style::computed::{EmphasisStyle, SkipInk, TextOrientation, UnderlineMetric, UnderlineSide, WritingMode};
+use ruin_css::sort::Sort as _;
 
 /// A font's metrics at a size, in pixels, as decoration lines are placed by them.
 pub(crate) struct Placing {
@@ -163,7 +164,7 @@ impl Builder<'_> {
         if gaps.is_empty() {
             return;
         }
-        gaps.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        gaps.order_by(|a, b| a[0].total_cmp(&b[0]));
         out.clear();
         let mut from = x0;
         for [a, b] in gaps {

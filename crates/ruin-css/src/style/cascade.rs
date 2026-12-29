@@ -7,6 +7,7 @@ mod highlight;
 mod inline_checks;
 mod keyframes;
 #[doc(hidden)]
+use crate::sort::Sort as _;
 pub use keyframes::Player;
 mod kinds;
 mod matching;
@@ -417,7 +418,7 @@ impl RuleIndex {
         }
         // Looked through as they are: the others are put in order with an element's other candidates.
         for (_, rules) in &mut index.highlights {
-            rules.sort_by_key(|e| e.key);
+            rules.order_by_key(|e| e.key);
         }
         index
     }
@@ -1069,7 +1070,7 @@ pub fn restyle_into(
     let mut sorted = std::mem::take(&mut c.scratch.roots);
     sorted.clear();
     sorted.extend_from_slice(roots);
-    sorted.sort_by_key(|r| c.tree.ancestors(r.node).count());
+    sorted.order_by_key(|r| c.tree.ancestors(r.node).count());
     for r in &sorted {
         if c.tree.get(r.node).is_none() {
             continue;

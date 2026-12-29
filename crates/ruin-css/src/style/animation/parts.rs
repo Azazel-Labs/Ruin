@@ -4,6 +4,7 @@
 //! put together at every offset where one of them has a keyframe.
 
 use super::*;
+use crate::sort::Sort as _;
 use crate::style::transition::TransformValue;
 
 /// The four, in the order they compose.
@@ -155,7 +156,7 @@ pub(super) fn stops(
         return None;
     }
     let mut offsets: Vec<f32> = parts.iter().flat_map(|p| p.0.iter().map(|s| s.0)).collect();
-    offsets.sort_by(f32::total_cmp);
+    offsets.order_by(f32::total_cmp);
     offsets.dedup();
     let mut all: Vec<(f32, [TransformValue; 4], Easing)> = Vec::new();
     // A stop where the last one is, with its value, takes its place.
@@ -186,7 +187,7 @@ pub(super) fn stops(
             .flat_map(|(a, b)| corners(&a.2).into_iter().map(|t| a.0 + (b.0 - a.0) * t))
             .filter(|x| *x > from + 1e-6 && *x < to - 1e-6)
             .collect();
-        cuts.sort_by(f32::total_cmp);
+        cuts.order_by(f32::total_cmp);
         cuts.dedup_by(|b, a| *b - *a < 1e-6);
         for x in cuts {
             push(x, Side::Before, Easing::LINEAR);

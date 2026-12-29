@@ -1,5 +1,6 @@
 //! The base cascade of an element in words, and the elements its values come from.
 
+use ruin_css::sort::Sort as _;
 use std::fmt::Write as _;
 
 use crate::document::inspect::PseudoElement;
@@ -66,7 +67,7 @@ fn describe(page: &Document, report: &CascadeReport, ask: &CascadeAsk, trace: Op
             (own || ancestry) && (ask.defaults || d.origin != Origin::UserAgent)
         })
         .collect();
-    entries.sort_by(|a, b| {
+    entries.order_by(|a, b| {
         a.resolved
             .longhand_name()
             .cmp(b.resolved.longhand_name())

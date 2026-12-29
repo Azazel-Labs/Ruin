@@ -13,6 +13,7 @@
 
 use super::*;
 use crate::style::computed::stacks;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 /// A box whose decor a patch draws in another number of commands than it had: box `i`, where its decor was in
 /// the list before the patch and how long, and its new commands, `from..from + len` of the builder's.
@@ -425,11 +426,11 @@ pub(crate) fn apply(
             .filter(|r| r.was > 0)
             .map(|r| r.at as usize..(r.at + r.was) as usize),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     splice::merge_touching(&mut edit.cut);
     // From the last, so the places before stay put; at one place, a decor that had nothing goes in first (one
     // that had something is after it, then).
-    resizes.sort_unstable_by_key(|r| (std::cmp::Reverse(r.at), r.was != 0));
+    resizes.order_by_key(|r| (std::cmp::Reverse(r.at), r.was != 0));
     for r in resizes.iter() {
         let i = r.i as usize;
         let decor = index.boxes[i].decor;
@@ -457,7 +458,7 @@ pub(crate) fn apply(
             .filter(|r| r.len > 0)
             .map(|r| index.boxes[r.i as usize].decor.range()),
     );
-    edit.added.sort_unstable_by_key(|r| r.start);
+    edit.added.order_by_start();
     splice::merge_touching(&mut edit.added);
     index.edit = edit;
     index.edit_ok = true;

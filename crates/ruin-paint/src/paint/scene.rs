@@ -15,6 +15,7 @@ use super::*;
 use crate::style::computed::BackfaceVisibility;
 use crate::style::transform3d::{self as t3, M4};
 use crate::style::transition::AnimatedValue;
+use ruin_css::sort::Sort as _;
 
 /// A box drawn as one plane of a 3D scene.
 #[derive(Clone, Debug, PartialEq)]
@@ -485,7 +486,7 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
             }
         }
     }
-    on.sort_by_key(|p| p.plane);
+    on.order_by_key(|p| p.plane);
     // The viewer is at z = +∞: in front of the plane when its normal points up z.
     let (near, far) = if s[2] >= 0.0 { (front, back) } else { (back, front) };
     order(planes, far, out, budget);

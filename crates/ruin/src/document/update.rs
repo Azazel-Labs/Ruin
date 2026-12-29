@@ -1,6 +1,7 @@
 //! Updates: a live frame that takes in only what changed.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 impl Document {
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
@@ -1196,7 +1197,7 @@ impl Document {
                 None => Vec::new(),
             };
             from.append(&mut starting);
-            from.sort_unstable_by_key(|(node, _)| *node);
+            from.order_by_key(|(node, _)| *node);
             from.dedup_by_key(|(node, _)| *node);
             // The custom properties this restyle started transitions or animations of: their elements are restyled
             // with their values now, and laid out again.

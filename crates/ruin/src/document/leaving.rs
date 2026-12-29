@@ -14,6 +14,7 @@ use crate::paint::Snapshot;
 use crate::style::StyleChange;
 use crate::style::computed::{BoxSizing, ClipPathValue, Display, PointerEvents, Position, Visibility};
 use crate::style::values::{Length, LengthAuto, Size};
+use ruin_css::sort::Sort as _;
 
 /// What the picture's box takes over from the element.
 const OWN: [Animatable; 4] = [
@@ -211,7 +212,7 @@ impl Document {
                     t.node = shows;
                 }
             }
-            self.media.tracks.sort_by_key(|t| (t.node, t.property));
+            self.media.tracks.order_by_key(|t| (t.node, t.property));
         }
         self.media.leaving.insert(shows, Arc::new(picture));
         self.leaving.push(Leaving {

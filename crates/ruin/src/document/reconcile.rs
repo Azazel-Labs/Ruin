@@ -48,6 +48,7 @@
 //! Ruin doesn't know, is reported at the author's own file, line and column, and the inspector shows that place. Given
 //! the file's text too ([`Document::set_source_text`]), a report shows the line.
 
+use ruin_css::sort::Sort as _;
 use std::hash::Hasher as _;
 use std::sync::Arc;
 
@@ -398,7 +399,7 @@ impl Reconciler {
                 .map(|(i, n)| (n, i))
                 .collect();
             o.next
-                .sort_by_key(|&s| places.get(&self.slots[s as usize].node).copied());
+                .order_by_key(|&s| places.get(&self.slots[s as usize].node).copied());
             self.settle(o, old);
         }
         Change::when(self.changed)

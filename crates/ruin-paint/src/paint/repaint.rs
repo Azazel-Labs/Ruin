@@ -1,6 +1,7 @@
 //! Changing a display list in place: patches, scrolling, and their work.
 
 use super::*;
+use ruin_css::sort::Starts as _;
 
 /// Repaints in place the boxes of `nodes` and the text they style, and the texts at `texts` (indices into the
 /// layout's texts), after changes to their styles or their layout; of the boxes of `redrawn`, none of them in
@@ -123,7 +124,7 @@ pub fn patch(
         attach_tracks(list, index, tree, styles, layout, viewport, media, &mut tied);
         if !tied.is_empty() {
             ranges.extend(tied.into_iter().map(|c| c..c + 1));
-            ranges.sort_unstable_by_key(|r| r.start);
+            ranges.order_by_start();
             let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
             for r in ranges.drain(..) {
                 match merged.last_mut() {
@@ -304,7 +305,7 @@ fn scroll_in_place(
     }
     drop(drawn);
     index.work.bars = bars;
-    changed.sort_unstable_by_key(|r| r.start);
+    changed.order_by_start();
     changed.dedup();
     Ok(changed)
 }

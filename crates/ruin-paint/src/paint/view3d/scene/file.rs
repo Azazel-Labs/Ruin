@@ -28,6 +28,7 @@
 
 use crate::dom::diag::suggest;
 use crate::dom::{Atoms, Diagnostic, Element, NodeId, NodeKind, Source, SourceId, Span, Tree};
+use ruin_css::sort::Sort as _;
 
 use super::super::css::token::{Tok, tokenize};
 use super::super::css::values::Input;
@@ -102,7 +103,7 @@ impl SceneFile {
         };
         reader.children(markup.tree.root(), None);
         let mut file = reader.file;
-        file.diagnostics.sort_by_key(|d| d.span.start);
+        file.diagnostics.order_by_key(|d| d.span.start);
         file
     }
 }

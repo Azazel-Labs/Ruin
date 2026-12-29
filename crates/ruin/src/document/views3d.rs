@@ -3,6 +3,7 @@
 
 use crate::Change;
 use crate::style::computed::FontStyle;
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::layout::{LayoutResult, Rect};
@@ -590,7 +591,7 @@ impl Document {
     /// Marks the labels of `ranked` (each with its view, its rank and its box) that have no room. Whether that
     /// changed any.
     fn make_room(&mut self, mut ranked: Vec<(NodeId, NodeId, PinRank, Rect)>) -> bool {
-        ranked.sort_unstable_by_key(|&(label, view, rank, _)| (view, std::cmp::Reverse(rank.rank), label));
+        ranked.order_by_key(|&(label, view, rank, _)| (view, std::cmp::Reverse(rank.rank), label));
         let mut shown: Vec<(NodeId, Rect)> = Vec::with_capacity(ranked.len());
         let mut changed = false;
         for (label, view, rank, at) in ranked {

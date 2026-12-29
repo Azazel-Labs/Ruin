@@ -6,6 +6,7 @@ use crate::Change;
 use crate::document::input::{Gesture, Pointer, Response};
 use crate::document::{Document, NodeId, User};
 use crate::style::property::Sample;
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 /// The smallest and largest a player can make a control, over the size its page gives it.
@@ -105,7 +106,7 @@ impl Document {
                 Some(TouchPlace { id, x, y, scale })
             })
             .collect();
-        places.sort_by(|a, b| a.id.cmp(&b.id));
+        places.order_by(|a, b| a.id.cmp(&b.id));
         places
     }
 

@@ -9,6 +9,7 @@ use crate::style::computed::{
 use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule};
 use glyphux_gpu::glyphux::color::FontPalette;
 use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
+use ruin_css::sort::Sort as _;
 
 /// The least weight that's bold: text of it or more in a family whose faces are all lighter has its letters thickened.
 const BOLD: u16 = 600;
@@ -370,7 +371,7 @@ impl TextEngine {
         axes.retain(|(tag, v)| {
             tag == b"wght" || f.system && tag == b"opsz" || w.axes.iter().any(|a| a.tag == *tag && a.default != *v)
         });
-        axes.sort_unstable_by_key(|a| a.0);
+        axes.order_by_key(|a| a.0);
         let optical = f.system.then(|| w.at(*b"opsz", fonts::OPTICAL_SIZE)).flatten();
         let plain = |&(tag, v): &([u8; 4], f32)| match &tag {
             b"wght" => v == f32::from(weight),

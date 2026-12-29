@@ -22,6 +22,7 @@ mod rows;
 
 pub(crate) use collapse::{Collapsed, Edge};
 use grid::{Cell, Grid};
+use ruin_css::sort::Sort as _;
 
 use crate::dom::{Atom, Tree};
 use crate::flow::{Line, MaybeMath, MaybeResolve, OofCandidates, RequestedAxis, ResolveOrZero, SizingMode};
@@ -840,7 +841,7 @@ impl<M: Measure> View<'_, M> {
             }
         }
         let mut wide: Vec<Cell> = grid.cells.iter().copied().filter(|c| c.across > 1).collect();
-        wide.sort_by_key(|c| c.across);
+        wide.order_by_key(|c| c.across);
         for c in wide {
             let need = self.need(c.node, false, true);
             let covered = &mut tracks[c.col..c.col + c.across];
@@ -1085,7 +1086,7 @@ impl<M: Measure> View<'_, M> {
         }
         // Then cells over several, the fewest first: each as tall as it needs, moved down to its row's baseline.
         let mut tall: Vec<&Placed> = placed.iter().filter(|p| p.cell.down > 1).collect();
-        tall.sort_by_key(|p| p.cell.down);
+        tall.order_by_key(|p| p.cell.down);
         for p in tall {
             let covered = &mut rows[p.cell.row..p.cell.row + p.cell.down];
             let down = p.baseline.map_or(0.0, |b| covered[0].baseline.unwrap_or(b) - b);

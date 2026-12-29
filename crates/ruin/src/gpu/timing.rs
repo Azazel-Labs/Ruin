@@ -3,6 +3,7 @@
 //! its frame is done, and read a frame or a few later, without waiting for the GPU.
 
 use crate::{Change, SetError};
+use ruin_css::sort::Sort as _;
 use std::cell::RefCell;
 use std::fmt;
 use std::sync::Arc;
@@ -255,7 +256,7 @@ impl GpuTimer {
     pub(crate) fn collect(&mut self) {
         // Oldest first: a profiler takes times in order.
         let mut order: [usize; SLOTS] = std::array::from_fn(|i| i);
-        order.sort_unstable_by_key(|&i| self.slots.get(i).map_or(u64::MAX, |s| s.frame));
+        order.order_by_key(|&i| self.slots.get(i).map_or(u64::MAX, |s| s.frame));
         for i in order {
             let Some(slot) = self.slots.get_mut(i) else { continue };
             match slot.state.load(Ordering::Acquire) {

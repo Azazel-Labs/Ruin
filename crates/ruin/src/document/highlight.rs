@@ -2,6 +2,7 @@
 //! marks as a spelling or grammar error (`::spelling-error`, `::grammar-error`), and what a link's text fragment led to
 //! (`::target-text`). Each is drawn as the page's rules for it say, over the text as it is.
 
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
@@ -89,7 +90,7 @@ impl TextMarks {
     /// Puts the app's own highlights lowest, by priority, and then the others in the order CSS has them in.
     fn sort(&mut self) {
         let priorities = &self.priorities;
-        self.list.sort_by_key(|m| match m.kind {
+        self.list.order_by_key(|m| match m.kind {
             HighlightKind::Named(name) => (None, priorities.get(&name).copied().unwrap_or(0), m.nth),
             kind => (Some(kind), 0, m.nth),
         });
@@ -184,7 +185,7 @@ fn marked(
         }
         defaults.push(default_style(m.kind));
         let mut places: Vec<(usize, Range<usize>)> = m.ranges.iter().flat_map(|r| placer.place(r)).collect();
-        places.sort_unstable_by_key(|(text, r)| (*text, r.start, r.end));
+        places.order_by_key(|(text, r)| (*text, r.start, r.end));
         let first = out.len();
         for (text, range) in places {
             match out[first..].last_mut() {
@@ -297,7 +298,7 @@ pub(crate) fn highlights(
             }
         }
     }
-    now.sort_by_key(|h| h.text);
+    now.order_by_key(|h| h.text);
     replace(now, out, changed)
 }
 

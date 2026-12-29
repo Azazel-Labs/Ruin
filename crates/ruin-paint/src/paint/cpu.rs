@@ -41,6 +41,7 @@ pub use masks::*;
 pub use motion::{Motion, motion_of};
 pub use raster::*;
 use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 #[cfg(test)]
 pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
@@ -247,7 +248,7 @@ const MOST_APART: usize = 1024;
 /// `rects` made into as few as don't overlap and cover them: each two that meet, or nearly do, taken together.
 fn disjoint(rects: &mut Vec<Region>) {
     loop {
-        rects.sort_unstable_by_key(|r| r.y0);
+        rects.order_by_key(|r| r.y0);
         let mut merged = false;
         let mut i = 0;
         while i < rects.len() {

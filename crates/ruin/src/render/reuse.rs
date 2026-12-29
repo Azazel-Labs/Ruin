@@ -17,6 +17,7 @@
 
 use super::*;
 use crate::Change;
+use ruin_css::sort::Starts as _;
 
 mod damage;
 
@@ -222,7 +223,7 @@ impl RenderCore {
         }
         for b in &mut r.by {
             if !b.is_sorted_by_key(|c| c.start) {
-                b.sort_unstable_by_key(|c| c.start);
+                b.order_by_start();
             }
             b.dedup_by(|next, kept| {
                 let joins = next.start <= kept.end;
@@ -527,7 +528,7 @@ impl RenderCore {
         }
         // Stops in order and merged, each gathered once.
         let stops = &mut r.reads.stops;
-        stops.sort_unstable_by_key(|s| s.start);
+        stops.order_by_start();
         stops.dedup_by(|next, kept| {
             let joins = next.start <= kept.end;
             kept.end = kept.end.max(next.end);
