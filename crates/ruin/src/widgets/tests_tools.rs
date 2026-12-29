@@ -967,3 +967,51 @@ fn widgets_say_which_line_of_the_app_built_them() {
         .unwrap();
     assert_eq!(doc.site(button).unwrap().column, 13);
 }
+
+#[test]
+fn breadcrumbs_follow_their_path_and_keep_the_focus() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let all = ["Project", "Textures", "Rocks"].map(String::from);
+    let path = ui.var(all.to_vec());
+    let went = Rc::new(Cell::new(None));
+    let (to, w) = (path.clone(), went.clone());
+    let nav = ui.breadcrumbs(&mut doc, root, "Folder", &path, move |i| {
+        w.set(Some(i));
+        to.update(|p| p.truncate(i + 1));
+    });
+    run(&mut ui, &mut doc);
+    let parts = |doc: &Document| -> Vec<NodeId> {
+        let list = doc.tree().node(nav).first_child().unwrap();
+        let items = doc.tree().children(list);
+        items.map(|li| doc.tree().node(li).first_child().unwrap()).collect()
+    };
+    assert_eq!(doc.attr(nav, "aria-label"), Some("Folder"));
+    let three = parts(&doc);
+    let current: Vec<_> = three.iter().map(|&n| doc.attr(n, "aria-current")).collect();
+    assert_eq!(current, [None, None, Some("page")]);
+
+    // Here isn't a button.
+    click_on(&mut doc, three[2]);
+    run(&mut ui, &mut doc);
+    assert_eq!(went.take(), None);
+    click_on(&mut doc, three[1]);
+    run(&mut ui, &mut doc);
+    assert_eq!(went.take(), Some(1));
+    let two = parts(&doc);
+    assert_eq!(two.len(), 2);
+    assert_eq!(two[0], three[0], "a part that stays keeps its element");
+    // The button that was clicked is text now, and has the focus still.
+    assert_eq!(doc.attr(two[1], "aria-current"), Some("page"));
+    assert_eq!(doc.focused(User::FIRST), Some(two[1]));
+
+    // By keyboard, and deeper again.
+    path.set(all.to_vec());
+    run(&mut ui, &mut doc);
+    let again = parts(&doc);
+    doc.focus(User::FIRST, Some(again[0]), FocusFrom::Keyboard);
+    key(&mut doc, Key::Enter);
+    run(&mut ui, &mut doc);
+    assert_eq!(went.take(), Some(0));
+    assert_eq!(parts(&doc).len(), 1);
+}

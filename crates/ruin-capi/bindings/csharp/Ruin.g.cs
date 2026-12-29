@@ -9866,6 +9866,18 @@ namespace Ruin
         public static extern RuinUiResponse ruin_ui_tabs(RuinUi* ui, RuinStr label, nuint* current, RuinStr* items, nuint count);
 
         /// <summary>
+        /// Breadcrumbs: the names on the way to where someone is, each a button but the last, which is here. `clicked` gets the
+        /// index of the one clicked, to go back to, and `RUIN_NO_SELECTION` when none was. `label` names them for a screen
+        /// reader.
+        ///
+        /// Safety:
+        /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; `clicked` is aligned and
+        /// writable for the call. No pointers are retained.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_ui_breadcrumbs(RuinUi* ui, RuinStr label, RuinStr* path, nuint count, nuint* clicked);
+
+        /// <summary>
         /// It isn't.
         /// </summary>
         public const RuinSelected RUIN_SELECTED_NO = RuinSelected.No;

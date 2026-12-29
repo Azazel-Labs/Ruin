@@ -1,8 +1,9 @@
 //! Immediate-mode widgets: the same components and behavior as `ruin::im`.
 //! All string arguments are borrowed UTF-8 views; `RUIN_NUL` reads a NUL-terminated string.
 
-use crate::ffi::{Fail, RuinStr, finite, handle, second, slice, string};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, finite, handle, second, slice, string};
 use crate::immediate::{RuinUi, RuinUiResponse, with_ui};
+use crate::immediate_collections::RUIN_NO_SELECTION;
 use crate::strings::RuinString;
 use ruin::im::{DragSpec, Selected};
 
@@ -543,6 +544,34 @@ pub unsafe extern "C" fn ruin_ui_tabs(
                 return Err(Fail::range("selected index is outside the items"));
             }
             Ok(ui.tabs(string(label)?, &items, v).into())
+        })
+    }
+}
+
+/// Breadcrumbs: the names on the way to where someone is, each a button but the last, which is here. `clicked` gets the
+/// index of the one clicked, to go back to, and `RUIN_NO_SELECTION` when none was. `label` names them for a screen
+/// reader.
+///
+/// # Safety
+/// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; `clicked` is aligned and
+/// writable for the call. No pointers are retained.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, out(clicked), required(clicked))]
+pub unsafe extern "C" fn ruin_ui_breadcrumbs(
+    ui: *mut RuinUi,
+    label: RuinStr,
+    path: *const RuinStr,
+    count: usize,
+    clicked: *mut usize,
+) -> RuinStatus {
+    // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
+    unsafe {
+        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
+            let clicked = value(clicked)?;
+            *clicked = RUIN_NO_SELECTION;
+            let path = strings(path, count)?;
+            *clicked = ui.breadcrumbs(string(label)?, &path).unwrap_or(RUIN_NO_SELECTION);
+            Ok(_error.get())
         })
     }
 }

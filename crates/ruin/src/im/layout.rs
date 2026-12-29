@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use crate::components::{PopupSide, TOOLTIP_FRAMES, split_fraction, split_percent};
+use crate::components::{PopupSide, TOOLTIP_FRAMES, crumb_of, show_crumbs, split_fraction, split_percent};
 
 use crate::im::{Kind, Response, Selected, SplitAt, Ui, mix, shown_part};
 
@@ -140,6 +140,32 @@ impl Ui<'_> {
             self.doc.set_class(node, "on", i == *current);
         }
         self.response(s, false, changed)
+    }
+
+    /// Breadcrumbs: `path`, the names on the way to where someone is, each a button but the last, which is here.
+    /// Returns which one was clicked, to go back to. `id` tells it from others, and names it for a screen reader.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut cx = ruin::im::Context::new(&mut doc);
+    /// let mut path = vec!["Assets", "Textures", "Rocks"];
+    /// # cx.frame(&mut doc, |ui| {
+    /// if let Some(i) = ui.breadcrumbs("Folder", &path) {
+    ///     path.truncate(i + 1);
+    /// }
+    /// # });
+    /// ```
+    #[track_caller]
+    pub fn breadcrumbs<S: AsRef<str>>(&mut self, id: &str, path: &[S]) -> Option<usize> {
+        let s = self.widget(Kind::Breadcrumbs, Some(id));
+        let slot = self.slot(s);
+        let (node, list) = (slot.node, slot.body.expect("breadcrumbs have a list"));
+        let clicked = slot.input.clicked;
+        self.doc
+            .set_attr(node, "aria-label", Some(shown_part(id)).filter(|t| !t.is_empty()));
+        let clicked = clicked.and_then(|n| crumb_of(self.doc.tree(), list, n));
+        show_crumbs(self.doc, list, path);
+        clicked.filter(|&i| i < path.len())
     }
 
     /// A toolbar: [`Ui::tool`]s and [`Ui::tool_separator`]s side by side.

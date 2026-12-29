@@ -876,3 +876,58 @@ fn a_list_cut_to_its_view_by_hand_stays_where_it_is_scrolled() {
         shows(&doc, top);
     }
 }
+
+#[test]
+fn breadcrumbs_say_which_part_was_clicked_and_keep_the_focus() {
+    let (mut doc, mut cx) = mounted();
+    let mut path = vec!["Project", "Textures", "Rocks"];
+    let mut build = |doc: &mut Document, path: &[&str]| {
+        let mut clicked = None;
+        cx.frame(doc, |ui| clicked = ui.breadcrumbs("Folder", path));
+        update(doc);
+        let mut all = doc.tree().descendants(doc.tree().root());
+        (clicked, all.find(|&n| has_class(doc, n, "ru-crumbs")).unwrap())
+    };
+    let parts = |doc: &Document, nav: NodeId| -> Vec<NodeId> {
+        let list = doc.tree().node(nav).first_child().unwrap();
+        let items = doc.tree().children(list);
+        items.map(|li| doc.tree().node(li).first_child().unwrap()).collect()
+    };
+    let (clicked, nav) = build(&mut doc, &path);
+    assert_eq!(clicked, None);
+    assert_eq!(doc.attr(nav, "aria-label"), Some("Folder"));
+    let three = parts(&doc, nav);
+    let current: Vec<_> = three.iter().map(|&n| doc.attr(n, "aria-current")).collect();
+    assert_eq!(current, [None, None, Some("page")]);
+
+    // Here isn't a button.
+    click_on(&mut doc, three[2]);
+    assert_eq!(build(&mut doc, &path).0, None);
+    click_on(&mut doc, three[1]);
+    assert_eq!(build(&mut doc, &path).0, Some(1));
+    // Once.
+    assert_eq!(build(&mut doc, &path).0, None);
+    path.truncate(2);
+    build(&mut doc, &path);
+    let two = parts(&doc, nav);
+    assert_eq!(two.len(), 2);
+    assert_eq!(two[0], three[0], "a part that stays keeps its element");
+    // The button that was clicked is text now, and has the focus still.
+    assert_eq!(doc.attr(two[1], "aria-current"), Some("page"));
+    assert_eq!(doc.focused(User::FIRST), Some(two[1]));
+
+    // By keyboard, and deeper again.
+    path.extend(["Rocks", "Wet"]);
+    build(&mut doc, &path);
+    let four = parts(&doc, nav);
+    doc.focus(User::FIRST, Some(four[0]), FocusFrom::Keyboard);
+    key(&mut doc, Key::Enter);
+    assert_eq!(build(&mut doc, &path).0, Some(0));
+    build(&mut doc, &[]);
+    assert!(
+        doc.tree()
+            .node(doc.tree().node(nav).first_child().unwrap())
+            .first_child()
+            .is_none()
+    );
+}

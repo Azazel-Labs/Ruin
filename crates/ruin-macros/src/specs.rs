@@ -257,6 +257,13 @@ pub(crate) const WIDGETS: &[Spec] = &[
         handler: false,
     },
     Spec {
+        name: "breadcrumbs",
+        args: &["label", "path", "go"],
+        more: false,
+        body: false,
+        handler: false,
+    },
+    Spec {
         name: "app",
         args: &[],
         more: false,

@@ -76,6 +76,7 @@ kinds! {
     MenuItem => c::MENU_ITEM, "menu item";
     Tabs => c::TABS, "tabs";
     Tab => c::TAB, "tab";
+    Breadcrumbs => c::BREADCRUMBS, "breadcrumbs";
     Split => c::SPLIT, "split";
     Pane => c::PANE, "pane";
     Splitter => c::SPLITTER, "splitter";

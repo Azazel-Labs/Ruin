@@ -1,0 +1,1 @@
+Breadcrumbs, in every way of writing Ruin: `ui.breadcrumbs("Folder", &path)` in `ruin::im` says which part was clicked, `Ui::breadcrumbs` in `ruin::widgets` and `breadcrumbs("Folder", path, |i| ..)` in `ui!` call back with it, and `ruin_ui_breadcrumbs` in C writes it down. The last part is where someone is: text, marked `aria-current="page"`.

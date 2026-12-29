@@ -2780,6 +2780,7 @@ what's still to come to all of them, not a release schedule.
 | Table (resizable, sortable, virtual rows) | `table` | `table`, `table_with` | `table`, `table_with` | `table` | a heading's click sorts, its edge sizes its column, a press chooses a row; only the rows in view are built, and a cell holds any widgets. In im and C the app sorts; `ruin::widgets` sorts by a compare function, and `table` there is the quick one for text | keys through the rows |
 | Log, console | `log` | `log` | `log` | `log` | only the lines in view are built, and it keeps to the end | filtering by level |
 | Tabs | `tabs` | `tabs` | `tabs` | `tabs` |  |  |
+| Breadcrumbs | `breadcrumbs` | `breadcrumbs` | `breadcrumbs` | `breadcrumbs` | the path to where someone is: a click goes back to a part of it |  |
 | Splitters | `split_h`, `pane`, `split_v` | `split_h`, `split_v` | `split_h`, `pane`, `split_v` | `split_h`, `pane`, `split_v` |  |  |
 | App frame, panel, pane | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` | `app`, `panel`, `pane` |  |  |
 | Docking | `dock`, `dock_with` | `dock`, `dock_with` | `dock`, `hooks` | `dock`, `dock_with` | a `DockLayout` of stacks of tabs in splits, and floating windows over them: a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, and off the dock floats. Panels keep their state when moved, and the layout saves as a line of text. What each panel may do, a lock, and tabs' menus with the app's own items | windows outside the app's window |
@@ -2789,7 +2790,6 @@ what's still to come to all of them, not a release schedule.
 | Context menu | `context_menu` | `context_menu` | `context_menu` | `context_menu` | a right click, the Context Menu key or Shift+F10; the menu's keys, and the focus goes back after |  |
 | Toasts | `toasts` | `toasts` | `toasts` | `toasts` | short messages in the corner that go by themselves, or stay until closed; the pointer or the focus on them stops their time |  |
 | [Property grid](properties.md), inspector | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_group_closed`, `prop_wide`, `prop_row`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes`, `inspect`, `inspect_as`, `inspect_or`, `inspect_rows` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `prop_many`, `prop_list`, `prop_list_nodes` | `props`, `prop`, `prop_group`, `props_with`, `props_bar`, `prop_or`, `prop_wide`, `prop_when`, `prop_node`, `tip`, `enabled`, `mixed`, `prop_many`, `prop_list` | `props`, `prop`, `prop_group`, `props_view`, `props_bar`, `prop_row`, `prop_group_closed`, `prop_wide`, `prop_node`, `prop_list` | one divider for every row, a search, and only what's changed; rows with a default, a checkbox, rows of their own or no name | headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
-| Breadcrumbs | — | — | — | — |  | next |
 | Asset browser grid | — | — | — | — |  | later |
 | Curve, gradient editor | — | — | — | — |  | later |
 

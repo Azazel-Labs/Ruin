@@ -2,15 +2,18 @@
 
 use ruin::document::Key;
 use ruin::im::{self, Selected};
-use ruin::widgets::{DockHooks, PanelOptions, ui};
+use ruin::widgets::{DockHooks, PanelOptions, Var, ui};
 
 use super::{CValues, Part, Row, Step, Values, has, str};
 use crate::ffi::RuinStr;
 use crate::immediate::RuinUi;
+use crate::immediate_collections::RUIN_NO_SELECTION;
 use crate::immediate_dock::*;
 use crate::immediate_layout::*;
 use crate::immediate_widgets::*;
 
+/// The way to a folder, as deep as the value `at` says.
+const PATH: [&str; 3] = ["Project", "Textures", "Rocks"];
 const LABELS: [&str; 3] = ["Scene", "Game", "Assets"];
 /// An icon that's text.
 const ICON: &str = "+";
@@ -33,6 +36,16 @@ impl<'d> im::DockApp<'d> for Panels<'_> {
     fn may_close(&mut self, name: &str) -> bool {
         name != "A"
     }
+}
+
+/// [`PATH`] as deep as `v` says, for the retained breadcrumbs to follow.
+fn path_of(ui: &mut ruin::widgets::Ui, doc: &mut ruin::document::Document, v: &super::Vars) -> Var<Vec<String>> {
+    let path = ui.var(Vec::new());
+    let (p, at) = (path.clone(), v.at.clone());
+    ui.effect(doc, move |_| {
+        p.set(PATH[..=at.get()].iter().map(|&s| s.to_owned()).collect())
+    });
+    path
 }
 
 fn closable() -> PanelOptions {
@@ -111,6 +124,63 @@ fn panes() -> Vec<Row> {
                     }),
                 ),
                 steps: &[Step::Click("Assets"), Step::Click("Scene")],
+            }],
+        },
+        Row {
+            name: "Breadcrumbs",
+            about: "the path to where someone is: a click goes back to a part of it",
+            next: "",
+            parts: vec![Part {
+                what: "breadcrumbs",
+                im: has(&["breadcrumbs"], |ui, v| {
+                    if ui.button("Open").clicked() {
+                        v.at = 2;
+                    }
+                    if let Some(i) = ui.breadcrumbs("Folder", &PATH[..=v.at]) {
+                        v.at = i;
+                    }
+                }),
+                widgets: has(&["breadcrumbs"], |ui, doc, at, v| {
+                    let (open, to) = (v.at.clone(), v.at.clone());
+                    ui.button(doc, at, "Open", move |_| open.set(2));
+                    let path = path_of(ui, doc, v);
+                    ui.breadcrumbs(doc, at, "Folder", &path, move |i| to.set(i));
+                }),
+                markup: has(&["breadcrumbs"], |ui, doc, at, v| {
+                    let deep = v.at.clone();
+                    let path = path_of(ui, doc, v);
+                    ui! { ui, doc, at; [deep]
+                        button("Open") => deep.set(2)
+                        breadcrumbs("Folder", path, |i| deep.set(i))
+                    };
+                }),
+                c: has(
+                    &["breadcrumbs"],
+                    c!(|ui, v| {
+                        if ruin_ui_button(ui, str("Open")).clicked {
+                            (*v).at = 2;
+                        }
+                        let path = PATH.map(str);
+                        let mut clicked = 0;
+                        ruin_ui_breadcrumbs(ui, str("Folder"), path.as_ptr(), (*v).at + 1, &raw mut clicked);
+                        if clicked != RUIN_NO_SELECTION {
+                            (*v).at = clicked;
+                        }
+                    }),
+                ),
+                steps: &[
+                    Step::Click("Project"),
+                    Step::Click("Open"),
+                    // Here is no button.
+                    Step::Click("Rocks"),
+                    // By keyboard, the focus goes on from where they went back to.
+                    Step::Key(Key::Tab),
+                    Step::Key(Key::Tab),
+                    Step::Key(Key::Tab),
+                    Step::Key(Key::Enter),
+                    Step::ShiftKey(Key::Tab),
+                    Step::Key(Key::Enter),
+                ],
             }],
         },
         Row {

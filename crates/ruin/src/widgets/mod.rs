@@ -83,7 +83,7 @@ use popups::Popups;
 /// - Tool widgets: `toggle("Snap", on)`, `drag("Speed", speed, DragSpec::default())`, `drag_int(..)`,
 ///   `vec2`/`vec3`/`vec4("Position", pos, spec)`, `combo("Mode", mode, names)`, `search("Find", text)`,
 ///   `color("Tint", tint)`, `color3(..)`, `list_box("Layer", layer, names)`, `list_box_multi("Tags", tags, names)`,
-///   `tabs(names, current)`, `tool("Move", mode.get() == 0) => mode.set(0)`, `tool_separator()`,
+///   `tabs(names, current)`, `breadcrumbs("Folder", path, |i| back_to(i))`, `tool("Move", mode.get() == 0) => mode.set(0)`, `tool_separator()`,
 ///   `menu_item("Open", "Ctrl+O") => open()`, `menu_check("Grid", "", grid)`, and the containers `app()`,
 ///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `props_with(view)`, `prop("Name")`,
 ///   `prop_or("Name", value, default)`, `prop_when("Name", on)`, `prop_wide()`, `prop_group("Name", open)` and

@@ -8632,6 +8632,26 @@
      "returns": {"type": "RuinUiResponse", "failure": "zero"}
     },
     {
+     "kind": "function",
+     "name": "ruin_ui_breadcrumbs",
+     "docs": "Breadcrumbs: the names on the way to where someone is, each a button but the last, which is here. `clicked` gets the\nindex of the one clicked, to go back to, and `RUIN_NO_SELECTION` when none was. `label` names them for a screen\nreader.\n\n# Safety\n`ui` is the current callback's builder. Strings and arrays are readable for their lengths; `clicked` is aligned and\nwritable for the call. No pointers are retained.",
+     "params": [
+      {"name": "ui", "type": {"pointer": "RuinUi"}, "is": "handle", "null": "refused"},
+      {"name": "label", "type": "RuinStr", "is": "string", "null": "empty"},
+      {
+       "name": "path",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["path"]},
+      {"name": "clicked", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
      "kind": "enum",
      "name": "RuinSelected",
      "type": "u32",

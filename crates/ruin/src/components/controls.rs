@@ -173,6 +173,17 @@ pub const TAB: Component = Component {
     },
 };
 
+/// Breadcrumbs: the path to where someone is. Its body is the list of the path's parts, an `<li>` each: a button with
+/// the class `ru-crumb`, or for the last, which is where they are, text with the class `here` too.
+pub const BREADCRUMBS: Component = Component {
+    name: "breadcrumbs",
+    markup: r#"<nav class="ru-crumbs"><ol></ol></nav>"#,
+    parts: Parts {
+        body: Some(&[0]),
+        ..NONE
+    },
+};
+
 /// Two panes and the bar between them, side by side (or one over the other with the class `v`): a [`PANE`], a
 /// [`SPLITTER`] and a [`PANE`] go in it.
 pub const SPLIT: Component = Component {
@@ -678,6 +689,7 @@ pub const CONTROLS: &[Component] = &[
     MENU_ITEM,
     TABS,
     TAB,
+    BREADCRUMBS,
     SPLIT,
     PANE,
     SPLITTER,

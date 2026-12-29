@@ -134,6 +134,8 @@ const DIVIDER: u8 = 2;
 #[derive(Clone, Copy, Debug, Default)]
 struct Input {
     clicks: u16,
+    /// What in it was clicked last.
+    clicked: Option<NodeId>,
     /// Where a press on its handle went down.
     press: Option<(f32, f32)>,
     /// Where the pointer last was while dragging what it pressed.
@@ -651,7 +653,10 @@ impl Context {
             let slot = &mut self.slots[s as usize];
             let i = &mut slot.input;
             match e.kind {
-                EventKind::Activated => i.clicks += 1,
+                EventKind::Activated => {
+                    i.clicks += 1;
+                    i.clicked = Some(e.node);
+                }
                 EventKind::Edited => i.edited = true,
                 EventKind::Submitted => i.submitted = true,
                 EventKind::Focused => i.focused = true,

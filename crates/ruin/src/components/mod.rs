@@ -34,6 +34,8 @@ mod color;
 #[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
 pub(crate) mod combo;
 mod controls;
+#[cfg(any(feature = "im", feature = "widgets"))]
+mod crumbs;
 pub mod dock;
 mod flavor;
 pub mod icons;
@@ -60,6 +62,8 @@ pub use color::{
     write_square_thumb, write_strip_thumb,
 };
 pub use controls::*;
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use crumbs::{crumb_of, show_crumbs};
 pub use flavor::{FLAVOR_NAME, Flavor, set_flavor};
 pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,

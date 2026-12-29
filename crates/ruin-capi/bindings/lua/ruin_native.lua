@@ -842,6 +842,7 @@ RuinUiResponse ruin_ui_plot_lines(RuinUi *ui, RuinStr label, const float *points
 RuinUiResponse ruin_ui_combo(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
 RuinUiResponse ruin_ui_list_box(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
 RuinUiResponse ruin_ui_tabs(RuinUi *ui, RuinStr label, size_t *current, const RuinStr *items, size_t count);
+RuinStatus ruin_ui_breadcrumbs(RuinUi *ui, RuinStr label, const RuinStr *path, size_t count, size_t *clicked);
 RuinUiResponse ruin_ui_option(RuinUi *ui, RuinStr label, RuinSelected selected);
 RuinUiResponse ruin_ui_tool(RuinUi *ui, RuinStr label, RuinSelected selected);
 RuinUiResponse ruin_ui_menu_item(RuinUi *ui, RuinStr label, RuinStr shortcut);

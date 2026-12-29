@@ -121,6 +121,43 @@ impl Ui {
         strip
     }
 
+    /// Breadcrumbs: `path`, the names on the way to where someone is, each a button but the last, which is here. A
+    /// click calls `go` with which one it was, to go back to. `label` names it for a screen reader.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = ruin::widgets::Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let path = ui.var(["Assets", "Textures", "Rocks"].map(String::from).to_vec());
+    /// let to = path.clone();
+    /// ui.breadcrumbs(&mut doc, app, "Folder", &path, move |i| to.update(|p| p.truncate(i + 1)));
+    /// ```
+    #[track_caller]
+    pub fn breadcrumbs(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        label: &str,
+        path: &Var<Vec<String>>,
+        mut go: impl FnMut(usize) + 'static,
+    ) -> NodeId {
+        let made = self.component(doc, parent, &c::BREADCRUMBS);
+        let list = made.body.expect("breadcrumbs have a list");
+        doc.set_attr(made.node, "aria-label", Some(label).filter(|t| !t.is_empty()));
+        let p = path.clone();
+        self.effect(doc, move |doc| p.with(|p| c::show_crumbs(doc, list, p)));
+        self.on(made.node, move |doc, e| {
+            if e.kind == EventKind::Activated
+                && let Some(i) = c::crumb_of(doc.tree(), list, e.node)
+            {
+                go(i);
+                return Reply::Handled;
+            }
+            Reply::Unhandled
+        });
+        made.node
+    }
+
     /// A toolbar: build its [`Ui::tool`]s and [`Ui::tool_separator`]s in it, side by side.
     #[track_caller]
     pub fn toolbar(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {

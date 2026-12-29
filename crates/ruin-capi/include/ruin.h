@@ -4948,6 +4948,15 @@ RuinUiResponse ruin_ui_list_box(RuinUi *ui, RuinText label, size_t *current, con
 // pointers are aligned and exclusively writable for the call. No pointers are retained.
 RuinUiResponse ruin_ui_tabs(RuinUi *ui, RuinText label, size_t *current, const RuinStr *items, size_t count);
 
+// Breadcrumbs: the names on the way to where someone is, each a button but the last, which is here. `clicked` gets the
+// index of the one clicked, to go back to, and `RUIN_NO_SELECTION` when none was. `label` names them for a screen
+// reader.
+//
+// Safety:
+// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; `clicked` is aligned and
+// writable for the call. No pointers are retained.
+RuinStatus ruin_ui_breadcrumbs(RuinUi *ui, RuinText label, const RuinStr *path, size_t count, size_t *clicked);
+
 // Whether an option, a tool or a row is the one chosen.
 typedef uint32_t RuinSelected;
 

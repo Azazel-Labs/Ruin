@@ -1273,6 +1273,10 @@ impl Cx {
                 let (labels, v) = (&args[0], &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#labels), &(#v)) }
             }
+            "breadcrumbs" => {
+                let (t, path, go) = (text(&args[0]), &args[1], self.given(&args[2]));
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#path), #go) }
+            }
             "tool" | "option" => {
                 let (t, on) = (text(&args[0]), self.closure(&args[1]));
                 let h = handler.map_or_else(|| quote! { |_| {} }, |h| self.handler(h));
