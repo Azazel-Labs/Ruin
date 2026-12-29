@@ -2,11 +2,11 @@
  "until": "0.220.0",
  "counted": {
   "crate": {
-   "ruin": 2232346,
-   "ruin-css": 464100,
-   "ruin-layout": 1229469,
+   "ruin": 2700819,
+   "ruin-css": 677083,
+   "ruin-layout": 1365697,
    "ruin-macros": 29606,
-   "ruin-paint": 570937,
+   "ruin-paint": 735451,
    "ruin-precompiled": 65711
   },
   "web": {
@@ -380,6 +380,54 @@
     "on": "2026-12-29",
     "said": "Release it (picked on a card that asked: Release Ruin 0.221 with these speed and memory numbers?)",
     "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA9o8LVHwbyoWghrdv7zLXFs"
+   }
+  },
+  {
+   "what": "crate: ruin",
+   "from": 2232346,
+   "to": 2700819,
+   "why": "New code, 17% more than in 0.220.1: mostly the inspector's reflector, what screen readers are told, page overlays and carousels.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "fine (to: Is that growth OK for 0.221?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8ymXD7gACgvY11VPL6YLTg"
+   }
+  },
+  {
+   "what": "crate: ruin-css",
+   "from": 464100,
+   "to": 677083,
+   "why": "New code, 43% more than in 0.220.1: mostly the cascade, style sheets, more properties, transitions and pages cooked ahead.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "fine (to: Is that growth OK for 0.221?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8ymXD7gACgvY11VPL6YLTg"
+   }
+  },
+  {
+   "what": "crate: ruin-layout",
+   "from": 1229469,
+   "to": 1365697,
+   "why": "New code, 7% more than in 0.220.1: mostly block, flex and grid layout, gaps and text.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "fine (to: Is that growth OK for 0.221?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8ymXD7gACgvY11VPL6YLTg"
+   }
+  },
+  {
+   "what": "crate: ruin-paint",
+   "from": 570937,
+   "to": 735451,
+   "why": "New code, 27% more than in 0.220.1: mostly 3D views.",
+   "ok": {
+    "by": "Nick",
+    "on": "2026-12-29",
+    "said": "fine (to: Is that growth OK for 0.221?)",
+    "link": "https://claude.ai/code/project/chan_01XMUnCg2Gr88omjS2F4efyA?thread=cmsg_01XMUnCg2Gr88omjS2F4efyA8ymXD7gACgvY11VPL6YLTg"
    }
   }
  ]
