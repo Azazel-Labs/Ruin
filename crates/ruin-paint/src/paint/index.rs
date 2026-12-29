@@ -563,23 +563,24 @@ pub(crate) struct PatchWork {
     pub(crate) holders: resize::Holders,
 }
 
-/// One thing a text drew from (see `PaintIndex::text_runs`).
+/// One thing a text drew from (see `PaintIndex::text_runs`). Every text on a page keeps one at least, so it's 20 bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TextRun {
     /// An inline element over some of its text, which draws a background or border behind it when decorated.
     Span(NodeId),
     /// Animated text-shadow pass, relative to the text's first command, and its CSS list entry.
-    TextShadow { node: NodeId, command: u32, slot: usize },
+    TextShadow { node: NodeId, command: u32, slot: u32 },
     /// Centered foreground outline, relative to the text's first command.
     TextStroke { node: NodeId, command: u32 },
-    /// Decoration commands for one inline fragment, relative to the text's first command.
+    /// Decoration commands for one inline fragment, relative to the text's first command. Its [`TextRun::Area`] is next.
     Fragment {
         node: NodeId,
         start: u32,
         end: u32,
-        rect: Rect,
         mask: u8,
     },
+    /// Where the fragment before it is.
+    Area(Rect),
     /// A foreground glyph run and its exact command offset, relative to the text's first command.
     /// Keeps shadows, ellipses and equal colors from making animation bindings ambiguous.
     Glyphs {
@@ -597,6 +598,8 @@ pub(crate) enum TextRun {
     /// track to be tied to.
     Fade { node: NodeId, command: u32 },
 }
+
+const _: () = assert!(size_of::<TextRun>() == 20);
 
 /// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs `hidden`, its last or
 /// for text read from the right its first, aren't drawn, and the ellipsis is, from `x` on the baseline at `y` (in the paragraph, aligned), shaped in the

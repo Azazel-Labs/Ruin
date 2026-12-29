@@ -372,7 +372,7 @@ impl Builder<'_> {
             && let Some(flow) = self.element(marker)
             && let Kind::TextBox(_, leaf) = self.built.boxes.kind(flow)
         {
-            self.built.info[node.index()].marker = Some(leaf);
+            self.built.info[node.index()].marker = LeafAt::new(leaf);
             self.built.marked.push(node.index() as u32);
         }
         let inline_runs = style.display.lays_out_text();
@@ -992,7 +992,7 @@ impl Builder<'_> {
             return;
         }
         if let Some(info) = self.built.info.get_mut(node.index()) {
-            info.leaf = Some(leaf);
+            info.leaf = LeafAt::new(leaf);
         }
         let NodeKind::Element(e) = &self.tree.node(node).kind else {
             return;

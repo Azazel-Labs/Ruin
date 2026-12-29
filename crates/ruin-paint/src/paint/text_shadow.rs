@@ -30,7 +30,7 @@ impl Builder<'_> {
             self.text_runs.push(TextRun::TextShadow {
                 node,
                 command: (self.cmds.len() - first_cmd) as u32,
-                slot,
+                slot: slot as u32,
             });
             self.cmds.push(Cmd::PushFilter(computed_filter_steps(values)));
             Some((Color::rgba(1.0, 1.0, 1.0, 1.0), [0.0; 2], 0.0, true))
@@ -241,7 +241,7 @@ pub(crate) fn attach(
                 .entry((k, slot, orientation.map(f32::to_bits)))
                 .or_insert_with(|| {
                     let at = list.tracks.len() as u32;
-                    list.tracks.push(lower(&media.tracks[k], slot, orientation));
+                    list.tracks.push(lower(&media.tracks[k], slot as usize, orientation));
                     at
                 });
             bindings.push((command as u32, at));

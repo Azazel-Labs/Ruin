@@ -2,7 +2,7 @@
 use super::*;
 impl Walk<'_> {
     pub(crate) fn marker(&mut self, owner: NodeId, content: Rect, anchor: Rect, items: Range<u32>) -> Range<u32> {
-        let Some(leaf) = self.info[owner.index()].marker else {
+        let Some(leaf) = self.info[owner.index()].marker.map(LeafAt::get) else {
             return items;
         };
         self.part();

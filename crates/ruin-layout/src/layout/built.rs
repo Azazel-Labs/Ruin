@@ -69,7 +69,7 @@ impl Built {
         };
         boxes.reserve(
             boxes_at_most + lines,
-            boxes_at_most.saturating_sub(texts) + lines + boxes_at_most / 32 + 8,
+            boxes_at_most.saturating_sub(texts) + boxes_at_most / 32 + 8,
         );
         if leaves.capacity() == 0 {
             leaves.reserve(texts + lines);
@@ -445,7 +445,7 @@ impl Built {
         // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
         let (leaf, own_box) = match boxed {
             Some(Kind::TextBox(_, l)) => (Some(l), false),
-            _ => (info.leaf, true),
+            _ => (info.leaf.map(LeafAt::get), true),
         };
         if let Some(l) = leaf {
             self.drop_leaf(l, own_box, engine);
@@ -534,7 +534,7 @@ impl Built {
                 return false;
             };
             match &tree.node(n).kind {
-                NodeKind::Text(_) => match info.leaf {
+                NodeKind::Text(_) => match info.leaf.map(LeafAt::get) {
                     Some(l) => dirty.push(l),
                     None => return false,
                 },
@@ -581,7 +581,7 @@ impl Built {
                     {
                         return false;
                     }
-                    if let Some(l) = info.leaf {
+                    if let Some(l) = info.leaf.map(LeafAt::get) {
                         // An anonymous table in the text has the direction of the element it's in, which isn't kept.
                         if self.boxes.holds_anonymous(self.leaves[l as usize].node) {
                             return false;
@@ -852,7 +852,7 @@ impl Built {
         marked.sort_unstable();
         marked.dedup();
         for &n in &marked {
-            let Some(leaf) = self.info[n as usize].marker else {
+            let Some(leaf) = self.info[n as usize].marker.map(LeafAt::get) else {
                 continue;
             };
             let node = self.leaves[leaf as usize].node;
@@ -904,8 +904,20 @@ impl Built {
         profiling::scope!("ruin compute boxes");
         self.lay_out_boxes(engine);
         out.boxes.clear();
-        // Nearly a box laid out per box, so a first readout doesn't grow the list over and over.
-        out.boxes.reserve(self.boxes.len());
+        // Room for as many as last time, or for a first readout, a box laid out per box but for the lines, which are a
+        // text each.
+        let (boxes, items) = match &last {
+            Some(last) => (last.boxes.len(), last.items.len()),
+            None => {
+                let lines = self
+                    .leaves
+                    .iter()
+                    .filter(|l| matches!(self.boxes.kind(l.node), Kind::Text(_)));
+                let boxes = self.boxes.len() - lines.count();
+                (boxes, boxes + self.leaves.len())
+            }
+        };
+        out.boxes.reserve(boxes);
         // The texts are written over in place (see [`Walk::text`]), and what's left over dropped after.
         out.items.clear();
         // A text laid out per leaf, and an item per box and per text, likewise.
@@ -917,7 +929,7 @@ impl Built {
             }
             _ => {
                 out.shape = out.pass;
-                out.items.reserve(self.boxes.len() + self.leaves.len());
+                out.items.reserve(items);
                 out.by_node.clear();
                 out.by_node.resize(tree.capacity(), None);
                 for leaf in &mut self.leaves {

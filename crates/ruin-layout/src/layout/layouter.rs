@@ -3,13 +3,29 @@
 use super::built::ReadOut;
 use super::*;
 
-/// What the last pass made of a DOM node.
+/// A leaf's place in [`Built::leaves`], kept so that an `Option` of one is no bigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LeafAt(std::num::NonZeroU32);
+
+impl LeafAt {
+    #[inline]
+    pub(crate) fn new(l: u32) -> Option<LeafAt> {
+        std::num::NonZeroU32::new(!l).map(LeafAt)
+    }
+
+    #[inline]
+    pub(crate) fn get(self) -> u32 {
+        !self.0.get()
+    }
+}
+
+/// What the last pass made of a DOM node: there's one for each, so it's kept small.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeInfo {
     /// The element's `ruin::flow` node, if it got a box.
     pub(crate) flow: Option<crate::flow::NodeId>,
     /// Outside marker leaf: independently shaped, positioned against this box's first line.
-    pub(crate) marker: Option<u32>,
+    pub(crate) marker: Option<LeafAt>,
     pub(crate) marker_position: Option<crate::style::lists::Position>,
     /// The display it was laid out with: elements with boxes, and inline content.
     pub(crate) display: Option<Display>,
@@ -18,7 +34,7 @@ pub(crate) struct NodeInfo {
     /// What made it a box whatever its display when it was laid out.
     pub(crate) floated: LiftedOut,
     /// The text leaf holding it, for inline content.
-    pub(crate) leaf: Option<u32>,
+    pub(crate) leaf: Option<LeafAt>,
     /// The leaves made while building its box: its own and its descendants'.
     pub(crate) leaves: Range<u32>,
     /// Whether its style made it a flex row that a lone text item is laid out as (see [`Place`]).
@@ -36,6 +52,8 @@ pub(crate) struct NodeInfo {
     /// [`Builder::leaf_trim`]), so its padding, border or display decides whether they are.
     pub(crate) trim_chain: bool,
 }
+
+const _: () = assert!(size_of::<NodeInfo>() == 32);
 
 /// Layout that lasts between passes: the `ruin::flow` tree and text leaves of the last pass, updated in place when only
 /// some styles or some text changed, so `ruin::flow` reuses what it measured of the rest.
@@ -643,9 +661,11 @@ impl Layouter {
         // The texts that stay the same are taken from the layout the last pass made, the leaves' texts read out
         // where they say.
         let last = last.filter(|l| l.pass == self.pass);
+        let mut first = false;
         if !kept {
             self.builds += 1;
             let old = self.built.take();
+            first = old.is_none();
             self.built = Some(Built::new(
                 tree,
                 atoms,
@@ -682,6 +702,9 @@ impl Layouter {
             .as_mut()
             .expect("built")
             .compute(tree, atoms, styles, engine, viewport, out, stacks, last, read);
+        if first {
+            engine.fit();
+        }
         if same {
             self.steps.pass = self.pass;
         }

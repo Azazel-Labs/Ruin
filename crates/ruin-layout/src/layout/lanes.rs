@@ -264,7 +264,7 @@ impl Built {
     /// Where changed text `n` goes for [`Built::lane`], and what it's laid out with: `None` when the lane won't do
     /// for it whatever its characters.
     pub(crate) fn lane_place(&self, styles: &Styles, last: &LayoutResult, n: NodeId) -> Option<LanePlace> {
-        let l = self.info.get(n.index()).and_then(|i| i.leaf)?;
+        let l = self.info.get(n.index()).and_then(|i| i.leaf)?.get();
         let leaf = &self.leaves[l as usize];
         if self.info[leaf.owner.index()].marker_position == Some(crate::style::lists::Position::Outside) {
             return None;

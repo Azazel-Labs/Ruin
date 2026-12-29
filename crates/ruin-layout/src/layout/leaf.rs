@@ -23,9 +23,27 @@ pub(crate) enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Place {
     /// How much of the free width goes before the text (`justify-content`).
-    pub(crate) justify: f32,
+    pub(crate) justify: Before,
     /// How much of the free height goes above it (`align-items`), or `None` to stretch it.
-    pub(crate) align: Option<f32>,
+    pub(crate) align: Option<Before>,
+}
+
+/// How much of the free room goes before what's in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Before {
+    None,
+    Half,
+    All,
+}
+
+impl Before {
+    pub(crate) fn share(self) -> f32 {
+        match self {
+            Before::None => 0.0,
+            Before::Half => 0.5,
+            Before::All => 1.0,
+        }
+    }
 }
 
 /// How a flex container places a lone text item, when it's a row that a [`Place`] describes.
@@ -42,22 +60,23 @@ pub(crate) fn flex_place(style: &ComputedStyle) -> Option<Place> {
         return None;
     }
     let justify = match style.justify_content.map(|a| a.keyword) {
-        None | Some(ContentAlign::Start | ContentAlign::FlexStart | ContentAlign::Stretch) => 0.0,
-        Some(ContentAlign::Center) => 0.5,
-        Some(ContentAlign::End | ContentAlign::FlexEnd) => 1.0,
+        None | Some(ContentAlign::Start | ContentAlign::FlexStart | ContentAlign::Stretch) => Before::None,
+        Some(ContentAlign::Center) => Before::Half,
+        Some(ContentAlign::End | ContentAlign::FlexEnd) => Before::All,
         Some(ContentAlign::SpaceBetween | ContentAlign::SpaceAround | ContentAlign::SpaceEvenly) => return None,
     };
     // A right-to-left row starts at its right edge.
-    let justify = match style.direction {
-        TextDirection::Ltr => justify,
-        TextDirection::Rtl => 1.0 - justify,
+    let justify = match (style.direction, justify) {
+        (TextDirection::Rtl, Before::None) => Before::All,
+        (TextDirection::Rtl, Before::All) => Before::None,
+        _ => justify,
     };
     let align = match style.align_items.map(|a| a.keyword) {
         None | Some(ItemAlign::Stretch) => None,
         // The block axis has no direction of its own, so the self- keywords match the plain ones there.
-        Some(ItemAlign::Start | ItemAlign::SelfStart | ItemAlign::FlexStart) => Some(0.0),
-        Some(ItemAlign::Center | ItemAlign::AnchorCenter) => Some(0.5),
-        Some(ItemAlign::End | ItemAlign::SelfEnd | ItemAlign::FlexEnd) => Some(1.0),
+        Some(ItemAlign::Start | ItemAlign::SelfStart | ItemAlign::FlexStart) => Some(Before::None),
+        Some(ItemAlign::Center | ItemAlign::AnchorCenter) => Some(Before::Half),
+        Some(ItemAlign::End | ItemAlign::SelfEnd | ItemAlign::FlexEnd) => Some(Before::All),
         Some(ItemAlign::Baseline) => return None,
     };
     Some(Place { justify, align })
@@ -113,6 +132,9 @@ pub(crate) struct Leaf {
     #[cfg(feature = "math")]
     pub(crate) stretched: bool,
 }
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<Leaf>() <= 232, "a page has one for each of its texts");
 
 /// What few leaves have, apart from them: a page has thousands, and each pass reads every one.
 #[derive(Default)]
@@ -192,8 +214,6 @@ impl Walked {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Measures {
     entries: [(u32, f32, f32); 4],
-    /// The slot the next measurement goes in.
-    next: u8,
 }
 
 /// [`Measures`]' key for a slot not filled, and for text not wrapped: bits of NaNs, which no width kept has.
@@ -203,7 +223,6 @@ const UNWRAPPED: u32 = 0x7fc0_0002;
 impl Measures {
     pub(crate) const NONE: Measures = Measures {
         entries: [(EMPTY, 0.0, 0.0); 4],
-        next: 0,
     };
 
     /// The key of a measurement wrapped at `limit`, or `None` for a width that's NaN, which isn't kept.
@@ -225,8 +244,8 @@ impl Measures {
     /// Keeps a size measured wrapped at `limit`, in place of the oldest.
     pub(crate) fn put(&mut self, limit: Option<f32>, width: f32, height: f32) {
         if let Some(key) = Self::key(limit) {
-            self.entries[usize::from(self.next)] = (key, width, height);
-            self.next = (self.next + 1) % 4;
+            self.entries.copy_within(..3, 1);
+            self.entries[0] = (key, width, height);
         }
     }
 }
@@ -728,8 +747,8 @@ impl Leaf {
 
     /// How far down a content box as big as `room` its text starts, as `align-items` places a flex row's lone item.
     pub(crate) fn lowered(&mut self, engine: &mut TextEngine, room: crate::flow::Size<f32>) -> f32 {
-        match self.place.and_then(|p| p.align).filter(|a| *a != 0.0) {
-            Some(share) => share * (room.height - self.text_bottom(engine, room.width)),
+        match self.place.and_then(|p| p.align).filter(|a| *a != Before::None) {
+            Some(before) => before.share() * (room.height - self.text_bottom(engine, room.width)),
             None => 0.0,
         }
     }

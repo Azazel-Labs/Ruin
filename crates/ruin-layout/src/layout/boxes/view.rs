@@ -386,6 +386,10 @@ where
                 self.measure.clear_bands(kind);
                 self.note_bands(n);
             }
+            // Nor does a line of one box take a cache: it's quickly lined up again, and the box keeps its own.
+            if matches!(kind, Kind::Text(_)) && self.node(n).len == 1 && self.measure.box_alone(kind).is_some() {
+                return self.inline_layout(n, inputs, &mut Vec::new(), None);
+            }
             return self.cached_layout(n, inputs, |tree, n, inputs| {
                 tree.inline_layout(n, inputs, &mut Vec::new(), None)
             });

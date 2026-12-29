@@ -1025,10 +1025,11 @@ impl Boxes {
         &self.styles[self.style_of[index(n)] as usize]
     }
 
-    /// How many `ruin::flow` caches the boxes took, and how many boxes hold others.
+    /// How many `ruin::flow` caches the boxes took, and how many boxes hold others, but for lines of one box alone.
     #[cfg(test)]
     pub(crate) fn caches_taken(&self) -> (usize, usize) {
-        (self.caches.len(), self.nodes.iter().filter(|n| n.len > 0).count())
+        let holds = |n: &&Node| n.len > u32::from(matches!(n.kind, Kind::Text(_)));
+        (self.caches.len(), self.nodes.iter().filter(holds).count())
     }
 
     /// How many different styles the boxes have between them.
