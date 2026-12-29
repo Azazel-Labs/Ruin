@@ -348,6 +348,8 @@ fn html_of_xhtml(xml: &str) -> String {
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ];
     let mut text = xml.replace("<![CDATA[", "").replace("]]>", "");
+    // HTML knows an SVG's elements by their names alone.
+    text = text.replace("<svg:", "<").replace("</svg:", "</");
     while let Some(at) = text.find("<?") {
         let end = text[at..].find("?>").map_or(text.len(), |e| at + e + 2);
         text.replace_range(at..end, "");
@@ -583,7 +585,8 @@ fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), 
     let mut renderer = Renderer::new();
     renderer.set_backdrop(Color::WHITE);
     renderer.set_view((VIEWPORT.width as u32, VIEWPORT.height as u32), (0.0, 0.0));
-    let image = renderer.render(&frame.display_list, doc.engine_mut(), None).clone();
+    let list = crate::ahem::whole(&frame.display_list, doc.engine_mut());
+    let image = renderer.render(&list, doc.engine_mut(), None).clone();
     Ok((image, diagnostics))
 }
 
@@ -1069,6 +1072,10 @@ mod tests {
         assert_eq!(
             html_of_xhtml(xml),
             "<style>a > b {}</style><div title=\"a>b\"></div><br/><p>x</p>"
+        );
+        assert_eq!(
+            html_of_xhtml("<svg:svg xmlns:svg=\"s\"><svg:rect x=\"0\"/></svg:svg>"),
+            "<svg xmlns:svg=\"s\"><rect x=\"0\"></rect></svg>"
         );
     }
 
