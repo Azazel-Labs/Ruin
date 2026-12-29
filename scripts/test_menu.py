@@ -65,6 +65,7 @@ class Menu(unittest.TestCase):
             page = file.read_text(encoding="utf-8")
             self.assertEqual(page.count('<nav id="site-menu"'), 1, file)
             self.assertEqual(page.count("aria-current="), 1, file)
+            self.assertEqual(page.count(f'<a href="{menu.GITHUB}" '), 1, file)
         self.assertIn('href="../../films/"', self.read("notes/0.219/index.html"))
         self.assertIn('<a href="../../notes/" aria-current="true">', self.read("notes/0.219/index.html"))
         self.assertIn('<a href="../films/" aria-current="true">', self.read("fireflies/index.html"))

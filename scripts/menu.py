@@ -19,6 +19,17 @@ from pathlib import Path
 
 SITE = "https://azazel-labs.github.io/Ruin/"
 GITHUB = "https://github.com/Azazel-Labs/Ruin"
+# Ahead of the links, on a phone too: Ruin's logo and GitHub's mark (from Octicons, MIT), one link to the code.
+LOGO = (Path(__file__).parent.parent / "press/logo/ruin-logo-color-on-dark.svg").read_text(encoding="utf-8")
+LOGO = re.sub(r"<svg[^>]*?( viewBox=\"[^\"]+\")[^>]*>", r'<svg\1 aria-hidden="true">', LOGO.strip())
+MARK = (
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515'
+    "-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687"
+    ".218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547"
+    "C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v"
+    "-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625"
+    '-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg>'
+)
 
 # Each link: what it says, its folder, and the other folders whose pages it stands for.
 MENU = [
@@ -34,15 +45,16 @@ FILMS = ("film", "fireflies")
 # Folders whose pages go without it: a whole app, for a phone's screen of 240 by 320 with no pointer.
 BARE = ("cloud-phone",)
 
-# One dark bar on every page, whatever the page's own colors. Under 760px it's a button that opens the list, with a second
+# One dark bar on every page, whatever the page's own colors. Under 860px it's a button that opens the list, with a second
 # button over the rest of the screen, so that a tap there closes the list and doesn't also press what's under it. The
-# browser does all of this, and closes the list on Escape, so there's no script. `all: unset` keeps each page's own styles out.
+# browser does all of this, and closes the list on Escape, so there's no script. `all: unset` keeps each page's own styles out
+# (but not of a drawing, whose shapes it would unset too).
 # A page that fills the window leaves `--site-menu` free at its top, where there's a menu.
 STYLE = """
 :root { --site-menu: calc(40px + env(safe-area-inset-top, 0px)) }
-#site-menu, #site-menu * { all: unset; box-sizing: border-box }
+#site-menu, #site-menu :not(svg *) { all: unset; box-sizing: border-box }
 #site-menu {
-  display: block; flex: none; height: var(--site-menu); background: #141414; color: #f3ede2; text-align: left;
+  display: flex; flex: none; height: var(--site-menu); background: #141414; color: #f3ede2; text-align: left;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   font: 600 14px/40px system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -51,11 +63,13 @@ STYLE = """
 #site-menu li { display: block }
 #site-menu li:last-child { display: none }
 #site-menu a { display: block; height: 40px; padding: 0 12px; white-space: nowrap; cursor: pointer }
+#site-menu > a { display: flex; flex: none; align-items: center; gap: 9px; padding: 0 14px 0 16px }
+#site-menu svg { display: block; width: auto; height: 17px; fill: currentcolor }
 #site-menu a:hover, #site-menu button:hover { background: #333 }
 #site-menu a[aria-current] { border-bottom: 3px solid #ff4f2b }
 #site-menu a:focus-visible, #site-menu button:focus-visible { outline: 2px solid #ffc531; outline-offset: -3px }
-@media (max-width: 760px) {
-  #site-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 14px; cursor: pointer }
+@media (max-width: 860px) {
+  #site-menu button { display: flex; align-items: center; gap: 10px; flex: 1; height: 40px; padding: 0 14px; cursor: pointer }
   #site-menu i { width: 16px; height: 2px; background: currentcolor; box-shadow: 0 -5px, 0 5px }
   #site-menu b { margin-left: auto; font-weight: 400; color: #c9c1b3 }
   #site-menu ul { display: none }
@@ -66,8 +80,8 @@ STYLE = """
   #site-menu li { background: #141414 }
   #site-menu li:last-child { flex: 1; display: flex; background: rgb(0 0 0 / 0.5) }
   #site-menu li button, #site-menu li button:hover { height: auto; background: none }
-  #site-menu a { height: 48px; padding: 0 14px; line-height: 48px }
-  #site-menu a[aria-current] { border-bottom: 0; border-left: 4px solid #ff4f2b; padding-left: 10px }
+  #site-menu li a { height: 48px; padding: 0 14px; line-height: 48px }
+  #site-menu li a[aria-current] { border-bottom: 0; border-left: 4px solid #ff4f2b; padding-left: 10px }
 }
 @media print { #site-menu { display: none } }
 """
@@ -88,6 +102,7 @@ def menu(page):
     # The film takes the keys pressed anywhere in its window, so the menu keeps its own.
     return (
         f'{START}\n<style>{STYLE}</style>\n<nav id="site-menu" lang="en" dir="ltr" aria-label="Ruin’s site" onkeydown="event.stopPropagation()">\n'
+        f'<a href="{GITHUB}" title="Ruin’s code on GitHub" aria-label="Ruin’s code on GitHub">{LOGO}{MARK}</a>\n'
         f'<button type="button" popovertarget="site-menu-list"><i></i>Menu <b>{here[0]}</b></button>\n'
         f'<ul id="site-menu-list" popover>\n{links}</ul>\n</nav>\n{END}\n'
     )
