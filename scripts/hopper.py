@@ -366,6 +366,9 @@ def rebase(root, also=()):
             changes.git("commit", "--quiet", "--allow-empty", "-m", f"{message}\n\n{BACK_ON}: {c}", root=root)
         onto = changes.git("rev-parse", "HEAD", root=root).strip()
         changes.git("checkout", "--quiet", branch if branch != "HEAD" else head, root=root)
+    elif base == changes.git("rev-parse", onto, root=root).strip():
+        # It's on the newest already, and git would take a merge in it apart.
+        return
     done = subprocess.run(["git", "-C", root, "rebase", "--quiet", "--reapply-cherry-picks", "--onto", onto, base])
     if done.returncode:
         changes.git("rebase", "--abort", root=root)

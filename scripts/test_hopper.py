@@ -208,6 +208,24 @@ class Main(Repos):
         self.assertIn(after, off, "it changes the same line")
         self.assertEqual(self.repo.git("ls-tree", "--name-only", "origin/hopper", "--", "bad.txt", "y.txt", "alone.txt"), "alone.txt")
 
+    def test_a_branch_comes_in_and_goes_as_one_merge(self):
+        base = self.git("rev-parse", "HEAD")
+        self.check_in("shared.txt", "1\n")
+        self.git("checkout", "--quiet", "-b", "long", base)
+        self.write("shared.txt", "0\n")
+        self.commit("Changes the same")
+        self.git("merge", "--quiet", "--strategy-option=ours", "-m", "Has the hopper's newest", "origin/hopper")
+        self.write("bad.txt", "1\n")
+        self.commit("Breaks it")
+        self.git("checkout", "--quiet", "-b", "in", "origin/hopper")
+        self.git("merge", "--quiet", "--no-ff", "-m", "All of it", "long")
+        merge = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.lands(), merge)
+        self.checked()
+        self.step(4)
+        self.assertEqual(hopper.undone(self.repo.root).keys(), {merge})
+        self.assertEqual(self.repo.git("diff", "--name-only", f"{merge}^1", "origin/hopper"), "")
+
     def test_what_took_one_off_is_never_undone(self):
         """That would bring back what was wrong."""
         self.check_in("bad.txt")
