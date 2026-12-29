@@ -12,7 +12,13 @@ shopping = { path = ".." }
 esp-alloc = { version = "0.12", features = ["esp32s3"] }
 esp-bootloader-esp-idf = { version = "0.7", features = ["esp32s3"] }
 esp-hal = { version = "1.3", features = ["esp32s3", "unstable"] }
-esp-println = { version = "0.19", default-features = false, features = ["esp32s3", "jtag-serial", "critical-section"] }
+esp-println = { version = "0.19", default-features = false, features = ["esp32s3", "critical-section"] }
+
+[features]
+default = ["usb"]
+# Where it prints: the PaperS3's USB port, or the chip's serial pins, for QEMU, which has nothing on the USB port.
+usb = ["esp-println/jtag-serial"]
+uart = ["esp-println/uart"]
 
 [lints]
 workspace = true

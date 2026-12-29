@@ -1036,6 +1036,106 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "esp-qemu-riscv32",
+        title: "Espressif's QEMU, which emulates the ESP32-C3",
+        version: Version::Is("9.2.2"),
+        how: How::Archive {
+            from: "https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-riscv32-softmmu-esp_develop_{v}_20261109-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    17_544_120,
+                    "x86_64-linux-gnu.tar.xz",
+                    "afa59465495295b8aa4f804768983fa30b0bbf33d0f68a047f9caa436b9164c0",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    16_997_164,
+                    "aarch64-linux-gnu.tar.xz",
+                    "4038e03d6e312b2372106516855a2c72eda02b49f6480917c55e56e04d958781",
+                ),
+                file(
+                    WINDOWS,
+                    "",
+                    39_817_984,
+                    "x86_64-w64-mingw32.tar.xz",
+                    "2ad104a99f4db4ec16faf016910562738522b0b63d9ab485358e8f6f95604708",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    4_538_100,
+                    "x86_64-apple-darwin.tar.xz",
+                    "9c5b23881f68b74138a40e687e3d1acb31f7907e5ff9b2f2ee28e5e3f963ef9e",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    4_268_712,
+                    "aarch64-apple-darwin.tar.xz",
+                    "18b6b9dc75463abce3a2f4c41feb93cc3c400938ced7d60e2cd7634622e250d7",
+                ),
+            ],
+            program: "bin/qemu-system-riscv32",
+        },
+        disk: 250,
+        found_by: FoundBy::Program("QEMU_RISCV32"),
+        newest: Newest::LeadsTo("https://github.com/espressif/qemu/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "esp-qemu-xtensa",
+        title: "Espressif's QEMU, which emulates the ESP32-S3",
+        version: Version::Is("9.2.2"),
+        how: How::Archive {
+            from: "https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-xtensa-softmmu-esp_develop_{v}_20261109-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    16_006_136,
+                    "x86_64-linux-gnu.tar.xz",
+                    "fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    15_487_260,
+                    "aarch64-linux-gnu.tar.xz",
+                    "dad4a8f44b5649b1f110963d479a77edb0ad2484cde79403e3a19c50efdd5281",
+                ),
+                file(
+                    WINDOWS,
+                    "",
+                    36_362_200,
+                    "x86_64-w64-mingw32.tar.xz",
+                    "1ffa852b5f80ac6d51cdfac463658323c27a22b94c0d7e74b58065b00b2bf25f",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    4_484_836,
+                    "x86_64-apple-darwin.tar.xz",
+                    "f0d0e055fb4e190cc2c652f0591f74ea00e543acd7b88cde7e34d24f51f87d11",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    4_309_512,
+                    "aarch64-apple-darwin.tar.xz",
+                    "35d0b68908c90697f997543e0c604d4462b46abff7c4bcb07ba513dcc300c792",
+                ),
+            ],
+            program: "bin/qemu-system-xtensa",
+        },
+        disk: 250,
+        found_by: FoundBy::Program("QEMU_XTENSA"),
+        newest: Newest::LeadsTo("https://github.com/espressif/qemu/releases/latest"),
+        ..TOOL
+    },
+    Tool {
         name: "wokwi-cli",
         title: "Wokwi's simulator of the board, on its servers, with a free account",
         version: Version::Is("0.29.1"),

@@ -206,7 +206,6 @@ fn main() -> ! {
         .expect("I2C")
         .with_sda(p.GPIO41)
         .with_scl(p.GPIO42);
-    let mut touch = Touch::new(i2c);
 
     let mut app = App::new();
     if IS_DEMO {
@@ -225,6 +224,8 @@ fn main() -> ! {
             Delay::new().delay_millis(1000);
         }
     }
+    // After the demo, as nothing would answer it there, and QEMU's I2C port never says so.
+    let mut touch = Touch::new(i2c);
     let (mut drawn, mut longest) = (0, 0);
     loop {
         let began = micros();

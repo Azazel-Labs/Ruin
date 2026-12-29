@@ -139,7 +139,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         "esp32",
         "ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
+        &["esp-qemu-riscv32", "wokwi-cli"],
     ),
     platform(
         "pico",
@@ -169,13 +169,13 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         "epaper",
         "Electronic paper, on an ESP32-C3",
         &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
+        &["esp-qemu-riscv32", "wokwi-cli"],
     ),
     platform(
         "papers3",
         "The M5Stack PaperS3, on an ESP32-S3",
         &[&["rust", "rust-for-esp32-s3", "espflash"]],
-        &["wokwi-cli"],
+        &["esp-qemu-xtensa", "wokwi-cli"],
     ),
     platform(
         "pebble",

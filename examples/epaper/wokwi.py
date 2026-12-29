@@ -4,7 +4,8 @@ sleeps and two quick refreshes, and compares each dot of the panel with the page
 
 First `cargo test`, and `cargo build --release` in board/ with DASHBOARD_FAST=1. It needs clang with wasm-ld (or name one
 in CLANG), wokwi-cli (github.com/wokwi/wokwi-cli) on the PATH or named in WOKWI_CLI, and a Wokwi account's token in
-WOKWI_CLI_TOKEN. The program and the panel are uploaded to Wokwi to run there."""
+WOKWI_CLI_TOKEN. The program and the panel are uploaded to Wokwi to run there, and take about half of one of the 50 minutes
+that a free account has in any 30 days. qemu.py checks the same with no account."""
 import os
 import pathlib
 import shutil
@@ -13,7 +14,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "esp32"))
-from wokwi import png, ppm  # noqa: E402
+from wokwi import png, ppm, wokwi  # noqa: E402
 
 
 def compare(minute):
@@ -42,8 +43,7 @@ def main():
     clang = os.environ.get("CLANG", "clang")
     subprocess.run([clang, *flags, *link, "-o", out / "uc8179.chip.wasm", f"{chip}.c"], check=True)
     shutil.copy(f"{chip}.json", out)
-    run = [os.environ.get("WOKWI_CLI", "wokwi-cli"), ".", "--scenario", "scenario.yaml", "--timeout", "12000"]
-    subprocess.run(run, cwd=HERE / "board", check=True)
+    wokwi(HERE / "board", "--scenario", "scenario.yaml", "--timeout", "12000")
     sys.exit(not all([compare(minute) for minute in (500, 505, 510)]))
 
 

@@ -3,7 +3,8 @@
 says, and compares the display with the pictures `cargo test` drew.
 
 First `cargo test`, and `cargo build --release` in board/. It needs wokwi-cli (github.com/wokwi/wokwi-cli), on the PATH or
-named in WOKWI_CLI, and a Wokwi account's token in WOKWI_CLI_TOKEN. The program is uploaded to Wokwi to run there.
+named in WOKWI_CLI, and a Wokwi account's token in WOKWI_CLI_TOKEN. The program is uploaded to Wokwi to run there, and a
+free account has 50 minutes in any 30 days, of which a run takes most of one. qemu.py checks the same with no account.
 
 The simulator turns the display's 16-bit colors back into 24-bit ones a little differently, so each color may be off by
 a few. Anything more, on any pixel, fails.
@@ -78,9 +79,29 @@ def compare(shot, drawn):
     return far == 0
 
 
-def wokwi(scenario, timeout):
-    run = [os.environ.get("WOKWI_CLI", "wokwi-cli"), ".", "--scenario", scenario, "--timeout", str(timeout)]
-    subprocess.run(run, cwd=HERE / "board", check=True)
+def not_run(board, why):
+    said = f"The program in examples/{board.parent.name} wasn't run in Wokwi's simulator: {why}"
+    if os.environ.get("GITHUB_ACTIONS"):
+        # The program isn't what's wrong, so it's no failure there.
+        print(f"::warning::{said}")
+        sys.exit(0)
+    sys.exit(said)
+
+
+def wokwi(board, *options):
+    """Runs the program that the wokwi.toml in the folder `board` names, and ends all of this if that fails."""
+    if os.environ.get("GITHUB_ACTIONS") and not os.environ.get("WOKWI_CLI_TOKEN"):
+        not_run(board, "there's no WOKWI_CLI_TOKEN secret here")
+    run, said = [os.environ.get("WOKWI_CLI", "wokwi-cli"), ".", *options], ""
+    pipe = {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "encoding": "utf8", "errors": "replace"}
+    with subprocess.Popen(run, cwd=board, **pipe) as process:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            said += line
+    if process.returncode and "CI minute quota" in said:
+        not_run(board, "the account's free minutes are used up, and come back over the next 30 days")
+    if process.returncode:
+        sys.exit(f"Wokwi ended with {process.returncode}")
 
 
 def film():
@@ -118,7 +139,7 @@ def film():
         press(button)
         show(1.3)
     (HERE / "target/film.yaml").write_text("\n".join(steps) + "\n")
-    wokwi("../target/film.yaml", 30000)
+    wokwi(HERE / "board", "--scenario", "../target/film.yaml", "--timeout", "30000")
     (folder / "fingers.txt").write_text("".join(fingers))
 
 
@@ -127,7 +148,7 @@ def main():
     # So that what's compared is from this run.
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
-    wokwi("scenario.yaml", 20000)
+    wokwi(HERE / "board", "--scenario", "scenario.yaml", "--timeout", "20000")
     same = [compare(shots / f"{name}.png", drawn / f"{name}.ppm") for name in ("1-start", "2-plus", "4-away")]
     sys.exit(not all(same))
 
