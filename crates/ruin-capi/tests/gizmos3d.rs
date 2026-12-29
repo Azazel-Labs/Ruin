@@ -282,17 +282,18 @@ fn a_marquee_picks_what_is_in_it() {
 #[test]
 fn a_pages_own_pointer_drags_a_gizmo_among_the_hosts_shapes() {
     let rig = Rig::new();
-    let mut at = v(1.0, 0.0, 0.0);
+    let mut value = v(1.0, 0.0, 0.0);
+    let at: *mut RuinVec3 = &mut value;
     // SAFETY: the document and the gizmos are live, and the value outlives the calls.
     unsafe {
         let doc = rig.doc;
-        let mut frame = || {
+        let frame = || {
             let mut input = RuinGizmoInput::default();
             assert_eq!(ruin_document_gizmo_input(doc, rig.view, 1, &mut input), RUIN_OK);
             assert_eq!((input.camera, input.width, input.height), (CAMERA, 200.0, 200.0));
             assert_eq!(ruin_gizmos_begin(rig.gizmos, doc, rig.view, &input), RUIN_OK);
             assert_eq!(ruin_view3d_segment(doc, v(-1.0, 0.0, 0.0), v(1.0, 0.0, 0.0)), RUIN_OK);
-            let edit = ruin_gizmos_point(rig.gizmos, 1, &mut at, null(), null_mut());
+            let edit = ruin_gizmos_point(rig.gizmos, 1, at, null(), null_mut());
             assert_eq!(ruin_view3d_segment(doc, v(0.0, -1.0, 0.0), v(0.0, 1.0, 0.0)), RUIN_OK);
             let changed = ruin_gizmos_end(rig.gizmos);
             ruin_document_update(doc, 400, 400, 1.0);
@@ -312,7 +313,17 @@ fn a_pages_own_pointer_drags_a_gizmo_among_the_hosts_shapes() {
         assert_eq!(frame().1, RUIN_EDIT_DRAGGING);
         ruin_document_pointer_up(doc, 130.0, 100.0, 0);
         assert_eq!(frame().1, RUIN_EDIT_ENDED);
-        near3(at, v(3.0, 0.0, 0.0));
+        near3(*at, v(3.0, 0.0, 0.0));
+        // Taken and let go where the button was, though the pointer went on before the frame.
+        assert_eq!(frame().1, RUIN_EDIT_HOVERED);
+        ruin_document_pointer_down(doc, 130.0, 100.0, 0);
+        ruin_document_pointer_move(doc, 60.0, 100.0);
+        assert_eq!(frame().1, RUIN_EDIT_BEGAN);
+        ruin_document_pointer_move(doc, 110.0, 100.0);
+        ruin_document_pointer_up(doc, 110.0, 100.0, 0);
+        ruin_document_pointer_move(doc, 20.0, 20.0);
+        assert_eq!(frame().1, RUIN_EDIT_ENDED);
+        near3(*at, v(1.0, 0.0, 0.0));
 
         let p = ruin_document_element(doc, RuinStr::of("p"));
         assert_eq!(ruin_document_gizmo_input(doc, p, 1, null_mut()), RUIN_ERROR_STATE);

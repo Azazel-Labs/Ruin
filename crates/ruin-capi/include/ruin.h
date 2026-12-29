@@ -8393,6 +8393,11 @@ typedef struct RuinEdit {
 // and `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.
 // `reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),
 // and `fine` the one that drags a tenth as far (Shift).
+//
+// The pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button
+// went down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.
+// `released` is whether it came up since then, and `released_x` and `released_y` are where: a drag ends there. Left false,
+// both are at `x` and `y`, in the first frame that `down` is another.
 typedef struct RuinGizmoInput {
     RuinCamera camera;
     float width;
@@ -8400,8 +8405,14 @@ typedef struct RuinGizmoInput {
     float x;
     float y;
     float reach;
+    float pressed_x;
+    float pressed_y;
+    float released_x;
+    float released_y;
     bool over;
     bool down;
+    bool pressed;
+    bool released;
     bool step_key;
     bool fine;
 } RuinGizmoInput;
@@ -8478,9 +8489,10 @@ RuinGizmos *ruin_gizmos_new(void);
 void ruin_gizmos_free(RuinGizmos *gizmos);
 
 // Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's
-// pressed, and whether Ctrl or Command (steps) and Shift (fine movement) are held. The pointer is over the view while the
-// view itself is what it's over, not a button on it, and from a press on the view until it's let go. A node that isn't a 3D
-// view that's been laid out returns `RUIN_ERROR_STATE`.
+// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift
+// (fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
+// from a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns
+// `RUIN_ERROR_STATE`.
 //
 // Safety:
 // `doc` is null or live; `out_input` is null or writable.

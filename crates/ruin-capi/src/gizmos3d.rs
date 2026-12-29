@@ -162,6 +162,11 @@ impl RuinEdit {
 /// and `y` in it; a press that began in the view keeps it true past the view's edge. `down` is its button, or a finger.
 /// `reach` is how many pixels off a handle still takes it, 0 for 5. `step_key` is the key that turns steps on or off (Ctrl),
 /// and `fine` the one that drags a tenth as far (Shift).
+///
+/// The pointer can move on before a frame reads this, or the button go down and up again. So `pressed` is whether the button
+/// went down in the view since it was last drawn, and `pressed_x` and `pressed_y` are where: a handle is taken there.
+/// `released` is whether it came up since then, and `released_x` and `released_y` are where: a drag ends there. Left false,
+/// both are at `x` and `y`, in the first frame that `down` is another.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinGizmoInput {
@@ -171,8 +176,14 @@ pub struct RuinGizmoInput {
     pub x: f32,
     pub y: f32,
     pub reach: f32,
+    pub pressed_x: f32,
+    pub pressed_y: f32,
+    pub released_x: f32,
+    pub released_y: f32,
     pub over: bool,
     pub down: bool,
+    pub pressed: bool,
+    pub released: bool,
     pub step_key: bool,
     pub fine: bool,
 }
@@ -511,9 +522,10 @@ pub unsafe extern "C" fn ruin_gizmos_free(gizmos: *mut RuinGizmos) {
 }
 
 /// Writes to `out_input` what the pointer of `user` (1 to 8) does in 3D view `node`: where it is in the view, whether it's
-/// pressed, and whether Ctrl or Command (steps) and Shift (fine movement) are held. The pointer is over the view while the
-/// view itself is what it's over, not a button on it, and from a press on the view until it's let go. A node that isn't a 3D
-/// view that's been laid out returns `RUIN_ERROR_STATE`.
+/// pressed, where it went down and came up since the view was last drawn, and whether Ctrl or Command (steps) and Shift
+/// (fine movement) are held. The pointer is over the view while the view itself is what it's over, not a button on it, and
+/// from a press on the view until it's let go. A node that isn't a 3D view that's been laid out returns
+/// `RUIN_ERROR_STATE`.
 ///
 /// # Safety
 /// `doc` is null or live; `out_input` is null or writable.
@@ -535,6 +547,8 @@ pub unsafe extern "C" fn ruin_document_gizmo_input(
                 )
             })?;
             let [x, y] = i.at.unwrap_or_default();
+            let [pressed_x, pressed_y] = i.pressed_at.unwrap_or_default();
+            let [released_x, released_y] = i.released_at.unwrap_or_default();
             put(
                 out_input,
                 RuinGizmoInput {
@@ -544,8 +558,14 @@ pub unsafe extern "C" fn ruin_document_gizmo_input(
                     x,
                     y,
                     reach: i.reach,
+                    pressed_x,
+                    pressed_y,
+                    released_x,
+                    released_y,
                     over: i.at.is_some(),
                     down: i.down,
+                    pressed: i.pressed_at.is_some(),
+                    released: i.released_at.is_some(),
                     step_key: i.step_key,
                     fine: i.fine,
                 },
@@ -578,9 +598,12 @@ pub unsafe extern "C" fn ruin_gizmos_begin(
             let d = handle(doc)?;
             let reach = or_none(i.reach, 5.0, "a reach")?;
             let n = views3d::begin(d, node)?;
+            let place = |is: bool, x: f32, y: f32| (is && x.is_finite() && y.is_finite()).then_some([x, y]);
             let open = g.kit.open(&GizmoInput {
-                at: (i.over && i.x.is_finite() && i.y.is_finite()).then_some([i.x, i.y]),
+                at: place(i.over, i.x, i.y),
                 down: i.down,
+                pressed_at: place(i.pressed, i.pressed_x, i.pressed_y),
+                released_at: place(i.released, i.released_x, i.released_y),
                 reach,
                 step_key: i.step_key,
                 fine: i.fine,

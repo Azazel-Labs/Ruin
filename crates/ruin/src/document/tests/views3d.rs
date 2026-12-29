@@ -425,6 +425,78 @@ fn a_gizmo_in_a_view_is_dragged_by_the_page_s_pointer() {
 }
 
 #[test]
+fn a_gizmo_is_taken_and_let_go_where_the_button_was_not_where_the_frame_found_the_pointer() {
+    use crate::document::view3d::gizmo::{Gizmos, HandleStyle, Phase};
+    use crate::document::{Button, Input, Pointer};
+
+    let mut doc = Document::from_html(
+        "gizmo",
+        "<body style='margin:0'><div id='a' style='width:400px;height:300px'></div>\
+         <div id='b' style='width:400px;height:50px'></div></body>",
+    );
+    step(&mut doc, |_| {});
+    let (a, user) = (doc.element_by_id("a").unwrap(), User::FIRST);
+    step(&mut doc, |d| {
+        _ = d.set_camera3d(a, Camera::orbit([0.0; 3], 0.0, 0.0, 10.0))
+    });
+    let (mut gizmos, mut at) = (Gizmos::default(), [0.0; 3]);
+    let button = Button::Primary;
+    let to = |x: f32, y: f32| Pointer::mouse(x, y);
+    let go = |x, y| Input::PointerMove(to(x, y));
+    let down = |x, y| Input::PointerDown {
+        pointer: to(x, y),
+        button,
+    };
+    let up = |x, y| Input::PointerUp {
+        pointer: to(x, y),
+        button,
+    };
+    // All of `inputs` come in before the frame.
+    let mut frame = |inputs: Vec<Input<'_>>| {
+        for i in inputs {
+            doc.input(user, i);
+        }
+        let input = doc.gizmo_input(a, user).unwrap();
+        let mut phase = None;
+        step(&mut doc, |d| {
+            d.draw3d(a, |d| {
+                let edit = gizmos.frame(d, &input).point(0, &mut at, &HandleStyle::default());
+                phase = Some(edit.phase);
+            });
+        });
+        (phase.unwrap(), at[0])
+    };
+    // The point is seen in the view's middle, and scene x goes right.
+    let (x, y) = (200.0, 150.0);
+    assert_eq!(frame(vec![go(x, y)]).0, Phase::Idle);
+    assert_eq!(frame(vec![]).0, Phase::Hovered);
+    // Pressed, and on before the frame.
+    assert_eq!(frame(vec![down(x, y), go(x + 50.0, y)]), (Phase::Began, 0.0));
+    let (phase, there) = frame(vec![]);
+    assert!(phase == Phase::Dragging && there > 0.5, "{phase:?} {there}");
+    // Let go where it is, and on: in the view, then off it.
+    assert_eq!(frame(vec![up(x + 50.0, y), go(20.0, y)]), (Phase::Ended, there));
+    assert_eq!(frame(vec![]), (Phase::Idle, there));
+    assert_eq!(frame(vec![go(x + 50.0, y)]).0, Phase::Hovered);
+    assert_eq!(frame(vec![down(x + 50.0, y)]).0, Phase::Began);
+    let (phase, back) = frame(vec![go(x + 20.0, y), up(x, y), go(20.0, 320.0)]);
+    assert!(phase == Phase::Ended && back.abs() < 0.01, "{phase:?} {back}");
+    // A whole drag before a frame.
+    assert_eq!(frame(vec![go(x, y)]).0, Phase::Hovered);
+    let quick = vec![down(x, y), go(x + 50.0, y), up(x + 50.0, y), go(20.0, y)];
+    assert_eq!(frame(quick).0, Phase::Began);
+    let (phase, now) = frame(vec![]);
+    assert!(phase == Phase::Ended && (now - there).abs() < 0.01, "{phase:?} {now}");
+    // Let go, and pressed on something else before the frame.
+    assert_eq!(frame(vec![go(x + 50.0, y)]).0, Phase::Hovered);
+    assert_eq!(frame(vec![down(x + 50.0, y)]).0, Phase::Began);
+    let (phase, now) = frame(vec![up(x, y), go(20.0, 320.0), down(20.0, 320.0)]);
+    assert!(phase == Phase::Ended && now.abs() < 0.01, "{phase:?} {now}");
+    assert_eq!(frame(vec![go(x, y)]), (Phase::Idle, now));
+    assert_eq!(frame(vec![up(x, y)]).0, Phase::Hovered);
+}
+
+#[test]
 fn a_view_s_camera_turns_by_mouse_wheel_touch_and_keys() {
     use crate::document::view3d::Orbit;
     use crate::document::{Button, Gesture, Input, Key, Orbited, Pointer};
