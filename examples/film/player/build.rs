@@ -81,7 +81,8 @@ fn main() {
 
     let voice = film.join("voice");
     println!("cargo::rerun-if-changed={}", voice.display());
-    let mut out = String::from("static LINES: &[(&str, f64, &[u8])] = &[\n");
+    // A line can last 6.28 seconds, which isn't a rounded 2π.
+    let mut out = String::from("#[allow(clippy::approx_constant)]\nstatic LINES: &[(&str, f64, &[u8])] = &[\n");
     for line in fs::read_to_string(voice.join("lines.txt"))
         .unwrap()
         .lines()

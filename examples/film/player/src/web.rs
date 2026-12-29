@@ -17,6 +17,7 @@ use crate::controls::{Ask, Controls};
 use crate::film::{Film, SIZE};
 use crate::gpu::Gpu;
 use crate::layout::Safe;
+use crate::pace::{Pace, Painter};
 use crate::sound::{Play, RATE, SOUNDS, Sounds, VOLUME};
 use crate::voice::{self, Line, UNDER};
 use crate::words;
@@ -25,24 +26,11 @@ use crate::words;
 const WIDEST: f32 = 1920.0;
 const GPU_WIDEST: f32 = 3840.0;
 
-/// Frames further apart than this, of late, say that a GPU can't keep up, in milliseconds. A phone saving power draws 30 a
-/// second.
-const GPU_SLOW: f64 = 42.0;
-
 /// How often the GPU is opened again after the browser took it away.
 const REOPENED: u32 = 3;
 
-/// Shares of the film's full size to draw it at, where it can't keep up at the one before.
-const SIZES: [f32; 4] = [1.0, 0.75, 0.55, 0.4];
-
-/// A drawing longer than this can't keep up with 40 frames a second, in milliseconds.
-const SLOW: f64 = 22.0;
-
 /// A speaker whose clock hasn't moved for this long is held up, in milliseconds.
 const STALLED: f64 = 150.0;
-
-/// Drawings at one size before a larger one is tried.
-const STEADY: u32 = 90;
 
 #[wasm_bindgen]
 extern "C" {
@@ -67,11 +55,8 @@ pub struct Player {
     /// The player's size in CSS pixels, and the device pixels to each.
     size: (f32, f32),
     density: f32,
-    /// Which of [`SIZES`] the film is drawn at, and how long its drawings took of late, in milliseconds.
-    shrunk: usize,
-    took: f64,
-    /// Drawings since the size last changed.
-    steady: u32,
+    /// How large the film is drawn, by how long its frames take.
+    pace: Pace,
     /// When the last frame was, on the browser's clock.
     last: Option<f64>,
     /// The film is to be drawn although it hasn't moved.
@@ -103,9 +88,7 @@ impl Player {
             controls_canvas: controls,
             size: SIZE,
             density: 1.0,
-            shrunk: 0,
-            took: 0.0,
-            steady: 0,
+            pace: Pace::new(Painter::ForNow),
             last: None,
             stale: true,
         };
@@ -124,15 +107,21 @@ impl Player {
 
     /// Takes the GPU up once it's open, and lets go of it when it's lost: the CPU draws then.
     fn look_after_gpu(&mut self) {
-        if let Some(Ok(gpu)) = self.opening.borrow_mut().take() {
-            self.gpu = Some(gpu);
-            let _ = self.gpu_canvas.remove_attribute("hidden");
-            (self.shrunk, self.took, self.steady) = (0, 0.0, 0);
+        let opened = self.opening.borrow_mut().take();
+        match opened {
+            Some(Ok(gpu)) => {
+                self.gpu = Some(gpu);
+                let _ = self.gpu_canvas.remove_attribute("hidden");
+                self.pace = Pace::new(Painter::Gpu);
+            }
+            Some(Err(_)) => self.pace = Pace::new(Painter::Cpu),
+            None => {}
         }
         if self.gpu.as_ref().is_some_and(Gpu::lost) {
             self.drop_gpu();
             if self.opened <= REOPENED {
                 self.open_gpu();
+                self.pace = Pace::new(Painter::ForNow);
             }
         }
     }
@@ -142,7 +131,7 @@ impl Player {
         let _ = self.gpu_canvas.set_attribute("hidden", "");
         self.film.redraw();
         self.stale = true;
-        (self.shrunk, self.took, self.steady) = (0, 0.0, 0);
+        self.pace = Pace::new(Painter::Cpu);
     }
 
     /// The player is this large now, in CSS pixels, with `density` device pixels to each and `safe` covered at its top,
@@ -171,16 +160,24 @@ impl Player {
 
     /// Device pixels to each of the scenes' own.
     fn scale(&self) -> f32 {
-        let fit = self.controls.film().fit() * self.density;
+        // Whole pixels wide, and as many high as that makes it: a multiple of 16 by 9.
+        (self.full_width() * self.pace.share() / 16.0).round().max(8.0) * 16.0 / SIZE.0
+    }
+
+    /// How many device pixels the screen has across the stage.
+    fn screen_width(&self) -> f32 {
+        self.controls.film().fit() * self.density * SIZE.0
+    }
+
+    /// How many are drawn across it at the film's full size.
+    fn full_width(&self) -> f32 {
         let widest = self
             .gpu
             .as_ref()
             .map_or(WIDEST, |gpu| GPU_WIDEST.min(gpu.widest as f32));
         // Of which the stage has its share, on a screen wider than it.
         let widest = widest * SIZE.0 / self.film.size().0;
-        let wide = (fit * SIZE.0).min(widest) * SIZES[self.shrunk];
-        // Whole pixels wide, and as many high as that makes it: a multiple of 16 by 9.
-        (wide / 16.0).round().max(8.0) * 16.0 / SIZE.0
+        self.screen_width().min(widest)
     }
 
     /// Goes on without sound when it failed, until the next press opens it again.
@@ -236,7 +233,8 @@ impl Player {
                 }
             }
             let took = now() - started;
-            self.keep_up(took, passed * 1e3);
+            let sharp = self.full_width() / self.screen_width();
+            self.pace.frame(took, passed * 1e3, sharp);
             // The next scene opens in a frame that has time left.
             if took < 6.0 {
                 self.film.look_ahead();
@@ -246,38 +244,9 @@ impl Player {
         put(&self.controls_canvas, self.controls.image(), &drawn, false)
     }
 
-    /// Draws the film smaller where it can't keep up, and larger again once it could.
-    fn keep_up(&mut self, took: f64, passed: f64) {
-        // What the GPU takes shows only in how far apart the frames are, which says nothing of what more it could do.
-        let (took, slow) = if self.gpu.is_some() {
-            (passed, GPU_SLOW)
-        } else {
-            (took, SLOW)
-        };
-        self.steady += 1;
-        // One slow frame, such as a scene's first, says little.
-        self.took += (took.min(100.0) - self.took) * 0.05;
-        // What a frame takes goes with its pixels.
-        let share = |to: usize| f64::from((SIZES[to] / SIZES[self.shrunk]).powi(2));
-        let to = if self.took > slow && self.shrunk + 1 < SIZES.len() {
-            self.shrunk + 1
-        } else if self.gpu.is_none()
-            && self.steady > STEADY
-            && self.shrunk > 0
-            && self.took * share(self.shrunk - 1) < SLOW * 0.6
-        {
-            self.shrunk - 1
-        } else {
-            return;
-        };
-        self.took *= share(to);
-        self.shrunk = to;
-        self.steady = 0;
-    }
-
     /// How the film is drawn: its width in device pixels, and the milliseconds a frame takes of late.
     pub fn measured(&self) -> Vec<f64> {
-        vec![f64::from((self.scale() * SIZE.0).round()), self.took]
+        vec![f64::from((self.scale() * SIZE.0).round()), self.pace.took()]
     }
 
     /// Whether the GPU draws the film, and its picture shows.
