@@ -252,6 +252,66 @@ fn popovers_nest_and_a_dialog_closes_them() {
     settle(&mut doc);
 }
 
+/// Each is opened from a button in another, all the way round, as they can be when they show before they're opened.
+#[test]
+fn popovers_opened_from_each_other_close_once_each() {
+    for (count, how) in (1..5).flat_map(|n| (0..5).map(move |how| (n, how))) {
+        let menus: String = (0..count)
+            .map(|i| {
+                let to = (i + 1) % count;
+                format!(
+                    "<div id='m{i}' popover style='left: 0; top: {}px'><button id='b{i}' popovertarget='m{to}'></button></div>",
+                    i * 30
+                )
+            })
+            .collect();
+        let doc = &mut page(&format!(
+            "<style>[popover] {{ display: flex; margin: 0; padding: 0; border: 0; width: 60px; height: 20px }}
+             button {{ width: 20px; height: 20px; padding: 0; border: 0 }}</style><dialog id='d'>x</dialog>{menus}"
+        ));
+        let open = |doc: &Document| -> Vec<usize> {
+            let shown = |i: &usize| doc.is_popover_open(id(doc, &format!("m{i}")));
+            (0..count).filter(shown).collect()
+        };
+        for i in 0..count {
+            click(doc, 5.0, i as f32 * 30.0 + 5.0);
+        }
+        assert_eq!(open(doc).len(), count, "{count} by {how}");
+        let (first, last) = (id(doc, "m0"), id(doc, &format!("m{}", count - 1)));
+        doc.events();
+        let mut events = match how {
+            0 => {
+                doc.input(
+                    U,
+                    Input::Nav {
+                        key: Key::Escape,
+                        down: true,
+                        shift: false,
+                    },
+                );
+                vec![]
+            }
+            1 => {
+                assert_eq!(doc.hide_popover(U, first), Change::Changed);
+                vec![]
+            }
+            2 => {
+                assert_eq!(doc.hide_popover(U, last), Change::Changed);
+                vec![]
+            }
+            3 => {
+                assert_eq!(doc.show_modal(U, id(doc, "d")), Change::Changed);
+                vec![]
+            }
+            _ => click(doc, 190.0, 190.0),
+        };
+        events.extend(settle(doc));
+        let closed = events.iter().filter(|e| **e == EventKind::Toggle { open: false });
+        assert_eq!(closed.count(), count, "{count} by {how}");
+        assert_eq!(open(doc), [0; 0], "{count} by {how}");
+    }
+}
+
 #[test]
 fn a_form_closes_its_dialog_with_its_buttons_value() {
     let mut doc = page(

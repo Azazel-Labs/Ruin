@@ -267,10 +267,15 @@ impl Document {
             return false;
         }
         self.close_popovers_in(user, node);
+        self.close_popover(user, node, back);
+        true
+    }
+
+    /// Closes open popover `node`, and none of those opened from it.
+    fn close_popover(&mut self, user: User, node: NodeId, back: bool) {
         let (_, had) = self.end_overlay(node);
         self.leave_overlay(node, false, if back { had } else { Focuses::default() });
         self.emit_overlay(user, node, EventKind::Toggle { open: false });
-        true
     }
 
     fn popover_kind(&self, node: NodeId) -> Option<PopoverKind> {
@@ -415,15 +420,26 @@ impl Document {
         }
     }
 
-    /// Hides the popovers opened from inside `node`, or from a button that is.
+    /// Hides the popovers opened from inside `node`, or from a button that is, and those opened from them, the topmost
+    /// first. Two may each be opened from a button in the other, so they're all found before any closes.
     fn close_popovers_in(&mut self, user: User, node: NodeId) {
-        let from = |doc: &Document, o: &Open| {
-            matches!(o.shown, Shown::Popover(PopoverKind::Auto | PopoverKind::Hint))
-                && o.node != node
-                && (doc.tree.is_inside(o.node, node) || o.invoker.is_some_and(|i| doc.tree.is_inside(i, node)))
-        };
-        while let Some(at) = self.overlays.open.iter().rposition(|o| from(self, o)) {
-            self.hide_popover_from(user, self.overlays.open[at].node, true);
+        let mut found = vec![node];
+        let mut next = 0;
+        while let Some(&from) = found.get(next) {
+            for o in &self.overlays.open {
+                if matches!(o.shown, Shown::Popover(PopoverKind::Auto | PopoverKind::Hint))
+                    && (self.tree.is_inside(o.node, from) || o.invoker.is_some_and(|i| self.tree.is_inside(i, from)))
+                    && !found.contains(&o.node)
+                {
+                    found.push(o.node);
+                }
+            }
+            next += 1;
+        }
+        let open = self.overlays.open.iter().rev().map(|o| o.node);
+        let closing: Vec<NodeId> = open.filter(|n| found[1..].contains(n)).collect();
+        for n in closing {
+            self.close_popover(user, n, true);
         }
     }
 
