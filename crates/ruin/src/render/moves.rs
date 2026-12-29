@@ -245,6 +245,12 @@ impl RenderCore {
         why
     }
 
+    /// Whether command `i`, a transform last drawn, zooms as `now`: a patch looks closer only when one does.
+    pub(crate) fn zoomed(&self, i: usize, now: &vector::Transform) -> bool {
+        let info = self.records.get(i).and_then(|r| self.xf_info.get(r.first as usize));
+        info.is_some_and(|info| moved_how(&info.local, now) & ZOOMED != 0)
+    }
+
     /// Whether any transform in `ranges` zoomed, for [`Self::outgrows_transform`], with those that changed in `moves`.
     fn any_zooms(
         &self,

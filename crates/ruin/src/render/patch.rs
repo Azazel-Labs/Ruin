@@ -575,8 +575,8 @@ impl RenderCore {
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
         // Most patches change only boxes and text: whether there's more is noted on the way, so that what looks for
-        // transforms, and for paths, needn't go over every command again to find none.
-        let (mut transforms, mut paths) = (false, 0usize);
+        // transforms that zoomed, and for paths, needn't go over every command again to find none.
+        let (mut zooms, mut paths) = (false, 0usize);
         for r in ranges {
             let mut end = r.end;
             for (i, cmd) in (r.start..).zip(list.cmds.get(r.clone()).unwrap_or_default()) {
@@ -586,7 +586,7 @@ impl RenderCore {
                         // Those inside it are drawn again too, however many they are.
                         paths = usize::MAX;
                     }
-                    Cmd::PushTransform(_) => transforms = true,
+                    Cmd::PushTransform(t) => zooms |= self.zoomed(i, t),
                     Cmd::Path { .. } => paths = paths.saturating_add(1),
                     _ => {}
                 }
@@ -640,7 +640,7 @@ impl RenderCore {
         if needed as u64 > self.capacity(Buffer::Colds) {
             return Err(RenderFallback::TrackRoom);
         }
-        if transforms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
+        if zooms && let Some(why) = self.outgrows_transform(list, ranges, Some) {
             return Err(why);
         }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
