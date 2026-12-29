@@ -39,11 +39,11 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Syntax:** `@charset`
 - **Viewport:** `zoom`
 - **Values:** `cross-origin()`, `ident()`, `referrer-policy()`
-- **Masking:** `clip`, `rect()`
 - **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
 - **Images:** `image()`
 - **Content:** `string()`
+- **Masking:** `rect()`
 - **Text decor:** `text-decoration-inset`
 - **Box:** `margin-trim`
 - **Counter styles:** `speak-as` (@counter-style)
@@ -308,18 +308,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `transform-interpolate()`: function
 - `transform-mix()`: function
 
-### Masking (9, 0 everywhere, 2 most, 0 half)
-
-- `clip`: property, **most** (in all four, not yet Baseline)
-- `rect()`: function, **most** (in all four, not yet Baseline)
-- `mask-border`: property
-- `mask-border-outset`: property
-- `mask-border-repeat`: property
-- `mask-border-slice`: property
-- `mask-border-source`: property
-- `mask-border-width`: property
-- `mask-border-mode`: property
-
 ### UI (8, 0 everywhere, 1 most, 5 half)
 
 - `resize`: property, **most** (in all four, not yet Baseline)
@@ -361,6 +349,17 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `target-counter()`: function
 - `target-counters()`: function
 - `target-text()`: function
+
+### Masking (8, 0 everywhere, 1 most, 0 half)
+
+- `rect()`: function, **most** (in all four, not yet Baseline)
+- `mask-border`: property
+- `mask-border-outset`: property
+- `mask-border-repeat`: property
+- `mask-border-slice`: property
+- `mask-border-source`: property
+- `mask-border-width`: property
+- `mask-border-mode`: property
 
 ### Text decor (6, 0 everywhere, 1 most, 0 half)
 
