@@ -155,6 +155,10 @@ typedef struct RuinSlice3d RuinSlice3d;
 typedef struct RuinKnot3d RuinKnot3d;
 typedef struct RuinMeshHit3d RuinMeshHit3d;
 typedef struct RuinTrail3d RuinTrail3d;
+typedef struct RuinSpread3d RuinSpread3d;
+typedef struct RuinRulers3d RuinRulers3d;
+typedef struct RuinTerrain3d RuinTerrain3d;
+typedef struct RuinTowers3d RuinTowers3d;
 typedef struct RuinOrbit3d RuinOrbit3d;
 typedef struct RuinOrbited3d RuinOrbited3d;
 typedef struct RuinCore RuinCore;
@@ -1583,6 +1587,64 @@ bool ruin_mesh3d_hit(const RuinMesh3d *mesh, RuinVec3 from, RuinVec3 way, RuinMe
 RuinCamera ruin_view_cube_camera(RuinCamera camera);
 bool ruin_view_cube_side(RuinCamera camera, float width, float height, float x, float y, RuinVec3 *out_way);
 
+typedef RuinVec3 (*RuinFlowAt3d)(RuinVec3 at, void *data);
+struct RuinSpread3d {
+    RuinVec3 middle;
+    RuinVec3 longest;
+    RuinVec3 second;
+    RuinVec3 shortest;
+};
+struct RuinRulers3d {
+    RuinVec3 min;
+    RuinVec3 max;
+    RuinVec3 least;
+    RuinVec3 most;
+    RuinStr x_name;
+    RuinStr y_name;
+    RuinStr z_name;
+    uint32_t ticks;
+};
+struct RuinTerrain3d {
+    float min_x;
+    float min_z;
+    float max_x;
+    float max_z;
+    const float *heights;
+    uint32_t points_x;
+    uint32_t points_z;
+    RuinVec3 sun;
+    float water;
+    float lines;
+    float sand;
+    float snow;
+    const uint32_t *colors;
+    size_t color_count;
+    bool wet;
+};
+struct RuinTowers3d {
+    RuinVec3 min;
+    RuinVec3 max;
+    const float *amounts;
+    uint32_t squares_x;
+    uint32_t squares_z;
+};
+RuinModel3d *ruin_shells3d_model(const RuinVec3 *points, size_t count, const float *shares, size_t share_count, float reach, const RuinColorScale *scale);
+RuinMesh3d *ruin_mesh3d_shell(RuinVec3 min, RuinVec3 max, uint32_t cells_x, uint32_t cells_y, uint32_t cells_z, float level, RuinAmountAt3d amount, void *data);
+bool ruin_spread3d_of(const RuinVec3 *points, size_t count, RuinSpread3d *out_spread);
+bool ruin_spread3d_holds(RuinSpread3d spread, RuinVec3 point, float share);
+RuinStatus ruin_view3d_spread(RuinDocument *doc, RuinSpread3d spread, float share);
+RuinMesh3d *ruin_mesh3d_tube(const RuinVec3 *points, size_t count, const float *radii, size_t radius_count, const uint32_t *colors, size_t color_count);
+RuinMesh3d *ruin_stream3d_mesh(RuinVec3 from, RuinVec3 min, RuinVec3 max, float radius, const RuinColorScale *scale, RuinFlowAt3d flow, void *data);
+RuinStatus ruin_rulers3d_fit(const RuinVec3 *points, size_t count, RuinRulers3d *rulers);
+RuinVec3 ruin_rulers3d_at(const RuinRulers3d *rulers, RuinVec3 amounts);
+RuinStatus ruin_view3d_rulers(RuinDocument *doc, const RuinRulers3d *rulers);
+RuinStatus ruin_view3d_shadows(RuinDocument *doc, const RuinRulers3d *rulers, const RuinVec3 *points, size_t count, float radius);
+RuinModel3d *ruin_terrain3d_model(const RuinTerrain3d *terrain);
+RuinStatus ruin_towers3d_count(const RuinVec3 *points, size_t count, RuinVec3 min, RuinVec3 max, uint32_t squares_x, uint32_t squares_z, float *out_amounts);
+RuinStatus ruin_view3d_towers(RuinDocument *doc, const RuinTowers3d *towers, const RuinColorScale *scale);
+RuinVec3 ruin_towers3d_top(const RuinTowers3d *towers, uint32_t x, uint32_t z);
+bool ruin_towers3d_hit(const RuinTowers3d *towers, RuinVec3 from, RuinVec3 way, uint32_t *out_x, uint32_t *out_z);
+
 RuinEdit ruin_gizmos_light_cone(RuinGizmos *gizmos, uint64_t id, RuinLightCone3d *light, const RuinHandleStyle *style, RuinLightCone3d *out_before);
 RuinEdit ruin_gizmos_frustum(RuinGizmos *gizmos, uint64_t id, RuinFrustum3d *seen, const RuinHandleStyle *style, RuinFrustum3d *out_before);
 RuinEdit ruin_gizmos_dial(RuinGizmos *gizmos, uint64_t id, RuinDial3d *dial, const RuinHandleStyle *style, RuinDial3d *out_before);
@@ -2750,6 +2812,10 @@ return {
         RuinSlice3d = { 32, 32 },
         RuinKnot3d = { 40, 40 },
         RuinMeshHit3d = { 40, 40 },
+        RuinSpread3d = { 48, 48 },
+        RuinRulers3d = { 104, 76 },
+        RuinTerrain3d = { 88, 68 },
+        RuinTowers3d = { 40, 36 },
         RuinOrbit3d = { 52, 52 },
         RuinOrbited3d = { 16, 16 },
         RuinSize = { 8, 8 },

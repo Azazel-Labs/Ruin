@@ -56,6 +56,7 @@ const LANGUAGES: [Language; 2] = [
             part("ByName.cs", Some("bind")),
             part("View3D.cs", Some("views3d")),
             part("Show3D.cs", Some("views3d")),
+            part("Charts3D.cs", Some("views3d")),
             part("Gizmos3D.cs", Some("views3d")),
             part("Drawing.cs", Some("gpu")),
             part("Narrator.cs", None),
