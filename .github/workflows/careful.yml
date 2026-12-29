@@ -275,7 +275,12 @@ jobs:
               cargo build --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
               wasm-bindgen --target web --no-typescript --out-dir target/web-app target/wasm32-unknown-unknown/release/ruin_web.wasm
             fi
-            cargo build --release --locked -p ruin-capi
+            # As a game ships it. Releases up to 0.220.1 don't have the command.
+            if grep -q '^library = ' .cargo/config.toml; then
+              cargo library --locked
+            else
+              cargo build --release --locked -p ruin-capi
+            fi
             cargo build --release --locked -p ruin --features cli,inspector --bin ruin
           done
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web library samples dependencies > "$RUNNER_TEMP/old.json"
