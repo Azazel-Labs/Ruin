@@ -458,6 +458,7 @@ func play() -> void:
 	await frames()
 	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
 	check("text fields", [view.set_text_fields(32.0, 16.0, 48.0), view.set_text_fields(32.0, 16.0, 1.0), view.set_text_fields(48.0)], [true, false, true])
+	await frames()
 
 	# What the page drew, as shapes.
 	var shapes := view.get_shapes()
