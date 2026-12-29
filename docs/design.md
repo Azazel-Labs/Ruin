@@ -3536,8 +3536,8 @@ differences, not a claim of complete browser compatibility. The
   supported in `@position-try`, where browsers count from the positioned element (a
   warning says to set a registered custom property to them and read it there with `var()`).
 - **`random()` and `random-item()`:** the number is worked out from its key, the property and the element's place in the document's
-  storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. An infinite
-  range or step doesn't come out as the standard says, two calls of a function on one element share the numbers that
+  storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. `random()`s nest
+  in each other as deep as other math, 32 times. Two calls of a function on one element share the numbers that
   the body draws, and an unregistered custom property's are drawn where it's read (register it for one number that
   children share). Neither is supported in `@position-try`.
 - **`@function`, `if()`, `inherit()` and `attr()`:** they aren't supported in `@position-try` (a warning says so), nor is

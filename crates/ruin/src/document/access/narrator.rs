@@ -50,7 +50,7 @@ pub struct Spoken {
 /// let mut narrator = Narrator::default();
 /// assert_eq!(narrator.update(&doc, User::FIRST)[0].text, "Settings");
 ///
-/// doc.focus_next(User::FIRST, false);
+/// doc.focus_next(User::FIRST, Toward::Next);
 /// doc.update(size);
 /// assert_eq!(narrator.update(&doc, User::FIRST)[0].text, "Sound, group, Music, slider, 70");
 /// ```

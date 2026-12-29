@@ -64,6 +64,11 @@ mod area {
         pub(super) fn extent(&self) -> (f32, f32) {
             match *self {}
         }
+
+        /// Nor this
+        pub(super) fn whole(&self) -> Option<(f32, f32)> {
+            match *self {}
+        }
     }
 }
 
@@ -999,18 +1004,27 @@ impl FloatContext {
             return (least > 0.0).then_some(least);
         };
         let top = placed.y - min_y;
+        let across = |(left, right): (f32, f32)| match direction {
+            FloatDirection::Left => right,
+            FloatDirection::Right => placed.width - left,
+        };
+        // Beside as many shapes as there may be stretches, each has one, as wide as it is at its widest.
+        let (starts, ends) = area.extent();
+        if step >= to - from
+            && (from <= top + starts && to >= top + ends)
+            && let Some(whole) = area.whole()
+        {
+            push(from, to - BAND_GAP, across(whole));
+            return (least > 0.0).then_some(least);
+        }
         let first = floor(from / step) as usize;
         let past = ceil(to / step) as usize;
         let mut gap = false;
         for k in first..past {
             let (start, end) = (k as f32 * step, (k + 1) as f32 * step);
             // Only what's between them of a tall stretch, which may be little of the shape.
-            if let Some((left, right)) = area.reach(start.max(from) - top, end.min(to) - top) {
-                let reach = match direction {
-                    FloatDirection::Left => right,
-                    FloatDirection::Right => placed.width - left,
-                };
-                push(start, end - BAND_GAP, reach);
+            if let Some(reach) = area.reach(start.max(from) - top, end.min(to) - top) {
+                push(start, end - BAND_GAP, across(reach));
             } else {
                 gap = true;
             }

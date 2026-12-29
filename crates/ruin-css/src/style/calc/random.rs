@@ -1,13 +1,15 @@
 //! `random()`: a number between two others that's chosen once and stays chosen. As `sibling-index()`'s are, a
-//! declaration with one is kept as written, and each element's cascade puts math that comes to its number in its place.
+//! declaration with one is kept as written, and each element's cascade puts its number in place of its key.
 //!
 //! Which number is worked out, not drawn: from the name a value is shared by, the property and the element, whichever
 //! of them its first argument names. So it's the same after every restyle, in a fresh frame, and each time the page
 //! opens, with nothing to remember.
 
+use super::Ty;
 use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, name_eq, name_value, tokenize};
+use crate::style::values::Input;
 
 /// Which of the values that could be shared a `random()` shares.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,7 +55,7 @@ impl Key {
         }
         if matches!(first.tok, Tok::Ident(w) if name_eq(w, "fixed")) {
             let at = toks.iter().position(|t| t.tok == first.tok)?;
-            let mut input = crate::style::values::Input::new(&toks[at + 1..]);
+            let mut input = Input::new(&toks[at + 1..]);
             let n = input.number()?;
             key.fixed = Some(n).filter(|n| input.at_end() && (0.0..=1.0).contains(n));
             return key.fixed.is_some().then_some(key);
@@ -83,10 +85,8 @@ impl Key {
 
     /// Its number, from 0 up to 1 but not 1.
     fn base(&self, at: Place) -> f64 {
-        // 20 bits, which `f32` holds with room to spare.
-        const STEPS: u32 = 1 << 20;
         if let Some(n) = self.fixed {
-            return f64::from(n).min(f64::from(STEPS - 1) / f64::from(STEPS));
+            return f64::from(below_one(n));
         }
         let mut h = hash(self.name.as_deref().unwrap_or_default());
         for (on, part) in [
@@ -102,6 +102,14 @@ impl Key {
         }
         (h >> 44) as f64 / f64::from(STEPS)
     }
+}
+
+/// How many numbers there are from 0 to 1: 20 bits, which `f32` holds with room to spare.
+const STEPS: u32 = 1 << 20;
+
+/// `n`, or the greatest below 1.
+fn below_one(n: f32) -> f32 {
+    n.min((STEPS - 1) as f32 / STEPS as f32)
 }
 
 /// Spreads `x`'s bits over all of them (SplitMix64's last step), so that elements one after another get numbers that
@@ -160,16 +168,26 @@ fn arguments(toks: &[Token<'_>], ends: &[usize], open: usize) -> Option<(Key, Ve
     ((2..=3).contains(&parts.len()) && parts.iter().all(given)).then_some((key, parts))
 }
 
-/// Whether the tokens of a declaration's value have a `random()`, checking its arguments: `None` if they aren't right.
-/// One with a `var()` or the like in it is checked once that's known.
+/// How deep `random()`s may be in each other: as deep as math that comes to one value may nest.
+const NESTED: usize = super::NESTING as usize;
+
+/// Whether the tokens of a declaration's value have a `random()`, checking its arguments: `None` if they aren't right,
+/// or nest too deep. One with a `var()` or the like in it is checked once that's known.
 pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
     let mut found = false;
+    // Where those end that the token is in.
+    let mut open: Vec<usize> = Vec::new();
     for (i, t) in toks.iter().enumerate() {
         if is_random(t.tok) {
             found = true;
+            while open.last().is_some_and(|&end| end < i) {
+                open.pop();
+            }
+            open.push(ends[i]);
+            (open.len() <= NESTED).then_some(())?;
             let substituted = toks[i + 1..ends[i]]
                 .iter()
-                .any(|t| matches!(t.tok, Tok::Function(f) if !super::is_math(f) && !is_random(t.tok)));
+                .any(|t| matches!(t.tok, Tok::Function(f) if !super::is_math(f)));
             if !substituted {
                 arguments(toks, ends, i)?;
             }
@@ -178,55 +196,77 @@ pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
     Some(found)
 }
 
-/// `text` with each `random()` as math that comes to its number, or `None` if it has none, or one with arguments that
-/// aren't right (which is then no value of any property). `place` is where the first is, and is moved on past them;
-/// `element` says whether one is the element's own.
+/// `text` with each `random()`'s key the number it comes to (`random(fixed 0.5, 1px, 9px)`), which math can work out
+/// ([`Parser::random`]). `None` if it has none, or one with arguments that aren't right, which is then no value of any
+/// property. `place` is where the first is, and is moved on past them; `element` says whether one is the element's own.
 pub(crate) fn replace(text: &str, place: &mut Place, element: &mut bool) -> Option<String> {
     if !uses(text) {
         return None;
     }
     let toks = tokenize(text);
     let ends = components::ends(&toks)?;
+    in_value(&toks, &ends)?;
     let mut out = String::with_capacity(text.len() * 2);
     let mut last = 0;
-    let mut i = 0;
-    while i < toks.len() {
-        if !is_random(toks[i].tok) {
-            i += 1;
+    // One in another's arguments comes after it, and is numbered after it.
+    for (i, t) in toks.iter().enumerate() {
+        // What a key has in it is worked out with the key.
+        if !is_random(t.tok) || (t.span.start as usize) < last {
             continue;
         }
         let (key, parts) = arguments(&toks, &ends, i)?;
         *element |= key.element;
         let base = key.base(*place);
         place.index += 1;
-        // An argument may have a `random()` of its own.
-        let mut part = |k: usize| -> String {
-            let (a, b) = parts[k];
-            let text = crate::style::function::span_text(text, crate::style::function::trim(&toks[a..b]));
-            replace(text, place, element).unwrap_or_else(|| text.to_owned())
-        };
-        let (min, max) = (part(0), part(1));
-        out.push_str(&text[last..toks[i].span.start as usize]);
-        // A step that isn't more than none is as if there were none.
-        let stepped = parts.get(2).is_some_and(|&(a, b)| {
-            !matches!(crate::style::function::trim(&toks[a..b]),
-                [t] if matches!(t.tok, Tok::Number(n) | Tok::Percentage(n) | Tok::Dimension(n, _) if n <= 0.0))
-        });
-        out.push_str(&if stepped {
-            let step = part(2);
-            // One of the steps that fit, each as likely; one that nearly fits does.
-            format!(
-                "calc(min(max({min}, {max}), ({min}) + round(down, {base} * (round(down, max({min}, {max}) - ({min}) \
-                 + ({step}) / 1000, {step}) + ({step})), {step})))"
-            )
-        } else {
-            format!("calc(({min}) + {base} * (max({min}, {max}) - ({min})))")
-        });
-        last = toks[ends[i]].span.end as usize;
-        i = ends[i] + 1;
+        out.push_str(&text[last..t.span.end as usize]);
+        out.push_str(&format!("fixed {base}, "));
+        last = toks[parts[0].0].span.start as usize;
     }
     out.push_str(&text[last..]);
     Some(out)
+}
+
+/// The number that's `base` of the way from `min` to `max`, 0 for `min` and close to 1 for `max`: one of the steps that
+/// fit when there's a `step`, each as likely. NaN when one of them is, or `max` is infinite.
+pub(super) fn pick(min: f64, max: f64, step: Option<f64>, base: f64) -> f64 {
+    if min.is_nan() || max.is_nan() || step.is_some_and(f64::is_nan) {
+        return f64::NAN;
+    }
+    if min.is_infinite() {
+        return min;
+    }
+    let range = max.max(min) - min;
+    if range.is_infinite() {
+        return f64::NAN;
+    }
+    match step {
+        // One that isn't more than none is as if there were none.
+        Some(f64::INFINITY) => min,
+        Some(step) if step > 0.0 => {
+            // One that nearly fits does.
+            let fit = ((range + step / 1000.0) / step).floor();
+            (min + (base * (fit + 1.0)).floor() * step).min(max.max(min))
+        }
+        _ => min + base * range,
+    }
+}
+
+impl super::Parser {
+    /// A `random()`'s arguments, its key a number ([`replace`]).
+    pub(super) fn random(&mut self, args: &mut Input<'_, '_>) -> Option<Ty> {
+        let mut key = args.until_comma();
+        if !key.eat_ident("fixed") {
+            return None;
+        }
+        let base = key.number().filter(|n| (0.0..=1.0).contains(n))?;
+        key.at_end().then_some(())?;
+        let (n, ty) = self.same(args)?;
+        (2..=3).contains(&n).then_some(())?;
+        // After the others, so that one in the first of another's arguments needs no deeper a stack.
+        self.push(super::Op::Num(below_one(base)));
+        self.push(super::Op::Random(n == 3));
+        Some(ty)
+    }
 }
 
 /// Whether `decl` is kept as written for a `random()` in it.

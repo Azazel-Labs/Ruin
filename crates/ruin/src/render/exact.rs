@@ -126,7 +126,7 @@ impl Build {
     pub(crate) fn clip_path(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
         let xf = self.xf();
         let units = self.units();
-        match exact_clip_snapped(c, &xf, &units) {
+        match exact_clip_snapped(c, &xf, &units, &mut self.programs.cuts) {
             Some(e) => {
                 // Its programs are made for some scales (see `Build::keep_edge_scales`).
                 if e.has_programs() {

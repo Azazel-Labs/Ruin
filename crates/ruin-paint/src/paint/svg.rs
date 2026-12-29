@@ -8,6 +8,7 @@ mod bounds;
 mod marker;
 mod text;
 
+pub(crate) use bounds::Boxes;
 use bounds::*;
 pub(crate) use text::*;
 
@@ -86,6 +87,8 @@ pub(crate) struct Parsed {
     fit: Option<([f32; 2], bool)>,
     /// A shape's bounds in user units (x0, y0, x1, y1), which `objectBoundingBox` gradients are fractions of.
     bbox: Option<[f32; 4]>,
+    /// What a line along its path covers: the line it was last asked for with, and its bounds.
+    lined: Option<(Stroke, Option<[f32; 4]>)>,
     /// A `linearGradient`'s or `radialGradient`'s own attributes.
     gradient: Option<GradientDef>,
     /// A gradient `stop`'s offset, 0 to 1.
@@ -397,6 +400,7 @@ fn parse(tag: &str, attrs: &[(&str, &str)], hash: u64, basis: [f32; 2], geo: Geo
         role,
         exact,
         bbox: path.as_deref().and_then(path_bounds),
+        lined: None,
         gradient,
         offset,
         path_length: (role == Role::Shape)
@@ -1048,15 +1052,19 @@ impl Builder<'_> {
         if matches!(style.clip_path, ClipPathValue::None) && self.track(node, Animatable::ClipPath).is_none() {
             return false;
         }
-        // The bounds, for what needs them: nothing in the viewport's box does.
-        let boxed = match &style.clip_path {
-            _ if self.track(node, Animatable::ClipPath).is_some() => true,
-            ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => *b != GeometryBox::View,
-            _ => false,
+        // The bounds, for what needs them: nothing in the viewport's box does, and only the stroke's box has strokes.
+        let needs = match &style.clip_path {
+            _ if self.track(node, Animatable::ClipPath).is_some() => Needs::Stroke,
+            ClipPathValue::Shape(_, b) | ClipPathValue::Box(b) => match b.of_svg() {
+                GeometryBox::View => Needs::Nothing,
+                GeometryBox::Fill => Needs::Fill,
+                _ => Needs::Stroke,
+            },
+            _ => Needs::Nothing,
         };
-        let bounds = match boxed {
-            true => self.svg_bounds(root, node, p, basis, via, depth, true),
-            false => None,
+        let bounds = match needs {
+            Needs::Nothing => None,
+            needs => self.svg_bounds(root, node, p, basis, via, depth, needs == Needs::Stroke),
         };
         let reference = |b: GeometryBox| match b.of_svg() {
             GeometryBox::View => Some(Rect::new(0.0, 0.0, basis[0], basis[1])),

@@ -115,6 +115,9 @@ const CASES: &[&str] = &[
     "<div style='display:grid;align-items:baseline;grid-template-columns:auto 1fr'>base<button id=b style='height:60px;width:80px'>one</button></div>\tb|text|one two three four\t|update\tb|text|x\t|update\tb|style|height:90px;width:80px\t|update",
     "<div style='display:grid;align-items:baseline;grid-template-columns:auto 1fr'><b id=a>base</b><div><div id=f style='float:left'>text</div>beside</div></div>\ta|text|a much longer text than it had\t|update\t|width|120\t|update\tf|text|x\t|update\t|width|420\t|update\tf|style|float:left;height:50px\t|update",
     "<div style='display:grid;align-items:baseline;grid-template-columns:50% 1fr;float:left'><b id=a style='font-size:30px'>X</b><div><i id=f style='float:left;width:30px;height:20px'></i>one two three</div></div>\tf|style|float:left;width:90px;height:20px\t|update\ta|text|wider than it was\t|update\t|width|90\t|update\t|width|420\t|update",
+    // What's added to something hidden, or moved into it, isn't on the page yet.
+    "<div id=e1></div><section id=e12 style='display:none'>office</section><p>below</p>\te12|add|<li>50%</li>\t|update\te1|text|50%\t|update\te12|style|\t|update",
+    "<div id=e1></div><section id=e12 style='display:none'><p>x</p></section><ul><li id=l>one</li><li>two</li></ul>\tl|move|e12|0\t|update\te1|text|50%\t|update\te12|style|\t|update\tl|text|changed\t|update",
 ];
 
 #[test]

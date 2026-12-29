@@ -142,6 +142,11 @@ pub fn ui(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     }
 }
 
+thread_local! {
+    /// The components the `ui!` being read lists, which are the app's own even when Ruin has a widget of that name.
+    static LISTED: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) };
+}
+
 /// `$crate; ui, doc, parent; [vars] use [components] items`
 struct Input {
     krate: TokenStream,
@@ -309,6 +314,7 @@ impl Parse for Input {
                 components.insert(c.to_string());
             }
         }
+        LISTED.set(components.clone());
         let items = parse_items(input)?;
         Ok(Input {
             krate,
@@ -394,6 +400,10 @@ impl Parse for Item {
         }
         let name: Ident = input.parse()?;
         let n = name.to_string();
+        // The app's own first, so that a widget Ruin gets later takes no name from it.
+        if input.peek(syn::token::Paren) && LISTED.with_borrow(|l| l.contains(&n)) {
+            return parse_component(input, name.into(), true);
+        }
         // A widget's classes are named in its call, so `button.x` is the plain element where `button(..)` is the
         // widget. `table` and `option` are the widgets only when they're given values.
         let element = TAGS.contains(&n.as_str())

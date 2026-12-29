@@ -57,6 +57,52 @@ impl Rng {
     }
 }
 
+/// A clip too long for a mask is cut into a program once, however often it's opened and wherever it's moved, and so is
+/// one with too many edges side by side to make one, which draws from its mask.
+#[test]
+fn a_long_clip_is_cut_once_for_all_it_clips() {
+    use crate::paint::edges::CUT;
+    for (edges, exact) in [(40, true), (1000, false)] {
+        let zigzag: String = (0..edges)
+            .map(|k| format!("L{} {}", k * 2100 / edges, k % 2 * 20))
+            .collect();
+        let page = |uses: usize| {
+            format!(
+                "<svg width='80' height='80'><clipPath id='c'><path d='M0 0{zigzag}L2100 60L0 60Z'/></clipPath>{}</svg>",
+                (0..uses)
+                    .map(|k| {
+                        let x = k % 7 * 10;
+                        format!(
+                            "<g transform='translate({x})'><rect clip-path='url(#c)' width='9' height='70' fill='red' /></g>"
+                        )
+                    })
+                    .collect::<String>()
+            )
+        };
+        let cut = |uses: usize| {
+            let before = CUT.get();
+            let (list, image) = draw(&page(uses), "", 80.0, 80.0);
+            assert_eq!(
+                list.cmds.iter().filter(|c| matches!(c, Cmd::PushClipPath(_))).count(),
+                uses
+            );
+            (CUT.get() - before, image)
+        };
+        assert_eq!((cut(1).0, cut(100).0), (1, 1), "{edges} edges");
+        // Each is as it is made on its own.
+        let (list, _) = draw(&page(8), "", 80.0, 80.0);
+        let mut cuts = cpu::Cuts::default();
+        for c in &list.cmds {
+            let Cmd::PushClipPath(c) = c else { continue };
+            let alone = cpu::exact_clip(c, &cpu::Xf::IDENTITY);
+            let kept = cpu::exact_clip_snapped(c, &cpu::Xf::IDENTITY, &edges::Units::Drawn, &mut cuts);
+            assert_eq!(alone.is_some(), exact, "{edges} edges");
+            let parts = |e: Option<cpu::ExactClip<'_>>| e.map(|e| (e.parts().collect::<Vec<_>>(), e.bounds()));
+            assert_eq!(parts(alone), parts(kept));
+        }
+    }
+}
+
 /// A clip's exact parts covered a run of pixels at a time ([`cpu::exact_coverage_run`]) cover each as it's
 /// covered alone ([`cpu::exact_coverage`]), bit for bit: polygons, circles and ellipses, rounded boxes turned and
 /// not, alone and combined, moved, scaled and turned, the pixels in runs with gaps.

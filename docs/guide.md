@@ -2830,9 +2830,9 @@ ui! { &mut ui, &mut doc, app; [open, sun, saving]
 A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,
 the page, the parent and its arguments, that builds into the parent and returns the element its children go
 into. `ui!` calls it by its path (`parts::card("Quests", gold)`), or by its bare name once it's listed after the
-values (`[gold] use [card]`), and it takes children and a `=> handler` as an element does. Plain elements take
-handlers for more than activation, and declarations of their style, checked as they compile as `css!` checks a
-sheet:
+values (`[gold] use [card]`), which goes before a widget of that name. It takes children and a `=> handler` as an
+element does. Plain elements take handlers for more than activation, and declarations of their style, checked as
+they compile as `css!` checks a sheet:
 
 ```rust
 use ruin::widgets::{Ui, percent, ui};

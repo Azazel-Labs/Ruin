@@ -119,8 +119,8 @@ use popups::Popups;
 /// - Components of the app's own: a function `fn card(ui: &mut Ui, doc: &mut Document, parent: NodeId, ..) ->
 ///   NodeId` that builds into `parent` (with `ui!` of its own, say) and returns what its children go into. It's
 ///   called by its path, `parts::card("Quests", gold)`, or by its bare name once it's listed after the values:
-///   `[gold] use [card]`. A value of the page's given to one is passed as a clone. Children and `=> handler`
-///   follow it as they do an element.
+///   `[gold] use [card]`, which goes before a widget of that name. A value of the page's given to one is passed as
+///   a clone. Children and `=> handler` follow it as they do an element.
 /// - `on:event = handler` on a plain element runs the handler for each of those events that comes to it or up
 ///   to it from inside, and stops it there: `on:press`, `on:release`, `on:drag`, `on:key`, `on:text`,
 ///   `on:focus`, `on:edit`, `on:submit`, `on:contextmenu`, `on:wheel` and the drag-and-drop events
