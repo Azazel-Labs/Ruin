@@ -47,17 +47,15 @@ fn has_dxc(folders: impl IntoIterator<Item = PathBuf>) -> bool {
 }
 
 fn warning(blend: Blend) -> String {
-    let (feature, or) = match blend {
-        Blend::Srgb => (
-            "precompiled",
-            ", or make the renderer with Renderer::new_in_background and show something else until it's ready",
-        ),
-        Blend::Linear => ("precompiled-linear", ""),
+    let (feature, make) = match blend {
+        Blend::Srgb => ("precompiled", "new_in_background"),
+        Blend::Linear => ("precompiled-linear", "with_blend_in_background"),
     };
     format!(
         "ruin: compiling the shaders for Direct3D 12 with FXC, the old compiler Windows has, which can take minutes, and \
          this call waits for it. Turn on ruin's feature `{feature}`, which compiles them as your program builds, and make \
-         the device with ruin::gpu::wanted_features{or}"
+         the device with ruin::gpu::wanted_features, or make the renderer with Renderer::{make} and show something else \
+         until it's ready"
     )
 }
 
@@ -89,8 +87,8 @@ mod tests {
     #[test]
     fn the_warning_names_what_helps() {
         let srgb = warning(Blend::Srgb);
-        assert!(srgb.contains("`precompiled`") && srgb.contains("new_in_background"));
+        assert!(srgb.contains("`precompiled`") && srgb.contains("::new_in_background"));
         let linear = warning(Blend::Linear);
-        assert!(linear.contains("`precompiled-linear`") && !linear.contains("new_in_background"));
+        assert!(linear.contains("`precompiled-linear`") && linear.contains("::with_blend_in_background"));
     }
 }

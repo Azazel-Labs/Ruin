@@ -321,6 +321,24 @@ fn a_change_to_one_page_leaves_the_others() {
     assert!(scene.wrote_with_a_page(camera));
 }
 
+/// A page shows before all of Ruin's shaders have compiled. One that comes to need another, as a curved clip path does,
+/// stays as it was until that's done.
+#[test]
+fn a_page_stays_while_another_shader_compiles() {
+    let mut scene =
+        scene("<style>.curved { clip-path: path('M 0 0 H 20 V 20 Q 0 20 0 0') }</style><div id=\"solid\"></div>");
+    scene.expect(&[((14, 14), [255, 128, 0]), ((5, 22), [255, 128, 0]), ((46, 46), SCENE)]);
+    let mut page = scene.app.world_mut().get_mut::<RuinPage>(scene.page).expect("the page");
+    page.set_class("solid", "curved", true);
+    let start = Instant::now();
+    while scene.at(5, 22) != SCENE {
+        scene.app.update();
+        assert_eq!(scene.at(18, 10), [255, 128, 0], "the page went away");
+        assert!(start.elapsed() < Duration::from_secs(90), "it's never clipped");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Glass sees the pages under it and the scene, and a page over it is as it would be alone.
 #[test]
 fn glass_sees_the_pages_under_it() {

@@ -3288,7 +3288,8 @@ Colors blend in sRGB, as in a browser. To blend in linear light instead, as most
 renderer with `Renderer::with_blend(&device, format, Blend::Linear)`, for an sRGB format or a float one that holds
 linear light. It can then draw straight into a scene's texture. What's see-through and light text come out lighter than
 in a browser; solid colors, gradients, blend modes and the filters that change colors are the same. A backdrop color
-you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
+you clear to and what you draw into a canvas are linear light too. `Renderer::with_blend_in_background` compiles its
+shaders on another thread, as `Renderer::new_in_background` does. On the CPU, `ruin::paint::cpu::render_blended`
 draws the same.
 
 When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits

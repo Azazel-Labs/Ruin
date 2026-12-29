@@ -72,8 +72,8 @@ fn holds_light(format: wgpu::TextureFormat) -> bool {
     holds_hdr(format) || format.is_srgb()
 }
 
-/// Starts compiling what draws pages into pictures of `formats`, and takes what's done. It's on another thread, as Ruin's other
-/// shaders are, and pages show once it's done.
+/// Starts compiling what draws pages into pictures of `formats`, and takes what's done. It's on another thread, beside Ruin's
+/// other shaders, and pages show once it's done.
 pub(super) fn compile(
     gpu: &mut Gpu,
     formats: impl Iterator<Item = wgpu::TextureFormat>,
@@ -145,7 +145,10 @@ fn draw(view: ViewQuery<CameraView>, mut pages: ResMut<Pages>, gpu: Res<Gpu>, mu
         .filter_map(|(&(page, _), p)| {
             let panel = p.panel.as_ref()?;
             let ours = panel.camera.is_none_or(|c| c == entity.id()) && panel.layers.intersects(layers);
-            let renderer = p.renderer.as_mut().filter(|_| ours && p.kind == Kind::World)?;
+            if !ours || p.kind != Kind::World || p.waits() {
+                return None;
+            }
+            let renderer = p.renderer.as_mut()?;
             let view = see(panel, camera, main_pass.map(|m| m.0))?;
             let far = eye.distance_squared(panel.at.translation());
             Some((p.order, far, page, renderer, view))

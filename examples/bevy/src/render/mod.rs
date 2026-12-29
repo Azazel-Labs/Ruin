@@ -18,6 +18,7 @@ use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::platform::cell::SyncCell;
 use bevy::platform::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::camera::ExtractedCamera;
@@ -27,8 +28,6 @@ use bevy::render::sync_world::MainEntity;
 use bevy::render::texture::GpuImage;
 use bevy::render::view::{ExtractedView, ResolvedCompositingSpace, ViewTarget};
 use bevy::render::{ExtractSchedule, MainWorld, Render, RenderStartup, RenderSystems};
-use bevy::tasks::futures::check_ready;
-use bevy::tasks::{AsyncComputeTaskPool, Task};
 use ruin::document::RenderNote;
 use ruin::gpu::Renderer;
 use ruin::paint::Blend;
@@ -233,11 +232,10 @@ impl Gpu {
     }
 }
 
-/// The first renderer of a format, which the pages' are siblings of. It compiles Ruin's shaders, which takes seconds
-/// with some drivers, so it's made on another thread, and pages show once it's done.
+/// The first renderer of a format, which the pages' are siblings of. It compiles Ruin's shaders on another thread, which
+/// takes seconds with some drivers, and each page shows once those it needs are done ([`Page::waits`]).
 enum First {
     None,
-    Making(Task<Renderer>),
     Made(Box<Renderer>),
     /// The device can't run Ruin's shader.
     Unsupported,
@@ -249,7 +247,7 @@ impl Gpu {
         if deep { DEEP_FORMAT } else { format(self.blend) }
     }
 
-    /// The first of the renderers of a kind, for a page's to be a sibling of: none while the shaders compile.
+    /// The first of the renderers of a kind, for a page's to be a sibling of: none on a device that can't run them.
     fn first(&mut self, kind: Kind, device: &RenderDevice, adapter: &RenderAdapter) -> Option<&Renderer> {
         let (format, blend) = match kind {
             Kind::World => (format(Blend::Srgb), Blend::Srgb),
@@ -270,20 +268,8 @@ impl Gpu {
                 *first = First::Unsupported;
                 return None;
             }
-            let samples = ruin::gpu::samples3d_supported(adapter, device.wgpu_device());
-            let device = device.wgpu_device().clone();
-            *first = First::Making(AsyncComputeTaskPool::get().spawn(async move {
-                let start = Instant::now();
-                let renderer = Renderer::with_blend(&device, format, blend);
-                let seconds = start.elapsed().as_secs_f32();
-                info!("Ruin's shaders compiled for {format:?} in {seconds:.1} s");
-                renderer.set_samples3d_supported(samples);
-                renderer
-            }));
-        }
-        if let First::Making(task) = first
-            && let Some(renderer) = check_ready(task)
-        {
+            let renderer = compiling(device.wgpu_device(), format, blend);
+            renderer.set_samples3d_supported(ruin::gpu::samples3d_supported(adapter, device.wgpu_device()));
             *first = First::Made(Box::new(renderer));
         }
         match first {
@@ -291,6 +277,29 @@ impl Gpu {
             _ => None,
         }
     }
+}
+
+/// A renderer whose shaders compile on another thread, which logs how long that took.
+#[cfg(not(target_arch = "wasm32"))]
+fn compiling(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
+    let start = Instant::now();
+    // On OpenGL they compile once a page asks for them, and this hears nothing of it.
+    let told = device.adapter_info().backend != wgpu::Backend::Gl;
+    let first = std::cell::Cell::new(true);
+    Renderer::with_blend_in_background(device, format, blend, move || {
+        let seconds = start.elapsed().as_secs_f32();
+        match first.replace(false) {
+            _ if !told => {}
+            true => info!("Ruin's shaders for most pages compiled for {format:?} in {seconds:.1} s"),
+            false => info!("All of Ruin's shaders compiled for {format:?} in {seconds:.1} s"),
+        }
+    })
+}
+
+/// A browser compiles them on a thread of its own, whoever asks.
+#[cfg(target_arch = "wasm32")]
+fn compiling(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
+    Renderer::with_blend(device, format, blend)
 }
 
 /// Bevy has a new device, at the start or after losing one: what was on the last goes, and pages are drawn anew from
@@ -345,6 +354,11 @@ fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Loc
 }
 
 impl Page {
+    /// Whether the shaders it needs are still compiling, which drawing it would wait for.
+    fn waits(&self) -> bool {
+        (self.renderer.as_ref()).is_some_and(|r| !r.ready_for(&self.mirror.list))
+    }
+
     /// Takes the last change of a document shown at `place`.
     fn take(&mut self, drawn: &mut Drawn, place: Option<Place>, order: i32) {
         self.order = order;
@@ -500,7 +514,12 @@ fn prepare(
         page.dirty |= page.shows_change(&textures);
         let Some(renderer) = &page.renderer else { continue };
         if let Some(camera) = page.camera.and_then(|c| cameras.0.get_mut(&c)) {
-            camera.shown.push((*panel, page.order, *entity));
+            let shown = (*panel, page.order, *entity);
+            // It shows once the shaders it needs have compiled.
+            if page.waits() && !camera.drawn.contains(&shown) {
+                continue;
+            }
+            camera.shown.push(shown);
             camera.glass |= reads_under(renderer);
         }
     }
@@ -538,7 +557,11 @@ fn share_texture(
     // Pages that have read an HDR picture stay deep, so glass that comes and goes (on hover, say) doesn't start them over.
     // Until the shaders have compiled for that format too, they're drawn as they were.
     let deep = camera.hdr && (camera.deep || camera.glass);
-    camera.deep = deep && gpu.first(Kind::Deep, device, adapter).is_some();
+    camera.deep = deep
+        && gpu.first(Kind::Deep, device, adapter).is_some_and(|first| {
+            let page = |&(panel, _, entity): &Shown| pages.get(&(entity, panel));
+            camera.deep || (camera.shown.iter().filter_map(page)).all(|p| first.ready_for(&p.mirror.list))
+        });
     let (size, origin) = (rect.size(), rect.min);
     let (size, origin) = ((size.x, size.y), (origin.x, origin.y));
     for &(panel, _, entity) in &camera.shown {
@@ -603,13 +626,18 @@ fn draw(
     let device = device.wgpu_device();
     let encoder = context.command_encoder();
     let pages = pages.0.get();
+    // A page that was drawn may have come to need a shader that's still compiling. The texture stays as it was until then,
+    // or, where it's drawn anew all the same, goes without that page.
+    let waits = |shown: &&Shown| pages.get(&(shown.2, shown.0)).is_some_and(Page::waits);
+    let held = !shared.glass && shared.shown.iter().filter(waits).any(|p| shared.drawn.contains(p));
     let mut stale = shared.glass || shared.drawn != shared.shown;
-    for &(panel, _, page) in &shared.shown {
-        stale |= pages
-            .get_mut(&(page, panel))
-            .is_some_and(|p| std::mem::take(&mut p.dirty));
+    if !held {
+        for &(panel, _, page) in &shared.shown {
+            let page = pages.get_mut(&(page, panel)).filter(|p| !p.waits());
+            stale |= page.is_some_and(|p| std::mem::take(&mut p.dirty));
+        }
     }
-    if stale {
+    if stale && !held {
         if shared.glass {
             let under = Pass {
                 step: Step::Under,
@@ -624,7 +652,8 @@ fn draw(
         // The first page clears the texture, unless the scene is in it, and each of the others is drawn over what's there.
         let mut backdrop = (!shared.glass).then_some(wgpu::Color::TRANSPARENT);
         for &(panel, _, page) in &shared.shown {
-            if let Some(renderer) = pages.get_mut(&(page, panel)).and_then(|p| p.renderer.as_mut()) {
+            let page = pages.get_mut(&(page, panel)).filter(|p| !p.waits());
+            if let Some(renderer) = page.and_then(|p| p.renderer.as_mut()) {
                 renderer.set_backdrop(backdrop.take());
                 renderer.render(encoder, &target.view);
             }

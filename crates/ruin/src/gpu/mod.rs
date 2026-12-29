@@ -25,6 +25,7 @@ use crate::Change;
 use std::ops::Range;
 
 mod backdrop;
+mod background;
 pub(crate) mod capture;
 mod external;
 mod fx;
@@ -53,7 +54,7 @@ mod world;
 mod zones;
 
 pub use crate::paint::Blend;
-use crate::paint::{DisplayList, NodeId};
+use crate::paint::NodeId;
 use crate::render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 
 use fx::FX_GLOBALS_SIZE;
@@ -357,19 +358,10 @@ impl Renderer {
     /// drawn straight into a scene's texture: `format` must hold linear light then, as an sRGB format does (the GPU
     /// encodes what's written) or a float one. What's half see-through and the edges of text come out lighter, and
     /// blurs are of light; colors, gradients, blend modes and the filters that change colors are what they are in
-    /// sRGB. Each is compiled apart.
+    /// sRGB. Each is compiled apart, and [`Renderer::with_blend_in_background`] doesn't wait for that.
     pub fn with_blend(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
         profiling::scope!("ruin create renderer");
-        match blend {
-            Blend::Srgb => assert!(
-                !is_srgb(format),
-                "Ruin blends in sRGB: use a non-sRGB target format or view, or Renderer::with_blend with Blend::Linear"
-            ),
-            Blend::Linear => assert!(
-                holds_light(format),
-                "blending in linear light takes an sRGB or a float target format, not {format:?}"
-            ),
-        }
+        background::check_target(format, blend);
         stand_in::warn_of_crashes(device);
         Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
     }
@@ -377,53 +369,6 @@ impl Renderer {
     /// How it blends.
     pub fn blend(&self) -> Blend {
         self.shared.blend
-    }
-
-    /// [`Renderer::new`], compiling the shaders on a thread of its own: it returns at once, takes display lists
-    /// ([`Renderer::prepare`]), and waits for the compile when it draws. So look at [`Renderer::ready_for`]
-    /// before each draw, and show something else until then, as a window of [`ruin::window`] shows the CPU
-    /// renderer's pixels.
-    ///
-    /// What most pages need compiles first, with smaller shaders in place of the biggest, which come after. `done` is
-    /// called on that thread after each, so twice: ask for a frame there.
-    ///
-    /// On OpenGL, which one thread uses at a time, they compile on the thread that first draws, or asks whether
-    /// they're ready, and `done` is called once, before this returns.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn new_in_background(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        done: impl Fn() + Send + 'static,
-    ) -> Renderer {
-        assert!(
-            !is_srgb(format),
-            "Ruin blends in sRGB: use a non-sRGB target format or view"
-        );
-        stand_in::warn_of_crashes(device);
-        Renderer::with_pipelines(
-            device,
-            format,
-            Pipelines::in_background(device, format, Blend::Srgb, done),
-        )
-    }
-
-    /// Whether its shaders are compiled, so drawing doesn't wait for them: always, but for a while after
-    /// [`Renderer::new_in_background`], on it and its siblings.
-    pub fn ready(&self) -> bool {
-        self.shared.ready()
-    }
-
-    /// Whether the shaders `list` needs are compiled, so drawing it doesn't wait: sooner than
-    /// [`Renderer::ready`], unless it clips to a curved `clip-path`.
-    pub fn ready_for(&self, list: &DisplayList) -> bool {
-        self.shared.ready_for(list)
-    }
-
-    /// Draws pages with the shaders that stand in for the biggest one while it compiles, from here on: for tests that
-    /// they draw the same. Takes a renderer made by [`Renderer::new_in_background`], or a sibling of one.
-    #[doc(hidden)]
-    pub fn draw_in_parts(&mut self) {
-        self.in_parts = true;
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -789,9 +734,10 @@ impl Renderer {
         self.pass_textures = textures;
     }
 
-    /// Sets the time transitions are drawn at, in seconds on the document's clock ([`DisplayList::time`]): a
-    /// write of four bytes, with nothing else uploaded. A host calls it each frame a transition runs, when the
-    /// display list didn't change (prepare and patch take the time from the list).
+    /// Sets the time transitions are drawn at, in seconds on the document's clock
+    /// ([`DisplayList::time`](crate::paint::DisplayList::time)): a write of four bytes, with nothing else uploaded. A host
+    /// calls it each frame a transition runs, when the display list didn't change (prepare and patch take the time from the
+    /// list).
     pub fn set_time(&mut self, seconds: f64) -> Change {
         let change = self.core.set_time(seconds);
         // An effect's frame may draw more shapes than the last: a vertex buffer, in no bind group.
