@@ -92,6 +92,8 @@ typedef struct RuinSort RuinSort;
 typedef struct RuinLogLine RuinLogLine;
 typedef struct RuinDockPanelOptions RuinDockPanelOptions;
 typedef struct RuinDockOptions RuinDockOptions;
+typedef uint32_t RuinCaptionSize;
+typedef struct RuinCaptions RuinCaptions;
 typedef uint32_t RuinToastLevel;
 typedef struct RuinToasts RuinToasts;
 typedef struct RuinSite RuinSite;
@@ -994,6 +996,18 @@ struct RuinDockOptions {
 };
 RuinUiResponse ruin_ui_dock(RuinUi *ui, RuinStr id, RuinString *layout, RuinDockPanel panel, void *data);
 RuinUiResponse ruin_ui_dock_with(RuinUi *ui, RuinStr id, RuinString *layout, const RuinDockOptions *options, RuinDockPanel panel, void *data);
+
+RuinCaptions *ruin_captions_new(void);
+void ruin_captions_free(RuinCaptions *captions);
+RuinStatus ruin_captions_show(RuinCaptions *captions, RuinStr speaker, RuinStr text);
+RuinStatus ruin_captions_show_for(RuinCaptions *captions, RuinStr speaker, RuinStr text, double seconds, uint64_t *id);
+RuinChange ruin_captions_dismiss(RuinCaptions *captions, uint64_t id);
+RuinChange ruin_captions_set_size(RuinCaptions *captions, RuinCaptionSize size);
+RuinChange ruin_captions_set_background(RuinCaptions *captions, float background);
+RuinChange ruin_captions_set_speakers(RuinCaptions *captions, bool shown);
+RuinChange ruin_captions_set_signs(RuinCaptions *captions, RuinStr name);
+RuinChange ruin_captions_set_paused(RuinCaptions *captions, bool paused);
+RuinStatus ruin_ui_captions(RuinUi *ui, RuinCaptions *captions);
 
 RuinToasts *ruin_toasts_new(void);
 void ruin_toasts_free(RuinToasts *toasts);
@@ -2629,6 +2643,10 @@ return {
     RUIN_DOCK_ACTION_CLOSE_ALL = 16,
     RUIN_DOCK_ACTION_FLOAT = 32,
     RUIN_DOCK_ACTION_AUTO_HIDE = 64,
+    RUIN_CAPTION_SIZE_MEDIUM = 0,
+    RUIN_CAPTION_SIZE_SMALL = 1,
+    RUIN_CAPTION_SIZE_LARGE = 2,
+    RUIN_CAPTION_SIZE_EXTRA_LARGE = 3,
     RUIN_TOAST_LEVEL_INFO = 0,
     RUIN_TOAST_LEVEL_DEBUG = 1,
     RUIN_TOAST_LEVEL_WARN = 2,

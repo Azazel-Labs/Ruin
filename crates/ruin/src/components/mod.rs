@@ -29,11 +29,14 @@ use crate::document::{Document, EditError, NodeId, Template};
 mod behavior;
 #[cfg(feature = "browser")]
 pub mod browser;
+mod captions;
 mod color;
 // The menus need some of it without a front end.
 #[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
 pub(crate) mod combo;
 mod controls;
+#[cfg(any(feature = "im", feature = "widgets"))]
+mod countdown;
 pub mod dock;
 mod flavor;
 pub mod icons;
@@ -55,6 +58,9 @@ pub use behavior::{
     DRAG_THRESHOLD, DragSpec, FLYOUT_HOVER_FRAMES, FLYOUT_LEAVE_FRAMES, FLYOUT_SLIDE_FRAMES, Level, MIN_PANE,
     SEARCH_FROM, TOOLTIP_FRAMES, TreeMove, TreeRow, contains_folded, split_fraction, split_percent, tree_key,
 };
+pub use captions::{Caption, CaptionId, CaptionSize, Captions};
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use captions::{CaptionsDrawn, write_caption};
 pub use color::{
     Hex, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_css, write_hex, write_square_style,
     write_square_thumb, write_strip_thumb,

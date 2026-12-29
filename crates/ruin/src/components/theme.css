@@ -1139,6 +1139,43 @@ button.ru-key { display: flex; align-items: flex-start; justify-content: flex-st
 .ru-toast-close:hover { background: var(--ru-hover); color: var(--ru-strong); }
 .ru-toast-close:focus-visible { box-shadow: 0 0 0 var(--ru-focus-width) var(--ru-focus); color: var(--ru-focus); }
 
+/* Captions: over the page's bottom, in the middle, clear of a TV's edges. What a caption is drawn with is in ems, so
+   its size is one number. */
+.ru-captions {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  position: fixed;
+  left: 5vw;
+  right: 5vw;
+  bottom: 7vh;
+  z-index: 900;
+  pointer-events: none;
+  font-size: calc(max(16px, 3.6vh) * var(--ru-caption-scale, 1) * env(preferred-text-scale, 1));
+  line-height: 1.35;
+}
+.ru-captions.small { --ru-caption-scale: 0.75; }
+.ru-captions.large { --ru-caption-scale: 1.5; }
+.ru-captions.extra-large { --ru-caption-scale: 2; }
+.ru-caption-list { display: flex; flex-direction: column; align-items: center; gap: 0.2em; min-width: 0; max-width: 22em; }
+.ru-caption {
+  margin: 0;
+  padding: 0.12em 0.5em;
+  border-radius: 0.2em;
+  background: rgba(0, 0, 0, var(--ru-caption-background, 0.75));
+  color: #ffffff;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 0.12em #000000, 0 0.05em 0.1em #000000;
+  overflow-wrap: anywhere;
+}
+.ru-caption-speaker { font-weight: 700; color: #ffd75e; }
+.ru-caption-speaker::after { content: ": "; }
+.ru-caption.unnamed > .ru-caption-speaker, .ru-captions.no-speakers .ru-caption-speaker { display: none; }
+.ru-caption-signs { flex: none; height: 9em; max-width: 30vw; border-radius: 0.2em; object-fit: contain; }
+.ru-caption-signs[hidden] { display: none; }
+
 /* Log and console panels. */
 .ru-log {
   display: flex;

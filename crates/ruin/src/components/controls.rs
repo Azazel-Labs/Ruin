@@ -643,6 +643,32 @@ pub const TOAST: Component = Component {
     },
 };
 
+/// Where captions show: over the page's bottom, one under another, with an image beside them for signs. A screen reader
+/// isn't told of them, as who uses one hears what they say.
+pub const CAPTIONS: Component = Component {
+    name: "captions",
+    markup: concat!(
+        r#"<div class="ru-captions" aria-live="off"><div class="ru-caption-list"></div>"#,
+        r#"<img class="ru-caption-signs" alt="" hidden></div>"#
+    ),
+    parts: Parts {
+        body: Some(&[0]),
+        icon: Some(&[1]),
+        ..NONE
+    },
+};
+
+/// A caption: who speaks, and what they say. Its class is `unnamed` with nobody to name.
+pub const CAPTION: Component = Component {
+    name: "caption",
+    markup: r#"<p class="ru-caption"><span class="ru-caption-speaker">_</span><span class="ru-label">_</span></p>"#,
+    parts: Parts {
+        value: Some(&[0, 0]),
+        label: Some(&[1, 0]),
+        ..NONE
+    },
+};
+
 /// A log: its lines one under another, scrolled.
 pub const LOG: Component = Component {
     name: "log",

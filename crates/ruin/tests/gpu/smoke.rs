@@ -147,6 +147,8 @@ fn immediate_mode() {
     let mut at = [1.0f32, 2.0, 3.0];
     let mut toasts = ruin::im::Toasts::new();
     toasts.show(ruin::im::Toast::new("No signal").level(ruin::im::Level::Error));
+    let mut captions = ruin::im::Captions::new();
+    captions.show(ruin::im::Caption::new("The bridge is out.").speaker("Mara").stays());
     let mut build = |doc: &mut Document, im: &mut ruin::im::Context| {
         im.frame(doc, |ui| {
             let mut button = None;
@@ -172,6 +174,7 @@ fn immediate_mode() {
                 });
             });
             ui.toasts(&mut toasts);
+            ui.captions(&mut captions);
             button.expect("the window was built")
         })
     };
@@ -207,6 +210,11 @@ fn immediate_mode() {
         (toast.x + toast.w, toast.y + toast.h),
         (468.0, 348.0),
         "the toast's corner"
+    );
+    let caption = doc.drawn_rect(named("ru-caption")[0]).expect("the caption is drawn");
+    assert!(
+        (caption.x + caption.w / 2.0 - 240.0).abs() < 1.0 && caption.y > 280.0 && caption.y + caption.h < 336.0,
+        "the caption is over the page's bottom, in the middle: {caption:?}"
     );
     let (rows, striped) = (named("ru-prop"), named("alt"));
     assert_eq!(striped, [rows[1], rows[3]], "the stripes of {rows:?}");

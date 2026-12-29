@@ -37,12 +37,13 @@ use std::ffi::c_void;
 use std::fmt::Write;
 
 use ruin::components::dock::DockLayout;
-use ruin::components::{Level, PropsView, Sort, Toast, Toasts};
+use ruin::components::{Caption, CaptionSize, Captions, Level, PropsView, Sort, Toast, Toasts};
 use ruin::document::{Document, NodeId};
 use ruin::widgets::Var;
 use ruin::{im, widgets};
 
 use crate::immediate::RuinUi;
+use crate::immediate_captions::RuinCaptions;
 use crate::immediate_toasts::RuinToasts;
 use crate::strings::RuinString;
 use sides::{Side, SideC, SideIm, SideWidgets};
@@ -132,6 +133,7 @@ struct Values {
     view: PropsView,
     layout: DockLayout,
     toasts: Toasts,
+    captions: Captions,
 }
 
 impl Default for Values {
@@ -154,6 +156,7 @@ impl Default for Values {
             view: PropsView::default(),
             layout: LAYOUT.parse().expect("a layout"),
             toasts: toasts(),
+            captions: captions(),
         }
     }
 }
@@ -167,6 +170,16 @@ fn toasts() -> Toasts {
     t.show("Saved");
     t.show(Toast::new("No signal").level(Level::Error).stays());
     t
+}
+
+/// The captions the values start with: one that goes by itself, and one that stays, as a player set them.
+fn captions() -> Captions {
+    let mut c = Captions::new();
+    c.set_size(CaptionSize::Large);
+    c.set_background(0.5);
+    c.show(Caption::new("Run!").speaker("Mara"));
+    c.show(Caption::new("[wind howls]").stays());
+    c
 }
 
 /// [`Values`], for the retained widgets to follow.
@@ -188,6 +201,7 @@ struct Vars {
     view: Var<PropsView>,
     layout: Var<DockLayout>,
     toasts: Var<Toasts>,
+    captions: Var<Captions>,
     /// Whether what opens is open. Immediate mode keeps that itself, so it isn't compared but by what shows.
     open: Var<bool>,
 }
@@ -213,6 +227,7 @@ impl Vars {
             view: ui.var(v.view),
             layout: ui.var(v.layout),
             toasts: ui.var(v.toasts),
+            captions: ui.var(v.captions),
             open: ui.var(false),
         }
     }
@@ -236,6 +251,7 @@ impl Vars {
             view: self.view.peek(),
             layout: self.layout.peek(),
             toasts: self.toasts.peek(),
+            captions: self.captions.peek(),
         }
     }
 }
@@ -277,6 +293,7 @@ struct CValues {
     view: crate::immediate_props::RuinPropsView,
     layout: *mut RuinString,
     toasts: *mut RuinToasts,
+    captions: *mut RuinCaptions,
 }
 
 /// Controls to try, by what [`Part::what`] has in it, from `RUIN_PARITY_ONLY`: all of them unless it's set.

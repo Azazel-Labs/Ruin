@@ -5,6 +5,8 @@ use std::sync::atomic::Ordering;
 use crate::atomic::AtomicU64;
 use crate::components::Level;
 #[cfg(any(feature = "im", feature = "widgets"))]
+use crate::components::countdown::Countdown;
+#[cfg(any(feature = "im", feature = "widgets"))]
 use crate::document::{Document, NodeId};
 #[cfg(any(feature = "im", feature = "widgets"))]
 use crate::dom::ElementState;
@@ -120,41 +122,16 @@ impl Toasts {
 /// How long each toast drawn in one place has left. It stops while a pointer is over them or the focus is in them.
 #[cfg(any(feature = "im", feature = "widgets"))]
 #[derive(Debug, Default)]
-pub(crate) struct ToastClock {
-    at: f64,
-    held: bool,
-    left: Vec<(ToastId, f64)>,
-}
+pub(crate) struct ToastClock(Countdown);
 
 #[cfg(any(feature = "im", feature = "widgets"))]
 impl ToastClock {
-    /// Brings the clock to the page's time and returns the toasts of `toasts`, drawn in `node`, whose time is up. The
-    /// page is asked for a frame when the next one's is ([`Document::wake_at`]).
+    /// Brings the clock to the page's time and returns the toasts of `toasts`, drawn in `node`, whose time is up.
     pub(crate) fn step(&mut self, doc: &mut Document, node: NodeId, toasts: &Toasts) -> Vec<ToastId> {
-        let now = doc.time();
-        let past = if self.held { 0.0 } else { (now - self.at).max(0.0) };
-        self.at = now;
         let state = doc.tree().get(node).map(|n| n.state);
-        self.held = state.is_some_and(|s| s.contains(ElementState::HOVER) || s.contains(ElementState::FOCUS_WITHIN));
-        for (_, left) in &mut self.left {
-            *left -= past;
-        }
-        self.left.retain(|(id, _)| toasts.list.iter().any(|(i, _)| i == id));
-        for (id, toast) in &toasts.list {
-            if !self.left.iter().any(|(i, _)| i == id) {
-                self.left.push((*id, toast.seconds));
-            }
-        }
-        if self.held {
-            return Vec::new();
-        }
-        let next = self.left.iter().map(|&(_, l)| l).filter(|&l| l > 0.0);
-        doc.wake_at(now + next.fold(f64::INFINITY, f64::min));
-        self.left
-            .iter()
-            .filter(|&&(_, l)| l <= 0.0)
-            .map(|&(id, _)| id)
-            .collect()
+        let held = state.is_some_and(|s| s.contains(ElementState::HOVER) || s.contains(ElementState::FOCUS_WITHIN));
+        let times = toasts.list.iter().map(|(id, t)| (id.0, t.seconds));
+        self.0.step(doc, held, times).into_iter().map(ToastId).collect()
     }
 }
 

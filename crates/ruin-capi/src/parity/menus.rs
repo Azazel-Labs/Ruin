@@ -4,6 +4,7 @@ use ruin::document::Key;
 use ruin::widgets::ui;
 
 use super::{Part, Row, Step, has, str};
+use crate::immediate_captions::*;
 use crate::immediate_layout::*;
 use crate::immediate_toasts::*;
 use crate::immediate_widgets::*;
@@ -193,6 +194,28 @@ pub(super) fn rows() -> Vec<Row> {
                     Step::Click(".ru-toast-close:1"),
                     Step::Seconds(10.0),
                 ],
+            }],
+        },
+        Row {
+            name: "Captions",
+            about: "what's said and heard, at the bottom, with who speaks: at the player's size and background, beside a signed video's image",
+            next: "",
+            parts: vec![Part {
+                what: "captions",
+                im: has(&["captions"], |ui, v| ui.captions(&mut v.captions)),
+                widgets: has(&["captions"], |ui, doc, at, v| {
+                    ui.captions(doc, at, &v.captions);
+                }),
+                markup: has(&["captions"], |ui, doc, at, v| {
+                    ui! { ui, doc, at; [] captions(v.captions) };
+                }),
+                c: has(
+                    &["captions"],
+                    c!(|ui, v| {
+                        ruin_ui_captions(ui, (*v).captions);
+                    }),
+                ),
+                steps: &[Step::Seconds(1.0), Step::Seconds(10.0)],
             }],
         },
     ]

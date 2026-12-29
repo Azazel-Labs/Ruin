@@ -132,6 +132,8 @@ pub mod immediate_collections;
 pub mod immediate_dock;
 
 #[cfg(feature = "im")]
+pub mod immediate_captions;
+#[cfg(feature = "im")]
 pub mod immediate_toasts;
 
 pub mod site;

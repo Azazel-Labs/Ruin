@@ -629,6 +629,8 @@ what doesn't yet.
 - 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
   language while it runs. The same page goes right to left, lines can stand upright, and text can shrink to fit a longer
   translation. [How](docs/localization.md)
+- 💬 **Captions.** `ui.captions(..)` writes what's said and heard over the game, with who speaks, at the size and background
+  the player picks, and has room for a video of someone who signs it.
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
   want text in, too.
