@@ -203,7 +203,7 @@ impl FrameRecorder {
     ///
     /// ```
     /// use ruin::document::{Document, Viewport};
-    /// use ruin::render::{FrameCosts, FrameRecorder};
+    /// use ruin::render::{CostSource, FrameCosts, FrameRecorder};
     ///
     /// let mut doc = Document::from_html("page.html", r#"<body><p id="p">Hello</p></body>"#);
     /// let viewport = Viewport { width: 128.0, height: 64.0, auto_height: false };
@@ -213,7 +213,7 @@ impl FrameRecorder {
     /// for text in ["One", "Two"] {
     ///     doc.set_text(p, text);
     ///     doc.update(viewport);
-    ///     recorder.record(&doc, &FrameCosts::default(), false, 0);
+    ///     recorder.record(&doc, &FrameCosts::default(), CostSource::List, 0);
     /// }
     /// let (one, two) = (recorder.capture(0, &mut doc, 1.0).unwrap(), recorder.capture(1, &mut doc, 1.0).unwrap());
     /// assert_ne!(one.render().pixels, two.render().pixels);
