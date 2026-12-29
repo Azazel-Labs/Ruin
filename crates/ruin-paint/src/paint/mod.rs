@@ -94,7 +94,7 @@ use background::*;
 pub use builder::*;
 use changes::*;
 use corners::{Shaped, constrain};
-pub use corners::{any_shape_moves, samples_corners};
+pub use corners::{Shapes, samples_corners};
 pub use decor::*;
 pub use fallback::Fallback;
 use fallback::index_mismatch;

@@ -38,27 +38,45 @@ pub(crate) const SHAPE_KINDS: u128 = kinds(&Animatable::CORNER_SHAPES);
 
 /// Whether animation `p` of element `node`, whose style `style` gives, is one that paint draws itself: of what a box
 /// with shaped corners draws (it's painted again as they move), or of the shapes. Asked of every animation that runs,
-/// so what's never one looks at nothing else, and `moving` says whether any corner shape animates at all
-/// ([`any_shape_moves`]).
+/// so what's never one looks at nothing else, and `shapes` says whether any corner shape animates at all
+/// ([`Shapes::of`]).
 #[doc(hidden)]
 #[inline]
 pub fn samples_corners<'a>(
     style: impl FnOnce() -> Option<&'a ComputedStyle>,
     media: &Media,
-    moving: bool,
+    shapes: Shapes,
     node: NodeId,
     p: Animatable,
 ) -> bool {
     kind(p) & SAMPLED_KINDS != 0
         && style().is_some_and(|s| {
-            kind(p) & SHAPE_KINDS != 0 || s.corner_shape.is_some() || moving && shapes_move(media, node)
+            kind(p) & SHAPE_KINDS != 0
+                || s.corner_shape.is_some()
+                || shapes == Shapes::Moving && shapes_move(media, node)
         })
 }
 
 /// Whether any element's corner shapes animate, for [`samples_corners`].
 #[doc(hidden)]
-pub fn any_shape_moves(media: &Media) -> bool {
-    media.tracks.iter().any(|t| kind(t.property) & SHAPE_KINDS != 0)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shapes {
+    Still,
+    Moving,
+}
+
+impl Shapes {
+    pub fn of(media: &Media) -> Shapes {
+        Shapes::among(media.tracks.iter().fold(0, |kinds, t| kinds | kind(t.property)))
+    }
+
+    /// Of the kinds of property that animate, one bit each.
+    pub(crate) fn among(kinds: u128) -> Shapes {
+        match kinds & SHAPE_KINDS {
+            0 => Shapes::Still,
+            _ => Shapes::Moving,
+        }
+    }
 }
 
 /// Whether one of element `node`'s corner shapes animates. They're beside each other in the tracks' order.
