@@ -793,7 +793,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `view-box`. A box alone clips to that box, with its `border-radius`. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
-  `examples/achievements.html`, whose badges morph between shapes.
+  `examples/achievements.html`, whose badges morph between shapes. The older `clip: rect(0, 40px, 20px, 0)` works on
+  boxes that are `absolute` or `fixed`, as in a browser, beside a `clip-path` if there is one. It doesn't animate.
 - **Masks:** `mask` or `mask-image` on boxes, with a gradient or `url(#id)` of an svg `mask`, one layer of it:
   a gradient is placed and tiled by `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
   cut to its `mask-clip` box (or not, with `no-clip`), and masks by its alpha or, with `mask-mode: luminance`,

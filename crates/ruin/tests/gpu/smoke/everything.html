@@ -92,6 +92,7 @@ i { display: block; }
 
 /* Paint */
 #clip i { position: absolute; inset: 0; clip-path: circle(40%); }
+#clip-rect i { position: absolute; left: 8px; top: 8px; width: 80px; height: 80px; clip: rect(10px, 60px, 50px, 20px); }
 #clip-shape i { position: absolute; left: 16px; top: 8px; width: 80px; height: 80px; background: #f00;
                 clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); }
 #clip-shape i + i { background: #00aa00;
@@ -254,6 +255,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 
 <!-- Paint -->
 <div class="t" id="clip"><i class="g" data-color="c #00aa00; 3 3 #ffffff"></i></div>
+<div class="t" id="clip-rect"><i class="g" data-color="30 20 #00aa00; 58 48 #00aa00; 10 20 #ffffff; 70 20 #ffffff; 30 4 #ffffff; 30 60 #ffffff"></i></div>
 <div class="t" id="clip-shape" data-color="20 12 #00aa00; 92 44 #00aa00; 56 64 #00aa00; 24 80 #ffffff; 88 80 #ffffff"><i></i><i></i></div>
 <div class="t" id="clip-boxes" data-color="30 38 #00aa00; 19 19 #00aa00; 13 38 #ffffff; 30 63 #ffffff; 82 38 #00aa00; 71 38 #00aa00; 71 19 #ffffff; 65 38 #ffffff"><i></i><i></i></div>
 <div class="t" id="radius"><div class="r" data-color="2 2 #ffffff; c #00aa00"><i class="g"></i></div></div>

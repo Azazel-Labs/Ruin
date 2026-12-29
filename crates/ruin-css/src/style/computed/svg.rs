@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::ShapeBox;
 use crate::style::shape::ShapePath;
-use crate::style::values::{Color, ColorValue, Gradient, Length};
+use crate::style::values::{Color, ColorValue, Gradient, Length, LengthAuto};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillRule {
@@ -98,7 +98,7 @@ pub enum SvgFill {
     },
 }
 
-/// `clip-path`.
+/// `clip-path`, and the older `clip` with it, as so few elements have one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum ClipPathValue {
     #[default]
@@ -109,6 +109,54 @@ pub enum ClipPathValue {
     Shape(Arc<BasicShape>, GeometryBox),
     /// That box, with its rounded corners.
     Box(GeometryBox),
+    /// `clip: rect()`, and the `clip-path` beside it.
+    Clipped(Arc<ClipRect>),
+}
+
+/// `clip: rect()` of an element: what an absolutely positioned box shows of itself and all that's in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipRect {
+    /// Where its top, right, bottom and left edges are, from the top and the left of the border box; `auto` is that
+    /// box's own edge.
+    pub edges: [LengthAuto; 4],
+    /// `clip-path`, never another of these.
+    pub path: ClipPathValue,
+}
+
+impl ClipPathValue {
+    /// `clip-path` alone.
+    #[inline]
+    pub fn path(&self) -> &ClipPathValue {
+        match self {
+            Self::Clipped(c) => &c.path,
+            v => v,
+        }
+    }
+
+    /// The edges of `clip: rect()`, or `None` for `auto`.
+    pub fn rect(&self) -> Option<&[LengthAuto; 4]> {
+        match self {
+            Self::Clipped(c) => Some(&c.edges),
+            _ => None,
+        }
+    }
+
+    /// Sets `clip-path`, and leaves `clip` as it is.
+    pub fn set_path(&mut self, path: ClipPathValue) {
+        match self {
+            Self::Clipped(c) => Arc::make_mut(c).path = path,
+            v => *v = path,
+        }
+    }
+
+    /// Sets `clip`, and leaves `clip-path` as it is.
+    pub fn set_rect(&mut self, edges: Option<[LengthAuto; 4]>) {
+        let path = self.path().clone();
+        *self = match edges {
+            Some(edges) => Self::Clipped(Arc::new(ClipRect { edges, path })),
+            None => path,
+        };
+    }
 }
 
 /// The box a `clip-path` is, or its shape is in: `<geometry-box>`.

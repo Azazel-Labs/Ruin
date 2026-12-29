@@ -16,10 +16,21 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.perspective.is_some()
         || s.transform_style == TransformStyle::Preserve3d
         || s.effect.is_some()
-        || s.clip_path != ClipPathValue::None
+        || clips(s)
         || !matches!(s.mask, MaskValue::None)
         || s.animations.is_some()
         || s.will_change.stacks()
+}
+
+/// Whether a box with this style is clipped by its `clip-path` or its `clip`, which is for positioned boxes only.
+/// DEBT(until a clip holds what a box above draws of it): in CSS a `clip` makes no stacking context, so a box in it with a
+/// `z-index` can be over one that comes after it.
+fn clips(s: &ComputedStyle) -> bool {
+    match &s.clip_path {
+        ClipPathValue::None => false,
+        ClipPathValue::Clipped(c) => c.path != ClipPathValue::None || s.position.out_of_flow(),
+        _ => true,
+    }
 }
 
 /// Whether a box with this style is faded, or may come to be with its style as it is: its opacity is below 1, or

@@ -628,6 +628,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | url(#id) | <basic-shape> || <geometry-box>: inset(), xywh(), rect(), circle(), ellipse(), polygon(), path() or shape(), in the margin-, border-, half-border-, padding-, content-, fill-, stroke- or view-box, or that box alone",
     ),
     p(
+        "clip",
+        "paint",
+        "auto | rect(<top>, <right>, <bottom>, <left>): each a <length> or auto, of a box that's absolute or fixed",
+    ),
+    p(
         "mask",
         "paint",
         "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, one layer",

@@ -105,7 +105,7 @@ const UNUSED: &[Unused] = &[
         help: BOXED,
     },
     Unused {
-        set: |s| !matches!(s.clip_path, ClipPathValue::None),
+        set: |s| !matches!(s.clip_path.path(), ClipPathValue::None),
         declares: |d| matches!(d, Decl::ClipPath(c) if !matches!(c, ClipPathValue::None)),
         code: "unsupported-value",
         message: "an inline element isn't clipped by its `clip-path`",

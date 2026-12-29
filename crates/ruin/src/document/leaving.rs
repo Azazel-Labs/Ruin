@@ -114,6 +114,10 @@ impl Document {
         style.transform = exit.transform.clone();
         style.individual_transforms = exit.individual_transforms.clone();
         style.clip_path = exit.clip_path.clone();
+        // It leaves out of flow, where a `clip` that did nothing would start to.
+        if !was.position.out_of_flow() {
+            style.clip_path.set_rect(None);
+        }
         style.filter = exit.filter.clone();
         let from = if whole {
             if style.transform == was.transform {

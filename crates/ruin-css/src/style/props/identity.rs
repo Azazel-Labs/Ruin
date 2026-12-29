@@ -269,6 +269,7 @@ impl Decl {
             Self::StrokeMiterlimit(..) => "stroke-miterlimit",
             Self::ClipRule(..) => "clip-rule",
             Self::ClipPath(..) => "clip-path",
+            Self::Clip(..) => "clip",
             Self::Mask(..) => "mask-image",
             Self::MaskType(..) => "mask-type",
             Self::MaskPosition(..) => "mask-position",
