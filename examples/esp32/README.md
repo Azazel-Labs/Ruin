@@ -56,15 +56,14 @@ cargo run --release
 - **If there are specks in the picture,** try 40 MHz for `ST7789` in [`display.rs`](cyd/src/display.rs).
 - **If a finger lands beside the button,** the numbers to turn are `EDGES`. The serial port says what was measured.
 
-The display gets each strip of the page while the next one is drawn. On the board that was tried, this is how long it takes
-until the last pixel is there:
+On the board that was tried, all of the screen can be drawn anew 61 times a second in 16-bit color, which is as often as its
+display shows it. One of the chip's cores lays out and draws, and the other sends what's drawn. It asks the display which
+line it's showing, and sends the page in the same order and in step with that, so that no picture is half old and half new.
 
-| | Laying out | Drawing and sending |
-|---|---|---|
-| The whole screen, at the start | 21 ms | 20 ms |
-| Pressing + or − | 1.4 ms | 4 to 5 ms |
-| Pressing one that turns the heating on or off | 6 ms | 5 ms |
-| The room's temperature changing | 1.3 ms | 1.1 ms |
+| | Until the last pixel is sent |
+|---|---|
+| The whole screen | 15.5 ms to send, while the next one is drawn |
+| Pressing a button | 5 to 15 ms, with the layout |
 
 The display is sent to at 80 MHz, which is more than its maker promises. Read back from the one that was tried, every pixel
 was right.
@@ -91,7 +90,7 @@ The animation above is `python3 wokwi.py --film`, then
 ## How it's made
 
 [`page.html`](page.html) can have [what small devices know](../small/README.md#a-page). What the thermostat does is Rust,
-in [`src/app.rs`](src/app.rs), and [`src/paint.rs`](src/paint.rs) draws it in 16-bit color, 16 rows at a time.
+in [`src/app.rs`](src/app.rs), and [`src/paint.rs`](src/paint.rs) draws it in 16-bit color, a strip at a time.
 [`board`](board/src/main.rs) and [`cyd`](cyd/src/main.rs) connect them to the chip through [esp-hal](https://github.com/esp-rs/esp-hal), so there's no
 `unsafe` code here.
 

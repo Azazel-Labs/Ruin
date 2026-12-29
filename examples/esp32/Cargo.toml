@@ -23,8 +23,8 @@ doctest = false
 [dependencies]
 ruin-small = { path = "../small/core" }
 
-# The chip has one core, and no atomics that wait their turn.
-[target.'cfg(target_os = "none")'.dependencies]
+# The ESP32-C3 has one core, and no atomics that wait their turn.
+[target.'cfg(all(target_os = "none", target_arch = "riscv32"))'.dependencies]
 ruin-small = { path = "../small/core", features = ["single-core"] }
 
 [build-dependencies]

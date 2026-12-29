@@ -1,4 +1,4 @@
-//! The thermostat on an ESP32-2432S028R, the "cheap yellow display": an ESP32 with a 320 by 240 ILI9341 display and an
+//! The thermostat on an ESP32-2432S028R, the "cheap yellow display": an ESP32 with a 320 by 240 display and an
 //! XPT2046 touch panel, each on an SPI port of its own.
 #![no_std]
 #![no_main]
@@ -6,7 +6,7 @@ extern crate alloc;
 
 mod display;
 
-use display::{BYTES, Display, bus};
+use display::{BYTES, DRAWN_AHEAD, Display, Screen, bus};
 use embedded_hal::spi::SpiBus;
 use esp_hal::clock::CpuClock;
 use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pin, Pull};
@@ -19,9 +19,11 @@ use thermostat::paint::{H, W};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// The most memory the app may ask for, and the rows drawn at a time.
+/// The most memory the app may ask for, and the columns drawn at a time.
 const HEAP_SIZE: usize = 24 * 1024;
-const ROWS: usize = 8;
+const COLUMNS: usize = 32;
+/// Sixty times a second, in microseconds.
+const FRAME: u64 = 16_667;
 /// What the touch panel measures at the page's left and right edges, and at its top and bottom ones: from pressing the
 /// buttons on a real one. The serial port says what each touch was measured as.
 const EDGES: [[i32; 2]; 2] = [[130, 4000], [250, 4000]];
@@ -84,20 +86,20 @@ fn wait(us: u64) {
 #[main]
 fn main() -> ! {
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
-    esp_alloc::heap_allocator!(size: HEAP_SIZE);
+    esp_alloc::heap_allocator!(size: HEAP_SIZE + DRAWN_AHEAD);
     let output = OutputConfig::default();
     // The light on the back, which would shine in three colors.
     let _light =
         [p.GPIO4.degrade(), p.GPIO16.degrade(), p.GPIO17.degrade()].map(|pin| Output::new(pin, Level::High, output));
     let mut backlight = Output::new(p.GPIO21, Level::Low, output);
-    let mut display = Display::new(
+    let display = Display::new(
         Spi::new(p.SPI2, bus(4))
             .expect("SPI")
             .with_sck(p.GPIO14)
             .with_mosi(p.GPIO13)
             .with_miso(p.GPIO12)
             .with_dma(p.DMA_SPI2),
-        dma_tx_buffer!(BYTES).expect("memory for a strip"),
+        [dma_tx_buffer!(BYTES), dma_tx_buffer!(BYTES)].map(|memory| memory.expect("memory for a strip")),
         Output::new(p.GPIO15, Level::High, output),
         Output::new(p.GPIO2, Level::High, output),
     );
@@ -110,54 +112,47 @@ fn main() -> ! {
         select: Output::new(p.GPIO33, Level::High, output),
     };
     let boot = Input::new(p.GPIO0, InputConfig::default().with_pull(Pull::Up));
-    display.start();
+    let mut screen = Screen::start(p.CPU_CTRL, display);
 
     let began = micros();
     let mut app = App::new();
     println!("page laid out in {} us", micros() - began);
-    let mut strip = [0u16; W as usize * ROWS];
-    let (mut frames, mut touched) = (0u32, false);
-    let (mut way, mut was_down) = (0u8, false);
+    let (mut way, mut was_down, mut touched, mut said) = (0u8, false, false, 0);
     loop {
         // The button named BOOT goes on to the next way.
         let down = boot.is_low();
         if down && !was_down {
             way = (way + 1) % 4;
-            display.look(way);
-            app.draw_all(&mut strip, |area, part| display.show(area, part));
+            screen.look(way);
+            app.redraw_all();
         }
         was_down = down;
         let began = micros();
         let finger = touch.finger(way & 2 != 0);
-        let read = micros();
-        app.update((read / 1000) as u32, finger.map(|f| f.1));
-        let updated = micros();
+        app.update((began / 1000) as u32, finger.map(|f| f.1));
         if let Some((raw, at)) = finger.filter(|_| !touched) {
             println!("finger at {at:?}, measured as {raw:?}");
         }
         touched = finger.is_some();
         if app.is_stale() {
-            let (mut sending, mut pixels) = (0, 0);
-            app.draw(&mut strip, |area, part| {
-                let at = micros();
-                pixels += part.len();
-                display.show(area, part);
-                sending += micros() - at;
-            });
-            let at = micros();
-            display.finish();
-            sending += micros() - at;
-            let all = micros() - updated;
-            frames += 1;
-            backlight.set_high();
-            println!(
-                "frame {frames}: update {} us, draw {} us, send {sending} us, {pixels} pixels; heap {} bytes",
-                updated - read,
-                all - sending,
-                esp_alloc::HEAP.used(),
-            );
+            screen.draw(&mut app);
+            screen.end(began);
+            // The next one can begin right away: the display says when it goes.
+            continue;
         }
-        // Fifty times a second.
-        while micros() - began < 20_000 {}
+        // Saying it takes as long as half a frame, so not between two.
+        if began - said > 1_000_000 {
+            said = began;
+            let (frames, longest) = screen.frames();
+            if frames > 0 {
+                // By now there's something to see.
+                backlight.set_high();
+                println!(
+                    "{frames} frames, the longest {longest} us; heap {} bytes",
+                    esp_alloc::HEAP.used()
+                );
+            }
+        }
+        while micros() - began < FRAME {}
     }
 }

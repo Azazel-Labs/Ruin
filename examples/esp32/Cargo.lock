@@ -246,6 +246,7 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-println",
+ "esp-sync",
  "ruin-small",
  "thermostat",
 ]
