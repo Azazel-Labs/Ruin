@@ -243,7 +243,10 @@ impl Leaf {
     ) -> Option<Arc<Paragraph>> {
         let first = self.rare.as_mut()?.first.as_mut()?;
         let bands = if params.wrap { bands } else { &[] };
-        let (p, content) = first.lay(engine, params, bands);
+        let (mut p, content) = first.lay(engine, params, bands);
+        if let Some(sides) = self.sides() {
+            p = visual::place(p, &content.text, &content.runs, self.base_rtl, sides);
+        }
         if keep {
             self.content = content;
         }

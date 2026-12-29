@@ -165,3 +165,75 @@ fn spaces_collapse_across_unicode_bidi() {
         assert_eq!(p.by_id("t").rect.h, 0.0, "{how}");
     }
 }
+
+/// Where each letter of the text of `html` (its spaces aside) starts and ends, from the left.
+fn letters_at(style: &str, html: &str) -> Vec<(char, f32, f32)> {
+    let css = format!("body {{ margin:0 }} p {{ margin:0; width:400px }} {style}");
+    let p = page(&format!("<p id='p'>{html}</p>"), &css, fixed(400.0, 100.0));
+    let t = p.result.texts.iter().find(|t| t.owner == p.by_id("p").node).unwrap();
+    let line = &t.paragraph.lines[0];
+    let shift = line.shift(t.align_width, t.align);
+    let letter = |g: &crate::text::Glyph| t.content.text[g.cluster as usize..].chars().next().unwrap();
+    let mut out: Vec<_> = t.paragraph.glyphs[line.glyphs.clone()]
+        .iter()
+        .filter(|g| g.advance != 0.0 && letter(g) != ' ')
+        .map(|g| (letter(g), g.x + shift, g.x + shift + g.advance))
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out
+}
+
+/// How much more is between the letters (and before the first) with the edges `style` gives than without.
+fn gaps(style: &str, html: &str) -> Vec<(char, f32)> {
+    let (with, without) = (letters_at(style, html), letters_at("", html));
+    let mut by = 0.0;
+    let gap = |(a, b): (&(char, f32, f32), &(char, f32, f32))| {
+        let moved = (a.1 - b.1 - by).round();
+        by += moved;
+        (a.0, moved)
+    };
+    with.iter().zip(&without).map(gap).filter(|g| g.1 != 0.0).collect()
+}
+
+#[test]
+fn an_inline_elements_edges_are_at_the_ends_of_what_a_line_shows_of_it() {
+    let b = "b { padding: 0 20px 0 10px }";
+    // Read from the left, as ever.
+    assert_eq!(gaps(b, "a<b>b</b>c"), [('b', 10.0), ('c', 20.0)]);
+    // Its letters go from the right, but it starts at the left.
+    assert_eq!(gaps(b, "a<b>\u{5d0}\u{5d1}</b>c"), [('\u{5d1}', 10.0), ('c', 20.0)]);
+    let rtl = "b { padding: 0 20px 0 10px; direction: rtl }";
+    assert_eq!(gaps(rtl, "a<b>\u{5d0}\u{5d1}</b>c"), [('\u{5d1}', 10.0), ('c', 20.0)]);
+    // Others' letters go between its own: the line shows "abc", then what's after it, then the rest of it.
+    assert_eq!(gaps(b, "<b>abc \u{5d0}\u{5d1}</b> \u{5d2}\u{5d3}"), [('a', 10.0)]);
+    assert_eq!(
+        gaps(b, "<b>abc \u{5d0}\u{5d1}</b> \u{5d2}\u{5d3}<i> z</i>"),
+        [('a', 10.0), ('z', 20.0)]
+    );
+    // One that starts with a control that reads the other way than its first letter.
+    let turned = "a\u{202e}l<b>\u{202c}d</b>";
+    assert_eq!(gaps(b, turned), [('d', 10.0)]);
+}
+
+#[test]
+fn spaces_collapse_across_controls_in_the_text() {
+    let spaces = |html: &str| {
+        let p = page(&format!("<p id='p'>{html}</p>"), "", fixed(400.0, 100.0));
+        let t = p.result.texts.iter().find(|t| t.owner == p.by_id("p").node).unwrap();
+        t.content.text.matches(' ').count()
+    };
+    assert_eq!(spaces("a \u{202e} b \u{202c} c"), 2);
+    assert_eq!(spaces("a \u{200f} b"), 1);
+    assert_eq!(spaces("a \u{200b} b"), 2);
+}
+
+#[test]
+fn text_indent_is_at_the_start_of_the_line_whatever_its_first_letter() {
+    let ltr = "p { text-indent: 30px }";
+    assert_eq!(gaps(ltr, "\u{5d0}\u{5d1} a"), [('\u{5d1}', 30.0)]);
+    let at = |style: &str| letters_at(&format!("p {{ direction: rtl }} {style}"), "abc \u{5d0}");
+    let (with, without) = (at("p { text-indent: 30px }"), at(""));
+    for (a, b) in with.iter().zip(&without) {
+        assert_eq!((a.1 - b.1).round(), -30.0, "{a:?}");
+    }
+}

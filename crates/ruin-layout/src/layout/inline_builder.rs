@@ -39,6 +39,17 @@ pub(crate) struct InlineBuilder {
     pub(crate) align: RunAlign,
     /// The inline elements' edges ([`TextRun::edges`]): at which byte, whether it's an end edge, and how wide.
     pub(crate) edges: Vec<(usize, bool, f32)>,
+    /// The inline elements that have edges.
+    pub(crate) sided: Vec<Sided>,
+}
+
+/// An inline element with edges, by its place in [`InlineBuilder::spans`] and theirs in [`InlineBuilder::edges`].
+pub(crate) struct Sided {
+    pub(crate) span: usize,
+    pub(crate) first: Option<usize>,
+    pub(crate) last: Option<usize>,
+    /// Whether it starts at the right.
+    pub(crate) rtl: bool,
 }
 
 /// The controls before and after a text that `unicode-bidi` puts in an order of its own.
@@ -182,7 +193,10 @@ impl InlineBuilder {
                     } else {
                         self.open();
                         letter(self, c);
-                        self.tail = None;
+                        // Spaces collapse as if the controls between them weren't there (CSS Text 3, 4.1.1).
+                        if !is_control(c) && !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}') {
+                            self.tail = None;
+                        }
                     }
                 }
             }
@@ -313,6 +327,7 @@ impl InlineBuilder {
         self.holders.clear();
         self.tabs.clear();
         self.edges.clear();
+        self.sided.clear();
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.
@@ -324,6 +339,47 @@ impl InlineBuilder {
         {
             self.starts.push((at, last.1, last.2));
         }
+    }
+
+    /// The edges in its text, now that it's ended, in a block styled `style` that starts at the right if `rtl` and whose
+    /// `text-indent` indents its first line if `first`: `None` when they're where the line breaker puts them.
+    pub(crate) fn sides(&self, style: &ComputedStyle, first: bool, rtl: bool) -> Option<Arc<[Side]>> {
+        let spacing = style.text_spacing();
+        let indent = spacing.indent != 0.0 && (first || spacing.indent_each_line);
+        if self.sided.is_empty() && !indent {
+            return None;
+        }
+        if !rtl && self.sided.iter().all(|s| !s.rtl) && !visual::may_turn(&self.text) {
+            return None;
+        }
+        let len = self.text.len();
+        let mut sides = Vec::with_capacity(self.sided.len() + 1);
+        for s in &self.sided {
+            let range = self.spans[s.span].range.clone();
+            // One with no text is where it is in the text.
+            if range.is_empty() {
+                continue;
+            }
+            let edge = |k: Option<usize>| k.map_or((usize::MAX, 0.0), |k| (self.edges[k].0.min(len), self.edges[k].2));
+            let (start, end) = (edge(s.first), edge(s.last));
+            sides.push(Side {
+                range,
+                at: [start.0, end.0],
+                edges: [start.1, end.1],
+                rtl: s.rtl,
+            });
+        }
+        if indent {
+            visual::indents(
+                &self.text,
+                spacing.indent,
+                first,
+                spacing.indent_each_line,
+                rtl,
+                &mut sides,
+            );
+        }
+        (!sides.is_empty()).then(|| sides.into())
     }
 
     /// Ends the text (only collapsible trailing spaces are removed) and writes its runs into `runs`.
