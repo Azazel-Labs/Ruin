@@ -691,3 +691,23 @@ fn a_big_stroke_that_leaves_its_mask_empty_is_sparse() {
         assert_eq!(sparse(&path, &t, &style, bounds), want, "{name}");
     }
 }
+
+/// A path's bounds go round all of its points, a curve's control points too, and leave out a coordinate that isn't a
+/// number.
+#[test]
+fn bounds_go_round_every_point() {
+    let nan = f32::NAN;
+    let path = Path::from_segs(vec![
+        Seg::Move([3.0, 4.0]),
+        Seg::Cubic([-7.0, nan], [5.0, 40.0], [6.0, 5.0]),
+        Seg::Quad([nan, -9.0], [8.0, 6.0]),
+        Seg::Line([21.0, 7.0]),
+        Seg::Close,
+    ]);
+    assert_eq!(path_bounds(&path), Some([-7.0, -9.0, 21.0, 40.0]));
+    // Turned by a quarter, then moved.
+    let turned = [0.0, 1.0, -1.0, 0.0, 100.0, 200.0];
+    assert_eq!(bounds_through(&path, &turned), Some([60.0, 193.0, 109.0, 221.0]));
+    assert_eq!(path_bounds(&Path::from_segs(vec![Seg::Close])), None);
+    assert_eq!(path_bounds(&Path::from_segs(vec![Seg::Line([nan, nan])])), None);
+}

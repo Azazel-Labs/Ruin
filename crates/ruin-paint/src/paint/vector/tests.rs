@@ -289,3 +289,32 @@ fn what_perspective_shows_is_the_same_far_down_a_page() {
         assert!((q - reach).abs() < 0.05 * reach, "{down}: {q} {reach}");
     }
 }
+
+#[test]
+fn a_whole_number_is_one_as_rounding_has_it() {
+    let near = |v: f32| (v - v.round()).abs() <= 1.0 / 256.0;
+    // Every 4099th float from 0 up: small and big, whole and not, infinity and NaN.
+    for bits in (0..=0x7fc0_0000u32)
+        .step_by(4099)
+        .chain([0x7f80_0000, 0x7fc0_0000, 0x4b00_0000, 0x4aff_ffff])
+    {
+        let v = f32::from_bits(bits);
+        assert_eq!(whole(v), near(v), "{v}");
+    }
+    for n in 0..5000 {
+        for off in [
+            -0.5,
+            -1.0 / 255.0,
+            -1.0 / 256.0,
+            -1.0 / 257.0,
+            0.0,
+            1.0 / 257.0,
+            1.0 / 256.0,
+            1.0 / 255.0,
+            0.5,
+        ] {
+            let v = (n as f32 + off).abs();
+            assert_eq!(whole(v), near(v), "{v}");
+        }
+    }
+}

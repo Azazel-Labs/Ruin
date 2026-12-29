@@ -61,9 +61,20 @@ pub fn is_translation(t: &Transform) -> bool {
 pub fn keeps_pixels(t: &Transform) -> bool {
     let near = |v: f32, to: f32| (v - to).abs() < 1e-5;
     let [a, b, c, d, e, f] = t.map(f32::abs);
-    let whole = |v: f32| (v - v.round()).abs() <= 1.0 / 256.0;
     let (along, across) = (near(a, 1.0) && near(d, 1.0), near(b, 1.0) && near(c, 1.0));
     ((along && near(b, 0.0) && near(c, 0.0)) || (across && near(a, 0.0) && near(d, 0.0))) && whole(e) && whole(f)
+}
+
+/// Whether `v`, not under 0, is a whole number, give or take a 256th. Asked of every transform an animation moves:
+/// `f32::round` is a call where a processor may have no instruction for it.
+fn whole(v: f32) -> bool {
+    // From 2^23 on, every number is whole.
+    const ALL_WHOLE: f32 = 8_388_608.0;
+    if v < ALL_WHOLE {
+        (v - ((v + 0.5) as i32) as f32).abs() <= 1.0 / 256.0
+    } else {
+        v.is_finite()
+    }
 }
 
 /// The bounds of the rectangle `x0, y0, x1, y1` through `t`.

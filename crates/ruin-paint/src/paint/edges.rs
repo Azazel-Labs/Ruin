@@ -671,11 +671,14 @@ pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -
         return false;
     };
     let texels = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
+    if texels < SPARSE_TEXELS {
+        return false;
+    }
     let width = (stroke.width * max_scale(t)).max(1.0);
     // The longest its lines may be to cover no more than that; each step of a curve is at most as long as the lines
     // between its points.
     let mut left = texels * SPARSE_INK / width;
-    if texels < SPARSE_TEXELS || !left.is_finite() {
+    if !left.is_finite() {
         return false;
     }
     let (mut start, mut at) = ([0.0; 2], [0.0; 2]);
@@ -737,35 +740,55 @@ pub fn min_scale(t: &Transform) -> f32 {
 
 /// The bounds of the path's points (its curves' control points too), in its own units.
 pub fn path_bounds(path: &Path) -> Option<[f32; 4]> {
-    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-    let mut add = |p: &Point| b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    let mut b = Around::NOTHING;
     for s in path.segs() {
-        match s {
-            Seg::Move(p) | Seg::Line(p) => add(p),
-            Seg::Quad(c, p) => {
-                add(c);
-                add(p);
-            }
-            Seg::Cubic(c1, c2, p) => {
-                add(c1);
-                add(c2);
-                add(p);
-            }
-            Seg::Close => {}
+        // Curves first, in a branch of their own: most of a path's segments are.
+        if let Seg::Cubic(c1, c2, p) = s {
+            b = b.add(c1).add(c2).add(p);
+            continue;
         }
+        b = match s {
+            Seg::Move(p) | Seg::Line(p) => b.add(p),
+            Seg::Quad(c, p) => b.add(c).add(p),
+            Seg::Cubic(..) | Seg::Close => b,
+        };
     }
-    (b[0] <= b[2] && b[1] <= b[3]).then_some(b)
+    let [x0, y0, x1, y1] = b.bounds();
+    (x0 <= x1 && y0 <= y1).then_some([x0, y0, x1, y1])
 }
 
 /// The bounds of the path's points through `t`, in the command's coordinates: where [`unit_of`] measures it.
 pub fn bounds_through(path: &Path, t: &Transform) -> Option<[f32; 4]> {
     let [x0, y0, x1, y1] = path_bounds(path)?;
-    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut b = Around::NOTHING;
     for p in [[x0, y0], [x1, y0], [x0, y1], [x1, y1]] {
-        let p = vector::apply(t, p);
-        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        b = b.add(&vector::apply(t, p));
     }
-    Some(b)
+    Some(b.bounds())
+}
+
+/// The bounds of some points: the least of their x and y, and of those negated. An animation asks for its paths' every
+/// frame, and a point is one comparison of four numbers, which doesn't look for a NaN as `f32::min` does: a coordinate
+/// that is one is left out by it too.
+#[derive(Clone, Copy)]
+struct Around([f32; 4]);
+
+impl Around {
+    const NOTHING: Around = Around([f32::INFINITY; 4]);
+
+    #[inline(always)]
+    fn add(self, &[x, y]: &Point) -> Around {
+        let (point, mut least) = ([x, y, -x, -y], self.0);
+        for (least, v) in least.iter_mut().zip(point) {
+            *least = if v < *least { v } else { *least };
+        }
+        Around(least)
+    }
+
+    fn bounds(self) -> [f32; 4] {
+        let [x0, y0, x1, y1] = self.0;
+        [x0, y0, -x1, -y1]
+    }
 }
 
 /// A subpath's points as a program stores them: its start, then a line's end or a curve's control and end for
