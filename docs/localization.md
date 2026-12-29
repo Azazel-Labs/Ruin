@@ -7,19 +7,53 @@ locale selection, message fallback and formatting-error reporting. Fluent is not
 ## Reactive messages
 
 ```html
-<h1 data-t="settings-title"></h1>
-<p>{{t('items', count: item_count)}}</p>
-<input data-attr-placeholder="t_attr('search', 'placeholder', name: user_name)">
+<h1 data-t="settings-title">Settings</h1>
+<p data-t="hold">Hold {{used}} of {{size}}</p>
+<p>{{t('items', '{count} items', count: item_count)}}</p>
+<input placeholder="Search" data-attr-placeholder="t_attr('search', 'placeholder', name: user_name)">
 ```
+
+## The page's own words
+
+Write the page in your own language, with a key beside each text. What's written shows until a translator has something
+better, so a missing translation is a line in your language, and never a key on the player's screen:
+
+| In the page | The page's own words |
+|---|---|
+| `<h1 data-t="title">Settings</h1>` | the element's text. With elements in it as well, such as a picture, the first text that isn't blank |
+| `<p data-t="hold">Hold {{used}} of {{ship.size}}</p>` | `Hold {used} of {ship_size}`, with the arguments `used` and `ship_size` |
+| `{{t('items', '{count} items', count: n)}}` | the text after the key, in quotes. `{count}` is where the argument goes |
+| `<input placeholder="Search" data-attr-placeholder="t('search')">` | what the attribute says, unless the `t` has words of its own |
+
+A value in a `data-t` text is a name, so that a translator can see what it is. For one that's worked out, use `t` and
+name it: `{{t('total', '{gold} gold', gold: price * count)}}`. Text with no words of its own, such as `t('items')`,
+shows its key when nobody has it.
+
+`Translation::source` has these words for the translator, for a system that finds a translation by its text. In C it's
+`ruin_translation_source`.
+
+## A list for translators
+
+```
+ruin messages assets/ui -o messages.pot
+```
+
+lists every text that the pages in a folder ask a translator for, with their own words, the names of the values in them and the
+lines they're on. It's a gettext template, which Poedit, Weblate, Crowdin and Godot open, with the key as each message's
+context. `--json` prints the same for a tool of your own. When two places give one key different words, it says where.
+
+`Model::messages` gives a program the same list, and `ruin_model_find_messages` in C. Text whose key is worked out as the
+page runs, `t(kind)`, isn't in it.
+
+## The translator
 
 `Model::translate` receives a `Translation` with `key`, `attribute: Option<&str>` and `args`, a slice of
 `TranslationArg { name, value }`. `Value` distinguishes booleans, f64 numbers and strings. `request.arg("count")`
 looks up a name without conversion. Argument names are unique; quoted names support hyphens. Expressions can
-supply the key, attribute and values. Duplicate names and positional arguments are binding errors.
+supply the key, attribute and values. Duplicate names and values without a name are binding errors.
 
 The callback returns `Some(String)` for a message, including an intentionally empty string. `None` means
-missing and displays `key`, or `key.attribute` for an attribute request. Return the app's own fallback text
-instead if that is the desired policy. The formatted result is never parsed as markup, re-interpolated or
+missing and displays the page's own words, or `key` (`key.attribute` for an attribute request) where it has none. The formatted result is never parsed as markup, re-interpolated or
 stripped of directionality marks. Literal `{0}`, `{{name}}`, `<b>` and isolation characters stay literal text.
 
 ```rust
@@ -109,7 +143,7 @@ invalidates translations. Flush before updating the document.
 
 The translator receives a borrowed `RuinTranslation` and an output handle. Call `ruin_translation_write`
 with temporary UTF-8 strings: each write copies immediately. Return true for found (even without writing),
-false for missing. Invalid UTF-8 makes bind/flush return an error even if the callback ignores the write's
+false for missing. `ruin_translation_source` gives the page's own words for what's asked for. Invalid UTF-8 makes bind/flush return an error even if the callback ignores the write's
 status. Callback input views are length-delimited and need not be NUL terminated. Never retain the request,
 its views, or the output handle; never reenter the model or document from the callback. The host owns callback
 data until it replaces the translator or frees the model. Models stay on the thread that created them.

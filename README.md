@@ -626,9 +626,10 @@ what doesn't yet.
   screen reader, has read pages aloud in Ruin's window on Linux and in Chrome.
 - ⌨️ **No mouse needed.** Tab, the arrow keys or a gamepad go from control to control, and players who share a screen each
   have a focus of their own.
-- 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
-  language while it runs. The same page goes right to left, lines can stand upright, and text can shrink to fit a longer
-  translation. [How](docs/localization.md)
+- 🌍 **Your players' languages.** `<h1 data-t="menu.title">Settings</h1>` asks your code for the words in the player's
+  language, and shows "Settings" when there are none. The page changes language while it runs, and `ruin messages` lists
+  all the text for your translators. The same page goes right to left, lines can stand upright, and text can shrink to
+  fit a longer translation. [How](docs/localization.md)
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
   want text in, too.

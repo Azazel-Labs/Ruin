@@ -103,6 +103,7 @@ typedef struct RuinModel RuinModel;
 typedef struct RuinCall RuinCall;
 typedef struct RuinAnswer RuinAnswer;
 typedef struct RuinOrigin RuinOrigin;
+typedef struct RuinMessage RuinMessage;
 typedef struct RuinUse RuinUse;
 typedef struct RuinTranslationArg RuinTranslationArg;
 typedef struct RuinTranslation RuinTranslation;
@@ -1072,6 +1073,17 @@ RuinChange ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row,
 RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue *out);
 size_t ruin_model_list_len(RuinModel *model, RuinStr name);
 RuinChange ruin_model_set_record(RuinModel *model, RuinStr name, const RuinStr *fields, const RuinModelValue *values, size_t field_count);
+
+struct RuinMessage {
+    RuinStr key;
+    RuinStr attribute;
+    RuinStr source;
+    RuinStr args;
+    RuinStr place;
+    RuinNode node;
+};
+RuinStatus ruin_model_find_messages(RuinModel *model, RuinDocument *doc, RuinNode root, size_t *count);
+bool ruin_model_message_at(RuinModel *model, size_t index, RuinMessage *message);
 
 struct RuinUse {
     uint32_t kind;
@@ -2550,6 +2562,7 @@ return {
         RuinModelValue = { 32, 24 },
         RuinCall = { 32, 16 },
         RuinOrigin = { 48, 24 },
+        RuinMessage = { 88, 48 },
         RuinUse = { 72, 48 },
         RuinTranslationArg = { 48, 32 },
         RuinTranslation = { 48, 24 },

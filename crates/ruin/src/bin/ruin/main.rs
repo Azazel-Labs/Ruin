@@ -32,6 +32,7 @@ mod library_tests;
 mod loot_tests;
 #[cfg(test)]
 mod map_frames_tests;
+mod messages;
 #[cfg(test)]
 mod notebook_tests;
 #[cfg(test)]
@@ -536,6 +537,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
         "render" | "check" | "dump" => draw(&args),
         "cook" => cook(&args),
         "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
+        "messages" => messages::run(&args),
         other => Err(help::unknown_command(other)),
     }
 }

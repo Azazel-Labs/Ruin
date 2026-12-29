@@ -285,7 +285,7 @@ that extends `RuinView` is its page too, or gives it values with `set_data`, `se
 | `data-checked="expr"` | whether a checkbox or radio button is checked |
 | `data-for="item in items"` | the element is copied for each record of a list; `"item, row in items"` names its row too, from 0 |
 | `data-on-EVENT="name(expr, ...)"` | the event calls a handler |
-| `data-t="key"` | the element's text is a translation: [localization.md](localization.md) |
+| `data-t="key"` | the element's text is a translation, and what's written in it shows when there's none: [localization.md](localization.md) |
 
 `data-if` puts the `hidden` attribute on, which a `display` in the page's own style beats, as in a browser. For a flex
 row, say, add `[hidden] { display: none !important }`.
@@ -355,8 +355,8 @@ Ruin's own functions:
 |---|---|
 | `fixed(x, digits)` | the number as text with that many digits after the point |
 | `round(x)` | the nearest whole number; a half goes away from 0 |
-| `t(key, name: value, ...)` | a translation, with its named arguments |
-| `t_attr(key, attribute, name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
+| `t(key, 'words', name: value, ...)` | a translation, with its named arguments. The words, which can be left out, show when there's none, with `{name}` where a value goes |
+| `t_attr(key, attribute, 'words', name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
 
 ## Lists and records
 

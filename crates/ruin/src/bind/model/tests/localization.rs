@@ -1,4 +1,5 @@
 use super::*;
+use crate::bind::Var;
 use std::cell::{Cell, RefCell};
 
 fn content(doc: &Document, id: &str) -> String {
@@ -183,4 +184,154 @@ fn replacing_translator_refreshes_only_translations_and_none_is_missing() {
     assert_eq!(binds.flush(&mut doc), 1);
     assert_eq!(content(&doc, "a"), "hello");
     assert_eq!(content(&doc, "b"), "untouched");
+}
+
+struct Ship {
+    size: u32,
+}
+
+impl Record for Ship {
+    fn field(&self, name: &str) -> Option<Value> {
+        (name == "size").then(|| Value::Num(self.size.into()))
+    }
+}
+
+/// A page with its own words, whose translator has only what `has` says for the key.
+fn own_words(has: impl Fn(&Translation<'_>) -> Option<String> + 'static) -> (Document, Bindings, Model, Var<u32>) {
+    let mut doc = open(
+        r#"<h1 id="hold" data-t="hold">
+             Hold {{used}} of {{ship.size}}
+           </h1><button id="play" data-t="play"> <i></i> Play</button>
+        <p id="gold">{{t('gold', '{coins} coins, {coins} {odd}', coins: used + 1)}}</p>
+        <input id="find" placeholder="Find" data-attr-placeholder="t('find')">
+        <input id="named" placeholder="Name" data-attr-placeholder="t_attr('named', 'placeholder', 'Your name')">
+        <ul><li data-for="item in items" data-t="row">Row {{item}}</li></ul>"#,
+    );
+    let mut binds = Bindings::new();
+    let used = binds.var(1u32);
+    let ship = binds.var(Ship { size: 9 });
+    let items = binds.var(vec![1u32, 2]);
+    let model = Model::new(&binds);
+    model.value("used", &used).record("ship", &ship).list("items", &items);
+    model.translate(move |r| has(&r));
+    bind(&model, &mut binds, &mut doc);
+    (doc, binds, model, used)
+}
+
+fn placeholder(doc: &Document, id: &str) -> String {
+    let field = doc.tree().element(doc.element_by_id(id).unwrap()).unwrap();
+    let name = doc.atoms().get("placeholder").unwrap();
+    field.attr(name).unwrap().value.to_string()
+}
+
+#[test]
+fn what_has_no_translation_shows_the_pages_own_words() {
+    let french = Rc::new(Cell::new(false));
+    let on = french.clone();
+    let (mut doc, mut binds, model, used) = own_words(move |r| match r.key {
+        "hold" if on.get() => Some(format!("Cale : {} sur {}", r.arg("used")?, r.arg("ship_size")?)),
+        "play" if on.get() => Some("Jouer".into()),
+        "row" if on.get() => Some(format!("Rang {}", r.arg("item")?)),
+        _ => None,
+    });
+    let hold = |doc: &Document| content(doc, "hold").trim().to_owned();
+    for _ in 0..2 {
+        assert_eq!(hold(&doc), "Hold 1 of 9");
+        assert_eq!(content(&doc, "play"), "  Play");
+        assert_eq!(content(&doc, "gold"), "2 coins, 2 {odd}");
+        assert_eq!(
+            (placeholder(&doc, "find"), placeholder(&doc, "named")),
+            ("Find".into(), "Your name".into())
+        );
+        used.set(5);
+        french.set(true);
+        model.locale_changed();
+        binds.flush(&mut doc);
+        assert_eq!(hold(&doc), "Cale : 5 sur 9");
+        assert_eq!(content(&doc, "play"), " Jouer");
+        assert_eq!(content(&doc, "gold"), "6 coins, 6 {odd}", "nobody has it in French");
+        doc.update(viewport());
+        assert_eq!(
+            doc.current().unwrap().display_list.clone(),
+            doc.frame(viewport()).display_list
+        );
+        used.set(1);
+        french.set(false);
+        model.locale_changed();
+        binds.flush(&mut doc);
+    }
+}
+
+#[test]
+fn a_translator_gets_the_pages_own_words_on_one_line() {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let record = seen.clone();
+    own_words(move |r| {
+        record
+            .borrow_mut()
+            .push((r.key.to_owned(), r.source.map(str::to_owned)));
+        None
+    });
+    let seen = seen.borrow();
+    let source = |key: &str| seen.iter().find(|s| s.0 == key).unwrap().1.as_deref();
+    assert_eq!(source("hold"), Some("Hold {used} of {ship_size}"));
+    assert_eq!(source("play"), Some("Play"));
+    assert_eq!(source("gold"), Some("{coins} coins, {coins} {odd}"));
+    assert_eq!(source("find"), Some("Find"));
+    assert_eq!(source("named"), Some("Your name"));
+    assert_eq!(source("row"), Some("Row {item}"));
+}
+
+#[test]
+fn a_page_lists_its_messages() {
+    let doc = open(
+        r#"<h1 data-t="hold">Hold {{used}}</h1><p data-t="bare"></p><p>{{t(kind)}}{{loud ? t('a', 'A') : t('b')}}</p>
+        <ul><li data-for="item in items" title="T" data-attr-title="t_attr('row', 'title', n: item)" data-t="row">Row</li></ul>
+        <button data-on-activated="say(t('hello', 'Hello'))">{{oops</button>"#,
+    );
+    let messages = Model::messages(&doc, doc.tree().root());
+    let seen: Vec<_> = messages
+        .iter()
+        .map(|m| {
+            (
+                m.key.as_str(),
+                m.attribute.as_deref(),
+                m.source.as_deref(),
+                m.args.join(","),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("hold", None, Some("Hold {used}"), "used".into()),
+            ("bare", None, None, String::new()),
+            ("a", None, Some("A"), String::new()),
+            ("b", None, None, String::new()),
+            ("row", Some("title"), Some("T"), "n".into()),
+            ("row", None, Some("Row"), String::new()),
+            ("hello", None, Some("Hello"), String::new()),
+        ]
+    );
+    assert!(messages[0].place.starts_with("model.html:1:"), "{}", messages[0].place);
+    assert!(messages[4].place.starts_with("model.html:2:"), "{}", messages[4].place);
+}
+
+#[test]
+fn translated_text_that_a_translator_couldnt_name_is_an_error() {
+    for (bad, why) in [
+        ("<p data-t='x'>{{used * 2}} gold</p>", "is a name"),
+        ("<p data-t='x'>{{ship.size}} {{ship_size}}</p>", "both be `ship_size`"),
+        ("<p>{{t('x', 'one', 'two')}}</p>", "`name: expression`"),
+        ("<p>{{t('x', n: 1, 'late')}}</p>", "`name: expression`"),
+    ] {
+        let mut doc = open(bad);
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.accept_late_names(true);
+        let root = doc.tree().root();
+        let errors = model.bind(&mut binds, &mut doc, root).errors;
+        assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
+        assert!(errors[0].message.contains(why), "{}", errors[0].message);
+    }
 }

@@ -2,9 +2,10 @@
 
 use super::tests::{content, number, text, view};
 use super::*;
-use crate::ffi::RUIN_CHANGED;
+use crate::ffi::{RUIN_CHANGED, RUIN_ERROR_NULL};
 use crate::model_calls::*;
 use crate::model_lists::*;
+use crate::model_messages::*;
 use crate::model_uses::*;
 use ruin::document::{Input, Key, User};
 use ruin::{Document, Viewport};
@@ -157,6 +158,44 @@ fn a_call_says_which_row_and_field_its_arguments_are_from() {
         assert_eq!(of(0), (RUIN_PART_ROW, "prices".into(), 1, String::new()));
         assert_eq!(of(1), (RUIN_PART_FIELD, "prices".into(), 1, "value.price".into()));
         assert_eq!(of(2), (RUIN_PART_VALUE, "gold".into(), 0, String::new()));
+        ruin_model_free(m);
+    }
+}
+
+#[test]
+fn a_pages_messages_are_found() {
+    // SAFETY: all handles and views stay live on this thread, and each pointer is used exclusively.
+    unsafe {
+        let mut d = RuinDocument::new(Document::from_html(
+            "shop.html",
+            "<h1 data-t=hold>Hold {{used}} of {{size}}</h1><input title=Find data-attr-title=\"t_attr('find', 'title')\">\
+             <p>{{t('bare')}}</p>",
+        ));
+        let d = &raw mut d;
+        let m = ruin_model_new(d);
+        let mut count = 0;
+        assert_eq!(ruin_model_find_messages(m, d, 0, &mut count), RUIN_OK);
+        assert_eq!(count, 3);
+        let mut found = std::mem::zeroed::<RuinMessage>();
+        assert!(ruin_model_message_at(m, 0, &mut found));
+        assert_eq!(
+            (said(found.key), said(found.source)),
+            ("hold".into(), "Hold {used} of {size}".into())
+        );
+        assert_eq!(
+            (said(found.args), said(found.place)),
+            ("used,size".into(), "shop.html:1:1".into())
+        );
+        assert!(found.attribute.ptr.is_null());
+        assert!(ruin_model_message_at(m, 1, &mut found));
+        assert_eq!(
+            (said(found.attribute), said(found.source)),
+            ("title".into(), "Find".into())
+        );
+        assert!(ruin_model_message_at(m, 2, &mut found));
+        assert!(found.source.ptr.is_null() && said(found.args).is_empty());
+        assert!(!ruin_model_message_at(m, 3, &mut found));
+        assert_eq!(ruin_model_find_messages(m, d, 0, std::ptr::null_mut()), RUIN_ERROR_NULL);
         ruin_model_free(m);
     }
 }

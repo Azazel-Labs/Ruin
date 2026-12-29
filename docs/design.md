@@ -3114,7 +3114,8 @@ ancestors, caches their strings across unrelated updates, and rebuilds the order
 counter with no start takes one pass to find it and one to count, rather than a scan of each subtree.
 
 The app owns translation: Ruin asks it for a message by key with typed arguments and shows the text as it is, so a
-formatter such as Fluent isn't a dependency ([localization](localization.md), [values in markup](binding.md)).
+formatter such as Fluent isn't a dependency. The page keeps its own words beside each key: they show when the app has no
+translation, and `Model::messages` lists them for a tool that gathers text ([localization](localization.md), [values in markup](binding.md)).
 
 Glyphux does the Unicode bidi analysis and reordering. The containing block's `direction` is the paragraph's base, as
 [CSS Writing Modes](https://www.w3.org/TR/css-writing-modes-3/#direction) says, and is part of what the shaping cache

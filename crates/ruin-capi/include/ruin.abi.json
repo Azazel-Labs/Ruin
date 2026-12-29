@@ -11538,6 +11538,91 @@
    ]
   },
   {
+   "name": "model_messages",
+   "docs": "The messages a page asks its translator for, for a tool that gathers what there is to translate: each with the\npage's own words for it and where it's asked for. A game that only shows the page needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_messages(model, doc, 0, &count);\nRuinMessage message;\nfor (size_t i = 0; ruin_model_message_at(model, i, &message); i++) gather(message);\n```",
+   "default_feature": "bind",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinMessage",
+     "docs": "A message the page asks for, once for each place it's asked for in. The strings end with a NUL byte.",
+     "size": {"64": 88, "32": 48},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "key", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 0, "32": 0}},
+      {
+       "name": "attribute",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 16, "32": 8},
+       "docs": "The message's attribute, as `RuinTranslation` has it. A null pointer means the message's value."
+      },
+      {
+       "name": "source",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "none",
+       "offset": {"64": 32, "32": 16},
+       "docs": "The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of\n{size}`. A null pointer where the page has none."
+      },
+      {
+       "name": "args",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 48, "32": 24},
+       "docs": "The names of its arguments, with a comma after each but the last: `used,size`."
+      },
+      {
+       "name": "place",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 64, "32": 32},
+       "docs": "Where it is: `hud.html:12:5`, or empty for markup made as the program runs."
+      },
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 80, "32": 40},
+       "docs": "The element or the text that asks for it."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_find_messages",
+     "docs": "Finds every message the markup of `root` (0: the whole document) and what's in it asks a translator for, in the page's\norder, and writes how many there are to `count`: `ruin_model_message_at` gives each. Ask before `ruin_model_bind`,\nwhich takes the bindings out of the page. A message whose key is worked out as the page runs, `t(kind)`, isn't\namong them, and markup that can't be read is left to bind to tell of.\n# Safety\nBoth handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "root", "type": "RuinNode"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_model_message_at",
+     "docs": "Message `index` of those `ruin_model_find_messages` found, or false past the last. What `message` points to lasts until\nthe next `ruin_model_find_messages`, or the model is freed.\n# Safety\n`model` is null or live and exclusive on its owning thread; `message` is null or writable.",
+     "params": [
+      {"name": "model", "type": {"pointer": "RuinModel"}, "is": "handle", "null": "refused"},
+      {"name": "index", "type": "usize"},
+      {
+       "name": "message",
+       "type": {"pointer": "RuinMessage"},
+       "is": "value",
+       "direction": "out",
+       "null": "skipped",
+       "valid": {"until": "next_call", "on": "model"}
+      }
+     ],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "model_uses",
    "docs": "The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose\n`Gold` is the page's `{{gold}}`, say. A host that knows what its page shows needs none of this.\n\n```c\nsize_t count = 0;\nruin_model_find_uses(model, doc, 0, &count);\nRuinUse use;\nfor (size_t i = 0; ruin_model_use_at(model, i, &use); i++) offer(game, use);\nruin_model_bind(model, doc, 0);\n```",
    "default_feature": "bind",
@@ -11720,7 +11805,7 @@
     {
      "kind": "callback",
      "name": "RuinTranslate",
-     "docs": "True means found, including an intentionally empty result; false means missing and discards any output.\nMissing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.\nNo HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.",
+     "docs": "True means found, including an intentionally empty result; false means missing and discards any output.\nMissing messages display the page's own words for them, or `key` or `key.attribute` where it has none. Format errors and\nlocale fallback are the host's policy.\nNo HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.",
      "from": "host",
      "called": "later",
      "threads": "caller",
@@ -11747,6 +11832,19 @@
       {"name": "data", "type": {"pointer": "void"}, "is": "data", "null": "none"}
      ],
      "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_translation_source",
+     "docs": "The page's own words for the message the callback is asked for, in the language the page is written in, with an\nargument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are\nfound by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,\nand not NUL terminated.\n# Safety\n`output` is null or the active callback's output, exclusively used on that thread.",
+     "params": [{"name": "output", "type": {"pointer": "RuinTranslationOutput"}, "is": "handle", "null": "refused"}],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "none",
+      "valid": {"until": "next_call", "on": "output"},
+      "failure": "zero"
+     }
     },
     {
      "kind": "function",

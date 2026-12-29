@@ -2725,6 +2725,43 @@ namespace Ruin
         public RuinStr field;
     }
 
+    // model_messages ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A message the page asks for, once for each place it's asked for in. The strings end with a NUL byte.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinMessage
+    {
+        public RuinStr key;
+
+        /// <summary>
+        /// The message's attribute, as `RuinTranslation` has it. A null pointer means the message's value.
+        /// </summary>
+        public RuinStr attribute;
+
+        /// <summary>
+        /// The page's own words for it, on one line, with an argument's name in braces where its value goes: `Hold {used} of
+        /// {size}`. A null pointer where the page has none.
+        /// </summary>
+        public RuinStr source;
+
+        /// <summary>
+        /// The names of its arguments, with a comma after each but the last: `used,size`.
+        /// </summary>
+        public RuinStr args;
+
+        /// <summary>
+        /// Where it is: `hud.html:12:5`, or empty for markup made as the program runs.
+        /// </summary>
+        public RuinStr place;
+
+        /// <summary>
+        /// The element or the text that asks for it.
+        /// </summary>
+        public ulong node;
+    }
+
     // model_uses --------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -2791,7 +2828,8 @@ namespace Ruin
 
     /// <summary>
     /// True means found, including an intentionally empty result; false means missing and discards any output.
-    /// Missing messages display `key` or `key.attribute`. Format errors and locale fallback are the host's policy.
+    /// Missing messages display the page's own words for them, or `key` or `key.attribute` where it has none. Format errors and
+    /// locale fallback are the host's policy.
     /// No HTML parsing, brace interpolation or direction-mark stripping follows this callback. Do not throw or longjmp.
     /// </summary>
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -12002,6 +12040,37 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_model_set_record(RuinModel* model, RuinStr name, RuinStr* fields, RuinModelValue* values, nuint field_count);
 
+        // model_messages ------------------------------------------------------------------------------------------
+        //
+        // The messages a page asks its translator for, for a tool that gathers what there is to translate: each with the
+        // page's own words for it and where it's asked for. A game that only shows the page needs none of this.
+        //
+        //     size_t count = 0;
+        //     ruin_model_find_messages(model, doc, 0, &count);
+        //     RuinMessage message;
+        //     for (size_t i = 0; ruin_model_message_at(model, i, &message); i++) gather(message);
+
+        /// <summary>
+        /// Finds every message the markup of `root` (0: the whole document) and what's in it asks a translator for, in the page's
+        /// order, and writes how many there are to `count`: `ruin_model_message_at` gives each. Ask before `ruin_model_bind`,
+        /// which takes the bindings out of the page. A message whose key is worked out as the page runs, `t(kind)`, isn't
+        /// among them, and markup that can't be read is left to bind to tell of.
+        /// Safety:
+        /// Both handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_model_find_messages(RuinModel* model, RuinDocument* doc, ulong root, nuint* count);
+
+        /// <summary>
+        /// Message `index` of those `ruin_model_find_messages` found, or false past the last. What `message` points to lasts until
+        /// the next `ruin_model_find_messages`, or the model is freed.
+        /// Safety:
+        /// `model` is null or live and exclusive on its owning thread; `message` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_model_message_at(RuinModel* model, nuint index, RuinMessage* message);
+
         // model_uses ----------------------------------------------------------------------------------------------
         //
         // The names a page's markup uses, for a host that finds its values by them, before it binds the page: a class whose
@@ -12089,6 +12158,17 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_model_set_translator(RuinModel* model, IntPtr translate, void* data);
+
+        /// <summary>
+        /// The page's own words for the message the callback is asked for, in the language the page is written in, with an
+        /// argument's name in braces where its value goes: `Hold {used} of {size}`. It's for a host whose translations are
+        /// found by the text they're of. A null pointer when the page has none, as in `t('hold')`. Valid only during the callback,
+        /// and not NUL terminated.
+        /// Safety:
+        /// `output` is null or the active callback's output, exclusively used on that thread.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_translation_source(RuinTranslationOutput* output);
 
         /// <summary>
         /// Appends UTF-8 to the current translation, copying immediately. Multiple writes concatenate; no writes

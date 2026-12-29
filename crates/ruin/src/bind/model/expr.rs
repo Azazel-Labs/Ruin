@@ -29,6 +29,8 @@ pub(crate) enum Expr {
     Translate {
         key: Box<Expr>,
         attribute: Option<Box<Expr>>,
+        /// The page's own words for it, with its arguments' names in braces.
+        source: Option<Box<str>>,
         args: Vec<(String, Expr)>,
     },
 }
@@ -314,13 +316,25 @@ impl Parser<'_> {
             None
         };
         let mut args: Vec<(String, Expr)> = Vec::new();
+        let mut source = None;
         while !self.eat(")") {
             if !self.eat(",") {
                 return Err(self.error("`,` or `)` in translation arguments".into()));
             }
             self.space();
             let label = if self.src[self.pos..].starts_with(['\'', '"']) {
-                match self.primary()? {
+                let literal = self.primary()?;
+                self.space();
+                // The page's own words come first, before anything with a name.
+                if args.is_empty()
+                    && source.is_none()
+                    && self.src[self.pos..].starts_with([',', ')'])
+                    && let Expr::Lit(Value::Str(s)) = &literal
+                {
+                    source = Some((**s).into());
+                    continue;
+                }
+                match literal {
                     Expr::Lit(Value::Str(s)) if !s.is_empty() => s.to_string(),
                     _ => return Err(self.error("a nonempty argument name".into())),
                 }
@@ -335,7 +349,12 @@ impl Parser<'_> {
             }
             args.push((label, self.ternary()?));
         }
-        Ok(Expr::Translate { key, attribute, args })
+        Ok(Expr::Translate {
+            key,
+            attribute,
+            source,
+            args,
+        })
     }
 
     fn name(&mut self) -> Result<String, ParseError> {
@@ -353,7 +372,7 @@ impl Parser<'_> {
     }
 }
 
-/// Calls `f` with each name (and its field) and each call of an app's function in `e`.
+/// Calls `f` with each name (and its field), each call of an app's function and each translation in `e`.
 pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     match e {
         Expr::Lit(_) => {}
@@ -373,7 +392,10 @@ pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
             f(e);
             args.iter().for_each(|a| walk(a, f));
         }
-        Expr::Translate { key, attribute, args } => {
+        Expr::Translate {
+            key, attribute, args, ..
+        } => {
+            f(e);
             walk(key, f);
             if let Some(attribute) = attribute {
                 walk(attribute, f);
@@ -391,7 +413,8 @@ pub(crate) trait Names {
     fn data(&self, name: &Name, field: Option<&str>) -> Data;
     /// What the app's function `name` answers for `args`, which are what `from` says, called from `site`.
     fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr]) -> Value;
-    fn translate(&self, request: Translation<'_>) -> String;
+    /// What the app's translator has for `request`, if it has it.
+    fn translate(&self, request: Translation<'_>) -> Option<String>;
 }
 
 /// What `e` gives a function it's an argument of: a name's list or record whole, else its value.
@@ -458,7 +481,12 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
                 ev(n)
             }
         }
-        Expr::Translate { key, attribute, args } => {
+        Expr::Translate {
+            key,
+            attribute,
+            source,
+            args,
+        } => {
             let key = ev(key).to_string();
             let attribute = attribute.as_ref().map(|a| ev(a).to_string());
             let args: Vec<_> = args
@@ -468,9 +496,11 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
             let request = Translation {
                 key: &key,
                 attribute: attribute.as_deref(),
+                source: source.as_deref(),
                 args: &args,
             };
-            Value::Str(names.translate(request).into())
+            let text = names.translate(request).unwrap_or_else(|| request.fallback());
+            Value::Str(text.into())
         }
         Expr::Call(Func::Fixed, args) => {
             let digits = ev(&args[1]).num().clamp(0.0, 20.0) as usize;

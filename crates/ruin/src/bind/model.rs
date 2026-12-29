@@ -9,7 +9,7 @@ mod translation;
 use crate::Change;
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
-pub use translation::{Translation, TranslationArg};
+pub use translation::{Message, Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -21,8 +21,9 @@ use crate::document::{Document, EVENTS, NodeId, StyleError, Template, is_event_n
 use crate::bind::{AnyGame, Binding, Bindings, Var};
 use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
-use expr::{Expr, Name, Names as _, Place};
+use expr::{Expr, Name, Place};
 use names::{Slot, Source, Sources};
+use translation::{Translated, own_text};
 
 /// A value an expression in markup works with.
 #[derive(Clone, Debug, PartialEq)]
@@ -251,18 +252,19 @@ impl Record for bool {
 /// - `data-checked="expr"`: whether a checkbox or radio button is checked; both ways when it's just a name.
 /// - `data-on-EVENT="name(expr, ...)"`: the event (`activated`, `submitted` and the rest of
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
-/// - `data-t="key"`: the element's text is `key`'s translation (see [`Model::translate`]).
+/// - `data-t="key"`: the element's text is `key`'s translation (see [`Model::translate`]), and what's written in it is
+///   shown when there's none: `<h1 data-t="hold">Hold {{used}} of {{size}}</h1>`.
 /// - `data-for="item in items"` (or `"item, i in items"`): the element is a template, copied once for each record
 ///   of the list `items`; inside it, `item` is the record and `i` its index. The copies go where the element was.
 ///   A list inside another isn't bound yet, and controls inside a list bind one way.
 ///
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
-/// `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
-/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
+/// `a ? b : c` and parentheses, and the functions `t(key, 'words', name: value, ...)` (a translation, and the
+/// words to show without one), `t_attr(key, attribute, 'words', name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
 /// functions of its own, `money(gold)`, with [`Model::function`].
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
-/// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
+/// values without one are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
 ///
 /// Each binding is an ordinary [`Bindings`] binding: it runs when a value it read changes, and the document's
 /// setters skip what's unchanged, so a frame where nothing changed costs nothing. A list's copies are made and
@@ -653,7 +655,7 @@ impl Model {
     }
 
     /// Formats message requests in the host. `Some(text)` is displayed unchanged, including an empty
-    /// string; `None` displays the request's key (or `key.attribute`). No brace interpolation, HTML parsing
+    /// string; `None` displays the page's own words for it, or its key ([`Translation::fallback`]). No brace interpolation, HTML parsing
     /// or direction-mark removal follows the callback. The host owns resources, locale selection, fallback
     /// between locales and formatting-error reporting. Installing a translator invalidates translations.
     pub fn translate(&self, translate: impl Fn(Translation<'_>) -> Option<String> + 'static) -> &Model {
@@ -834,9 +836,13 @@ impl Model {
         let tree = doc.tree();
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
-            if text.contains("{{") {
+            if text.contains("{{") && !translation::is_own(doc, node) {
                 match self.segments(doc, node, text, scope) {
-                    Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
+                    Ok(segs) => {
+                        let op = Op::Text(segs);
+                        found.note(doc, node, &op);
+                        found.push(scope, node, path, op);
+                    }
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
                 }
             }
@@ -857,8 +863,12 @@ impl Model {
                 }
                 (None, Err(message)) => found.errors.push(BindError::at(doc, node, message)),
                 (None, Ok(s)) => {
-                    let mut inner = Found::default();
+                    let mut inner = Found {
+                        messages: found.messages.take(),
+                        ..Found::default()
+                    };
                     self.element(doc, node, &mut Vec::new(), Some(&s), &mut inner);
+                    found.messages = inner.messages;
                     found.errors.append(&mut inner.errors);
                     found.lists.push(ListFound {
                         node,
@@ -897,7 +907,7 @@ impl Model {
             };
             let src = a.value.as_str();
             let op = match what {
-                "t" => Ok(Op::T(src.into())),
+                "t" => self.translated(doc, node, src, scope).map(|t| Op::T(Box::new(t))),
                 "if" => self.expr(doc, node, src, scope).map(Op::Show),
                 "value" => self.expr(doc, node, src, scope).map(Op::Value),
                 "checked" => self.expr(doc, node, src, scope).map(Op::Checked),
@@ -905,7 +915,8 @@ impl Model {
                     if let Some(class) = what.strip_prefix("class-") {
                         self.expr(doc, node, src, scope).map(|e| Op::Class(class.into(), e))
                     } else if let Some(attr) = what.strip_prefix("attr-") {
-                        self.expr(doc, node, src, scope).map(|e| Op::Attr(attr.into(), e))
+                        self.expr(doc, node, src, scope)
+                            .map(|e| Op::Attr(attr.into(), translation::with_own(doc, node, attr, e)))
                     } else if let Some(property) = what.strip_prefix("style-") {
                         // Any property takes `inherit`, so what's wrong with that is the property's name.
                         crate::style::with_declaration("", property, Some("inherit"))
@@ -927,6 +938,7 @@ impl Model {
                         self.used(doc, node, name, Used::Edited);
                     }
                     self.tell_one_way(doc, node, &op, src, scope);
+                    found.note(doc, node, &op);
                     found.push(scope, node, path, op);
                 }
                 Err(m) => {
@@ -1112,7 +1124,7 @@ enum Op {
     Style(Rc<Style>),
     Value(Expr),
     Checked(Expr),
-    T(Rc<str>),
+    T(Box<Translated>),
     /// Nothing until its event: see [`Bindings::add_listener`].
     On(Rc<Calls>),
 }
@@ -1170,6 +1182,8 @@ struct Found {
     steps: Vec<(NodeId, Vec<u32>, Op)>,
     lists: Vec<ListFound>,
     errors: Vec<BindError>,
+    /// The translations the page asks for, when that's what is looked for.
+    messages: Option<Vec<Message>>,
 }
 
 impl Found {
@@ -1317,7 +1331,7 @@ impl ListCopies {
 /// The node a binding writes: for a translation, the element's text.
 fn resolve(doc: &mut Document, node: NodeId, op: &Op) -> Option<NodeId> {
     match op {
-        Op::T(_) => crate::bind::text_node(doc, node),
+        Op::T(_) => own_text(doc, node).or_else(|| crate::bind::text_node(doc, node)),
         _ => doc.tree().get(node).map(|_| node),
     }
 }
@@ -1387,11 +1401,11 @@ impl expr::Names for Env<'_> {
         self.shared.call(name, site, args, from, self)
     }
 
-    fn translate(&self, request: Translation<'_>) -> String {
+    fn translate(&self, request: Translation<'_>) -> Option<String> {
         self.shared.locale.with(|_| ());
         // Release the RefCell borrow before invoking app code.
         let translate = self.shared.translate.borrow().clone();
-        translate.and_then(|t| t(request)).unwrap_or_else(|| request.fallback())
+        translate.and_then(|t| t(request))
     }
 }
 
@@ -1451,14 +1465,7 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             let on = env.eval(e).truthy();
             doc.set_checked(node, on);
         }
-        Op::T(key) => {
-            let text = env.translate(Translation {
-                key,
-                attribute: None,
-                args: &[],
-            });
-            doc.set_text(node, &text);
-        }
+        Op::T(t) => _ = doc.set_text(node, &t.text(env)),
         Op::On(_) => {}
     }
 }

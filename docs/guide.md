@@ -57,6 +57,8 @@ ruin cook   page.html | folder [-o DIR]                               parse page
                                                                        doing so (see "Pages cooked for a build")
 ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
                                                                        name now, or change it (see "Moving to a newer Ruin")
+ruin messages page.html | folder [-o messages.pot] [--json]           what the pages ask a translator for, with their own
+                                                                       words for it (see docs/localization.md)
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -2754,8 +2756,8 @@ with the same page in Rust, C and a script:
 <input data-value=name>                       <!-- both ways -->
 <p>{{money(gold)}}</p>                        <!-- a function of the app's -->
 <button data-on-activated="buy(5)">Buy</button> <!-- a handler of the app's -->
-<h1 data-t=title>Settings</h1>                <!-- translated -->
-<p>{{t('greeting', name: name)}}</p>                <!-- host formats named arguments -->
+<h1 data-t=title>Settings</h1>                <!-- translated; "Settings" where there's no translation -->
+<p>{{t('greeting', 'Hi {name}', name: name)}}</p>   <!-- host formats named arguments -->
 ```
 
 ```rust
@@ -2764,13 +2766,14 @@ use ruin::bind::{Bindings, Model};
 let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).value("gold", &gold).list("tasks", &tasks);
 model.function("money", |n: u32| format!("{n} g")).handler("buy", move |n: u32| gold.update(|g| *g -= n));
-model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
+model.translate(move |request| format_message(request)); // host returns Some(text), or None for the page's own words
 let root = doc.tree().root();
 let bound = model.bind(&mut binds, &mut doc, root); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
-Translations receive typed named arguments and optional message attributes (`t_attr`). Empty results remain empty,
+Translations receive typed named arguments and optional message attributes (`t_attr`). `ruin messages` lists the text
+there is to translate. Empty results remain empty,
 and formatted text is never interpolated again. C hosts use `RuinModel` and `RuinTranslate` for the same reactive
 markup. For Fluent integration and the remaining internationalization gaps, see
 [localization](localization.md).

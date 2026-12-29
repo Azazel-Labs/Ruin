@@ -24,6 +24,7 @@ usage:
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin cook   <page.html | folder> [-o DIR]
   ruin upgrade [folder] [--from VERSION] [--write]
+  ruin messages <page.html | folder> [-o messages.pot] [--json]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
@@ -75,6 +76,9 @@ upgrade  changes a project's files where a newer Ruin has another name for somet
          what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
          with what to do there. The folder is this one unless you name another, and in one that git keeps it
          leaves out what git ignores
+messages  lists the text the pages ask a translator for (`data-t`, `t()` and `t_attr()`), with the page's own words
+         for it and the lines it's on: a gettext template, which translation tools and Godot read, or --json. Says so
+         when two places give one key different words
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
 
@@ -153,6 +157,7 @@ const COMMANDS: &[&str] = &[
     "dump",
     "cook",
     "upgrade",
+    "messages",
     "playground",
     "spec",
 ];
@@ -185,7 +190,7 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect") {
+    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect" | "messages") {
         &[]
     } else {
         LOOK
