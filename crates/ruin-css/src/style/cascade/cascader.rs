@@ -807,6 +807,7 @@ impl<'a> Cascader<'a> {
             *container_units |= read.container_units;
         } else if let Some(a) = attribute {
             let mut found = Vec::new();
+            self.scratch.inline_scratch.set_web(self.index.web);
             *container_units |= parse_inline_into(
                 &a.value,
                 source,

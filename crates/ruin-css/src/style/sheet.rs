@@ -15,6 +15,7 @@ mod pseudo;
 mod scrollbars;
 mod shared;
 mod supports;
+mod web;
 
 use blocks::{at_rule_header_end, declaration_end, matching_brace, prelude_end, skip_statement};
 pub use imports::layer_name;
@@ -192,7 +193,11 @@ fn parse_any_sheet(
     atoms: &mut Atoms,
     diags: &mut Vec<Diagnostic>,
 ) -> StyleSheet {
-    let toks = nesting::flatten(tokenize_sheet(text), source, base, diags);
+    let mut toks = tokenize_sheet(text);
+    if place.is_on_web() {
+        toks = web::standard(toks);
+    }
+    let toks = nesting::flatten(toks, source, base, diags);
     let container_units = crate::style::values::has_container_units(&toks);
     // One declaration list's worth of memory, reused by every rule; each rule keeps an exact-size list.
     let mut decls = Vec::new();
@@ -917,12 +922,31 @@ pub fn parse_inline(text: &str, source: SourceId, base: u32, diags: &mut Vec<Dia
     out
 }
 
+/// What a `style` attribute declares, on a page of the web's or not ([`Place::on_web`]), saying nothing of what's wrong
+/// with it.
+#[doc(hidden)]
+pub fn read_inline(text: &str, web: bool) -> Vec<Declaration> {
+    let mut out = Vec::new();
+    let mut scratch = InlineScratch::default();
+    scratch.set_web(web);
+    parse_inline_into(text, SourceId(0), 0, &mut Vec::new(), &mut scratch, &mut out);
+    out
+}
+
 /// The lists [`parse_inline_into`] keeps between calls, so that parsing allocates only what the declarations
 /// keep once they've grown.
 #[derive(Clone, Debug, Default)]
 pub struct InlineScratch {
     toks: Vec<Token<'static>>,
     decls: Vec<Decl>,
+    /// Whether the attributes are a page's of the web's ([`Place::on_web`]).
+    web: bool,
+}
+
+impl InlineScratch {
+    pub(crate) fn set_web(&mut self, web: bool) {
+        self.web = web;
+    }
 }
 
 /// [`parse_inline`], appending to `out`. Returns whether the text has a length in a container unit.
@@ -936,6 +960,9 @@ pub fn parse_inline_into(
 ) -> bool {
     let mut toks = reuse_tokens(&mut scratch.toks);
     tokenize_into(text, &mut toks);
+    if scratch.web {
+        toks = web::standard(toks);
+    }
     parse_block_into(text, &toks, source, base, diags, &mut scratch.decls, out);
     let units = crate::style::values::has_container_units(&toks);
     scratch.toks = spare_tokens(toks);

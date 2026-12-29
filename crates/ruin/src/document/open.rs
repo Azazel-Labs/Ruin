@@ -546,7 +546,7 @@ impl Document {
                     continue;
                 };
                 if text.contains("url(") {
-                    let decls = crate::style::parse_inline(text, self.page, 0, &mut Vec::new());
+                    let decls = crate::style::read_inline(text, self.imports.web);
                     let span = self.tree.node(n).span;
                     urls(&decls, &mut |src, _, border| want(src, self.page, span, border));
                 }

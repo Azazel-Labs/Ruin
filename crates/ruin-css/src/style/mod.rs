@@ -59,7 +59,7 @@ pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
 pub use sheet::{
     Import, Moment, Origin, Place, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_in,
-    parse_sheet_shared,
+    parse_sheet_shared, read_inline,
 };
 #[doc(hidden)]
 pub use sheet::{MOST_IMPORTS, MOST_NUMBERS, NumberValue, ReadStyle, read_sheet_in, with_declaration};
