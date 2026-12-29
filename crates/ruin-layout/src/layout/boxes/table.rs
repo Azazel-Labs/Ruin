@@ -324,6 +324,17 @@ impl Boxes {
         matches!(self.table_mark(n), Some(TableMark::Unseen))
     }
 
+    /// Marks box `n`, just made, as that of the blocks in an inline element.
+    pub(crate) fn mark_split(&mut self, n: NodeId) {
+        self.table_marks.insert(n, TableMark::Split);
+    }
+
+    /// Whether box `n` is that of the blocks in an inline element, which is split around them.
+    #[inline]
+    pub(crate) fn split(&self, n: NodeId) -> bool {
+        matches!(self.table_mark(n), Some(TableMark::Split))
+    }
+
     /// Keeps box `n`'s mark, or that it has none. One that's new is a change, as another place is.
     fn mark_table(&mut self, n: NodeId, mark: Option<TableMark>) {
         if self.table_mark(n) == mark.as_ref() {

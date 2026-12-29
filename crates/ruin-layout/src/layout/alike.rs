@@ -20,18 +20,18 @@ pub(crate) struct Alike {
 const KEPT: usize = 8;
 
 impl Builder<'_> {
-    /// The key of `owner`'s leaf of `run`, when the run is one plain text or an inline box alone and the leaf depends
+    /// The key of `owner`'s leaf of `node` alone, when that's one plain text or an inline box and the leaf depends
     /// on nothing else.
-    pub(crate) fn alike_key(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<AlikeKey> {
-        if run.0 != run.1 || self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
+    pub(crate) fn alike_key(&mut self, owner: NodeId, node: NodeId) -> Option<AlikeKey> {
+        if self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
             return None;
         }
         let block = self.styles.get(owner)?;
         let at = |s: &ComputedStyle| std::ptr::from_ref(s) as usize;
-        let inline = match &self.tree.node(run.0).kind {
+        let inline = match &self.tree.node(node).kind {
             // Text that no white-space rule or case changes, so it's in the leaf as it's written.
             NodeKind::Text(t) => {
-                let as_written = self.tree.letter_len(run.0) == 0
+                let as_written = self.tree.letter_len(node) == 0
                     && block.text_transform == TextTransform::None
                     && block.white_space.collapse != WhiteSpaceCollapse::Discard
                     && plain_text(t.as_bytes());
@@ -41,7 +41,7 @@ impl Builder<'_> {
                 0
             }
             _ => {
-                let inline = self.styles.get(run.0)?;
+                let inline = self.styles.get(node)?;
                 if !inline.display.is_inline_box() || !joins_runs(inline) {
                     return None;
                 }
@@ -51,7 +51,7 @@ impl Builder<'_> {
         if !self.asks_no_trim(owner) {
             return None;
         }
-        Some((at(block), inline, self.indents(owner, run.0, block)))
+        Some((at(block), inline, self.indents(owner, &Run::of(node), block)))
     }
 
     /// The leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:

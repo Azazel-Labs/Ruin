@@ -3,7 +3,7 @@
 //! for an out-of-flow box (a popup, `position: fixed`) aren't its parents in the tree.
 
 use crate::dom::NodeId;
-use crate::layout::{Item, LayoutResult, Rect};
+use crate::layout::{Item, LayoutResult, Rect, TableMark};
 use crate::paint::{DrawnIn, Placement};
 use crate::style::computed::ComputedStyle;
 use crate::style::transform3d as t3;
@@ -250,36 +250,33 @@ impl Document {
     /// Element `node`'s box (or its text's) as laid out, before scrolling and transforms.
     fn laid_out_rect(&self, node: NodeId) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
-        let rect = match frame.layout.box_of(node) {
-            Some(b) => b.rect,
-            None => {
-                let (mut x0, mut y0) = (f32::INFINITY, f32::INFINITY);
-                let (mut x1, mut y1) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-                for t in &frame.layout.texts {
-                    let p = &t.paragraph;
-                    for span in t.content.spans.iter().filter(|s| s.node == node) {
-                        for line in &p.lines {
-                            let shift = t.shift(line);
-                            for g in &p.glyphs[line.glyphs.clone()] {
-                                if span.range.contains(&(g.cluster as usize)) {
-                                    // Vertical text's glyphs are turned onto the page.
-                                    let r = Rect::new(g.x + shift, line.top, g.advance, line.height);
-                                    let r = t.rect_to_page(r);
-                                    x0 = x0.min(t.rect.x + r.x);
-                                    x1 = x1.max(t.rect.x + r.x + r.w);
-                                    y0 = y0.min(t.rect.y + r.y);
-                                    y1 = y1.max(t.rect.y + r.y + r.h);
-                                }
-                            }
+        let layout = &frame.layout;
+        let own = layout.box_index(node);
+        let boxed = own.map(|i| layout.boxes[i].rect);
+        // An inline element split around a block has that one's box, and its text.
+        if boxed.is_some() && !own.is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Split))) {
+            return boxed;
+        }
+        let mut found = boxed;
+        for t in &layout.texts {
+            let p = &t.paragraph;
+            for span in t.content.spans.iter().filter(|s| s.node == node) {
+                for line in &p.lines {
+                    let shift = t.shift(line);
+                    for g in &p.glyphs[line.glyphs.clone()] {
+                        if span.range.contains(&(g.cluster as usize)) {
+                            // Vertical text's glyphs are turned onto the page.
+                            let r = t.rect_to_page(Rect::new(g.x + shift, line.top, g.advance, line.height));
+                            let r = Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h);
+                            found = Some(found.map_or(r, |f| {
+                                let (x, y) = (f.x.min(r.x), f.y.min(r.y));
+                                Rect::new(x, y, (f.x + f.w).max(r.x + r.w) - x, (f.y + f.h).max(r.y + r.h) - y)
+                            }));
                         }
                     }
                 }
-                if x0 > x1 {
-                    return None;
-                }
-                Rect::new(x0, y0, x1 - x0, y1 - y0)
             }
-        };
-        Some(rect)
+        }
+        found
     }
 }

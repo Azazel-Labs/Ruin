@@ -45,7 +45,8 @@ impl<'a> Builder<'a> {
             ..BgEdges::of(b)
         };
         match mark {
-            TableMark::Unseen | TableMark::Cell { drawn: false, .. } => return 0,
+            // The text of an inline element has what it draws.
+            TableMark::Unseen | TableMark::Split | TableMark::Cell { drawn: false, .. } => return 0,
             &TableMark::Cell { bordered, .. } => {
                 self.decorate_shaped(b.node, style, &ctx, shape, b.border, &edges(bordered));
             }
@@ -195,11 +196,11 @@ impl Run {
 
 /// Whether box `b` clips what overflows it, by its style or as a cell of a table with some of its room collapsed.
 pub(crate) fn clips(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
-    style.clips()
-        || layout.has_tables()
-            && layout
-                .box_index(b.node)
-                .is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Cell { clipped: true, .. })))
+    let mark = || layout.table_mark(layout.box_index(b.node)?);
+    match layout.has_tables().then(mark).flatten() {
+        Some(TableMark::Split) => false,
+        mark => style.clips() || matches!(mark, Some(TableMark::Cell { clipped: true, .. })),
+    }
 }
 
 /// `nodes` with the tables that draw the borders of the parts among them, in order, or `None` when there are none.

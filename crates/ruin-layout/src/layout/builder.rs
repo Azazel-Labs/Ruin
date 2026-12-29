@@ -380,7 +380,7 @@ impl Builder<'_> {
         let holds_cells = part.is_some_and(Part::holds_parts);
         let place = flex_place(style).filter(|_| !self.built.plain_flex);
         let base = self.kids.len();
-        let mut run: Option<(NodeId, NodeId)> = None;
+        let mut run: Option<Run> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
             if replaced || skipped || part == Some(Part::Column) {
@@ -400,9 +400,9 @@ impl Builder<'_> {
             } else {
                 Among::Text
             };
-            let floated = inline_runs && child_style.is_some_and(beside_lines) && run.is_some_and(|r| !self.blank(r));
+            let floated = inline_runs && child_style.is_some_and(beside_lines) && run.is_some_and(|r| !self.blank(&r));
             if is_text || floated || (is_inline && inline_runs && holds != Among::Blocks) {
-                run = Some((run.map_or(child, |r| r.0), child));
+                run = Some(Run::and(run, child));
                 blocks |= floated || holds == Among::Floats;
                 continue;
             }
@@ -410,6 +410,10 @@ impl Builder<'_> {
                 continue;
             }
             blocks = true;
+            if is_inline && inline_runs {
+                self.split(node, child, &mut run);
+                continue;
+            }
             self.flush(node, run.take());
             if let Some(n) = self.element(child) {
                 self.kids.push(n);
@@ -455,7 +459,7 @@ impl Builder<'_> {
             && visible
             && frag.columns.is_none()
             && let Some(run) = run
-            && let Some(c) = self.leaf_content(node, run)
+            && let Some(c) = self.leaf_content(node, &run)
         {
             // A box whose layout is animated has a style of its own, shared with none.
             let samples = self.styles.layout_samples.of(node);
@@ -560,27 +564,30 @@ impl Builder<'_> {
         Some(n)
     }
 
-    /// Turns a run of inline content into an anonymous text leaf, unless it is only collapsible whitespace.
-    pub(crate) fn flush(&mut self, owner: NodeId, run: Option<(NodeId, NodeId)>) {
-        let Some(run) = run else { return };
+    /// Turns a run of inline content into an anonymous text leaf, unless it is only collapsible whitespace. Returns
+    /// whether it did.
+    pub(crate) fn flush(&mut self, owner: NodeId, run: Option<Run>) -> bool {
+        let Some(run) = run else { return false };
         // Between a table's parts, white space is dropped however it's kept in text.
-        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(run) {
-            return;
+        if self.styles.get(owner).is_some_and(|s| s.display.holds_cells()) && self.only_space(&run) {
+            return false;
         }
-        let Some(c) = self.leaf_content(owner, run) else {
+        let Some(c) = self.leaf_content(owner, &run) else {
             // No text for its floats to be beside: they're boxes of the block, in their inline elements' own if they're
             // in some, which `position: relative` and the like apply to.
             if !std::mem::take(&mut self.scratch.floats).is_empty() {
-                let mut next = Some(run.0);
-                while let Some(n) = next {
-                    next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
-                    let floated = self.styles.get(n).is_some_and(beside_lines) || self.holds(n) == Among::Floats;
+                let mut next = Some(run.start());
+                while let Some(step) = next {
+                    next = self.step(&run, step);
+                    let (at, n) = step;
+                    let floated = at == At::Whole
+                        && (self.styles.get(n).is_some_and(beside_lines) || self.holds(n) == Among::Floats);
                     if floated && let Some(n) = self.element(n) {
                         self.kids.push(n);
                     }
                 }
             }
-            return;
+            return false;
         };
         let styled = match self.anonymous {
             Some(like) => Styled::Like(like),
@@ -590,6 +597,7 @@ impl Builder<'_> {
         self.objects(n);
         self.anonymous.get_or_insert(n);
         self.kids.push(n);
+        true
     }
 
     /// Makes the boxes of the inline boxes in the text of leaf `n`, just made, its children, and after them those of
@@ -619,12 +627,13 @@ impl Builder<'_> {
     pub(crate) fn new_leaf(
         &mut self,
         owner: NodeId,
-        run: (NodeId, NodeId),
+        run: Run,
         c: LeafContent,
         style: Styled,
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
+        let (nodes, how) = run.parts();
         if let Some(first) = &c.first {
             // The line's style, and what the text itself has of it.
             self.mark(first.node, leaf as u32);
@@ -632,10 +641,15 @@ impl Builder<'_> {
                 self.mark(own, leaf as u32);
             }
         }
-        let mut next = Some(run.0);
-        while let Some(n) = next {
-            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
-            if self.in_run(owner, n) {
+        let mut next = Some(run.start());
+        while let Some(step) = next {
+            next = self.step(&run, step);
+            let (at, n) = step;
+            let owner = match self.tree.node(n).parent() {
+                Some(p) if run.is_cut() => p,
+                _ => owner,
+            };
+            if at == At::Whole && (self.in_run(owner, n) || run.is_cut() && self.stray_part(n)) {
                 self.mark(n, leaf as u32);
             }
         }
@@ -647,7 +661,7 @@ impl Builder<'_> {
         self.built.leaves.push(Leaf {
             owner,
             node: n,
-            run,
+            nodes,
             content: c.content,
             stale: false,
             wrap: c.wrap,
@@ -656,7 +670,7 @@ impl Builder<'_> {
             metrics: c.metrics,
             base_rtl: c.base_rtl,
             max_lines: c.max_lines,
-            rare: Rare::of(c.fit, c.floats, c.held, c.sides, c.first),
+            rare: Rare::of(c.fit, c.floats, c.held, c.sides, c.first, how),
             wrap_style: c.wrap_style,
             min_content: None,
             unwrapped: None,
@@ -694,9 +708,7 @@ impl Builder<'_> {
     }
 
     /// What inline element `node` holds among the inline content in it, in it or in an inline element in it. One
-    /// with a block is laid out as a block of its own, the text before and after the block on lines of their own
-    /// around it, as browsers split an inline box around a block in it. Read as text, the block would get no box at
-    /// all. Floats and positioned boxes in it are boxes of their own beside the text, which stays on its lines.
+    /// with a block is split around it (see [`Builder::split`]). Floats and positioned boxes in it are boxes of their own beside the text, which stays on its lines.
     pub(crate) fn holds(&self, node: NodeId) -> Among {
         let Some(style) = self.styles.get(node) else {
             return Among::Text;
@@ -728,11 +740,12 @@ impl Builder<'_> {
         holds
     }
 
-    /// Whether the run of siblings `run` is nothing but white space that collapses.
-    fn blank(&self, run: (NodeId, NodeId)) -> bool {
-        let mut next = Some(run.0);
-        while let Some(n) = next {
-            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
+    /// Whether `run` is nothing but white space that collapses.
+    pub(crate) fn blank(&self, run: &Run) -> bool {
+        let mut next = Some(run.start());
+        while let Some(step) = next {
+            next = self.step(run, step);
+            let (At::Whole, n) = step else { continue };
             let collapses = || {
                 let owner = self.tree.node(n).parent().and_then(|p| self.styles.get(p));
                 owner.is_none_or(|s| {
@@ -760,9 +773,9 @@ impl Builder<'_> {
     }
 
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
-    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
-        let alike = self.alike_key(owner, run);
-        if let Some(c) = alike.and_then(|key| self.alike(key, run.0)) {
+    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: &Run) -> Option<LeafContent> {
+        let alike = run.single().and_then(|n| Some((self.alike_key(owner, n)?, n)));
+        if let Some(c) = alike.and_then(|(key, n)| self.alike(key, n)) {
             return Some(c);
         }
         let style = self.styles.get(owner).expect("owner style");
@@ -808,7 +821,7 @@ impl Builder<'_> {
             sides: read.sides.filter(|_| fit.is_none()),
             first: None,
         };
-        if let Some(key) = alike.filter(|_| c.sides.is_none()) {
+        if let Some((key, _)) = alike.filter(|_| c.sides.is_none()) {
             self.keep_alike(key, c.clone());
             return Some(c);
         }
@@ -827,26 +840,28 @@ impl Builder<'_> {
 
     /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace. `token` is what part of a formula
     /// `owner` is, if it's one that holds text.
-    pub(crate) fn read(&mut self, owner: NodeId, run: (NodeId, NodeId), token: Option<Tag>) -> Option<Read> {
+    pub(crate) fn read(&mut self, owner: NodeId, run: &Run, token: Option<Tag>) -> Option<Read> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
-        // An inline element around a block has its text in blocks of its own.
         // DEBT(until a field's caret knows of letters it can't be between): one in a field does nothing.
         let around = if style.unicode_bidi == UnicodeBidi::Normal || self.replaced.is_field_text(self.tree, owner) {
             None
         } else {
-            let of = if style.display.is_inline() { embed } else { block_embed };
-            of(style.unicode_bidi, style.used_direction() == TextDirection::Rtl)
+            block_embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl)
         };
         if let Some(e) = around {
             b.embed(e);
         }
-        let mut next = Some(run.0);
-        while let Some(n) = next {
-            next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
-            if self.in_run(owner, n) {
-                self.inline(n, owner, &mut b);
+        if run.is_cut() {
+            self.read_cut(owner, run, &mut b);
+        } else {
+            let mut next = Some(run.start());
+            while let Some(step) = next {
+                next = self.step(run, step);
+                if self.in_run(owner, step.1) {
+                    self.inline(step.1, owner, &mut b);
+                }
             }
         }
         if style.writing_mode.is_vertical() {
@@ -864,7 +879,7 @@ impl Builder<'_> {
         if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
-        let first = self.indents(owner, run.0, style);
+        let first = self.indents(owner, run, style);
         spacing::indent(&mut c.runs, &b.text, style, first);
         // DEBT(until a line can have a direction of its own): the lines after a break go as the first do.
         let rtl = if style.unicode_bidi == UnicodeBidi::Plaintext {
@@ -891,12 +906,11 @@ impl Builder<'_> {
         c.text.push_str(&b.text);
         c.run_styles.clear();
         c.run_styles.extend(b.styles.iter().map(|s| s.kept(owner)));
-        c.spans.clear();
-        c.spans.extend_from_slice(&b.spans);
+        c.set_spans(&mut b);
         let floats = (!b.floats.is_empty()).then(|| b.floats.iter().map(|f| f.1).collect());
         // Which of its spans holds each positioned box, if one does.
         let span = |f: &(NodeId, u32, Option<NodeId>)| {
-            let found = f.2.and_then(|h| b.spans.iter().position(|s| s.node == h));
+            let found = f.2.and_then(|h| c.spans.iter().position(|s| s.node == h));
             found.map_or(u32::MAX, |i| i as u32)
         };
         let held = b
@@ -941,13 +955,12 @@ impl Builder<'_> {
             return None;
         }
         let leaf = &self.built.leaves[l];
-        let (first, last) = leaf.run;
+        let first = leaf.run().single()?;
         let NodeKind::Text(t) = &self.tree.node(first).kind else {
             return None;
         };
         let old = &leaf.content;
-        if first != last
-            || leaf.first().is_some()
+        if leaf.first().is_some()
             || leaf.sides().is_some()
             || self.tree.letter_len(first) != 0
             || old.runs.len() != 1
@@ -1123,72 +1136,22 @@ impl Builder<'_> {
                     }
                     return;
                 }
-                let (start, outer) = (b.text.len(), b.align);
-                let own = self.styles.get(self.styling(node)).unwrap_or(style);
-                if own.vertical_align != VerticalAlign::Baseline {
-                    let parent_style = self.styles.get(around).expect("parent style");
-                    b.align = outer.within(self.own_align(own, parent_style, false));
-                }
-                let [before, after] = self.inline_edges(node, style);
-                // Before those of the elements in it, whose backgrounds go over its own.
-                let span = b.spans.len();
-                b.spans.push(InlineSpan {
-                    node,
-                    range: start..start,
-                });
-                let embed = embed(style.unicode_bidi, style.used_direction() == TextDirection::Rtl);
-                if let Some(e) = embed {
-                    b.embed(e);
-                    // The element's edges go with its text.
-                    if before != 0.0 || after != 0.0 {
-                        let mut s = self.run_style(self.styling(node), own);
-                        s.0.align = b.align;
-                        b.begin(s);
-                        b.open();
-                    }
-                }
-                let first_edge = b.edges.len();
-                if before != 0.0 {
-                    b.edge(false, before);
-                }
-                let holds = style.position.positioned() || style.will_change.position();
-                if holds {
-                    b.holders.push(node);
-                }
+                let Some(open) = self.open(node, parent, true, b) else {
+                    return;
+                };
                 let mut next = self.tree.rendered(node).next();
                 while let Some(child) = next {
                     let mut last = child;
                     if self.stray_part(child) {
                         // An anonymous inline table, of these and those after them.
                         last = self.strays_after(child);
-                        let mut s = self.run_style(self.styling(node), own);
-                        s.0.align = b.align;
-                        b.inline_box(child, s);
+                        self.anonymous_table(child, node, b);
                     } else {
                         self.inline(child, node, b);
                     }
                     next = self.tree.next_rendered(last);
                 }
-                if holds {
-                    b.holders.pop();
-                }
-                if after != 0.0 {
-                    b.edge(true, after);
-                }
-                b.align = outer;
-                let start = b.spans[span].range.start.max(start);
-                b.spans[span].range = start.min(b.text.len())..b.text.len();
-                if before != 0.0 || after != 0.0 {
-                    b.sided.push(Sided {
-                        span,
-                        first: (before != 0.0).then_some(first_edge),
-                        last: (after != 0.0).then(|| b.edges.len() - 1),
-                        rtl: style.used_direction() == TextDirection::Rtl,
-                    });
-                }
-                if embed.is_some() {
-                    b.end_embed();
-                }
+                self.close(open, true, b);
             }
             NodeKind::Document => {}
         }
@@ -1227,7 +1190,7 @@ impl Builder<'_> {
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
     /// padding at its inline start and end. Percentages are of nothing, as the text is built before its width is
     /// known.
-    fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
+    pub(crate) fn inline_edges(&self, node: NodeId, style: &ComputedStyle) -> [f32; 2] {
         let ctx = style.length_ctx(self.styles.root, (self.viewport.width, self.viewport.height));
         let samples = &self.styles.layout_samples;
         let side = |i: usize| {

@@ -959,7 +959,10 @@ impl<'a> Builder<'a> {
     /// The borders a table's cells share, a box's outline, if it's visible and has one, and then its effects.
     pub(crate) fn box_outline(&mut self, b: &BoxLayout, style: &ComputedStyle) {
         self.table_lines(b);
-        if style.visibility == Visibility::Visible && style.outline_style != BorderStyle::None {
+        if style.visibility == Visibility::Visible
+            && style.outline_style != BorderStyle::None
+            && !matches!(self.table_mark(b.node), Some(crate::layout::TableMark::Split))
+        {
             let ctx = self.ctx(style);
             self.outline(style, &ctx, self.decor_shape(b, style, &ctx));
         }

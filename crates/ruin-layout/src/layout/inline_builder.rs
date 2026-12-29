@@ -41,6 +41,16 @@ pub(crate) struct InlineBuilder {
     pub(crate) edges: Vec<(usize, bool, f32)>,
     /// The inline elements that have edges.
     pub(crate) sided: Vec<Sided>,
+    /// The inline elements that don't both start and end in it.
+    pub(crate) cuts: Vec<Cut>,
+}
+
+/// An inline element split around a block, by its place in [`InlineBuilder::spans`]: whether it started before the text, and
+/// whether it goes on after it.
+pub(crate) struct Cut {
+    pub(crate) node: NodeId,
+    pub(crate) span: usize,
+    pub(crate) sides: [bool; 2],
 }
 
 /// An inline element with edges, by its place in [`InlineBuilder::spans`] and theirs in [`InlineBuilder::edges`].
@@ -328,6 +338,7 @@ impl InlineBuilder {
         self.tabs.clear();
         self.edges.clear();
         self.sided.clear();
+        self.cuts.clear();
     }
 
     /// An inline element's start (or `end`) edge, `width` wide, where the text is: a run starts (or ends) there.

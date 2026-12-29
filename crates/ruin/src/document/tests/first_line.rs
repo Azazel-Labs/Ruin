@@ -161,7 +161,7 @@ fn first_lines_are_fitted_to_their_width() {
 }
 
 /// An inline element around a block starts its block's first line, whose background is behind it, and what comes after
-/// that block, or in one after other text, doesn't.
+/// that block doesn't.
 #[test]
 fn a_first_line_goes_into_an_inline_element_around_a_block() {
     let css = "div::first-line { background: #ffff00; font-size: 30px } .on::first-line { background: #00ff00; color: #0000ff }";
@@ -194,8 +194,7 @@ fn a_first_line_goes_into_an_inline_element_around_a_block() {
         is("One", 30.0, 1),
         is("three", 30.0, 1),
         is("five", 20.0, 0),
-        is("seven", 30.0, 1),
-        is("eight", 20.0, 0),
+        is("seven eight", 30.0, 1),
         is("nine", 30.0, 1),
         is("ten", 20.0, 0),
     ];
