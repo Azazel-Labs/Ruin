@@ -240,6 +240,13 @@ impl Animatable {
         matches!(self, Self::Filter | Self::BackdropFilter)
     }
 
+    /// Its bit in a set of properties.
+    #[doc(hidden)]
+    #[inline]
+    pub const fn bit(self) -> u128 {
+        1 << self as u32
+    }
+
     /// Whether this supported property can affect the styled box. Markers apply inherited
     /// text paint properties; keyframes must not bypass their box-property restrictions.
     pub fn applies_to(self, style: &ComputedStyle) -> bool {
@@ -701,6 +708,21 @@ impl Transitions {
             _ => false,
         })
         .filter(|t| !p.discrete() || t.behavior == TransitionBehavior::AllowDiscrete)
+    }
+
+    /// The bits ([`Animatable::bit`]) of the properties its list names, `all` naming all but [`Animatable::Place`]:
+    /// [`Transitions::of`] any other is `None`.
+    #[doc(hidden)]
+    pub fn named(&self) -> u128 {
+        self.property.iter().fold(0, |named, q| {
+            named
+                | match q {
+                    TransitionProperty::All => !Animatable::Place.bit(),
+                    TransitionProperty::One(p) => p.bit(),
+                    TransitionProperty::Many(all) => all.iter().fold(0, |k, p| k | p.bit()),
+                    _ => 0,
+                }
+        })
     }
 
     /// Whether the property list still covers a running transition. Changing timing or behavior only
@@ -1313,6 +1335,21 @@ impl AnimatedValues {
             Animatable::TextShadow => same(&self.text_shadow, &to.text_shadow, color),
             Animatable::Filter => same(&self.filter, &to.filter, color),
             Animatable::BackdropFilter => same(&self.backdrop_filter, &to.backdrop_filter, color),
+            Animatable::BackgroundColor => self.background_color == to.background_color,
+            Animatable::BorderTopColor
+            | Animatable::BorderRightColor
+            | Animatable::BorderBottomColor
+            | Animatable::BorderLeftColor => {
+                let side = p.border_side().unwrap();
+                self.border_color[side] == to.border_color[side]
+            }
+            Animatable::CornerTopLeftShape
+            | Animatable::CornerTopRightShape
+            | Animatable::CornerBottomRightShape
+            | Animatable::CornerBottomLeftShape => {
+                let c = p.shape_corner().unwrap();
+                self.corner_shape[c] == to.corner_shape[c]
+            }
             p if p.is_layout() => self.layout.unchanged(&to.layout, p),
             Animatable::StrokeDashoffset => self.stroke_dashoffset == to.stroke_dashoffset,
             Animatable::OffsetDistance => self.offset_distance == to.offset_distance,

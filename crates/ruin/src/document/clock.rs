@@ -86,9 +86,10 @@ impl Document {
             // its clip path, its mask and its background's and border's images (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
             let boxed = |t: &Track| layout.is_some_and(|l| l.box_index(t.node).is_some());
+            let moving = crate::paint::any_shape_moves(&self.media);
             let shaped = |n: NodeId, p: Animatable| {
                 let style = || self.current.as_ref().and_then(|(frame, _)| frame.styles.get(n));
-                crate::paint::samples_corners(style, &self.media, n, p)
+                crate::paint::samples_corners(style, &self.media, moving, n, p)
             };
             let sampled = self.media.tracks.iter().filter(|t| match t.property {
                 Animatable::TextStrokeWidth => true,
