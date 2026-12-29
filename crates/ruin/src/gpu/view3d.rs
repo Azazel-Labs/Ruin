@@ -302,6 +302,9 @@ type Targets = HashMap<(u32, u32, u32), Target>;
 #[derive(Default)]
 pub(crate) struct Views3d {
     passes: Passes3d,
+    /// Memory for writes on their way to the GPU, kept from frame to frame: see [`Views3d::update`].
+    #[cfg(not(target_arch = "wasm32"))]
+    belt: Option<wgpu::util::StagingBelt>,
     /// By the core's ids.
     buffers: HashMap<u32, wgpu::Buffer>,
     /// The placements' uniforms, [`UNIFORMS_STEP`] bytes apart.
@@ -417,18 +420,62 @@ impl Drawing<'_> {
     }
 }
 
+/// What records the 3D views drawn and what's written for them.
+pub(crate) fn encoder3d(device: &wgpu::Device) -> wgpu::CommandEncoder {
+    device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
+}
+
+/// One buffer of writes a frame, and the most that goes through the belt: it keeps what it grows to, so a level's first frame
+/// goes to the queue.
+#[cfg(not(target_arch = "wasm32"))]
+const STAGED: (u64, u64) = (1024 * 1024, 4 * 1024 * 1024);
+
+/// Copies `writes`, each to an offset in a buffer, with `encoder`, through one piece of `belt`'s memory.
+#[cfg(not(target_arch = "wasm32"))]
+fn stage(
+    belt: &mut wgpu::util::StagingBelt,
+    encoder: &mut wgpu::CommandEncoder,
+    writes: &[(&wgpu::Buffer, u64, &[u8])],
+    total: u64,
+) {
+    let (Some(size), Some(align)) = (wgpu::BufferSize::new(total), wgpu::BufferSize::new(wgpu::MAP_ALIGNMENT)) else {
+        return;
+    };
+    let slice = belt.allocate(size, align);
+    let (from, start) = (slice.buffer().clone(), slice.offset());
+    // A lost device maps nothing, and draws nothing.
+    let mut mapped = slice.get_mapped_range_mut().ok();
+    let mut at = 0;
+    for (to, offset, bytes) in writes {
+        if let Some(mapped) = &mut mapped {
+            mapped.slice(at..at + bytes.len()).copy_from_slice(bytes);
+        }
+        encoder.copy_buffer_to_buffer(&from, start + at as u64, to, *offset, bytes.len() as u64);
+        at += bytes.len();
+    }
+    drop(mapped);
+    belt.finish_and_recall_on_submit(encoder);
+}
+
 impl Views3d {
     pub(crate) fn new() -> Views3d {
         Views3d::default()
     }
 
-    /// Brings the buffers up to the 3D views among `textures`, which `core` draws, writing only what changed. What's to draw of them is found with [`Views3d::pass`].
+    /// Brings the buffers up to the 3D views among `textures`, which `core` draws, writing only what changed. What's to draw of
+    /// them is found with [`Views3d::pass`].
+    ///
+    /// A write straight to the queue goes through memory of its own, new each time: a frame that drags a handle writes most of a
+    /// megabyte, and now and then waits for the driver to find room. So a frame's writes are copied with `encoder`, made
+    /// when there are any and to be submitted before anything is drawn from the buffers, through memory that's kept. A browser
+    /// has its queue do it.
     pub(crate) fn update<'a>(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         shared: &OnceLock<Shared3d>,
         core: &RenderCore,
         textures: impl Iterator<Item = TextureWrite<'a>>,
+        encoder: &mut Option<wgpu::CommandEncoder>,
         retired: &mut Retired,
     ) {
         self.passes.update(core, textures);
@@ -439,7 +486,7 @@ impl Views3d {
             }
         }
         for w in self.passes.writes() {
-            let b = self.buffers.entry(w.buffer).or_insert_with(|| {
+            self.buffers.entry(w.buffer).or_insert_with(|| {
                 let of = if w.index {
                     wgpu::BufferUsages::INDEX
                 } else {
@@ -455,23 +502,42 @@ impl Views3d {
                     })
                 })
             });
-            queue.write_buffer(b, w.offset, w.bytes);
         }
         let placed = self.passes.uniforms();
-        if placed.is_empty() {
-            return;
-        }
         let need = placed.len() as u64 * UNIFORMS_STEP;
-        if self.uniforms.as_ref().is_none_or(|(b, _)| b.size() < need) {
+        self.bytes.clear();
+        if need > 0 && self.uniforms.as_ref().is_none_or(|(b, _)| b.size() < need) {
             let made = uniform_buffer(device, (placed.len() as u64).next_power_of_two());
             let bind = shared.get_or_init(|| Shared3d::new(device)).bind(device, &made);
             if let Some((old, _)) = self.uniforms.replace((made, bind)) {
                 retired.buffer(old);
             }
         }
-        if let Some((buffer, _)) = &self.uniforms {
+        if need > 0 {
             spaced(placed, &mut self.bytes);
-            queue.write_buffer(buffer, 0, &self.bytes);
+        }
+        let uniforms = (self.uniforms.iter()).map(|(buffer, _)| (buffer, 0, self.bytes.as_slice()));
+        let geometry = (self.passes.writes()).filter_map(|w| Some((self.buffers.get(&w.buffer)?, w.offset, w.bytes)));
+        let writes: Vec<_> = geometry
+            .chain(uniforms)
+            .filter(|(.., bytes)| !bytes.is_empty())
+            .collect();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let total = writes.iter().map(|(.., bytes)| bytes.len() as u64).sum();
+            if total <= STAGED.1 {
+                if total > 0 {
+                    let belt =
+                        (self.belt).get_or_insert_with(|| wgpu::util::StagingBelt::new(device.clone(), STAGED.0));
+                    stage(belt, encoder.get_or_insert_with(|| encoder3d(device)), &writes, total);
+                }
+                return;
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = encoder;
+        for (buffer, offset, bytes) in writes {
+            queue.write_buffer(buffer, offset, bytes);
         }
     }
 

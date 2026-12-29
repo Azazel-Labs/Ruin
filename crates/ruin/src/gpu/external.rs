@@ -190,14 +190,15 @@ impl Renderer {
                     level: *level,
                 }
             });
+        let (mut encoder3d, mut drew) = (None, false);
         self.views3d.update(
             (device, queue),
             &self.shared.view3d,
             &self.core,
             mine,
+            &mut encoder3d,
             &mut self.retired,
         );
-        let mut encoder3d = None;
         for (id, key, format, image, level) in fills {
             let (width, height) = image.level_size(level);
             // A host texture of another size (the image was resized before its new texture came) isn't bound:
@@ -231,14 +232,13 @@ impl Renderer {
                 }
                 let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::View3d, &name));
                 let shared = (self.shared.view3d).get_or_init(|| view3d::Shared3d::new(device));
-                let encoder = encoder3d.get_or_insert_with(|| {
-                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
-                });
+                let encoder = encoder3d.get_or_insert_with(|| view3d::encoder3d(device));
                 let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
                 let texture = view3d::Views3d::texture(device, &pass, &mut self.retired);
                 let view = view_of(&texture, 0);
                 self.views3d
                     .draw((device, shared), encoder, &pass, &view, (&name, writes), supported);
+                drew = true;
                 (view, Some(texture))
             } else {
                 // Whole blocks, for a picture made of them.
@@ -284,7 +284,6 @@ impl Renderer {
             }
         }
         self.pictures.bind_pages(device, &self.shared.pictures);
-        let drew = encoder3d.is_some();
         if let Some(encoder) = encoder3d {
             queue.submit([encoder.finish()]);
         }
