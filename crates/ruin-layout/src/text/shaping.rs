@@ -572,6 +572,7 @@ impl TextEngine {
             };
             self.push_spans(&mut spans, text, r, span);
         }
+        let joined = joined::join_spans(runs, &mut spans);
         self.follow_chains(text, &ids);
         self.split_emoji(text, &mut ids, &mut spans);
         self.stand_spans(text, runs, &ids, &mut spans);
@@ -605,6 +606,9 @@ impl TextEngine {
                 (rtl, fitted)
             }
         };
+        if joined {
+            joined::restyle(runs, &mut out.glyphs);
+        }
         // Glyphux aligns relative to each bidi paragraph. Ruin layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);

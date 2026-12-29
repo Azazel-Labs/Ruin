@@ -4,6 +4,7 @@ mod cells;
 mod chain;
 mod distribute;
 mod features;
+mod joined;
 mod languages;
 mod line_metrics;
 mod spacing;

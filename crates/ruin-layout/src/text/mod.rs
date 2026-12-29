@@ -35,6 +35,7 @@ mod field;
 mod fonts;
 mod glyphs;
 mod ink;
+mod joined;
 mod kept;
 #[cfg(feature = "math")]
 mod math;
