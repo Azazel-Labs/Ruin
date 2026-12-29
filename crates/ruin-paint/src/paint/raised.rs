@@ -40,7 +40,7 @@ impl Builder<'_> {
                 }
                 let (inner, at) = self.raise(t.node_of(g.style)?);
                 let y = g.y - t.moved(g.cluster as usize).1;
-                (at == Some(edge)).then(|| line.baseline - y - inner + by)
+                (at == Some(edge)).then_some(line.baseline - y - inner + by)
             });
             lines.extend(raise.map(|by| (line.glyphs.start, by)));
         }
