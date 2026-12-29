@@ -57,6 +57,7 @@ pub(crate) enum Styled {
 /// browsers, whatever its display (a checkbox's or radio button's mark as its style centers it).
 #[derive(Clone, Copy)]
 pub(crate) struct Replaced {
+    pub(crate) html: Option<Atom>,
     pub(crate) canvas: Option<Atom>,
     pub(crate) input: Option<Atom>,
     pub(crate) svg: Option<Atom>,
@@ -79,6 +80,7 @@ pub(crate) struct Replaced {
 impl Replaced {
     pub(crate) fn new(atoms: &Atoms, scrollbar: f32) -> Replaced {
         Replaced {
+            html: atoms.get("html"),
             canvas: atoms.get("canvas"),
             input: atoms.get("input"),
             svg: atoms.get("svg"),
@@ -113,6 +115,13 @@ impl Replaced {
         tree.element(node).is_some_and(|e| {
             (self.svg.is_some() && Some(e.tag) == self.svg) || (self.lottie.is_some() && Some(e.tag) == self.lottie)
         })
+    }
+
+    /// Whether `node` is the page's root element.
+    fn is_html(&self, tree: &Tree, node: NodeId) -> bool {
+        self.html.is_some()
+            && tree.element(node).is_some_and(|e| Some(e.tag) == self.html)
+            && tree.node(node).parent() == Some(tree.root())
     }
 
     /// Whether `node` is an `img`, sized by its image.
@@ -228,7 +237,8 @@ impl Replaced {
     /// Whether `node`'s box is styled apart from others of its kind with the same computed style (see
     /// [`Builder::like`]).
     pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
-        self.sized_by_attributes(tree, node)
+        self.is_html(tree, node)
+            || self.sized_by_attributes(tree, node)
             || tree
                 .element(node)
                 .is_some_and(|e| self.canvas.is_some() && Some(e.tag) == self.canvas)
@@ -270,6 +280,10 @@ impl Replaced {
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
         self.gutter(style, &mut t);
+        // The root element holds a formatting context of its own: its margins stay apart from its content's.
+        if t.display == crate::flow::Display::Block && self.is_html(tree, node) {
+            t.display = crate::flow::Display::FlowRoot;
+        }
         if styles.skips.skips(node, style) {
             skipping::skipped_size(styles, node, style, &mut t);
         }

@@ -28,8 +28,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) layout: &'a LayoutResult,
     pub(crate) engine: &'a mut TextEngine,
     pub(crate) viewport: (f32, f32),
-    /// The element whose background became the canvas, so it is not painted twice.
-    pub(crate) propagated: Option<NodeId>,
+    /// Whose background the page's canvas took, so that it isn't drawn twice, and who draws it there.
+    pub(crate) canvas: DrawnBy,
     pub(crate) cmds: Vec<Cmd>,
     /// Where each box's and text's commands went, when building a whole list.
     pub(crate) index: Option<PaintIndex>,
@@ -133,7 +133,7 @@ pub fn rebuild(
     media: &Media,
 ) {
     profiling::scope!("ruin repaint all");
-    let (canvas, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media);
     let lottie = std::mem::take(&mut index.lottie);
     index.builds += 1;
     index.shows_view = media.view_transition.is_some();
@@ -244,7 +244,7 @@ pub fn rebuild(
     index_now.text_runs.reserve(runs);
     index_now.node_texts.reserve(nodes);
     let text_runs = std::mem::take(&mut index_now.work.text_runs);
-    index_now.propagated = propagated;
+    (index_now.canvas, index_now.canvas_rect) = (canvas.by, canvas_rect(layout.size, viewport));
     let svg_cache = std::mem::take(&mut index_now.svg);
     let svg_text = std::mem::take(&mut index_now.svg_text);
     let svg_gen = index_now.svg_gen.wrapping_add(1);
@@ -271,7 +271,7 @@ pub fn rebuild(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas: canvas.by,
         cmds,
         index: Some(index_now),
         lottie,
@@ -288,9 +288,11 @@ pub fn rebuild(
         plane: None,
         showing: None,
     };
+    let ahead = b.canvas_ahead();
     b.page();
     page_bar_cmds(&mut b.cmds, root_element(tree), styles, media);
     *index = b.index.take().unwrap_or_default();
+    index.canvas_ahead = ahead;
     // What wasn't moved from the old list is emptied to fill again, and its buffers kept for the next build.
     let mut prev = b.prev.take().unwrap_or_default();
     recycle_paths(&mut b.lottie, &mut prev.cmds);
@@ -315,7 +317,7 @@ pub fn rebuild(
     b.svg.retain(|_, p| p.seen == svg_gen);
     (index.svg, index.svg_gen) = (b.svg, svg_gen);
     list.size = layout.size;
-    list.canvas = canvas;
+    list.canvas = canvas.color;
     list.in_world = media.in_world;
     list.text_fields = media.text_fields;
     list.cmds = b.cmds;
@@ -331,40 +333,6 @@ pub fn rebuild(
     // A new list: every command's tie is new.
     list.animated.clear();
     attach_tracks(list, index, tree, styles, layout, viewport, media, &mut Vec::new());
-}
-
-/// CSS propagates the root's background to the canvas, or the body's when the root has none. A page may leave out its
-/// `html` tag, which a browser would put around the body. One that isn't displayed gives none.
-pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> (Color, Option<NodeId>) {
-    let tag = |n: NodeId, name: &str| tree.element(n).is_some_and(|e| Some(e.tag) == atoms.get(name));
-    let child = |of: NodeId, name: &str| tree.children(of).find(|&n| tag(n, name));
-    let bg = |n: NodeId| {
-        styles
-            .get(n)
-            .map(|s| s.background_color.resolve(s.color))
-            .filter(|c| !c.is_transparent())
-    };
-    let hidden = |n: NodeId| {
-        styles
-            .get(n)
-            .is_some_and(|s| s.display == crate::style::computed::Display::None)
-    };
-    let html = child(tree.root(), "html");
-    if html.is_some_and(hidden) {
-        return (Color::TRANSPARENT, None);
-    }
-    if let Some(html) = html
-        && let Some(c) = bg(html)
-    {
-        return (c, Some(html));
-    }
-    if let Some(body) = child(html.unwrap_or(tree.root()), "body")
-        && !hidden(body)
-        && let Some(c) = bg(body)
-    {
-        return (c, Some(body));
-    }
-    (Color::TRANSPARENT, None)
 }
 
 /// Sorts `items`, most of which are near their places, as they're drawn in close to the order of the document: each

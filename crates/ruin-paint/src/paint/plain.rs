@@ -112,7 +112,12 @@ impl<'a> Builder<'a> {
         let Plain {
             still, boxes, unset, ..
         } = self.plain;
-        if !still || !boxes || self.plane.is_some() || !(unset || !self.media.sets(b.node)) {
+        if !still
+            || !boxes
+            || self.plane.is_some()
+            || !(unset || !self.media.sets(b.node))
+            || self.canvas.root == Some(b.node)
+        {
             return false;
         }
         let Some((found, style)) = self.plain_style(b.node) else {
@@ -169,7 +174,12 @@ impl<'a> Builder<'a> {
         let Plain {
             still, boxes, unset, ..
         } = self.plain;
-        if !still || !boxes || !bc.drawn_plain() || !(unset || !self.media.sets(b.node)) {
+        if !still
+            || !boxes
+            || !bc.drawn_plain()
+            || !(unset || !self.media.sets(b.node))
+            || self.canvas.root == Some(b.node)
+        {
             return None;
         }
         let (found, style) = self.plain_style(b.node)?;
@@ -251,7 +261,7 @@ impl<'a> Builder<'a> {
     /// [`Builder::box_decor`] of a plain box, whose border box is `rect` in the coordinates being drawn in.
     fn plain_decor(&mut self, b: &BoxLayout, rect: Rect, style: &ComputedStyle) -> (bool, usize) {
         let background = style.background_color.resolve(style.color);
-        let filled = !background.is_transparent() && self.propagated != Some(b.node);
+        let filled = !background.is_transparent() && self.canvas.from != Some(b.node);
         let bordered = b.border != [0.0; 4];
         if !filled && !bordered {
             return (false, 0);

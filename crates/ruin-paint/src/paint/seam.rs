@@ -112,7 +112,7 @@ impl Builder<'_> {
             || style.has_transform()
             || self.has_tracks(b.node)
             || self.media.translated(b.node)
-            || self.propagated == Some(b.node)
+            || self.canvas.from == Some(b.node)
         {
             return false;
         }

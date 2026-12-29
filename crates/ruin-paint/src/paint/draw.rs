@@ -533,6 +533,15 @@ impl<'a> Builder<'a> {
         let mut seamed = false;
         let start = self.cmds.len();
         let mut radius_end = start;
+        if self.canvas.root == Some(b.node) {
+            self.canvas_within(b, style);
+            let drawn = self.cmds.len() - start;
+            // None of its commands follow the corner radii then, as those that do come first.
+            let by = std::mem::take(&mut self.canvas.root);
+            let (seamed, _) = self.box_decor(b, style);
+            self.canvas.root = by;
+            return (seamed, if drawn > 0 { 0 } else { self.cmds.len() - start });
+        }
         if style.visibility == Visibility::Visible {
             // Most boxes (a paragraph, a row) draw none of it: told apart before their shape is worked out.
             if self.bare(b, style) {
@@ -574,6 +583,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn bare(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         plain(style, b.border)
             && !self.has_tracks(b.node)
+            && self.canvas.root != Some(b.node)
             && (self.canvas_tag.is_none() || self.tree.element(b.node).map(|e| e.tag) != self.canvas_tag)
     }
 
@@ -583,7 +593,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn bg_fill(&self, node: NodeId, style: &ComputedStyle) -> Option<Color> {
         let bg = style.background_color.resolve(style.color);
         let bg_track = self.track(node, Animatable::BackgroundColor).is_some();
-        ((!bg.is_transparent() || bg_track) && self.propagated != Some(node)).then_some(bg)
+        ((!bg.is_transparent() || bg_track) && self.canvas.from != Some(node)).then_some(bg)
     }
 
     /// The colors of box `node`'s border sides, and whether they're transitioning (when a ring is drawn even
@@ -632,6 +642,7 @@ impl<'a> Builder<'a> {
     /// `by_kind` is [`Builder::draws_by_kind`]'s answer for it.
     pub(crate) fn draws_nothing(&self, node: NodeId, style: &ComputedStyle, by_kind: bool) -> bool {
         if span_decorated(style)
+            || self.canvas.root == Some(node)
             || style.effect.is_some()
             || !style.backdrop_filter.is_empty()
             || !matches!(style.clip_path, ClipPathValue::None)
@@ -1167,14 +1178,15 @@ impl<'a> Builder<'a> {
         if let Some(index) = &mut self.index {
             note(index, self.tree, self.styles, self.layout, node, style);
         }
-        let now = self.images_now(node);
+        let own = self.canvas.from != Some(node);
+        let now = self.images_now(node).filter(|_| own);
         let count = match &now {
             Some(now) => now.layers().len(),
             None => style.background_image.as_ref().map_or(1, |l| l.len()),
         };
         let mut plan = self.bg_plan(node, style, shape, padding_shape, edges, count.max(1));
         let bg = self.bg_fill(node, style);
-        if bg.is_some() || now.is_some() || style.background_image.is_some() {
+        if bg.is_some() || now.is_some() || own && style.background_image.is_some() {
             self.bg_open(&mut plan, node);
         }
         if let Some(bg) = bg {
@@ -1185,7 +1197,9 @@ impl<'a> Builder<'a> {
                 paint: Paint::Solid(bg),
             });
         }
-        self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
+        if own {
+            self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
+        }
         self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(
