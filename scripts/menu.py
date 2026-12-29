@@ -9,7 +9,8 @@ file. A page that's new on the site has it by itself, unless it's in BARE. Runni
 
 The lists are made of the pages they link to, by what's in each one's head: its description, its picture (og:image) and,
 for the release notes, its dates (ruin:from and ruin:to, or the line that says when it was released). A folder in notes/ is
-named after the release it's about, as 0.219, or the first and the last of several, as 0.1-0.18.
+named after the release it's about, as 0.219, or the first and the last of several, as 0.99-0.149. Where a page of notes has
+moved, MOVED leads its old address to the new one.
 """
 import datetime
 import html
@@ -41,6 +42,9 @@ MENU = [
     ("Press kit", "press/", ()),
     ("Known shortcuts", "debt/", ()),
 ]
+
+# Notes that became part of another page: the old folder in notes/, and the one it leads to.
+MOVED = {"0.1-0.18": "0.1-0.98", "0.19-0.38": "0.1-0.98", "0.39-0.98": "0.1-0.98"}
 FILMS = ("film", "fireflies")
 # Folders whose pages go without it: a whole app, for a phone's screen of 240 by 320 with no pointer.
 BARE = ("cloud-phone",)
@@ -184,7 +188,7 @@ def cards(pages):
 
 def write_lists(site):
     notes = []
-    folders = [f.parent.name for f in site.glob("notes/*/index.html")]
+    folders = [f.parent.name for f in site.glob("notes/*/index.html") if f.parent.name not in MOVED]
     for name in sorted(folders, key=versions, reverse=True):
         head = Head(site, f"notes/{name}")
         # The list says which release it is, so its line needn't say that again.
@@ -203,6 +207,21 @@ def write_lists(site):
         page = PAGE.replace("TITLE", title).replace("DESCRIPTION", description).replace("FOLDER", folder)
         page = page.replace("PICTURE", html.escape(SITE + pages[0][0].picture)).replace("LEDE", lede).replace("CARDS", cards(pages))
         (site / folder / "index.html").write_text(page, encoding="utf-8", newline="\n")
+
+
+def write_moved(site):
+    """A page at each old address that sends its visitor on. The lists are written before, so they leave these out."""
+    for old, new in MOVED.items():
+        if not (site / "notes" / new / "index.html").is_file():
+            continue
+        title = "Ruin " + new.replace("-", " to ")
+        (site / "notes" / old).mkdir(exist_ok=True)
+        (site / "notes" / old / "index.html").write_text(
+            f'<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n'
+            f'<link rel="canonical" href="{SITE}notes/{new}/">\n<meta http-equiv="refresh" content="0; url=../{new}/">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n</head>\n<body>\n'
+            f'<p>These notes are part of <a href="../{new}/">{title}</a> now.</p>\n</body>\n</html>\n',
+            encoding="utf-8", newline="\n")  # fmt: skip
 
 
 # The same cream, ink and tomato as the release notes themselves and the press kit.
@@ -279,6 +298,7 @@ def main(site, *pages):
     if pages:
         return
     write_lists(site)
+    write_moved(site)
     pages = pages_of(site)
     for page in pages:
         add_menu(site, page)

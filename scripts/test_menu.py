@@ -46,16 +46,23 @@ class Menu(unittest.TestCase):
         return str(failed.exception)
 
     def test_lists_the_newest_first(self):
-        self.dated("notes/0.1-0.18", "2026-11-30", "2026-12-05")
+        self.dated("notes/0.1-0.17", "2026-11-30", "2026-12-05")
         self.dated("notes/0.99-0.149", "2026-12-14", "2026-12-17")
-        self.dated("notes/0.19-0.38", "2026-12-31", "2027-01-02")
+        self.dated("notes/0.19-0.37", "2026-12-31", "2027-01-02")
         self.run_it()
         page = self.read("notes/index.html")
-        titles = ["Ruin 0.219<", "Ruin 0.99 to 0.149<", "Ruin 0.19 to 0.38<", "Ruin 0.1 to 0.18<"]
+        titles = ["Ruin 0.219<", "Ruin 0.99 to 0.149<", "Ruin 0.19 to 0.37<", "Ruin 0.1 to 0.17<"]
         self.assertEqual(sorted(titles, key=page.index), titles)
         for text in ["December 26, 2026", "November 30 to December 5, 2026", "December 14 to 17, 2026", "December 31, 2026 to January 2, 2027",
-                     "<p>Menus &amp; more.</p>", 'href="../notes/0.1-0.18/"', 'src="../notes/0.219/media/cover.jpg"']:  # fmt: skip
+                     "<p>Menus &amp; more.</p>", 'href="../notes/0.1-0.17/"', 'src="../notes/0.219/media/cover.jpg"']:  # fmt: skip
             self.assertIn(text, page)
+
+    def test_old_addresses_lead_to_the_page_they_became(self):
+        self.dated("notes/0.1-0.98", "2026-12-10", "2026-12-10")
+        self.run_it()
+        self.run_it()
+        self.assertIn('content="0; url=../0.1-0.98/"', self.read("notes/0.19-0.38/index.html"))
+        self.assertNotIn("0.19", self.read("notes/index.html"))
 
     def test_every_page_has_the_menu_once(self):
         self.run_it("index.html")

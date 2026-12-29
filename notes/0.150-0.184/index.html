@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ruin 0.150 to 0.184: into the third dimension</title>
-<meta name="description" content="What's new in Ruin 0.150 to 0.184, in pictures: a radar, a city and a continent, tooltips that keep to their buttons, and what 3D cost.">
+<title>Ruin 0.150 to 0.184: 3D views</title>
+<meta name="description" content="What's new in Ruin 0.150 to 0.184, in pictures: 3D views in a page, a city map, tooltips that stay beside their buttons, blend modes and vertical text.">
 <meta property="og:type" content="article">
-<meta property="og:title" content="Ruin 0.150 to 0.184: into the third dimension">
-<meta property="og:description" content="What's new in Ruin 0.150 to 0.184, in pictures: a radar, a city and a continent, tooltips that keep to their buttons, and what 3D cost.">
+<meta property="og:title" content="Ruin 0.150 to 0.184: 3D views">
+<meta property="og:description" content="What's new in Ruin 0.150 to 0.184, in pictures: 3D views in a page, a city map, tooltips that stay beside their buttons, blend modes and vertical text.">
 <meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.150-0.184/">
 <meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.150-0.184/media/city.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -121,16 +121,16 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 <header class="wrap top">
   <p class="when">December 19, 2026</p>
   <h1>Ruin 0.150 to 0.184<i>.</i></h1>
-  <p class="lede">In 0.150, Ruin could draw rings and lines in 3D. By 0.165 it had a city. The same versions brought menus that keep clear of the screen's edges and text that runs down the page.</p>
-  <ul class="in" aria-label="In this milestone">
-    <li><a href="#radar">A view with a camera</a></li>
-    <li><a href="#molecule">Solid things</a></li>
-    <li><a href="#city">A city</a></li>
-    <li><a href="#map">A continent</a></li>
-    <li><a href="#anchors">Menus that stay put</a></li>
+  <p class="lede">These versions add 3D views inside a page, tooltips and menus that stay beside their button, blend modes and vertical text.</p>
+  <ul class="in" aria-label="On this page">
+    <li><a href="#radar">3D views</a></li>
+    <li><a href="#molecule">Solid shapes</a></li>
+    <li><a href="#city">A city map</a></li>
+    <li><a href="#map">A world map</a></li>
+    <li><a href="#anchors">Anchored menus</a></li>
     <li><a href="#blend">Blend modes</a></li>
-    <li><a href="#vertical">Down the page</a></li>
-    <li><a href="#cost">What it cost</a></li>
+    <li><a href="#vertical">Vertical text</a></li>
+    <li><a href="#cost">Faster 3D</a></li>
     <li><a href="#also">Also in these versions</a></li>
   </ul>
 </header>
@@ -138,48 +138,40 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 <main class="wrap">
 
 <section class="feature" id="radar">
-  <h2><b>0.150:</b> any element can have a camera</h2>
+  <h2><b>0.150:</b> 3D views inside a page</h2>
   <figure><div class="clip"><video src="media/radar.mp4" poster="media/radar.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A green radar scope seen at an angle. It is turned by a drag, contacts are clicked, and the view goes to the top and to the horizon"></video></div>
     <figcaption>The scope is drawn in code. The callsigns, the list and the buttons are HTML.</figcaption></figure>
-  <p>An element gets a camera of its own and code draws into it: lines, rings, arcs, grids and arrows. Since 0.151, a label
+  <p>An element can have a camera, and your code draws into it: lines, rings, arcs, grids and arrows. Since 0.151, a label
     of ordinary markup can be pinned to a point in the scene and follow it as the camera turns.</p>
 </section>
 
 <section class="feature" id="molecule">
-  <h2><b>0.152:</b> then the lines became solid</h2>
+  <h2><b>0.152:</b> solid shapes</h2>
   <figure><div class="clip"><video src="media/molecule.mp4" poster="media/molecule.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A caffeine molecule turning. It changes from balls and sticks to touching spheres and to sticks, and an atom is picked"></video></div>
-    <figcaption>Caffeine, which seems right.</figcaption></figure>
-  <p>Now there were lit balls and rods, and a molecule to turn. It had a flaw: bonds popped in front of atoms and back as it
-    turned, because each shape was simply drawn over the one before. 0.158 gave the view real depth, and the
-    popping was gone.</p>
+    <figcaption>A caffeine molecule.</figcaption></figure>
+  <p>0.152 adds lit balls and rods. Since 0.158 a view has real depth, so shapes hide each other correctly as they turn.</p>
   <figure><div class="clip"><video src="media/orbits.mp4" poster="media/orbits.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A ringed planet with four moons. The orbits fade where they pass behind it"></video></div>
     <figcaption>0.154: lines fade where something hides them.</figcaption></figure>
 </section>
 
 <section class="feature" id="city">
-  <h2><b>0.165:</b> then somebody could live there</h2>
-  <p>Next came blocks and roofs. Two shapes are enough for towers, warehouses, houses under red roofs and a
-    lighthouse. In 0.167 the city became a game's map screen, the one at the top of this page. Click a street and the
-    way there draws itself.</p>
-  <p>In 0.169 a scene became something you build once and style with the page's own CSS, and in 0.171 its parts could be hovered,
-    pressed and dragged.</p>
+  <h2><b>0.165:</b> blocks and roofs</h2>
+  <p>Blocks and roofs are enough to build a city. In 0.167 it's a game's map screen, the one at the top of this page: click a street, and it draws the way there.</p>
+  <p>Since 0.169 you build a scene once and style it with the page's CSS. Since 0.171 its parts can be hovered, pressed and dragged.</p>
 </section>
 
 <section class="feature" id="map">
-  <h2><b>0.168:</b> and a continent</h2>
+  <h2><b>0.168:</b> a world map</h2>
   <figure><div class="clip"><video src="media/map.mp4" poster="media/map.jpg" width="1280" height="744" muted loop playsinline preload="none" aria-label="A continent. The pointer rests on a region, opens it, and goes back"></video></div>
     <figcaption>The world map sample, drawn by 0.184.</figcaption></figure>
-  <p>Aldermere has ten zones, with forests, fens, dunes, snow and fog over what you haven't seen. All of it is SVG that the sample paints
-    itself. Point at a zone for its quests, click to go in.</p>
+  <p>A sample with ten zones, drawn as SVG. Point at a zone to see its quests, and click to zoom in.</p>
 </section>
 
 <section class="feature" id="anchors">
-  <h2><b>0.159 to 0.163:</b> menus that keep to their button</h2>
+  <h2><b>0.159 to 0.163:</b> tooltips and menus that stay beside their button</h2>
   <figure><div class="clip"><video src="media/anchors.mp4" poster="media/anchors.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="An inventory. Tooltips and menus open beside their slots and flip to the other side at the screen's edges, and a tag follows its quest as the list scrolls"></video></div>
     <figcaption>Every tooltip picks the side that has room.</figcaption></figure>
-  <p>CSS anchor positioning, in four steps. A tooltip names its button and says where it wants to be. If it
-    doesn't fit there, it goes to the next place on its list. It follows its button through a scrolling list, and hides when the button
-    does.</p>
+  <p>This is CSS anchor positioning. A tooltip names its button and where it should go, and moves to the next place on its list if it doesn't fit. It follows the button as a list scrolls, and hides when the button does.</p>
 <pre>.tip {
   position-area: top;
   <em>position-try-fallbacks: flip-block</em>;
@@ -194,7 +186,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </section>
 
 <section class="feature" id="vertical">
-  <h2><b>0.183:</b> down the page</h2>
+  <h2><b>0.183:</b> vertical text</h2>
   <figure><div class="clip"><img src="media/writing-modes.png" width="1200" height="855" loading="lazy" alt="The writing modes sample: text that runs down the page beside text that runs across"></div>
     <figcaption>The writing modes sample, drawn by 0.184.</figcaption></figure>
   <p>Text runs in columns, from the right or from the left. Chinese, Japanese and Korean stand upright while Latin words turn, and a
@@ -202,30 +194,26 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 </section>
 
 <section class="feature" id="cost">
-  <h2>What it cost</h2>
-  <p>The molecule had a second flaw, and this one didn't show. Every frame it made new textures, and in a browser those stay on the
-    graphics card until somebody cleans up. Looking at caffeine for a while took <b>more than 6 GB</b>.</p>
+  <h2><b>0.161 to 0.172:</b> faster 3D</h2>
+  <p>3D views use far less memory in a browser, and moving one takes less work.</p>
   <table>
-    <thead><tr><th scope="col">What it took</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+    <thead><tr><th scope="col">What</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
     <tbody>
       <tr><th scope="row">Graphics memory after the molecule, in a browser (0.161)</th><td>over 6 GB</td><td>about 170 MB</td></tr>
       <tr><th scope="row">Panning the city, per frame on the CPU (0.172)</th><td>70 ms</td><td>under 1 ms</td></tr>
       <tr><th scope="row">Pixels shaded for the city at 2560 × 1440 (0.167)</th><td>21.9 million</td><td>14.8 million</td></tr>
     </tbody>
   </table>
-  <p>The good news is in the numbers for everything else. After all that 3D, an ordinary page in 0.180 was as quick to change as
-    it had been in 0.150.</p>
-  <p class="not">From each version's own notes. The last line is from the <a href="https://azazel-labs.github.io/Ruin/history/">performance
-    history</a>.</p>
+  <p class="not">From each version's own notes.</p>
 </section>
 
 <section class="feature" id="also">
   <h2>Also in these versions</h2>
   <ul class="short">
     <li><h3>Your own fonts</h3><p>0.175: <code>@font-face</code> with TrueType, OpenType and WOFF2 files.</p></li>
-    <li><h3>Letters with manners</h3><p>0.180: ligatures, small capitals and the rest of a font's features.</p></li>
-    <li><h3>Lists that settle</h3><p>0.179: scroll snapping, for wheels, thumbs, sticks and keys.</p></li>
-    <li><h3>Back the way you came</h3><p>0.164: press right, then left, and the focus is where it was.</p></li>
+    <li><h3>Font features</h3><p>0.180: ligatures, small capitals and the rest.</p></li>
+    <li><h3>Scroll snapping</h3><p>0.179: with a wheel, a finger, a stick or keys.</p></li>
+    <li><h3>Focus goes back</h3><p>0.164: press right, then left, and the focus is where it was.</p></li>
     <li><h3>Arabic and Hebrew on the web</h3><p>0.159 fetches the fonts when a page needs them.</p></li>
     <li><h3>Scrolling that stops</h3><p>0.182: a list that hits its end doesn't drag the page along.</p></li>
   </ul>
@@ -234,8 +222,8 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
 
 <section class="care" id="next">
   <div class="wrap">
-    <h2>What came next</h2>
-    <p>A new name: Sprig became Ruin. That's <a href="../0.185-0.217/">0.185 to 0.217</a>. Before this came
+    <h2>Next</h2>
+    <p><a href="../0.185-0.217/">0.185 to 0.217</a>: Unity, Bevy and screen readers. Before this:
       <a href="../0.99-0.149/">0.99 to 0.149</a>.</p>
   </div>
 </section>
@@ -245,7 +233,7 @@ footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
     <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/changelog-0.1-0.199.md">Full changelog</a>
       <a href="https://azazel-labs.github.io/Ruin/">Try Ruin in your browser</a>
       <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
-    <p>The recordings are the ones Ruin made of itself at the time.</p>
+    <p>Ruin recorded these clips itself.</p>
   </div>
 </footer>
 
