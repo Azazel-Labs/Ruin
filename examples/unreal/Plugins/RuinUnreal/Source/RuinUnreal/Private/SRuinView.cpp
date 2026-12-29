@@ -2,6 +2,7 @@
 
 #include "Engine/TextureRenderTarget2D.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Layout/ArrangedChildren.h"
 #include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 
@@ -43,7 +44,27 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	View->Frame(Width, Height, Scale, Clock);
 	View->RunHandlers();
 	View->PlayTouch();
+#if WITH_ACCESSIBILITY
+	// Now that no call into the page is under way. A handler may have opened another.
+	Reader.Tick(reinterpret_cast<RuinDocument*>(View->PageAddress()), Scale);
+#endif
 	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+FChildren* SRuinView::GetChildren()
+{
+#if WITH_ACCESSIBILITY
+	return &Nodes;
+#else
+	return &FNoChildren::NoChildrenInstance;
+#endif
+}
+
+void SRuinView::OnArrangeChildren(const FGeometry& AllottedGeometry, FArrangedChildren& ArrangedChildren) const
+{
+#if WITH_ACCESSIBILITY
+	SRuinNode::ArrangeAll(Nodes, FVector2f::ZeroVector, AllottedGeometry, ArrangedChildren);
+#endif
 }
 
 int32 SRuinView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -99,6 +120,10 @@ int32 SRuinView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 	PaintSlot(0, Brush);
 #if RUIN_INSPECTOR
 	PaintSlot(1, InspectorBrush);
+#endif
+#if WITH_ACCESSIBILITY
+	LayerId = SRuinNode::PaintAll(Nodes, FVector2f::ZeroVector, *this, Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
+		InWidgetStyle, bParentEnabled);
 #endif
 	return LayerId;
 }
@@ -303,6 +328,9 @@ FReply SRuinView::OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent
 	{
 		View->FocusChanged(true);
 	}
+#if WITH_ACCESSIBILITY
+	Reader.Focused();
+#endif
 	return FReply::Handled();
 }
 

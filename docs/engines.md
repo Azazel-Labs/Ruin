@@ -446,7 +446,7 @@ What the engines have to hand it to:
 |---|---|
 | Unity 6.3 | An [`AccessibilityHierarchy`](https://docs.unity.com/en-us/engine/6000.3/manual/accessibility/module-intro) with an `AccessibilityNode` for each node worth a stop, while `AssistiveSupport` says a reader is on: Narrator, VoiceOver and TalkBack. `invoked`, `incremented` and `decremented` are actions. [The sample](../examples/unity/README.md#screen-readers) does it, from C# |
 | Godot 4.5 | [`AccessibilityServer`](https://docs.godotengine.org/en/latest/classes/class_accessibilityserver.html) (`DisplayServer.accessibility_*` before 4.7), with elements under the `Control`'s own. [The sample](../examples/godot/README.md#screen-readers) does it, from Rust |
-| Unreal | An `FSlateAccessibleWidget` for the widget ([experimental](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine): NVDA and JAWS on Windows, VoiceOver on iOS) |
+| Unreal | An `FSlateAccessibleWidget` for each node worth a stop, each of a Slate widget that draws nothing ([experimental](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine): NVDA and JAWS on Windows, VoiceOver on iOS). [The plugin](../examples/unreal/README.md#screen-readers) does it, from C++ |
 | Bevy | An entity with an `AccessibilityNode` for each node, under the page's. [`bevy_ruin`](../examples/bevy/README.md#screen-readers) does it, with the older AccessKit that Bevy has |
 | Rust hosts | `AccessTree::to_accesskit` with an AccessKit adapter for the window |
 

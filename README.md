@@ -609,8 +609,8 @@ A menu that someone can't read, reach or hear is a locked door. Here's what open
 what doesn't yet.
 
 - 🔊 **Screen readers.** Every page says what's on it: names, roles, values, tables, and what just changed. Tests
-  look for all of it in Chrome's own accessibility tree, and check what Unity and Bevy are told. Orca, a real screen reader,
-  has read pages aloud in Ruin's window on Linux and in Chrome.
+  look for all of it in Chrome's own accessibility tree, and check what Unity, Unreal and Bevy are told. Orca, a real
+  screen reader, has read pages aloud in Ruin's window on Linux and in Chrome.
 - ⌨️ **No mouse needed.** Tab, the arrow keys or a gamepad go from control to control, and players who share a screen each
   have a focus of their own.
 - 🌍 **Your players' languages.** `{{t('menu.start')}}` in a page asks your code for the words, and the page changes
@@ -622,8 +622,7 @@ what doesn't yet.
 - 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
   are too small.
 
-**Not there yet:** screen readers in Unreal, macroquad, Lumina, audio plugins and on consoles, plurals and dates in
-translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
+**Not there yet:** screen readers in macroquad, Lumina, audio plugins and on consoles, plurals and dates in translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
 
 **Not tried yet:** Orca is the only screen reader we've listened to. Godot's is told what's on a page as well, but no test
 reads one there. If you use NVDA, Narrator, VoiceOver, TalkBack, a switch or a braille display,

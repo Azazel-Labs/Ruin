@@ -3062,7 +3062,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 | HDR (G23) | All of it: floating-point color, HDR output, and bloom where the display has none ([Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom), [the order](#delivery-and-evidence)). |
 | Remote inspection (G25) | Trying it on phones, consoles and serial ports ([Remote inspection](#remote-inspection)). |
 | Inspector | What an inherited animation moves, and which handlers an event reached. |
-| Accessibility | Screen readers in Unreal and macroquad, letter-by-letter reading outside Ruin's window and Bevy, and people trying it with NVDA, Narrator, VoiceOver and TalkBack ([Accessibility](#accessibility)). |
+| Accessibility | Screen readers in macroquad, letter-by-letter reading outside Ruin's window and Bevy, and people trying it with NVDA, Narrator, VoiceOver and TalkBack ([Accessibility](#accessibility)). |
 | Bindless | [Bindless Advantage](#bindless-advantage). |
 
 ### One core, equal front ends

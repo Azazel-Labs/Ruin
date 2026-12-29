@@ -231,6 +231,24 @@ Set **Default Touch Interface** to None in the project's input settings, or Unre
 
 It builds in Unreal 5.9, and nobody has played with it there or on a phone yet. A phone's keyboard doesn't open for a page's text field yet.
 
+## Screen readers
+
+While a screen reader is on, the page's headings, text, buttons, fields, lists and tabs are in Unreal's own support for
+them, which hands them to NVDA and JAWS on Windows and to VoiceOver on iOS. The reader follows the page's focus and says
+what its live regions announce, and what the reader's user does is done on the page. There's nothing to call, but Unreal
+leaves its support off until the game's `Config/DefaultEngine.ini` turns it on:
+
+```ini
+[SystemSettings]
+Accessibility.Enable=1
+```
+
+Epic calls that support experimental, and it has less to say than a web browser: a heading or a tab is a text or a list's
+item, with "heading level 2" or "tab" as its help text, and a table is its cells in order. It reaches what's in a Slate
+widget: for a page on a panel in the world, or on a console, there's [a voice of the game's own](#a-voice-of-the-games-own).
+
+The selftest goes through a page as a reader does. Nobody has listened to it with NVDA, JAWS or VoiceOver yet.
+
 ## A voice of the game's own
 
 A player who has no screen reader can have the page read to them. After `SetReadAloud(true)`, `OnSpoken` gets each line that
