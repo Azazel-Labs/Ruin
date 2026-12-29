@@ -39,6 +39,8 @@ i { display: block; }
 #voxels { background: #f00; }
 /* And one with a wall in it, and a handle on top of it that is dragged from its middle to its right. */
 #gizmo { background: #f00; }
+/* And one that sees a heat map edge on, until a drag turns its camera to face it. */
+#orbit { background: #f00; }
 #models span { position: absolute; left: 0; top: 0; width: 30px; height: 14px; }
 #models span:state(crowded) { opacity: 0; }
 
@@ -397,6 +399,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
 <div class="t" id="title-bar"><b id="window-button"></b></div>
 <div class="t" id="gizmo" data-color="10 10 #00aa00; c #00aa00; 86 48 #0000ff"></div>
+<div class="t" id="orbit" data-color="10 10 #ffffff; 102 10 #ffffff; 10 86 #000000; 102 86 #000000"></div>
 
 <!-- css-text-spacing: start -->
 <style>

@@ -5,6 +5,8 @@ use super::super::piece::{add, cross, scale, sub};
 use super::super::scene::Transform;
 use super::*;
 
+mod rare;
+
 const SIZE: [f32; 2] = [800.0, 600.0];
 
 /// A view with gizmos in it, and a pointer.

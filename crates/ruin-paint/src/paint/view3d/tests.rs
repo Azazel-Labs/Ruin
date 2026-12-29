@@ -1,6 +1,7 @@
 //! 3D views drawn on the CPU and checked by their pixels, within a tolerance: where shapes land, how wide and
 //! how faded they are, and what a click picks.
 
+mod editor;
 mod fit;
 mod kept;
 mod orthographic;
@@ -9,7 +10,7 @@ use super::*;
 use crate::paint::Cmd;
 use crate::style::computed::FontStyle;
 
-const BOX: Rect = Rect {
+pub(super) const BOX: Rect = Rect {
     x: 0.0,
     y: 0.0,
     w: 200.0,
@@ -18,7 +19,7 @@ const BOX: Rect = Rect {
 
 /// A camera 10 units in front of the origin, looking at it, 90 degrees top to bottom: a unit at the origin's
 /// depth is 10 pixels, and the origin is the box's middle.
-fn front() -> Camera {
+pub(super) fn front() -> Camera {
     Camera::look_at([0.0, 0.0, 10.0], [0.0, 0.0, 0.0]).fov_deg(90.0)
 }
 
@@ -28,14 +29,14 @@ fn drawn(view: &View3d) -> Vec<Cmd> {
     cmds
 }
 
-fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+pub(super) fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     let mut v = View3d::new(camera);
     v.record(f);
     v
 }
 
 /// A view's image as the CPU draws it at four samples a pixel: premultiplied colors, by pixel of the list.
-struct Shot {
+pub(super) struct Shot {
     px: Vec<u8>,
     cover: [f32; 4],
     w: usize,
@@ -66,13 +67,13 @@ fn shot_of(view: &View3d, pieces: Arc<piece::Pieces>, content: Rect) -> Shot {
     }
 }
 
-fn shot(view: &View3d) -> Shot {
+pub(super) fn shot(view: &View3d) -> Shot {
     shot_in(view, BOX)
 }
 
 impl Shot {
     /// The pixel holding point `x, y`: premultiplied RGBA, 0 to 1.
-    fn at(&self, x: f32, y: f32) -> [f32; 4] {
+    pub(super) fn at(&self, x: f32, y: f32) -> [f32; 4] {
         let (i, j) = ((x - self.cover[0]).floor(), (y - self.cover[1]).floor());
         if i < 0.0 || j < 0.0 || i as usize >= self.w || j as usize >= self.h {
             return [0.0; 4];
@@ -81,7 +82,7 @@ impl Shot {
         std::array::from_fn(|c| f32::from(self.px[k + c]) / 255.0)
     }
 
-    fn alpha(&self, x: f32, y: f32) -> f32 {
+    pub(super) fn alpha(&self, x: f32, y: f32) -> f32 {
         self.at(x, y)[3]
     }
 
@@ -130,13 +131,13 @@ impl Shot {
         (y0..y1).map(|y| self.at(x, y as f32 + 0.5)[c]).sum()
     }
 
-    fn blank(&self) -> bool {
+    pub(super) fn blank(&self) -> bool {
         self.px.iter().all(|&b| b == 0)
     }
 }
 
-const GREEN: Color = Color::rgba(0.0, 1.0, 0.0, 1.0);
-const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
+pub(super) const GREEN: Color = Color::rgba(0.0, 1.0, 0.0, 1.0);
+pub(super) const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
 
 /// A black ball lit from behind (so it's black where it's seen) and whatever `f` adds after it.
 fn black_ball(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
@@ -678,7 +679,7 @@ fn a_translucent_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
 }
 
 /// A view through `camera` recording with a text engine of the built-in font.
-fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+pub(super) fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     let mut engine = crate::text::TextEngine::new();
     let choice = engine.choose(&["sans-serif".into()], 400, FontStyle::Normal);
     let mut v = View3d::new(camera);

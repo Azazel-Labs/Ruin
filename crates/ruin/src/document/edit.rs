@@ -458,6 +458,7 @@ impl Document {
         self.scenes.retain(|n, _| live(n));
         self.overlays.retain(live);
         self.fits.retain(|n, _| live(n));
+        self.orbits.retain(|(n, _), _| live(n));
         self.pins.retain(|n, p| live(n) && live(&p.view));
         self.pin_ranks.retain(|n, _| live(n));
         self.animating.retain(

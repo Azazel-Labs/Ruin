@@ -16,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 use super::flat::Chunk;
+pub(crate) use super::math::{add, cross, dot, scale, sub, unit};
 use super::model::{MeshPiece, PlacedModel};
 use super::{Color, Geometry, Length, Shape3d, Stroke, Vec3};
 
@@ -79,35 +80,6 @@ pub fn pack(c: Color) -> u32 {
 /// What [`pack`] packed.
 pub(crate) fn unpack(c: u32) -> [f32; 4] {
     std::array::from_fn(|k| ((c >> (8 * k)) & 0xff) as f32 / 255.0)
-}
-
-pub(crate) fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-pub(crate) fn add(a: Vec3, b: Vec3) -> Vec3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-pub(crate) fn scale(a: Vec3, s: f32) -> Vec3 {
-    [a[0] * s, a[1] * s, a[2] * s]
-}
-
-pub(crate) fn dot(a: Vec3, b: Vec3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-pub(crate) fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-pub(crate) fn unit(a: Vec3) -> Option<Vec3> {
-    let l = dot(a, a).sqrt();
-    (l > 0.0 && l.is_finite()).then(|| scale(a, 1.0 / l))
 }
 
 /// A length's value and unit as an instance or a vertex carries them: 0 scene units, 1 pixels, 2 a share of the

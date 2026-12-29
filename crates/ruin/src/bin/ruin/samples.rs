@@ -60,6 +60,8 @@ mod splitscreen_demo;
 mod table_demo;
 #[path = "../../../../../examples/rust/touch_demo.rs"]
 mod touch_demo;
+#[path = "../../../../../examples/rust/visualizers_demo.rs"]
+mod visualizers_demo;
 #[path = "../../../../../examples/rust/voxels_demo.rs"]
 mod voxels_demo;
 #[path = "../../../../../examples/rust/widgets_demo.rs"]
@@ -87,6 +89,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     (
         "level-editor.html",
         include_str!("../../../../../examples/level-editor.html"),
+    ),
+    (
+        "visualizers.html",
+        include_str!("../../../../../examples/visualizers.html"),
     ),
     ("radar.html", include_str!("../../../../../examples/radar.html")),
     ("molecule.html", include_str!("../../../../../examples/molecule.html")),
@@ -276,6 +282,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
         "level-editor.html" => &[(
             "level_editor_demo.rs",
             include_str!("../../../../../examples/rust/level_editor_demo.rs"),
+        )],
+        "visualizers.html" => &[(
+            "visualizers_demo.rs",
+            include_str!("../../../../../examples/rust/visualizers_demo.rs"),
         )],
         "radar.html" => &[(
             "radar_demo.rs",
@@ -467,9 +477,13 @@ pub fn group(name: &str) -> &'static str {
         | "loot.html"
         | "visual-novel.html"
         | "voxels.html" => "Game screens",
-        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
-            "App screens"
-        }
+        "music.html"
+        | "dashboard.html"
+        | "grid-dashboard.html"
+        | "molecule.html"
+        | "orbits.html"
+        | "notebook.html"
+        | "visualizers.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" | "corner-shapes.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
@@ -491,6 +505,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
         "level-editor.html" => Some(Box::new(level_editor_demo::LevelEditorDemo::new(doc))),
+        "visualizers.html" => Some(Box::new(visualizers_demo::VisualizersDemo::new(doc))),
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         "combat-text.html" => Some(Box::new(combat_demo::CombatDemo::new(doc))),
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
@@ -523,6 +538,7 @@ pub fn has_app(name: &str) -> bool {
             | "carousel-3d.html"
             | "library.html"
             | "level-editor.html"
+            | "visualizers.html"
             | "radar.html"
             | "combat-text.html"
             | "controls.html"

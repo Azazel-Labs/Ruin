@@ -423,3 +423,118 @@ fn a_gizmo_in_a_view_is_dragged_by_the_page_s_pointer() {
     let (input, ..) = frame(&mut doc, Input::PointerMove(Pointer::mouse(60.0, 50.0)));
     assert_eq!(input.at, None);
 }
+
+#[test]
+fn a_view_s_camera_turns_by_mouse_wheel_touch_and_keys() {
+    use crate::document::view3d::Orbit;
+    use crate::document::{Button, Gesture, Input, Key, Orbited, Pointer};
+
+    let mut doc = Document::from_html(
+        "orbit",
+        "<body style='margin:0'><div id='a' tabindex='0' navkeys='app' style='margin:20px;width:400px;height:300px'>\
+         <button id='b' style='position:absolute;left:40px;top:40px;width:50px;height:20px'></button></div></body>",
+    );
+    step(&mut doc, |_| {});
+    let (a, user) = (doc.element_by_id("a").unwrap(), User::FIRST);
+    let mut look = Orbit::new([0.0; 3], 0.0, 20.0, 10.0);
+    step(&mut doc, |d| assert!(!d.orbit3d(a, user, &mut look).moved));
+    assert_eq!(doc.view3d(a).unwrap().camera, look.camera());
+
+    let mut frame = |look: &mut Orbit, inputs: &[Input<'_>], leave: bool| -> Orbited {
+        let mut did = Orbited::default();
+        for i in inputs {
+            doc.input(user, *i);
+        }
+        step(&mut doc, |d| {
+            if leave {
+                assert!(d.leave_orbit3d(a, user).changed());
+            }
+            did = d.orbit3d(a, user, look);
+            // Asked again in the frame, it doesn't move twice.
+            assert_eq!(d.orbit3d(a, user, look), Orbited::default());
+        });
+        assert_eq!(doc.view3d(a).unwrap().camera, look.camera());
+        did
+    };
+    let button = Button::Primary;
+    let to = |x: f32, y: f32| Input::PointerMove(Pointer::mouse(x, y));
+    let down = |x: f32, y: f32| Input::PointerDown {
+        pointer: Pointer::mouse(x, y),
+        button,
+    };
+    let up = |x: f32, y: f32| Input::PointerUp {
+        pointer: Pointer::mouse(x, y),
+        button,
+    };
+    // A click: a wobble doesn't turn it.
+    let did = frame(
+        &mut look,
+        &[to(200.0, 100.0), down(200.0, 100.0), to(202.0, 101.0), up(202.0, 101.0)],
+        false,
+    );
+    assert_eq!((did.moved, did.click), (false, Some((200.0, 100.0))));
+    assert_eq!(look.yaw_deg, 0.0);
+    // A drag turns it by all of it, and isn't a click.
+    let did = frame(
+        &mut look,
+        &[down(200.0, 100.0), to(210.0, 100.0), to(240.0, 110.0)],
+        false,
+    );
+    assert_eq!((did.moved, did.click), (true, None));
+    assert_eq!((look.yaw_deg, look.pitch_deg), (-12.0, 23.0));
+    assert_eq!(frame(&mut look, &[up(240.0, 110.0)], false), Orbited::default());
+    // One that a gizmo has doesn't.
+    let was = look.clone();
+    _ = frame(&mut look, &[down(200.0, 100.0)], false);
+    assert_eq!(frame(&mut look, &[], true), Orbited::default());
+    assert_eq!(
+        frame(&mut look, &[to(300.0, 100.0), up(300.0, 100.0)], false),
+        Orbited::default()
+    );
+    assert_eq!(look, was);
+    // Nor one on the button in it, but the wheel over that is the view's.
+    let on_button = [to(60.0, 50.0), down(60.0, 50.0), to(90.0, 50.0), up(90.0, 50.0)];
+    assert_eq!(frame(&mut look, &on_button, false), Orbited::default());
+    let did = frame(
+        &mut look,
+        &[to(60.0, 50.0), Input::Wheel { dx: 0.0, dy: -100.0 }],
+        false,
+    );
+    assert!(did.moved && look.distance < was.distance && look.target != was.target);
+    let nearer = look.distance;
+    let spread = Gesture {
+        x: 220.0,
+        y: 170.0,
+        pan: (0.0, 0.0),
+        scale: 2.0,
+        rotation: 15.0,
+    };
+    let did = frame(&mut look, &[Input::Gesture(spread)], false);
+    assert!(did.moved, "{look:?}");
+    assert!(
+        (look.distance - nearer / 2.0).abs() < 1e-3 && (look.yaw_deg - 3.0).abs() < 1e-3,
+        "{look:?}"
+    );
+    // Keys, with the focus the press gave it.
+    let key = |key: Key| Input::Nav {
+        key,
+        down: true,
+        shift: false,
+    };
+    let did = frame(
+        &mut look,
+        &[down(200.0, 100.0), up(200.0, 100.0), key(Key::Right)],
+        false,
+    );
+    assert!(
+        did.moved && did.click.is_some() && (look.yaw_deg - 9.0).abs() < 1e-3,
+        "{look:?}"
+    );
+    let near = look.distance;
+    _ = frame(&mut look, &[key(Key::PageDown)], false);
+    assert!(look.distance > near);
+
+    // Without the view, nothing's kept.
+    step(&mut doc, |d| _ = d.remove_view3d(a));
+    assert!(doc.orbits.is_empty());
+}

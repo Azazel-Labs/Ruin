@@ -381,6 +381,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     models(doc);
     voxels(doc);
     gizmo(doc);
+    orbit(doc, &mut fail);
     let name = id(doc, "name");
     doc.focus(USER, Some(name), FocusFrom::Keyboard);
     doc.input(USER, Input::Text("smoke"));
@@ -803,6 +804,47 @@ fn gizmo(doc: &mut Document) {
             let _ = (gizmos.frame(d, &input.at([x, 48.0]).down(down))).axis(1, &mut at, [1.0, 0.0, 0.0], &style);
         });
     }
+}
+
+/// Turns a camera a quarter round with a drag, from the edge of a heat map to its face.
+fn orbit(doc: &mut Document, fail: &mut dyn FnMut(String)) {
+    use ruin::document::view3d::show::{ColorScale, Ramp, Slice};
+    use ruin::document::view3d::{Color, Orbit};
+    let view = id(doc, "orbit");
+    let mut orbit = Orbit::new([0.0; 3], 0.0, 0.0, 5.0);
+    orbit.speed = 1.0;
+    let _ = doc.orbit3d(view, USER, &mut orbit);
+    let button = Button::Primary;
+    let (x, y) = center(doc, view);
+    let to = |dx: f32| Pointer::mouse(x + dx, y);
+    for input in [
+        Input::PointerMove(to(0.0)),
+        Input::PointerDown {
+            pointer: to(0.0),
+            button,
+        },
+        Input::PointerMove(to(30.0)),
+        Input::PointerMove(to(90.0)),
+        Input::PointerUp {
+            pointer: to(90.0),
+            button,
+        },
+    ] {
+        doc.input(USER, input);
+        let _ = doc.orbit3d(view, USER, &mut orbit);
+    }
+    if orbit.yaw_deg.abs() != 90.0 {
+        fail(format!(
+            "#orbit: a drag of 90 pixels turned the camera to {} degrees",
+            orbit.yaw_deg
+        ));
+    }
+    // Colors of its own: red is what a tile shows when it fails, and hot metal is red on its way.
+    let heat = ColorScale::new([-0.1, 0.1]).ramp(Ramp::new([Color::BLACK, Color::WHITE]));
+    let cut = Slice::new([[-4.0; 3], [4.0; 3]], 0);
+    doc.draw3d(view, |d| {
+        d.no_stroke().slice(&cut, &heat, |at| at[1]);
+    });
 }
 
 /// The checks the page's elements carry.

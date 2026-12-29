@@ -1,6 +1,7 @@
 //! The map and 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the
 //! view resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The voxel island: digging,
-//! building and turning it. The world map: a zone's card, opening zones and the quest log.
+//! building and turning it. The world map: a zone's card, opening zones and the quest log. The visualizers: a handle, a turned
+//! view and the cube.
 
 use ruin::{Button, Damage, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -408,6 +409,64 @@ fn the_quest_log_lights_a_quests_area_and_opens_its_zone() {
     assert!(!has(&mut page, "qa-0", "here"));
     hover(&mut page, (640.0, 400.0));
     assert!(!has(&mut page, "qa-1", "lit"));
+}
+
+/// Where scene point `p` of view `id` is on the page.
+fn seen(page: &Page, id: &str, p: [f32; 3]) -> (f32, f32) {
+    let view = page.id(id);
+    let r = page.doc.drawn_rect(view).unwrap();
+    let (x, y) = page.doc.project3d(view, p).unwrap();
+    (r.x + x, r.y + y)
+}
+
+fn eye_of(page: &Page, id: &str) -> [f32; 3] {
+    page.doc.view3d(page.id(id)).unwrap().camera.eye
+}
+
+#[test]
+fn a_visualizers_handle_changes_what_it_shows_and_elsewhere_a_drag_turns_the_view() {
+    let mut page = Page::open("visualizers.html");
+    // The dial's far end goes to and fro by itself; its start doesn't, and is where the dial's zero is.
+    let (dial, was) = ("v4", eye_of(&page, "v4"));
+    let (x, y) = seen(&page, dial, [2.2, 0.02, 0.0]);
+    page.input(x, y, None);
+    page.steps(2);
+    assert!(has(&mut page, dial, "over"));
+    page.input(x, y, Some(true));
+    page.input(x - 20.0, y + 20.0, None);
+    page.input(x - 40.0, y + 30.0, None);
+    // Still over it: the start came with the pointer, and the view didn't turn.
+    assert_eq!(eye_of(&page, dial), was);
+    page.input(x - 40.0, y + 30.0, Some(false));
+    page.steps(2);
+    assert!(has(&mut page, dial, "over"));
+    page.input(x, y, None);
+    page.steps(2);
+    assert!(!has(&mut page, dial, "over"));
+
+    // Where there's no handle the view turns.
+    let r = page.doc.drawn_rect(page.id(dial)).unwrap();
+    let (x, y) = (r.x + 12.0, r.y + 12.0);
+    page.input(x, y, Some(true));
+    page.input(x + 60.0, y, None);
+    page.input(x + 60.0, y, Some(false));
+    page.steps(1);
+    assert_ne!(eye_of(&page, dial), was);
+}
+
+#[test]
+fn a_click_on_the_corner_cube_looks_from_that_side() {
+    // Tall enough for the last row.
+    let view = Viewport { height: 2400.0, ..VIEW };
+    let mut page = Page::open_in("visualizers.html", view);
+    let at = page.middle("cube");
+    let top = seen(&page, "cube", [0.0, 1.0, 0.0]);
+    // The cube fills most of its corner, whatever its view's camera does.
+    assert!(top.1 < at.1 - 8.0, "{top:?} over {at:?}");
+    page.click(top);
+    page.steps(90);
+    let [x, y, z] = eye_of(&page, "v14");
+    assert!(y > 10.0 && x.hypot(z) < 0.5, "from {x}, {y}, {z}");
 }
 
 #[test]

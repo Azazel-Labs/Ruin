@@ -343,6 +343,7 @@ impl Document {
     pub fn remove_view3d(&mut self, node: NodeId) -> Change {
         self.scenes.remove(&node);
         self.fits.remove(&node);
+        self.orbits.retain(|(n, _), _| *n != node);
         if self.media.views.remove(&node).is_none() {
             return Change::Unchanged;
         }

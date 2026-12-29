@@ -3,18 +3,14 @@
 //! The level is a list of [`Thing`]s, each a [`Model3d`] and a [`Transform`]. Every frame the app draws them, then hands
 //! the picked ones' transforms to [`Gizmos`] in the same breath: `GizmoFrame::transforms` draws the gizmo, moves them
 //! while it's dragged and says when a drag ends, which is when an undo step is kept. `Document::gizmo_input` says what
-//! the pointer is doing, and `Draw3d::pick` with `Document::pick3d` what was clicked. A drag that no handle takes turns
-//! the camera.
+//! the pointer is doing, and `Draw3d::pick` with `Document::pick3d` what was clicked. `Document::orbit3d` turns the
+//! camera with what no handle takes.
 
 use ruin::document::Key;
 use ruin::view3d::gizmo::{Gizmos, HandleShape, HandleStyle, Phase, Space, StepsWhen, Tool, TransformGizmo};
 use ruin::view3d::scene::Transform;
-use ruin::view3d::{Camera, Color, Draw3d, Model3d, Stroke, Vec3, World};
+use ruin::view3d::{Color, Draw3d, Model3d, Orbit, Stroke, Vec3, World};
 use ruin::{Document, EventCursor, EventKind, NodeId, User};
-
-/// Degrees the camera turns per pixel dragged, and the pixels a click may stray.
-const TURN: f32 = 0.35;
-const SLOP: f32 = 4.0;
 
 /// Toward the sun, from over the shoulder of who looks.
 const SUN: Vec3 = [0.35, 0.8, 0.75];
@@ -42,12 +38,6 @@ struct Edited {
     after: Vec<State>,
 }
 
-struct Press {
-    from: [f32; 2],
-    last: [f32; 2],
-    moved: bool,
-}
-
 pub struct LevelEditorDemo {
     stage: Option<NodeId>,
     tools: [(Tool, Option<NodeId>); 4],
@@ -68,10 +58,7 @@ pub struct LevelEditorDemo {
     done: Vec<Edited>,
     undone: Vec<Edited>,
 
-    yaw: f32,
-    pitch: f32,
-    distance: f32,
-    press: Option<Press>,
+    look: Orbit,
     /// What's picked as it was when the drag under way began.
     held: Option<Vec<State>>,
     /// Whether a box is being dragged over what to pick.
@@ -182,14 +169,6 @@ fn level() -> Vec<Thing> {
     .collect()
 }
 
-/// Degrees round x, y and z that turn as `q` does, y first.
-fn degrees([x, y, z, w]: [f32; 4]) -> Vec3 {
-    let sin = (2.0 * (w * x - y * z)).clamp(-1.0, 1.0);
-    let y_turn = (2.0 * (x * z + w * y)).atan2(1.0 - 2.0 * (x * x + y * y));
-    let z_turn = (2.0 * (x * y + w * z)).atan2(1.0 - 2.0 * (x * x + z * z));
-    [sin.asin(), y_turn, z_turn].map(f32::to_degrees)
-}
-
 impl LevelEditorDemo {
     pub fn new(doc: &mut Document) -> LevelEditorDemo {
         doc.set_event_log(true);
@@ -225,23 +204,18 @@ impl LevelEditorDemo {
             gizmo: TransformGizmo::default(),
             done: Vec::new(),
             undone: Vec::new(),
-            yaw: 28.0,
-            pitch: 27.0,
-            distance: 17.0,
-            press: None,
+            look: Orbit::new([0.0, 0.9, -0.8], 28.0, 27.0, 17.0)
+                .fov_deg(40.0)
+                .pitches(3.0, 88.0)
+                .distances(4.0, 60.0),
             held: None,
             boxing: false,
         };
-        demo.look(doc);
+        if let Some(stage) = demo.stage {
+            doc.set_camera3d(stage, demo.look.camera());
+        }
         demo.pick(doc, Some(5), false);
         demo
-    }
-
-    fn look(&self, doc: &mut Document) {
-        if let Some(stage) = self.stage {
-            let camera = Camera::orbit([0.0, 0.9, -0.8], self.yaw, self.pitch, self.distance);
-            doc.set_camera3d(stage, camera.fov_deg(40.0));
-        }
     }
 
     /// Picks thing `k`, or nothing. With `more` it's added to what's picked, or taken from it.
@@ -315,35 +289,6 @@ impl LevelEditorDemo {
                 continue;
             }
             match e.kind {
-                EventKind::Press { x, y } if Some(e.node) == self.stage => {
-                    self.press = Some(Press {
-                        from: [x, y],
-                        last: [x, y],
-                        moved: false,
-                    });
-                }
-                EventKind::Drag { x, y } => {
-                    if let Some(p) = &mut self.press {
-                        p.moved |= (x - p.from[0]).hypot(y - p.from[1]) > SLOP;
-                        if p.moved && !self.boxing {
-                            self.yaw -= (x - p.last[0]) * TURN;
-                            self.pitch = (self.pitch + (y - p.last[1]) * TURN).clamp(3.0, 88.0);
-                        }
-                        p.last = [x, y];
-                    }
-                }
-                EventKind::Release => {
-                    if let (Some(p), Some(stage)) = (self.press.take(), self.stage)
-                        && !p.moved
-                    {
-                        let k = doc.pick3d(stage, p.from[0], p.from[1]).map(|id| id as usize);
-                        let more = doc.modifiers(User::FIRST).shift;
-                        self.pick(doc, k.filter(|k| *k < self.things.len()), more);
-                    }
-                }
-                EventKind::Wheel { dy, .. } => {
-                    self.distance = (self.distance * (dy * 0.0012).exp()).clamp(4.0, 60.0);
-                }
                 EventKind::Key { key: Key::Escape, .. } if !self.gizmos.cancel() => self.pick(doc, None, false),
                 EventKind::Text { text, .. } if !self.gizmos.busy() => self.letter(&text),
                 EventKind::Activated => self.click(doc, e.node),
@@ -357,8 +302,7 @@ impl LevelEditorDemo {
             .no_stroke()
             .fill(hex(0x7f9a68))
             .block([0.0, -0.1, 0.0], [18.0, 0.2, 16.0]);
-        d.no_fill()
-            .stroke(Stroke::px(1.0).color(Color::BLACK.with_alpha(0.22)).hidden(0.0));
+        d.no_fill().stroke(Stroke::px(1.0).color(Color::BLACK.with_alpha(0.22)));
         d.grid([-9.0, 0.02, -8.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [18, 16]);
         for (k, t) in things.iter().enumerate() {
             d.pick(k as u64).model(&t.model).placed(t.now.at);
@@ -369,16 +313,7 @@ impl LevelEditorDemo {
             let last = picked.last() == Some(&k);
             let color = hex(0xffd23f).with_alpha(if last { 0.95 } else { 0.5 });
             d.stroke(Stroke::px(1.5).color(color));
-            let [lo, hi] = things[k].model.bounds();
-            let put = things[k].now.at;
-            let corner = |i: usize| put.put([0, 1, 2].map(|a| if i >> a & 1 == 1 { hi[a] } else { lo[a] }));
-            for i in 0..8 {
-                for a in 0..3 {
-                    if i >> a & 1 == 0 {
-                        d.segment(corner(i), corner(i | 1 << a));
-                    }
-                }
-            }
+            d.wire_bounds(things[k].model.bounds(), &things[k].now.at);
         }
     }
 
@@ -397,7 +332,7 @@ impl LevelEditorDemo {
         }
         on(doc, self.snap, "on", self.gizmo.steps.when == StepsWhen::NotHeld);
         on(doc, self.stage, "sizing", self.gizmos.hovered().is_some());
-        on(doc, self.stage, "held", self.gizmos.busy() || self.press.is_some());
+        on(doc, self.stage, "held", self.gizmos.busy());
         for (n, any) in [(self.undo, !self.done.is_empty()), (self.redo, !self.undone.is_empty())] {
             if let Some(n) = n {
                 doc.set_attr(n, "disabled", (!any).then_some(""));
@@ -412,7 +347,7 @@ impl LevelEditorDemo {
         if let Some(n) = self.title {
             doc.set_text(n, &name);
         }
-        let rows = last.map(|t| [t.now.at.translate, degrees(t.now.at.rotate), t.now.at.scale]);
+        let rows = last.map(|t| [t.now.at.translate, t.now.at.degrees(), t.now.at.scale]);
         for (r, row) in self.numbers.iter().enumerate() {
             for (i, n) in row.iter().enumerate() {
                 let text = rows.map_or("–".to_string(), |v| match r {
@@ -431,7 +366,6 @@ impl LevelEditorDemo {
 impl crate::samples::App for LevelEditorDemo {
     fn frame(&mut self, doc: &mut Document, _time: f64) {
         self.input(doc);
-        self.look(doc);
         let Some((stage, input)) = self.stage.and_then(|s| Some((s, doc.gizmo_input(s, User::FIRST)?))) else {
             return;
         };
@@ -503,7 +437,10 @@ impl crate::samples::App for LevelEditorDemo {
         // What a handle took isn't a click on the scene or a turn of the camera, nor is a box once it's more than a click.
         self.boxing = boxed.is_some_and(|m| m.phase != Phase::Ended);
         if self.gizmos.busy() && !boxed.is_some_and(|m| m.click()) {
-            self.press = None;
+            doc.leave_orbit3d(stage, User::FIRST);
+        } else if let Some((x, y)) = doc.orbit3d(stage, User::FIRST, &mut self.look).click {
+            let k = doc.pick3d(stage, x, y).map(|id| id as usize);
+            self.pick(doc, k.filter(|k| *k < self.things.len()), shift);
         }
         self.page(doc);
     }

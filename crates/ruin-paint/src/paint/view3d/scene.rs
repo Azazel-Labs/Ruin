@@ -394,6 +394,30 @@ impl Transform {
         record::Affine::of(self).point(p)
     }
 
+    /// Where direction `v` of what it places points: scaled and turned.
+    pub fn way(&self, v: Vec3) -> Vec3 {
+        record::Affine::of(self).dir(v)
+    }
+
+    /// Its turn as degrees round x, y and z, for an editor's fields: turned round z, then x, then y, each round the
+    /// scene's own axis, it's turned the same.
+    pub fn degrees(&self) -> Vec3 {
+        let l = self.rotate.iter().map(|v| v * v).sum::<f32>().sqrt();
+        let [x, y, z, w] = self.rotate.map(|v| v / l);
+        let sin = (2.0 * (w * x - y * z)).clamp(-1.0, 1.0);
+        let round = if sin.abs() > 0.99999 {
+            // Straight up or down, y and z turn it the same way: it's all y's.
+            [sin.asin(), 2.0 * y.atan2(w), 0.0]
+        } else {
+            [
+                sin.asin(),
+                (2.0 * (x * z + w * y)).atan2(1.0 - 2.0 * (x * x + y * y)),
+                (2.0 * (x * y + w * z)).atan2(1.0 - 2.0 * (x * x + z * z)),
+            ]
+        };
+        round.map(f32::to_degrees)
+    }
+
     /// Whether every value is finite and the quaternion isn't zero.
     pub fn valid(&self) -> bool {
         let q = self.rotate;

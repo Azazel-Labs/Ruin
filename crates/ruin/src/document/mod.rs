@@ -81,6 +81,7 @@ pub use input::{
     Submit, TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace,
     WHEEL_LINE,
 };
+pub use orbit3d::Orbited;
 pub use pads::{PadKind, PlayingWith};
 pub use page_files::PageFiles;
 pub use players::PlayerInput;
@@ -175,6 +176,7 @@ pub use native::{NATIVE_STYLE, Platform};
 mod leaving;
 mod navigation;
 mod open;
+mod orbit3d;
 mod overlays;
 mod pads;
 mod page_files;
@@ -335,6 +337,8 @@ pub struct Document {
     pin_ranks: FastMap<NodeId, views3d::PinRank>,
     /// What 3D views' cameras keep in view ([`Document::fit_camera3d`]), by view.
     fits: FastMap<NodeId, views3d::Fitted>,
+    /// Users' holds on 3D views' cameras ([`Document::orbit3d`]).
+    orbits: FastMap<(NodeId, User), orbit3d::Hold>,
     /// The scenes 3D views show ([`Document::scene3d_mut`]), by view.
     scenes: FastMap<NodeId, scenes3d::SceneSlot>,
     /// Boxes to paint again whole with nothing else about them changed: those whose background image was set or

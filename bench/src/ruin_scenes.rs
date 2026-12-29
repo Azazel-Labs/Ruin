@@ -693,6 +693,9 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             let mut level = crate::gizmos::Level::new(&mut doc);
             let damage = doc.update(at);
             upload(gpu, &mut doc, damage);
+            // The view's pixels are drawn in the frame's own submission. On a runner that's the CPU's work too, for
+            // longer than the frame: left running, it takes the cores from the frames after it.
+            let device = gpu.as_ref().map(|g| g.device.clone());
             level.press(&mut doc);
             let damage = doc.update(at);
             upload(gpu, &mut doc, damage);
@@ -703,7 +706,12 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                     let damage = doc.update(at);
                     upload(gpu, &mut doc, damage)
                 },
-                &mut submit,
+                || {
+                    submit();
+                    if let Some(device) = &device {
+                        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                    }
+                },
             )
         }
         Scene::Resize => {

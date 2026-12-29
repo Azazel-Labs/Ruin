@@ -40,6 +40,7 @@ mod media;
 mod motion;
 mod picture;
 mod plain;
+pub mod ramp;
 mod recolor;
 mod redraw;
 mod repaint;

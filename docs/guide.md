@@ -2444,6 +2444,17 @@ turns by, and how high the amount dragged is written beside it):
 | `radius(id, center, &mut radius, &style)` | A ball's radius, as a light's or a sound's |
 | `bounds(id, &place, &mut [lo, hi], &style)` | A box's sides, in the axes of `place` |
 
+The rarer things an editor changes have handles too, each beside the picture of what it changes ([below](#showing-what-cant-be-seen)):
+
+| Call | Changes |
+|---|---|
+| `light_cone(id, &mut cone, &style)` | A spot light's reach and its two angles |
+| `frustum(id, &mut frustum, &style)` | A camera's field of view, how far it sees and what it's focused on |
+| `spline(id, &mut spline, on, &style)` | A curve's knots and their tangents, on a plane or across the screen |
+| `dial(id, &mut dial, &style)` | How far something is turned, past a whole turn too |
+| `joint(id, &mut limits, pose, &style)` | How far a joint may swing and twist |
+| `slice(id, &mut slice, &style)` | Where a cut through a volume is |
+
 `marquee(id, color)` is a rectangle dragged over the view where no handle is. It returns a `Marquee` while there is one, whose
 `touches(model.bounds(), &place)` says whether something is in it. `g.draw()` is the recorder, for lines and shapes of your own
 between handles. A viewport that isn't a Ruin page's makes the input itself: `GizmoInput::new(camera, size).at(pointer).down(held)`.
@@ -2464,6 +2475,83 @@ From C they're `ruin_gizmos_*` ([below](#gizmos-from-c)), and C# has `Gizmos3D` 
 
 `examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
 snapping, undo and redo, picking by click and by box, a lamp's light and a trigger's box.
+
+#### An orbit camera
+
+`Orbit` is the camera of an editor or a model viewer: it turns round what it looks at. `Document::orbit3d` moves it by the
+page's input, and sets the view's camera:
+
+```rust
+use ruin::view3d::Orbit;
+
+let mut orbit = Orbit::new([0.0, 1.0, 0.0], 30.0, 25.0, 12.0);             // kept: what it looks at, the way, and how far
+// Each frame, after the input:
+if gizmos.busy() {
+    let _ = doc.leave_orbit3d(stage, User::FIRST);                          // the drag is a handle's
+} else if let Some((x, y)) = doc.orbit3d(stage, User::FIRST, &mut orbit).click {
+    picked = doc.pick3d(stage, x, y);                                       // pressed and let go, without a drag
+}
+```
+
+A drag turns it, with Shift it moves across, and the wheel goes toward what's under the pointer. Two fingers do all three,
+and while the view has the focus so do the arrow keys, Page Up and Page Down. `orbit.pitches(5.0, 85.0)` and
+`.distances(2.0, 50.0)` hold it, and `.flat` takes the perspective away. The fields can be changed at any time; `turn`,
+`pan`, `zoom` and `look_from` are what the input calls, for an app with input of its own.
+
+#### Showing what can't be seen
+
+A light's reach, a joint's limits, a wind, the heat in a wall: `ruin::view3d::show` draws them, with calls on the same `Draw3d`,
+in the fill and stroke set before them. `examples/visualizers.html` with `examples/rust/visualizers_demo.rs` (the playground's
+Visualizers) has them all, moving, with their handles.
+
+| To show | Call |
+|---|---|
+| What a light or a camera reaches | `light_cone(&LightCone)`, `frustum(&Frustum)` |
+| A trigger, a collider | `wire_block`, `wire_sphere`, `wire_capsule`, `wire_cylinder`, `wire_cone`, `wire_bounds` |
+| A road, a rail, a camera's path | `spline(&Spline)`, and `ribs(&spline, width, every)` for how wide it is and how it bends |
+| How far something turns, or may | `dial(&Dial)`, `joint(&JointLimits, pose)` |
+| A rig, and the way a thing faces | `skeleton(&joints, &parents)`, `bone(a, b)`, `axes(&place, size)` |
+| A wind, a current, a gradient | `field(samples, &scale, longest)`, where `lattice(bounds, count)` has the places |
+| Physics | `force`, `contact`, `cast(from, to, hit)`, `sweep(from, to, radius, stopped)` |
+| Where something has been | `trail(&Trail, width, &scale)`, and `trail.at(time)` to draw it there again, faint |
+| Sizes and angles | `measure(a, b, off, text)`, `measure_angle(a, corner, b, radius)` |
+| Heat on a surface | a mesh colored by `mesh.by_value(&values, &scale)`, `contours(&mesh, &values, &levels)`, `probe(at, normal, high, text)` |
+| Heat in a volume | `slice(&Slice, &scale, \|at\| amount)` |
+| A value over time, by what it's of | `plot(at, &Plot, &camera)`, `label(at, text, px)` |
+| The ground, and which way is north | `ground(&Ground)`, `view_cube(side)` |
+
+They're lines, blocks and meshes like any other: they're picked by the id set before them, go into models, and hide behind
+walls. A skeleton is inside its body, so draw that after `on_top()`.
+
+**Amounts become colors by one scale**, the colors of metal as it gets hotter: black, red, orange, yellow, white. More is
+always brighter, so it reads the same to those who don't see every color, and printed in gray.
+
+```rust
+use ruin::view3d::show::{ColorScale, Ramp};
+
+let heat = ColorScale::new([20.0, 90.0]);                                   // 20 is black, 90 white
+let hill = hill.by_value(&celsius, &heat);                                  // a mesh in those colors, with the light on it
+let wind = ColorScale::lines([0.0, 12.0]);                                  // starts at a dull red: black lines don't show
+let fog = ColorScale::over(&values).ramp(Ramp::BLACKBODY.clearing(0.0));    // from the least to the most, the least clear
+let mine = heat.clone().ramp(Ramp::new(&MY_COLORS));                        // your own, at even steps
+for value in heat.ticks(5) { key_label(value, heat.color(value)); }         // 20, 40, 60, 80
+```
+
+For a key beside the view, `heat.ramp.css("to right")` is the scale as a CSS gradient, `heat.share(value)` how far along it a
+value is, and `heat.color(value).to_hex()` one color of it.
+
+The view cube is a view of its own, in a corner of the scene's:
+
+```rust
+let cube = ViewCube::new(&orbit.camera());
+let side = pointer.and_then(|at| cube.side(rect, at));                      // the face, edge or corner under it
+doc.set_camera3d(corner, cube.camera());
+doc.draw3d(corner, |d| { d.view_cube(side); });
+if clicked { going = side; }
+if let Some(to) = going && !orbit.look_from(to, dt).changed() { going = None; }
+```
+
+From C they're `ruin_view3d_*` too, with `RuinColorScale` for the scale, and C#'s `Drawing3D` has a method for each.
 
 #### Scenes
 
@@ -3405,6 +3493,19 @@ The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED
 the value from before the drag. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
 `ruin_gizmos_busy`, `_hovered` and `_cancel` are for the rest of the editor. Transforms are in Ruin's axes, right-handed with y up:
 an engine with others converts its own on the way in and back.
+
+The orbit camera and [the visualizers](#showing-what-cant-be-seen) are there as well. `ruin_document_orbit3d` moves a `RuinOrbit3d` of the host's
+by the input, and each picture is a `ruin_view3d_*` call, with the struct its handles in `ruin_gizmos_*` change:
+
+```c
+RuinLightCone3d lamp = {.at = {0, 4, 0}, .way = {0, -1, 0}, .range = 6, .angle_deg = 50, .inner_deg = 20};
+RuinColorScale heat = {.from = 20, .to = 90};                 // the rest zeros: the colors of hot metal
+
+ruin_view3d_light_cone(doc, lamp);
+ruin_gizmos_light_cone(gizmos, 7, &lamp, NULL, &before);
+ruin_view3d_slice(doc, cut, &heat, temperature_at, world);    // asks `temperature_at` for each point of the cut
+ruin_color_scale_colors(&heat, celsius, count, colors);       // a mesh's colors, for `ruin_mesh3d_new`
+```
 
 What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
 `ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground

@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<title>Visualizers</title>
+<style>
+  /* Pictures of what can't be seen in a scene: a light's reach, a joint's limits, a wind, the heat in a wall. Each is a
+     3D view that a small Rust app (visualizers_demo.rs) draws into with one or two calls, named under it. What stands for
+     an amount is colored as metal is when it gets hotter, and the page's own CSS makes the keys of the same colors. Drag
+     a view to turn it, and a handle to change what it shows. */
+  :root {
+    --ink: oklch(93% 0.01 255);
+    --dim: oklch(68% 0.02 255);
+    --panel: oklch(20% 0.014 262);
+    --stage: oklch(16% 0.012 262);
+    --line: oklch(100% 0 0 / 0.08);
+  }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: oklch(13% 0.01 262); font: 14px sans-serif; user-select: none }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: 22px 26px 6px }
+  h1 { margin: 0; font-size: 22px; font-weight: 600 }
+  header p { margin: 0; color: var(--dim) }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 16px; padding: 16px 22px 26px }
+  figure { margin: 0; position: relative; border-radius: 12px; overflow: hidden; background: var(--panel); border: 1px solid var(--line) }
+  figure:hover { border-color: oklch(100% 0 0 / 0.2) }
+  .view {
+    height: 270px; outline: none; touch-action: none; cursor: grab;
+    background: radial-gradient(ellipse 90% 80% at 50% 45%, oklch(22% 0.018 262), var(--stage));
+  }
+  .view:active { cursor: grabbing }
+  .view.over, .view.over:active { cursor: pointer }
+  figcaption { padding: 10px 14px 12px; border-top: 1px solid var(--line) }
+  figcaption b { display: block; font-weight: 600 }
+  figcaption code { color: var(--dim); font: 12px monospace, sans-serif }
+  .key { position: absolute; left: 14px; right: 14px; top: 12px; pointer-events: none; font-size: 11px; color: var(--dim) }
+  .key .bar { width: 130px; height: 8px; border-radius: 4px; border: 1px solid oklch(100% 0 0 / 0.18) }
+  .key .ticks { position: relative; width: 130px; height: 15px; margin-top: 3px }
+  .key .ticks span { position: absolute; translate: -50% 0; white-space: nowrap }
+  #cube { position: absolute; right: 8px; top: 8px; width: 92px; height: 92px; outline: none; touch-action: none; cursor: pointer }
+</style>
+</head>
+<body>
+<header>
+  <h1>Visualizers</h1>
+  <p>Drag a view to turn it, scroll to come nearer, and drag the handles to change what it shows. Hold Ctrl for steps.</p>
+</header>
+<main>
+  <figure><div class="view" id="v0" tabindex="0" role="img" aria-label="A spot light's cone over a crate"></div>
+    <figcaption><b>Light cones</b><code>light_cone</code></figcaption></figure>
+  <figure><div class="view" id="v1" tabindex="0" role="img" aria-label="What a camera sees, from near to far"></div>
+    <figcaption><b>Camera frustums</b><code>frustum</code></figcaption></figure>
+  <figure><div class="view" id="v2" tabindex="0" role="img" aria-label="A box, a capsule, a ball, a cylinder and a cone in lines"></div>
+    <figcaption><b>Wire shapes</b><code>wire_block, wire_capsule, wire_sphere, …</code></figcaption></figure>
+  <figure><div class="view" id="v3" tabindex="0" role="img" aria-label="A curve through four points, with the handles that bend it"></div>
+    <figcaption><b>Splines</b><code>spline, ribs</code></figcaption></figure>
+  <figure><div class="view" id="v4" tabindex="0" role="img" aria-label="A dial that shows how far a block is turned"></div>
+    <figcaption><b>Turn dials</b><code>dial</code></figcaption></figure>
+  <figure><div class="view" id="v5" tabindex="0" role="img" aria-label="The cone a joint may swing in, and how far it may twist"></div>
+    <figcaption><b>Joint limits</b><code>joint</code></figcaption></figure>
+  <figure><div class="view" id="v6" tabindex="0" role="img" aria-label="The bones of a figure that waves"></div>
+    <figcaption><b>Skeletons</b><code>skeleton, axes</code></figcaption></figure>
+  <figure><div class="view" id="v7" tabindex="0" role="img" aria-label="Arrows that follow a wind round two whirls"></div>
+    <div class="key" id="k7"></div>
+    <figcaption><b>Vector fields</b><code>field</code></figcaption></figure>
+  <figure><div class="view" id="v8" tabindex="0" role="img" aria-label="Where blocks touch, and how hard they press"></div>
+    <figcaption><b>Contacts and forces</b><code>contact, force</code></figcaption></figure>
+  <figure><div class="view" id="v9" tabindex="0" role="img" aria-label="A ball's path as it bounces, by its speed"></div>
+    <div class="key" id="k9"></div>
+    <figcaption><b>Paths over time</b><code>trail</code></figcaption></figure>
+  <figure><div class="view" id="v10" tabindex="0" role="img" aria-label="A block's sizes, and an angle"></div>
+    <figcaption><b>Measuring</b><code>measure, measure_angle</code></figcaption></figure>
+  <figure><div class="view" id="v11" tabindex="0" role="img" aria-label="A hilly surface colored by its heat, with contours"></div>
+    <div class="key" id="k11"></div>
+    <figcaption><b>Heat maps</b><code>Mesh::by_value, contours, probe</code></figcaption></figure>
+  <figure><div class="view" id="v12" tabindex="0" role="img" aria-label="Three slices through a cloud"></div>
+    <figcaption><b>Slices through a volume</b><code>slice</code></figcaption></figure>
+  <figure><div class="view" id="v13" tabindex="0" role="img" aria-label="Rays that hit and miss, and a ball swept into a block"></div>
+    <figcaption><b>Ray casts and sweeps</b><code>cast, sweep</code></figcaption></figure>
+  <figure><div class="view" id="v14" tabindex="0" role="img" aria-label="A ground grid that fades out"></div>
+    <div id="cube" role="img" aria-label="Which way the view looks. Click a side to look from there"></div>
+    <figcaption><b>The ground and a view cube</b><code>ground, view_cube</code></figcaption></figure>
+  <figure><div class="view" id="v15" tabindex="0" role="img" aria-label="A cart with its speed over time above it"></div>
+    <figcaption><b>Values that follow something</b><code>plot, label</code></figcaption></figure>
+</main>
+</body>
+</html>

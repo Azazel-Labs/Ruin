@@ -315,6 +315,7 @@ fn main() {
             }
             eprintln!("{} / {}: done", scene.title(), library.title());
             if stages::on() {
+                eprint!("{}", stages::slowest());
                 staged.push((scene, library, stages::take()));
             }
             results.push((scene, library, stats));

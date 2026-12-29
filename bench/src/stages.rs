@@ -116,6 +116,23 @@ pub fn skip() {
     RECORDER.with_borrow_mut(|r| r.last = None);
 }
 
+/// The slowest few frames since the last [`take`], each with its place in the run and its stages in µs, slowest
+/// first: a stage's mean leaves them out, and which stage they spent it in and how far apart they are say why.
+pub fn slowest() -> String {
+    const SHOWN: usize = 6;
+    RECORDER.with_borrow(|r| {
+        let mut frames: Vec<(usize, f64)> = (r.frames.iter().map(|f| f.iter().sum()).enumerate()).collect();
+        frames.sort_by(|a, b| b.1.total_cmp(&a.1));
+        frames.truncate(SHOWN);
+        let line = |(i, total): (usize, f64)| {
+            let stages = (r.names.iter().zip(&r.frames[i])).map(|(name, us)| format!("{name} {us:.0}"));
+            let stages: Vec<String> = stages.collect();
+            format!("  frame {i}: {total:.0} µs ({})\n", stages.join(", "))
+        };
+        frames.into_iter().map(line).collect()
+    })
+}
+
 /// The stages of the frames since the last call, in the order they first ran, each with its mean time per frame
 /// in µs; empty when stage timing is off.
 pub fn take() -> Vec<(&'static str, f64)> {

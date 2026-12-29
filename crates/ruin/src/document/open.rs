@@ -144,6 +144,7 @@ impl Document {
             pins: FastMap::default(),
             pin_ranks: FastMap::default(),
             fits: FastMap::default(),
+            orbits: FastMap::default(),
             scenes: FastMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),

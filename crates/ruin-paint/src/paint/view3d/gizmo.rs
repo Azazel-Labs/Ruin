@@ -31,6 +31,7 @@
 
 mod handles;
 mod math;
+mod rare;
 mod transform;
 
 #[cfg(test)]

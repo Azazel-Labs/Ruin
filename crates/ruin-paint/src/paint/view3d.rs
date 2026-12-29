@@ -16,14 +16,18 @@
 pub mod fit;
 pub mod flat;
 pub mod gizmo;
+pub mod math;
 pub mod model;
+pub mod orbit;
 mod pick;
 pub mod piece;
 mod raster;
 pub mod render3d;
 pub mod scene;
+pub mod show;
 mod text;
 pub mod voxels;
+mod wire;
 
 #[cfg(test)]
 mod tests;
@@ -37,8 +41,10 @@ use crate::paint::{Cmd, NodeId, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 pub use fit::Fit;
+use math::length as len;
 use model::Placement;
 pub use model::{Mesh, Model3d};
+pub use orbit::Orbit;
 use render3d::Frame3d;
 pub use render3d::Render3d;
 pub use scene::Transform;
@@ -609,11 +615,6 @@ impl View3d {
     }
 }
 
-/// How long vector `a` is.
-fn len(a: Vec3) -> f32 {
-    piece::dot(a, a).sqrt()
-}
-
 /// Records what a 3D view draws ([`View3d::record`]). Like a 2D canvas's context, it keeps a fill, a stroke
 /// and a pick id that each shape it adds takes: lines are stroked, and discs, sectors and closed polylines are
 /// filled and then stroked. It starts with no fill, a white stroke one pixel wide and no pick id.
@@ -1050,7 +1051,12 @@ impl<'a> Draw3d<'a> {
     /// `Px` it's a label the same size at any distance and in `World` a sign in the scene. Recorded without a
     /// text engine ([`View3d::add_with`]), it draws nothing.
     pub fn text(&mut self, at: Vec3, text: &str, size: Length) -> Added<'_> {
-        let Some(path) = self.letters.as_mut().and_then(|l| l.set(text)) else {
+        self.flat_text(at, text, size, [0.0; 2])
+    }
+
+    /// [`Draw3d::text`] moved `off` ems right and up from `at`.
+    fn flat_text(&mut self, at: Vec3, text: &str, size: Length, off: [f32; 2]) -> Added<'_> {
+        let Some(path) = self.letters.as_mut().and_then(|l| l.set(text, off)) else {
             return Added { shape: None };
         };
         self.add(Geometry::Flat {

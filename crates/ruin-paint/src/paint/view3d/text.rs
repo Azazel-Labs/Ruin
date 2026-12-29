@@ -33,8 +33,8 @@ impl<'a> Letters<'a> {
     }
 
     /// `text` as one path of its glyphs' outlines, in ems with y up: each line centered across x = 0, the first
-    /// line's baseline on y = 0 and the rest under it. `None` when nothing draws (all spaces).
-    pub(super) fn set(&mut self, text: &str) -> Option<Arc<Path>> {
+    /// line's baseline on y = 0 and the rest under it, all moved `off` ems right and up. `None` when nothing draws (all spaces).
+    pub(super) fn set(&mut self, text: &str, off: [f32; 2]) -> Option<Arc<Path>> {
         let params = ParagraphParams {
             width: None,
             wrap: false,
@@ -71,8 +71,8 @@ impl<'a> Letters<'a> {
             // Em units at the glyph's size, y up, to ems of the text, y up.
             let at = |q: [f32; 2]| {
                 [
-                    (g.x - middle + (q[0] + skew * q[1]) * g.size) / SET_SIZE,
-                    (baseline - g.y + q[1] * g.size) / SET_SIZE,
+                    (g.x - middle + (q[0] + skew * q[1]) * g.size) / SET_SIZE + off[0],
+                    (baseline - g.y + q[1] * g.size) / SET_SIZE + off[1],
                 ]
             };
             for contour in outline.iter() {

@@ -61,7 +61,7 @@ impl Affine {
         [d[0] + self.t[0], d[1] + self.t[1], d[2] + self.t[2]]
     }
 
-    fn dir(&self, v: Vec3) -> Vec3 {
+    pub(super) fn dir(&self, v: Vec3) -> Vec3 {
         self.m.map(|r| r[0] * v[0] + r[1] * v[1] + r[2] * v[2])
     }
 
