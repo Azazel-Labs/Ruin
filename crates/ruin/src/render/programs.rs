@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::jobs::Pool;
+use crate::paint::cpu::Cuts;
 use crate::paint::edges::{self, PathProgram, Units};
 use crate::paint::vector::{Path, PathStyle, Transform};
 
@@ -79,6 +80,8 @@ pub(crate) struct Programs {
     new: usize,
     /// The transform it looked ahead in last.
     looked: Option<u32>,
+    /// Clip paths' own, which patches keep too.
+    pub(crate) cuts: Cuts,
     /// How many the build kept from before.
     #[cfg(test)]
     pub(crate) kept: usize,

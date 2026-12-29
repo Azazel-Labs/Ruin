@@ -311,6 +311,7 @@ pub(crate) struct Raster {
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
     pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
     pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
+    pub(crate) cuts: Cuts,
     /// Glyphs' distance fields: big and scaled text.
     pub(crate) fields: Arc<Fields>,
     /// Which text is drawn from them ([`DisplayList::text_fields`]).
@@ -723,7 +724,7 @@ impl Raster {
             }
             Cmd::PushClipPath(c) => {
                 let xf = self.xf();
-                if let Some(e) = exact_clip(c, &xf) {
+                if let Some(e) = exact_clip_snapped(c, &xf, &crate::paint::edges::Units::Drawn, &mut self.cuts) {
                     let b = e.bounds();
                     // One that reaches nowhere has no parts, and covers nothing (as `ruin::render` encodes it).
                     let parts = match b == [0.0; 4] {
