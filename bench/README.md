@@ -85,7 +85,9 @@ Every release is measured and kept: see [history/README.md](history/README.md) a
 `--stages` runs each scene again with a clock read between its stages, and reports each stage's mean time per
 frame and the thread it runs on, instead of the usual tables (`--json FILE` writes the rows). It's a separate
 run, since reading the clock costs a little; the medians to compare stay the ones without it. The means leave out the
-slowest 1% of frames; the log names the slowest six of each scene, with where in the run each was and its own stages.
+slowest 1% of frames; the log names the slowest six of each scene, with where in the run each was and its own stages. On
+Linux it also says how long each one's thread ran and how long it waited for a processor, so that a frame the machine held
+up is told from one that had more to do.
 
 - **Ruin**, on its window's two threads. The page thread: `change` (the scene's own DOM changes), then
   `style`, `animate`, `layout`, `paint` and `update` (the rest of `Document::update`), from
