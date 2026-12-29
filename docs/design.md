@@ -493,7 +493,8 @@ its own.
 - **A type that gains a field doesn't compile until it's written too** (`cook/types.rs` destructures them all).
 - **Ruin's own sheets are cooked in `cook/own.bin`,** which `cargo xtask own-sheets` makes. It's old when they changed, or what
   the parser makes of them did (a type it's made of gained a variant or a field), and not after every change to `ruin-css`. A
-  test fails then and says so, and a debug build parses the sheets meanwhile. It isn't made while Ruin is built, as a build
+  test fails then and says so, and a debug build parses the sheets meanwhile, as any build does when a type changed: the file
+  starts with a hash of the lists in `cook/types.rs`. It isn't made while Ruin is built, as a build
   script would have to compile `ruin-css` a second time for that, in every build of everyone's.
 
 ## Bindless Advantage
