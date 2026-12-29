@@ -15,7 +15,7 @@ use crate::dom::USERS;
 use crate::style::computed::TouchAction;
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
-use crate::document::focus::{ButtonTurn, KeyOutcome, User};
+use crate::document::focus::{KeyOutcome, User};
 use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
 use crate::document::touch_select::ToolPress;
 use crate::document::{Document, NodeId};
@@ -733,27 +733,10 @@ impl Document {
 
     fn cancel_press(&mut self, user: User) {
         self.cancel_scene_press(user);
-        self.turn_button(user, false, None);
-        self.users[user.index()].press_target = None;
-        self.set_pressed(user, None);
-    }
-
-    /// Notes that `user`'s primary button, or finger, is `down` now, `on` what, where their pointer is.
-    fn turn_button(&mut self, user: User, down: bool, on: Option<NodeId>) {
         let u = &mut self.users[user.index()];
-        if u.button_down == down {
-            return;
-        }
-        u.button_down = down;
-        let Some(at) = u.pointer else { return };
-        self.input.turns += 1;
-        let count = self.input.turns;
-        let turn = Some(ButtonTurn { count, at, on });
-        if down {
-            u.went_down = turn;
-        } else {
-            u.came_up = turn;
-        }
+        u.press_target = None;
+        u.button_down = false;
+        self.set_pressed(user, None);
     }
 
     pub(super) fn pointer_down(&mut self, user: User, p: Pointer, button: Button) -> Response {
@@ -858,8 +841,9 @@ impl Document {
             let r = self.hover_pointer(user);
             if !stopped {
                 let hovered = self.hovered(user);
-                self.turn_button(user, true, hovered);
-                self.users[u].press_target = hovered;
+                let ui = &mut self.users[u];
+                ui.button_down = true;
+                ui.press_target = hovered;
                 self.set_pressed(user, hovered);
                 // An element the app defined takes the touch, rather than the page scrolling by it.
                 if let Some(pressed) = self.behavior_press(user, target, pressed_at) {
@@ -1251,8 +1235,8 @@ impl Document {
     /// go over it.
     fn press(&mut self, user: User, down: bool) -> Response {
         let hovered = self.hovered(user);
-        self.turn_button(user, down, hovered);
         let u = &mut self.users[user.index()];
+        u.button_down = down;
         let at = u.pointer;
         if down {
             u.press_target = hovered;

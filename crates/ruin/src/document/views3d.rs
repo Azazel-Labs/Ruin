@@ -15,7 +15,6 @@ use crate::paint::view3d::piece::Pieces;
 use crate::paint::view3d::scene::SceneNode;
 use crate::paint::view3d::{Camera, Draw3d, Fit, Letters, Shape3d, Vec3, View3d};
 
-use crate::document::focus::ButtonTurn;
 use crate::document::{Document, NodeId, PointerKind, Translate, User};
 
 /// A label pinned to a point in a 3D view.
@@ -336,7 +335,6 @@ impl Document {
         if !self.media.views.contains_key(&node) {
             return Change::Failed(self.why_not(node));
         }
-        self.input.turns_drawn.insert(node, self.input.turns);
         Change::when(self.set_shapes_or_overlay(node, shapes))
     }
 
@@ -346,7 +344,6 @@ impl Document {
         self.scenes.remove(&node);
         self.fits.remove(&node);
         self.orbits.retain(|(n, _), _| *n != node);
-        self.input.turns_drawn.remove(&node);
         if self.media.views.remove(&node).is_none() {
             return Change::Unchanged;
         }
@@ -412,8 +409,7 @@ impl Document {
     /// What `user`'s pointer is doing in 3D view `node`, for the gizmos drawn in it ([`Gizmos::frame`]): where it is in
     /// the view, whether it's pressed, and whether Ctrl (steps) and Shift (fine movement) are held. The pointer is in the
     /// view while the view itself is what it's over, not a button on it, and from a press on the view until it's let go.
-    /// It also has where the button went down and came up since the view was last drawn, so that a drag begins and ends
-    /// there however far the pointer went on before the frame. `None` for a node that isn't a laid out view.
+    /// `None` for a node that isn't a laid out view.
     pub fn gizmo_input(&self, node: NodeId, user: User) -> Option<GizmoInput> {
         let view = self.media.views.get(&node)?;
         let (frame, _) = self.current.as_ref()?;
@@ -425,22 +421,17 @@ impl Document {
         } else {
             self.hovered(user)
         };
-        let place = |(x, y): (f32, f32)| {
-            let (x, y) = self.point_in(node, x, y)?;
-            Some([x - content.x, y - content.y])
-        };
-        let drawn = self.input.turns_drawn.get(&node).copied().unwrap_or(0);
-        let since = |turn: Option<ButtonTurn>| turn.filter(|t| t.count > drawn);
+        let at = (over == Some(node))
+            .then(|| ui.pointer.and_then(|(x, y)| self.point_in(node, x, y)))
+            .flatten();
         let mods = self.modifiers(user);
         let mut input = GizmoInput::new(view.camera, [content.w, content.h]);
         if self.pointer(user).is_some_and(|p| p.kind == PointerKind::Touch) {
             input.reach = TOUCH_REACH;
         }
         Some(GizmoInput {
-            at: ui.pointer.filter(|_| over == Some(node)).and_then(place),
+            at: at.map(|(x, y)| [x - content.x, y - content.y]),
             down: ui.button_down,
-            pressed_at: (since(ui.went_down).filter(|t| t.on == Some(node))).and_then(|t| place(t.at)),
-            released_at: since(ui.came_up).and_then(|t| place(t.at)),
             // Command does what Ctrl does, as on a Mac.
             step_key: mods.ctrl || mods.meta,
             fine: mods.shift,

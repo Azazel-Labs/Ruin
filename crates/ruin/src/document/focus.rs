@@ -184,24 +184,9 @@ pub(crate) struct UserInput {
     /// What the user's primary button went down on, while it's down: a click when it comes up there too.
     pub(crate) press_target: Option<NodeId>,
     pub(crate) button_down: bool,
-    /// Where their primary button last went down, and on what, and where it last came up: see
-    /// [`Document::gizmo_input`].
-    pub(crate) went_down: Option<ButtonTurn>,
-    pub(crate) came_up: Option<ButtonTurn>,
     /// A focus given to an element whose style was still to be updated, and where the focus was before: the next
     /// update puts it back there if the element still isn't shown.
     deferred: Option<(NodeId, Option<NodeId>)>,
-}
-
-/// A user's primary button, or finger, going down or coming up.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ButtonTurn {
-    /// Which it was of them all, counting from 1.
-    pub(crate) count: u64,
-    /// Where on the page.
-    pub(crate) at: (f32, f32),
-    /// What it went down on.
-    pub(crate) on: Option<NodeId>,
 }
 
 /// What an element's `navkeys` asks of the directional keys.

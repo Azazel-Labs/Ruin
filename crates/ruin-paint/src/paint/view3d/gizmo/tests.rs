@@ -73,11 +73,7 @@ impl Rig {
     }
 
     fn to(&mut self, at: [f32; 2], down: bool) -> Edit<()> {
-        self.input = GizmoInput {
-            pressed_at: None,
-            released_at: None,
-            ..self.input.at(at).down(down)
-        };
+        self.input = self.input.at(at).down(down);
         self.frame()
     }
 
@@ -122,80 +118,6 @@ fn an_arrow_dragged_moves_its_item_along_its_axis_under_the_pointer() {
         assert_eq!(rig.gizmos.before(), [start]);
         assert!(!rig.gizmos.busy());
     }
-}
-
-/// A move gizmo on an item at the origin, where on the screen its x arrow is held, and where that is with the item
-/// `x` along.
-fn arrow(x: f32) -> (Rig, [f32; 2], [f32; 2]) {
-    let rig = Rig::new(with(Tool::Move), &[Transform::IDENTITY]);
-    let grip = 0.7 * rig.size([0.0; 3]);
-    let (a, b) = (rig.at([grip, 0.0, 0.0]), rig.at([grip + x, 0.0, 0.0]));
-    (rig, a, b)
-}
-
-/// Far from every handle.
-const AWAY: [f32; 2] = [20.0, 20.0];
-
-#[test]
-fn a_drag_ends_where_it_was_let_go_though_the_pointer_went_on() {
-    let (mut rig, a, b) = arrow(1.5);
-    let _ = rig.drag(a, a.map(|v| v + 4.0));
-    rig.input = rig.input.at(AWAY).down(false).released_at(b);
-    let end = rig.frame();
-    assert!(end.phase == Phase::Ended && end.changed && !rig.gizmos.busy());
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
-    assert_eq!(rig.to(AWAY, false).phase, Phase::Idle);
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
-}
-
-#[test]
-fn a_handle_is_taken_where_the_button_went_down_though_the_pointer_went_on() {
-    let (mut rig, a, b) = arrow(1.5);
-    assert_eq!(rig.to(a, false).phase, Phase::Hovered);
-    rig.input = rig.input.at(b).down(true).pressed_at(a);
-    assert_eq!(rig.frame().phase, Phase::Began);
-    near(rig.items[0].translate, [0.0; 3]);
-    assert_eq!(rig.to(b, true).phase, Phase::Dragging);
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
-    // Pressed on nothing, a pointer that's then dragged over a handle doesn't take it.
-    let (mut rig, a, _) = arrow(1.5);
-    assert_eq!(rig.to(AWAY, false).phase, Phase::Idle);
-    rig.input = rig.input.at(a).down(true).pressed_at(AWAY);
-    assert_eq!(rig.frame().phase, Phase::Idle);
-    assert!(!rig.gizmos.busy());
-}
-
-#[test]
-fn a_drag_within_one_frame_begins_in_it_and_ends_in_the_next() {
-    let (mut rig, a, b) = arrow(1.5);
-    assert_eq!(rig.to(a, false).phase, Phase::Hovered);
-    rig.input = rig.input.at(AWAY).down(false).pressed_at(a).released_at(b);
-    assert_eq!(rig.frame().phase, Phase::Began);
-    assert!(rig.gizmos.busy());
-    let end = rig.to(AWAY, false);
-    assert!(end.phase == Phase::Ended && end.changed && !rig.gizmos.busy());
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
-    assert_eq!(rig.gizmos.before(), [Transform::IDENTITY]);
-}
-
-#[test]
-fn letting_go_and_pressing_again_within_a_frame_is_two_drags() {
-    let (mut rig, a, b) = arrow(1.5);
-    let _ = rig.drag(a, a.map(|v| v + 4.0));
-    let mut input = rig.input.at(a).down(true).released_at(b).pressed_at(b);
-    rig.input = input;
-    assert_eq!(rig.frame().phase, Phase::Ended);
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
-    assert_eq!(rig.to(a, true).phase, Phase::Began);
-    near(rig.gizmos.before()[0].translate, [1.5, 0.0, 0.0]);
-    assert_eq!(rig.to(a, true).phase, Phase::Dragging);
-    near(rig.items[0].translate, [0.0; 3]);
-    // Pressed again on nothing, the second takes no handle, and what the first dragged stays.
-    input = rig.input.at(AWAY).down(true).released_at(b).pressed_at(AWAY);
-    rig.input = input;
-    assert_eq!(rig.frame().phase, Phase::Ended);
-    assert_eq!(rig.to(a, true).phase, Phase::Idle);
-    near(rig.items[0].translate, [1.5, 0.0, 0.0]);
 }
 
 #[test]

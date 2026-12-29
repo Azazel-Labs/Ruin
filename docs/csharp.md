@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Solids3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -109,45 +109,9 @@ view.Ray(x, y, out var from, out var way);
 if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
 ```
 
-Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. [The guide](guide.md#3d-views) says what
+Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
+wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
 models and voxels are for.
-
-`Show3D.cs` has the rest of what `Drawing3D` draws, from rings and text to pictures of [what can't be seen](guide.md#showing-what-cant-be-seen): a
-light's cone, a skeleton, a field of arrows, a slice through a volume. `ColorScale` turns amounts into colors, a `Trail3D` keeps
-where something has been, and `view.Orbit` turns the camera by the page's input:
-
-```csharp
-var orbit = new RuinOrbit3d(default, yaw: 30, pitch: 25, distance: 12);
-var heat = new ColorScale(20, 90);
-using var path = new Trail3D(seconds: 5);
-
-// Each frame:
-if (gizmos.Busy) view.LeaveOrbit();
-else if (view.Orbit(ref orbit) is { Clicked: true } did) picked = view.Pick(did.x, did.y);
-path.Add(time, RuinTransform3d.At(drone));
-view.Draw(d =>
-{
-    d.Stroke(0xffffffff, RuinLength3d.Px(1));
-    d.LightCone(lamp);
-    d.Slice(cut, heat, at => TemperatureAt(at));
-    d.Trail(path, 0.1f, ColorScale.Lines(0, 12));
-});
-```
-
-`Charts3D.cs` draws many points, amounts and land. What takes a while to work out is a mesh or a model, made once:
-
-```csharp
-using var most = Model3D.Shells(hits, new[] { 0.5f, 0.9f });        // where half of them are, and 9 in 10
-using var land = Model3D.Terrain(new Terrain3D(heights, 257, -32, -24, 32, 24) { Water = 1.5f, Lines = 1 });
-var visits = Towers3D.Count(places, new RuinVec3(-32, 0, -24), new RuinVec3(32, 6, 24), 16, 12);
-
-view.Draw(d =>
-{
-    d.Model(land, RuinTransform3d.At(default));
-    d.Model(most, RuinTransform3d.At(default));
-    d.Towers(visits);
-});
-```
 
 `Gizmos3D.cs` has a level editor's handles, over `ruin_gizmos_*` ([what they do](guide.md#gizmos-and-handles)). Keep one
 `Gizmos3D` for each view, and draw with it instead of `view.Draw`:
@@ -162,7 +126,6 @@ gizmos.Draw(view, view.GizmoInput(), d =>
     DrawLevel(d);
     if (gizmos.Transform(1, ref crate, tool).Ended) undo.Push((gizmos.Before()[0], crate));
     gizmos.Radius(2, lamp, ref reach, out float was);
-    gizmos.LightCone(3, ref spot, out _);
 });
 ```
 

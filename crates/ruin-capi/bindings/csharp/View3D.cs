@@ -82,7 +82,7 @@ namespace Ruin
     /// Triangles, handed to Ruin once to draw as often as wanted. It never changes, so any thread may use it. Disposing it
     /// doesn't take it out of what already draws it.
     /// </summary>
-    public sealed unsafe partial class Mesh3D : SafeHandle
+    public sealed unsafe class Mesh3D : SafeHandle
     {
         /// <param name="points">Its points.</param>
         /// <param name="indices">Numbers of them, three a triangle.</param>
@@ -135,7 +135,7 @@ namespace Ruin
     /// Shapes recorded once (<see cref="View3D.Record"/>), to draw as one wherever they're put, in any view of any
     /// document. It never changes, so any thread may use it. Disposing it doesn't take it out of what already draws it.
     /// </summary>
-    public sealed unsafe partial class Model3D : SafeHandle
+    public sealed unsafe class Model3D : SafeHandle
     {
         internal Model3D(RuinModel3d* model, string call) : base(IntPtr.Zero, true)
         {
@@ -326,86 +326,6 @@ namespace Ruin
         public void SetCamera(RuinCamera camera) =>
             Check(RuinNative.ruin_view3d_set_camera(doc.Raw, Node, camera), "ruin_view3d_set_camera");
 
-
-        /// <summary>The camera it's seen through: the one set, or where <see cref="Fit"/> put it.</summary>
-        public RuinCamera Camera
-        {
-            get
-            {
-                RuinCamera camera;
-                Check(RuinNative.ruin_view3d_camera(doc.Raw, Node, &camera), "ruin_view3d_camera");
-                return camera;
-            }
-        }
-
-        /// <summary>
-        /// Keeps something in view, whatever the view's size: the camera keeps the way it looks, and how far off it is goes by
-        /// what's kept. Returns whether that's new.
-        /// </summary>
-        public bool Fit(RuinFit3d fit)
-        {
-            RuinChange change = RuinNative.ruin_view3d_fit(doc.Raw, Node, fit);
-            GC.KeepAlive(doc);
-            return RuinException.Check(change, "ruin_view3d_fit");
-        }
-
-        /// <summary>Keeps points in view, with the fit's margin, steadiness and zoom.</summary>
-        public bool Fit(ReadOnlySpan<RuinVec3> points, RuinFit3d fit = default)
-        {
-            fixed (RuinVec3* p = points)
-            {
-                RuinChange change = RuinNative.ruin_view3d_fit_points(doc.Raw, Node, p, (nuint)points.Length, fit);
-                GC.KeepAlive(doc);
-                return RuinException.Check(change, "ruin_view3d_fit_points");
-            }
-        }
-
-        /// <summary>
-        /// Moves <paramref name="orbit"/> as the user drags, scrolls, pinches and types in the view, and looks from there. Call it each
-        /// frame between the input and the update, or while <see cref="Gizmos3D.Busy"/>, <see cref="LeaveOrbit"/>.
-        /// </summary>
-        public RuinOrbited3d Orbit(ref RuinOrbit3d orbit, uint user = 1)
-        {
-            fixed (RuinOrbit3d* o = &orbit)
-            {
-                RuinOrbited3d did = RuinNative.ruin_document_orbit3d(doc.Raw, Node, user, o);
-                Check(did.change, "ruin_document_orbit3d");
-                return did;
-            }
-        }
-
-        /// <summary>Leaves the user's input so far to something else in the view: a gizmo that's dragged.</summary>
-        public void LeaveOrbit(uint user = 1) =>
-            Check(RuinNative.ruin_document_leave_orbit3d(doc.Raw, Node, user), "ruin_document_leave_orbit3d");
-
-        /// <summary>
-        /// Where a point of the scene falls in the view, in target pixels from its top left corner. False behind the camera, or
-        /// before the view is laid out.
-        /// </summary>
-        public bool Project(RuinVec3 at, out float x, out float y)
-        {
-            fixed (float* px = &x, py = &y)
-            {
-                (*px, *py) = (0, 0);
-                bool seen = RuinNative.ruin_view3d_project(doc.Raw, Node, at, px, py);
-                GC.KeepAlive(doc);
-                return seen;
-            }
-        }
-
-        /// <summary>
-        /// Has an element of the page follow a point of the scene: a label, positioned absolutely in the view. The anchor is in shares
-        /// of its box: 0.5, 1 is the middle of its bottom edge.
-        /// </summary>
-        public void Pin(ulong label, RuinVec3 at, float anchorX = 0.5f, float anchorY = 0.5f) =>
-            Check(RuinNative.ruin_view3d_pin(doc.Raw, label, Node, at, anchorX, anchorY), "ruin_view3d_pin");
-
-        /// <summary>Lets a pinned element go.</summary>
-        public void Unpin(ulong label) => Check(RuinNative.ruin_view3d_unpin(doc.Raw, label), "ruin_view3d_unpin");
-
-        /// <summary>Makes the element an ordinary one again.</summary>
-        public void Remove() => Check(RuinNative.ruin_view3d_remove(doc.Raw, Node), "ruin_view3d_remove");
-
         /// <summary>Draws it with 1, 2, 4 or 8 samples a pixel, or 0 for the document's.</summary>
         public void SetSamples(uint samples) =>
             Check(RuinNative.ruin_view3d_set_samples(doc.Raw, Node, samples), "ruin_view3d_set_samples");
@@ -482,14 +402,14 @@ namespace Ruin
     }
 
     /// <summary>What a view draws, or a model holds, as it's recorded: each shape in the style last set.</summary>
-    public readonly unsafe partial struct Drawing3D
+    public readonly unsafe struct Drawing3D
     {
         readonly Document doc;
 
         internal Drawing3D(Document doc) => this.doc = doc;
 
         /// <summary>
-        /// The style of the shapes after it, whole: see <c>RuinStyle3d</c>. The shapes that aren't here are
+        /// The style of the shapes after it, whole: see <c>RuinStyle3d</c>. The other shapes and settings are
         /// <c>RuinNative.ruin_view3d_*</c>'s, called in between.
         /// </summary>
         public void Style(RuinStyle3d style) => Check(RuinNative.ruin_view3d_style(doc.Raw, style), "ruin_view3d_style");

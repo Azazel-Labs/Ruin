@@ -61,13 +61,6 @@ pub struct GizmoInput {
     pub at: Option<[f32; 2]>,
     /// Whether its button is down, or a finger.
     pub down: bool,
-    /// Where in the view the button last went down, if it did since the view was last drawn. The pointer may have moved
-    /// on by the frame, or the button come up again, and it's here that a handle is taken. Without it that's `at`, in the
-    /// first frame with the button `down`.
-    pub pressed_at: Option<[f32; 2]>,
-    /// Where the button last came up, if it did since the view was last drawn: where a drag ends. Without it that's `at`,
-    /// in the first frame with the button up.
-    pub released_at: Option<[f32; 2]>,
     /// How many pixels off a handle still takes it.
     pub reach: f32,
     /// Whether the key that turns steps on (or off: [`StepsWhen`]) is held: Ctrl.
@@ -84,8 +77,6 @@ impl GizmoInput {
             size,
             at: None,
             down: false,
-            pressed_at: None,
-            released_at: None,
             reach: 5.0,
             step_key: false,
             fine: false,
@@ -100,22 +91,6 @@ impl GizmoInput {
     /// With the pointer's button `down` or not.
     pub fn down(self, down: bool) -> GizmoInput {
         GizmoInput { down, ..self }
-    }
-
-    /// With the button having gone down at `at` since the last frame.
-    pub fn pressed_at(self, at: [f32; 2]) -> GizmoInput {
-        GizmoInput {
-            pressed_at: Some(at),
-            ..self
-        }
-    }
-
-    /// With the button having come up at `at` since the last frame.
-    pub fn released_at(self, at: [f32; 2]) -> GizmoInput {
-        GizmoInput {
-            released_at: Some(at),
-            ..self
-        }
     }
 }
 
@@ -255,34 +230,6 @@ struct Start {
     pull: Option<[f32; 2]>,
 }
 
-impl Grab {
-    fn new(handle: Handle, at: [f32; 2]) -> Grab {
-        Grab {
-            handle,
-            from: at,
-            at,
-            last: at,
-            moved: false,
-            start: None,
-            seen: false,
-        }
-    }
-
-    /// Goes on to where the pointer is, `at`, `k` of the way.
-    fn drag(&mut self, at: [f32; 2], k: f32) {
-        self.at = [0, 1].map(|i| self.at[i] + (at[i] - self.last[i]) * k);
-        self.last = at;
-        self.moved |= distance(self.at, self.from) > SLACK;
-    }
-}
-
-/// The button going down or coming up, and where in the view, if it's known and in it.
-#[derive(Clone, Copy, Debug)]
-enum Turn {
-    Down(Option<[f32; 2]>),
-    Up(Option<[f32; 2]>),
-}
-
 /// Pixels a press moves before its handle does.
 const SLACK: f32 = 2.0;
 /// What fine movement drags by.
@@ -300,8 +247,6 @@ pub struct Gizmos {
     grab: Option<Grab>,
     hot: Option<Handle>,
     was_down: bool,
-    /// What the button did that no frame has shown yet: a drag begins in one frame and ends in another, however quick.
-    turns: Vec<Turn>,
     called_off: bool,
     /// What was dragged last, as it was when the drag began.
     before: Vec<Transform>,
@@ -330,63 +275,39 @@ impl Gizmos {
         let view = (w > 0.0 && h > 0.0)
             .then(|| Frame3d::over(&input.camera, content, [0.0, 0.0, w, h], 1.0, 1.0))
             .flatten();
-        self.turned(input);
-        let mut ended = false;
+        let pressed = input.down && !self.was_down;
+        self.was_down = input.down;
         if let Some(g) = &mut self.grab {
             g.seen = false;
-            // A drag ends where it was let go, not where the pointer went from there.
-            let at = match self.turns.first() {
-                Some(&Turn::Up(at)) => {
-                    self.turns.remove(0);
-                    ended = true;
-                    at
-                }
-                _ => input.at,
-            };
-            if let Some(at) = at {
-                g.drag(at, if input.fine { FINE } else { 1.0 });
+            if let Some(at) = input.at {
+                let k = if input.fine { FINE } else { 1.0 };
+                g.at = [0, 1].map(|i| g.at[i] + (at[i] - g.last[i]) * k);
+                g.last = at;
+                g.moved |= distance(g.at, g.from) > SLACK;
             }
             self.hot = Some(g.handle);
         } else {
             self.called_off = false;
             self.hot = (input.at)
-                .filter(|_| !input.down)
+                .filter(|_| !input.down || pressed)
                 .and_then(|at| self.under(at, input.reach));
-            while self.grab.is_none() && !self.turns.is_empty() {
-                if let Turn::Down(Some(at)) = self.turns.remove(0)
-                    && let Some(handle) = self.under(at, input.reach)
-                {
-                    self.hot = Some(handle);
-                    self.grab = Some(Grab::new(handle, at));
-                }
+            if let (true, Some(at), Some(handle)) = (pressed, input.at, self.hot) {
+                self.grab = Some(Grab {
+                    handle,
+                    from: at,
+                    at,
+                    last: at,
+                    moved: false,
+                    start: None,
+                    seen: false,
+                });
             }
         }
         OpenFrame {
-            ended,
+            ended: self.grab.is_some() && !input.down,
             input: *input,
             view,
         }
-    }
-
-    /// Adds what the button did since the last frame to `turns`, in the order it did it.
-    fn turned(&mut self, input: &GizmoInput) {
-        let down_at = input.pressed_at.or(input.at);
-        let up_at = input.released_at.or(input.at);
-        let again = input.pressed_at.is_some();
-        if self.was_down && (!input.down || again || input.released_at.is_some()) {
-            // Let go, pressed and let go again: only the last place is known, and it's not this one's.
-            let last = input.down || !again;
-            self.turns.push(Turn::Up(up_at.filter(|_| last)));
-            if input.down || again {
-                self.turns.push(Turn::Down(down_at));
-            }
-        } else if !self.was_down && (input.down || again) {
-            self.turns.push(Turn::Down(down_at));
-        }
-        if again && !input.down {
-            self.turns.push(Turn::Up(up_at));
-        }
-        self.was_down = input.down;
     }
 
     /// Goes on with frame `open`.

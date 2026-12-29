@@ -453,7 +453,6 @@ impl Document {
         self.media.effect_inputs.retain(|n, _| live(n));
         self.looks.retain(live);
         self.media.views.retain(|n, _| live(n));
-        self.input.turns_drawn.retain(|n, _| live(n));
         self.media.leaving.retain(|n, _| live(n));
         self.leaving.retain(|l| live(&l.node));
         self.scenes.retain(|n, _| live(n));
