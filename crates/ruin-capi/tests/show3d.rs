@@ -7,7 +7,7 @@ use std::ptr::{null, null_mut};
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RUIN_UNCHANGED, ruin_last_status};
 use ruin_capi::{
     cut3d::*, document::*, effect_shapes::*, ffi::*, gizmos3d::*, handles3d::*, models3d::*, orbit3d::*, scenes3d::*,
-    show3d::*, views3d::*,
+    show3d::*, solids3d::*, views3d::*,
 };
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
@@ -181,6 +181,27 @@ fn each_picture_is_drawn_and_picked() {
         size_a: [6.0, 4.0],
         size_b: [3.0, 2.0],
     };
+    let sees = RuinWedge3d {
+        at: v(-4.0, 0.0, 0.0),
+        way: v(1.0, 0.0, 0.0),
+        to: 8.0,
+        across_deg: 60.0,
+        high_deg: 40.0,
+        ..Default::default()
+    };
+    let bend = RuinTorus3d {
+        axis: v(0.0, 0.0, 1.0),
+        from: v(1.0, 0.0, 0.0),
+        radius: 3.0,
+        thick: 0.5,
+        sweep_deg: 120.0,
+        ..Default::default()
+    };
+    let egg = RuinTransform3d {
+        scale: v(4.0, 2.0, 1.0),
+        ..still(NONE)
+    };
+    let floor = [v(-4.0, -2.0, 2.0), v(4.0, -2.0, 2.0), v(0.0, -2.0, -3.0)];
     let cut = RuinSlice3d {
         min: v(-4.0, -4.0, -4.0),
         max: v(4.0, 4.0, 4.0),
@@ -230,6 +251,37 @@ fn each_picture_is_drawn_and_picked() {
                 Box::new(|d| ruin_view3d_cut_cone(d, v(0.0, -4.0, 0.0), v(0.0, 4.0, 0.0), 3.0, 2.0)),
             ),
             ("cut_pyramid", Box::new(|d| ruin_view3d_cut_pyramid(d, plinth))),
+            ("wedge", Box::new(|d| ruin_view3d_wedge(d, sees))),
+            ("wire_wedge", Box::new(|d| ruin_view3d_wire_wedge(d, sees))),
+            ("torus", Box::new(|d| ruin_view3d_torus(d, bend))),
+            ("wire_torus", Box::new(|d| ruin_view3d_wire_torus(d, bend))),
+            ("ellipsoid", Box::new(|d| ruin_view3d_ellipsoid(d, egg))),
+            ("wire_ellipsoid", Box::new(|d| ruin_view3d_wire_ellipsoid(d, egg))),
+            ("half_sphere", Box::new(|d| ruin_view3d_half_sphere(d, NONE, UP, 4.0))),
+            (
+                "wire_half_sphere",
+                Box::new(|d| ruin_view3d_wire_half_sphere(d, NONE, UP, 4.0)),
+            ),
+            (
+                "solid_arrow",
+                Box::new(|d| ruin_view3d_solid_arrow(d, v(0.0, -4.0, 0.0), v(0.0, 4.0, 0.0), 0.5)),
+            ),
+            (
+                "wire_arrow",
+                Box::new(|d| ruin_view3d_wire_arrow(d, v(0.0, -4.0, 0.0), v(0.0, 4.0, 0.0), 0.5)),
+            ),
+            (
+                "prism",
+                Box::new(|d| ruin_view3d_prism(d, floor.as_ptr(), 3, v(0.0, 4.0, 0.0))),
+            ),
+            (
+                "wire_prism",
+                Box::new(|d| ruin_view3d_wire_prism(d, floor.as_ptr(), 3, v(0.0, 4.0, 0.0))),
+            ),
+            (
+                "wire_mesh",
+                Box::new(|d| ruin_view3d_wire_mesh(d, mesh, still(NONE), 0.0)),
+            ),
             ("label", Box::new(|d| ruin_view3d_label(d, NONE, text("MMMM"), 30.0))),
             ("light_cone", Box::new(|d| ruin_view3d_light_cone(d, light))),
             ("frustum", Box::new(|d| ruin_view3d_frustum(d, seen))),
@@ -646,4 +698,51 @@ fn rarer_handles_change_what_they_show() {
     assert_eq!(edit.change, RUIN_CHANGE_FAILED);
     // SAFETY: it's live, and not used again.
     unsafe { ruin_gizmos_free(gizmos) };
+}
+
+#[test]
+fn a_wedge_holds_what_is_in_it() {
+    let sees = RuinWedge3d {
+        at: v(0.0, 2.0, 0.0),
+        way: v(0.0, 0.0, 1.0),
+        from: 1.0,
+        to: 10.0,
+        across_deg: 90.0,
+        high_deg: 30.0,
+        ..Default::default()
+    };
+    // Ahead, too near, too far, too far round and too low.
+    for (point, held) in [
+        (v(1.0, 2.0, 5.0), true),
+        (v(0.0, 2.0, 0.5), false),
+        (v(0.0, 2.0, 11.0), false),
+        (v(5.0, 2.0, 4.0), false),
+        (v(0.0, 0.0, 5.0), false),
+    ] {
+        assert_eq!(ruin_wedge3d_holds(sees, point), held, "{point:?}");
+    }
+    // With no angle up it's a cylinder's, as high all the way out.
+    let flat = RuinWedge3d {
+        high_deg: 0.0,
+        height: 5.0,
+        ..sees
+    };
+    assert!(ruin_wedge3d_holds(flat, v(0.0, 0.0, 5.0)));
+    assert!(!ruin_wedge3d_holds(RuinWedge3d::default(), NONE));
+}
+
+#[test]
+fn a_solid_that_cannot_be_read_says_so() {
+    let page = Page::new();
+    page.draw(|d| {
+        // SAFETY: the document is live, and what's null is said to be allowed.
+        unsafe {
+            assert_eq!(ruin_view3d_prism(d, null(), 0, UP), RUIN_OK);
+            assert_ne!(ruin_view3d_prism(d, null(), 3, UP), RUIN_OK);
+            assert_ne!(ruin_view3d_wire_mesh(d, null(), still(NONE), 0.0), RUIN_OK);
+            assert_ne!(ruin_view3d_ellipsoid(d, still(v(f32::NAN, 0.0, 0.0))), RUIN_OK);
+            // Nothing of it, which is no mistake.
+            assert_eq!(ruin_view3d_torus(d, RuinTorus3d::default()), RUIN_OK);
+        }
+    });
 }
