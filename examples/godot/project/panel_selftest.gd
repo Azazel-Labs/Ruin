@@ -128,6 +128,13 @@ func mouse(at: Vector2, button := false, down := false) -> void:
 	viewport.push_input(event)
 
 
+## Where the yellow box has point `at` of the page: 32 of its pixels straight off it, half as far as the page is wide.
+func raised(at: Vector2) -> Vector3:
+	var across := panel.get_point_position(at + Vector2(4, 0)) - panel.get_point_position(at - Vector2(4, 0))
+	var down := panel.get_point_position(at + Vector2(0, 4)) - panel.get_point_position(at - Vector2(0, 4))
+	return panel.get_point_position(at) + down.cross(across).normalized() * 0.5
+
+
 func play() -> void:
 	var inverted := Color(1 - SCENE.r, 1 - SCENE.g, 1 - SCENE.b)
 	var front := [
@@ -169,13 +176,17 @@ func play() -> void:
 		panel.bend = bent[1]
 		var how := "%d %s" % [curve, ["side to side", "top to bottom", "as a dome"][bent[1]]]
 		var points := []
-		for p in [[Vector2(16, 16), RED], [Vector2(48, 16), GREEN], [Vector2(16, 48), BLUE], [Vector2(24, 48), MAGENTA]]:
+		# Clear of the yellow box, which is raised by half the page's width: bent away, it covers from 12 to 52 of the view.
+		for p in [[Vector2(6, 6), RED], [Vector2(58, 6), GREEN], [Vector2(6, 58), BLUE], [Vector2(26, 60), MAGENTA]]:
 			var there := panel.get_point_position(p[0])
 			var from := camera.position
 			var found = panel.get_point_at(from, there - from)
 			check("a ray finds the page, bent %s" % how, found != null and found.distance_to(p[0]) < 0.1)
 			points.append([camera.unproject_position(there) * 64.0 / SIZE, p[1]])
 		await shows("a page bent %s is where its points are" % how, points)
+		points = [Vector2(24, 32), Vector2(40, 32), Vector2(32, 24), Vector2(32, 40)].map(
+			func(at): return [camera.unproject_position(raised(at)) * 64.0 / SIZE, YELLOW])
+		await shows("and what stands off it, bent %s" % how, points)
 		check("not from behind", panel.get_point_at(MIDDLE - Vector3(0, 0, 2), Vector3(0, 0, 1)) == null)
 	panel.curve = 0
 	panel.bend = 0
