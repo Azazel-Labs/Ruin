@@ -111,7 +111,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        sized_field(&outline, 0.0, 0.0).1
+        sized_field(&outline, 0.0, 0.0, FIELD_EM).1
     }
 
     #[test]

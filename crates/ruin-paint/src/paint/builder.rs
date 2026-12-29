@@ -314,6 +314,7 @@ pub fn rebuild(
     list.size = layout.size;
     list.canvas = canvas;
     list.in_world = media.in_world;
+    list.text_fields = media.text_fields;
     list.cmds = b.cmds;
     list.glyphs = b.glyphs;
     fit(&mut list.cmds);

@@ -4330,6 +4330,36 @@ RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float
 // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
 // (for a system keyboard or a console's text prompt), and the mouse pointer to show.
 
+// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are
+// (`ruin_document_set_text_fields`). A mask is a letter's picture at one size; a field is one for every size and place,
+// also turned and zoomed, which takes more memory and longer to make.
+typedef struct RuinTextFields {
+    // The size from which text is drawn from fields, in device pixels to the em: 48 unless it's set. 0 draws all text
+    // from them, and infinity none but text in perspective, which is always drawn from them.
+    float from;
+    // The size from which text that's scaled or turned is, by a transform or by a transition of one while it runs, as big
+    // as that makes it: 20 unless it's set.
+    float zoomed_from;
+    // How many texels of a field an em is, from 16 to 256: 64 unless it's set. A letter with strokes thinner than a
+    // texel gets twice as many.
+    float em;
+} RuinTextFields;
+
+// Says which text is drawn from its letters' distance fields, for every renderer that draws the page, on the GPU or not.
+// The next update draws all of the page again when this changes. Fails with
+// `RUIN_ERROR_RANGE`, changing nothing, for a size less than 0 or fields finer or coarser
+// than there are. To change one of them, start from `ruin_document_text_fields`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_text_fields(RuinDocument *doc, RuinTextFields fields);
+
+// Which text is drawn from distance fields (`ruin_document_set_text_fields`); zeros for a null or unusable document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinTextFields ruin_document_text_fields(RuinDocument *doc);
+
 // Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or
 // WOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next
 // update. Fails with `RUIN_ERROR_FORMAT` when the bytes aren't a font.

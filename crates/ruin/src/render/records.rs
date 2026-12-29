@@ -333,15 +333,7 @@ pub(crate) fn track_of(list: &DisplayList, cmd: usize) -> u32 {
 /// The transition that moves transform command `cmd` of `list` (a `PushTransform`), if one does: the renderer
 /// evaluates it each frame, rewriting the transform's record (see [`RenderCore::set_time`]).
 pub(crate) fn motion_of(list: &DisplayList, cmd: usize) -> Option<usize> {
-    if list.animated.is_empty() || !matches!(list.cmds.get(cmd), Some(Cmd::PushTransform(_))) {
-        return None;
-    }
-    let k = list.animated.binary_search_by_key(&(cmd as u32), |a| a.0).ok()?;
-    let t = list.animated[k].1 as usize;
-    list.tracks
-        .get(t)
-        .is_some_and(|t| matches!(t.to, AnimatedValue::Transform(_)))
-        .then_some(t)
+    crate::paint::cpu::motion_of(list, cmd)
 }
 
 /// Sets the transition instances follow (see [`track_of`]) in their kind's high bits, and returns whether that
@@ -488,6 +480,7 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
         inv: [ia, ib, ic, id, ie - x, iff - y],
         scale: outer.scale,
         persp: None,
+        motion: outer.motion,
     }
 }
 
@@ -495,6 +488,7 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
 pub(crate) fn compose_info(outer: &Xf, info: &XfInfo) -> Xf {
     match &info.h {
         Some(h) => outer.project(h),
+        None if info.moving => compose(outer, &info.local).moving(outer, info.text_motion()),
         None => compose(outer, &info.local),
     }
 }
@@ -577,6 +571,10 @@ pub(crate) struct XfInfo {
     /// that don't magnify it, text from bitmaps or from fields as its size on the screen says, a picture from one of
     /// its levels.
     pub(crate) scales: [f32; 2],
+    /// What the text inside allows of it.
+    pub(crate) text: TextLimits,
+    /// Whether the transition that moves it scales or turns it.
+    pub(crate) reshapes: bool,
     /// How much it scaled lengths at most and at least when it was built.
     pub(crate) built: [f32; 2],
     /// For a zoomed one that scales evenly, the scale its paths' programs are made for, in device pixels to its unit
@@ -625,6 +623,8 @@ impl XfInfo {
             motion_paths: false,
             loose: false,
             zoomed: false,
+            text: TextLimits::NONE,
+            reshapes: false,
             scales: [0.0, f32::INFINITY],
             cut: 0.0,
             cut_at: 0,

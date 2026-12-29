@@ -64,6 +64,7 @@ typedef struct RuinInputHints RuinInputHints;
 typedef struct RuinTouchPad RuinTouchPad;
 typedef struct RuinTouchEvent RuinTouchEvent;
 typedef struct RuinTouchPlace RuinTouchPlace;
+typedef struct RuinTextFields RuinTextFields;
 typedef struct RuinTextInput RuinTextInput;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
@@ -716,12 +717,19 @@ RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
 bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
 RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
 
+struct RuinTextFields {
+    float from;
+    float zoomed_from;
+    float em;
+};
 struct RuinTextInput {
     RuinNode field;
     RuinRect rect;
     RuinRect caret;
     RuinInputHints hints;
 };
+RuinStatus ruin_document_set_text_fields(RuinDocument *doc, RuinTextFields fields);
+RuinTextFields ruin_document_text_fields(RuinDocument *doc);
 RuinStatus ruin_document_load_font(RuinDocument *doc, const char *src, size_t src_len, const uint8_t *bytes, size_t len);
 RuinStatus ruin_document_add_font(RuinDocument *doc, const char *family, size_t family_len, const uint8_t *data, size_t data_len, uint16_t weight, uint16_t max_weight, bool italic);
 RuinStatus ruin_document_set_system_fonts(RuinDocument *doc, bool on);
@@ -2278,6 +2286,7 @@ return {
         RuinTouchPad = { 20, 20 },
         RuinTouchEvent = { 56, 56 },
         RuinTouchPlace = { 24, 24 },
+        RuinTextFields = { 12, 12 },
         RuinTextInput = { 56, 56 },
         RuinUiResponse = { 16, 16 },
         RuinPropsView = { 16, 12 },

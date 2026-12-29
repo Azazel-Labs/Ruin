@@ -58,6 +58,7 @@ typedef struct {
 static Buffer buffers[RUIN_BUFFER_COUNT];
 static uint8_t *atlas;
 static uint32_t atlas_side, atlas_layers;
+static Texture images; /* the image atlas, which has the distance fields of big text */
 static Texture *layers; /* layers[t - 1] is the texture of target t */
 static size_t layer_count; /* allocated */
 static size_t target_count; /* in use */
@@ -127,6 +128,20 @@ static size_t backend_upload(RuinCore *core) {
         uint8_t *layer = atlas + (size_t)m->layer * atlas_side * atlas_side;
         for (uint32_t row = 0; row < m->height; row++) {
             memcpy(layer + (size_t)(m->y + row) * atlas_side + m->x, m->pixels + (size_t)row * m->width, m->width);
+        }
+    }
+    const RuinAtlasWrite *fields = ruin_core_image_writes(core, &count);
+    if (count > 0) {
+        /* Of another size it starts empty: the core sends everything in it again. */
+        uint32_t side = ruin_core_image_atlas_size(core);
+        texture_size(&images, side, side);
+    }
+    for (size_t i = 0; i < count; i++) {
+        const RuinAtlasWrite *m = &fields[i];
+        check(m->x + m->width <= images.width && m->y + m->height <= images.height, "an image write fits its atlas");
+        for (uint32_t row = 0; row < m->height; row++) {
+            memcpy(images.rgba + ((size_t)(m->y + row) * images.width + m->x) * 4,
+                   m->pixels + (size_t)row * m->width * 4, (size_t)m->width * 4);
         }
     }
     const RuinBufferWrite *writes = ruin_core_writes(core, &count);
@@ -949,6 +964,33 @@ static float dot_coverage(float along, float across, float w, float len, float s
     return fminf(fmaxf((r - sqrtf(dx * dx + dy * dy)) * scale + 0.5f, 0.0f), 1.0f);
 }
 
+/* How much of a pixel a letter drawn from its distance field covers, (qx, qy) texels from the corner of its rectangle
+ * (the shader's `field_coverage`): the median of red, green and blue, sampled bilinearly, is the distance to its outline,
+ * softened over a pixel, of which `scale` make a unit. */
+static float field_coverage(const RuinCold *c, float qx, float qy, float scale) {
+    int left = (int)(c->aux1[0] & 0xffff), top = (int)(c->aux1[0] >> 16);
+    int w = (int)(c->aux1[1] & 0xffff), h = (int)(c->aux1[1] >> 16);
+    float ux = qx * c->aux0[2] - 0.5f, uy = qy * c->aux0[2] - 0.5f;
+    float ix = floorf(ux), iy = floorf(uy), s[3] = {0.0f, 0.0f, 0.0f};
+    for (int k = 0; k < 4; k++) {
+        int x = (int)ix + (k & 1), y = (int)iy + (k >> 1);
+        float part = ((k & 1) ? ux - ix : 1.0f - (ux - ix)) * ((k >> 1) ? uy - iy : 1.0f - (uy - iy)), t[4];
+        texture_load(&images, left + (x < 0 ? 0 : x >= w ? w - 1 : x), top + (y < 0 ? 0 : y >= h ? h - 1 : y), t);
+        for (int i = 0; i < 3; i++) {
+            s[i] += part * t[i];
+        }
+    }
+    float d = fmaxf(fminf(s[0], s[1]), fminf(fmaxf(s[0], s[1]), s[2])) - 0.5f;
+    float steep = fmaxf(8.0f * scale / c->aux0[2], 1.0f), band = c->aux0[0];
+    if (band > 0.0f) {
+        /* A thin stroke: the band around the outline. */
+        return fmaxf(clamp01((d + band) * steep + 0.5f) - clamp01((d - band) * steep + 0.5f) -
+                         clamp01((band - 0.5f) * steep + 0.5f),
+                     0.0f);
+    }
+    return clamp01(d * steep + 0.5f);
+}
+
 /* What the vertex shader hands the fragment shader for one instance. */
 typedef struct {
     float rect[4];
@@ -1097,6 +1139,10 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         if (c->flags != 0) {
             skip("a path gradient (the shader's path_paint)");
         }
+        premul(v->color, src);
+        break;
+    case RUIN_KIND_FIELD:
+        cov = field_coverage(c, lc[0] - v->rect[0], lc[1] - v->rect[1], x == 0 ? 1.0f : xform(x).t[2]);
         premul(v->color, src);
         break;
     case RUIN_KIND_LAYER:

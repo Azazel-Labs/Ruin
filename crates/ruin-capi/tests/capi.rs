@@ -15,6 +15,7 @@ use ruin_capi::markup::ruin_document_attr;
 use ruin_capi::records::*;
 use ruin_capi::render::*;
 use ruin_capi::shaders::*;
+use ruin_capi::text::*;
 
 /// A page with a button that changes color on hover, a text field, a faded box and an isolated layer.
 const PAGE: &str = r#"<!doctype html>
@@ -837,6 +838,35 @@ fn edits_from_the_host_redraw() {
             RUIN_OK
         );
         ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn a_page_says_which_text_is_drawn_from_distance_fields() {
+    // SAFETY: the document is live until it's freed, and null is allowed.
+    unsafe {
+        let doc = ruin_document_from_html(c"<p>Text</p>".as_ptr(), RUIN_NUL);
+        let first = RuinTextFields {
+            from: 48.0,
+            zoomed_from: 20.0,
+            em: 64.0,
+        };
+        assert_eq!(ruin_document_text_fields(doc), first);
+        let fields = RuinTextFields {
+            from: 20.0,
+            zoomed_from: 16.0,
+            em: 32.0,
+        };
+        assert_eq!(ruin_document_set_text_fields(doc, fields), RUIN_OK);
+        for (from, em) in [(-1.0, 64.0), (20.0, 8.0), (f32::NAN, 64.0)] {
+            let fields = RuinTextFields { from, em, ..first };
+            assert_eq!(ruin_document_set_text_fields(doc, fields), RUIN_ERROR_RANGE);
+        }
+        assert_eq!(ruin_document_text_fields(doc), fields);
+        ruin_document_free(doc);
+        let null = std::ptr::null_mut();
+        assert_eq!(ruin_document_set_text_fields(null, fields), RUIN_ERROR_NULL);
+        assert_eq!(ruin_document_text_fields(null), RuinTextFields::default());
     }
 }
 

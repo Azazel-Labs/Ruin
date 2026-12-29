@@ -13,6 +13,7 @@ use ferreal::prelude::*;
 use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
+use ruin::text::TextFields;
 use ruin::{
     Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind, Pointer,
     Response, User, Viewport, WHEEL_LINE,
@@ -83,6 +84,11 @@ pub trait ViewBase {
     fn in_world(&self) -> bool;
     /// Whether the page is told what the player set in their system: less motion, more contrast and so on.
     fn follows_user_settings(&self) -> bool;
+    /// The size from which text is drawn from distance fields, that from which scaled or turned text is, and how many of
+    /// their texels an em is.
+    fn text_fields_from(&self) -> f32;
+    fn text_fields_zoomed_from(&self) -> f32;
+    fn text_fields_em(&self) -> f32;
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
     /// of them: see [`textures::flush`].
     fn image_textures(&self, all: bool) -> String;
@@ -522,6 +528,12 @@ impl RuinView {
         if self.follows_user_settings() {
             page.doc.follow_user_settings();
         }
+        // The C++ takes only what there can be.
+        _ = page.doc.set_text_fields(TextFields {
+            from: self.text_fields_from(),
+            zoomed_from: self.text_fields_zoomed_from(),
+            em: self.text_fields_em(),
+        });
         let (mut wrote, mut problems) = (false, Vec::new());
         // Two would both fill in what the page asks for.
         if !self.bound {

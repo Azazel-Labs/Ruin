@@ -69,6 +69,8 @@ pub struct Media {
     /// one that's flat as the page alone shows it (`translateZ` seen head-on, which only scales) is then still drawn
     /// through its projection, which says how far off it is.
     pub in_world: bool,
+    /// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are.
+    pub text_fields: TextFields,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those

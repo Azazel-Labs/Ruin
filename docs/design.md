@@ -1559,6 +1559,22 @@ element's transform. An emoji's texture holds it at 256 pixels to the em and hal
 shader chooses among them by the pixel (`world_glyph`): distance fields take seconds to make for an emoji and can't
 hold two in five of Windows' own. See [world.md](world.md).
 
+**Text is drawn from distance fields from 48 device pixels to the em up, and from 20 where it's scaled or turned**
+(`ruin::text::TextFields`), and from masks below.
+A mask is exact in shape but on a quarter of a pixel; a field is at its exact place across, and a little off in shape.
+Measured against each letter's exact coverage at eight places in a pixel, as a share of its ink: a field of Inter is off
+by 3.0% at 20 pixels and 3.7% at 18, a mask by 5.8% and 6.4%, and Chinese, Arabic, Hindi, serifs and light weights
+come out alike or better from 20 pixels. Under that, very light strokes get up to 7% heavier in a field, and one light
+Japanese font still is by 4% at 20. A stretched mask is off by 15 to 60%, a field by 3 to 10%. The baseline is on a whole
+pixel under 48 pixels, as a mask's is, so that flat edges are sharp. Fields of 48 texels to the em are nearly as good at
+these sizes, 96 help only very light fonts, and 128 are worse for small text, whose pixels skip texels. A field takes
+0.3 to 1.2 milliseconds to make where a mask takes 2 to 8 microseconds, so a page's are made ahead on several threads, as
+its masks are (`ruin::render`'s `letters.rs`). That's why still text waits until 48 pixels, though at its real size it
+looks the same from 18: opening a page of 250 Chinese characters would take 82 milliseconds more on four ARM cores, 310
+on one thread, and 16 MB of atlas. A transform that only moves leaves text still. What a transition scales or turns is
+drawn one way for as long as it runs, by the most it scales to (`cpu::Motion`): the GPU moves what it was given and can't
+change it halfway. A patch that would have text drawn the other way builds again (`ruin::render`'s `shown.rs`).
+
 **3D transforms in perspective draw directly.** A `Cmd::PushProjection` is a transform record like a
 `PushTransform`'s: it holds the projective inverse whole (`t.w` = 2), composed with the transforms around it (and
 inside it: a 2D transform in a projection, or a projection in a projection, multiplies the 3×3 maps). The vertex
@@ -3351,9 +3367,9 @@ differences, not a claim of complete browser compatibility. The
   Italics made for a font that has none lean by about 11 degrees whatever `oblique`'s angle is. A font's `avar` version
   2 table isn't read, so an axis that moves others by it moves only itself.
 
-- **Text metrics:** small text uses unhinted coverage masks without browser gamma adjustment. Large text uses
-  MSDFs; animated scale maxima do not yet select that representation. Paragraph origins snap to whole pixels,
-  with glyph placement quantized more finely; SVG/Lottie drawing has separate placement behavior.
+- **Text metrics:** text under 48 device pixels to the em, or under 20 where a transform scales or turns it, uses unhinted
+  coverage masks without browser gamma adjustment, which such a transform stretches. Larger text uses MSDFs
+  (`Document::set_text_fields` changes from what size). Paragraph origins snap to whole pixels, with glyph placement quantized more finely; SVG/Lottie drawing has separate placement behavior.
 - **Whitespace and direction:** `pre-line` collapses spaces/tabs and preserves newlines, across inline runs.
   HTML source CR/CRLF normalizes to LF before entity decoding; a CR from `&#13;` or a text edit acts as a space.
   A preserved tab is a space of

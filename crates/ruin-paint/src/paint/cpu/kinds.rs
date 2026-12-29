@@ -196,8 +196,8 @@ impl Opened {
         for k in (0..self.around.len() - kept).rev() {
             let o = self.around[k] as usize;
             match drawn_at(list, o) {
-                Some(cmd) => self.open(&cmd, list, r, engine),
-                None => self.open(&list.cmds[o], list, r, engine),
+                Some(cmd) => self.open(o, &cmd, list, r, engine),
+                None => self.open(o, &list.cmds[o], list, r, engine),
             }
             self.open.push(o as u32);
         }
@@ -210,12 +210,12 @@ impl Opened {
         }
     }
 
-    fn open(&mut self, cmd: &Cmd, list: &DisplayList, r: &mut Raster, engine: &mut dyn GlyphSource) {
+    fn open(&mut self, i: usize, cmd: &Cmd, list: &DisplayList, r: &mut Raster, engine: &mut dyn GlyphSource) {
         // Opacity fades what's drawn, which then covers nothing whole: the raster measures through clips and
         // transforms alone.
         match cmd {
             Cmd::PushOpacity { .. } => self.fading += 1,
-            _ => r.cmd(cmd, &list.glyphs, engine),
+            _ => r.draw(list, i, cmd, engine),
         }
     }
 

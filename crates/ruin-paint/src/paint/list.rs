@@ -631,6 +631,8 @@ pub struct DisplayList {
     pub canvas: Color,
     /// Whether it's drawn straight into a 3D scene ([`Media::in_world`]).
     pub in_world: bool,
+    /// Which of its text is drawn from distance fields, and how fine they are ([`Media::text_fields`]).
+    pub text_fields: TextFields,
     pub cmds: Vec<Cmd>,
     /// The glyphs of every [`Cmd::Glyphs`] run, each run's in a [`GlyphRun`] of them; after a [`patch`], some
     /// may be in none.
@@ -655,6 +657,7 @@ impl Default for DisplayList {
             size: (0.0, 0.0),
             canvas: Color::TRANSPARENT,
             in_world: false,
+            text_fields: TextFields::default(),
             cmds: Vec::new(),
             glyphs: Vec::new(),
             time: 0.0,
@@ -687,6 +690,7 @@ impl PartialEq for DisplayList {
         self.size == other.size
             && self.canvas == other.canvas
             && self.in_world == other.in_world
+            && self.text_fields == other.text_fields
             && self.time == other.time
             && self.tracks == other.tracks
             && self.animated == other.animated
@@ -708,6 +712,7 @@ impl DisplayList {
             size: (self.size.0 * s, self.size.1 * s),
             canvas: self.canvas,
             in_world: self.in_world,
+            text_fields: self.text_fields,
             cmds: self.cmds.iter().map(|c| c.scaled(s)).collect(),
             glyphs: self.glyphs.iter().map(|&g| scaled_glyph(g, s)).collect(),
             time: self.time,
@@ -1014,6 +1019,7 @@ impl DisplayList {
             size: self.size,
             canvas: self.canvas,
             in_world: self.in_world,
+            text_fields: self.text_fields,
             cmds,
             glyphs: self.glyphs.clone(),
             time: self.time,

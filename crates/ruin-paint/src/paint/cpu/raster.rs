@@ -17,6 +17,8 @@ pub struct Xf {
     pub inv: Transform,
     pub scale: f32,
     pub persp: Option<Persp>,
+    /// What transitions make of it while they run.
+    pub motion: Motion,
 }
 
 /// A transform seen in perspective, both ways: `inv` takes device points back to local ones, `fwd` is it inverted
@@ -36,7 +38,16 @@ const FLAT: Xf = Xf {
     inv: [0.0; 6],
     scale: 0.0,
     persp: None,
+    motion: Motion {
+        most: 0.0,
+        reshapes: false,
+    },
 };
+
+/// How much `m` scales lengths, the same all round or on average.
+fn plane_scale(m: &Transform) -> f32 {
+    (m[0] * m[3] - m[1] * m[2]).abs().sqrt()
+}
 
 impl Xf {
     pub const IDENTITY: Xf = Xf {
@@ -44,21 +55,25 @@ impl Xf {
         inv: vector::IDENTITY,
         scale: 1.0,
         persp: None,
+        motion: Motion {
+            most: 1.0,
+            reshapes: false,
+        },
     };
 
     pub fn new(fwd: Transform) -> Xf {
-        match vector::invert(&fwd) {
-            Some(inv) => Xf {
-                fwd,
-                inv,
-                scale: (fwd[0] * fwd[3] - fwd[1] * fwd[2]).abs().sqrt(),
-                persp: None,
-            },
-            None => Xf {
-                fwd,
-                inv: [0.0; 6],
-                scale: 0.0,
-                persp: None,
+        let (inv, scale) = match vector::invert(&fwd) {
+            Some(inv) => (inv, plane_scale(&fwd)),
+            None => ([0.0; 6], 0.0),
+        };
+        Xf {
+            fwd,
+            inv,
+            scale,
+            persp: None,
+            motion: Motion {
+                most: scale,
+                reshapes: false,
             },
         }
     }
@@ -87,6 +102,7 @@ impl Xf {
             inv: top(&inv),
             scale: 1.0,
             persp: Some(Persp { fwd, inv, depth }),
+            motion: Xf::IDENTITY.motion,
         }
     }
 
@@ -94,7 +110,14 @@ impl Xf {
     pub fn then(&self, t: &Transform) -> Xf {
         match &self.persp {
             Some(p) => Xf::projective_at(&vector::concat_projective(&p.fwd, &vector::projective_of(t)), p.depth),
-            None => Xf::new(vector::concat(&self.fwd, t)),
+            None => {
+                let mut xf = Xf::new(vector::concat(&self.fwd, t));
+                xf.motion.reshapes = self.motion.reshapes;
+                if self.motion.most != self.scale {
+                    xf.motion.most = self.motion.most * plane_scale(t);
+                }
+                xf
+            }
         }
     }
 
@@ -170,12 +193,12 @@ impl Xf {
     }
 
     /// Whether a glyph run `size` pixels to the em, blurred by `blur`, is drawn from its glyphs' distance fields
-    /// ([`draws_from_fields`]): seen in perspective, whenever it isn't blurred, as its scale changes across it.
+    /// ([`TextFields::draw`]): seen in perspective, whenever it isn't blurred, as its scale changes across it.
     #[inline]
-    pub fn draws_from_fields(&self, size: f32, blur: f32) -> bool {
-        match self.persp {
-            Some(_) => blur == 0.0,
-            None => draws_from_fields(size, self.scale, blur),
+    pub fn draws_from_fields(&self, fields: &TextFields, size: f32, blur: f32) -> bool {
+        match self.shows_text() {
+            None => blur == 0.0,
+            Some(shown) => fields.draw(size, shown, blur),
         }
     }
 
@@ -244,7 +267,28 @@ impl ClipShape {
 }
 
 /// Glyphs' distance fields and how many of their texels an em is, by font, glyph, skew and stroke width/em.
-pub(crate) type Fields = FastMap<(FontId, u32, u32, u32), (GlyphField, f32)>;
+pub(crate) type Fields = FastMap<(FontId, u32, u32, u32), LetterField>;
+
+/// A letter's distance field, as it's drawn.
+#[derive(Clone)]
+pub(crate) struct LetterField {
+    pub(crate) field: GlyphField,
+    /// Its texels to an em.
+    pub(crate) em: f32,
+    /// Where it needs no sampling ([`GlyphField::depths`]).
+    pub(crate) depths: Vec<i8>,
+}
+
+impl LetterField {
+    pub(crate) fn new((field, em): (GlyphField, f32)) -> Self {
+        let depths = field.depths();
+        Self { field, em, depths }
+    }
+
+    pub(crate) fn bytes(&self) -> usize {
+        self.field.rgba.len() + self.depths.len()
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Raster {
@@ -261,6 +305,8 @@ pub(crate) struct Raster {
     pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
     /// Glyphs' distance fields: big and scaled text.
     pub(crate) fields: Arc<Fields>,
+    /// Which text is drawn from them ([`DisplayList::text_fields`]).
+    pub(crate) text_fields: TextFields,
     /// The bytes `glyphs` and `fields` have, with those of what they had no room for ([`KEPT_BYTES`]).
     pub(crate) kept: usize,
     /// Color glyphs' images.
@@ -303,6 +349,8 @@ pub(crate) struct Raster {
     pub(crate) per_pixel: bool,
     /// A row of coverage's memory ([`span::Row`]).
     pub(crate) row: Vec<f32>,
+    /// The memory of where a letter's field is read in each column of pixels ([`Raster::field`]).
+    pub(crate) columns: Vec<FieldColumn>,
     /// Where later commands paint over whole what the one being drawn would draw ([`occlusion`]): its runs
     /// leave those pixels be.
     pub(crate) hidden: Vec<Region>,
@@ -576,6 +624,18 @@ impl Raster {
 
     pub(crate) fn xf(&self) -> Xf {
         *self.xfs.last().expect("page transform")
+    }
+
+    /// Draws `cmd`: command `i` of `list`, as it is at the list's time.
+    pub(crate) fn draw(&mut self, list: &DisplayList, i: usize, cmd: &Cmd, engine: &mut dyn GlyphSource) {
+        let outer = match cmd {
+            Cmd::PushTransform(_) => Motion::of(list, i).map(|m| (self.xf(), m)),
+            _ => None,
+        };
+        self.cmd(cmd, &list.glyphs, engine);
+        if let (Some((outer, motion)), Some(xf)) = (outer, self.xfs.last_mut()) {
+            *xf = xf.moving(&outer, motion);
+        }
     }
 
     /// Draws `cmd`, of a list whose glyphs are `glyphs`.

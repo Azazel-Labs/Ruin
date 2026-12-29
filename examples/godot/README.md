@@ -126,7 +126,8 @@ Its methods read and change the page's elements, by `id`:
 
 - Text and markup: `set_element_text`, `get_element_text`, `set_element_html`, `append_element_html`,
   `remove_element`, `has_element`.
-- Looks: `set_element_class`, `has_element_class`, `set_element_style`, `set_stylesheet`.
+- Looks: `set_element_class`, `has_element_class`, `set_element_style`, `set_stylesheet`, and `set_text_fields`,
+  which says from what sizes text is drawn from distance fields.
 - Attributes: `set_element_attribute`, `get_element_attribute`, `has_element_attribute`, `remove_element_attribute`.
 - Forms: `set_element_value` and `get_element_value`: text, a number, or a bool, by the control.
 - Focus and place: `focus_element`, `get_focused_element`, `activate_element`, `scroll_to_element`,

@@ -25,6 +25,7 @@ impl Document {
         self.set_media_preferences(old.media_preferences());
         self.set_media_input(old.media_input());
         self.set_media_resolution(old.media_resolution());
+        _ = self.set_text_fields(old.text_fields());
         self.set_media_screen(old.media_screen());
         self.set_env_variables(old.env_variables());
         self.set_system_accent(old.accent);

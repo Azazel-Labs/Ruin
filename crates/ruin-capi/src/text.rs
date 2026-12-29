@@ -3,11 +3,70 @@
 
 use std::ffi::c_char;
 
-use ruin::{FaceInfo, Input, Response};
+use ruin::text::TextFields;
+use ruin::{Change, FaceInfo, Input, Response};
 
 use crate::document::{FAILED, RuinDocument, RuinRect, RuinResponse, handle_of};
 use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
 use crate::input_hints::RuinInputHints;
+
+/// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are
+/// ([`ruin_document_set_text_fields`]). A mask is a letter's picture at one size; a field is one for every size and place,
+/// also turned and zoomed, which takes more memory and longer to make.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RuinTextFields {
+    /// The size from which text is drawn from fields, in device pixels to the em: 48 unless it's set. 0 draws all text
+    /// from them, and infinity none but text in perspective, which is always drawn from them.
+    pub from: f32,
+    /// The size from which text that's scaled or turned is, by a transform or by a transition of one while it runs, as big
+    /// as that makes it: 20 unless it's set.
+    pub zoomed_from: f32,
+    /// How many texels of a field an em is, from 16 to 256: 64 unless it's set. A letter with strokes thinner than a
+    /// texel gets twice as many.
+    pub em: f32,
+}
+
+/// Says which text is drawn from its letters' distance fields, for every renderer that draws the page, on the GPU or not.
+/// The next update draws all of the page again when this changes. Fails with
+/// [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE), changing nothing, for a size less than 0 or fields finer or coarser
+/// than there are. To change one of them, start from [`ruin_document_text_fields`].
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_text_fields(doc: *mut RuinDocument, fields: RuinTextFields) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            let RuinTextFields { from, zoomed_from, em } = fields;
+            match d.doc.set_text_fields(TextFields { from, zoomed_from, em }) {
+                Change::Failed(_) => Err(Fail::range(
+                    "text's fields are from 0 pixels, and 16 to 256 texels an em",
+                )),
+                _ => Ok(()),
+            }
+        })
+    }
+}
+
+/// Which text is drawn from distance fields ([`ruin_document_set_text_fields`]); zeros for a null or unusable document.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("zeros"))]
+pub unsafe extern "C" fn ruin_document_text_fields(doc: *mut RuinDocument) -> RuinTextFields {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, RuinTextFields::default(), |d| {
+            let TextFields { from, zoomed_from, em } = d.doc.text_fields();
+            Ok(RuinTextFields { from, zoomed_from, em })
+        })
+    }
+}
 
 /// Loads the font file the page's `@font-face` rules name as `src`, from its `len` bytes (TrueType, OpenType or
 /// WOFF2, copied): the faces of the rules it's the first readable file of draw their families' text from the next

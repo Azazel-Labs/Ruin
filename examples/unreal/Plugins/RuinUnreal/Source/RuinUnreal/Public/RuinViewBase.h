@@ -220,6 +220,9 @@ public:
 	bool ReadsBlocks();
 	bool InWorld() const { return bInWorld; }
 	bool FollowsUserSettings() const { return bFollowUserSettings; }
+	float TextFieldsFrom() const { return FieldsFrom; }
+	float TextFieldsZoomedFrom() const { return FieldsZoomedFrom; }
+	float TextFieldsEm() const { return FieldsEm; }
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
@@ -345,6 +348,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	static FVector2D PointOnPage(const FRuinShape& Shape, const FVector2D& Point) { return Shape.OnPage(Point); }
 
+	/** Which text is drawn from its letters' distance fields rather than from masks: from `From` device pixels to the em (48
+	 * to begin with, 0 for all of it), or `ZoomedFrom` where it's scaled or turned (20 to begin with), with `Em` texels of a field
+	 * to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but takes more
+	 * memory and longer to make than one size's mask. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	void SetTextFields(float From = 48.0f, float ZoomedFrom = 20.0f, float Em = 64.0f)
+	{
+		FieldsFrom = From >= 0.0f ? From : 0.0f;
+		FieldsZoomedFrom = ZoomedFrom >= 0.0f ? ZoomedFrom : 0.0f;
+		FieldsEm = FMath::Clamp(Em, 16.0f, 256.0f);
+	}
+
 	/** For a page on something in the world: its texture has mipmaps and is filtered. Choose before the first frame. */
 	void SetMipmaps(bool bEnabled) { bMipmaps = bEnabled; }
 
@@ -396,6 +411,9 @@ private:
 	bool bMipmaps = false;
 	bool bInWorld = false;
 	bool bFollowUserSettings = true;
+	float FieldsFrom = 48.0f;
+	float FieldsZoomedFrom = 20.0f;
+	float FieldsEm = 64.0f;
 
 	/** The game's textures by the page's names for them; what the page was told of each, and its key in a frame. */
 	UPROPERTY(Transient)

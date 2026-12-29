@@ -406,7 +406,7 @@ impl Raster {
         glyphs: &[GlyphPos],
     ) {
         let packed = Rgba8::pack(color);
-        let smooth = self.xf().draws_from_fields(size, 0.0);
+        let smooth = self.xf().draws_from_fields(&self.text_fields, size, 0.0);
         for g in glyphs {
             let emoji = match self.emojis.knows(font, g.glyph, size, skew, packed) {
                 Some(known) => known,

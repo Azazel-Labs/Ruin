@@ -175,20 +175,13 @@ impl Build {
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
-                let (scale, persp) = self.xf_scale();
                 // As [`Xf::draws_from_fields`] has it.
-                let from_fields = match persp {
-                    true => *blur == 0.0,
-                    false => crate::text::draws_from_fields(*size, scale, *blur),
+                let from_fields = match self.shows_text() {
+                    None => *blur == 0.0,
+                    Some(shown) => atlas.text_fields.draw(*size, shown, *blur),
                 };
-                // Drawn from fields from a size on the screen, from bitmaps below it.
-                if !mask && *blur == 0.0 && !persp && self.xform != 0 && self.patch.is_none() {
-                    let flip = crate::text::FIELD_FROM / (*size * scale);
-                    if from_fields {
-                        self.keep_scales(flip, f32::INFINITY);
-                    } else {
-                        self.keep_scales(0.0, flip * (1.0 - 1e-6));
-                    }
+                if !mask && *blur == 0.0 && self.xform != 0 && self.patch.is_none() {
+                    self.keep_text(&atlas.text_fields, *size, from_fields);
                 }
                 if !mask && *blur == 0.0 && atlas.emojis.font(engine, *font) {
                     self.emoji_run(
@@ -392,7 +385,15 @@ impl Build {
                 if self.patch.is_some() {
                     return;
                 }
-                let xf = compose(&self.xf(), t);
+                let outer = self.xf();
+                let mut xf = compose(&outer, t);
+                if self.moving {
+                    let motion = Motion {
+                        most: self.motion_scales[1],
+                        reshapes: self.motion_reshapes,
+                    };
+                    xf = xf.moving(&outer, motion);
+                }
                 self.xforms.push(XformRecord::of(&xf));
                 // One a patch moved before is likely to move again, each frame.
                 let moved = match xf.persp {
@@ -403,6 +404,7 @@ impl Build {
                 let mut info = XfInfo {
                     moving: self.moving,
                     motion: self.motion_scales,
+                    reshapes: self.motion_reshapes,
                     loose: moved != 0,
                     zoomed: moved & ZOOMED != 0,
                     cmd: self.index as u32,
@@ -665,8 +667,8 @@ impl Build {
         );
     }
 
-    /// A glyph run drawn from its glyphs' distance fields (see [`ruin::text::draws_from_fields`]), as the CPU's
-    /// `Raster::field_run` draws it: a [`FIELD`] instance a glyph, at its own place. It gets no spare instances:
+    /// A glyph run drawn from its glyphs' distance fields (see [`ruin::text::TextFields`]), as the CPU's
+    /// `Raster::field_run` draws it: a [`FIELD`] instance a glyph, at its own place across. It gets no spare instances:
     /// one with no cold record can't take a field's.
     pub(crate) fn field_run(
         &mut self,
@@ -677,11 +679,16 @@ impl Build {
         glyphs: &[GlyphPos],
         color: u32,
     ) {
-        let (stroke_em, band) = crate::text::stroke_from(stroke_em);
-        for g in glyphs {
-            let mut got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
+        let (stroke_em, band) = crate::text::stroke_from(stroke_em, atlas.text_fields.em);
+        let seen = if self.xf_scale().1 {
+            Seen::InPerspective
+        } else {
+            Seen::Flat
+        };
+        for (i, g) in glyphs.iter().enumerate() {
+            let mut got = atlas.field(engine, font, &glyphs[i..], [skew, stroke_em]);
             while got.is_err() && atlas.images.evict() {
-                got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
+                got = atlas.field(engine, font, &glyphs[i..], [skew, stroke_em]);
             }
             let slot = match got {
                 Ok(Some(s)) => s,
@@ -692,7 +699,8 @@ impl Build {
                 }
             };
             let (k, texels) = (size / slot.em, slot.em / size);
-            let (x, y) = (origin[0] + g.x + slot.x as f32 * k, origin[1] + g.y + slot.y as f32 * k);
+            let at = field_at(origin, g, size, seen);
+            let (x, y) = (at[0] + slot.x as f32 * k, at[1] + slot.y as f32 * k);
             let (w, h) = ((slot.size & 0xffff) as f32 * k, (slot.size >> 16) as f32 * k);
             self.push(
                 Instance {
@@ -721,7 +729,7 @@ impl Build {
     ) {
         // It isn't found again by its key, as a run of plain glyphs is.
         self.run_key = 0;
-        let smooth = self.xf().draws_from_fields(size, 0.0);
+        let smooth = self.xf().draws_from_fields(&atlas.text_fields, size, 0.0);
         // As `RenderCore::in_world` has it: a patch doesn't set `in_world`.
         let world = self.xf_info[0].xf.persp.is_some();
         for g in glyphs {
