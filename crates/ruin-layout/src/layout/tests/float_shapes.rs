@@ -113,6 +113,13 @@ fn paragraphs_ask_only_the_floats_they_are_beside() {
             .collect();
         let many = reaches(&stairs, shape, 300);
         assert!(many <= 1024 + 80, "{many}");
+        // Each is further down than the one before it, on the left and the right by turns. Those a paragraph isn't
+        // beside have their widest known.
+        let turns: String = (0..1100)
+            .map(|k| format!("<i style='clear: both; float: {}'></i>", ["left", "right"][k % 2]))
+            .collect();
+        let many = reaches(&turns, shape, 300);
+        assert!(many <= 2, "{many}");
         // One is followed line by line.
         let one = reaches("<i></i>", shape, 300);
         assert!(one <= 1024, "{one}");
