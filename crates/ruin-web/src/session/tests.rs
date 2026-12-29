@@ -688,6 +688,7 @@ fn every_page_hears_what_the_user_set() {
         reduced_motion: true,
         contrast: ruin::Contrast::More,
         color_scheme: ruin::ColorScheme::Dark,
+        forced_colors: Some(ruin::document::ContrastTheme::DARK),
     };
     s.message(&prefers, 0.0);
     // The page that's open, and then a new one.
@@ -704,6 +705,9 @@ fn every_page_hears_what_the_user_set() {
         let now = page(&mut s).doc.media_preferences();
         assert!(now.reduced_motion);
         assert_eq!(now.contrast, ruin::Contrast::More);
+        assert!(now.forced_colors);
+        let theme = page(&mut s).doc.contrast_theme();
+        assert_eq!(theme, Some(ruin::document::ContrastTheme::DARK));
         // Neither has the native style, nor so a dark look.
         assert_eq!(now.color_scheme, ruin::ColorScheme::Light);
     }

@@ -182,6 +182,30 @@ fn the_decor_group_inherits_and_is_dropped_when_initial() {
 }
 
 #[test]
+fn a_line_through_outlined_text_is_in_the_outlines_color() {
+    let line = |more: &[(&str, &str)]| {
+        let stroke = [("text-decoration", "underline"), ("-webkit-text-stroke", "1px blue")];
+        let all: Vec<_> = stroke.iter().chain(more).copied().collect();
+        styled(&ComputedStyle::initial(), &all)
+            .decorations
+            .underline
+            .as_deref()
+            .unwrap()
+            .color
+    };
+    let blue = Color::rgba(0.0, 0.0, 1.0, 1.0);
+    let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
+    assert_eq!(line(&[]), blue);
+    assert_eq!(line(&[("text-decoration-color", "red")]), red, "a color of its own");
+    assert_eq!(line(&[("-webkit-text-stroke-width", "0")]), Color::BLACK, "no outline");
+    assert_eq!(
+        line(&[("-webkit-text-stroke-color", "transparent")]),
+        Color::BLACK,
+        "none to see"
+    );
+}
+
+#[test]
 fn decorations_take_their_placement_from_the_decorating_element() {
     let a = styled(
         &ComputedStyle::initial(),

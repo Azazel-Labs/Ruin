@@ -1,5 +1,6 @@
 //! The cascader: matching rules to elements, sharing styles between alike elements, and diffing restyles.
 
+use super::functions::kept;
 use super::rollback::Scope;
 use super::*;
 use crate::dom::{LETTER, LINE};
@@ -99,14 +100,17 @@ impl<'a> Cascader<'a> {
         scratch.siblings.clear();
         scratch.scopes.clear();
         let environment = index.media.environment();
-        // Resolved `env()`s are of the variables they were resolved with, and `AccentColor`s of the accent.
+        // Resolved `env()`s are of the variables they were resolved with, and system colors of the accent and the
+        // colors forced on the page.
         if scratch.vars.len() > SCRATCH_VARS
             || scratch.customs.len() > SCRATCH_CUSTOMS
             || scratch.variables != environment.variables
             || scratch.accent != environment.accent
+            || scratch.forced != environment.forced()
         {
             scratch.variables = environment.variables;
             scratch.accent = environment.accent;
+            scratch.forced = environment.forced();
             scratch.vars.clear();
             scratch.customs.clear();
         }
@@ -158,7 +162,7 @@ impl<'a> Cascader<'a> {
         // What a restyle starts from changed itself, so it's matched again; below it, what's styled whatever its
         // style does is matched again too, and the rest is only restyled for its parent's sake.
         stack.extend(start.iter().rev().map(|&(node, deep)| (node, deep, true)));
-        let document = styles.document();
+        let document = styles.document(&self.environment);
         while let Some((node, deep, rematch)) = stack.pop() {
             let n = self.tree.node(node);
             let NodeKind::Element(_) = &n.kind else { continue };
@@ -864,7 +868,7 @@ impl<'a> Cascader<'a> {
         if let Some(element) = element.filter(|_| svg) {
             for a in element.attrs.iter() {
                 if let Some(&(_, name)) = presentation.iter().find(|(n, _)| *n == a.name)
-                    && let Ok(decls) = props::parse_presentation(name, &tokenize(&a.value))
+                    && let Ok(decls) = kept(name, &a.value, || props::parse_presentation(name, &tokenize(&a.value)))
                 {
                     presentation_decls.extend(decls.into_iter().map(|decl| Declaration {
                         decl,
@@ -928,6 +932,11 @@ impl<'a> Cascader<'a> {
             containers: &self.index.containers,
             called,
             samples: samples_of(Some(node)),
+            drawing: match (in_svg, in_svg_parent) {
+                (false, _) => Drawing::No,
+                (true, false) => Drawing::Outermost,
+                (true, true) => Drawing::Inside,
+            },
             fixing,
             environment: &self.environment,
             fonts: &mut self.fonts,
@@ -1243,7 +1252,7 @@ pub(crate) struct Ctx<'a> {
     /// Those whose declarations these are.
     pub(crate) sheets: &'a [StyleSheet],
     pub(crate) viewport_dependent: bool,
-    /// Whether a value read `env()` or `light-dark()`, so the host changing either restyles.
+    /// Whether a value read `env()`, `light-dark()` or a system color, so the host changing either restyles.
     pub(crate) reads_environment: bool,
     /// Whether a value was worked out with the element's parent (`inherit()`) or its font size, so that it's not
     /// that of another element with the same custom properties.
@@ -1287,12 +1296,22 @@ pub(crate) struct Resolved {
     pub(crate) _value: Arc<str>,
     pub(crate) _custom: CustomProperties,
     pub(crate) decls: Vec<Decl>,
-    /// Whether it read `env()` or `light-dark()`.
+    /// Whether it read `env()`, `light-dark()` or a system color.
     pub(crate) reads_environment: bool,
+    /// Whether it named a system color.
+    pub(crate) system: bool,
 }
 
 /// A declaration that applies to an element: its sheet, whether it lives in one, and where it is in the cascade.
 pub(crate) type Declared<'d> = (SourceId, &'d Declaration, bool, Scope);
+
+/// Whether an element is part of a drawing: an `svg`, or something in one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Drawing {
+    No,
+    Outermost,
+    Inside,
+}
 
 /// What cascading reuses from element to element.
 pub(crate) struct Work<'a, 'c, 'f> {
@@ -1321,6 +1340,7 @@ pub(crate) struct Work<'a, 'c, 'f> {
     /// The values of the element's running transitions and animations of custom properties, taken by its
     /// cascade.
     pub(crate) samples: Option<&'a [crate::style::property::Sample]>,
+    pub(crate) drawing: Drawing,
     /// See [`Scratch`].
     pub(crate) fixing: &'a mut Option<(CustomProperties, bool)>,
     /// What `env()` and `light-dark()` read: the host's variables and preferred color scheme.

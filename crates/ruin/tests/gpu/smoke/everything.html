@@ -633,6 +633,10 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ec-scheme i { height: 40px; }
 #ec-scheme .light { color-scheme: light; background: light-dark(#00aa00, #f00); }
 #ec-scheme .dark { color-scheme: dark; background: light-dark(#f00, #0000ff); }
+#ec-system i { height: 24px; background: #f00; }
+#ec-system .light { color-scheme: light; background: LinkText; }
+#ec-system .dark { color-scheme: dark; background: Canvas; }
+#ec-system .mixed { background: color-mix(in srgb, Mark, canvastext); }
 #ec-env i { background: #00aa00; width: env(titlebar-area-width, 56px);
             height: calc(40px + env(safe-area-inset-top, 30px)); }
 #ec-colors { display: flex; }
@@ -643,6 +647,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 </style>
 <div class="t" id="ec-media"><i class="gamut" data-color="c #00aa00"></i><i class="display" data-color="c #00aa00"></i></div>
 <div class="t" id="ec-scheme"><i class="light" data-color="c #00aa00"></i><i class="dark" data-color="c #0000ff"></i></div>
+<div class="t" id="ec-system"><i class="light" data-color="c #0000ee"></i><i class="dark" data-color="c #121212"></i><i class="mixed" data-color="c #808000"></i></div>
 <div class="t" id="ec-env"><i data-size="56 40"></i></div>
 <div class="t" id="ec-colors"><i class="alpha" data-color="c #00aa00"></i><i class="contrast" data-color="c #000000"></i></div>
 <div class="t" id="ec-accent"><input type="checkbox" checked data-color="4 20 #00aa00; 36 20 #00aa00"></div>

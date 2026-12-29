@@ -186,10 +186,13 @@ impl Session {
                 reduced_motion,
                 contrast,
                 color_scheme,
+                forced_colors,
             } => {
                 self.user.reduced_motion = Some(reduced_motion);
                 self.user.contrast = Some(contrast);
                 self.user.color_scheme = Some(color_scheme);
+                self.user.forced_colors = Some(forced_colors.is_some());
+                self.user.contrast_theme = forced_colors;
                 if let Some(page) = &mut self.page {
                     page.doc.set_user_settings(self.user);
                 }

@@ -29,6 +29,7 @@ impl Document {
         self.set_media_screen(old.media_screen());
         self.set_env_variables(old.env_variables());
         self.set_system_accent(old.accent);
+        self.set_contrast_theme(old.contrast_theme);
         self.told = old.told;
         self.page_scroll = old.page_scroll;
         self.animating.set_page(old.page_scroll);

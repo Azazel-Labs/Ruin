@@ -258,11 +258,11 @@ pub(crate) fn tried_styles<'r>(
                     Decl::Pending { name, value, .. } => {
                         // A `var()` in the rule is substituted with the box's custom properties; one that doesn't
                         // resolve is `unset`, as in a style rule.
-                        let decls = crate::style::cascade::functions::substitute_all(value, style, environment)
-                            .and_then(|text| {
-                                crate::style::props::parse(name, &crate::style::token::tokenize(&text)).ok()
-                            })
-                            .unwrap_or_else(|| vec![Decl::Wide(name, crate::style::props::CssWide::Unset)]);
+                        let decls = crate::style::cascade::functions::declarations(name, value, style, environment)
+                            .map_or_else(
+                                || vec![Decl::Wide(name, crate::style::props::CssWide::Unset)],
+                                |(decls, _)| decls,
+                            );
                         for d in &decls {
                             crate::style::props::apply(&mut s, d, parent, root, viewport);
                         }

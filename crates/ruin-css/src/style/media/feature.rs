@@ -331,7 +331,7 @@ impl Feature {
             }
             Value::Keyword(k) => has_keyword(self.name, k, &environment),
             Value::Landscape(landscape) => (w > h) == landscape,
-            Value::ColorScheme(scheme) => environment.preferences.color_scheme == scheme,
+            Value::ColorScheme(scheme) => environment.color_scheme() == scheme,
             Value::ReducedMotion(reduce) => environment.preferences.reduced_motion == reduce,
             Value::Pointer(pointer) => {
                 if self.name == Name::Pointer {

@@ -1,5 +1,5 @@
 //! `color-scheme`, `accent-color`, `print-color-adjust` and `forced-color-adjust`: inherited, and kept together
-//! in one shared group, absent while all four are initial.
+//! in one shared group, absent while all four are initial. A color that others are forced over is there too.
 
 use super::ComputedStyle;
 use crate::style::media::ColorScheme;
@@ -14,7 +14,8 @@ pub struct ColorSchemes(pub u8);
 impl ColorSchemes {
     pub const LIGHT: u8 = 1;
     pub const DARK: u8 = 2;
-    /// `only`: the page forbids the user agent from recoloring the element (Ruin never does).
+    /// `only`: the page forbids the user agent from recoloring the element, which
+    /// it does only where colors are forced, whatever this says.
     pub const ONLY: u8 = 4;
 
     /// Whether the element's used color scheme is dark: the preferred scheme when it supports it, else the one it
@@ -34,7 +35,7 @@ pub enum ForcedColorAdjust {
     PreserveParentColor,
 }
 
-/// The four properties' computed values.
+/// The four properties' computed values, and the color that forced colors hide.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ColorAdjust {
     pub color_scheme: ColorSchemes,
@@ -43,6 +44,9 @@ pub struct ColorAdjust {
     /// `print-color-adjust: exact` (else `economy`).
     pub print_exact: bool,
     pub forced_color_adjust: ForcedColorAdjust,
+    /// What `color` would be with no colors forced on the page, where that's another: an element inside that has its
+    /// own colors (`forced-color-adjust: none`) inherits it.
+    pub forced_from: Option<Color>,
 }
 
 static INITIAL: ColorAdjust = ColorAdjust {
@@ -50,6 +54,7 @@ static INITIAL: ColorAdjust = ColorAdjust {
     accent_color: None,
     print_exact: false,
     forced_color_adjust: ForcedColorAdjust::Auto,
+    forced_from: None,
 };
 
 /// The controls' accent while `accent-color` is `auto`.

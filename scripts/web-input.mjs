@@ -480,6 +480,7 @@ const SETTINGS = `<style>
   div { height: 2000px }
   @media (prefers-reduced-motion: reduce) { div { height: 3000px } }
   @media (prefers-contrast: more) { div { height: 4000px } }
+  @media (forced-colors: active) { div { height: 5000px } }
 </style><div></div>`;
 
 async function userSettings(p) {
@@ -495,6 +496,8 @@ async function userSettings(p) {
     await tall(3000, "the next page didn't hear of less motion");
     await set("prefers-contrast", "more");
     await tall(4000, "the page didn't hear of more contrast");
+    await set("forced-colors", "active");
+    await tall(5000, "the page didn't hear of forced colors");
     await set();
     await tall(2000, "the page didn't hear that it's as before");
   });

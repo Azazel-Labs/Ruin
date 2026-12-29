@@ -1135,7 +1135,20 @@ fn declaration(
                 })
             })
     } else {
-        props::parse_onto(&name, value, decls)
+        // One that names a system color is read again for each element.
+        let before = decls.len();
+        let (parsed, system) = crate::style::media::system_colors::asked(|| props::parse_onto(&name, value, decls));
+        parsed.and_then(|()| {
+            if system {
+                let spec = props::lookup(&name)?;
+                decls.truncate(before);
+                decls.push(Decl::Pending {
+                    name: spec.name,
+                    value: Arc::from(raw_value),
+                });
+            }
+            Ok(())
+        })
     };
     // A transition of a property Ruin doesn't animate is kept (the others in its list still run) and reported:
     // the property changes at once.

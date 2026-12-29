@@ -578,17 +578,19 @@ impl Animating {
                 }
                 // Custom properties are sampled into the styles, so they're of the element's own values.
                 let base = style.custom_base.as_ref().unwrap_or(&style.custom);
-                CustomTrack::of(
-                    node,
-                    name,
-                    keyframes,
-                    &timing,
-                    timeline,
-                    cx.index.registry(),
-                    base,
-                    &style.length_ctx(cx.styles.root, cx.viewport),
-                    &mut custom,
-                );
+                crate::style::with_colors_of(style, &environment, || {
+                    CustomTrack::of(
+                        node,
+                        name,
+                        keyframes,
+                        &timing,
+                        timeline,
+                        cx.index.registry(),
+                        base,
+                        &style.length_ctx(cx.styles.root, cx.viewport),
+                        &mut custom,
+                    );
+                });
                 CustomTrack::font_size(
                     node,
                     name,

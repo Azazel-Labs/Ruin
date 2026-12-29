@@ -27,6 +27,8 @@ fn every_page_follows_the_users_settings_and_one_with_the_native_style_goes_dark
         contrast: Some(Contrast::More),
         color_scheme: Some(ColorScheme::Dark),
         accent: Some(accent),
+        forced_colors: Some(true),
+        contrast_theme: Some(ContrastTheme::DARK),
         text_scale: Some(1.25),
     };
     for (html, dark) in [(NATIVE, true), ("<p>Hi</p>", false)] {
@@ -36,6 +38,8 @@ fn every_page_follows_the_users_settings_and_one_with_the_native_style_goes_dark
         let follows = doc.media_preferences();
         assert!(follows.reduced_motion);
         assert_eq!(follows.contrast, Contrast::More);
+        assert!(follows.forced_colors);
+        assert_eq!(doc.contrast_theme(), Some(ContrastTheme::DARK));
         assert_eq!(follows.color_scheme == ColorScheme::Dark, dark, "{html}");
         assert_eq!(doc.system_accent(), accent);
         assert_eq!(doc.env_variables().text_scale, 1.25);

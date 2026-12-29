@@ -830,18 +830,33 @@ function greet() {
   syncRuin();
 }
 
-// What the user set in their system: less motion, more contrast, light or dark.
+// What the user set in their system: less motion, more contrast, light or dark, and colors forced on every page.
 const PREFERS = {
   still: matchMedia("(prefers-reduced-motion: reduce)"),
   more: matchMedia("(prefers-contrast: more)"),
   less: matchMedia("(prefers-contrast: less)"),
   custom: matchMedia("(prefers-contrast: custom)"),
   dark: matchMedia("(prefers-color-scheme: dark)"),
+  forced: matchMedia("(forced-colors: active)"),
 };
+// The colors of a contrast theme, in the order Ruin takes them. Empty where none is on.
+const THEME = ["Canvas", "CanvasText", "LinkText", "GrayText", "Highlight", "HighlightText", "ButtonFace", "ButtonText"];
+function contrastTheme() {
+  if (!PREFERS.forced.matches) return "";
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.forcedColorAdjust = "none";
+  const colors = THEME.map((name) => {
+    probe.style.color = name;
+    const channels = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3);
+    return channels.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
+  });
+  probe.remove();
+  return colors.join(" ");
+}
 function sendPreferences() {
   if (!ruin) return;
   const contrast = ["more", "less", "custom"].find((c) => PREFERS[c].matches) || "no-preference";
-  send(enc("prefers", PREFERS.still.matches, contrast, PREFERS.dark.matches ? "dark" : "light"));
+  send(enc("prefers", PREFERS.still.matches, contrast, PREFERS.dark.matches ? "dark" : "light", contrastTheme()));
 }
 for (const setting of Object.values(PREFERS)) setting.addEventListener("change", sendPreferences);
 

@@ -1028,7 +1028,7 @@ has only the accepted value subset shown by `ruin spec`.
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
 `max()` and `clamp()`, the rest of CSS Values 4's math functions (stepped `round()`, `mod()`, `rem()`, the
 trigonometric functions, `pow()`, `sqrt()`, `hypot()`, `log()`, `exp()`, `abs()`, `sign()` and its constants)
-and Values 5's `progress()`, `sibling-index()`, `sibling-count()`, `random()` and `random-item()`; colors as `#rgb`, `#rrggbb(aa)`, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in CSS Color 4's predefined spaces, `color-mix()`, relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`), CSS Color 5's `alpha()` and `contrast-color()`, each converted to sRGB once as it's parsed and gamut mapped as CSS Color 4 maps it; `light-dark()` (colors and images) and `env()`, substituted as `var()` is, by the element's used color scheme (its `color-scheme` and the host's preference) and the host's environment variables;
+and Values 5's `progress()`, `sibling-index()`, `sibling-count()`, `random()` and `random-item()`; colors as `#rgb`, `#rrggbb(aa)`, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in CSS Color 4's predefined spaces, `color-mix()`, relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`), CSS Color 5's `alpha()` and `contrast-color()`, and the system colors (`Canvas`, `ButtonText`, `Highlight` and the rest, with the names they used to have), each converted to sRGB once as it's parsed and gamut mapped as CSS Color 4 maps it; `light-dark()` (colors and images) and `env()`, substituted as `var()` is, by the element's used color scheme (its `color-scheme` and the host's preference) and the host's environment variables;
 `var(--name, fallback)` and custom properties for theme tokens; `inherit(--name, fallback)`, `attr()` with types, `if()` with `style()`, `media()` and `supports()`, and functions that the page writes with `@function` ([functions, conditions and scopes](css-functions-and-scope.md) has the design, and `@scope`'s). Every supported property also takes the CSS-wide
 keywords `inherit`, `initial`, `unset`, `revert`, `revert-layer` and `revert-rule`, alone as its value. Shorthands apply the keyword to each
 longhand, in cascade order. `inherit` copies the parent's computed value (relative lengths become pixels,
@@ -1258,11 +1258,11 @@ color preference; `(prefers-color-scheme)` is true for either value. Reduced mot
 comparisons are invalid/unknown, including under negation. They work in nested queries and sheet attributes.
 
 The application supplies platform settings or its own overrides on the document-owning thread. The core
-does not poll the OS unless it's asked to (below), infer preferences from the page's colors, recolor controls, or suppress animation
-globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
+does not poll the OS unless it's asked to (below), infer preferences from the page's colors, recolor controls but for forced colors, or suppress
+animation globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides the document's preferences. With `None` the window tells every
-page whether the user asked the system for less motion or more contrast, unless the app set its own, as a page reads
+page whether the user asked the system for less motion, more contrast or a contrast theme's colors, unless the app set its own, as a page reads
 right either way. It tells only a page with the native style (below) whether the system is light or dark: a page whose
 dark look nobody tried would come up in half of one. That's `Document::set_user_settings(UserSettings)`: each of its
 fields is `None` where the system doesn't say, and the page remembers what it was last told, so that one an app or a game
@@ -1283,7 +1283,22 @@ On an iPad and an Apple Vision Pro it also tells UIKit where the controls are (`
 `Document::tap_areas`), after each frame that moved any: a clear view with a hover style over each, as only the system
 knows where the user looks. UIKit passes a touch on one up to winit's view, so input is as it was.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
-(`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
+(`forced-colors`, off).
+
+**Forced colors.** Someone who can't read most color schemes sets a few colors that they can, such as a contrast theme of
+Windows, and reads everything in those. `Document::set_contrast_theme(ContrastTheme)` says which, and CSS's system colors
+(`Canvas`, `ButtonText`, `Highlight`...) are those then; without a theme they're black on white, or the other way around
+where the player prefers dark. [CSS Color Adjustment](https://www.w3.org/TR/css-color-adjust-1/#forced) says what's
+forced. The cascade does it, so nothing that lays out or paints knows (`cascade/forced.rs`): a declaration of another color
+than the theme's is left out of an element's, and what's under it holds. That's a sheet of Ruin's own that's added when
+colors are first forced (`FORCED_CSS`), or the property's initial value. A background keeps how opaque it was, a file stays
+in `background-image` where a gradient goes, and shadows go. A declaration knows if it named a system color, as one that
+did is kept as it's written and read again for each element. `forced-color-adjust: none` keeps an element's own colors, and
+its text's is what it would be with none forced around it, which each element inherits beside the one it has. A page alone
+in a window of Ruin's, unless that's see-through, has the canvas's color behind it too; over a game it stays as see-through
+as it was.
+
+`Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default), the screen's size, which `device-*` queries read (the viewport's when it's `None`), how often it updates
 (`update`) and whether it's round (`shape`). On Android the window sets the last two itself: `update` is slow while the
 display dozes, as a watch's does when nobody uses it.
@@ -3601,8 +3616,8 @@ differences, not a claim of complete browser compatibility. The
   contrast ratio.
 - **Color schemes and forced colors:** `color-scheme` chooses `light-dark()`'s branch, but the user agent's own
   colors (the canvas, controls, scrollbars) stay light in a dark scheme, and `<meta name="color-scheme">` isn't
-  read. `forced-colors: active` answers queries when the host says so, but Ruin never forces colors itself, so
-  `forced-color-adjust` has nothing to opt out of; `print-color-adjust` is computed but Ruin doesn't print. The
+  read. With `forced-colors: active` the page's colors give way to the player's (below, "Forced colors"), but text over a
+  picture gets no plate of the canvas's color behind it, as browsers give it; `print-color-adjust` is computed but Ruin doesn't print. The
   `scripting` feature answers `enabled`, as hosts drive pages through their APIs. `env()` takes no indices (CSS
   Environment Variables' second argument form); a registered custom property's value can't read `env()` or
   `light-dark()`, and neither can a custom property animated in `@keyframes`.

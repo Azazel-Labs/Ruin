@@ -865,7 +865,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
   without changing borders, decorations, shadows or SVG `fill`. `-webkit-text-stroke` and its `-width` and
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses, drawn under the
-  glyphs with `paint-order: stroke`. Stroke color
+  glyphs with `paint-order: stroke`. An underline with no color of its own is in the outline's. Stroke color
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
   transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `font-width` (or `font-stretch`), `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
@@ -1066,13 +1066,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
   `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
   C. Ruin's own window, and [the engine integrations](engines.md#what-the-player-set-in-their-system), set the last two for every
-  page as the user has them in the system: less motion on Windows, macOS and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
+  page as the user has them in the system: less motion and more contrast on Windows, macOS and Linux, and a contrast theme's colors on Windows. It sets light or dark for a page with [the native
   style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
   range screen that scrolls: `color`, `color-index`, `color-gamut`, `dynamic-range`, `overflow-block`,
   `overflow-inline` and `scripting` (`enabled`) answer as one does.
   `grid` matches [in a terminal](#in-a-terminal) alone.
+  `forced-colors: active` is for a player who reads everything in [a few colors of their own](#a-players-own-colors).
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
   (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. The first
@@ -1158,6 +1159,36 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   [input](input.md#players-own-ui).
 
 `ruin spec` lists the elements, attributes, selectors, properties and values Ruin supports, and what it leaves out and why.
+
+### A player's own colors
+
+Some people read everything in a few colors that they chose, because they can't read most others. On Windows that's a
+contrast theme (Settings, Accessibility). Ruin's window and the engine integrations read it from Windows, the web build
+from the browser, and the page changes to it while it runs, as browsers do:
+
+- Text, borders and backgrounds are in the theme's colors, and so are buttons, fields, sliders, lists, the selection and
+  what has the focus. A box as see-through as it was lets the game through as it did.
+- Shadows and gradients go. Pictures stay, and a drawing in an `<svg>` keeps its colors. Text over a picture gets no plate
+  behind it, so give it a background of its own.
+- What was said by color alone is gone, so say it in another way too: a word, an icon, or a border, as a transparent one
+  shows here.
+
+A page chooses among the theme's colors by their names, CSS's system colors, and those are never swapped. `Highlight` with
+`HighlightText` is for what's picked, and `GrayText` for what's disabled. A part that has to keep its own colors, such as a
+map's key or a team's color, says so:
+
+```css
+@media (forced-colors: active) {
+  .tab[aria-selected="true"] { background: Highlight; color: HighlightText }
+  .team-swatch { forced-color-adjust: none }
+}
+```
+
+See any page this way with `ruin view --forced-colors page.html`, or white on black with `--color-scheme dark` too.
+`render` and the others take both. A game with a setting of its own for this turns on
+`MediaPreferences::forced_colors` and says the colors with `Document::set_contrast_theme`, or in C with
+`ruin_document_set_media_preferences` and `ruin_document_set_contrast_theme`. With none said they're black on white, or white
+on black where the preferred scheme is dark.
 
 ## From Rust
 

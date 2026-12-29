@@ -217,6 +217,7 @@ impl Cascader<'_> {
             containers: &self.index.containers,
             called,
             samples: None,
+            drawing: Drawing::No,
             fixing,
             environment: &self.environment,
             fonts: &mut None,

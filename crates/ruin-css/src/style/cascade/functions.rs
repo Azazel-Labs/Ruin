@@ -1,45 +1,39 @@
-//! Substituting `env()`, `light-dark()` and the system's accent color in a value whose `var()`s are already
-//! substituted: the host's environment variables, the branch for the element's used color scheme, and
-//! `AccentColor` with `AccentColorText`. They resolve at computed-value time, as `var()` does, so a host's change
-//! restyles what reads them.
+//! Substituting `env()` and `light-dark()` in a value whose `var()`s are already substituted: the host's environment
+//! variables, and the branch for the element's used color scheme. They resolve at computed-value time, as `var()`
+//! does, so a host's change restyles what reads them. A system color does too, but is read by the value's parser
+//! ([`crate::style::media::system_colors`]): only that knows a color from another name.
 
 use super::resolve::push_apart;
-use crate::style::media::{SystemAccent, Variables};
+use crate::style::media::Environment;
+use crate::style::media::system_colors::{self, Palette};
+use crate::style::props::{self, Decl, DeclError};
 use crate::style::token::{Tok, name_eq, name_value, tokenize};
 use crate::style::told;
-use crate::style::values::{Color, contrast_color};
 use std::borrow::Cow;
 
-/// What `env()`, `light-dark()` and `AccentColor` resolve against.
+/// What `env()`, `light-dark()` and the system colors resolve against.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Against<'a> {
-    pub(crate) variables: &'a Variables,
+    pub(crate) environment: &'a Environment,
     /// Whether the element's used color scheme is dark.
     pub(crate) dark: bool,
-    pub(crate) accent: SystemAccent,
 }
 
-/// Whether `tok` is one of the system's accent colors, which `value`s are substituted for.
-pub(crate) fn is_accent(tok: Tok<'_>) -> bool {
-    matches!(tok, Tok::Ident(name) if name_eq(name, "accentcolor") || name_eq(name, "accentcolortext"))
-}
-
-/// Whether `value` has an `env()`, `light-dark()` or `AccentColor` to substitute. A byte check for ordinary values;
-/// escaped names need tokenizing.
+/// Whether `value` has an `env()` or `light-dark()` to substitute. A byte check for ordinary values; escaped names need
+/// tokenizing.
 pub(crate) fn reads_environment(value: &str) -> bool {
     if value.contains('\\') {
-        return tokenize(value).iter().any(|t| {
-            is_accent(t.tok) || matches!(t.tok, Tok::Function(f) if name_eq(f, "env") || name_eq(f, "light-dark"))
-        });
+        return tokenize(value)
+            .iter()
+            .any(|t| matches!(t.tok, Tok::Function(f) if name_eq(f, "env") || name_eq(f, "light-dark")));
     }
     let b = value.as_bytes();
     b.windows(4).any(|s| s.eq_ignore_ascii_case(b"env("))
-        || b.windows(11)
-            .any(|s| s.eq_ignore_ascii_case(b"light-dark(") || s.eq_ignore_ascii_case(b"accentcolor"))
+        || b.windows(11).any(|s| s.eq_ignore_ascii_case(b"light-dark("))
 }
 
-/// `value` with each `env(name, fallback)` replaced by its variable in pixels (or its fallback), each
-/// `light-dark(a, b)` by `a` or `b`, and the system's accent color by what it is. `None` when a variable isn't
+/// `value` with each `env(name, fallback)` replaced by its variable in pixels (or its fallback) and
+/// each `light-dark(a, b)` by `a` or `b`. `None` when a variable isn't
 /// defined and has no fallback, or a `light-dark()` doesn't have two arguments: the declaration is then invalid at
 /// computed-value time.
 pub(crate) fn substitute<'v>(value: &'v str, against: Against<'_>) -> Option<Cow<'v, str>> {
@@ -59,16 +53,6 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
     let mut last = 0usize;
     let mut i = 0;
     while i < toks.len() {
-        if let Tok::Ident(name) = toks[i].tok
-            && is_accent(toks[i].tok)
-        {
-            push_apart(&mut out, &value[last..toks[i].span.start as usize]);
-            push_apart(
-                &mut out,
-                &against.accent_color(name_eq(name, "accentcolortext")).to_hex(),
-            );
-            last = toks[i].span.end as usize;
-        }
         let Tok::Function(f) = toks[i].tok else {
             i += 1;
             continue;
@@ -106,7 +90,7 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
                 .collect::<Vec<_>>();
             let defined = match name.as_slice() {
                 [t] => match t.tok {
-                    Tok::Ident(n) => against.variables.get(&name_value(n)),
+                    Tok::Ident(n) => against.environment.variables.get(&name_value(n)),
                     _ => return None,
                 },
                 _ => None,
@@ -140,22 +124,17 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
 }
 
 impl<'a> Against<'a> {
-    /// `AccentColor`, or `AccentColorText` for what's `written` on it.
-    fn accent_color(&self, written: bool) -> Color {
-        let accent = if self.dark { self.accent.dark } else { self.accent.light };
-        if written { contrast_color(accent) } else { accent }
+    /// What `style`'s values resolve against in `environment`.
+    pub(crate) fn of(style: &crate::style::ComputedStyle, environment: &'a Environment) -> Self {
+        Against {
+            environment,
+            dark: style.color_adjust().color_scheme.dark(environment.color_scheme()),
+        }
     }
 
-    /// What `style`'s values resolve against in `environment`.
-    pub(crate) fn of(style: &crate::style::ComputedStyle, environment: &'a crate::style::media::Environment) -> Self {
-        Against {
-            variables: &environment.variables,
-            dark: style
-                .color_adjust()
-                .color_scheme
-                .dark(environment.preferences.color_scheme),
-            accent: environment.accent,
-        }
+    /// The system colors.
+    pub(crate) fn palette(&self) -> Palette {
+        self.environment.palette(self.dark)
     }
 }
 
@@ -164,7 +143,7 @@ impl<'a> Against<'a> {
 pub(crate) fn substitute_all(
     value: &str,
     style: &crate::style::ComputedStyle,
-    environment: &crate::style::media::Environment,
+    environment: &Environment,
 ) -> Option<String> {
     let text = crate::style::cascade::substitute(value, style, 0)?;
     // What an attribute told gives and chooses no URL.
@@ -175,29 +154,61 @@ pub(crate) fn substitute_all(
     substitute(&text, Against::of(style, environment)).map(Cow::into_owned)
 }
 
+/// The declarations `name: value` is on `style`'s element in `environment`, and whether it named a system color: `None`
+/// when what's substituted in it doesn't resolve, or doesn't make a value.
+pub(crate) fn declarations(
+    name: &str,
+    value: &str,
+    style: &crate::style::ComputedStyle,
+    environment: &Environment,
+) -> Option<(Vec<Decl>, bool)> {
+    let text = substitute_all(value, style, environment)?;
+    let palette = Against::of(style, environment).palette();
+    let (decls, system) = system_colors::within(palette, || props::parse(name, &tokenize(&text)));
+    Some((decls.ok()?, system))
+}
+
+/// What `parse` makes of `value`, `name`'s. One that names a system color is kept as it's written: which color that is
+/// follows from the element.
+pub(crate) fn kept(
+    name: &str,
+    value: &str,
+    parse: impl FnOnce() -> Result<Vec<Decl>, DeclError>,
+) -> Result<Vec<Decl>, DeclError> {
+    let (decls, system) = system_colors::asked(parse);
+    match system && decls.is_ok() {
+        true => props::lookup(name).map(|spec| {
+            vec![Decl::Pending {
+                name: spec.name,
+                value: value.into(),
+            }]
+        }),
+        false => decls,
+    }
+}
+
 /// A declaration of `name` with no `var()` or `env()` is checked as it's parsed, as browsers do:
 /// its value has to parse with either branch.
-pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), crate::style::props::DeclError> {
+pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), DeclError> {
     if crate::style::function::calls(value) || crate::style::cascade::contains_var(value) || {
         let b = value.as_bytes();
         b.windows(4).any(|s| s.eq_ignore_ascii_case(b"env("))
     } {
         return Ok(());
     }
-    let variables = Variables::default();
+    let environment = Environment::default();
     for dark in [false, true] {
         let text = substitute(
             value,
             Against {
-                variables: &variables,
+                environment: &environment,
                 dark,
-                accent: SystemAccent::default(),
             },
         )
-        .ok_or(crate::style::props::DeclError::Invalid {
+        .ok_or(DeclError::Invalid {
             syntax: "light-dark(<light value>, <dark value>)",
         })?;
-        crate::style::props::parse(name, &tokenize(&text))?;
+        props::parse(name, &tokenize(&text))?;
     }
     Ok(())
 }
@@ -205,7 +216,7 @@ pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), crate::sty
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::style::media::{EdgeInsets, EnvRect};
+    use crate::style::media::{EdgeInsets, EnvRect, Variables};
 
     fn variables() -> Variables {
         Variables {
@@ -227,11 +238,13 @@ mod tests {
 
     #[test]
     fn env_substitutes_variables_and_fallbacks() {
-        let v = variables();
+        let environment = Environment {
+            variables: variables(),
+            ..Environment::default()
+        };
         let a = Against {
-            variables: &v,
+            environment: &environment,
             dark: false,
-            accent: SystemAccent::default(),
         };
         let s = |t| substitute(t, a).map(|c| c.into_owned());
         assert_eq!(s("env(safe-area-inset-top)").as_deref(), Some("44px"));
@@ -260,11 +273,10 @@ mod tests {
 
     #[test]
     fn light_dark_picks_the_used_scheme() {
-        let v = Variables::default();
+        let environment = Environment::default();
         let light = Against {
-            variables: &v,
+            environment: &environment,
             dark: false,
-            accent: SystemAccent::default(),
         };
         let dark = Against { dark: true, ..light };
         let text = "0 0 2px light-dark(rgb(1, 2, 3), light-dark(blue, #000))";

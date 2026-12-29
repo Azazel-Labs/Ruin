@@ -5,11 +5,13 @@ mod env;
 mod environment;
 mod feature;
 mod resolution;
+pub(crate) mod system_colors;
 pub use env::{EdgeInsets, EnvRect, Value as EnvValue, Variables};
 pub use environment::{
     ColorScheme, Contrast, DisplayMode, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution,
     Screen, SystemAccent, UpdateRate,
 };
+pub use system_colors::ContrastTheme;
 #[cfg(test)]
 mod device_tests;
 #[cfg(test)]

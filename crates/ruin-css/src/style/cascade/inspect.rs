@@ -266,7 +266,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     c.trace = Some(trace);
     let mut styles = Styles::default();
     styles.root.density = c.environment.resolution.value();
-    let document = styles.document();
+    let document = styles.document(&c.environment);
     let mut parent = document;
     let mut diagnostics = Vec::new();
     for n in path {

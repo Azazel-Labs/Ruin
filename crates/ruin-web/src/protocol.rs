@@ -10,6 +10,8 @@
 
 use std::fmt::Write as _;
 
+use ruin::document::ContrastTheme;
+use ruin::style::values::Color;
 use ruin::{Button, ColorScheme, Contrast, PointerKind};
 
 /// What separates a message's fields.
@@ -85,12 +87,14 @@ pub enum Message {
     /// How many CSS pixels make an inch, and how sure that is (see [`crate::screen_density`]).
     Density { css_px_per_inch: f32, source: String },
     /// What the user set in their system, as the browser's media queries have it: whether things should move less
-    /// (`prefers-reduced-motion`), the contrast they want (`prefers-contrast`), and light or dark
-    /// (`prefers-color-scheme`), which only a page with the native style follows.
+    /// (`prefers-reduced-motion`), the contrast they want (`prefers-contrast`), light or dark
+    /// (`prefers-color-scheme`), which only a page with the native style follows, and the colors they read every page in,
+    /// if they do (`forced-colors`).
     Prefers {
         reduced_motion: bool,
         contrast: Contrast,
         color_scheme: ColorScheme,
+        forced_colors: Option<ContrastTheme>,
     },
     /// A change to the document. The answer names `seq` (0: answer only if it fails), and for an insert, the
     /// handle of what it made.
@@ -119,6 +123,45 @@ pub enum Message {
     /// What the pane couldn't scroll by of what a drawing gave it, in CSS pixels: the page is at its end that way
     /// (see [`ruin::Document::page_stopped`]).
     Stopped { x: f32, y: f32 },
+}
+
+/// A theme's colors, in the order they travel.
+fn theme_colors(t: &ContrastTheme) -> [Color; 8] {
+    [
+        t.canvas,
+        t.canvas_text,
+        t.link_text,
+        t.gray_text,
+        t.highlight,
+        t.highlight_text,
+        t.button_face,
+        t.button_text,
+    ]
+}
+
+fn hex(c: Color) -> String {
+    let [r, g, b] = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    format!("{r:02x}{g:02x}{b:02x}")
+}
+
+fn theme(colors: &str) -> Option<ContrastTheme> {
+    let mut all = colors.split(' ').map(|c| {
+        let six = c.len() == 6 && c.bytes().all(|b| b.is_ascii_hexdigit());
+        let rgb = six.then(|| u32::from_str_radix(c, 16).ok()).flatten()?;
+        Some(Color::from_hex(rgb))
+    });
+    let mut next = || all.next().flatten();
+    let theme = ContrastTheme {
+        canvas: next()?,
+        canvas_text: next()?,
+        link_text: next()?,
+        gray_text: next()?,
+        highlight: next()?,
+        highlight_text: next()?,
+        button_face: next()?,
+        button_text: next()?,
+    };
+    all.next().is_none().then_some(theme)
 }
 
 /// A pointer event, as a browser's `PointerEvent` has it.
@@ -308,6 +351,7 @@ impl Message {
                 reduced_motion,
                 contrast,
                 color_scheme,
+                forced_colors,
             } => w
                 .tag("prefers")
                 .flag(*reduced_motion)
@@ -320,7 +364,8 @@ impl Message {
                 .word(match color_scheme {
                     ColorScheme::Light => "light",
                     ColorScheme::Dark => "dark",
-                }),
+                })
+                .word(&forced_colors.map_or(String::new(), |t| theme_colors(&t).map(hex).join(" "))),
             Message::Edit { seq, edit } => {
                 let w = w.tag("edit").num(seq);
                 match edit {
@@ -485,6 +530,10 @@ impl Message {
                     "light" => ColorScheme::Light,
                     "dark" => ColorScheme::Dark,
                     _ => return Err(r.bad("color scheme (light or dark)")),
+                },
+                forced_colors: match r.word()? {
+                    "" => None,
+                    colors => Some(theme(colors).ok_or_else(|| r.bad("contrast theme (eight colors, as rrggbb)"))?),
                 },
             },
             "edit" => {

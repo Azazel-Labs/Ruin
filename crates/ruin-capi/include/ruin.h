@@ -2285,7 +2285,8 @@ RuinStatus ruin_document_save_perf_overlay(RuinDocument *doc, RuinText path);
 // ## Host preferences for CSS media queries
 // Supply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference
 // and no forced colors.
-// These values select CSS branches; they do not recolor controls or suppress animations on their own.
+// These values select CSS branches; they do not recolor controls or suppress animations on their own, but for forced
+// colors, which put the player's few colors in place of the page's.
 
 // Preferred color scheme for `prefers-color-scheme` queries.
 typedef uint32_t RuinColorScheme;
@@ -2319,7 +2320,8 @@ typedef struct RuinMediaPreferences {
     bool reduced_motion;
     // One of the `RUIN_CONTRAST_*` constants.
     RuinContrast contrast;
-    // True selects `forced-colors: active` (Ruin doesn't force colors itself).
+    // True selects `forced-colors: active`, and has the page's text, backgrounds and borders in the player's own few
+    // colors, which `ruin_document_set_contrast_theme` says.
     bool forced_colors;
 } RuinMediaPreferences;
 
@@ -2331,12 +2333,12 @@ typedef struct RuinMediaPreferences {
 RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
 
 // Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast
-// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark
-// (`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the
-// system once a second, for all the documents that call it.
+// (`prefers-contrast`), a contrast theme's colors (`forced-colors`), the text size (`env(preferred-text-scale)`) and the
+// accent color (`AccentColor`), and light or dark (`prefers-color-scheme`) on a page with the native style. Call it each
+// frame, before `ruin_document_update`: it asks the system once a second, for all the documents that call it.
 //
-// Windows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its
-// settings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
+// Windows tells all of them, macOS less motion, contrast and the accent color, and a Linux desktop what its settings
+// portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
 // yourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those
 // to something else than the system says stays. A game with settings of its own for all of this needn't call it.
 //
@@ -2360,6 +2362,36 @@ RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document.
 RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
+
+// The colors that a player who reads everything in a few colors of their own has set, as with a contrast theme of
+// Windows, each `0xRRGGBB`. CSS reads them by name.
+typedef struct RuinContrastTheme {
+    // Behind the page: `Canvas`, and `Field` in what's typed in.
+    uint32_t canvas;
+    // Text: `CanvasText` and `FieldText`.
+    uint32_t canvas_text;
+    // Links: `LinkText`.
+    uint32_t link_text;
+    // What's disabled: `GrayText`.
+    uint32_t gray_text;
+    // Behind what's selected, and around what has the focus: `Highlight`.
+    uint32_t highlight;
+    // Text on that: `HighlightText`.
+    uint32_t highlight_text;
+    // Behind a button: `ButtonFace`.
+    uint32_t button_face;
+    // A button's text and border: `ButtonText` and `ButtonBorder`.
+    uint32_t button_text;
+} RuinContrastTheme;
+
+// Says which colors the player reads everything in, for while `forced_colors` of `ruin_document_set_media_preferences` is
+// on. Null for none said, which is black on white, or white on black where the page is dark. On Windows
+// `ruin_document_follow_user_settings` sets both. The next update restyles what they change, and
+// `ruin_document_keep_state_from` carries them over. Fails with `RUIN_ERROR_RANGE` for a color over `0xFFFFFF`.
+//
+// Safety:
+// `doc` is null or a live document. `theme` is null or readable.
+RuinChange ruin_document_set_contrast_theme(RuinDocument *doc, const RuinContrastTheme *theme);
 
 // media ---------------------------------------------------------------------------------------------------------------
 //

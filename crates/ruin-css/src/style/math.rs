@@ -7,6 +7,7 @@
 use std::sync::LazyLock;
 
 use crate::dom::{Atom, Atoms, Attr, Element, Namespace, NodeId, Span, Tree};
+use crate::style::cascade::functions::kept;
 use crate::style::computed::{MathShift, MathStyle, TextDirection, TextTransform};
 use crate::style::props::{self, Decl, MathDepth};
 use crate::style::sheet::Declaration;
@@ -236,7 +237,7 @@ impl Names {
         }
         let css = |name: Name, property: &str, push: &mut dyn FnMut(Decl, Span)| {
             if let Some(a) = self.attr(e, name)
-                && let Ok(decls) = props::parse(property, &tokenize(&a.value))
+                && let Ok(decls) = kept(property, &a.value, || props::parse(property, &tokenize(&a.value)))
             {
                 decls.into_iter().for_each(|d| push(d, a.value_span));
             }

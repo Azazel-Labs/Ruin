@@ -113,6 +113,8 @@ impl Document {
             media_screen: MediaScreen::default(),
             env_variables: EnvVariables::default(),
             accent: None,
+            contrast_theme: None,
+            on_canvas: false,
             told: user_settings::Told::default(),
             #[cfg(feature = "settings")]
             follows: None,

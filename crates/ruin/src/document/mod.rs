@@ -53,7 +53,7 @@ pub use crate::paint::image;
 pub use crate::paint::view3d;
 pub use crate::paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Splice, Translate};
 pub use crate::style::media::{
-    ColorScheme, Contrast, DisplayMode, EdgeInsets, EnvRect, Environment as MediaEnvironment,
+    ColorScheme, Contrast, ContrastTheme, DisplayMode, EdgeInsets, EnvRect, Environment as MediaEnvironment,
     InputCapabilities as MediaInput, PointerAccuracy, Preferences as MediaPreferences, Resolution as MediaResolution,
     Screen as MediaScreen, SystemAccent, UpdateRate, Variables as EnvVariables,
 };
@@ -283,6 +283,10 @@ pub struct Document {
     env_variables: EnvVariables,
     /// The system's accent color, if the host said: see [`Document::set_system_accent`].
     accent: Option<SystemAccent>,
+    /// The colors forced on the page, if the host said: see [`Document::set_contrast_theme`].
+    contrast_theme: Option<ContrastTheme>,
+    /// See `Document::set_on_canvas`.
+    on_canvas: bool,
     /// What it was last told of the user's settings: see [`Document::set_user_settings`].
     told: user_settings::Told,
     /// The system's own that it follows, and which reading of them it has: `Some(None)` where the system isn't asked. See

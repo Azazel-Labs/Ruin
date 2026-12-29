@@ -42,6 +42,7 @@ typedef struct RuinUpdateTimings RuinUpdateTimings;
 typedef uint32_t RuinColorScheme;
 typedef uint32_t RuinContrast;
 typedef struct RuinMediaPreferences RuinMediaPreferences;
+typedef struct RuinContrastTheme RuinContrastTheme;
 typedef uint32_t RuinPointerAccuracy;
 typedef struct RuinMediaInput RuinMediaInput;
 typedef uint32_t RuinDisplayMode;
@@ -441,10 +442,21 @@ struct RuinMediaPreferences {
     RuinContrast contrast;
     bool forced_colors;
 };
+struct RuinContrastTheme {
+    uint32_t canvas;
+    uint32_t canvas_text;
+    uint32_t link_text;
+    uint32_t gray_text;
+    uint32_t highlight;
+    uint32_t highlight_text;
+    uint32_t button_face;
+    uint32_t button_text;
+};
 RuinChange ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPreferences preferences);
 RuinChange ruin_document_follow_user_settings(RuinDocument *doc);
 RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 RuinChange ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
+RuinChange ruin_document_set_contrast_theme(RuinDocument *doc, const RuinContrastTheme *theme);
 
 struct RuinMediaInput {
     RuinPointerAccuracy pointer;
@@ -2512,6 +2524,7 @@ return {
         RuinDragItem = { 72, 36 },
         RuinUpdateTimings = { 48, 48 },
         RuinMediaPreferences = { 16, 16 },
+        RuinContrastTheme = { 32, 32 },
         RuinMediaInput = { 8, 8 },
         RuinMediaScreen = { 12, 12 },
         RuinEdgeInsets = { 16, 16 },

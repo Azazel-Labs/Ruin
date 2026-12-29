@@ -53,7 +53,9 @@ impl Registration {
             (None, Syntax::Universal) => None,
             (None, _) => return Err("a syntax other than '*' needs an initial value".into()),
             (Some(text), _) => Some(syntax.compute(text, None).map_err(|e| match e {
-                Invalid::Dependent => format!("the initial value `{text}` depends on the element (a relative length)"),
+                Invalid::Dependent => {
+                    format!("the initial value `{text}` depends on the element (a relative length or a system color)")
+                }
                 Invalid::NoMatch => format!("the initial value `{text}` doesn't match the syntax `{syntax}`"),
             })?),
         };

@@ -43,14 +43,26 @@ pub enum Item {
 pub enum Invalid {
     /// It doesn't match the syntax.
     NoMatch,
-    /// It has a length that depends on the element (`em`, `vw` and the like) where none is known.
+    /// It has a length that depends on the element (`em`, `vw` and the like), or a system color, which follows its color
+    /// scheme, where none is known.
     Dependent,
 }
 
 impl Syntax {
     /// `text` as a computed value of this syntax, its relative lengths of `ctx`; with no `ctx`, a value with a
-    /// relative length is [`Invalid::Dependent`] (what `initial-value` must not be).
+    /// relative length or a system color is [`Invalid::Dependent`] (what `initial-value` must not be).
     pub fn compute(&self, text: &str, ctx: Option<&LengthCtx>) -> Result<Value, Invalid> {
+        if ctx.is_some() {
+            return self.read(text, ctx);
+        }
+        let (value, system) = crate::style::media::system_colors::asked(|| self.read(text, ctx));
+        match system && value.is_ok() {
+            true => Err(Invalid::Dependent),
+            false => value,
+        }
+    }
+
+    fn read(&self, text: &str, ctx: Option<&LengthCtx>) -> Result<Value, Invalid> {
         let terms = match self {
             Syntax::Universal => return Ok(Value::Raw(Arc::from(text.trim()))),
             Syntax::Terms(terms) => terms,

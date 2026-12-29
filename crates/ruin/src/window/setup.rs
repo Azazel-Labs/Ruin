@@ -8,6 +8,7 @@ pub(super) fn configure(doc: &mut Document, options: &Options) {
     if let Some(preferences) = options.media_preferences {
         doc.set_media_preferences(preferences);
     }
+    doc.set_on_canvas(!options.transparent);
     if options.platform.is_some() {
         doc.set_platform(options.platform);
     }

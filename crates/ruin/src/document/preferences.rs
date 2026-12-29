@@ -10,8 +10,14 @@ impl Document {
 
     /// Supply application/platform preferences. The next update reevaluates queries and restyles only
     /// when their effective results change, including normal transitions and named animation changes.
-    /// This does not recolor controls or suppress animations unless the page's CSS requests it.
+    /// This does not recolor controls or suppress animations unless the page's CSS requests it, but for
+    /// `forced_colors`: with that on, the page's text, backgrounds and borders are in the player's own few colors, which
+    /// [`Document::set_contrast_theme`] says, and shadows and gradients go. What the page has `forced-color-adjust: none`
+    /// on keeps its own.
     pub fn set_media_preferences(&mut self, preferences: MediaPreferences) -> Change {
+        if preferences.forced_colors {
+            self.add_forced_styles();
+        }
         Change::set(&mut self.media_preferences, preferences)
     }
 
@@ -83,6 +89,33 @@ impl Document {
         Change::set(&mut self.accent, accent)
     }
 
+    /// The colors that `forced_colors` of [`Document::media_preferences`] puts on the page, if the host said.
+    pub fn contrast_theme(&self) -> Option<ContrastTheme> {
+        self.contrast_theme
+    }
+
+    /// Says which colors the player reads everything in, for while `forced_colors` of [`MediaPreferences`] is on. CSS
+    /// reads them by name, as `Canvas`, `CanvasText` or `Highlight`. `None` for black on white, or white on black where the
+    /// page is dark. Ruin's window says them by itself, on Windows ([`Document::set_user_settings`]).
+    pub fn set_contrast_theme(&mut self, theme: Option<ContrastTheme>) -> Change {
+        Change::set(&mut self.contrast_theme, theme)
+    }
+
+    /// Whether the page is on a canvas of its own, as in a browser, and not over anything else: a window of Ruin's, unless
+    /// it's see-through. That's then in the player's color too where colors are forced.
+    #[cfg(any(
+        test,
+        feature = "window",
+        feature = "window-software",
+        all(feature = "terminal", any(unix, windows))
+    ))]
+    pub(crate) fn set_on_canvas(&mut self, on: bool) {
+        self.on_canvas = on;
+        if self.media_preferences.forced_colors {
+            self.add_forced_styles();
+        }
+    }
+
     pub(crate) fn media_environment(&self, viewport: Viewport) -> MediaEnvironment {
         MediaEnvironment {
             viewport: (viewport.width, viewport.height),
@@ -92,6 +125,7 @@ impl Document {
             screen: self.media_screen,
             variables: self.env_variables,
             accent: self.system_accent(),
+            theme: self.contrast_theme,
         }
     }
 }

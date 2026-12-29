@@ -12,6 +12,7 @@ use crate::document::input::TouchControls;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
 use crate::style::told;
+use crate::style::with_colors_of;
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
@@ -204,6 +205,7 @@ pub(crate) fn transition(
     tree: &Tree,
     styles: &Styles,
     viewport: (f32, f32),
+    environment: &MediaEnvironment,
     from: &[(NodeId, AnimatedValues)],
 ) {
     let time = media.time;
@@ -245,9 +247,10 @@ pub(crate) fn transition(
                     .properties
                     .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, &*r.name)));
                 let running = at.ok().map(|k| &media.properties[k]);
-                let to = value_in(r, after, &ctx);
+                let value_in = |style, custom| with_colors_of(style, environment, || value_in(r, custom, &ctx));
+                let to = value_in(style, after);
                 // From where it is: a running transition's value now, or the value the element had (drawn).
-                let start = running.map(|t| t.at(time)).or_else(|| value_in(r, &was.custom, &ctx));
+                let start = running.map(|t| t.at(time)).or_else(|| value_in(style, &was.custom));
                 // What it passes through is of all three.
                 let drawn = was.custom.iter().rev().find(|(n, _)| *n == r.name).map(|(_, v)| v);
                 let told = running.and_then(|t| t.told.clone()).or_else(|| {

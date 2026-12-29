@@ -25,6 +25,11 @@ pub struct UserSettings {
     pub color_scheme: Option<ColorScheme>,
     /// The accent color the user picked: `AccentColor`.
     pub accent: Option<SystemAccent>,
+    /// Whether the user reads everything in a few colors of their own, as with a contrast theme of Windows:
+    /// `forced-colors`.
+    pub forced_colors: Option<bool>,
+    /// Those colors, where the system says them.
+    pub contrast_theme: Option<ContrastTheme>,
     /// The user's text size over the usual one: `env(preferred-text-scale)`.
     pub text_scale: Option<f32>,
 }
@@ -36,6 +41,8 @@ pub(super) struct Told {
     contrast: Contrast,
     color_scheme: ColorScheme,
     accent: Option<SystemAccent>,
+    forced_colors: bool,
+    contrast_theme: Option<ContrastTheme>,
     text_scale: f32,
     /// Light or dark, for once the page has the native style.
     waiting: Option<ColorScheme>,
@@ -49,6 +56,8 @@ impl Default for Told {
             contrast: preferences.contrast,
             color_scheme: preferences.color_scheme,
             accent: None,
+            forced_colors: preferences.forced_colors,
+            contrast_theme: None,
             text_scale: EnvVariables::default().text_scale,
             waiting: None,
         }
@@ -68,14 +77,19 @@ fn follow<T: Copy + PartialEq>(on: &mut T, told: &mut T, now: Option<T>) {
 
 impl Document {
     /// Tells the page what the user set in their system, as Ruin's window does by itself. From the next update its CSS
-    /// has it: `prefers-reduced-motion`, `prefers-contrast`, `AccentColor` and `env(preferred-text-scale)`, and
+    /// has it: `prefers-reduced-motion`, `prefers-contrast`, `forced-colors`, `AccentColor` and `env(preferred-text-scale)`, and
     /// `prefers-color-scheme` on a page with the native style.
     ///
     /// What a game or app set itself to something else than the page was last told stays: less motion from its own menu,
     /// through [`Document::set_media_preferences`], or a text size of its own, through [`Document::set_env_variables`]. So
     /// does what `now` has no word of. Call it again when a setting changes, or each frame.
     pub fn set_user_settings(&mut self, now: UserSettings) -> Change {
-        let before = (self.media_preferences, self.env_variables, self.accent);
+        let before = (
+            self.media_preferences,
+            self.env_variables,
+            self.accent,
+            self.contrast_theme,
+        );
         let told = &mut self.told;
         follow(
             &mut self.media_preferences.reduced_motion,
@@ -83,14 +97,37 @@ impl Document {
             now.reduced_motion,
         );
         follow(&mut self.media_preferences.contrast, &mut told.contrast, now.contrast);
+        follow(
+            &mut self.media_preferences.forced_colors,
+            &mut told.forced_colors,
+            now.forced_colors,
+        );
+        if now.contrast_theme.is_some() {
+            follow(
+                &mut self.contrast_theme,
+                &mut told.contrast_theme,
+                Some(now.contrast_theme),
+            );
+        }
         follow(&mut self.env_variables.text_scale, &mut told.text_scale, now.text_scale);
         // A preview of another system's look has that system's accent.
         if now.accent.is_some() && self.platform == Platform::here() {
             follow(&mut self.accent, &mut told.accent, Some(now.accent));
         }
+        if self.media_preferences.forced_colors {
+            self.add_forced_styles();
+        }
+        let told = &mut self.told;
         told.waiting = now.color_scheme.or(told.waiting);
         self.follow_color_scheme();
-        if before == (self.media_preferences, self.env_variables, self.accent) {
+        if before
+            == (
+                self.media_preferences,
+                self.env_variables,
+                self.accent,
+                self.contrast_theme,
+            )
+        {
             Change::Unchanged
         } else {
             Change::Changed
@@ -113,11 +150,11 @@ impl Document {
     /// For a host with a window of its own, such as a game engine: call it each frame, before the update. It asks the
     /// system once a second, for all the pages that call it. Ruin's window does this by itself.
     ///
-    /// | | Less motion | More contrast | Text size | Accent color | Light or dark |
-    /// |---|---|---|---|---|---|
-    /// | Windows | yes | no | yes | yes | yes |
-    /// | macOS | yes | yes | the system has none | yes | no |
-    /// | Linux, where the desktop has a settings portal | yes | yes | on GNOME | yes | yes |
+    /// | | Less motion | More contrast | Contrast theme | Text size | Accent color | Light or dark |
+    /// |---|---|---|---|---|---|---|
+    /// | Windows | yes | with a contrast theme | yes | yes | yes | yes |
+    /// | macOS | yes | yes | the system has none | the system has none | yes | no |
+    /// | Linux, where the desktop has a settings portal | yes | yes | no | on GNOME | yes | yes |
     ///
     /// Elsewhere it changes nothing: a host on a phone or a console asks the system itself and calls
     /// [`Document::set_user_settings`]. Ruin's own window asks Android and iOS for the text size, and for light or dark.

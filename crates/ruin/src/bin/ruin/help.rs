@@ -27,7 +27,7 @@ usage:
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
-  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, and all of
+  (render, view, record, capture, check and dump also take --platform NAME, --color-scheme light|dark and --forced-colors, and all of
   those but view --pad KIND)
 
 render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
@@ -97,6 +97,8 @@ spec     prints the supported HTML and CSS subset as JSON
          windows, macos, linux or kde; without it the page has this system's look
 --color-scheme  light or dark, for `prefers-color-scheme` and `light-dark()`; without it view follows this
          system for a page that links to `ruin:native`, and everything else is light
+--forced-colors  read the page as someone who has every program in a few colors of their own, as with a contrast
+         theme of Windows: black on white, or with --color-scheme dark white on black
 --pad    the gamepad played with, for the pictures of its buttons (`<img src=\"pad:south\">`): generic, xbox,
          playstation, switch or steam-deck; without it they're the keyboard's, and view follows the one in use
 --on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click
@@ -176,7 +178,7 @@ fn usage(name: &str) -> String {
 }
 
 /// The options every command that reads a page takes, which the usage lines leave to a note under them.
-const LOOK: &[&str] = &["--platform", "--color-scheme", "--pad"];
+const LOOK: &[&str] = &["--platform", "--color-scheme", "--forced-colors", "--pad"];
 
 /// `ruin <name> --help`: how it's used, what it does and what its options do.
 pub(crate) fn command(name: &str) -> Result<String, String> {

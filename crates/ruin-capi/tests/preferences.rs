@@ -259,3 +259,52 @@ fn a_page_follows_the_users_settings_and_what_the_game_sets_stays() {
         ruin_document_free(d);
     }
 }
+
+#[test]
+fn a_contrast_themes_colors_are_forced_on_the_page_and_survive_reload() {
+    // SAFETY: documents remain live until freed; all C literals are valid.
+    unsafe {
+        let html = "<style>main { height: 9px; background: #123 }</style><main></main>";
+        let d = ruin_document_from_html(RuinStr::of(html));
+        let next = ruin_document_from_html(RuinStr::of(html));
+        let corner = |d| {
+            ruin_document_update(d, 2, 2, 1.0);
+            let mut image = RuinImage {
+                width: 0,
+                height: 0,
+                pixels: std::ptr::null_mut(),
+                len: 0,
+            };
+            assert_eq!(ruin_document_render_cpu(d, &mut image), RUIN_OK);
+            let pixel: [u8; 3] = std::array::from_fn(|i| *image.pixels.add(i));
+            ruin_image_free(&mut image);
+            pixel
+        };
+        let theme = RuinContrastTheme {
+            canvas: 0x20_2020,
+            canvas_text: 0xff_ffff,
+            ..RuinContrastTheme::default()
+        };
+        assert_eq!(ruin_document_set_contrast_theme(d, &theme), RUIN_CHANGED);
+        assert_eq!(ruin_document_set_contrast_theme(d, &theme), RUIN_UNCHANGED);
+        assert_eq!(corner(d), [0x11, 0x22, 0x33], "nothing is forced yet");
+        let forced = RuinMediaPreferences {
+            forced_colors: true,
+            ..RuinMediaPreferences::default()
+        };
+        assert_eq!(ruin_document_set_media_preferences(d, forced), RUIN_CHANGED);
+        assert_eq!(corner(d), [0x20; 3]);
+        assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
+        assert_eq!(corner(next), [0x20; 3]);
+        let wrong = RuinContrastTheme {
+            highlight: 0x100_0000,
+            ..theme
+        };
+        assert_eq!(ruin_document_set_contrast_theme(d, &wrong), RUIN_CHANGE_FAILED);
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_document_set_contrast_theme(d, std::ptr::null()), RUIN_CHANGED);
+        assert_eq!(corner(d), [0xff; 3]);
+        ruin_document_free(d);
+        ruin_document_free(next);
+    }
+}

@@ -1048,9 +1048,58 @@ namespace Ruin
         public RuinContrast contrast;
 
         /// <summary>
-        /// True selects `forced-colors: active` (Ruin doesn't force colors itself).
+        /// True selects `forced-colors: active`, and has the page's text, backgrounds and borders in the player's own few
+        /// colors, which `ruin_document_set_contrast_theme` says.
         /// </summary>
         public byte forced_colors;
+    }
+
+    /// <summary>
+    /// The colors that a player who reads everything in a few colors of their own has set, as with a contrast theme of
+    /// Windows, each `0xRRGGBB`. CSS reads them by name.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinContrastTheme
+    {
+        /// <summary>
+        /// Behind the page: `Canvas`, and `Field` in what's typed in.
+        /// </summary>
+        public uint canvas;
+
+        /// <summary>
+        /// Text: `CanvasText` and `FieldText`.
+        /// </summary>
+        public uint canvas_text;
+
+        /// <summary>
+        /// Links: `LinkText`.
+        /// </summary>
+        public uint link_text;
+
+        /// <summary>
+        /// What's disabled: `GrayText`.
+        /// </summary>
+        public uint gray_text;
+
+        /// <summary>
+        /// Behind what's selected, and around what has the focus: `Highlight`.
+        /// </summary>
+        public uint highlight;
+
+        /// <summary>
+        /// Text on that: `HighlightText`.
+        /// </summary>
+        public uint highlight_text;
+
+        /// <summary>
+        /// Behind a button: `ButtonFace`.
+        /// </summary>
+        public uint button_face;
+
+        /// <summary>
+        /// A button's text and border: `ButtonText` and `ButtonBorder`.
+        /// </summary>
+        public uint button_text;
     }
 
     // media -------------------------------------------------------------------------------------------------------
@@ -6799,7 +6848,8 @@ namespace Ruin
         // ## Host preferences for CSS media queries
         // Supply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference
         // and no forced colors.
-        // These values select CSS branches; they do not recolor controls or suppress animations on their own.
+        // These values select CSS branches; they do not recolor controls or suppress animations on their own, but for forced
+        // colors, which put the player's few colors in place of the page's.
 
         /// <summary>
         /// Light scheme, also used when the user has expressed no preference.
@@ -6843,12 +6893,12 @@ namespace Ruin
 
         /// <summary>
         /// Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast
-        /// (`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark
-        /// (`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the
-        /// system once a second, for all the documents that call it.
+        /// (`prefers-contrast`), a contrast theme's colors (`forced-colors`), the text size (`env(preferred-text-scale)`) and the
+        /// accent color (`AccentColor`), and light or dark (`prefers-color-scheme`) on a page with the native style. Call it each
+        /// frame, before `ruin_document_update`: it asks the system once a second, for all the documents that call it.
         ///
-        /// Windows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its
-        /// settings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
+        /// Windows tells all of them, macOS less motion, contrast and the accent color, and a Linux desktop what its settings
+        /// portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system
         /// yourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those
         /// to something else than the system says stays. A game with settings of its own for all of this needn't call it.
         ///
@@ -6880,6 +6930,18 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_document_set_system_accent(RuinDocument* doc, uint light, uint dark);
+
+        /// <summary>
+        /// Says which colors the player reads everything in, for while `forced_colors` of `ruin_document_set_media_preferences` is
+        /// on. Null for none said, which is black on white, or white on black where the page is dark. On Windows
+        /// `ruin_document_follow_user_settings` sets both. The next update restyles what they change, and
+        /// `ruin_document_keep_state_from` carries them over. Fails with `RUIN_ERROR_RANGE` for a color over `0xFFFFFF`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document. `theme` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinChange ruin_document_set_contrast_theme(RuinDocument* doc, RuinContrastTheme* theme);
 
         // media ---------------------------------------------------------------------------------------------------
         //

@@ -236,7 +236,11 @@ impl ComputedStyle {
         if lines == DecorationLines::default() {
             return;
         }
-        let color = self.text_decoration_color.resolve(self.color);
+        // A line in the text's own color is in the color of its outline where it has one, as browsers draw it.
+        let color = match (self.text_decoration_color, self.text_stroke_color.resolve(self.color)) {
+            (ColorValue::CurrentColor, outline) if self.text_stroke_width > 0.0 && !outline.is_transparent() => outline,
+            (own, _) => own.resolve(self.color),
+        };
         let style = self.text_decoration_style;
         let (thickness, font) = match self.text_decoration_thickness {
             DecorationThickness::Auto => (None, None),

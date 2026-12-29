@@ -1,12 +1,14 @@
-//! What the user set in the system this program runs on, that a page can follow: whether things move, contrast, the
-//! text size, the accent color, and light or dark. Ruin's window tells its page by itself. A host with a window of its own,
+//! What the user set in the system this program runs on, that a page can follow: whether things move, contrast, a
+//! contrast theme's colors, the text size, the accent color, and light or dark. Ruin's window tells its page by itself. A host with a window of its own,
 //! such as a game engine, calls [`crate::Document::follow_user_settings`] each frame.
 //! What each system tells is in its docs.
 
 #[cfg(windows)]
 use crate::document::ColorScheme;
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 use crate::document::Contrast;
+#[cfg(windows)]
+use crate::document::ContrastTheme;
 #[cfg(any(windows, target_os = "macos"))]
 use crate::document::SystemAccent;
 use crate::document::UserSettings;
@@ -124,17 +126,22 @@ impl Watch {
     }
 }
 
-/// Windows' settings, through its `UISettings`, which tells of changes for as long as it's kept.
+/// Windows' settings, through its `UISettings`, which tells of changes for as long as it's kept, a contrast theme's
+/// among them as other colors. Whether one is on is in its `AccessibilitySettings`.
 #[cfg(windows)]
-struct System(windows::UI::ViewManagement::UISettings);
+struct System(
+    windows::UI::ViewManagement::UISettings,
+    Option<windows::UI::ViewManagement::AccessibilitySettings>,
+);
 
 #[cfg(windows)]
 impl System {
     fn new(tell: Option<Tell>) -> Option<System> {
         use windows::Foundation::TypedEventHandler;
         let settings = windows::UI::ViewManagement::UISettings::new().ok()?;
+        let themes = windows::UI::ViewManagement::AccessibilitySettings::new().ok();
         let Some(tell) = tell else {
-            return Some(System(settings));
+            return Some(System(settings, themes));
         };
         // A Windows too old for one of them still has the others.
         let told = tell.clone();
@@ -151,7 +158,7 @@ impl System {
             tell();
             Ok(())
         }));
-        Some(System(settings))
+        Some(System(settings, themes))
     }
 
     fn read(&self) -> UserSettings {
@@ -165,6 +172,8 @@ impl System {
         let accent = color(UIColorType::AccentDark1)
             .zip(color(UIColorType::AccentLight2))
             .map(|(light, dark)| SystemAccent { light, dark });
+        let forced_colors = self.1.as_ref().and_then(|s| s.HighContrast().ok());
+        let contrast_theme = forced_colors.filter(|on| *on).and_then(|_| self.theme());
         UserSettings {
             accent,
             text_scale: self.0.TextScaleFactor().ok().map(|scale| scale as f32),
@@ -174,8 +183,30 @@ impl System {
                 sum if sum < 1.5 => ColorScheme::Dark,
                 _ => ColorScheme::Light,
             }),
-            ..UserSettings::default()
+            forced_colors,
+            contrast_theme,
+            contrast: forced_colors.map(|_| contrast_theme.map_or(Contrast::NoPreference, |t| t.contrast())),
         }
+    }
+
+    /// The colors of the contrast theme that's on.
+    fn theme(&self) -> Option<ContrastTheme> {
+        use windows::UI::ViewManagement::UIElementType;
+        let color = |kind| {
+            let c = self.0.UIElementColor(kind).ok()?;
+            let part = |v: u8| f32::from(v) / 255.0;
+            Some(Color::rgba(part(c.R), part(c.G), part(c.B), 1.0))
+        };
+        Some(ContrastTheme {
+            canvas: color(UIElementType::Window)?,
+            canvas_text: color(UIElementType::WindowText)?,
+            link_text: color(UIElementType::Hotlight)?,
+            gray_text: color(UIElementType::GrayText)?,
+            highlight: color(UIElementType::Highlight)?,
+            highlight_text: color(UIElementType::HighlightText)?,
+            button_face: color(UIElementType::ButtonFace)?,
+            button_text: color(UIElementType::ButtonText)?,
+        })
     }
 }
 

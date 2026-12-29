@@ -632,11 +632,13 @@ what doesn't yet.
 - 🎚️ **The player's own settings.** Someone who asked their system for less motion or more contrast is heard, as in a
   browser: `@media (prefers-reduced-motion: reduce)` works in Ruin's window and on the web. The window knows the size they
   want text in, too.
+- 🌗 **Colors someone can read.** With a contrast theme on in Windows, a page is in that theme's few colors, controls and
+  all, and a page can answer with `@media (forced-colors: active)`.
 - 🔎 **A check before you ship.** `ruin check --access` finds controls with no name, text that's too faint and buttons that
   are too small.
 
 **Not there yet:** screen readers in macroquad, Lumina, audio plugins and on consoles, plurals and dates in
-translations, line breaks between the words of Thai, Lao, Khmer and Burmese, and Windows' contrast themes.
+translations, and line breaks between the words of Thai, Lao, Khmer and Burmese.
 
 **Not tried yet:** Orca is the only screen reader we've listened to. Godot's is told what's on a page as well, but no test
 reads one there. If you use NVDA, Narrator, VoiceOver, TalkBack, a switch or a braille display,
@@ -849,7 +851,7 @@ stage by stage, and [`bench/`](bench/README.md) explains how each scene is measu
 
 Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
 Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
-page written with simpler CSS. On December 29, 2026 Ruin passed **12,944 of 21,317**, or 61%. That's 751 of 933 for
+page written with simpler CSS. On December 29, 2026 Ruin passed **12,968 of 21,317**, or 61%. That's 751 of 933 for
 flexbox, 359 of 487 for backgrounds and 595 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
 such as page breaks.
 

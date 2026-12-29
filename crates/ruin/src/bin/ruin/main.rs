@@ -108,11 +108,13 @@ struct Args {
     look: Look,
 }
 
-/// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--paper` and `--pad`.
+/// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--forced-colors`, `--paper`
+/// and `--pad`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Look {
     platform: Option<Platform>,
     color_scheme: Option<ColorScheme>,
+    forced_colors: bool,
     paper: Option<Inks>,
     /// The gamepad player 1 plays with.
     pad: Option<PadKind>,
@@ -120,8 +122,9 @@ struct Look {
 
 impl Look {
     fn preferences(self) -> Option<MediaPreferences> {
-        self.color_scheme.map(|color_scheme| MediaPreferences {
-            color_scheme,
+        (self.color_scheme.is_some() || self.forced_colors).then(|| MediaPreferences {
+            color_scheme: self.color_scheme.unwrap_or_default(),
+            forced_colors: self.forced_colors,
             ..MediaPreferences::default()
         })
     }
@@ -428,6 +431,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                         .ok_or_else(|| format!("no gamepad `{name}`; there are {}", names.join(", ")))?,
                 );
             }
+            "--forced-colors" => args.look.forced_colors = true,
             "--color-scheme" => {
                 args.look.color_scheme = match it.next().as_deref() {
                     Some("light") => Some(ColorScheme::Light),

@@ -3699,7 +3699,7 @@
   },
   {
    "name": "preferences",
-   "docs": "## Host preferences for CSS media queries\nSupply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference\nand no forced colors.\nThese values select CSS branches; they do not recolor controls or suppress animations on their own.",
+   "docs": "## Host preferences for CSS media queries\nSupply application or platform settings explicitly. Defaults are light, no reduced-motion or contrast preference\nand no forced colors.\nThese values select CSS branches; they do not recolor controls or suppress animations on their own, but for forced\ncolors, which put the player's few colors in place of the page's.",
    "items": [
     {
      "kind": "enum",
@@ -3776,7 +3776,7 @@
        "name": "forced_colors",
        "type": "bool",
        "offset": {"64": 12, "32": 12},
-       "docs": "True selects `forced-colors: active` (Ruin doesn't force colors itself)."
+       "docs": "True selects `forced-colors: active`, and has the page's text, backgrounds and borders in the player's own few\ncolors, which `ruin_document_set_contrast_theme` says."
       }
      ]
     },
@@ -3793,7 +3793,7 @@
     {
      "kind": "function",
      "name": "ruin_document_follow_user_settings",
-     "docs": "Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast\n(`prefers-contrast`), the text size (`env(preferred-text-scale)`) and the accent color (`AccentColor`), and light or dark\n(`prefers-color-scheme`) on a page with the native style. Call it each frame, before `ruin_document_update`: it asks the\nsystem once a second, for all the documents that call it.\n\nWindows tells all of them but contrast, macOS less motion, contrast and the accent color, and a Linux desktop what its\nsettings portal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system\nyourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those\nto something else than the system says stays. A game with settings of its own for all of this needn't call it.\n\n# Safety\n`doc` is null or a live document.",
+     "docs": "Keeps the page to what the user set in their system: less motion (`prefers-reduced-motion`), more contrast\n(`prefers-contrast`), a contrast theme's colors (`forced-colors`), the text size (`env(preferred-text-scale)`) and the\naccent color (`AccentColor`), and light or dark (`prefers-color-scheme`) on a page with the native style. Call it each\nframe, before `ruin_document_update`: it asks the system once a second, for all the documents that call it.\n\nWindows tells all of them, macOS less motion, contrast and the accent color, and a Linux desktop what its settings\nportal has. Elsewhere, and in a library built without the feature `settings`, it changes nothing: ask the system\nyourself, and use `ruin_document_set_media_preferences` and `ruin_document_set_env_variables`. What you set with those\nto something else than the system says stays. A game with settings of its own for all of this needn't call it.\n\n# Safety\n`doc` is null or a live document.",
      "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
      "returns": {"type": "RuinChange", "failure": 0}
     },
@@ -3812,6 +3812,64 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "light", "type": "u32"},
       {"name": "dark", "type": "u32"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "struct",
+     "name": "RuinContrastTheme",
+     "docs": "The colors that a player who reads everything in a few colors of their own has set, as with a contrast theme of\nWindows, each `0xRRGGBB`. CSS reads them by name.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "canvas",
+       "type": "u32",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Behind the page: `Canvas`, and `Field` in what's typed in."
+      },
+      {
+       "name": "canvas_text",
+       "type": "u32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "Text: `CanvasText` and `FieldText`."
+      },
+      {"name": "link_text", "type": "u32", "offset": {"64": 8, "32": 8}, "docs": "Links: `LinkText`."},
+      {"name": "gray_text", "type": "u32", "offset": {"64": 12, "32": 12}, "docs": "What's disabled: `GrayText`."},
+      {
+       "name": "highlight",
+       "type": "u32",
+       "offset": {"64": 16, "32": 16},
+       "docs": "Behind what's selected, and around what has the focus: `Highlight`."
+      },
+      {
+       "name": "highlight_text",
+       "type": "u32",
+       "offset": {"64": 20, "32": 20},
+       "docs": "Text on that: `HighlightText`."
+      },
+      {"name": "button_face", "type": "u32", "offset": {"64": 24, "32": 24}, "docs": "Behind a button: `ButtonFace`."},
+      {
+       "name": "button_text",
+       "type": "u32",
+       "offset": {"64": 28, "32": 28},
+       "docs": "A button's text and border: `ButtonText` and `ButtonBorder`."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_contrast_theme",
+     "docs": "Says which colors the player reads everything in, for while `forced_colors` of `ruin_document_set_media_preferences` is\non. Null for none said, which is black on white, or white on black where the page is dark. On Windows\n`ruin_document_follow_user_settings` sets both. The next update restyles what they change, and\n`ruin_document_keep_state_from` carries them over. Fails with `RUIN_ERROR_RANGE` for a color over `0xFFFFFF`.\n\n# Safety\n`doc` is null or a live document. `theme` is null or readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "theme",
+       "type": {"pointer": "RuinContrastTheme", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      }
      ],
      "returns": {"type": "RuinChange", "failure": 0}
     }

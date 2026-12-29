@@ -3,6 +3,7 @@
 
 use super::{Alternate, BasePalette, FeatureValue, FeatureValuesRule, PaletteRule};
 use crate::dom::{Diagnostic, SourceId, Span};
+use crate::style::media::system_colors;
 use crate::style::token::{Tok, Token, lowercase, name_value, unescape};
 use crate::style::values::{ColorValue, Input};
 use std::sync::Arc;
@@ -71,8 +72,8 @@ pub(crate) fn palette(
                 "font-family" => "one or more families by name, not generic ones like `serif`",
                 "base-palette" => "`light`, `dark` or a palette's number, 0 the first",
                 _ => {
-                    "a color's number and a color, and more after commas: `0 #fc0, 2 navy`; not `currentcolor` or \
-                     `light-dark()`"
+                    "a color's number and a color, and more after commas: `0 #fc0, 2 navy`; not `currentcolor`, \
+                     `light-dark()` or a system color"
                 }
             };
             let message = format!("`{name}` in `@font-palette-values` takes {takes}; it's ignored");
@@ -278,7 +279,7 @@ fn colors(i: &mut Input<'_, '_>) -> Option<Vec<(u32, crate::style::values::Color
     let mut out = Vec::new();
     loop {
         let number = whole_number(i)?;
-        let ColorValue::Color(color) = i.color()? else {
+        let (Some(ColorValue::Color(color)), false) = system_colors::asked(|| i.color()) else {
             return None;
         };
         out.push((number, color));

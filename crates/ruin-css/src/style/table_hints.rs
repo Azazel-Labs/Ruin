@@ -138,10 +138,14 @@ impl Names {
         if let Some(a) = self.get(e, Attribute::Background)
             && on != On::Columns
         {
-            let color = props::parse("background-color", &tokenize(&a.value)).or_else(|_| {
-                let hash = format!("#{}", a.value.trim());
-                props::parse("background-color", &tokenize(&hash))
+            let (color, system) = crate::style::media::system_colors::asked(|| {
+                props::parse("background-color", &tokenize(&a.value)).or_else(|_| {
+                    let hash = format!("#{}", a.value.trim());
+                    props::parse("background-color", &tokenize(&hash))
+                })
             });
+            // HTML's old colors have no system colors among them.
+            let color = color.ok().filter(|_| !system);
             color.into_iter().flatten().for_each(|d| push(d, a.value_span));
         }
         for (attribute, size) in [

@@ -51,6 +51,8 @@ pub mod view_transition;
 pub use bend::Bend;
 #[doc(hidden)]
 pub use cascade::Player;
+#[doc(hidden)]
+pub use cascade::forced::with_colors_of;
 pub use cascade::{
     CascadeInput, Feature, HighlightKind, HighlightStyle, RestyleRoot, RuleIndex, StyleChange, Styles, compute,
     compute_sampled, environment_differs, exit_style, highlight_styles, restyle, restyle_into,
@@ -413,6 +415,72 @@ pub const GRID_CSS: &str = r#"
 }
 "#;
 
+/// What [`USER_AGENT_CSS`] has besides where the player's colors are forced on the page
+/// ([`Preferences::forced_colors`](media::Preferences::forced_colors)): a sheet of its own too, for only those pages. Its
+/// colors are the theme's, by name: any other gives way as a page's does ([`cascade`]).
+#[doc(hidden)]
+pub const FORCED_CSS: &str = r#"
+@media (forced-colors: active) {
+  :root { scrollbar-color: CanvasText Canvas }
+  svg { forced-color-adjust: preserve-parent-color }
+  a[href], ::scroll-marker { color: LinkText }
+  mark { background-color: Mark; color: MarkText }
+  dialog, [popover], ruin-picker { color: CanvasText }
+  ::selection { background-color: Highlight; color: HighlightText }
+  button, ::scroll-button(*) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder }
+  input, textarea, select { color: FieldText; background-color: Field; border-color: ButtonBorder }
+  button:disabled, ::scroll-button(*):disabled, input:disabled, textarea:disabled, select:disabled {
+    color: GrayText; border-color: GrayText;
+  }
+  textarea:placeholder-shown ruin-text, input:placeholder-shown ruin-text { color: GrayText }
+  a:focus-visible, button:focus-visible, ::scroll-button(*):focus-visible, ::scroll-marker:focus-visible,
+  input:focus, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible,
+  input[type="range"]:focus-visible, textarea:focus, select:focus-visible { outline-color: Highlight }
+  input[type="checkbox"]:checked, input[type="radio"]:checked, input[type="checkbox"]:indeterminate {
+    background-color: Highlight; border-color: Highlight;
+  }
+  input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked,
+  input[type="checkbox"]:disabled:indeterminate { background-color: GrayText; border-color: GrayText }
+  input[type="checkbox"] > ruin-check { border-color: HighlightText }
+  input[type="radio"] > ruin-check { background-color: HighlightText }
+  input[type="checkbox"]:disabled > ruin-check { border-color: Canvas }
+  input[type="radio"]:disabled > ruin-check { background-color: Canvas }
+  ruin-track { background-color: ButtonBorder }
+  ruin-fill { background-color: Highlight }
+  ruin-thumb { background-color: Highlight; border-color: Canvas }
+  input[type="range"]:disabled ruin-track, input[type="range"]:disabled ruin-fill,
+  input[type="range"]:disabled ruin-thumb { background-color: GrayText }
+  ruin-option:hover { background-color: Highlight; color: HighlightText }
+  ruin-option[disabled] { background-color: transparent; color: GrayText }
+  ruin-picker > ruin-option.active, ruin-list > ruin-option:checked {
+    background-color: Highlight; color: HighlightText;
+  }
+  ruin-caret, ruin-preedit { background-color: CanvasText }
+  ruin-selection { forced-color-adjust: none; background-color: color-mix(in srgb, Highlight 45%, transparent) }
+  ruin-handle { color: Highlight }
+  ruin-handle::before { background-color: Highlight }
+  ruin-edit-menu, ruin-keyboard {
+    background-color: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px;
+  }
+  ruin-edit-item:active { background-color: Highlight; color: HighlightText }
+  ruin-key {
+    background-color: ButtonFace; color: ButtonText; outline: 1px solid ButtonBorder; outline-offset: -1px;
+  }
+  ruin-key.on, ruin-key.locked { background-color: ButtonText; color: ButtonFace }
+  ruin-key:focus { background-color: Highlight; color: HighlightText }
+}
+@media (forced-colors: active) and (grid) {
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus, textarea:focus,
+  input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible {
+    background-color: Highlight; color: HighlightText;
+  }
+  input[type="checkbox"], input[type="radio"], input[type="checkbox"] > ruin-check, input[type="radio"] > ruin-check,
+  input[type="checkbox"]:checked, input[type="radio"]:checked, input[type="checkbox"]:indeterminate,
+  input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked,
+  input[type="checkbox"]:disabled:indeterminate, ruin-caret { background-color: transparent }
+}
+"#;
+
 fn status_json(s: Status) -> String {
     match s {
         Status::Supported => "\"supported\"".into(),
@@ -488,6 +556,12 @@ pub fn spec_json() -> String {
     }
     out += "],\n";
     out += "  \"colors\": [\"#rgb\", \"#rgba\", \"#rrggbb\", \"#rrggbbaa\", \"rgb()\", \"rgba()\", \"hsl()\", \"hsla()\", \"hwb()\", \"lab()\", \"lch()\", \"oklab()\", \"oklch()\", \"color()\", \"color-mix()\", \"light-dark()\", \"contrast-color()\", \"alpha()\", \"relative colors (rgb(from c r g b))\", \"named colors\", \"transparent\", \"currentColor\"],\n";
+    out += "  \"system_colors\": [";
+    for (i, (name, _)) in media::system_colors::SYSTEM_COLORS.iter().enumerate() {
+        out += if i == 0 { "" } else { ", " };
+        out += &json::string(name);
+    }
+    out += "],\n";
     out += "  \"custom_properties\": \"--name: value; read with var(--name, fallback)\",\n";
     out += &format!(
         "  \"registered_properties\": {},\n",
@@ -549,7 +623,7 @@ mod tests {
 
     #[test]
     fn user_agent_sheet_is_clean() {
-        for css in [USER_AGENT_CSS, GRID_CSS] {
+        for css in [USER_AGENT_CSS, GRID_CSS, FORCED_CSS] {
             let mut atoms = Atoms::default();
             let mut diags = Vec::new();
             let s = parse_sheet(css, SourceId(0), 0, Origin::UserAgent, &mut atoms, &mut diags);

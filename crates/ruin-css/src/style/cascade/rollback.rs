@@ -19,6 +19,8 @@ pub(crate) struct ScopedDecl {
     pub decl: Decl,
     pub scope: Scope,
     pub important: bool,
+    /// Whether it named a system color.
+    pub system: bool,
 }
 
 /// Only properties containing a rollback need the extra selection pass. A later

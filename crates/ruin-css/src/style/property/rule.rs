@@ -233,10 +233,11 @@ pub(crate) fn rule(
                         diags,
                         at_span,
                         format!(
-                            "`@property {name}`: `initial-value: {text}` depends on the element (a relative length); \
+                            "`@property {name}`: `initial-value: {text}` depends on the element (a relative length \
+                             or a system color); \
                              the rule is ignored"
                         ),
-                        "write it in absolute units such as px, deg or s: `em`, `rem`, `vw` and the like need an element",
+                        "write it in absolute units such as px, deg or s: `em`, `rem`, `vw` and the like need an element, and so do colors such as `Canvas`",
                     );
                 }
                 Err(Invalid::NoMatch) => {

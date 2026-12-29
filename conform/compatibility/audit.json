@@ -616,7 +616,7 @@
         "forced-color-adjust"
       ],
       "status": "subset",
-      "note": "Parsed, computed and inherited; Ruin never forces colors, so it changes nothing drawn.",
+      "note": "Text over a picture gets no backplate for it to turn off.",
       "evidence": "crates/ruin-css/src/style/props/color_adjust.rs"
     },
     {
@@ -1386,12 +1386,22 @@
       ]
     },
     {
+      "kind": "grammar",
+      "names": [
+        "system-color",
+        "deprecated-color"
+      ],
+      "status": "supported",
+      "note": "As the element's used color scheme has them, or the user's theme with forced colors.",
+      "evidence": "crates/ruin-css/src/style/media/system_colors.rs"
+    },
+    {
       "kind": "media-feature",
       "names": [
         "forced-colors"
       ],
       "status": "subset",
-      "note": "Host-supplied none/active (none by default). Ruin never forces colors itself, so forced-color-adjust has no effect.",
+      "note": "Host-supplied none/active (none by default), with the colors of the user's theme. Text over a picture gets no backplate.",
       "evidence": "crates/ruin-css/src/style/media/feature.rs",
       "definitions": [
         {
@@ -2383,7 +2393,7 @@
     },
     {
       "name": "Color schemes and forced colors",
-      "note": "color-scheme chooses light-dark()'s branch, but the user agent's own colors (canvas, controls, scrollbars) stay light. forced-colors answers queries as the host says, but Ruin never forces colors, and the scripting media feature answers enabled.",
+      "note": "color-scheme chooses light-dark()'s branch, but the user agent's own colors (canvas, controls, scrollbars) stay light. With forced-colors on, text over a picture gets no backplate, and the scripting media feature answers enabled.",
       "evidence": "docs/design.md"
     }
   ]

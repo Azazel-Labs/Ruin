@@ -23,8 +23,8 @@ pub enum Contrast {
 
 /// Preferences supplied by the application or platform adapter, never inferred from the page's colors.
 /// Reduced motion is a query input, not an instruction to disable animations globally. `forced_colors` says the
-/// platform is in a forced-colors (high contrast) mode: it selects `forced-colors: active` rules, and Ruin doesn't
-/// replace the page's colors itself.
+/// player reads everything in a few colors of their own (a contrast theme of Windows): it selects `forced-colors: active`
+/// rules, and Ruin puts those colors, [`Environment::theme`], in place of the page's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Preferences {
     pub color_scheme: ColorScheme,
@@ -50,12 +50,16 @@ impl SystemAccent {
             dark: color,
         }
     }
+
+    /// Ruin's own blue, which its controls have where no system says otherwise.
+    pub(crate) const OWN: SystemAccent =
+        SystemAccent::both(Color::rgba(47.0 / 255.0, 111.0 / 255.0, 223.0 / 255.0, 1.0));
 }
 
 impl Default for SystemAccent {
     /// Ruin's own blue, which its controls have where no system says otherwise.
     fn default() -> Self {
-        SystemAccent::both(Color::rgba(47.0 / 255.0, 111.0 / 255.0, 223.0 / 255.0, 1.0))
+        SystemAccent::OWN
     }
 }
 
@@ -160,6 +164,9 @@ pub struct Environment {
     pub variables: super::env::Variables,
     /// What `AccentColor` and `AccentColorText` read. The cascade reads it too, not the queries.
     pub accent: SystemAccent,
+    /// The colors of the player's contrast theme, while [`Preferences::forced_colors`] is on. `None` where the host
+    /// doesn't know them: then they're black and white, whichever way round the color scheme is.
+    pub theme: Option<super::ContrastTheme>,
 }
 
 impl From<(f32, f32)> for Environment {

@@ -19,10 +19,11 @@ pub use trigger::{
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::style::cascade::forced::allows;
+use crate::style::cascade::functions::declarations;
 use crate::style::computed::ComputedStyle;
 use crate::style::props::{self, Decl};
 use crate::style::sheet::Declaration;
-use crate::style::token::tokenize;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Easing, Ops, compose, transform_stops};
 use crate::style::values::{Root, TransformFn};
 
@@ -294,8 +295,7 @@ fn frame_easing(
         },
         Decl::Wide(..) => Some(Easing::EASE),
         Decl::Pending { name, value } => {
-            let text = crate::style::cascade::functions::substitute_all(value, style, environment)?;
-            let decls = props::parse(name, &tokenize(&text)).ok()?;
+            let (decls, _) = declarations(name, value, style, environment)?;
             frame_easing(decls.first()?, style, parent, environment)
         }
         _ => None,
@@ -588,6 +588,7 @@ fn frames<V: Clone>(
     mut value: impl FnMut(&ComputedStyle) -> Option<V>,
 ) -> Option<Frames<V>> {
     let own = value(style)?;
+    let palette = crate::style::cascade::forced::palette(style, environment);
     let mut stops: Vec<(f32, V, Easing, bool)> = Vec::new();
     for frame in &keyframes.frames {
         let set = frame
@@ -599,20 +600,20 @@ fn frames<V: Clone>(
         for d in set {
             match &d.decl {
                 Decl::Pending { name, value } => {
-                    let Some(text) = crate::style::cascade::functions::substitute_all(value, style, environment) else {
-                        continue;
-                    };
-                    let Ok(decls) = props::parse(name, &tokenize(&text)) else {
+                    let Some((decls, system)) = declarations(name, value, style, environment) else {
                         continue;
                     };
                     for d in &decls {
-                        if property.set_by(d) && !style.important.keeps(property, d) {
+                        if property.set_by(d)
+                            && !style.important.keeps(property, d)
+                            && palette.is_none_or(|p| allows(d, system, &p))
+                        {
                             apply_frame_decl(&mut s, d, style, parent, root, viewport);
                             applied = true;
                         }
                     }
                 }
-                d if !style.important.keeps(property, d) => {
+                d if !style.important.keeps(property, d) && palette.is_none_or(|p| allows(d, false, &p)) => {
                     apply_frame_decl(&mut s, d, style, parent, root, viewport);
                     applied = true;
                 }
@@ -702,6 +703,7 @@ mod tests {
     use super::*;
     use crate::dom::{Atoms, Diagnostic, SourceId};
     use crate::style::sheet::{Origin, parse_sheet};
+    use crate::style::token::tokenize;
     use crate::style::transition::{Animatable, StepPosition};
     use crate::style::values::Color;
 

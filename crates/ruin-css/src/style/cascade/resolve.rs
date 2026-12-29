@@ -4,6 +4,7 @@ use super::functions::Against;
 use super::rollback::{ScopedDecl, prioritize, rollback};
 use super::*;
 use crate::style::computed::FontSizeAdjust;
+use crate::style::media::system_colors;
 use crate::style::told;
 use calls::Around;
 
@@ -95,6 +96,7 @@ fn cascade(
                     decl: d.decl.clone(),
                     scope,
                     important: d.important,
+                    system: false,
                 }),
         );
         prioritize(declarations);
@@ -140,19 +142,19 @@ fn cascade(
         custom.clear();
     }
     let ctx = &mut *work.ctx;
-    // The element's color scheme next: `light-dark()` in everything else chooses by it.
+    // The element's color scheme next, and whether its colors may be forced: `light-dark()` and the system colors in
+    // everything else go by them.
     if matched.iter().any(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
         let resolved = &mut *work.resolved;
         resolved.clear();
         let against = Against {
-            variables: &environment.variables,
+            environment,
             dark: false,
-            accent: environment.accent,
         };
         for &(src, d, _, scope) in matched.iter().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {
                 Decl::Pending { name, value } => {
-                    resolve_var(name, value, style, Around { against, ..around }, src, d, ctx)
+                    resolve_var(name, value, style, Around { against, ..around }, src, d, ctx).0
                 }
                 other => vec![other.clone()],
             };
@@ -162,6 +164,7 @@ fn cascade(
                 decl,
                 scope,
                 important: d.important,
+                system: false,
             }));
         }
         prioritize(resolved);
@@ -170,6 +173,7 @@ fn cascade(
             props::apply(style, &d.decl, parent, root, viewport);
         }
     }
+    forced::follow_theme(style, environment);
     let against = Against::of(style, environment);
     // Substitute `var()`s, `env()`s and `light-dark()`s, keeping cascade order.
     let resolved = &mut *work.resolved;
@@ -191,13 +195,14 @@ fn cascade(
                         decl,
                         scope,
                         important: d.important,
+                        system: r.system,
                     }));
                     continue;
                 }
                 let reads_environment = ctx.reads_environment;
                 ctx.reads_environment = false;
                 (ctx.siblings.asked, ctx.own, ctx.called, ctx.media) = (false, false, false, false);
-                let decls = resolve_var(name, value, style, Around { against, ..around }, src, d, ctx);
+                let (decls, system) = resolve_var(name, value, style, Around { against, ..around }, src, d, ctx);
                 if ctx.media && !kept {
                     ctx.asks_inline();
                 }
@@ -212,6 +217,7 @@ fn cascade(
                     decl,
                     scope,
                     important: d.important,
+                    system,
                 }));
                 if kept {
                     work.vars.insert(
@@ -221,6 +227,7 @@ fn cascade(
                             _custom: style.custom.clone(),
                             decls,
                             reads_environment: reads,
+                            system,
                         },
                     );
                 }
@@ -232,6 +239,7 @@ fn cascade(
                 decl: other.clone(),
                 scope,
                 important: d.important,
+                system: false,
             }),
         }
     }
@@ -263,6 +271,7 @@ fn cascade(
     };
     rollback(&mut animation_origin);
     rollback(resolved);
+    let forced = forced::Forced::of(style, parent, against, work.drawing, resolved, &mut animation_origin);
     #[cfg(feature = "inspect")]
     if let Some(trace) = work.trace.as_mut() {
         trace.selected(resolved);
@@ -333,6 +342,9 @@ fn cascade(
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }
+    if let Some(forced) = forced {
+        forced.finish(style, parent);
+    }
     style.leave_out_of_tables();
     if environment.screen.grid {
         crate::style::cells::snap(style, root, viewport);
@@ -347,7 +359,8 @@ fn cascade(
 }
 
 /// A declaration using `var()`, `env()`, `light-dark()`, `sibling-index()` or `sibling-count()`, substituted and
-/// parsed. Invalid computed values are reported and become `unset`; they must not reveal a losing declaration.
+/// parsed, and whether it named a system color. Invalid computed values are reported and become `unset`; they must not
+/// reveal a losing declaration.
 pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
@@ -356,7 +369,7 @@ pub(crate) fn resolve_var(
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
-) -> Vec<Decl> {
+) -> (Vec<Decl>, bool) {
     let against = around.against;
     ctx.siblings.start(name);
     let mut failure = None;
@@ -376,6 +389,12 @@ pub(crate) fn resolve_var(
     if substituted.as_deref().is_some_and(functions::reads_environment) {
         ctx.reads_environment = true;
     }
+    let unset = || {
+        (
+            props::parse(name, &tokenize("unset")).expect("a recognized property"),
+            false,
+        )
+    };
     match substituted.map(|text| {
         functions::substitute(&text, against)
             .map(|t| t.into_owned())
@@ -393,7 +412,7 @@ pub(crate) fn resolve_var(
                     "Ruin defines safe-area-inset-*, safe-area-max-inset-*, keyboard-inset-*, preferred-text-scale and (in a window-controls-overlay window) titlebar-area-*; give env() a fallback",
                 ),
             );
-            props::parse(name, &tokenize("unset")).expect("a recognized property")
+            unset()
         }
         Some(Ok(text)) => {
             let toks = tokenize(&text);
@@ -408,15 +427,19 @@ pub(crate) fn resolve_var(
                 false => None,
             };
             let address = sheet.and_then(|s| s.address.as_ref());
-            match crate::style::address::within(address, || props::parse(name, &toks)) {
-                Ok(decls) => decls,
+            let (parsed, system) = system_colors::within(against.palette(), || {
+                crate::style::address::within(address, || props::parse(name, &toks))
+            });
+            ctx.reads_environment |= system;
+            match parsed {
+                Ok(decls) => (decls, system),
                 Err(e) => {
                     let mut error = decl_error(name, said(value, &text), e, src, d.span, d.span);
                     if let Some(instead) = unit_apart(value, &text) {
                         error = error.with_help(instead);
                     }
                     ctx.report(error);
-                    props::parse(name, &tokenize("unset")).expect("a recognized property")
+                    unset()
                 }
             }
         }
@@ -436,7 +459,7 @@ pub(crate) fn resolve_var(
                 Some(f) => f.diagnostic(name, around.functions, src, d.span),
                 None => undefined(),
             });
-            props::parse(name, &tokenize("unset")).expect("a recognized property")
+            unset()
         }
     }
 }
@@ -572,9 +595,10 @@ pub(crate) fn contains_var(value: &str) -> bool {
 
 /// Whether `d` sets `color-scheme`, which the rest of an element's declarations may read.
 fn sets_color_scheme(d: &Decl) -> bool {
+    use props::ColorAdjustDecl::{ColorScheme, ForcedColorAdjust};
     match d {
-        Decl::ColorAdjust(props::ColorAdjustDecl::ColorScheme(_)) => true,
-        Decl::Wide(name, _) | Decl::Pending { name, .. } => *name == "color-scheme",
+        Decl::ColorAdjust(ColorScheme(_) | ForcedColorAdjust(_)) => true,
+        Decl::Wide(name, _) | Decl::Pending { name, .. } => matches!(*name, "color-scheme" | "forced-color-adjust"),
         _ => false,
     }
 }

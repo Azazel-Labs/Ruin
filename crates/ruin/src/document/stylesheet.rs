@@ -3,7 +3,7 @@
 use super::*;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
-use crate::style::{GRID_CSS, read_sheet_in};
+use crate::style::{FORCED_CSS, GRID_CSS, read_sheet_in};
 use ruin_css::sort::Sort as _;
 
 pub(crate) fn condition(
@@ -17,6 +17,8 @@ pub(crate) fn condition(
     let query = attr.map(|a| QueryList::parse_reported(&tokenize(&a.value), source, a.value_span, &mut diagnostics));
     (query, diagnostics)
 }
+
+const GRID_SHEET: &str = "<user-agent-grid>";
 
 impl Document {
     /// Insert a distinct link occurrence, or replace every occurrence of a named source.
@@ -83,16 +85,30 @@ impl Document {
 
     /// Installs what the user agent's sheet has besides on a character grid, right after it.
     pub(crate) fn add_grid_styles(&mut self) {
-        const NAME: &str = "<user-agent-grid>";
-        if self.has_stylesheet(NAME) {
+        self.add_own_styles(1, GRID_SHEET, GRID_CSS, crate::cook::own());
+    }
+
+    /// Installs what the user agent's sheet has besides where colors are forced, after it and what a grid adds.
+    pub(crate) fn add_forced_styles(&mut self) {
+        let at = 1 + usize::from(self.has_stylesheet(GRID_SHEET));
+        self.add_own_styles(at, "<user-agent-forced-colors>", FORCED_CSS, None);
+        if self.on_canvas {
+            const CANVAS: &str = "@media (forced-colors: active) { :root { background-color: Canvas } }";
+            self.add_own_styles(at + 1, "<user-agent-canvas>", CANVAS, None);
+        }
+    }
+
+    /// Installs `css`, Ruin's own, as the sheet at `at` if it isn't there yet.
+    fn add_own_styles(&mut self, at: usize, name: &str, css: &'static str, cooked: Option<&crate::cook::Cooked>) {
+        if self.has_stylesheet(name) {
             return;
         }
-        let source = self.sources.add(NAME, GRID_CSS);
+        let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
         let (sheet, shared) = read_sheet_in(
-            crate::cook::own(),
+            cooked,
             &Place::default(),
-            GRID_CSS,
+            css,
             source,
             0,
             Origin::UserAgent,
@@ -100,9 +116,10 @@ impl Document {
             &mut diagnostics,
         );
         debug_assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        self.sheets.insert(1, sheet);
+        self.sheets.insert(at, sheet);
         let id = self.imports.id();
-        self.sheet_info.insert(1, SheetInfo::new(id, NAME, diagnostics, shared));
+        self.sheet_info
+            .insert(at, SheetInfo::new(id, name, diagnostics, shared));
         self.index = None;
     }
 

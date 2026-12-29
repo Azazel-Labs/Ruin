@@ -93,6 +93,7 @@ impl Page {
     pub(crate) fn replace(&mut self, mut doc: Document) {
         doc.keep_state_from(&self.doc);
         doc.set_media_preferences(self.doc.media_preferences());
+        doc.set_contrast_theme(self.doc.contrast_theme());
         self.doc = doc;
         self.started = Instant::now();
         self.prepare();
@@ -101,6 +102,7 @@ impl Page {
     fn prepare(&mut self) {
         self.doc.set_clipboard(Some(Box::new(self.copied.clone())));
         self.doc.set_event_log(true);
+        self.doc.set_on_canvas(true);
         self.doc.set_media_input(MediaInput::default());
         self.set_place(self.place);
     }

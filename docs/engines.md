@@ -522,7 +522,8 @@ The engine plugins do all of it, given a name and a texture:
 
 Someone whom moving things make ill says so once, in their system, and expects every program to hear of it. A page hears
 as it would in a browser: `@media (prefers-reduced-motion: reduce)`, `@media (prefers-contrast: more)`, the text size in
-`env(preferred-text-scale)`, and the system's accent color as `AccentColor`. Call `ruin_document_follow_user_settings(doc)`
+`env(preferred-text-scale)`, and the system's accent color as `AccentColor`. With a
+contrast theme on in Windows it's in that theme's colors ([how](guide.md#a-players-own-colors)). Call `ruin_document_follow_user_settings(doc)`
 before each update, or `Document::follow_user_settings` with the feature `settings`. It asks the system once a second, for
 all your pages together, and leaves nothing running when they're gone. The integrations here do it by themselves:
 
@@ -533,12 +534,12 @@ all your pages together, and leaves nothing running when they're gone. The integ
 | Godot | `follow_user_settings` on the `RuinView` |
 | Bevy | `follow_user_settings` on the `RuinPage` |
 
-| System | Less motion | More contrast | Text size | Accent color | Light or dark |
-|---|---|---|---|---|---|
-| Windows | yes | no | yes | yes | yes |
-| macOS | yes | yes | no | yes | no |
-| Linux, with a settings portal | yes | yes | GNOME | yes | yes |
-| Phones, consoles and the rest | no | no | no | no | no |
+| System | Less motion | More contrast | Contrast theme | Text size | Accent color | Light or dark |
+|---|---|---|---|---|---|---|
+| Windows | yes | with a contrast theme | yes | yes | yes | yes |
+| macOS | yes | yes | has none | no | yes | no |
+| Linux, with a settings portal | yes | yes | no | GNOME | yes | yes |
+| Phones, consoles and the rest | no | no | no | no | no | no |
 
 - **Light or dark** reaches only a page with [the native style](guide.md#the-native-style), as a page whose dark look
   nobody tried would come up in half of one. Tell any other with `ruin_document_set_media_preferences`.

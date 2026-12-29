@@ -380,7 +380,8 @@ impl Document {
         }
         // Transitions of registered custom properties start from what restyled elements were; with them and the
         // keyframe animations just started, the elements whose samples changed are restyled again.
-        let registry = self.index.as_ref().expect("the rule index").registry().clone();
+        let index = self.index.as_ref().expect("the rule index");
+        let (registry, environment) = (index.registry().clone(), index.environment());
         if !frame.styles.transition_from.is_empty() || !self.media.properties.is_empty() {
             property::transition(
                 &mut self.media,
@@ -388,6 +389,7 @@ impl Document {
                 &self.tree,
                 &frame.styles,
                 (viewport.width, viewport.height),
+                &environment,
                 &frame.styles.transition_from,
             );
         }
@@ -1207,6 +1209,7 @@ impl Document {
                 tree,
                 &styles,
                 (viewport.width, viewport.height),
+                &environment,
                 &from,
             );
             let mut animated = Vec::new();

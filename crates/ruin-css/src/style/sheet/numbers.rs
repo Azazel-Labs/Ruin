@@ -170,7 +170,11 @@ impl NumberValue {
                 Piece::Length(unit) => Tok::Dimension(next(), &self.text[unit.clone()]),
             };
         }
-        props::parse_onto(&self.property, &toks[..self.tokens.len()], out).is_ok()
+        // What names a system color is kept as it's written instead.
+        let (parsed, system) = crate::style::media::system_colors::asked(|| {
+            props::parse_onto(&self.property, &toks[..self.tokens.len()], out)
+        });
+        parsed.is_ok() && !system
     }
 }
 

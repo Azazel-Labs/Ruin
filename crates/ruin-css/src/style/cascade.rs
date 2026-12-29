@@ -1,6 +1,7 @@
 //! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
 mod calls;
 mod cascader;
+pub(crate) mod forced;
 pub(crate) mod functions;
 mod has;
 mod highlight;
@@ -124,12 +125,13 @@ pub struct RuleIndex {
     generation: u64,
 }
 
-/// Whether what `env()`, `light-dark()`, `AccentColor` and `image-set()` read differs between two environments: the
-/// variables, the preferred color scheme, the system's accent color or the screen's density.
+/// Whether what `env()`, `light-dark()`, the system colors and `image-set()` read differs between two environments: the
+/// variables, the color scheme, the system's accent color, the colors forced on the page or the screen's density.
 pub fn environment_differs(a: &crate::style::media::Environment, b: &crate::style::media::Environment) -> bool {
     a.variables != b.variables
-        || a.preferences.color_scheme != b.preferences.color_scheme
+        || a.color_scheme() != b.color_scheme()
         || a.accent != b.accent
+        || a.forced() != b.forced()
         || a.resolution != b.resolution
 }
 
@@ -219,12 +221,15 @@ impl RuleIndex {
         environment: impl Into<crate::style::media::Environment>,
     ) -> bool {
         let environment = environment.into();
-        if environment_differs(&self.media.environment(), &environment) {
+        let before = self.media.environment();
+        if environment_differs(&before, &environment) {
             // Styles kept to share were made with the old values.
             self.generation = next_generation();
         }
+        // Colors forced on the page are in every style, whatever it says.
+        let forced = before.forced() != environment.forced();
         if !self.media.update(sheets, environment) {
-            return false;
+            return forced;
         }
         let containers = std::mem::take(&mut self.containers);
         let host = std::mem::replace(&mut self.host_properties, Arc::from([]));
@@ -574,6 +579,8 @@ struct Scratch {
     variables: crate::style::media::Variables,
     /// The system's accent color they were resolved with.
     accent: crate::style::media::SystemAccent,
+    /// The colors forced on the page as they were.
+    forced: Option<crate::style::media::ContrastTheme>,
     /// Every set of custom properties an element has had, so an element that's back to a set it had (a theme
     /// toggled back) shares it, and its `var()`s are already resolved for it.
     customs: FastSet<CustomProperties>,
@@ -876,12 +883,16 @@ impl Styles {
         self.by_slot[i] = style.map_or(NO_STYLE, |s| s.0);
     }
 
-    /// The style the outermost elements inherit from.
-    fn document(&mut self) -> StyleId {
+    /// The style the outermost elements inherit from in `environment`: all initial, but for the colors forced on the page.
+    fn document(&mut self, environment: &crate::style::media::Environment) -> StyleId {
+        let style = forced::initial(environment);
         match self.document {
-            Some(d) => d,
-            None => {
-                let d = self.add(ComputedStyle::initial());
+            Some(d) if self.slab[d.0 as usize].color == style.color => d,
+            old => {
+                if let Some(old) = old {
+                    self.release(old);
+                }
+                let d = self.add(style);
                 self.document = Some(d);
                 d
             }
@@ -1110,7 +1121,7 @@ pub fn exit_style(
     if !input.tree.element(node).is_some_and(|e| input.index.may_exit(e)) || styles.get(node).is_none() {
         return None;
     }
-    let document = styles.document();
+    let document = styles.document(&input.index.environment());
     let parent = input
         .tree
         .node(node)

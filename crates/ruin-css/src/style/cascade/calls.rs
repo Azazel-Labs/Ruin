@@ -22,6 +22,7 @@ use crate::style::function::{
     As, Function, Functions, Reference, argument, calls, dashed, media_test, span_text, split, top_level, trim,
 };
 use crate::style::layers::Placement;
+use crate::style::media::system_colors::{self, Palette};
 use crate::style::media::{Environment, Truth};
 use crate::style::property::{Invalid, Item, Registry, Syntax, Value, string};
 use crate::style::props::{CssWide, Decl};
@@ -1147,7 +1148,10 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                     parent, root, viewport, ..
                 } = self.element.around;
                 let lengths = parent.length_ctx(root, viewport);
-                syntax.compute(&text, Some(&lengths)).ok()
+                let palette = self.element.against.map(|a| a.palette()).unwrap_or(Palette::PLAIN);
+                let (value, system) = system_colors::within(palette, || syntax.compute(&text, Some(&lengths)));
+                self.reads_environment |= system;
+                value.ok()
             }
         }
     }

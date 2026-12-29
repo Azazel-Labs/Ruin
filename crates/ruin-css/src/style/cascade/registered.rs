@@ -3,6 +3,7 @@
 
 use super::rollback::ScopedDecl;
 use super::*;
+use crate::style::media::system_colors;
 use crate::style::property::{Invalid, Registration, Registry, Sample};
 use crate::style::told;
 
@@ -196,10 +197,16 @@ pub(crate) fn finish(
         let custom = &mut *work.custom;
         custom.clear();
         custom.extend(style.custom.iter().cloned());
+        let palette = functions::Against::of(style, work.environment).palette();
         for (r, text) in &relative {
-            let value = match r.syntax.compute(text, Some(&lengths)) {
+            let (value, system) = system_colors::within(palette, || r.syntax.compute(text, Some(&lengths)));
+            work.ctx.reads_environment |= system;
+            let value = match value {
+                // By name, so that what uses it is seen to have the player's colors.
+                Ok(_) if system && work.environment.forced().is_some() => Some(text.clone()),
                 Ok(v) => {
-                    if r.syntax.compute(text, Some(&elsewhere)).ok().as_ref() != Some(&v) {
+                    let (moved, _) = system_colors::within(palette, || r.syntax.compute(text, Some(&elsewhere)));
+                    if moved.ok().as_ref() != Some(&v) {
                         work.ctx.viewport_dependent = true;
                     }
                     Some(Arc::from(told::kept(text, v.to_css())))

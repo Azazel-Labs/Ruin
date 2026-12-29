@@ -322,6 +322,7 @@ impl Browser {
             doc.claim_look(look);
         }
         doc.set_media_preferences(old.media_preferences());
+        doc.set_contrast_theme(old.contrast_theme());
         doc.set_media_input(old.media_input());
         doc.set_media_resolution(old.media_resolution());
         doc.set_system_fonts(old.engine_mut().system_fonts());

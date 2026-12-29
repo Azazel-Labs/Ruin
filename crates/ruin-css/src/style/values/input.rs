@@ -321,7 +321,10 @@ impl<'t, 'a> Input<'t, 'a> {
             Tok::Ident(name) if crate::style::token::name_eq(name, "transparent") => {
                 Some(ColorValue::Color(Color::TRANSPARENT))
             }
-            Tok::Ident(name) => named_color(&lowercase(name)).map(|c| ColorValue::Color(Color::from_hex(c))),
+            Tok::Ident(name) => named_color(&lowercase(name))
+                .map(Color::from_hex)
+                .or_else(|| crate::style::media::system_colors::read(&crate::style::token::name_value(name)))
+                .map(ColorValue::Color),
             Tok::Function(f) => {
                 let f = lowercase(f);
                 self.args()

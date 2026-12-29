@@ -176,8 +176,8 @@ pub struct Options {
     /// guesses CSS's inch where it doesn't.
     pub screen_density: Option<ScreenDensity>,
     /// Explicit media preferences, which the system's don't change. With `None` every page follows what the user set in
-    /// the system, as [`Document::set_user_settings`] says: less motion (Windows, macOS and Linux), more contrast (macOS
-    /// and Linux), and on a page with the native style ([`crate::document::NATIVE_STYLE`]) light or dark. What the app sets
+    /// the system, as [`Document::set_user_settings`] says: less motion and more contrast
+    /// (Windows, macOS and Linux), the colors of a contrast theme (Windows), and on a page with the native style ([`crate::document::NATIVE_STYLE`]) light or dark. What the app sets
     /// itself, through `Document::set_media_preferences` on the page thread, stays.
     pub media_preferences: Option<MediaPreferences>,
     /// The system whose look the native style has, to preview another's while making an app (see

@@ -160,6 +160,13 @@ fn every_message() -> Vec<Message> {
             reduced_motion: true,
             contrast: Contrast::NoPreference,
             color_scheme: ColorScheme::Dark,
+            forced_colors: None,
+        },
+        Message::Prefers {
+            reduced_motion: false,
+            contrast: Contrast::More,
+            color_scheme: ColorScheme::Light,
+            forced_colors: Some(ContrastTheme::DARK),
         },
         Message::Edit {
             seq: 0,
