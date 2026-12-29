@@ -152,7 +152,7 @@ pub fn splice(
     media: &Media,
 ) -> bool {
     profiling::scope!("ruin splice paint");
-    let (_, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media).by;
     let (boxes, texts_now) = (old.boxes.len(), old.texts.len());
     // A window inside another's child would have to come and go with it: that's built again.
     index.fallback = if index.reaches_hold {
@@ -162,7 +162,7 @@ pub fn splice(
     } else if !same_root(old, layout) {
         Some(Fallback::RootChanged)
     } else {
-        index_mismatch(index, list, boxes, texts_now, propagated)
+        index_mismatch(index, list, boxes, texts_now, canvas)
     };
     if index.fallback.is_some() {
         return false;
@@ -186,7 +186,7 @@ pub fn splice(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),
@@ -248,14 +248,14 @@ pub fn slide(
     media: &Media,
 ) -> bool {
     profiling::scope!("ruin slide paint");
-    let (_, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media).by;
     let (boxes, texts) = (layout.boxes.len(), layout.texts.len());
     // Not scrolled into another chunk: [`scroll`](crate::paint::scroll) said why.
     if !index.reaches_hold {
         index.fallback = index.fallback.or(Some(Fallback::NotAScroller));
         return false;
     }
-    index.fallback = index_mismatch(index, list, boxes, texts, propagated);
+    index.fallback = index_mismatch(index, list, boxes, texts, canvas);
     if index.fallback.is_some() {
         return false;
     }
@@ -327,7 +327,7 @@ pub fn slide(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),

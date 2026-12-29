@@ -433,6 +433,10 @@ impl Document {
         self.tree.remove(node);
         if let Some(p) = parent {
             self.children_changed(p);
+            // A page flows as its `body` does until that's gone.
+            if (self.current.as_ref()).is_some_and(|(frame, _)| frame.styles.flows_as_body(p)) {
+                self.queue_restyle(p, false);
+            }
         }
         if let Some(leaves) = leaves {
             self.send_off(node, leaves);

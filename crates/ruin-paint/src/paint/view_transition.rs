@@ -456,7 +456,7 @@ impl Builder<'_> {
             }
             (None, ViewPicture::Page(rect)) => {
                 self.showing = None;
-                let (canvas, _) = canvas_background(self.tree, self.atoms, self.styles);
+                let canvas = PageCanvas::of(self.tree, self.atoms, self.styles, self.media).color;
                 if !canvas.is_transparent() {
                     self.cmds.push(canvas_fill(canvas, rect));
                 }

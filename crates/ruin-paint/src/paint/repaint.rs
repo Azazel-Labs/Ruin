@@ -31,13 +31,13 @@ pub fn patch(
     media: &Media,
 ) -> Option<Vec<Range<usize>>> {
     profiling::scope!("ruin patch paint");
-    let (canvas, propagated) = canvas_background(tree, atoms, styles);
+    let PageCanvas { color: canvas, by } = PageCanvas::of(tree, atoms, styles, media);
     // A splice is this patch's, if it makes one.
     (index.edit_ok, index.edit_whole, index.unspliced) = (false, false, None);
     // A scroll container scrolled into a chunk that draws other children: built again, from its reaches.
     index.fallback = if index.reaches_hold {
         Some(Fallback::ScrolledIntoNewChunk)
-    } else if propagated != index.propagated {
+    } else if by != index.canvas {
         Some(Fallback::CanvasOwnerChanged)
     } else if canvas != list.canvas && media.view_transition.is_some() {
         // The transition's picture of the page is filled with it.
@@ -72,7 +72,7 @@ pub fn patch(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas: by,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),
@@ -103,6 +103,10 @@ pub fn patch(
     // A table draws the borders its cells share.
     let table_nodes = tables::bordered_tables(tree, layout, nodes);
     let nodes = table_nodes.as_deref().unwrap_or(nodes);
+    // What the root element draws of the page's canvas is another element's background, as big as the page.
+    let page = canvas_rect(layout.size, viewport);
+    let canvas_nodes = with_canvas(&by, page != index.canvas_rect, nodes);
+    let nodes = canvas_nodes.as_deref().unwrap_or(nodes);
     let changed = Changed {
         nodes,
         recolored,
@@ -111,7 +115,11 @@ pub fn patch(
         texts,
     };
     // A change that would draw other children of a scroll container than it does is a rebuild.
-    let mut result = if b.windows_hold(index, nodes, texts) {
+    let mut result = if by.ahead && by.root.is_some_and(|n| nodes.contains(&n)) {
+        // The canvas isn't in the box that's drawn again.
+        index.fallback = Some(Fallback::CanvasOwnerChanged);
+        None
+    } else if b.windows_hold(index, nodes, texts) {
         patch_with(&mut b, &mut work, list, index, changed, canvas)
             .map_err(|why| index.fallback = Some(why))
             .ok()
@@ -120,6 +128,7 @@ pub fn patch(
         None
     };
     if let Some(ranges) = &mut result {
+        index.canvas_rect = page;
         let mut tied = Vec::new();
         attach_tracks(list, index, tree, styles, layout, viewport, media, &mut tied);
         if !tied.is_empty() {
@@ -358,6 +367,7 @@ fn patch_decor(
         index.seamed.push(node);
     }
     note(index, b.tree, b.styles, b.layout, node, style);
+    b.note_canvas(node, &mut index.scroll_bgs);
     let bc = &index.boxes[i];
     // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
     let decor_len = b.cmds.len() - at;
@@ -442,7 +452,8 @@ pub(crate) fn patch_with(
     let images_move = b.running.kinds & const { kinds(&MASK) | kinds(&DECOR_IMAGES) } != 0;
     let tables = layout.has_tables();
     for &node in nodes {
-        let only_moved = in_moved.contains(moved, node);
+        // Moved, the root element draws another part of the page's canvas.
+        let only_moved = in_moved.contains(moved, node) && b.canvas.root != Some(node);
         if last.is_some_and(|l| node < l) {
             from = 0;
         }

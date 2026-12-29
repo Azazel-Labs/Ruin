@@ -24,7 +24,8 @@
 @layer high { #layered { background: #00aa00; } }
 @layer low { #layered { background: #f00; } }
 
-html { background: #e8e8e8; }
+/* The page's background is a picture, which goes on below the root element, where its color would show. */
+html { margin-bottom: 4px; background: linear-gradient(#e8e8e8, #e8e8e8) #f00; }
 body { margin: 0; padding: 12px; font-family: inter; font-size: 13px; color: #222;
        display: grid; grid-template-columns: repeat(8, 112px); gap: 10px; }
 .t { position: relative; width: 112px; height: 96px; background: #fff; box-sizing: border-box; }

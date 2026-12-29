@@ -329,7 +329,7 @@ pub(crate) fn index_mismatch(
     list: &DisplayList,
     boxes: usize,
     texts: usize,
-    propagated: Option<NodeId>,
+    canvas: DrawnBy,
 ) -> Option<Fallback> {
     // A 3D scene's planes may be drawn in pieces, copies a window in one doesn't keep up with.
     if index
@@ -339,7 +339,7 @@ pub(crate) fn index_mismatch(
     {
         return Some(Fallback::Space3d);
     }
-    if propagated != index.propagated {
+    if canvas != index.canvas {
         return Some(Fallback::CanvasOwnerChanged);
     }
     if index.boxes.len() != boxes || index.box_units.len() != boxes {

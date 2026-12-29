@@ -600,8 +600,11 @@ pub(crate) fn attach_tracks(
         if samples_corners(|| Some(style), media, shapes, t.node, t.property) {
             continue;
         }
+        // The canvas is drawn by the root element, whoever's background it is.
+        let on_canvas = t.property == Animatable::BackgroundColor && index.canvas.from == Some(t.node);
+        let drawn_by = index.canvas.root.filter(|_| on_canvas).unwrap_or(t.node);
         let bc = layout
-            .box_index(t.node)
+            .box_index(drawn_by)
             .and_then(|i| index.boxes.get(i))
             .filter(|bc| bc.is_painted());
         if t.property == Animatable::Opacity {
@@ -786,7 +789,8 @@ pub(crate) fn attach_tracks(
                 texts_of(t.node)
                     .filter(|_| t.property != Animatable::BoxShadow && t.property.radius_corner().is_none())
                     .flat_map(|i| index.fragments_of(i, t.node)),
-            );
+            )
+            .chain(on_canvas.then(|| index.canvas_ahead.clone()));
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.
         let mut shadow_tracks = Vec::new();

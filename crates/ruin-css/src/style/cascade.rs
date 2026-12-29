@@ -11,6 +11,7 @@ use crate::sort::Sort as _;
 pub use keyframes::Player;
 mod kinds;
 mod matching;
+mod principal;
 mod siblings;
 mod web_bars;
 pub use siblings::SiblingRestyle;
@@ -555,6 +556,9 @@ pub struct Styles {
     free: Vec<u32>,
     /// The style the outermost elements inherit from, made once.
     document: Option<StyleId>,
+    /// The root element and the style it computed to, while its slot has one that flows as its `body` does (see
+    /// `cascade/principal.rs`).
+    computed_root: Option<(NodeId, StyleId)>,
     /// The root element's font size and line height, which `rem` and `rlh` are of.
     pub root: Root,
     /// Whether any computed value depends on the viewport's size (a font size or line height in `vw` or `vh`),
@@ -889,6 +893,9 @@ impl Styles {
         if let Some(old) = self.take(node) {
             self.release(old);
         }
+        if let Some((_, computed)) = self.computed_root.take_if(|(root, _)| *root == node) {
+            self.release(computed);
+        }
     }
 
     /// Gives node `node` (a generated box, which the cascade doesn't style) `style`. Returns whether it's
@@ -1118,6 +1125,7 @@ fn compute_with(
     let mut c = Cascader::new(input, scratch);
     let start: Vec<(NodeId, bool)> = c.tree.children(root).map(|n| (n, true)).collect();
     c.run(&mut styles, &start, diags, None);
+    styles.root_as_used(c.tree, c.names, None, None);
     styles.scratch = c.scratch;
     styles
 }
@@ -1146,6 +1154,7 @@ pub fn restyle_into(
     changes: &mut Vec<StyleChange>,
 ) {
     let mut c = Cascader::new(input, std::mem::take(&mut styles.scratch));
+    let was = styles.root_as_computed();
     // Outermost first, so a root inside another's subtree sees its ancestors' new styles.
     let mut sorted = std::mem::take(&mut c.scratch.roots);
     sorted.clear();
@@ -1173,6 +1182,7 @@ pub fn restyle_into(
         }
         c.run(styles, &[(r.node, r.deep)], diags, Some(&mut *changes));
     }
+    styles.root_as_used(c.tree, c.names, was, Some(changes));
     c.scratch.roots = sorted;
     styles.scratch = c.scratch;
 }
@@ -1193,7 +1203,7 @@ pub fn exit_style(
         .tree
         .node(node)
         .parent()
-        .and_then(|p| styles.id(p))
+        .and_then(|p| styles.inherited_from(p))
         .unwrap_or(document);
     let mut c = Cascader::new(input, std::mem::take(&mut styles.scratch));
     let style = c.exit_style(node, parent, styles, diags);

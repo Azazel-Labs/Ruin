@@ -72,17 +72,35 @@ pub(crate) struct BgPlan<'s> {
     glyphs: Option<SpanGlyphs>,
     /// What the whole background draws in was opened.
     opened: bool,
+    /// All of the page's canvas, when it's drawn there, clipped to nothing else (`page_canvas.rs`).
+    canvas: Option<RRect>,
 }
 
 impl<'s> BgPlan<'s> {
     /// Where layer `k` shows when it isn't the border box (`None`, which `decorate` draws in the
     /// fill's shape): its padding or content box.
     pub(crate) fn clip(&self, k: usize) -> Option<RRect> {
-        match BackgroundLayers::clip(self.layers, k) {
+        if self.canvas.is_some() {
+            return self.canvas;
+        }
+        match self.clipped_to(k) {
             BgClip::BorderBox | BgClip::Text => None,
             BgClip::PaddingBox => Some(self.shapes[1]),
             BgClip::ContentBox => Some(self.shapes[2]),
         }
+    }
+
+    /// What layer `k` is clipped to: nothing but the border box, on the canvas.
+    fn clipped_to(&self, k: usize) -> BgClip {
+        match self.canvas {
+            Some(_) => BgClip::BorderBox,
+            None => BackgroundLayers::clip(self.layers, k),
+        }
+    }
+
+    /// Has it drawn on the page's canvas, over all of `bounds`.
+    pub(crate) fn on_canvas(&mut self, bounds: RRect) {
+        (self.canvas, self.scrolled, self.all_text) = (Some(bounds), None, false);
     }
 
     /// Where the background color shows when it isn't the border box: as the last layer's clip says, which
@@ -137,12 +155,13 @@ impl<'s> BgPlan<'s> {
     /// Whether layer `k` is placed in the padding box and shown in the border box, as most are: what
     /// `decorate`'s own shortcuts (a gradient without a tile, a tile taken on under an opaque border) are for.
     pub(crate) fn plain(&self, k: usize) -> bool {
-        self.layers.is_none_or(|l| {
-            BackgroundLayers::clip(Some(l), k) != BgClip::PaddingBox
-                && BackgroundLayers::clip(Some(l), k) != BgClip::ContentBox
-                && BackgroundLayers::origin(Some(l), k) == BgBox::PaddingBox
-                && BackgroundLayers::attachment(Some(l), k) == BgAttachment::Scroll
-        })
+        self.canvas.is_none()
+            && self.layers.is_none_or(|l| {
+                BackgroundLayers::clip(Some(l), k) != BgClip::PaddingBox
+                    && BackgroundLayers::clip(Some(l), k) != BgClip::ContentBox
+                    && BackgroundLayers::origin(Some(l), k) == BgBox::PaddingBox
+                    && BackgroundLayers::attachment(Some(l), k) == BgAttachment::Scroll
+            })
     }
 }
 
@@ -227,7 +246,7 @@ pub(crate) fn scroll_ties(
     if has(BgAttachment::Local) && scrolls(style) {
         out.push((node, node));
     }
-    if has(BgAttachment::Fixed) && fixed_allowed(tree, styles, node, style) {
+    if has(BgAttachment::Fixed) && fixed_allowed(tree, styles, node, styles.get(node).unwrap_or(style)) {
         for a in tree.ancestors(node) {
             if styles.get(a).is_some_and(scrolls) {
                 out.push((a, node));
@@ -284,6 +303,7 @@ impl<'a> Builder<'a> {
             open: None,
             glyphs: edges.glyphs.clone(),
             opened: false,
+            canvas: None,
         };
         let Some(l) = layers else {
             return plan;
@@ -295,7 +315,8 @@ impl<'a> Builder<'a> {
         plan.isolated = (0..count).any(|k| BackgroundLayers::blend(Some(l), k) != BlendMode::Normal);
         if l.attachment.is_some() {
             let has = |a: BgAttachment| (0..count).any(|k| BackgroundLayers::attachment(Some(l), k) == a);
-            if has(BgAttachment::Fixed) && self.plane.is_none() && fixed_allowed(self.tree, self.styles, node, style) {
+            let own = self.styles.get(node).unwrap_or(style);
+            if has(BgAttachment::Fixed) && self.plane.is_none() && fixed_allowed(self.tree, self.styles, node, own) {
                 // The viewport's corner on the page, where the scroll containers it's in have moved it to.
                 let (mut x, mut y) = (-self.origin.0, -self.origin.1);
                 for a in self.tree.ancestors(node) {
@@ -327,8 +348,8 @@ impl<'a> Builder<'a> {
             self.text_mask(plan, node);
         } else if plan.isolated {
             // Bounded by the border box, a pixel more all round for its antialiased edge.
-            self.cmds
-                .push(Cmd::PushClip(RRect::new(plan.shapes[0].rect, [0.0; 4]).outset(1.0)));
+            let around = plan.canvas.unwrap_or(plan.shapes[0]).rect;
+            self.cmds.push(Cmd::PushClip(RRect::new(around, [0.0; 4]).outset(1.0)));
             self.cmds.push(Cmd::PushLayer {
                 opacity: 1.0,
                 blend: BlendMode::Normal,
@@ -369,14 +390,8 @@ impl<'a> Builder<'a> {
         }
         // The color is under every layer, mixed with none, and clipped as the last is.
         let (clip, blend) = match k {
-            usize::MAX => (
-                BackgroundLayers::clip(plan.layers, plan.color_layer()),
-                BlendMode::Normal,
-            ),
-            k => (
-                BackgroundLayers::clip(plan.layers, k),
-                BackgroundLayers::blend(plan.layers, k),
-            ),
+            usize::MAX => (plan.clipped_to(plan.color_layer()), BlendMode::Normal),
+            k => (plan.clipped_to(k), BackgroundLayers::blend(plan.layers, k)),
         };
         let drawn = self.cmds.len() - start;
         if clip == BgClip::Text && !plan.all_text {

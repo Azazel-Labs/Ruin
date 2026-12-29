@@ -105,7 +105,7 @@ dialog::backdrop { background-color: rgba(0, 0, 0, 0.1) }
 [popover]:popover-open { overlay: auto }
 [popover]:popover-open::backdrop { pointer-events: none; background-color: transparent }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
-p, pre, ul, ol { margin: 1em 0 }
+p, pre, ul, ol { margin-block: 1em }
 pre { white-space: pre }
 ul, ol { padding-inline-start: 40px; counter-reset: list-item }
 li { display: list-item }
@@ -114,12 +114,12 @@ ul { list-style-type: disc }
 :is(ul,ol) ul { list-style-type: circle }
 :is(ul,ol) :is(ul,ol) ul { list-style-type: square }
 ::marker, ::before::marker, ::after::marker { white-space: pre; text-transform: none; unicode-bidi: isolate }
-h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold }
-h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold }
-h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
-h4 { margin: 1.33em 0; font-weight: bold }
-h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold }
-h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold }
+h1 { font-size: 2em; margin-block: 0.67em; font-weight: bold }
+h2 { font-size: 1.5em; margin-block: 0.83em; font-weight: bold }
+h3 { font-size: 1.17em; margin-block: 1em; font-weight: bold }
+h4 { margin-block: 1.33em; font-weight: bold }
+h5 { font-size: 0.83em; margin-block: 1.67em; font-weight: bold }
+h6 { font-size: 0.67em; margin-block: 2.33em; font-weight: bold }
 b, strong { font-weight: bold }
 i, em { font-style: italic }
 small { font-size: smaller }
@@ -134,8 +134,8 @@ abbr[title] { text-decoration: underline dotted }
 ruby { display: ruby }
 rt { display: ruby-text; font-size: 50%; line-height: normal }
 rp { display: none }
-blockquote, figure { margin: 1em 40px }
-dl { margin: 1em 0 }
+blockquote, figure { margin-block: 1em; margin-inline: 40px }
+dl { margin-block: 1em }
 dd { margin-inline-start: 40px }
 table {
   display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
@@ -151,7 +151,7 @@ td, th { display: table-cell; padding: 1px; vertical-align: inherit }
 th { font-weight: bold; text-align: -ruin-heading }
 thead, tbody, tfoot, table > tr { vertical-align: middle }
 thead, tbody, tfoot, tr { border-color: inherit }
-hr { margin: 0.5em 0; border-top: 1px solid #c0c0c0 }
+hr { margin-block: 0.5em; border-block-start: 1px solid #c0c0c0 }
 svg, lottie { overflow: hidden }
 img[src^="pad:"] { height: 1.5em; vertical-align: middle }
 button {
@@ -369,7 +369,7 @@ ruin-key:focus { background-color: #2f6fdf }
 pub const GRID_CSS: &str = r#"
 @media (grid) {
   body { margin: 0 }
-  h1, h2, h3, h4, h5, h6 { margin: 1em 0 }
+  h1, h2, h3, h4, h5, h6 { margin-block: 1em }
   ul, ol, dd, blockquote, figure { margin-inline-start: 0; padding-inline-start: 2em }
   a:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
   button, select, input, textarea { border: none; border-radius: 0; padding: 0 0.5em }

@@ -2598,8 +2598,7 @@ unsubscribed. Border colors and radii report individual longhand names, includin
 [transition contracts and browser evidence](transition-events.md).
 
 Limits: a groove, ridge, inset or outset border changes color at once (its sides are shaded from the
-color); a `currentColor` border or background doesn't follow a color transition; a background drawn on the
-canvas (the root's or body's) changes at once. Instances can name up to
+color); a `currentColor` border or background doesn't follow a color transition. Instances can name up to
 65535 tracks; past that, what they draw takes its end value at once.
 
 **What can animate.** `transform`, `opacity`, `color`, `-webkit-text-fill-color`,
@@ -3263,7 +3262,9 @@ differences, not a claim of complete browser compatibility. The
   in its parent's block size, or in the viewport's where that's indefinite. A vertical page grows sideways, so an
   automatic viewport height is the viewport's height. An inline element whose `writing-mode` differs from its
   parent's lays out in its block container's mode, where CSS makes it an inline-block in its own (its text
-  inherits the value all the same); the root element's mode doesn't come from `body`'s, as browsers propagate it. An absolutely positioned box whose containing block is in
+  inherits the value all the same). The page flows as its `body` does, in `writing-mode` and `direction`, unless the
+  `body` or the root element has `contain`: the root element is laid out so, and its other children still inherit what it
+  computed to. An absolutely positioned box whose containing block is in
   another writing mode than its parent, and `position-try-fallbacks` in vertical modes, are placed as if both were
   horizontal. Content overflowing a `vertical-rl` scroll container to the left can't be scrolled to. Text is
   shaped across and turned a quarter turn: characters that `text-orientation` stands upright (with `mixed`, those of
@@ -3601,7 +3602,8 @@ differences, not a claim of complete browser compatibility. The
   (`calc(1px * 1px / 1px)`, `calc(10px / 1em)`) aren't supported: CSS's typed arithmetic is not. Results are
   worked out in `f64` and clamped to ±10⁹; NaN becomes 0. `sibling-index()` and `sibling-count()` aren't
   supported in `@position-try`, where browsers count from the positioned element (a
-  warning says to set a registered custom property to them and read it there with `var()`).
+  warning says to set a registered custom property to them and read it there with `var()`). A page that leaves out its
+  `<head>` has none, so its `body` is the first child of `html`, where a browser makes the head and has it second.
 - **`random()` and `random-item()`:** the number is worked out from its key, the property and the element's place in the document's
   storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. `random()`s nest
   in each other as deep as other math, 32 times. Two calls of a function on one element share the numbers that
@@ -3752,9 +3754,11 @@ differences, not a claim of complete browser compatibility. The
   takes the clip after the images', as CSS's last layer, and a longhand clip list longer than the images does
   too (CSS ignores the extra entries). `background-position-inline`/`-block` and `box-decoration-break` are
   unsupported: an inline element's fragments are sliced, each placing its background in its own box rather than
-  as one box laid end to end. The canvas takes the root's background color whatever its clip,
-  or the body's when the root has none, but not a background image, which stays in its element's box; nor does the
-  root's `filter` reach the canvas's color. A `backdrop-filter` on the root filters what's behind the page, such as
+  as one box laid end to end. The canvas has the root's background, pictures and color, whatever its clip, or the
+  body's when the root has none: it's placed in the root's box and painted over the whole page. The root's opacity,
+  filter, clip path and mask are its canvas's too, and its transform isn't, but for one that is animated or in 3D on a
+  root with one of those, which takes the canvas along. While the root has a transform, a change to the canvas's
+  background builds the page's list again. A `backdrop-filter` on the root filters what's behind the page, such as
   the game it's drawn over, where CSS gives it no effect.
 - **Borders and seams:** bevel shades and dotted-border placement differ from browser choices. An opaque child's
   border seam underlay and nine-slice shared-edge handling exist, but arbitrary adjacent shapes can still reveal
@@ -3818,7 +3822,7 @@ differences, not a claim of complete browser compatibility. The
   the left and right longhands, since the side depends on each element's `direction`; browsers select one.
   `calc()` with `min()`/`max()`/`clamp()` or another non-linear function over a percentage switches halfway rather than interpolating, and
   `interpolate-size` is not supported, so `auto` and the sizing keywords switch discretely.
-  Some shaded borders, currentColor backgrounds/borders and root canvas backgrounds change immediately.
+  Some shaded borders and currentColor backgrounds/borders change immediately.
   `linear()` follows the current Easing 2 draft; constant curves and discontinuous fill boundaries differ
   from captured Chrome 158 behavior, as recorded in the animation oracle above.
   Instances can address at most 65,535 tracks; overflow takes the end value.

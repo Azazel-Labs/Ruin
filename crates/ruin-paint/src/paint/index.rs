@@ -53,7 +53,11 @@ pub struct PaintIndex {
     pub(crate) shows_view: bool,
     /// The last build's list and index while building the next, and their emptied buffers between builds.
     pub(crate) prev: Prev,
-    pub(crate) propagated: Option<NodeId>,
+    /// Who drew the page's canvas, and how much of it there was.
+    pub(crate) canvas: DrawnBy,
+    pub(crate) canvas_rect: Rect,
+    /// The commands that drew it ahead of the root element's box.
+    pub(crate) canvas_ahead: Range<usize>,
     /// The list's glyphs that patches left in no run, which the next build drops.
     pub(crate) dead: usize,
     /// How many glyph runs the last build moved from the list before it rather than draw again.
