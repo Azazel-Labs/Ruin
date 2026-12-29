@@ -902,6 +902,9 @@ jobs:
         run: ./build.sh
       - if: steps.build.outcome == 'failure'
         run: echo "::warning::The PSP example didn't build for the console, which may be its compiler's fault, so it wasn't played"
+      - name: See that it fits the first PSP
+        if: steps.build.outcome == 'success'
+        run: python3 tests/size.py out/EBOOT.PBP | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Play it
         if: steps.build.outcome == 'success'
         run: ./play.sh | tee -a "$GITHUB_STEP_SUMMARY"

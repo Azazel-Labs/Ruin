@@ -43,8 +43,10 @@ knows nothing of the console, so the tests run it on any computer.
 [`game`](game/src/main.rs) is the program for the console. Ruin draws the page on the CPU, only where it changed, and only
 that part goes to the screen. While nothing changes, nothing is drawn.
 
-The program takes 11 MB of memory, and its library sets 8 MB aside for what it makes as it runs. That fits the 24 MB that the
+The program takes 11.6 MB of memory, and its library sets 8 MB aside for what it makes as it runs. That fits the 24 MB that the
 first PSP gives a program, and `play.sh` has the emulator be that one. Later ones have more.
+`tests/size.py` says when the program takes so much that it couldn't start there. To take less, Rust's standard
+library is built for size ([`game/.cargo/config.toml`](game/.cargo/config.toml)).
 
 There's no `unsafe` code here: a [fork of rust-psp](https://github.com/AndrewAltimit/rust-psp) has the screen, the buttons and
 Rust's standard library. None of it is Sony's own.

@@ -1012,6 +1012,9 @@ jobs:
         run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.build.outcome == 'failure'
         run: echo "::warning::The PSP example didn't build for the console, which may be its compiler's fault (examples/psp/game/Cargo.toml)"
+      - name: See that it fits the first PSP
+        if: steps.build.outcome == 'success'
+        run: python3 tests/size.py out/EBOOT.PBP | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: steps.build.outcome == 'success'
         with:
