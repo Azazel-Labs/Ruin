@@ -18,8 +18,10 @@ import tempfile
 CHROME = os.environ.get("CHROME", "C:/Program Files/Google/Chrome/Application/chrome.exe")
 VARIANTS = [("border_box_ltr", "border-box ltr"), ("content_box_ltr", "content-box ltr"),
             ("border_box_rtl", "border-box rtl"), ("content_box_rtl", "content-box rtl")]
+# Chrome's scrollbars take room, as many pixels as `ruin-conform` has Ruin keep for them.
+BARS = "<style>::-webkit-scrollbar { width: 15px; height: 15px }</style>"
 # Each element's border box from its offset parent's, its edges rounded, as `ruin-conform` measures.
-PROBE = """<script>
+PROBE = BARS + """<script>
 addEventListener('load', async () => {
   await document.fonts.ready;
   const r = v => Math.round(v);
