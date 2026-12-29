@@ -32,6 +32,10 @@ namespace Ruin.Unity
             "color. Turn it off for a game that has settings of its own for them.")]
         public bool followUserSettings = true;
 
+        [Tooltip("Raise Spoken with what a screen reader would say of the page, for a voice of the game's own to read it to a " +
+            "player who has no reader.")]
+        public bool readAloud = false;
+
         [Tooltip("Send a gamepad's buttons and sticks to the page.")]
         [UnityEngine.Serialization.FormerlySerializedAs("gamepadButtons")]
         public bool gamepad = true;
@@ -80,6 +84,21 @@ namespace Ruin.Unity
         /// <summary>Raised for each event of the page's event log, before each update: activations, presses, keys.</summary>
         public event Action<RuinEvent> PageEvent;
 
+        /// <summary>
+        /// Raised for each line a voice is to say, while <see cref="readAloud"/> is on: what the focus comes to, what the
+        /// player changes and what the page announces.
+        /// </summary>
+        public event Action<Spoken> Spoken;
+
+        /// <summary>What finds those lines: it can say them in the page's language, or follow the pointer too.</summary>
+        public Narrator Narrator => voice.Narrator;
+
+        /// <summary>Says again what the player is on, for a button that asks "where am I?".</summary>
+        public void ReadFocus() => RuinVoice.Say(Narrator.ReadFocus(Document), Spoken);
+
+        /// <summary>Reads the whole page out from its top.</summary>
+        public void ReadPage() => RuinVoice.Say(Narrator.ReadPage(Document), Spoken);
+
         /// <summary>Whether the page took the pointer's last move or press: when it did, the game leaves it alone.</summary>
         public bool PointerTaken { get; private set; }
 
@@ -94,6 +113,7 @@ namespace Ruin.Unity
         OwnPage own;
         readonly RuinPicture picture = new RuinPicture();
         readonly RuinTextures textures = new RuinTextures();
+        readonly RuinVoice voice = new RuinVoice();
         uint drawnWidth, drawnHeight;
         Vector2 lastPointer = new Vector2(float.NaN, float.NaN);
         readonly float[] axes = new float[4];
@@ -153,6 +173,7 @@ namespace Ruin.Unity
             Document = null;
             picture.Dispose();
             textures.Clear();
+            voice.Dispose();
             panel?.Dispose();
             panel = null;
         }
@@ -220,6 +241,7 @@ namespace Ruin.Unity
                 doc.FollowUserSettings();
             }
             var damage = doc.Update(width, height, Scale);
+            voice.Follow(doc, readAloud, Spoken);
             // A running transition can move with the clock alone.
             bool changed = damage != RuinDamage.None || doc.MovesEachFrame || width != drawnWidth || height != drawnHeight;
             picture.Draw(doc.Raw, changed, drawOnCpu);

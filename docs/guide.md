@@ -1072,7 +1072,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   ([below](#a-web-page-that-screen-readers-read)), and an engine reads the tree through
   [the C API](engines.md#screen-readers). Live regions (`aria-live`, `role="status"`, `alert` or `log`) are announced as
   they change; where nothing does that from the tree, an `Announcer` says what to announce, by `aria-atomic`,
-  `aria-relevant` and `aria-busy`. `Document::access_revision` differs once the tree may, so that a host builds it only
+  `aria-relevant` and `aria-busy`. Where no screen reader can read the page, such as on a console, a `Narrator` gives lines of
+  text for [a voice of the game's own](engines.md#a-voice-of-the-games-own) to say. `Document::access_revision` differs once the tree may, so that a host builds it only
   then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).

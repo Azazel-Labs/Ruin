@@ -82,6 +82,8 @@ pub mod controls;
 
 pub mod access;
 
+pub mod narrator;
+
 pub mod domain;
 
 pub mod events;

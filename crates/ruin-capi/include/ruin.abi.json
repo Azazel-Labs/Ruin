@@ -5783,6 +5783,166 @@
    ]
   },
   {
+   "name": "narrator",
+   "docs": "## A voice of the game's own\n\nWhere the platform's screen reader can't read the page, on a console, or for players who have none: a narrator follows\na page and gives lines of text for the engine's speech to say, as a screen reader would say them.\n\nMake one for each user with `ruin_narrator_new`, call `ruin_narrator_update` after each `ruin_document_update`, and\nhand each line to what speaks. A line whose `interrupts` is true cuts off what's being said; the others wait for it.",
+   "items": [
+    {
+     "kind": "handle",
+     "name": "RuinNarrator",
+     "docs": "Follows one user through a page and says what a screen reader would. Make one with `ruin_narrator_new`, and free it\nwith `ruin_narrator_free`. It keeps no page: it may outlive one, and be given another.",
+     "free": "ruin_narrator_free",
+     "threads": "one_at_a_time"
+    },
+    {
+     "kind": "struct",
+     "name": "RuinSpoken",
+     "docs": "A line for a voice to say.",
+     "size": {"64": 48, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "What it's about: an element, or a run of text."
+      },
+      {
+       "name": "interrupts",
+       "type": "bool",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Whether it cuts off what's being said, as the player has moved on. Otherwise it waits for that to end."
+      },
+      {
+       "name": "text",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 16, "32": 12},
+       "docs": "What to say, in words alone."
+      },
+      {
+       "name": "language",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 32, "32": 20},
+       "docs": "The language the page says it's in, a tag such as `pt-BR`, to pick a voice by. Empty when it doesn't say."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_new",
+     "docs": "A narrator that has seen no page. Free it with `ruin_narrator_free`.",
+     "params": [],
+     "returns": {"type": {"pointer": "RuinNarrator"}, "is": "handle", "free": "ruin_narrator_free", "failure": null}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_free",
+     "docs": "Frees a narrator. Null does nothing.\n\n# Safety\n\n`narrator` is null or a live narrator that isn't used again.",
+     "params": [{"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "ignored"}]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_update",
+     "docs": "Takes in `doc` as its last `ruin_document_update` left it for `user` (1 to 8), and gives what there is to say since the\nlast call, in order, and how many lines at `count`. The first time that's the page's title and what has the focus, and\nso it is when `doc` is another page. The lines are there until the narrator's next call. When nothing changed it costs\nnext to nothing, so it can be called each frame.\n\n# Safety\n\n`narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinSpoken", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "narrator"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_read_focus",
+     "docs": "Says what `user` is on once more, with all it's in, as `ruin_narrator_update` gives lines: for a button that asks\n\"where am I?\".\n\n# Safety\n\n`narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinSpoken", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "narrator"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_read_page",
+     "docs": "Says the whole page from its top, a line for each thing on it, as `ruin_narrator_update` gives lines: for a button\nthat reads it out.\n\n# Safety\n\n`narrator` is null or a live narrator, `doc` null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"},
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinSpoken", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "narrator"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_restart",
+     "docs": "Forgets the page it follows, so that the next `ruin_narrator_update` starts from the title: for a player who turns the\nvoice on again. Its words stay.\n\n# Safety\n\n`narrator` is null or a live narrator.",
+     "params": [{"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_set_follows_pointer",
+     "docs": "Whether what the pointer is on is said too, for those who see a little and look with the mouse or a finger. It isn't\nuntil this says so.\n\n# Safety\n\n`narrator` is null or a live narrator.",
+     "params": [
+      {"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"},
+      {"name": "follow", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_set_word",
+     "docs": "Says `to` in place of `word`, one of `ruin_narrator_words`, for a page in another language: \"Schaltfläche\" for\n\"button\". `{1}` and `{2}` in a word are where numbers go. `RUIN_ERROR_RANGE` for a word\nthat isn't one of them.\n\n# Safety\n\n`narrator` is null or a live narrator; `word` and `to` point to `word_len` and `to_len` readable bytes.",
+     "params": [
+      {"name": "narrator", "type": {"pointer": "RuinNarrator"}, "is": "handle", "null": "refused"},
+      {
+       "name": "word",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "word_len",
+       "null": "empty"
+      },
+      {"name": "word_len", "type": "usize", "is": "count", "of": ["word"]},
+      {"name": "to", "type": {"pointer": "char", "const": true}, "is": "string", "count": "to_len", "null": "empty"},
+      {"name": "to_len", "type": "usize", "is": "count", "of": ["to"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_narrator_words",
+     "docs": "Every word of a narrator's own, in English, a line each: which is also what `ruin_narrator_set_word` calls it by.\nValid for as long as the library is loaded.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    }
+   ]
+  },
+  {
    "name": "domain",
    "docs": "Each user's focus, and focus domains: documents that share it, apart from those that keep their own.",
    "items": [

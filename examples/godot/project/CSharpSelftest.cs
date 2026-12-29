@@ -90,6 +90,7 @@ public partial class CSharpSelftest : Node
                 Variant.Type.Bool => "Boolean",
                 Variant.Type.Float => "Single",
                 Variant.Type.Int => "Int32",
+                Variant.Type.PackedStringArray => "String[]",
                 Variant.Type.Object => info["class_name"].AsString() is { Length: > 0 } c ? c : info["hint_string"].AsString(),
                 _ => type.ToString(),
             };

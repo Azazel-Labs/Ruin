@@ -353,6 +353,26 @@ bevy = { version = "0.20", features = ["accesskit_unix"] }
 Bevy gives readers its primary window alone, so a page in another isn't read. The feature `access` has all of this, and is on
 unless you turn it off.
 
+## A voice of the game's own
+
+A player who has no screen reader can have the page read to them. Set the page's `read_aloud`, and each line that a reader
+would say comes as a `RuinSpoken`, a message and an event on the page's entity: what the focus comes to, what the player
+changes, and what the page announces. Bevy has no speech of its own, so hand them to the voice your game has:
+
+```rust
+fn speak(mut lines: MessageReader<RuinSpoken>, mut voice: ResMut<MyVoice>) {
+    for line in lines.read() {
+        if line.said.interrupts {
+            voice.stop(); // the player has moved on
+        }
+        voice.queue(&line.said.text, line.said.language.as_deref());
+    }
+}
+```
+
+The page's `narrator` reads the whole page out (`read_page`), says again where the player is (`read_focus`), and says its own
+words in another language (`set_word`).
+
 ## Tests
 
 `cargo test` runs the input tests and one that loads the example's page without a window, and two that need a GPU:

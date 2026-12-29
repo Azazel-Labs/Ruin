@@ -47,6 +47,7 @@ mod page;
 mod panel;
 mod picture;
 mod render;
+mod voice;
 mod window;
 
 use bevy::camera::CameraUpdateSystems;
@@ -71,6 +72,7 @@ pub use ruin::bind;
 pub use ruin::paint::Blend;
 pub use ruin::render::WorldPointer;
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
+pub use voice::RuinSpoken;
 
 /// Adds Ruin pages to an app. Add it after `DefaultPlugins`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -110,6 +112,7 @@ impl Plugin for RuinPlugin {
             .init_resource::<UiInput>()
             .insert_resource(Absorb(self.absorb_input))
             .add_message::<RuinEvent>()
+            .add_message::<RuinSpoken>()
             // Bevy's window and input plugins add these; an app without a window has none.
             .add_message::<WindowEvent>()
             .add_message::<bevy::window::RequestRedraw>()
@@ -142,7 +145,12 @@ impl Plugin for RuinPlugin {
             .add_systems(
                 PostUpdate,
                 // What the game's own code raised in `Update` is sent before the update starts the next frame's list.
-                (event::send_events, page::update_pages, window::sync_windows)
+                (
+                    event::send_events,
+                    page::update_pages,
+                    voice::read_pages,
+                    window::sync_windows,
+                )
                     .chain()
                     .in_set(RuinSystems::Update),
             );

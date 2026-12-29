@@ -2967,6 +2967,10 @@ in, and owned elements come after the owner's own. Live regions are announced by
 (AccessKit's, or a browser). `Announcer` works the same out from one tree to the next for hosts with neither, such as an
 engine that hands text to the system's speech.
 
+`Narrator` says what a screen reader would, in words, for a host with a voice and no reader. It compares the trees of two
+frames, so it needs nothing of the page or of how it was written: an immediate mode's page is read as one in HTML is. What
+the focus is in is said only on the way in, and what the user changes without its name again.
+
 `Document::access_revision` says whether the tree may differ without building it: it moves with the frame and with what
 changes nothing drawn, such as an `aria-label` or the focus. The window, the web and the C API build a tree only when it
 moved.

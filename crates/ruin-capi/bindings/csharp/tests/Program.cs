@@ -62,6 +62,7 @@ static unsafe partial class Program
         Run("Unity's nodes are another page's once it takes the first one's place", ReaderReloads);
         Run("Unity's readers act on the page", ReaderActs);
         Run("a page is read beside the game's own nodes", ReaderShares);
+        Run("a narrator says what a screen reader would", Narrates);
 
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed == 0 ? 0 : 1;
@@ -119,6 +120,30 @@ static unsafe partial class Program
             : OperatingSystem.IsMacOS() ? "libruin_capi.dylib"
             : "libruin_capi.so";
         return Path.Combine(target, "debug", file);
+    }
+
+    static void Narrates()
+    {
+        using var page = Document.FromHtml("<html lang=en><title>Settings</title><button>Play</button><p>Ready.</p></html>");
+        using var narrator = new Narrator();
+        page.Update(400, 300, 1);
+        var said = narrator.Update(page);
+        Check(said.Count == 1 && said[0].Text == "Settings" && said[0].Interrupts && said[0].Language == "en", "the title");
+        page.Update(400, 300, 1);
+        Check(narrator.Update(page).Count == 0, "nothing new");
+        narrator.SetWord("button", "Schaltfläche");
+        string all = string.Join("|", narrator.ReadPage(page));
+        Check(all == "Settings|Play, Schaltfläche|Ready.", all);
+        Check(Narrator.Words.Contains("checked"), "its words");
+        try
+        {
+            narrator.SetWord("buton", "x");
+        }
+        catch (RuinException wrong) when (wrong.Status == RuinStatus.ErrorRange)
+        {
+            return;
+        }
+        throw new Exception("a word it hasn't got was taken");
     }
 
     static void Versions()

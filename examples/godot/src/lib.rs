@@ -32,6 +32,7 @@ mod sync;
 mod textures;
 mod touch;
 mod view;
+mod voice;
 
 struct RuinExtension;
 

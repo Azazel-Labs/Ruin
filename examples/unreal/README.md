@@ -231,6 +231,35 @@ Set **Default Touch Interface** to None in the project's input settings, or Unre
 
 It builds in Unreal 5.9, and nobody has played with it there or on a phone yet. A phone's keyboard doesn't open for a page's text field yet.
 
+## A voice of the game's own
+
+A player who has no screen reader can have the page read to them. After `SetReadAloud(true)`, `OnSpoken` gets each line that
+a reader would say: what the focus comes to, what the player changes, and what the page announces. Unreal's own Text To Speech
+plugin can say them. It cuts itself off with each new line, so keep the ones that wait:
+
+```cpp
+// Once, with "TextToSpeech" in your module's dependencies and the plugin on.
+UTextToSpeechEngineSubsystem* Speech = GEngine->GetEngineSubsystem<UTextToSpeechEngineSubsystem>();
+Speech->AddDefaultChannel("Ruin");
+Speech->ActivateChannel("Ruin");
+Page->SetReadAloud(true);
+Page->OnSpoken.AddWeakLambda(this, [this, Speech](const FString& Text, bool bInterrupts, const FString& Language)
+{
+	if (bInterrupts) { Lines.Reset(); Speech->StopSpeakingOnChannel("Ruin"); }
+	Lines.Add(Text);
+});
+
+// Each tick.
+if (Lines.Num() && !Speech->IsSpeakingOnChannel("Ruin"))
+{
+	Speech->SpeakOnChannel("Ruin", Lines[0]);
+	Lines.RemoveAt(0);
+}
+```
+
+`ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and `SetVoiceWord("button", "Schaltfläche")`
+gives the voice's own words in another language.
+
 ## Controls the game draws
 
 A control of the page can be a thing in the world: a lever, a button under a glass cover, a gauge. The page asks for that

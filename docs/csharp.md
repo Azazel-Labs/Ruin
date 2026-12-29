@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs` and `Drawing.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -112,6 +112,25 @@ if (ground.Hit(from, way, out var hit)) ground.Dig(hit.at, 4);
 Ruin's axes are right-handed. `Axes.FromUnity` turns Unity's points and transforms into them. What `Drawing3D` doesn't
 wrap (rings, text, light) is `RuinNative.ruin_view3d_*`'s, called in between. [The guide](guide.md#3d-views) says what
 models and voxels are for.
+
+## A voice for the page
+
+A `Narrator` says what a screen reader would, for a console or a player who has no reader ([how](engines.md#a-voice-of-the-games-own)).
+Call it after each update, and give its lines to whatever speaks in your game:
+
+```csharp
+using var narrator = new Narrator();
+
+// Each frame, after the page's update:
+foreach (var line in narrator.Update(page))
+{
+    if (line.Interrupts) voice.Stop();
+    voice.Say(line.Text, line.Language);
+}
+```
+
+`ReadFocus(page)` says again where the player is, `ReadPage(page)` reads the page out, and `SetWord("button", "Schaltfläche")`
+gives its own words in another language.
 
 ## Testing a renderer of your own
 

@@ -92,8 +92,8 @@ pub use virtual_list::{Row, VirtualList, VirtualListError};
 mod access;
 pub use access::{
     AccessAction, AccessChanges, AccessLine, AccessMirror, AccessNode, AccessRange, AccessRevision, AccessStates,
-    AccessText, AccessTree, Actions, Announcement, Announcer, Live, MIN_TARGET, Relevant, Role, TablePlace, Toggled,
-    role_names,
+    AccessText, AccessTree, Actions, Announcement, Announcer, Live, MIN_TARGET, Narrator, Relevant, Role, Spoken,
+    TablePlace, Toggled, role_names,
 };
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};

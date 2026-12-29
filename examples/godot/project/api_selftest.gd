@@ -279,6 +279,38 @@ func the_games_own_values(view: Hud) -> void:
 	check("by what it says", heard.filter(func(h): return h is not Array), [2])
 
 
+## A page read aloud: `spoken` has what a screen reader would say of it. The project leaves Godot's text to speech off.
+func it_reads_aloud() -> void:
+	var view := RuinView.new()
+	view.gpu = false
+	view.read_aloud = true
+	var said := []
+	view.spoken.connect(func(text, interrupts, language): said.append([text, interrupts, language]))
+	view.load_html("<html lang=en><title>Pause</title><button id=resume>Resume</button><input id=music type=checkbox aria-label=Music>")
+	add_child(view)
+	view.size = Vector2(300, 200)
+	await frames(3)
+	check("a page says its title", said, [["Pause", true, "en"]])
+	said.clear()
+	view.focus_element("resume")
+	await frames()
+	check("and what has the focus", said, [["Resume, button", true, "en"]])
+	said.clear()
+	check("a word of its own", [view.set_voice_word("button", "Knopf"), view.set_voice_word("no such word", "x")], [true, false])
+	check("which is one of these", view.get_voice_words().has("button"), true)
+	view.read_focus()
+	check("where am I?", said.map(func(s): return s[0]), ["Resume, Knopf"])
+	said.clear()
+	view.read_page()
+	check("the whole page", said.map(func(s): return s[0]), ["Pause", "Resume, Knopf", "Music, check box, not checked"])
+	said.clear()
+	view.read_aloud = false
+	view.focus_element("music")
+	await frames()
+	check("not when it's off", said, [])
+	view.queue_free()
+
+
 func frames(n := 2) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -492,6 +524,7 @@ func play() -> void:
 	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
 	await the_games_own_values(view)
 	await a_script_is_its_page()
+	await it_reads_aloud()
 	view.page = PAGE
 	await frames()
 

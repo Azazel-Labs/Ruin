@@ -13,7 +13,7 @@ use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventM
 use godot::classes::{RenderingServer, SubViewport, Texture2D};
 use godot::global::MouseButton;
 use godot::prelude::*;
-use ruin::{Input, KeyboardMode, NodeId, Pointer, User};
+use ruin::{Document, Input, KeyboardMode, Narrator, NodeId, Pointer, Spoken, User};
 
 use crate::access::{self, Access};
 use crate::data::PageData;
@@ -26,6 +26,7 @@ use crate::panel::RuinPanel3D;
 use crate::scenes;
 use crate::surface::Surface;
 use crate::textures::Textures;
+use crate::voice::Voice;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
 /// gamepad input. Input the page doesn't take goes on to the rest of the scene.
@@ -71,9 +72,18 @@ pub struct RuinView {
     /// has settings of its own for them.
     #[export]
     follow_user_settings: bool,
+    /// Read the page aloud, as a screen reader would, for a player who has none: what the focus comes to, what they change
+    /// and what the page announces. Godot's text to speech says it when the project has it on (Audio, General, Text to
+    /// Speech), and `spoken` is emitted for a voice of the game's own either way.
+    #[export]
+    read_aloud: bool,
+    /// How fast Godot's voice reads, from 0.1 to 10: many who listen to a screen reader all day have it at 2 or more.
+    #[export]
+    voice_rate: f32,
     keyboard: Keyboard,
     pub(crate) touch: crate::touch::Touch,
     access: Access,
+    voice: Voice,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     pub(crate) data: PageData,
@@ -115,9 +125,12 @@ impl IControl for RuinView {
             touch_haptics: true,
             on_screen_keyboard: false,
             follow_user_settings: true,
+            read_aloud: false,
+            voice_rate: 1.0,
             keyboard: Keyboard::default(),
             touch: Default::default(),
             access: Access::default(),
+            voice: Voice::default(),
             markup: None,
             data: PageData::default(),
             textures: Textures::default(),
@@ -201,6 +214,11 @@ impl RuinView {
     #[signal]
     fn scene_clicked(id: GString, node: GString);
 
+    /// While `read_aloud` is on: a line for a voice of the game's own to say. One that `interrupts` cuts off what's being
+    /// said, and the others wait for it to end. `language` is the page's there, such as `pt-BR`, or empty.
+    #[signal]
+    fn spoken(text: GString, interrupts: bool, language: GString);
+
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     #[signal]
@@ -244,6 +262,32 @@ impl RuinView {
         if let Some(page) = self.page_mut() {
             page.show_inspector(open);
         }
+    }
+
+    /// Says once more what the player is on and all it's in: for a button that asks "where am I?". Without `read_aloud` too.
+    #[func]
+    pub fn read_focus(&mut self) {
+        self.read(Narrator::read_focus);
+    }
+
+    /// Reads the whole page out from its top: for a button that does. Without `read_aloud` too.
+    #[func]
+    pub fn read_page(&mut self) {
+        self.read(Narrator::read_page);
+    }
+
+    /// Says `to` in place of `word`, one of the voice's own such as "button" or "checked", for a page in another language.
+    /// Returns whether it has that word: `get_voice_words` lists them.
+    #[func]
+    pub fn set_voice_word(&mut self, word: GString, to: GString) -> bool {
+        let set = self.voice.narrator.set_word(&word.to_string(), &to.to_string());
+        !matches!(set, ruin::Change::Failed(_))
+    }
+
+    /// The voice's own words, in English.
+    #[func]
+    pub fn get_voice_words(&self) -> PackedStringArray {
+        Narrator::words().map(GString::from).collect()
     }
 
     /// Shows `html` instead of the file, until `page` is set again. Its links are read from `folder`. Returns whether
@@ -346,6 +390,7 @@ impl RuinView {
         let wrong = self.data.flush(&mut page.doc);
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
+        let said = self.voice.follow(&page.doc, self.read_aloud);
         let happened = page.happened();
         let warnings = std::mem::take(&mut self.data.warnings);
         for message in warnings.into_iter().chain(wrong.into_iter().map(|e| e.message)) {
@@ -363,6 +408,7 @@ impl RuinView {
             self.emit("page_loaded", &[]);
         }
         self.tell(happened);
+        self.say(&said);
         self.play_touch();
         self.sync_keyboard();
         self.follow_access();
@@ -593,6 +639,24 @@ impl RuinView {
                 host.emit_signal(&pascal, args);
             }
         });
+    }
+
+    /// Says each line with Godot's voice, and hands it to the game's.
+    fn say(&mut self, said: &[Spoken]) {
+        let rate = self.voice_rate;
+        for s in said {
+            self.voice.say(s, rate);
+            let language = s.language.as_deref().unwrap_or_default();
+            let args = [s.text.to_variant(), s.interrupts.to_variant(), language.to_variant()];
+            self.emit("spoken", &args);
+        }
+    }
+
+    fn read(&mut self, of: impl for<'a> FnOnce(&'a mut Narrator, &Document, User) -> &'a [Spoken]) {
+        self.page_mut();
+        let Some(page) = self.open.as_ref() else { return };
+        let said = of(&mut self.voice.narrator, &page.doc, User::FIRST).to_vec();
+        self.say(&said);
     }
 
     /// Emits the signals for what happened on the page.

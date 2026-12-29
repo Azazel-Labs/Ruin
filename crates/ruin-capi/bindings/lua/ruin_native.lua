@@ -55,6 +55,8 @@ typedef struct RuinAccessNode RuinAccessNode;
 typedef struct RuinAnnouncement RuinAnnouncement;
 typedef struct RuinAccessControl RuinAccessControl;
 typedef struct RuinAccessUpdate RuinAccessUpdate;
+typedef struct RuinNarrator RuinNarrator;
+typedef struct RuinSpoken RuinSpoken;
 typedef struct RuinFocusDomain RuinFocusDomain;
 typedef struct RuinEvent RuinEvent;
 typedef struct RuinTransitionEvent RuinTransitionEvent;
@@ -590,6 +592,22 @@ const RuinAccessControl *ruin_document_access_controls(RuinDocument *doc, uint32
 const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
 uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
+
+struct RuinSpoken {
+    RuinNode node;
+    bool interrupts;
+    RuinStr text;
+    RuinStr language;
+};
+RuinNarrator *ruin_narrator_new(void);
+void ruin_narrator_free(RuinNarrator *narrator);
+const RuinSpoken *ruin_narrator_update(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+const RuinSpoken *ruin_narrator_read_focus(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+const RuinSpoken *ruin_narrator_read_page(RuinNarrator *narrator, RuinDocument *doc, uint32_t user, size_t *count);
+RuinStatus ruin_narrator_restart(RuinNarrator *narrator);
+RuinStatus ruin_narrator_set_follows_pointer(RuinNarrator *narrator, bool follow);
+RuinStatus ruin_narrator_set_word(RuinNarrator *narrator, const char *word, size_t word_len, const char *to, size_t to_len);
+RuinStr ruin_narrator_words(void);
 
 RuinFocusDomain *ruin_focus_domain_new(void);
 void ruin_focus_domain_free(RuinFocusDomain *domain);
@@ -2278,6 +2296,7 @@ return {
         RuinAnnouncement = { 32, 24 },
         RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },
+        RuinSpoken = { 48, 32 },
         RuinEvent = { 104, 88 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },

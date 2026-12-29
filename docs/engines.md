@@ -208,7 +208,7 @@ viewport.
 | Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `RuinIm` and scoped `RuinUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
-| Accessibility | The tree a screen reader reads, what changed in it, live regions' announcements, and the reader's actions ([Screen readers](#screen-readers)) |
+| Accessibility | The tree a screen reader reads, what changed in it, live regions' announcements, and the reader's actions ([Screen readers](#screen-readers)), or lines for [a voice of the game's own](#a-voice-of-the-games-own) |
 | Effects | Register custom C/C++ callbacks with typed CSS inputs; emit antialiased shapes with gradients, dashes and glow; register built-in lightning |
 
 Both front ends share one document, CSS, input and renderer. No Dear ImGui dependency is needed. Rust's typed
@@ -453,6 +453,26 @@ Unity's readers step from node to node, with no structure between, so the sample
 [`PageReader.cs`](../examples/unity/Packages/com.azazel-labs.ruin/Runtime/PageReader.cs) gives them less than the whole tree: a
 line of text once, whatever is bold in it, and a group only when it has a name. For an engine whose readers work that way too,
 it's the one to start from. The Unreal and macroquad samples don't hand it on yet.
+
+### A voice of the game's own
+
+No screen reader reads a game on a console, some engines don't hand a page to one, and many who could use one have none on.
+A narrator says what a screen reader would, as lines of text. What speaks them is yours: the engine's speech, the console's,
+or a service's.
+
+1. Make one with `ruin_narrator_new`, for each player who listens.
+2. After each `ruin_document_update`, call `ruin_narrator_update` with the document and the user. It gives the lines there are
+   to say since the last call, most often none: what the focus came to ("Sound, group, Music, slider, 70"), what the player
+   changed ("75", "checked"), the letters they typed, and what the page announces (`aria-live`, `role="alert"`).
+3. Say each `RuinSpoken`'s `text`. One whose `interrupts` is true cuts off what's being said, as the player has moved on; the
+   others wait for it to end. Its `language` is the page's `lang` there, to pick a voice by.
+4. Give the player two buttons, if you have them free: `ruin_narrator_read_focus` says again where they are, and
+   `ruin_narrator_read_page` reads the whole page. `ruin_narrator_set_follows_pointer` says what the mouse or a finger is on too.
+5. In another language, give it that language's words for its own, such as "button" and "checked", with
+   `ruin_narrator_set_word`. `ruin_narrator_words` lists them.
+
+A password's letters are never said. In Rust it's `ruin::Narrator`, and in C# [`Narrator`](csharp.md#a-voice-for-the-page).
+Let the player turn it on before anything has to be read, such as with a button that a voice names at the first start.
 
 ### Engine textures as images
 

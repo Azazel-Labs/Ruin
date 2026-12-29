@@ -35,6 +35,7 @@ TYPES = {
         ".AsGodotArray<Godot.Collections.Dictionary>()",
     ),
     "Transform3D": ("Transform3D", ".AsTransform3D()"),
+    "PackedStringArray": ("string[]", ".AsStringArray()"),
     "Option<Gd<Texture2D>>": ("Texture2D?", ".As<Texture2D>()"),
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),
 }

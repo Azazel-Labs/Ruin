@@ -567,18 +567,18 @@ fn texts(n: &AccessNode) -> [Option<&str>; 10] {
 
 /// Strings copied one after another into one buffer. Their views are made once they're all in, as the buffer moves
 /// while it grows.
-struct Strings<'a> {
+pub(crate) struct Strings<'a> {
     text: &'a mut String,
     ends: Vec<Option<usize>>,
 }
 
 impl<'a> Strings<'a> {
-    fn new(text: &'a mut String) -> Strings<'a> {
+    pub(crate) fn new(text: &'a mut String) -> Strings<'a> {
         text.clear();
         Strings { text, ends: Vec::new() }
     }
 
-    fn add(&mut self, s: Option<&str>) {
+    pub(crate) fn add(&mut self, s: Option<&str>) {
         self.ends.push(s.map(|s| {
             self.text.push_str(s);
             self.text.push('\0');
@@ -586,7 +586,7 @@ impl<'a> Strings<'a> {
         }));
     }
 
-    fn done(self) -> Views<'a> {
+    pub(crate) fn done(self) -> Views<'a> {
         Views {
             text: self.text,
             ends: self.ends.into_iter(),
@@ -596,14 +596,14 @@ impl<'a> Strings<'a> {
 }
 
 /// The views of [`Strings`], in the order they were added.
-struct Views<'a> {
+pub(crate) struct Views<'a> {
     text: &'a str,
     ends: std::vec::IntoIter<Option<usize>>,
     at: usize,
 }
 
 impl Views<'_> {
-    fn next(&mut self) -> RuinStr {
+    pub(crate) fn next(&mut self) -> RuinStr {
         match self.ends.next().flatten() {
             Some(end) => RuinStr::of_terminated(&self.text[std::mem::replace(&mut self.at, end)..end]),
             None => RuinStr::EMPTY,

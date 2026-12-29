@@ -15,8 +15,8 @@ use ruin::dom::NodeKind;
 use ruin::layout::Rect;
 use ruin::text::TextFields;
 use ruin::{
-    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind, Pointer,
-    Response, User, Viewport, WHEEL_LINE,
+    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, Narrator, NodeId, PadAxis, PadButton, PadKind,
+    Pointer, Response, Spoken, User, Viewport, WHEEL_LINE,
 };
 use ruin_capi::document::RuinDocument;
 
@@ -89,6 +89,10 @@ pub trait ViewBase {
     fn text_fields_from(&self) -> f32;
     fn text_fields_zoomed_from(&self) -> f32;
     fn text_fields_em(&self) -> f32;
+    /// Whether the game has a voice that's told what to say of the page.
+    fn reads_aloud(&self) -> bool;
+    /// A line for that voice, and whether it cuts off the one before: the C++ tells the game once the view is let go of.
+    fn said(&self, text: &str, interrupts: bool, language: &str);
     /// The game's textures for pictures (`SetImageTexture`) that are new or another size since the last call, or `all`
     /// of them: see [`textures::flush`].
     fn image_textures(&self, all: bool) -> String;
@@ -138,6 +142,9 @@ pub struct RuinView {
     data: PageData,
     /// Rust state: the elements the game draws itself.
     controls: Controls,
+    /// Rust state: what finds the lines to read aloud, and whether it did in the last frame.
+    narrator: Narrator,
+    reading: bool,
     /// Rust state: how many pages it has opened.
     opened: u64,
     /// Rust state: whether the C++ gives the page its values, from an object of the game's (`Bind`), and not `data`.
@@ -571,6 +578,14 @@ impl RuinView {
             page.inspector.frame(self, &mut page.doc, drawn, size, scale, changed);
         }
         self.set_cursor(cursor_shape(page.cursor()));
+        let read = self.reads_aloud();
+        if std::mem::replace(&mut self.reading, read) != read {
+            self.narrator.restart();
+        }
+        if read {
+            let lines = self.narrator.update(&page.doc, User::FIRST).to_vec();
+            self.say(&lines);
+        }
         self.page = Some(page);
     }
 
@@ -624,6 +639,28 @@ impl RuinView {
         self.page
             .as_mut()
             .map_or_else(Vec::new, |p| <[f32; 2]>::from(p.doc.take_look(User::FIRST)).into())
+    }
+
+    /// Says again what the player is on.
+    #[uoverride]
+    fn read_focus(&mut self) {
+        let Some(page) = &self.page else { return };
+        let lines = self.narrator.read_focus(&page.doc, User::FIRST).to_vec();
+        self.say(&lines);
+    }
+
+    /// Reads the whole page out.
+    #[uoverride]
+    fn read_page(&mut self) {
+        let Some(page) = &self.page else { return };
+        let lines = self.narrator.read_page(&page.doc, User::FIRST).to_vec();
+        self.say(&lines);
+    }
+
+    /// Gives one of the voice's own words in another language. Returns whether it has that word.
+    #[uoverride]
+    fn set_voice_word(&mut self, word: &str, to: &str) -> bool {
+        !matches!(self.narrator.set_word(word, to), ruin::Change::Failed(_))
     }
 
     /// Whether a finger pressed a touch control since the last call: for the phone's motor.
@@ -760,6 +797,13 @@ fn prepare(doc: &mut Document) {
 }
 
 impl RuinView {
+    /// Hands lines to the game's voice.
+    fn say(&self, lines: &[Spoken]) {
+        for l in lines {
+            self.said(&l.text, l.interrupts, l.language.as_deref().unwrap_or_default());
+        }
+    }
+
     /// Opens the page at `path`, and returns the one there was. `None` when it can't, which leaves that where it is.
     #[allow(clippy::option_option)]
     fn open(&mut self, path: &str) -> Option<Option<Box<Page>>> {

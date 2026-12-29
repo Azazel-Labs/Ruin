@@ -31,6 +31,8 @@ class UTextureRenderTarget2D;
 struct FRuinBinding;
 struct FRuinFrame;
 
+/** A line for a voice to say; whether it cuts off what's being said; and its language, such as pt-BR, or nothing. */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FRuinSpoken, const FString& /*Text*/, bool /*bInterrupts*/, const FString& /*Language*/);
 /** What a page calls when an element with `data-on-activated="buy(item.id)"` is activated, with its arguments' values. */
 DECLARE_DELEGATE_OneParam(FRuinHandler, const TArray<TSharedPtr<FJsonValue>>&);
 
@@ -195,6 +197,13 @@ public:
 	virtual TArray<float> LookedAround() { return {}; }
 	/** Whether a finger pressed one of the page's touch controls since the last call: shake the phone a little then. */
 	virtual bool TakeTouchTick() { return false; }
+	/** Says again what the player is on, for a button that asks "where am I?": OnSpoken has it after the next tick. */
+	virtual void ReadFocus() {}
+	/** Reads the whole page out from its top, the same way. */
+	virtual void ReadPage() {}
+	/** Says To in place of Word, one of the voice's own such as "button", for a page in another language. False when it has
+	 * no such word. */
+	virtual bool SetVoiceWord(const FString& Word, const FString& To) { return false; }
 	virtual bool WantsKeys() { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
@@ -223,6 +232,8 @@ public:
 	float TextFieldsFrom() const { return FieldsFrom; }
 	float TextFieldsZoomedFrom() const { return FieldsZoomedFrom; }
 	float TextFieldsEm() const { return FieldsEm; }
+	bool ReadsAloud() const { return bReadAloud; }
+	void Said(const FString& Text, bool bInterrupts, const FString& Language);
 	FString ImageTextures(bool bAll);
 	void TestTexture(const FString& Src, int32 Slot, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
@@ -302,6 +313,8 @@ public:
 	/** While you make the game, a page opens again when you save one of its files, with what the player did on it and the
 	 * values from SetData and its kin. Set its elements' texts, classes and the like again here. */
 	FSimpleMulticastDelegate OnReloaded;
+	/** What a screen reader would say of the page, a line at a time, for a voice of the game's own: see SetReadAloud. */
+	FRuinSpoken OnSpoken;
 	/** Runs the handlers called since the last time. What ticks the view does this, after each tick. */
 	void RunHandlers();
 
@@ -369,6 +382,12 @@ public:
 	 */
 	void SetFollowUserSettings(bool bEnabled) { bFollowUserSettings = bEnabled; }
 
+	/**
+	 * Whether OnSpoken is told what to say as the player uses the page: what the focus comes to, what they change and what
+	 * the page announces. For a player who has no screen reader. It isn't, unless you turn it on.
+	 */
+	void SetReadAloud(bool bEnabled) { bReadAloud = bEnabled; }
+
 	/** Game thread only. Set an immutable per-slot renderer snapshot (null removes it). Submitted frames keep
 	 * their own reference through graph execution and latest-frame replays. Rebuild mappings after loading a new document.
 	 * Slot 0 is the shown page; inspector and selftest slots are independent. */
@@ -414,6 +433,7 @@ private:
 	float FieldsFrom = 48.0f;
 	float FieldsZoomedFrom = 20.0f;
 	float FieldsEm = 64.0f;
+	bool bReadAloud = false;
 
 	/** The game's textures by the page's names for them; what the page was told of each, and its key in a frame. */
 	UPROPERTY(Transient)
@@ -435,6 +455,13 @@ private:
 
 	TMap<FString, FRuinHandler> Handlers;
 	TArray<TPair<FString, FString>> Called;
+	struct FLine
+	{
+		FString Text;
+		FString Language;
+		bool bInterrupts = false;
+	};
+	TArray<FLine> ToSay;
 	bool bReloaded = false;
 
 	void SendTouchPad(uint32 Held, const FVector2D& Left, const FVector2D& Right);

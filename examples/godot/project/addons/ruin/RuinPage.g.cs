@@ -144,6 +144,40 @@ public partial class RuinPage
         }
     }
 
+    private bool _readAloud = false;
+
+    /// <summary>
+    /// Read the page aloud, as a screen reader would, for a player who has none: what the focus comes to, what they change
+    /// and what the page announces. Godot's text to speech says it when the project has it on (Audio, General, Text to
+    /// Speech), and <see cref="Spoken"/> is emitted for a voice of the game's own either way.
+    /// </summary>
+    [Export]
+    public bool ReadAloud
+    {
+        get => _readAloud;
+        set
+        {
+            _readAloud = value;
+            _view?.Set(Native.ReadAloud, _readAloud);
+        }
+    }
+
+    private float _voiceRate = 1.0f;
+
+    /// <summary>
+    /// How fast Godot's voice reads, from 0.1 to 10: many who listen to a screen reader all day have it at 2 or more.
+    /// </summary>
+    [Export]
+    public float VoiceRate
+    {
+        get => _voiceRate;
+        set
+        {
+            _voiceRate = value;
+            _view?.Set(Native.VoiceRate, _voiceRate);
+        }
+    }
+
     /// <summary>
     /// A button or link was activated, by a click, a key or a gamepad. <paramref name="id"/> is the element's, empty when it has
     /// none.
@@ -203,6 +237,13 @@ public partial class RuinPage
     public delegate void SceneClickedEventHandler(string id, string node);
 
     /// <summary>
+    /// While <see cref="ReadAloud"/> is on: a line for a voice of the game's own to say. One that <paramref name="interrupts"/> cuts off what's being
+    /// said, and the others wait for it to end. <paramref name="language"/> is the page's there, such as <c>pt-BR</c>, or empty.
+    /// </summary>
+    [Signal]
+    public delegate void SpokenEventHandler(string text, bool interrupts, string language);
+
+    /// <summary>
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     /// </summary>
@@ -221,6 +262,31 @@ public partial class RuinPage
     /// </summary>
     public void ShowInspector(bool open) =>
         CallView(Native.ShowInspector, open);
+
+    /// <summary>
+    /// Says once more what the player is on and all it's in: for a button that asks "where am I?". Without <see cref="ReadAloud"/> too.
+    /// </summary>
+    public void ReadFocus() =>
+        CallView(Native.ReadFocus);
+
+    /// <summary>
+    /// Reads the whole page out from its top: for a button that does. Without <see cref="ReadAloud"/> too.
+    /// </summary>
+    public void ReadPage() =>
+        CallView(Native.ReadPage);
+
+    /// <summary>
+    /// Says <paramref name="to"/> in place of <paramref name="word"/>, one of the voice's own such as "button" or "checked", for a page in another language.
+    /// Returns whether it has that word: <see cref="GetVoiceWords"/> lists them.
+    /// </summary>
+    public bool SetVoiceWord(string word, string to) =>
+        CallView(Native.SetVoiceWord, word, to).AsBool();
+
+    /// <summary>
+    /// The voice's own words, in English.
+    /// </summary>
+    public string[] GetVoiceWords() =>
+        CallView(Native.GetVoiceWords).AsStringArray();
 
     /// <summary>
     /// Shows <paramref name="html"/> instead of the file, until <see cref="Page"/> is set again. Its links are read from <paramref name="folder"/>. Returns whether
@@ -509,6 +575,8 @@ public partial class RuinPage
         _touchHaptics = _view!.Get(Native.TouchHaptics).AsBool();
         _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
         _followUserSettings = _view!.Get(Native.FollowUserSettings).AsBool();
+        _readAloud = _view!.Get(Native.ReadAloud).AsBool();
+        _voiceRate = _view!.Get(Native.VoiceRate).AsSingle();
     }
 
     /// <summary>The names the extension has for its API.</summary>
@@ -522,8 +590,14 @@ public partial class RuinPage
         public static readonly StringName TouchHaptics = "touch_haptics";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
         public static readonly StringName FollowUserSettings = "follow_user_settings";
+        public static readonly StringName ReadAloud = "read_aloud";
+        public static readonly StringName VoiceRate = "voice_rate";
         public static readonly StringName Reload = "reload";
         public static readonly StringName ShowInspector = "show_inspector";
+        public static readonly StringName ReadFocus = "read_focus";
+        public static readonly StringName ReadPage = "read_page";
+        public static readonly StringName SetVoiceWord = "set_voice_word";
+        public static readonly StringName GetVoiceWords = "get_voice_words";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
         public static readonly StringName TakeLook = "take_look";

@@ -20,6 +20,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
   - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/PageReader.cs`: the page for screen readers (see [Screen readers](#screen-readers)).
+  - `Runtime/RuinVoice.cs`: the page read aloud (see [A voice of the game's own](#a-voice-of-the-games-own)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -297,6 +298,25 @@ value, and a table is its cells in order. A page in world space isn't read: its 
 
 In Unity's editor, tests find a page's nodes in its hierarchy (6000.7), and the C# bindings' tests press, step and choose through a
 stand-in for Unity's API. No reader has read it yet, nor has it run on a phone.
+
+## A voice of the game's own
+
+A player who has no screen reader can have the page read to them, and so can one on a platform that has none. Set `readAloud`
+on a `RuinOverlay` or a `RuinPanel`, and `Spoken` is raised with each line a reader would say: what the focus comes to, what
+the player changes, and what the page announces. Unity has no speech of its own, so the lines go to whichever voice your game
+has:
+
+```csharp
+overlay.readAloud = true;
+overlay.Spoken += line =>
+{
+    if (line.Interrupts) { voice.Stop(); }   // the player has moved on
+    voice.Queue(line.Text, line.Language);   // "pt-BR", or empty when the page doesn't say
+};
+```
+
+`ReadFocus()` says again where the player is, `ReadPage()` reads the page out, and
+`Narrator.SetWord("button", "Schaltfläche")` gives the voice's own words in another language.
 
 ## Testing
 

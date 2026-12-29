@@ -58,6 +58,10 @@ impl ViewBase for Host {
     fn text_fields_em(&self) -> f32 {
         ruin::text::FIELD_EM
     }
+    fn reads_aloud(&self) -> bool {
+        false
+    }
+    fn said(&self, _: &str, _: bool, _: &str) {}
     fn reads_blocks(&self) -> bool {
         false
     }
