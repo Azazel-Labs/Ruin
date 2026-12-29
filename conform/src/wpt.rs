@@ -62,8 +62,8 @@ fn table(font: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
 
 /// `font` with every glyph as wide as any other, nine sixteenths of an em (9 pixels at 16, about as wide as
 /// Consolas), and none moved for the one beside it: tests put columns of `monospace` text against boxes sized in `ch`,
-/// and lines of it in a window it has to fit. A mark that takes no room still
-/// takes none.
+/// and lines of it in a window it has to fit. Its letters are nine tenths as big, so that they fit too: what a test
+/// clips at some `ch` would cut a wider one. A mark that takes no room still takes none.
 fn monospaced(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
     let at = |tag| table(&font, tag);
@@ -72,7 +72,9 @@ fn monospaced(font: &[u8]) -> Vec<u8> {
     };
     // Kerning, under a name nothing reads.
     let kerning = at(b"GPOS");
-    let wide = u16_at(&font, head.1 + 18) / 16 * 9;
+    let em = u16_at(&font, head.1 + 18) / 144 * 160;
+    font[head.1 + 18..head.1 + 20].copy_from_slice(&em.to_be_bytes());
+    let wide = em / 16 * 9;
     for i in 0..usize::from(u16_at(&font, hhea.1 + 34)) {
         let advance = hmtx.1 + i * 4;
         if u16_at(&font, advance) != 0 {
