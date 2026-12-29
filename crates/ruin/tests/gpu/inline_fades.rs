@@ -79,3 +79,45 @@ fn inline_opacity_matches_the_cpu_reference() {
     }
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
 }
+
+/// However many fades a box is in, one in another, the outermost counts on the GPU too: the shader's walk out through them
+/// has a limit, for a graphics card that never ends it otherwise, and no page may get there.
+#[test]
+fn a_box_in_a_great_many_fades_has_them_all() {
+    // Styles, layout and paint each go into a page by calling themselves, which takes more stack than a test has.
+    let deep = std::thread::Builder::new().stack_size(256 << 20).spawn(many_fades);
+    deep.unwrap().join().unwrap();
+}
+
+fn many_fades() {
+    const DEEP: usize = 1500;
+    let Some(mut gpu) = gpu() else { return };
+    let html = format!(
+        r#"<html><head><style>
+            body {{ margin: 0; background: white }}
+            #out {{ opacity: 0.5 }}
+            .f {{ opacity: 0.9999 }}
+            #box {{ width: 40px; height: 40px; background: #c00 }}
+        </style></head><body><div id="out">{}<div id="box"></div>{}</div></body></html>"#,
+        r#"<div class="f">"#.repeat(DEEP),
+        "</div>".repeat(DEEP),
+    );
+    let view = Viewport {
+        width: 60.0,
+        height: 60.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("deep-fades.html", &html);
+    let list = doc.frame(view).display_list;
+    let found = gpu
+        .renderer
+        .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    // Half of red, less what the rest take, over white.
+    let left = 0.5 * 0.9999f32.powi(DEEP as i32);
+    let green = (255.0 * (1.0 - left)).round();
+    let at = &found.pixels[(20 * 60 + 20) * 4..][..4];
+    assert!(
+        (f32::from(at[1]) - green).abs() <= 2.0,
+        "{at:?}, and its green should be {green}"
+    );
+}

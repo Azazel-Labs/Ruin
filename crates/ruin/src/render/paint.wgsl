@@ -1035,11 +1035,12 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     // this shader with a call for each.
     //
     // It ends by itself, after a turn for each: the count is for GitHub's Intel Macs, whose graphics card is a virtual one.
-    // Without it that card hung here in some in-world pages, and drew nothing from then on.
+    // Without one that card hung here in some in-world pages, and drew nothing from then on. How high it goes makes no
+    // difference there, so it's one no page gets to, as each turn has a record of its own.
     var following = follows;
     var fade = ruin_clip(inst.head.y).alpha;
     var alpha = 1.0;
-    for (var turn = 0u; turn < 1024u; turn++) {
+    for (var turn = 0u; turn < 0xffffffffu; turn++) {
         let fades = following == 0u;
         if fades && (fade == 0u || alpha <= 0.0) { break; }
         let binding_index = following;

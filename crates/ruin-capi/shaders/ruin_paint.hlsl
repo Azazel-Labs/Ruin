@@ -2291,7 +2291,7 @@ Varyings ruin_vertex(uint vi_1, Instance inst_1)
         }
         loop_init_4 = false;
         uint _e118 = turn;
-        if (_e118 < 1024u) {
+        if (_e118 < 4294967295u) {
         } else {
             break;
         }
