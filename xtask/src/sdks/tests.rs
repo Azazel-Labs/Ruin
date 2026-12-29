@@ -90,6 +90,7 @@ fn versions_in_files_are_found() {
         ("unity", "6000."),
         ("unreal", "5."),
         ("mgba", "0."),
+        ("melonds", "1."),
         ("openharmony-ability", "1."),
     ] {
         let version = tool(name).unwrap().wanted(root()).unwrap();

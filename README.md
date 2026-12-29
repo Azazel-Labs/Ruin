@@ -108,7 +108,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 👓 **Smart glasses** | [Meta Ray-Ban Display and the Even Realities G2](examples/glasses/README.md), in thin lines of light with nothing behind them, by a swipe and a pinch or a tap |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
-| 👾 **Handheld consoles** | [Nintendo 3DS](examples/3ds/README.md), with a page on each screen and real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
+| 👾 **Handheld consoles** | [Nintendo DS](examples/nds/README.md), with a page on each screen and a stylus, [Nintendo 3DS](examples/3ds/README.md), with real depth in the top one, [PS Vita](examples/vita/README.md), by touch and by button, [PSP](examples/psp/README.md), and [Anbernic's and others that run Linux](examples/handheld/README.md), by their buttons, with no desktop and no GPU |
 | 🎛️ **Stream Deck** | [One page behind all of its keys](examples/streamdeck/README.md), so what's on it goes on from key to key, sent over USB only where it changed |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [Analogue Pocket](examples/pocket/README.md), [ESP32](examples/esp32/README.md), [Raspberry Pi Pico](examples/pico/README.md), [Flipper Zero](examples/flipper/README.md), [Pebble](examples/pebble/README.md), [TI-89](examples/calculator/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
@@ -363,6 +363,9 @@ need it, builds from source, and puts the plugin where the engine looks.
 - **Stream Deck:** one page behind all fifteen keys, with what's between them hidden, sent over USB only where it changed. It
   runs with a virtual one that Linux believes is plugged in, and hasn't run on a real one yet
   ([example](examples/streamdeck/README.md)).
+- **Nintendo DS:** a xylophone with a page on each screen, tapped by stylus, its pages [compiled ahead of
+  time](examples/small/README.md) into 277 KB. An emulator plays it every night, both pictures and sound, and it hasn't run
+  on the console itself yet ([example](examples/nds/README.md)).
 - **Nintendo 3DS:** the whole of Ruin, drawn on the CPU and put on both screens by the console's graphics chip, the top one
   with depth. An emulator plays it every night, and it hasn't run on the console itself yet
   ([example](examples/3ds/README.md)).
@@ -497,7 +500,9 @@ simulator, or for Meta's glasses and Cloud Phone in Chrome at their size:
 <td><a href="examples/vita/README.md"><img src="examples/vita/voyages.webp" width="480" alt="A row of postcards on the console's screen in the emulator: a finger swipes through them, a voyage is stamped SAILED, and the D-pad goes on to a market on a raft"></a><br>
 <b>PS Vita</b></td>
 </tr>
-<tr><td colspan="2"><a href="examples/psp/README.md"><img src="examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
+<tr><td align="center"><a href="examples/nds/README.md"><img src="examples/nds/xylophone.webp" width="230" alt="A toy xylophone on both screens in the emulator: a stylus taps notes into a grid on the lower one, and the bars on the upper one flash as they play them, faster and faster"></a><br>
+<b>Nintendo DS</b></td>
+<td><a href="examples/psp/README.md"><img src="examples/psp/market.webp" width="480" alt="A night market on the console's screen in the emulator: dumplings are bought at the food stall, a paper kite at the next one, and a comet jar and a paper fox among the charms"></a><br>
 <b>Sony PSP</b></td>
 </tr>
 </table>
@@ -757,17 +762,18 @@ places? Click it and say how it went:
 </tr>
 <tr>
 <td rowspan="2"><b>👾 Handheld consoles</b></td>
+<td nowrap>Nintendo DS<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%20DS&amp;place=Nintendo%20DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds-dark.svg"><img alt="Rating for Nintendo DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/nds.svg"></picture></a></td>
 <td nowrap>Nintendo 3DS<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Nintendo%203DS&amp;place=Nintendo%203DS"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds-dark.svg"><img alt="Rating for Nintendo 3DS" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/3ds.svg"></picture></a></td>
 <td nowrap>PS Vita<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20PS%20Vita&amp;place=PS%20Vita"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita-dark.svg"><img alt="Rating for PS Vita" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/vita.svg"></picture></a></td>
-<td nowrap>Sony PSP<br>
-<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 </tr>
 <tr>
+<td nowrap>Sony PSP<br>
+<a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Sony%20PSP&amp;place=Sony%20PSP"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp-dark.svg"><img alt="Rating for Sony PSP" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/psp.svg"></picture></a></td>
 <td nowrap>Linux retro handheld<br>
 <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Linux%20retro%20handheld&amp;place=Linux%20retro%20handheld"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld-dark.svg"><img alt="Rating for Linux retro handheld" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/handheld.svg"></picture></a></td>
-<td></td>
 <td></td>
 </tr>
 <tr>

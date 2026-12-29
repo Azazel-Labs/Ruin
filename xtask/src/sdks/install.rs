@@ -224,6 +224,7 @@ fn vendor(tool: &'static Tool) -> &'static str {
 fn own_vendor(name: &str) -> &'static str {
     match name {
         "mgba" => "github.com/mgba-emu, then built here",
+        "melonds" => "github.com/melonDS-emu, then built here",
         "pebble-tool" => "pypi.org, by uv",
         "openharmony-sdk" => "github.com/openharmony-rs",
         "openharmony-ability" => "github.com/harmony-contrib",
@@ -389,6 +390,11 @@ fn own(places: &Places, name: &str, version: &str, to: &Path, options: &Options)
             cmd = Command::new("bash");
             cmd.arg(places.root.join("examples").join("gba").join("mgba.sh"))
                 .env("MGBA", to);
+        }
+        "melonds" => {
+            cmd = Command::new("bash");
+            cmd.arg(places.root.join("examples").join("nds").join("melonds.sh"))
+                .env("MELONDS", to);
         }
         "pebble-tool" => {
             cmd = Command::new("uv");

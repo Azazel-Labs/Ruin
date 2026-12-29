@@ -264,6 +264,7 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         ]],
         NONE,
     ),
+    platform("nds", "Nintendo DS", &[&["rust-for-gba"]], &["melonds"]),
     platform("3ds", "Nintendo 3DS", &[&["rust-for-gba", "devkitarm"]], &["azahar"]),
     platform(
         "vita",
@@ -386,7 +387,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rust-for-gba",
-        title: "The Rust that the samples for the Game Boy Advance and the Nintendo 3DS build with",
+        title: "The Rust that the samples for the Game Boy Advance, the Nintendo DS and the 3DS build with",
         version: Version::Is("1.100.0"),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
@@ -837,6 +838,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 120,
         found_by: FoundBy::Folder("MGBA"),
         newest: Newest::LeadsTo("https://github.com/mgba-emu/mgba/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "melonds",
+        title: "melonDS, the Nintendo DS emulator, built from its source",
+        version: Version::In("examples/nds/melonds.sh", "\nversion="),
+        how: How::Own(&[MAC, LINUX], 40_000_000),
+        by_hand: &[(
+            WINDOWS,
+            "With CMake and WinLibs' gcc, run examples/nds/melonds.sh in Git's Bash, and set MELONDS to where it is",
+        )],
+        disk: 200,
+        found_by: FoundBy::Folder("MELONDS"),
+        newest: Newest::LeadsTo("https://github.com/melonDS-emu/melonDS/releases/latest"),
         ..TOOL
     },
     Tool {

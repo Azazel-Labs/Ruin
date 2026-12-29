@@ -74,6 +74,7 @@ impl Places {
         let version = match tool.name {
             "java" => return java(&at.join("bin").join(exe("java"))),
             "mgba" => mgba(&at)?,
+            "melonds" => melonds(&at)?,
             "openfpga-sdk" => openfpga(&at)?,
             "openharmony-sdk" => openharmony::sdk(&at)?,
             "playdate-sdk" => playdate(&at)?,
@@ -89,6 +90,7 @@ impl Places {
         let How::Archive { program, .. } = tool.how else {
             let version: fn(&Path) -> Option<String> = match tool.name {
                 "mgba" => mgba,
+                "melonds" => melonds,
                 "openharmony-sdk" => openharmony::sdk,
                 "openharmony-ability" => openharmony::ability,
                 _ => return vec![],
@@ -223,6 +225,7 @@ impl Places {
                 found(says(&at)?, at)
             }
             "mgba"
+            | "melonds"
             | "godot"
             | "openfpga-sdk"
             | "linux-screen"
@@ -349,6 +352,18 @@ fn mgba(dir: &Path) -> Option<String> {
     dir.join("build").join("libmgba.a").is_file().then_some(())?;
     let changes = std::fs::read_to_string(dir.join("src").join("CHANGES")).ok()?;
     Some(number(changes.split(':').next()?))
+}
+
+fn melonds(dir: &Path) -> Option<String> {
+    dir.join("build")
+        .join("src")
+        .join("libcore.a")
+        .is_file()
+        .then_some(())?;
+    let project = std::fs::read_to_string(dir.join("src").join("CMakeLists.txt")).ok()?;
+    Some(number(
+        project.split_once("project(melonDS")?.1.split_once("VERSION ")?.1,
+    ))
 }
 
 /// Where Unreal Engines may be: where the launcher puts them, and where Windows' registry says.

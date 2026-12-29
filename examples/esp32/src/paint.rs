@@ -1,29 +1,34 @@
-//! Draws the page in the display's colors, five bits of red, six of green and five of blue, a strip at a time. It uses
-//! whole numbers only, as the ESP32-C3 has no floating point of its own. The Raspberry Pi Pico's and the Analogue Pocket's
-//! samples draw with it too.
-use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
+//! Draws the page in the display's colors, 16 bits of them, a strip at a time. It uses whole numbers only, as the ESP32-C3
+//! has no floating point of its own. The samples for the Raspberry Pi Pico, the Analogue Pocket and the Nintendo DS draw
+//! with it too.
+use super::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
 use ruin_small::{Area, Compiled, Page, St, lines};
 
 pub const W: i32 = Ui::WIDTH;
 pub const H: i32 = Ui::HEIGHT;
 pub const SCREEN: Area = Area([0, 0, W, H]);
 
+/// Whether the page has the Nintendo DS's colors: five bits each of blue, green and red, and above them one that's 1 where
+/// a pixel shows. Else they're what most displays take: red, green and blue, with six bits of green.
+const BGR: bool = CLEAR as i64 == 0x8000;
+const SHOWN: u16 = if BGR { 0x8000 } else { 0 };
+
 /// `color` over `p`, covering `part` of 15.
 fn blend(p: &mut u16, color: Color, part: u8) {
     // Green moves up out of the way, so that the three are mixed at once, in 32 parts.
-    const SPREAD: u32 = 0x07e0_f81f;
+    const SPREAD: u32 = if BGR { 0x03e0_7c1f } else { 0x07e0_f81f };
     let spread = |c: u32| (c | c << 16) & SPREAD;
     let part = (part as u32 * 34 + 8) >> 4;
     let under = spread(*p as u32);
     let mixed = under.wrapping_add(spread(color as u32).wrapping_sub(under).wrapping_mul(part) >> 5) & SPREAD;
-    *p = (mixed | mixed >> 16) as u16;
+    *p = (mixed | mixed >> 16) as u16 | SHOWN;
 }
 
 /// Colors a pixel that's covered by `part` of 15.
 fn put(p: &mut u16, color: Color, part: u8) {
     match part {
         0 => {}
-        15 => *p = color as u16,
+        15 => *p = color as u16 | SHOWN,
         _ => blend(p, color, part),
     }
 }
@@ -71,7 +76,7 @@ pub fn shape(canvas: &mut Canvas, clip: Area, Area([l, t, r, b]): Area, radius: 
         }
         let (a, b) = ((l + inset).max(x0), (r - inset).min(x1));
         if a < b {
-            fill(&mut row[(a - x0) as usize..(b - x0) as usize], color as u16);
+            fill(&mut row[(a - x0) as usize..(b - x0) as usize], color as u16 | SHOWN);
         }
     }
 }
@@ -118,15 +123,15 @@ pub fn draw(page: &Page<Ui>, canvas: &mut Canvas) {
         if clip.is_empty() {
             continue;
         }
+        // Letters may reach a little past their line.
+        let Area([l, t, r, b]) = area;
+        if Area([l - 4, t - 8, r + 4, b + 8]).and(clip).is_empty() {
+            continue;
+        }
         if let Some(st) = page.style(i) {
             if (st.bg != CLEAR || st.border != [0; 4]) && !area.and(clip).is_empty() {
                 rect(canvas, clip, area, st);
             }
-            continue;
-        }
-        // Letters may reach a little past their line.
-        let Area([l, t, r, b]) = area;
-        if Area([l - 4, t - 8, r + 4, b + 8]).and(clip).is_empty() {
             continue;
         }
         let st = page.style(page.owner[i] as usize).unwrap();

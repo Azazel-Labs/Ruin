@@ -1,0 +1,38 @@
+<style>
+  body { margin: 0; width: 256px; height: 192px; display: flex; flex-direction: column; justify-content: space-between;
+    box-sizing: border-box; padding: 12px 14px 14px 14px; background: #fff6de; color: #3a2a1c; font: 12px/16px Inter;
+    font-feature-settings: "calt" 0, "liga" 0 }
+  .head { display: flex; justify-content: space-between; align-items: center; height: 26px; flex-shrink: 0 }
+  .name { display: flex; font-size: 20px; font-weight: 700; line-height: 26px }
+  .beats { display: flex; gap: 5px }
+  .beat { width: 9px; height: 9px; flex-shrink: 0; border-radius: 4px; background: #e3d3ae }
+  .now { background: #3a2a1c }
+  /* The instrument's bars, from the low C, the longest, up. They have the colors of the grid's rows. */
+  .bars { display: flex; justify-content: space-between; align-items: center; height: 134px; flex-shrink: 0 }
+  .bar { display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box;
+    width: 25px; flex-shrink: 0; padding: 7px 0; border: 3px solid #fff6de; border-radius: 9px; color: #ffffff }
+  .pin { width: 7px; height: 7px; flex-shrink: 0; border-radius: 3px; background: #fff6de }
+  .note { display: flex; justify-content: center; width: 19px; height: 18px; flex-shrink: 0; font-size: 14px; font-weight: 700;
+    line-height: 18px }
+  .b1 { height: 134px; background: #dc4238 } .b2 { height: 127px; background: #ec7a1c }
+  .b3 { height: 120px; background: #e0aa12 } .b4 { height: 113px; background: #5fab35 }
+  .b5 { height: 106px; background: #1fa08d } .b6 { height: 99px; background: #2b8fd6 }
+  .b7 { height: 92px; background: #5b62cf } .b8 { height: 85px; background: #a04fb5 }
+  .hit { border-color: #3a2a1c; background: #ffffff; color: #3a2a1c }
+</style>
+<body>
+  <div class="head">
+    <div class="name">Xylophone</div>
+    <div class="beats" id="beats"><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div><div class="beat" data-alt="beat now"></div></div>
+  </div>
+  <div class="bars" id="bars">
+    <div class="bar b1" data-alt="bar b1 hit"><div class="pin"></div><div class="note">C</div><div class="pin"></div></div>
+    <div class="bar b2" data-alt="bar b2 hit"><div class="pin"></div><div class="note">D</div><div class="pin"></div></div>
+    <div class="bar b3" data-alt="bar b3 hit"><div class="pin"></div><div class="note">E</div><div class="pin"></div></div>
+    <div class="bar b4" data-alt="bar b4 hit"><div class="pin"></div><div class="note">F</div><div class="pin"></div></div>
+    <div class="bar b5" data-alt="bar b5 hit"><div class="pin"></div><div class="note">G</div><div class="pin"></div></div>
+    <div class="bar b6" data-alt="bar b6 hit"><div class="pin"></div><div class="note">A</div><div class="pin"></div></div>
+    <div class="bar b7" data-alt="bar b7 hit"><div class="pin"></div><div class="note">B</div><div class="pin"></div></div>
+    <div class="bar b8" data-alt="bar b8 hit"><div class="pin"></div><div class="note">C</div><div class="pin"></div></div>
+  </div>
+</body>

@@ -754,7 +754,7 @@ What goes over the link:
    and put it all back. What the app changed itself since is left as it is. An app can turn this down
    (`Device::set_read_only`).
 
-**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89)
+**Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, Nintendo DS, ESP32, Raspberry Pi Pico, Flipper Zero, Pebble, TI-89)
 have no `Document`, so no `FrameCapture` either. They have a small module of their own, which says where the boxes are,
 which of them were drawn again and why, how long that took, and what's on the screen: `ruin_small::inspect` on the
 device, 4 KB of the Playdate's program, and
