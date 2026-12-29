@@ -13,6 +13,15 @@ const AXES: [&str; 4] = ["x", "y", "z", "w"];
 
 impl Ui<'_> {
     /// A switch for `value`, which a click turns over.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut snap = true;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.toggle("Snap to grid", &mut snap);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn toggle(&mut self, label: &str, value: &mut bool) -> Response {
         let s = self.widget(Kind::Toggle, Some(label));
@@ -28,6 +37,16 @@ impl Ui<'_> {
     /// A number field for `value`: dragged sideways, it scrubs the value by `spec.speed` a pixel (Shift ten times
     /// as fast, Alt a tenth); clicked, or Enter on it, it's a text field to type a value in, which Enter or
     /// leaving it sets and Escape drops.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::DragSpec;
+    /// # let mut speed = 4.5;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.drag("Speed", &mut speed, DragSpec::default().range(0.0, 20.0).speed(0.1).decimals(1));
+    /// # });
+    /// ```
     #[track_caller]
     pub fn drag(&mut self, label: &str, value: &mut f32, spec: DragSpec) -> Response {
         let (r, v) = self.drag_field(label, f64::from(*value), spec, None);
@@ -55,6 +74,16 @@ impl Ui<'_> {
     }
 
     /// Three number fields side by side, x, y and z.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::DragSpec;
+    /// # let mut position = [0.0, 1.8, -4.0];
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.vec3("Position", &mut position, DragSpec::default());
+    /// # });
+    /// ```
     #[track_caller]
     pub fn vec3(&mut self, label: &str, value: &mut [f32; 3], spec: DragSpec) -> Response {
         self.vector(label, value, spec)
@@ -176,6 +205,23 @@ impl Ui<'_> {
 
     /// A picker showing `preview`, which a click opens: `build` builds its popup's choices (with [`Ui::option`])
     /// while it's open. Choosing one, a press outside or Escape closes it. Returns what `build` did, if it ran.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::Selected;
+    /// # let mut size = 12;
+    /// # im.frame(&mut doc, |ui| {
+    /// let preview = format!("{size} px");
+    /// ui.combo_with("Text size", &preview, |ui| {
+    ///     for option in [10, 12, 14, 18] {
+    ///         if ui.option(&format!("{option} px"), Selected::when(option == size)).clicked() {
+    ///             size = option;
+    ///         }
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo_with<R>(&mut self, label: &str, preview: &str, build: impl FnOnce(&mut Self) -> R) -> Option<R> {
         self.popup_inner(Kind::Combo, label, preview, build).1
@@ -183,12 +229,33 @@ impl Ui<'_> {
 
     /// A picker of `items`, setting `current` to the index of the one chosen. Past [`SEARCH_FROM`] items, its
     /// popup starts with a search box that filters them.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut screen = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// let screens = ["Main screen", "TV", "Projector"];
+    /// ui.combo("Show on", &mut screen, &screens); // `screen` is the index of the one chosen
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo<S: AsRef<str>>(&mut self, label: &str, current: &mut usize, items: &[S]) -> Response {
         self.combo_items(label, current, items.len(), |i| items[i].as_ref())
     }
 
     /// A picker of an enum's values (or any `Copy` values), each with its name in `options`.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # im.frame(&mut doc, |ui| {
+    /// #[derive(Clone, Copy, PartialEq)]
+    /// enum Mode { Windowed, Fullscreen }
+    /// let mut mode = Mode::Windowed; // kept by your app between frames
+    /// ui.combo_enum("Mode", &mut mode, &[(Mode::Windowed, "Windowed"), (Mode::Fullscreen, "Fullscreen")]);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo_enum<T: Copy + PartialEq>(&mut self, label: &str, value: &mut T, options: &[(T, &str)]) -> Response {
         let mut i = options.iter().position(|(v, _)| v == value).unwrap_or(usize::MAX);
@@ -328,6 +395,20 @@ impl Ui<'_> {
     }
 
     /// A search or filter box for `value`, showing `hint` while it's empty.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut find = String::new();
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.search("Find an item", &mut find);
+    /// for item in ["Sword", "Shield", "Potion"] {
+    ///     if item.to_lowercase().contains(&find.to_lowercase()) {
+    ///         ui.text(item);
+    ///     }
+    /// }
+    /// # });
+    /// ```
     #[track_caller]
     pub fn search(&mut self, hint: &str, value: &mut String) -> Response {
         let (s, changed) = self.search_box(hint, value);

@@ -11,6 +11,25 @@ use crate::widgets::{Reply, Ui};
 impl Ui {
     /// A menu bar: build its [`Ui::menu`]s in it. One opens with a click, and while it's open, moving the pointer
     /// over another opens that one instead; choosing an item, a press outside or Escape closes it.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let (grid, quit) = (ui.var(true), ui.var(false));
+    /// ui! { &mut ui, &mut doc, app; [grid, quit]
+    ///     menu_bar() {
+    ///         menu("File") {
+    ///             menu("Open recent") { menu_item("harbor.map", "") } // a submenu
+    ///             separator()
+    ///             menu_item("Quit", "Ctrl+Q") => quit.set(true)
+    ///         }
+    ///         menu("View") { menu_check("Grid", "Ctrl+G", grid) }
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn menu_bar(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::MENU_BAR).node
@@ -136,6 +155,21 @@ impl Ui {
 
     /// A menu requested by right click, Context Menu or Shift+F10 on element `on`: returns its
     /// popup, put in `parent`, to build its items in.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let dropped = ui.var(false);
+    /// ui! { &mut ui, &mut doc, app; [dropped]
+    ///     sword @ button("Sword")
+    ///     context_menu(sword) {
+    ///         menu_item("Drop", "") => dropped.set(true)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn context_menu(&mut self, doc: &mut Document, parent: NodeId, on: NodeId) -> NodeId {
         let made = self.component(doc, parent, &c::POPUP);

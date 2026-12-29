@@ -19,6 +19,25 @@ ruin_css::when!(TreeNode: Leaf else Branch);
 impl Ui<'_> {
     /// A tree view: its [`Ui::tree_item`]s, one under another however deep. The arrow keys move through its rows
     /// and open and close them; Home and End go to the first and last.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::{Selected, TreeNode};
+    /// # let mut chosen = "World";
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.tree_view("scene", |ui| {
+    ///     let world = ui.default_open().tree_item("World", Selected::when(chosen == "World"), TreeNode::Branch, |ui| {
+    ///         if ui.tree_item("Sun", Selected::when(chosen == "Sun"), TreeNode::Leaf, |_| {}).clicked() {
+    ///             chosen = "Sun";
+    ///         }
+    ///     });
+    ///     if world.clicked() {
+    ///         chosen = "World";
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn tree_view<R>(&mut self, id: &str, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::TreeView, Some(id));

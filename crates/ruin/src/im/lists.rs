@@ -15,6 +15,15 @@ type ListKey = (Key, bool, Option<usize>);
 impl Ui<'_> {
     /// A list box of `items`, setting `current` to the index of the one clicked, or that Up, Down, Home or End
     /// moves to; none is chosen while `current` is past the end.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut level = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.list_box("Level", &mut level, &["Harbor", "Old town", "Lighthouse"]);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn list_box<S: AsRef<str>>(&mut self, label: &str, current: &mut usize, items: &[S]) -> Response {
         let start = *current;
@@ -112,6 +121,33 @@ impl Ui<'_> {
     /// heading sets `sort` (sort the rows by it before the next frame), dragging a heading's edge sets its
     /// column's width, and a press on a row, or on what's in its cells, sets `selected`. Give it a
     /// height (it fills a panel's body); the columns scroll sideways when they're wider than it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::{Column, Sort};
+    /// # let mut columns = vec![Column::new("Name", 160.0), Column::new("Score", 80.0)];
+    /// # let (mut sort, mut selected) = (Sort::default(), None);
+    /// # im.frame(&mut doc, |ui| {
+    /// // Your app keeps `columns: Vec<Column>`, `sort: Sort` and `selected: Option<usize>` between frames.
+    /// let mut players = vec![("Ada", 120), ("Bo", 95), ("Cy", 180)];
+    /// match sort.column {
+    ///     Some(0) => players.sort_by_key(|p| p.0),
+    ///     Some(_) => players.sort_by_key(|p| p.1),
+    ///     None => {}
+    /// }
+    /// if sort.descending {
+    ///     players.reverse();
+    /// }
+    /// ui.table("scores", &mut columns, &mut sort, players.len(), &mut selected, |ui, row, column| {
+    ///     let (name, score) = players[row];
+    ///     match column {
+    ///         0 => ui.text(name),
+    ///         _ => ui.text(score),
+    ///     };
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn table(
         &mut self,

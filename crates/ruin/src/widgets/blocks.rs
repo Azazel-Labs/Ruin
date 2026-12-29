@@ -144,6 +144,20 @@ impl Ui {
 
     /// Builds `build` into `parent` while `cond` returns true, and takes what it built away while it returns false.
     /// `build` is given the UI, the page and `parent`; it runs again each time `cond` turns true.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let health = ui.var(12);
+    /// ui! { &mut ui, &mut doc, app; [health]
+    ///     if health.get() < 20 {
+    ///         p.warning { "Find a healer!" }
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn show_if(
         &mut self,
@@ -176,6 +190,22 @@ impl Ui {
     /// whose key is still there is kept (moved to its item's place, its item's value set), and the others are
     /// built or taken away. `row` is given the UI, the page, `parent` and the row's item as a value the row's
     /// widgets follow.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// #[derive(Clone, PartialEq)]
+    /// struct Player { id: u32, name: String }
+    /// let players = ui.var(vec![Player { id: 1, name: "Ada".into() }]);
+    /// ui! { &mut ui, &mut doc, app; [players]
+    ///     for player in players by player.id { // the id tells rows apart when the list changes
+    ///         text("{}", player.get().name)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn each<T, K>(
         &mut self,

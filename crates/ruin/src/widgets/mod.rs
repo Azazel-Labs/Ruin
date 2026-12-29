@@ -434,6 +434,10 @@ pub(crate) type Grab = Option<((f32, f32), (f32, f32))>;
 
 /// A tree of widgets mounted on an element of a page. Build it with its methods (or [`ui!`]), and call
 /// [`Ui::update`] once a frame, before the page's update.
+///
+/// The methods' examples are written with [`ui!`], which calls them for you and clones the values a closure reads:
+/// `button("Mute") => muted.set(true)` is
+/// `ui.button(&mut doc, parent, "Mute", { let muted = muted.clone(); move |_| muted.set(true) })`.
 pub struct Ui {
     binds: Bindings,
     kit: Kit,

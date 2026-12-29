@@ -15,6 +15,18 @@ impl Ui {
     // Widgets.
 
     /// A paragraph showing what `text` returns, kept in step with the values it reads.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let score = ui.var(0);
+    /// ui! { &mut ui, &mut doc, app; [score]
+    ///     text("{} points", score.get()) // shown again when `score` changes
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn text<D: Display>(
         &mut self,
@@ -49,6 +61,18 @@ impl Ui {
     }
 
     /// A button that runs `click` when it's activated.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let gold = ui.var(25);
+    /// ui! { &mut ui, &mut doc, app; [gold]
+    ///     button("Buy a sword") => gold.set(gold.get() - 10)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn button(
         &mut self,
@@ -64,6 +88,18 @@ impl Ui {
     }
 
     /// A checkbox showing `value`, which a click flips.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let muted = ui.var(false);
+    /// ui! { &mut ui, &mut doc, app; [muted]
+    ///     checkbox("Muted", muted)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn checkbox(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::CHECKBOX);
@@ -76,6 +112,21 @@ impl Ui {
     }
 
     /// A radio button, chosen while `value` is `this`; a click makes it so.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// #[derive(Clone, PartialEq)]
+    /// enum Level { Easy, Hard }
+    /// let level = ui.var(Level::Easy);
+    /// ui! { &mut ui, &mut doc, app; [level]
+    ///     radio("Easy", level, Level::Easy)
+    ///     radio("Hard", level, Level::Hard)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn radio<T: Clone + PartialEq + 'static>(
         &mut self,
@@ -96,6 +147,19 @@ impl Ui {
 
     /// A slider showing `value` in `range`, which a press or a drag on its track sets, and the arrow keys, Page Up and
     /// Down, Home and End while it has the focus.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let volume = ui.var(0.5);
+    /// ui! { &mut ui, &mut doc, app; [volume]
+    ///     slider("Volume", volume, 0.0..=1.0)
+    ///     text("{:.0}%", volume.get() * 100.0)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn slider(
         &mut self,
@@ -161,6 +225,18 @@ impl Ui {
     }
 
     /// A progress bar, what `fraction` returns (0 to 1) of the way along.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let loaded = ui.var(3.0);
+    /// ui! { &mut ui, &mut doc, app; [loaded]
+    ///     progress(loaded.get() / 12.0)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn progress(
         &mut self,
@@ -184,6 +260,19 @@ impl Ui {
     }
 
     /// A labeled text field bound to `value` both ways.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let name = ui.var(String::from("Ada"));
+    /// ui! { &mut ui, &mut doc, app; [name]
+    ///     field("Your name", name)
+    ///     text("Hello {}", name.get()) // follows each letter typed
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn field(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<String>) -> NodeId {
         self.text_field(doc, parent, label, value, &c::FIELD)
@@ -242,6 +331,21 @@ impl Ui {
     }
 
     /// A container of children side by side: returns it, to build them in.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let open = ui.var(true);
+    /// ui! { &mut ui, &mut doc, app; [open]
+    ///     row() {
+    ///         button("Save")
+    ///         button("Cancel") => open.set(false)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn row(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
         self.component(doc, parent, &c::ROW).node
@@ -260,6 +364,20 @@ impl Ui {
     }
 
     /// A window titled `title`, dragged by its title bar: returns its body, to build its content in.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let volume = ui.var(0.5);
+    /// ui! { &mut ui, &mut doc, app; [volume]
+    ///     window("Settings") {
+    ///         slider("Volume", volume, 0.0..=1.0)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn window(&mut self, doc: &mut Document, parent: NodeId, title: &str) -> NodeId {
         let made = self.component(doc, parent, &c::WINDOW);
@@ -297,6 +415,20 @@ impl Ui {
 
     /// A section with a header that opens and closes it, open while `open` is: returns its content, to build it
     /// in (it's built once, and shown while open).
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let (more, fov) = (ui.var(false), ui.var(90.0));
+    /// ui! { &mut ui, &mut doc, app; [more, fov]
+    ///     collapse("Advanced", more) {
+    ///         slider("Field of view", fov, 60.0..=120.0)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn collapse(&mut self, doc: &mut Document, parent: NodeId, label: &str, open: &Var<bool>) -> NodeId {
         self.fold(doc, parent, &c::COLLAPSE, label, open)

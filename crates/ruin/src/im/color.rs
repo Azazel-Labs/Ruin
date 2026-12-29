@@ -21,6 +21,15 @@ impl Ui<'_> {
     /// its hex code, which a click opens a picker under. In the picker, a square sets saturation and value, a
     /// strip the hue and one the opacity; the channels are number fields, and the hex code is typed in a field.
     /// A press outside or Escape closes it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut tint = [1.0, 0.54, 0.24, 1.0];
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.color("Tint", &mut tint);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn color(&mut self, label: &str, value: &mut [f32; 4]) -> Response {
         self.color_edit(label, value, true)

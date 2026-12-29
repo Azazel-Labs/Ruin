@@ -330,6 +330,35 @@ fn open_page(page: &Path, options: Options) -> Result<Box<Page>, String> {
 /// app `make` mounts on it until the window's closed, as an app would run: the page and the app on a thread of
 /// their own, drawn on another (unless [`Options::threads`] is off). Each frame the app builds before the page's
 /// update; nothing is reloaded from files.
+///
+/// `make` runs once, as the window opens, and returns what runs each frame, which owns the app's state:
+///
+/// ```no_run
+/// # #[cfg(feature = "im")]
+/// # fn main() -> Result<(), String> {
+/// use ruin::Document;
+/// use ruin::im::Context;
+/// use ruin::window::{Options, run_app};
+///
+/// let options = Options { size: (480.0, 320.0), ..Options::default() };
+/// run_app("Counter", Document::new(), options, Box::new(|doc, _window| {
+///     let mut im = Context::new(doc);
+///     let mut clicks = 0;
+///     Box::new(move |doc, _frame| {
+///         im.frame(doc, |ui| {
+///             if ui.button("Click me").clicked() {
+///                 clicks += 1;
+///             }
+///             ui.text(format_args!("{clicks} clicks"));
+///         });
+///     })
+/// }))
+/// # }
+/// # #[cfg(not(feature = "im"))]
+/// # fn main() {}
+/// ```
+///
+/// For a page in a file and a struct with its values, `run_game` (feature `derive`) is less to write.
 pub fn run_app(name: &str, doc: Document, options: Options, make: MakeApp) -> Result<(), String> {
     run_page(app_page(name, doc, options, make))
 }

@@ -36,6 +36,18 @@ struct DragState {
 
 impl Ui {
     /// A switch showing `value`, which a click turns over.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let snap = ui.var(true);
+    /// ui! { &mut ui, &mut doc, app; [snap]
+    ///     toggle("Snap to grid", snap)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn toggle(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::TOGGLE);
@@ -50,6 +62,19 @@ impl Ui {
     /// A number field for `value`: dragged sideways, it scrubs the value by `spec.speed` a pixel (Shift ten times
     /// as fast, Alt a tenth); clicked, or Enter on it, it's a text field to type a value in, which Enter or
     /// leaving it sets and Escape drops.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// # use ruin::components::DragSpec;
+    /// let speed = ui.var(4.5);
+    /// ui! { &mut ui, &mut doc, app; [speed]
+    ///     drag("Speed", speed, DragSpec::default().range(0.0, 20.0).speed(0.1).decimals(1))
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn drag(
         &mut self,
@@ -95,6 +120,19 @@ impl Ui {
     }
 
     /// Three number fields side by side, x, y and z.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// # use ruin::components::DragSpec;
+    /// let position = ui.var([0.0, 1.8, -4.0]);
+    /// ui! { &mut ui, &mut doc, app; [position]
+    ///     vec3("Position", position, DragSpec::default())
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn vec3(
         &mut self,
@@ -270,6 +308,19 @@ impl Ui {
 
     /// A picker of `items`, setting `current` to the index of the one chosen. Past [`SEARCH_FROM`] items, its
     /// popup starts with a search box that filters them. Choosing one, a press outside or Escape closes it.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let screen = ui.var(0usize);
+    /// let screens = ["Main screen", "TV", "Projector"];
+    /// ui! { &mut ui, &mut doc, app; [screen, screens]
+    ///     combo("Show on", screen, screens) // `screen` is the index of the one chosen
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn combo<S: AsRef<str>>(
         &mut self,

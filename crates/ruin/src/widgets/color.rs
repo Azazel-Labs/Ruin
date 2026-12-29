@@ -45,6 +45,18 @@ impl Ui {
     /// its hex code, which a click opens a picker under. In the picker, a square sets saturation and value, a
     /// strip the hue and one the opacity; the channels are number fields, and the hex code is typed in a field.
     /// A press outside or Escape closes it.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let tint = ui.var([1.0, 0.54, 0.24, 1.0]);
+    /// ui! { &mut ui, &mut doc, app; [tint]
+    ///     color("Tint", tint)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn color(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<[f32; 4]>) -> NodeId {
         self.color_inner(doc, parent, label, value)

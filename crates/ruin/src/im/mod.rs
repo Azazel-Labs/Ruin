@@ -979,6 +979,15 @@ impl Ui<'_> {
     }
 
     /// Puts classes of the page's own (separated by spaces) on the next widget, as well as its `ru-` one.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # im.frame(&mut doc, |ui| {
+    /// // In the page's CSS: .danger { background: #c4392b }
+    /// ui.class("danger").button("Delete save");
+    /// # });
+    /// ```
     pub fn class(&mut self, classes: &str) -> &mut Self {
         if !self.cx.pending_classes.is_empty() {
             self.cx.pending_classes.push(' ');
@@ -1055,6 +1064,25 @@ impl Ui<'_> {
 
     /// Builds widgets with ids made from `key` too, and counted from the start: give each item of a list its
     /// own scope.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let items = [(1, "Lamp"), (2, "Lamp")];
+    /// # let mut dropped = None;
+    /// # im.frame(&mut doc, |ui| {
+    /// for (id, name) in items {
+    ///     ui.scope(id, |ui| {
+    ///         ui.row(|ui| {
+    ///             ui.text(name);
+    ///             if ui.button("Drop").clicked() {
+    ///                 dropped = Some(id);
+    ///             }
+    ///         });
+    ///     });
+    /// }
+    /// # });
+    /// ```
     pub fn scope<R>(&mut self, key: impl std::hash::Hash, build: impl FnOnce(&mut Self) -> R) -> R {
         let mut h = FastHasher::default();
         key.hash(&mut h);

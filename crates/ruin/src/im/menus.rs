@@ -13,6 +13,22 @@ const CONTEXT: u64 = 0xc0_7e_c7;
 impl Ui<'_> {
     /// A menu bar: its [`Ui::menu`]s side by side. One opens with a click, and while it's open, moving the pointer
     /// over another opens that one instead; choosing an item, a press outside or Escape closes it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let (mut grid, mut quit) = (true, false);
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.menu_bar(|ui| {
+    ///     ui.menu("File", |ui| {
+    ///         ui.menu("Open recent", |ui| ui.menu_item("harbor.map", "")); // a submenu
+    ///         ui.separator();
+    ///         quit = ui.menu_item("Quit", "Ctrl+Q").clicked();
+    ///     });
+    ///     ui.menu("View", |ui| ui.menu_check("Grid", "Ctrl+G", &mut grid));
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn menu_bar<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::MenuBar, None);
@@ -161,6 +177,20 @@ impl Ui<'_> {
 
     /// A menu requested by right click, Context Menu or Shift+F10 on element `on`, a widget's
     /// ([`Response::node`]): `build` builds its items while it's open. Returns what `build` did, if it ran.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut dropped = false;
+    /// # im.frame(&mut doc, |ui| {
+    /// let sword = ui.button("Sword");
+    /// ui.context_menu(sword.node(), |ui| {
+    ///     if ui.menu_item("Drop", "").clicked() {
+    ///         dropped = true;
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn context_menu<R>(&mut self, on: NodeId, build: impl FnOnce(&mut Self) -> R) -> Option<R> {
         let target = self.cx.by_node.get(&on).map(|&(s, _)| s);

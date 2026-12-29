@@ -25,6 +25,24 @@ impl Ui {
     /// to where it was as it closes. Its close button and Escape set `open` to false, as a button of your own may.
     ///
     /// It can go into any `parent`: it's drawn over everything.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let (asking, quit) = (ui.var(false), ui.var(false));
+    /// ui! { &mut ui, &mut doc, app; [asking, quit]
+    ///     button("Quit") => asking.set(true)
+    ///     modal("Quit without saving?", asking) {
+    ///         row() {
+    ///             button("Quit now") => quit.set(true)
+    ///             button("Stay") => asking.set(false)
+    ///         }
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn modal(&mut self, doc: &mut Document, parent: NodeId, title: &str, open: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::MODAL);

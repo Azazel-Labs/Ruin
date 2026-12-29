@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 homepage.workspace = true
 repository.workspace = true
+documentation = "https://docs.rs/ruin"
 # The repository's, with its links made whole by scripts/publish.py.
 readme = "../../README.md"
 # Tests aren't built from crates.io, so they aren't published, nor are the fonts only ruin-layout and the tests read.
@@ -241,6 +242,21 @@ name = "ruin"
 path = "src/bin/ruin/main.rs"
 required-features = ["cli"]
 doc = false
+
+[[example]]
+name = "hello_html"
+path = "examples/hello/html.rs"
+required-features = ["window", "derive"]
+
+[[example]]
+name = "hello_im"
+path = "examples/hello/im.rs"
+required-features = ["window", "im"]
+
+[[example]]
+name = "hello_widgets"
+path = "examples/hello/widgets.rs"
+required-features = ["window", "widgets"]
 
 [[example]]
 name = "armory"

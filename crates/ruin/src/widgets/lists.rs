@@ -42,6 +42,19 @@ type ListKeyFn = dyn Fn(Key, bool, Option<usize>) -> Option<usize>;
 impl Ui {
     /// A list box of `items`, setting `current` to the index of the one clicked, or that Up, Down, Home or End
     /// moves to; none is chosen while `current` is past the end.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let level = ui.var(0usize);
+    /// let levels = ["Harbor", "Old town", "Lighthouse"];
+    /// ui! { &mut ui, &mut doc, app; [level, levels]
+    ///     list_box("Level", level, levels) // `level` is the index of the one chosen
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn list_box<S: AsRef<str>>(
         &mut self,
@@ -182,6 +195,29 @@ impl Ui {
     /// width; a press on a row sets `vars.selected` to its index in `rows`. Give it a height (it fills a panel's
     /// body); the columns scroll sideways when they're wider than it. Its rows are made at the first update
     /// after it's drawn. [`Ui::table_with`] has widgets in its cells.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// use ruin::components::Column;
+    /// use ruin::widgets::TableVars;
+    ///
+    /// let players = ui.var(vec![("Ada", 120), ("Bo", 95), ("Cy", 180)]);
+    /// let vars = TableVars::new(&ui, vec![Column::new("Name", 160.0), Column::new("Score", 80.0)]);
+    /// ui.table(&mut doc, app, &players, &vars,
+    ///     |player, column, text| match column { // what a cell shows
+    ///         0 => text.push_str(player.0),
+    ///         _ => text.push_str(&player.1.to_string()),
+    ///     },
+    ///     |a, b, column| match column { // how a column sorts
+    ///         0 => a.0.cmp(b.0),
+    ///         _ => a.1.cmp(&b.1),
+    ///     },
+    /// );
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn table<T: 'static>(
         &mut self,

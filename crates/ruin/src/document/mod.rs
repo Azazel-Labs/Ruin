@@ -1,4 +1,4 @@
-//! Ruin, a fast UI system styled with HTML and CSS conventions, built for agents to write.
+//! A page: read, changed, updated and drawn. Most programs use it through [`ruin::Document`](crate::Document).
 //!
 //! A [`Document`] holds a parsed page, its style sheets and fonts. [`Document::frame`] runs the pipeline,
 //! cascade then layout then paint, and returns a [`Frame`]: the computed styles, the boxes and the display
