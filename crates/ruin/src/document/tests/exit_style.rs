@@ -123,7 +123,7 @@ fn what_has_nothing_to_go_by_goes_at_once() {
 
 #[test]
 fn the_others_glide_up_as_it_fades_and_several_leave_at_once() {
-    let rules = ".t{transition:opacity 1s linear,-ruin-layout 1s linear;@-ruin-exit-style{opacity:0}}";
+    let rules = ".t{transition:opacity 1s linear,-ruin-move 1s linear;@-ruin-exit-style{opacity:0}}";
     let rows: String = (0..6)
         .map(|i| format!("<div class='t' id='r{i}'>row {i}<i></i></div>"))
         .collect();
@@ -338,7 +338,7 @@ fn any_change_meanwhile_is_drawn_as_afresh() {
         .pop{@keyframes pop{to{opacity:0;transform:scale(2)}}@-ruin-exit-style{animation:pop .2s}}.stay{transition:none}\
         .red{background:#c22;color:#fff}.dim{opacity:.4}.iso{opacity:.7;isolation:isolate}.turn{transform:rotate(5deg)}\
         .off{display:none}.big{padding:9px}.row{display:flex}.shy{visibility:hidden}.up{position:absolute;right:5px;top:9px}\
-        .z{position:relative;z-index:2}.g{transition:-ruin-layout .3s,opacity .2s}.cut{clip-path:inset(2px);overflow:hidden}\
+        .z{position:relative;z-index:2}.g{transition:-ruin-move .3s,opacity .2s}.cut{clip-path:inset(2px);overflow:hidden}\
         @keyframes pop{to{opacity:0;transform:scale(2)}}";
     let rules = rules.replace(".pop{@keyframes pop{to{opacity:0;transform:scale(2)}}", ".pop{");
     let mut doc = page(

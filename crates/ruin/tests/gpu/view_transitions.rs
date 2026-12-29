@@ -64,7 +64,7 @@ fn class(doc: &mut Document, id: &str, class: &str) {
 
 #[test]
 fn boxes_glide() {
-    run("glide", ".card{transition:-ruin-layout 1s ease}", |d| {
+    run("glide", ".card{transition:-ruin-move 1s ease}", |d| {
         class(d, "a", "card big");
         let (row, b, c) = (d.element_by_id("row"), d.element_by_id("b"), d.element_by_id("c"));
         d.move_node(c.unwrap(), row.unwrap(), b).unwrap();

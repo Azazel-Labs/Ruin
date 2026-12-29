@@ -640,14 +640,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `@starting-style` says what an element transitions from when it first shows, added to the page or no longer
   `display: none`: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }` fades each toast in, with no
   keyframes and nothing for the app to do.
-  `-ruin-layout` is a property of Ruin's own to transition: `.row { transition: -ruin-layout 0.25s ease }` draws a box from where it
+  `-ruin-move` is a property of Ruin's own to transition: `.row { transition: -ruin-move 0.25s ease }` draws a box from where it
   was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted
   or removed, a row moved to another list (`Document::move_node`), a sibling that grew, a class that turned a row into
   a column, a text that changed. The page is laid out once, at its end, and each frame moves only the boxes on their
   way. Each goes from where it's *seen*, so one turned back on its way goes from there, one in something else on its
   way only makes up its own difference, and scrolling starts nothing. A box on its way to another size draws its
   background, border, shadow and clip at the size it has now, and what it holds as it's laid out at the end: give what
-  it holds `-ruin-layout` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
+  it holds `-ruin-move` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
   frames the clock lays out (a `width` transition beside it) or a new viewport start none. Browsers know no such property,
   so there it does nothing and the rest of the `transition` holds.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,

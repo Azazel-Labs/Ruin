@@ -2254,7 +2254,7 @@
     },
     {
       "kind": "value",
-      "name": "transition: -ruin-layout",
+      "name": "transition: -ruin-move",
       "note": "A box that a layout moves or resizes glides there from where it was seen (FLIP). Not in transition: all.",
       "evidence": "crates/ruin/src/document/tests/glide.rs",
       "proposal": {

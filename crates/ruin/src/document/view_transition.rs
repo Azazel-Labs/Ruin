@@ -7,7 +7,7 @@
 //! commands that drew it ([`Snapshot`]), and those of what is are the page's own boxes, drawn there and not in
 //! place, so they stay alive: a hovered button in one still lights up.
 //!
-//! An element travels by three tracks and no layout: its group moves as a transition of `-ruin-layout` does
+//! An element travels by three tracks and no layout: its group moves as a transition of `-ruin-move` does
 //! ([`Animatable::Place`]), and both its pictures grow through a transform.
 
 use super::*;

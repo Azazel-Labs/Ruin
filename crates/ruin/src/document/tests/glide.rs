@@ -1,8 +1,8 @@
-//! Transitions of `-ruin-layout`: boxes a change moved or resized, drawn from where they were.
+//! Transitions of `-ruin-move`: boxes a change moved or resized, drawn from where they were.
 
 use super::*;
 
-const BASE: &str = "body{margin:0}.t{width:100px;height:20px;background:#28c}.g{transition:-ruin-layout 1s linear}";
+const BASE: &str = "body{margin:0}.t{width:100px;height:20px;background:#28c}.g{transition:-ruin-move 1s linear}";
 
 fn page(rules: &str, body: &str) -> Document {
     let mut doc = Document::from_html("glide", &format!("<style>{BASE}{rules}</style>{body}"));
@@ -21,7 +21,7 @@ fn at(doc: &Document, name: &str) -> [f32; 4] {
     [r.x, r.y, r.w, r.h].map(|v| (v * 100.0).round() / 100.0)
 }
 
-/// How many transitions of `-ruin-layout` run.
+/// How many transitions of `-ruin-move` run.
 fn running(doc: &Document) -> usize {
     let tracks = doc.transitions().iter();
     tracks.filter(|t| t.property == Animatable::Place).count()
@@ -275,7 +275,7 @@ fn a_theme_starts_and_stops_what_hundreds_of_boxes_do() {
     let boxes: String = (0..300).map(|i| format!("<div class='t' id='b{i}'></div>")).collect();
     let mut doc = page(
         "@keyframes away{from{opacity:.5}} .plain .t{background:#c82}\
-         .on .t{transition:-ruin-layout 1s linear} .on #b299{animation:away 1s linear}",
+         .on .t{transition:-ruin-move 1s linear} .on #b299{animation:away 1s linear}",
         &format!("<div id='all'>{boxes}</div>"),
     );
     let fading = |doc: &Document| {

@@ -1,4 +1,4 @@
-//! Transitions of `-ruin-layout`: a box whose element has one, that a change moved or resized, is drawn from where it was
+//! Transitions of `-ruin-move`: a box whose element has one, that a change moved or resized, is drawn from where it was
 //! to where it's laid out now. A restyle, an element added, taken out or moved, a text that changed: whatever the
 //! change was, the layout is made once, at its end, and nothing is laid out again on the way. Each is a [`Track`] of
 //! [`Animatable::Place`], how far the box is from its place, which paint samples as it samples the host's translates.
@@ -16,7 +16,7 @@ use ruin_css::sort::Sort as _;
 /// How far, in pixels, boxes may be apart and be where they were.
 const STILL: f32 = 0.01;
 
-/// The elements with a transition of `-ruin-layout`, in order.
+/// The elements with a transition of `-ruin-move`, in order.
 #[derive(Default)]
 pub(crate) struct Gliders {
     nodes: Vec<NodeId>,

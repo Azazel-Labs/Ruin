@@ -1,6 +1,6 @@
 //! An armory in a game: weapons that come in, are sorted, filtered and sold, and open into a screen of their own, with no
 //! animation in the code. It changes the page at once; `armory.css` says how the change is shown, in four ways:
-//! `@starting-style` for what comes in, `@-ruin-exit-style` for what goes, `transition: -ruin-layout` for what's laid out elsewhere,
+//! `@starting-style` for what comes in, `@-ruin-exit-style` for what goes, `transition: -ruin-move` for what's laid out elsewhere,
 //! and a view transition for one screen becoming another.
 //!
 //! `cargo run -p ruin --release --example armory [dir] [frames a second]` plays it with a script and writes every

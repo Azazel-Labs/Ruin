@@ -410,7 +410,7 @@ impl Media {
         self.translate.is_empty() && self.follow.is_empty() && !self.tracks.iter().any(moves)
     }
 
-    /// How far from where it's laid out a box with a running transition of `-ruin-layout` is drawn, across and down, and how
+    /// How far from where it's laid out a box with a running transition of `-ruin-move` is drawn, across and down, and how
     /// much wider and taller than it's laid out.
     #[inline]
     pub fn place(&self, node: NodeId) -> Option<[f32; 4]> {

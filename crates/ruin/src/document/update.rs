@@ -533,7 +533,7 @@ impl Document {
             .styled(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         self.looks
             .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
-        // Boxes with a transition of `-ruin-layout` go to where a change puts them from where they are.
+        // Boxes with a transition of `-ruin-move` go to where a change puts them from where they are.
         let restyled = changes.iter().map(|c| c.node);
         self.gliders.sync(&self.tree, &frame.styles, restyled);
         let places =

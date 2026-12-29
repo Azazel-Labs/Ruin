@@ -418,7 +418,7 @@ pub struct Document {
     density: density::Density,
     /// The controls the app draws: see [`Document::claim_look`].
     looks: looks::Looks,
-    /// The elements with a transition of `-ruin-layout`.
+    /// The elements with a transition of `-ruin-move`.
     gliders: glide::Gliders,
     /// The view transition that's starting or running: see [`Document::start_view_transition`].
     view_transition: Option<view_transition::View>,

@@ -367,7 +367,7 @@ fn any_change_meanwhile_is_drawn_as_afresh() {
         .n0{view-transition-name:zero}.n1{view-transition-name:one}.me{view-transition-name:match-element}\
         .red{background:#c22;color:#fff}.dim{opacity:.4}.iso{opacity:.7;isolation:isolate}.turn{transform:rotate(5deg)}\
         .off{display:none}.big{padding:9px}.blur{filter:blur(2px)}.shy{visibility:hidden}.gone{opacity:0}\
-        .in{@starting-style{opacity:0}}.g{transition:-ruin-layout .3s}";
+        .in{@starting-style{opacity:0}}.g{transition:-ruin-move .3s}";
     let mut doc = page(
         rules,
         "<div class='list' id='one'></div><div class='list' id='two'></div>",

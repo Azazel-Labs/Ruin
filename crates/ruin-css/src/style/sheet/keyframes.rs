@@ -198,7 +198,7 @@ pub(super) fn animated_help() -> String {
         .map(|p| p.name())
         .collect();
     format!(
-        "Ruin animates {}, `font-size`, `-ruin-layout` (where its box is laid out, in a transition), `display` and `visibility` (in a transition too) and custom properties (`--name`, registered with @property to interpolate)",
+        "Ruin animates {}, `font-size`, `-ruin-move` (where its box is laid out, in a transition), `display` and `visibility` (in a transition too) and custom properties (`--name`, registered with @property to interpolate)",
         names.join(", ")
     )
 }

@@ -242,7 +242,7 @@ fn what_turns_visible_waits_for_its_delay_alone() {
 
 #[test]
 fn boxes_close_up_when_it_has_left() {
-    let rules = format!("{LEAVE}.t{{transition:opacity 1s linear,display 1s allow-discrete,-ruin-layout 1s linear}}");
+    let rules = format!("{LEAVE}.t{{transition:opacity 1s linear,display 1s allow-discrete,-ruin-move 1s linear}}");
     let mut doc = page(&rules, "<div class='t' id='a'></div><div class='t' id='b'></div>");
     step(&mut doc, |_| {});
     class(&mut doc, "a", "off", true);

@@ -80,7 +80,7 @@ pub enum Animatable {
     ClipPath,
     /// The page's `-ruin-host-bend`, which the app reads each frame (`Document::host_bend`).
     HostBend,
-    /// `-ruin-layout`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
+    /// `-ruin-move`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
     /// [`Animatable::ALL`], as no declaration sets it and `all` doesn't take it in: a transition names it. Paint draws
     /// the box from where it was to where it is ([`AnimatedValue::Place`]), and nothing is laid out again.
     Place,
@@ -432,7 +432,7 @@ impl Animatable {
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
             "-ruin-host-bend" | "-ruin-bend" => Animatable::HostBend,
-            "-ruin-layout" => Animatable::Place,
+            "-ruin-move" => Animatable::Place,
             "background-image" => Animatable::BackgroundImage,
             "background-position-x" => Animatable::BackgroundPositionX,
             "background-position-y" => Animatable::BackgroundPositionY,
@@ -483,7 +483,7 @@ impl Animatable {
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
             Animatable::HostBend => "-ruin-host-bend",
-            Animatable::Place => "-ruin-layout",
+            Animatable::Place => "-ruin-move",
             Animatable::BackgroundImage => "background-image",
             Animatable::BackgroundPositionX => "background-position-x",
             Animatable::BackgroundPositionY => "background-position-y",
@@ -743,7 +743,7 @@ pub enum AnimatedValue {
     /// `-ruin-host-bend`; `None` is `auto`.
     HostBend(Option<Bend>),
     /// How far a box is drawn from where it's laid out, across and down, and how much wider and taller than it's laid
-    /// out: a transition of `-ruin-layout` goes from what it was to nothing.
+    /// out: a transition of `-ruin-move` goes from what it was to nothing.
     Place([f32; 4]),
     /// `background-image`, its percentages left for paint, which knows each layer's tile.
     Images(Arc<image::ImagesValue>),

@@ -12,7 +12,7 @@ of them:
 | What changed | What's missing | Where it comes from |
 |---|---|---|
 | Something appears | A style before | `@starting-style` says it |
-| A box moves or grows because of something else | A place before | The last layout has it: `transition: -ruin-layout` |
+| A box moves or grows because of something else | A place before | The last layout has it: `transition: -ruin-move` |
 | The page becomes another | A picture before | The last display list has it: a view transition |
 | Something leaves | An after | `@-ruin-exit-style` says it, and the last display list has what to show meanwhile |
 
@@ -30,10 +30,10 @@ As CSS has it: rules that say what an element transitions from on the first fram
 elements alone a second time, with these rules too, and the result stands in for the old style (see
 [Animation](design.md#animation)). A game's toast, a damage number or a dialog needs a class less, and no frame to wait.
 
-## Something is laid out elsewhere: `transition: -ruin-layout`
+## Something is laid out elsewhere: `transition: -ruin-move`
 
 ```css
-.row { transition: -ruin-layout 0.25s ease }
+.row { transition: -ruin-move 0.25s ease }
 ```
 
 FLIP, without the script: after a layout that something changed, each box with it is compared with where it was *seen*, and
@@ -46,7 +46,7 @@ Choices made:
   else that transitions, and nothing new to learn. `all` doesn't include it: a page that has `transition: all` would move
   in ways it doesn't in a browser.
 - **The box is resized, not scaled.** Its corners, border and shadow stay right, and its text isn't stretched. What it
-  holds is laid out as at the end; that's what `overflow: hidden` or `-ruin-layout` on what it holds is for.
+  holds is laid out as at the end; that's what `overflow: hidden` or `-ruin-move` on what it holds is for.
 - **From where it's seen.** One turned back halfway goes from there. One in a box that glides makes up only its own
   difference. Scrolling moves nothing.
 - **Not for layouts the clock makes** (a `width` transition beside it) **or a new viewport.** Those move each frame
@@ -72,7 +72,7 @@ still lights up under the pointer.
 The boxes are elements of Ruin's own (`ruin-view`, `ruin-view-group` and so on) at the end of `<html>`, as a field's caret or a
 scrollbar's thumb are, and `::view-transition-group(card)` selects them. So the page's CSS animates them with what
 there already is: keyframes, easings, filters, clip paths. The user agent's rules and keyframes are the standard's.
-A group that travels does it by a `Place` track, the same as a box with `transition: -ruin-layout`; its pictures grow by a
+A group that travels does it by a `Place` track, the same as a box with `transition: -ruin-move`; its pictures grow by a
 transform. Old and new are summed in a layer of their own (`mix-blend-mode: plus-lighter`, which came with this), so
 what's the same in both doesn't dim halfway.
 
@@ -104,7 +104,7 @@ What's **removed** has no style left to transition. The CSS working group has an
 [`@exit-style`](https://github.com/w3c/csswg-drafts/issues/9500), and what holds it up there is what a browser would do
 meanwhile: keep the element and break scripts that expect it gone, or take a picture and pay for a texture. Ruin has a third: the
 commands that drew it, which view transitions keep already. So `Document::remove` removes, at once: the id is gone, its
-state is gone, the list it was in closes up (and glides, with `transition: -ruin-layout`). In its place is a box of Ruin's own
+state is gone, the list it was in closes up (and glides, with `transition: -ruin-move`). In its place is a box of Ruin's own
 that shows the commands (`crates/ruin/src/document/leaving.rs`), out of the flow and in no list of children, as a `::before` is generated.
 It starts from the opacity, transform, filter and clip path the element was seen with, on their way or not, and goes to those of its
 `@-ruin-exit-style`.
@@ -134,7 +134,7 @@ Choices made:
 
 ## Limits
 
-Known limits of `transition: -ruin-layout`:
+Known limits of `transition: -ruin-move`:
 
 - A transform on something around it, or the host's own translate, isn't taken into account between the two places.
 - With a transform of its own, the transform's origin is the final box's while its size is on its way.
