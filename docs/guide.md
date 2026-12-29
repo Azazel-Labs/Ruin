@@ -422,14 +422,15 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
-  `:modal`, `:popover-open`, `:open` and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
+  `:modal`, `:popover-open`, `:open`, `::backdrop`, `:interest-source` and `:interest-target` are for
+  [dialogs and popovers](#dialogs-and-popovers).
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
   `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
-  `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
+  `:read-only`, `:read-write`, `:default`, `:checked`, `:unchecked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
-  checks: `required`, `type="email"` and `"url"`, a number field's `min`, `max` and `step`, and `minlength` once a
-  user edits (not `pattern`). `form:invalid` matches while one of its controls is invalid.
+  checks: `required`, `type="email"` and `"url"`, `pattern`, a number or date field's `min`, `max` and `step`,
+  `minlength` once a user edits, and what the app says is wrong. `form:invalid` matches while one of its controls is invalid.
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
@@ -526,7 +527,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`
   content instead, as a browser on Windows or Linux does, and `scrollbar-gutter: stable` keeps it beside `auto` and
-  `hidden` content too, or on both sides with `both-edges`. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
+  `hidden` content too, or on both sides with `both-edges`. `resize: both | horizontal | vertical | block | inline` puts
+  a grip in a scroll container's or a text area's corner, for a mouse, pen or finger to drag: it writes the size into
+  the element's `style` attribute. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would
@@ -719,9 +722,33 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
   on its `::-ruin-slider-thumb`.
+- **Dates and times:** `<input type="date">`, `"time"`, `"datetime-local"`, `"month"` and `"week"` are text fields that
+  take the text HTML's have as their value (`2026-12-25`, `14:30`), and are `:invalid` with anything else or outside
+  `min`, `max` and `step`. All but `"time"` have a calendar: it opens from the field's icon, with Alt+Down, or where the
+  on-screen keyboard would, and the arrows, Page Up, Page Down, Home, End, Enter and Escape work it, as a D-pad does.
+  `Document::set_calendar_names` puts it in another language or starts its week on another day, and
+  `Document::set_today` says what day it is.
+- **Colors:** `<input type="color">` shows its color, any that CSS writes, and opens sliders for its hue, saturation and
+  brightness with a field for its hex code. Its value is always `#rrggbb`. `Document::show_picker` opens this, a calendar
+  or a select's list from code. Both pickers are made of elements, so CSS styles them: `ruin-chooser` with a class
+  `calendar` or `colors`, `ruin-day` (`:checked`, `.today`, `.off`) and `ruin-slider`. They open under the field by
+  `position-area`, which a page can change.
+- **Buttons and files:** `<input type="submit">`, `"reset"`, `"button"` and `"image"` are pressed as a `<button>` is, and
+  say their `value`. `type="file"` shows a button, which `::file-selector-button` styles, and the name of what was
+  chosen. Ruin has no file dialog of its own: when the input is activated, open the app's and give its answer to
+  `Document::choose_files`; `files` reads them back. `type="hidden"` isn't shown. A click on a `<label>` presses its
+  button, or puts the focus in its text field.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
-  other, as Ruin sends no forms, so ask before the app acts on it.
+  other, as Ruin sends no forms, so ask before the app acts on it. `Document::report_validity` asks and shows the user:
+  each control to fix matches `:user-invalid`, and the first takes the focus. `why_invalid` says what's wrong with one
+  (`Invalid::PatternMismatch`), and `set_custom_validity` that something is which the page can't ask for, such as a name
+  that's taken. A `type="reset"` button puts its form back to what the page says, as `Document::reset_form` does. C, C# and
+  Lua have all of these, files and pickers too (`ruin_document_why_invalid`, `ruin_document_choose_files`,
+  `ruin_document_show_picker`), and `examples/booking.html` uses them in one form.
+- **A form's controls elsewhere:** `form="id"` on a control puts it in that form wherever it is, such as a save button in
+  a dialog's footer: it submits, resets, validates and groups radio buttons with it.
+- **Fieldsets:** `<fieldset disabled>` disables every control in it but those in its first `<legend>`.
 - **Drop-down lists:** `<select>` with `<option>`s (`value`, `label`, `selected`, `disabled`) and `<optgroup>`s.
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
   everything and outside its scroll containers' clips; a click on an option, or Enter, chooses it, and Escape,
@@ -1451,7 +1478,21 @@ With the event log on, `EventKind::Toggle`, `Cancel` and `Close` say what happen
   first invalid control takes the focus.
 - **Looks.** `::backdrop` is the box between a dialog or popover and the page:
   `dialog::backdrop { background: rgb(0 0 0 / 40%) }`. `:modal`, `:popover-open` and `:open` match while they're open.
-  Place a popover by what opened it with [anchors](anchor.md).
+  A popover goes beside the button that opened it, with no name for either, when a `position-area` places it (see
+  [anchors](anchor.md)): `#more { inset: auto; margin: 0; position-area: bottom span-right }`.
+
+**Tooltips.** `interestfor="id"` on a button or a link shows the popover it names while it's pointed at, or has the focus
+from a keyboard or gamepad:
+
+```html
+<button interestfor="tip">Save</button>
+<div id="tip" popover="hint">Saves a copy too</div>
+```
+
+It opens after half a second and stays while the pointer is on either of them. `interest-delay: 200ms 100ms` says how long
+before it opens and after it's left. `:interest-source` and `:interest-target` match the two meanwhile, a screen reader
+reads a hint as the button's description, and the event log has `interest-start` and `interest-end` on what's shown,
+whether or not it's a popover.
 
 What differs from browsers is under Status in [design.md](design.md#status).
 

@@ -1,0 +1,2 @@
+- `resize` puts a grip in the corner of a scroll container or a text area, for a mouse, pen or finger to drag.
+- A text area is as tall as its `rows` says.

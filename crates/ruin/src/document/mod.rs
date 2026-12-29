@@ -71,7 +71,7 @@ pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
 pub use field::{
-    Capitalize, EnterKey, InputMode, KeyboardFocus, KeyboardLayout, KeyboardMode, Selection, TextInputHints,
+    Capitalize, EnterKey, InputMode, Invalid, KeyboardFocus, KeyboardLayout, KeyboardMode, Selection, TextInputHints,
 };
 pub use focus::{FocusFrom, Key, KeyOutcome, Toward, User};
 pub use highlight::TextMark;
@@ -109,6 +109,7 @@ mod bars;
 mod capture;
 pub(crate) use capture::{Assembly, RecordedFrame, read_record, write_record};
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
+mod buttons;
 mod characters;
 mod classes;
 mod clock;
@@ -143,6 +144,7 @@ mod extent;
 mod field;
 mod films;
 pub(crate) mod focus;
+mod forms;
 mod fragment;
 mod fresh;
 mod generated;
@@ -172,6 +174,7 @@ pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod marks;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
+mod interest;
 mod leaving;
 mod navigation;
 mod open;
@@ -179,11 +182,16 @@ mod overlays;
 mod pads;
 mod page_files;
 mod pass;
+mod pickers;
 mod playback;
 mod players;
+pub use pickers::CalendarNames;
+#[cfg(feature = "components")]
+pub(crate) use pickers::color as picker_color;
 mod preferences;
 mod property;
 pub mod reconcile;
+mod resize;
 mod restyle;
 mod scaled;
 mod scene_input;
@@ -396,6 +404,12 @@ pub struct Document {
     fields: field::Fields,
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
+    /// What each user points at that shows something (`interestfor`).
+    interests: interest::Interests,
+    /// The inputs a user presses: `type="submit"`, `"file"` and their kin.
+    buttons: buttons::InputButtons,
+    /// The calendars and color pickers of inputs that have been opened.
+    pickers: pickers::Pickers,
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,

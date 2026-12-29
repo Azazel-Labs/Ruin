@@ -184,6 +184,10 @@ impl ElementState {
     pub const MODAL: ElementState = ElementState(1 << 24);
     /// A popover that's shown (`:popover-open`).
     pub const POPOVER_OPEN: ElementState = ElementState(1 << 25);
+    /// A button or link that a user points at and that shows something (`:interest-source`), and what it shows
+    /// (`:interest-target`): see `interestfor`.
+    pub const INTEREST_SOURCE: ElementState = ElementState(1 << 26);
+    pub const INTEREST_TARGET: ElementState = ElementState(1 << 27);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -410,6 +414,8 @@ pub struct Tree {
     len: usize,
     /// How many of the live nodes are elements.
     elements: usize,
+    /// The tags its elements have had, a bit each by [`Atom::index`]: see [`Tree::has_had`].
+    tags: Vec<u64>,
     /// Elements' generated boxes, `::before`, `::after`, `::marker` and `::backdrop`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
     generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
@@ -426,6 +432,10 @@ pub struct Tree {
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
     /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
     top_layer: Vec<(NodeId, u32)>,
+    /// The popovers that elements opened, and those ([`Tree::opener`]).
+    openers: Vec<(NodeId, NodeId)>,
+    /// The controls with a `form` attribute, and the form it names ([`Tree::form_links`]).
+    form_links: Vec<(NodeId, Option<NodeId>)>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
@@ -460,12 +470,15 @@ impl Tree {
             },
             len: 0,
             elements: 0,
+            tags: Vec::new(),
             generated: FastMap::default(),
             parts: super::beside::Parts::default(),
             leaving: FastMap::default(),
             letters: FastMap::default(),
             states: FastMap::default(),
             top_layer: Vec::new(),
+            openers: Vec::new(),
+            form_links: Vec::new(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
@@ -506,7 +519,14 @@ impl Tree {
 
     /// A detached node; [`Tree::append`] puts it in the tree.
     pub fn create(&mut self, kind: NodeKind, span: Span) -> NodeId {
-        self.elements += matches!(kind, NodeKind::Element(_)) as usize;
+        if let NodeKind::Element(e) = &kind {
+            self.elements += 1;
+            let (word, bit) = (e.tag.index() / 64, 1 << (e.tag.index() % 64));
+            if word >= self.tags.len() {
+                self.tags.resize(word + 1, 0);
+            }
+            self.tags[word] |= bit;
+        }
         let node = Node {
             kind,
             source: None,
@@ -538,6 +558,16 @@ impl Tree {
                 generation: NonZeroU32::MIN,
             }
         }
+    }
+
+    /// Whether it has, or once had, an element with this tag: what only matters in one needn't be looked for on a page
+    /// without any.
+    #[inline]
+    #[doc(hidden)]
+    pub fn has_had(&self, tag: Atom) -> bool {
+        self.tags
+            .get(tag.index() / 64)
+            .is_some_and(|w| w >> (tag.index() % 64) & 1 != 0)
     }
 
     /// Adds a node of `source` as the last child of the one at `parent`, an index, of a tree that nothing was taken out
@@ -777,6 +807,15 @@ impl Tree {
             if !self.top_layer.is_empty() {
                 self.top_layer.retain(|&(t, _)| t != n);
             }
+            if !self.openers.is_empty() {
+                self.openers.retain(|&(t, by)| t != n && by != n);
+            }
+            if !self.form_links.is_empty() {
+                self.form_links.retain(|&(t, _)| t != n);
+                for link in &mut self.form_links {
+                    link.1 = link.1.filter(|&f| f != n);
+                }
+            }
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -1001,6 +1040,48 @@ impl Tree {
         let before = self.top_layer.len();
         self.top_layer.retain(|&(n, _)| n != id);
         self.top_layer.len() != before
+    }
+
+    /// The element that opened element `id`, a popover: its anchor, when its style names none. It's kept as the popover
+    /// closes, which then leaves from beside it.
+    #[inline]
+    pub fn opener(&self, id: NodeId) -> Option<NodeId> {
+        self.openers.iter().find(|&&(n, _)| n == id).map(|&(_, by)| by)
+    }
+
+    /// Whether element `id` opened a popover.
+    #[inline]
+    pub fn is_opener(&self, id: NodeId) -> bool {
+        self.openers.iter().any(|&(_, by)| by == id)
+    }
+
+    /// Whether element `id` opened a popover, or is one an element opened.
+    #[inline]
+    pub fn opens(&self, id: NodeId) -> bool {
+        self.openers.iter().any(|&(n, by)| n == id || by == id)
+    }
+
+    /// The popovers that elements opened, each with what did.
+    pub fn openers(&self) -> &[(NodeId, NodeId)] {
+        &self.openers
+    }
+
+    /// Says what opened `id`, if an element did. The caller restyles both, and what opened it before.
+    pub fn set_opener(&mut self, id: NodeId, by: Option<NodeId>) {
+        self.openers.retain(|&(n, _)| n != id);
+        self.openers.extend(by.map(|by| (id, by)));
+    }
+
+    /// The form controls with a `form` attribute, in tree order, each with the form it names, if there's one: a control
+    /// here isn't its nearest form's.
+    #[inline]
+    pub fn form_links(&self) -> &[(NodeId, Option<NodeId>)] {
+        &self.form_links
+    }
+
+    /// Sets what [`Tree::form_links`] says. The caller restyles the forms.
+    pub fn set_form_links(&mut self, links: Vec<(NodeId, Option<NodeId>)>) {
+        self.form_links = links;
     }
 
     /// Whether any element has generated boxes.

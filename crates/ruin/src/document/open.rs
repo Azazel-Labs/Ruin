@@ -171,6 +171,9 @@ impl Document {
             navigation_focus: 0,
             domain: None,
             fields: Default::default(),
+            interests: Default::default(),
+            buttons: Default::default(),
+            pickers: Default::default(),
             controls: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),
@@ -211,6 +214,7 @@ impl Document {
         }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
+            doc.link_forms();
         }
         if read_drops {
             doc.check_drop_actions(doc.tree.root());

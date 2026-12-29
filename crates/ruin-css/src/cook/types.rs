@@ -142,7 +142,7 @@ mod computed {
     use crate::style::computed::{
         AlignSafety, BackfaceVisibility, BorderStyle, BoxSizing, Clear, Contain, Content, ContentAlign, ContentPart,
         Display, FitLines, FitMode, FlexDirection, FlexWrap, Float, FontStyle, GridAutoFlow, Isolation, ItemAlign,
-        Overflow, OverscrollBehavior, PointerEvents, Position, ScrollbarGutter, ScrollbarWidth, TextAlign,
+        Overflow, OverscrollBehavior, PointerEvents, Position, Resize, ScrollbarGutter, ScrollbarWidth, TextAlign,
         TextDirection, TextFit, TextOverflow, TextTransform, TouchAction, TransformStyle, VerticalAlign, Visibility,
     };
 
@@ -181,6 +181,7 @@ mod computed {
         struct TouchAction { pan_x, pan_y, pinch_zoom }
         enum ScrollbarWidth { Auto, Thin, None }
         enum ScrollbarGutter { Auto, Stable, StableBothEdges }
+        enum Resize { None, Both, Horizontal, Vertical, Block, Inline }
         enum OverscrollBehavior { Auto, Contain, None }
         enum AlignSafety { Default, Safe, Unsafe }
         enum FitMode { None, Grow, Shrink }
@@ -724,7 +725,7 @@ mod props_decl {
             CounterSet(a), CounterIncrement(a), CounterReset(a), VerticalAlign(a), VerticalAlignLength(a),
             TextDecorationLine(a), TextDecorationColor(a), TextDecorationStyle(a), TextDecorationThickness(a),
             TextUnderlineOffset(a), TextUnderlinePosition(a), TextDecorationSkipInk(a), TextEmphasisStyle(a),
-            TextEmphasisColor(a), TextEmphasisPosition(a), CaretColor(a), Visibility(a), ObjectFit(a),
+            TextEmphasisColor(a), TextEmphasisPosition(a), CaretColor(a), InterestDelayStart(a), InterestDelayEnd(a), Visibility(a), ObjectFit(a),
             ObjectPosition(a), ImageRendering(a), ImageOrientation(a), ImageTint(a), ColorAdjust(a), Accent(a, b),
             BorderImageSource(a), BorderImageSlice(a, b), BorderImageWidth(a), BorderImageOutset(a),
             BorderImageRepeat(a), Cursor(a), PointerEvents(a), Navigation(a, b), UserSelect(a), RubyPosition(a),
@@ -738,7 +739,7 @@ mod props_decl {
             ContentVisibility(a), ContainIntrinsic(a, b), OverflowAnchor(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a),
             ScrollBehavior(a), ScrollPadding(a, b), ScrollMargin(a, b), Column(a), VectorEffect(a), Custom(a, b),
-            CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Overlay(a),
+            CustomWide(a, b), FontDetail(a), HostBend(a), Spatial(a), SpatialNavigationContain(a), TextAlignHeading, WindowDrag(a), FloatShape(a), WillChange(a), ScrollbarGutter(a), Resize(a), Overlay(a),
             FieldSizing(a), ViewTransitionName(a), ViewTransitionClass(a), BorderCollapse(a),
             BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a), Rule(a), Pending { name, value },
         }
@@ -822,8 +823,8 @@ mod selector {
             Backdrop,
         }
         enum Pseudo {
-            Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Open,
-            Modal, PopoverOpen, PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
+            Hover, Active, Focus, FocusVisible, FocusWithin, By(a, b), Disabled, Enabled, Checked, Unchecked, Open,
+            Modal, PopoverOpen, InterestSource, InterestTarget, PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, ScopeRoot, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
             OutOfRange, Target, TargetPlace(a), State(a),

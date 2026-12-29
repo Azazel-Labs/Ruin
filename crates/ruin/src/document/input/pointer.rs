@@ -71,6 +71,8 @@ enum Drag {
     Tool(NodeId),
     /// A mouse or pen dragging this scroll container's thumb, vertical or not (its [`Track::grab`]).
     Thumb(NodeId, bool),
+    /// A pointer dragging the corner that resizes this element ([`Track::corner`]).
+    Resize(NodeId),
     /// A pointer moving this slider.
     Range(NodeId),
     /// A pointer pressing this element the app defined, whose [`crate::document::Behavior`] took the press.
@@ -103,6 +105,8 @@ struct Track {
     list_scroll: f32,
     /// How far along a thumb it took it, in pixels from the thumb's start, while it drags one.
     grab: f32,
+    /// What makes where it is the size of the element it resizes: see [`Document::grip_at`].
+    corner: (f32, f32),
     /// Whether its touch only stopped a fling: it's no tap.
     stopped_fling: bool,
     /// How fast the fling its touch stopped was going, and when it did.
@@ -262,6 +266,7 @@ impl Document {
             list_started: false,
             list_scroll: 0.0,
             grab: 0.0,
+            corner: (0.0, 0.0),
             stopped_fling: false,
             caught: ((0.0, 0.0), 0.0),
             held: None,
@@ -411,6 +416,10 @@ impl Document {
             } else {
                 self.drag_thumb(node, vertical, (p.x, p.y), t.grab);
             }
+            r.taken = true;
+        }
+        if let Drag::Resize(node) = t.drag {
+            self.drag_corner(node, t.corner, (p.x, p.y));
             r.taken = true;
         }
         if let Drag::Range(node) = t.drag {
@@ -613,6 +622,11 @@ impl Document {
                     ..Response::IGNORED
                 }
             }
+            Drag::Resize(node) => {
+                let corner = self.input.pointers.tracks[i].corner;
+                self.drag_corner(node, corner, (p.x, p.y));
+                Response::over(true)
+            }
             Drag::Words => Response::taken(self.drag_touch_words(user, p.x, p.y)),
             Drag::Handle => Response::taken(self.drag_touch_handle(user, p.x, p.y)),
             Drag::Select(_)
@@ -798,6 +812,20 @@ impl Document {
         {
             return self.press_tool(user, i, press);
         }
+        if !aimed
+            && self.other_touch(user, i).is_none()
+            && let Some((node, corner)) = self.grip_at(origin, at)
+        {
+            if !touch {
+                self.users[u].pointer = Some(at);
+                self.hover_pointer(user);
+                self.drop_touch_tools(user);
+            }
+            let t = &mut self.input.pointers.tracks[i];
+            t.drag = Drag::Resize(node);
+            t.corner = corner;
+            return Response::over(true);
+        }
         if touch {
             if self.other_touch(user, i).is_some() {
                 // A second finger: what the first was doing becomes a gesture.
@@ -956,7 +984,7 @@ impl Document {
                 return response;
             }
             self.input.pointers.tracks[i].list = None;
-            if t.drag == Drag::Done {
+            if matches!(t.drag, Drag::Done | Drag::Resize(_)) {
                 self.cancel_press(user);
                 return Response::over(true);
             }

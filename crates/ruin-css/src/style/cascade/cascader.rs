@@ -623,8 +623,9 @@ impl<'a> Cascader<'a> {
                 || PARTS
                     .clone()
                     .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
-        // One over the page has a place there of its own.
-        let slot = if s.no_share || sampled || tree.top_layer_place(node).is_some() {
+        // One over the page has a place there of its own, and one that opened a popover, or is one, an anchor.
+        let opens = tree.top_layer_place(node).is_some() || tree.opens(node);
+        let slot = if s.no_share || sampled || opens {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -938,6 +939,21 @@ impl<'a> Cascader<'a> {
                 slot = None;
             }
         }
+        // What opened a popover is its anchor, when its style names none.
+        if tree.opens(node) {
+            use crate::style::anchor::AnchorName;
+            if tree.is_opener(node) {
+                style.set_anchoring(|a| {
+                    let names = a.names.iter().copied();
+                    a.names = names.chain([AnchorName::opener(node.index())]).collect();
+                });
+            }
+            if let Some(by) = tree.opener(node)
+                && style.takes_implicit_anchor()
+            {
+                style.set_anchoring(|a| a.default = Some(AnchorName::opener(by.index())));
+            }
+        }
         if let Some(tried) = crate::style::anchor::tried_styles(
             &style,
             parent_style,
@@ -1023,6 +1039,8 @@ impl<'a> Cascader<'a> {
                 self.index.font_rules.compute(&mut pseudo);
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
+                // Generated boxes have no corner to resize them by (css-ui-4 §8.1).
+                pseudo.resize = crate::style::computed::Resize::None;
                 // A group scrolls to its current marker.
                 pseudo.hold_overflow(role == Role::Group);
                 pseudo.set_layout_item_of(parent);

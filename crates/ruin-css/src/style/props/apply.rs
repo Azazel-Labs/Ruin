@@ -404,6 +404,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextEmphasisColor(v) => s.set_decor(|d| d.emphasis_color = *v),
         Decl::TextEmphasisPosition(v) => s.set_decor(|d| d.emphasis_position = *v),
         Decl::CaretColor(v) => s.set_decor(|d| d.caret_color = *v),
+        Decl::InterestDelayStart(v) => s.set_decor(|d| d.interest_delay[0] = *v),
+        Decl::InterestDelayEnd(v) => s.set_decor(|d| d.interest_delay[1] = *v),
         Decl::TextDecorationThickness(v) => {
             s.text_decoration_thickness = match *v {
                 DecorationThickness::Length(l) => {
@@ -463,6 +465,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::WindowDrag(v) => s.window_drag = *v,
         Decl::WillChange(v) => s.will_change = *v,
         Decl::ScrollbarGutter(v) => s.scrollbar_gutter = *v,
+        Decl::Resize(v) => s.resize = *v,
         Decl::FieldSizing(fits) => s.field_fits = *fits,
         Decl::TouchAction(v) => s.touch_action = *v,
         Decl::SpatialNavigationContain(v) => s.spatial.set_contains_navigation(*v),

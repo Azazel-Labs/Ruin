@@ -1,5 +1,6 @@
 //! Computed styles: one compact struct per element, every property a typed field.
 
+mod anchoring;
 mod background;
 mod blend;
 mod changes;
@@ -18,6 +19,7 @@ mod multicol;
 mod overflow;
 mod overlay;
 mod rebase;
+mod resize;
 mod ruby;
 mod rules;
 mod skipping;
@@ -32,6 +34,7 @@ mod user_select;
 mod will_change;
 mod window_drag;
 mod writing;
+pub use anchoring::Anchoring;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
 pub use changes::{affects_layout, holds_absolute, holds_fixed, may_fade, stacks};
@@ -52,6 +55,7 @@ pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
 pub use overlay::Overlay;
+pub use resize::Resize;
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
 pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
@@ -978,6 +982,8 @@ pub struct ComputedStyle {
     pub field_fits: bool,
     /// The element's own `scrollbar-gutter` (not inherited).
     pub scrollbar_gutter: ScrollbarGutter,
+    /// The element's own `resize` (not inherited).
+    pub resize: Resize,
     /// `-ruin-spatial` and `-ruin-spatial-navigation-contain`.
     pub spatial: Spatial,
     /// The element's own `scrollbar-width` (not inherited).
@@ -1024,81 +1030,7 @@ impl Default for ComputedStyle {
     }
 }
 
-/// CSS Anchor Positioning's properties (see docs/anchor.md).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Anchoring {
-    /// `anchor-name`: the names other boxes can position themselves against this one by; empty for `none`.
-    pub names: Arc<[AnchorName]>,
-    /// `position-anchor`: the anchor an `anchor()` or `anchor-size()` naming none is of; `None` for `none` (and
-    /// `auto` and `normal`: Ruin has no implicit anchors).
-    pub default: Option<AnchorName>,
-    /// `anchor-scope`: the names in this box's subtree that only boxes in it can be placed against.
-    pub scope: AnchorScope,
-    /// `position-area`: the cells around its default anchor that are an absolutely positioned box's containing
-    /// block; `None` for `none`.
-    pub area: Option<PositionArea>,
-    /// `position-try-fallbacks`: where else it can go when its own place overflows; empty for `none`.
-    pub fallbacks: Arc<[TryOption]>,
-    /// `position-try-order`.
-    pub try_order: TryOrder,
-    /// `position-visibility`.
-    pub visibility: PositionVisibility,
-    /// What the `@position-try` rules its fallbacks name make of this style, by fallback (see
-    /// [`ComputedStyle::tried_style`]); `None` when they name none.
-    pub tried: Option<Arc<[Option<Arc<ComputedStyle>>]>>,
-}
-
 impl ComputedStyle {
-    /// The anchor names it has (`anchor-name`).
-    pub fn anchor_names(&self) -> &[AnchorName] {
-        self.anchoring.as_deref().map_or(&[], |a| &a.names)
-    }
-
-    /// Its default anchor (`position-anchor`).
-    pub fn position_anchor(&self) -> Option<AnchorName> {
-        self.anchoring.as_deref().and_then(|a| a.default)
-    }
-
-    /// The anchor names it scopes to its subtree (`anchor-scope`).
-    pub fn anchor_scope(&self) -> &AnchorScope {
-        static NONE: AnchorScope = AnchorScope::None;
-        self.anchoring.as_deref().map_or(&NONE, |a| &a.scope)
-    }
-
-    /// Its `position-area`.
-    pub fn position_area(&self) -> Option<PositionArea> {
-        self.anchoring.as_deref().and_then(|a| a.area)
-    }
-
-    /// Its `position-try-fallbacks`.
-    pub fn position_try_fallbacks(&self) -> &[TryOption] {
-        self.anchoring.as_deref().map_or(&[], |a| &a.fallbacks)
-    }
-
-    /// Its `position-try-order`.
-    pub fn position_try_order(&self) -> TryOrder {
-        self.anchoring.as_deref().map_or(TryOrder::Normal, |a| a.try_order)
-    }
-
-    /// Its `position-visibility`.
-    pub fn position_visibility(&self) -> PositionVisibility {
-        self.anchoring
-            .as_deref()
-            .map_or_else(PositionVisibility::default, |a| a.visibility)
-    }
-
-    /// The style its fallback `i` makes of it with the `@position-try` rule that names: `None` when it names
-    /// none, or one there isn't, and so keeps its own.
-    pub fn tried_style(&self, i: usize) -> Option<&ComputedStyle> {
-        self.anchoring.as_deref()?.tried.as_deref()?.get(i)?.as_deref()
-    }
-
-    pub(crate) fn set_anchoring(&mut self, change: impl FnOnce(&mut Anchoring)) {
-        let mut a = self.anchoring.as_deref().cloned().unwrap_or_default();
-        change(&mut a);
-        self.anchoring = (a != Anchoring::default()).then(|| Arc::new(a));
-    }
-
     /// Sets svg geometry property `g` (`None` is `auto`), dropping the group when all are initial again.
     pub fn set_geometry(&mut self, g: Geometry, v: Option<Length>) {
         self.set_shape(|s| s.set(g, v));
@@ -1290,6 +1222,7 @@ impl ComputedStyle {
             will_change: WillChange::default(),
             field_fits: false,
             scrollbar_gutter: ScrollbarGutter::Auto,
+            resize: Resize::None,
             ruby: Ruby::default(),
             table_style: None,
             math: Math::default(),

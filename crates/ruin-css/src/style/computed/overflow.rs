@@ -13,7 +13,7 @@ pub enum Overflow {
     Clip,
     Hidden,
     /// `hidden` on a box whose style scrolls it: with `scroll-snap-type`, `scroll-marker-group`, scroll buttons
-    /// or `container-type: scroll-state`. Those
+    /// or `container-type: scroll-state`, or with `resize`, whose corner is drawn as scrollbars are. Those
     /// and the app scroll it, but a user's wheel, drag or key doesn't, and it has no scrollbar.
     Held,
     Scroll,
@@ -111,11 +111,12 @@ impl ComputedStyle {
     }
 
     /// Makes the axes that are `hidden` scroll for the box's style alone, when that asks for it: by its scroll snap,
-    /// marker group or `container-type: scroll-state`, or by its scroll `buttons`. In a browser every `overflow: hidden`
+    /// marker group or `container-type: scroll-state`, or by its scroll `buttons`; or when `resize` gives it a corner. In a browser every `overflow: hidden`
     /// box can be scrolled so; here one that isn't costs only its clip.
     pub(crate) fn hold_overflow(&mut self, buttons: bool) {
         let snap = self.snap();
-        if !buttons && snap.markers == MarkerGroup::None && snap.axis == SnapAxis::None && !self.container.scroll {
+        let snaps = snap.markers != MarkerGroup::None || snap.axis != SnapAxis::None;
+        if !buttons && !snaps && !self.container.scroll && self.resize == Resize::None {
             return;
         }
         for o in [&mut self.overflow_x, &mut self.overflow_y] {

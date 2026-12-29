@@ -42,6 +42,7 @@ mod boxes;
 mod builder;
 mod built;
 mod columns;
+mod control;
 mod convert;
 pub mod custom;
 mod edged;

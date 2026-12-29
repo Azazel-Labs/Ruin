@@ -25,6 +25,17 @@ pub fn hex_color(h: &str) -> Option<Color> {
     ))
 }
 
+/// The color CSS writes as `text`, when it's one by itself: not `currentcolor`.
+#[doc(hidden)]
+pub fn color_text(text: &str) -> Option<Color> {
+    let toks = crate::style::token::tokenize(text);
+    let mut i = Input::new(&toks);
+    match i.color()? {
+        ColorValue::Color(c) => i.at_end().then_some(c),
+        ColorValue::CurrentColor => None,
+    }
+}
+
 /// `linear-gradient(...)`, `radial-gradient(...)` or `conic-gradient(...)`, or a `repeating-` form, after its
 /// function token.
 pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {

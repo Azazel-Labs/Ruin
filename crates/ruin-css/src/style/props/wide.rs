@@ -170,6 +170,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "place-content" => &["align-content", "justify-content"],
         "place-items" => &["align-items", "justify-items"],
         "place-self" => &["align-self", "justify-self"],
+        "interest-delay" => &["interest-delay-start", "interest-delay-end"],
         "position-try" => &["position-try-order", "position-try-fallbacks"],
         "grid-template" => &["grid-template-rows", "grid-template-columns", "grid-template-areas"],
         "grid" => &[
@@ -534,7 +535,7 @@ pub(super) fn apply(
         "opacity" => copy!(opacity),
         "isolation" => copy!(isolation),
         "anchor-name" => s.set_anchoring(|a| a.names = p.anchor_names().into()),
-        "position-anchor" => s.set_anchoring(|a| a.default = p.position_anchor()),
+        "position-anchor" => s.set_anchoring(|a| a.default = p.anchoring.as_deref().and_then(|a| a.default)),
         "anchor-scope" => s.set_anchoring(|a| a.scope = p.anchor_scope().clone()),
         "position-area" => s.set_anchoring(|a| a.area = p.position_area()),
         "position-try-fallbacks" => s.set_anchoring(|a| a.fallbacks = p.position_try_fallbacks().into()),
@@ -655,6 +656,14 @@ pub(super) fn apply(
         "text-emphasis-color" => decor!(emphasis_color),
         "text-emphasis-position" => decor!(emphasis_position),
         "caret-color" => decor!(caret_color),
+        "interest-delay-start" => {
+            let v = p.decor().interest_delay[0];
+            s.set_decor(|d| d.interest_delay[0] = v);
+        }
+        "interest-delay-end" => {
+            let v = p.decor().interest_delay[1];
+            s.set_decor(|d| d.interest_delay[1] = v);
+        }
         "visibility" => copy!(visibility),
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),
@@ -678,6 +687,7 @@ pub(super) fn apply(
         "window-drag" => copy!(window_drag),
         "will-change" => copy!(will_change),
         "scrollbar-gutter" => copy!(scrollbar_gutter),
+        "resize" => copy!(resize),
         "field-sizing" => copy!(field_fits),
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,

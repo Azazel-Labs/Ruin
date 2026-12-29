@@ -21,7 +21,20 @@ type Names = (FastMap<Box<str>, u32>, Vec<&'static str>);
 
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 
+/// The bit that tells an opener's name ([`AnchorName::opener`]) from those interned.
+const OPENER: u32 = 1 << 31;
+
 impl AnchorName {
+    /// `position-anchor: none`, which no element has as its name.
+    pub(crate) const NONE: AnchorName = AnchorName(u32::MAX);
+    /// `position-anchor: auto`, where nothing is the box's anchor without a name.
+    pub(crate) const AUTO: AnchorName = AnchorName(u32::MAX - 1);
+
+    /// Whether it's a keyword of `position-anchor`, not a name.
+    pub(crate) fn is_keyword(self) -> bool {
+        self == AnchorName::NONE || self == AnchorName::AUTO
+    }
+
     /// The name `name` (with its two dashes), interned.
     pub fn new(name: &str) -> AnchorName {
         let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
@@ -34,8 +47,23 @@ impl AnchorName {
         AnchorName(id)
     }
 
-    /// The name, with its two dashes.
+    /// The name the element at DOM index `index` has for what it opened, which has no other default anchor. No
+    /// style sheet can write it.
+    pub(crate) fn opener(index: usize) -> AnchorName {
+        AnchorName(OPENER | index as u32)
+    }
+
+    /// The name, with its two dashes: empty for an opener's.
     pub fn as_str(self) -> &'static str {
+        if self == AnchorName::NONE {
+            return "none";
+        }
+        if self == AnchorName::AUTO {
+            return "auto";
+        }
+        if self.0 & OPENER != 0 {
+            return "";
+        }
         NAMES.lock().unwrap_or_else(|e| e.into_inner()).1[self.0 as usize]
     }
 
@@ -49,6 +77,19 @@ impl AnchorName {
             }
             _ => None,
         }
+    }
+
+    /// `position-anchor`'s value next in `i`: `None` for `normal`.
+    pub(crate) fn parse_default(i: &mut Input<'_, '_>) -> Option<Option<AnchorName>> {
+        Some(if i.eat_ident("normal") {
+            None
+        } else if i.eat_ident("none") {
+            Some(AnchorName::NONE)
+        } else if i.eat_ident("auto") {
+            Some(AnchorName::AUTO)
+        } else {
+            Some(AnchorName::parse(i)?)
+        })
     }
 
     /// The name an identifier token spells, escapes decoded, if it's a `<dashed-ident>`.
@@ -79,7 +120,8 @@ impl AnchorScope {
     pub fn covers(&self, name: AnchorName) -> bool {
         match self {
             AnchorScope::None => false,
-            AnchorScope::All => true,
+            // What opened a box is its anchor from anywhere.
+            AnchorScope::All => name.0 & OPENER == 0,
             AnchorScope::Names(names) => names.contains(&name),
         }
     }
@@ -488,7 +530,11 @@ impl crate::cook::wire::Wire for AnchorName {
         w.str(self.as_str());
     }
     fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
-        Some(AnchorName::new(r.str()?))
+        Some(match r.str()? {
+            "none" => AnchorName::NONE,
+            "auto" => AnchorName::AUTO,
+            name => AnchorName::new(name),
+        })
     }
 }
 

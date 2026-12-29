@@ -695,7 +695,7 @@ impl<'a> Parser<'a> {
             self.problem(duplicate_attribute(&name), name_span, value_span);
             return true;
         }
-        attribute_problems(&name, &value, tag, |p| self.problem(p, name_span, value_span));
+        attribute_problems(&name, &value, |p| self.problem(p, name_span, value_span));
         match &*name {
             "id" => element.id = Some(self.atoms.intern(value.trim())),
             "class" => element.classes = value.split_ascii_whitespace().map(|c| self.atoms.intern(c)).collect(),

@@ -79,7 +79,8 @@ use crate::layout::{BoxLayout, Held, InlineSpan, Item, LayoutResult, Rect, TextL
 use crate::style::Styles;
 use crate::style::computed::{
     BlendMode, BorderStyle, ClipPathValue, ComputedStyle, Decoration, DecorationStyle, ImageOrientation,
-    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, ScrollbarWidth, TextOverflow, Visibility,
+    ImageRendering, Isolation, MaskValue, ObjectFit, Overflow, Resize, ScrollbarWidth, TextDirection, TextOverflow,
+    Visibility,
 };
 use crate::style::corner;
 use crate::style::transition::{Animatable, Track};

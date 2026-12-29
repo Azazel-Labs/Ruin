@@ -7,7 +7,6 @@ pub(super) const SENDS_NO_FORMS: &str =
 /// What to do instead of one of HTML's own form attributes, which Ruin leaves to the app.
 pub(super) fn instead(name: &str) -> Option<&'static str> {
     Some(match name {
-        "pattern" => "Ruin doesn't check a field against a pattern: check its value in your code",
         "action" | "enctype" | "formaction" | "formenctype" => SENDS_NO_FORMS,
         "autocomplete" => "there's no browser to fill the field in: set its value in your code to suggest one",
         _ => return None,
@@ -79,12 +78,20 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Fewest characters a text field's value needs once the user edits it, or it's `:invalid` (an empty value is left to `required`)",
     ),
     (
+        "pattern",
+        "A regular expression that all of a text field's value has to match, or it's `:invalid` (an empty value is left to `required`)",
+    ),
+    (
+        "accept",
+        "The files a file input takes, which the app's file dialog reads: `image/*,.pdf`",
+    ),
+    (
         "min",
-        "Lowest value of a range input (0 when left out), or of a number field (`:out-of-range` below it)",
+        "Lowest value of a range input (0 when left out), or of a number or date field (`:out-of-range` below it)",
     ),
     (
         "max",
-        "Highest value of a range input (100 when left out, and never below `min`), or of a number field (`:out-of-range` above it)",
+        "Highest value of a range input (100 when left out, and never below `min`), or of a number or date field (`:out-of-range` above it)",
     ),
     (
         "step",
@@ -92,13 +99,17 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "for",
-        "The `id` of the checkbox or radio button a label activates; without it, the first one it holds",
+        "The `id` of the control a label is of; without it, the first one it holds. A click on the label checks it, presses it or puts the focus in it",
     ),
     (
         "placeholder",
         "Hint text of an empty input; it then matches `:placeholder-shown`",
     ),
     ("maxlength", "Most characters an input takes"),
+    (
+        "rows",
+        "How many lines a textarea shows where its `height` is `auto` (2 when left out)",
+    ),
     (
         "inputmode",
         "The keyboard a text field wants: none, text, decimal, numeric, tel, search, email or url",
@@ -138,6 +149,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     (
         "popover",
         "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
+    ),
+    (
+        "interestfor",
+        "The `id` of what a button or link shows while it's pointed at or has the focus: a popover, after `interest-delay`",
     ),
     ("popovertarget", "The `id` of the popover a button shows and hides"),
     (
@@ -452,7 +467,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "form",
-        "Where an `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
+        "The `id` of the form a control outside it belongs to; or where a formula's `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
     ),
     (
         "stretchy",

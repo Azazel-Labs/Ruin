@@ -202,6 +202,14 @@ impl Document {
     /// ([`InputMode::None`]).
     pub fn open_keyboard(&mut self, user: User, focus: KeyboardFocus) -> Option<NodeId> {
         let hints = self.input_hints(user)?;
+        // A date is quicker to point at than to type a key at a time.
+        if let Some(field) = self.editing(user).filter(|&f| self.calendar_kind(f).is_some()) {
+            return self
+                .show_picker(user, field)
+                .changed()
+                .then(|| self.focused(user))
+                .flatten();
+        }
         if hints.mode == InputMode::None {
             return None;
         }

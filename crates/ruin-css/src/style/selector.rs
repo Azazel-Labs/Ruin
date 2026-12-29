@@ -25,12 +25,14 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+#[doc(hidden)]
+pub mod dates;
 mod nth;
 use nth::{an_plus_b, nth_matches};
 mod part;
 pub use part::PartTest;
 mod forms;
-pub use forms::{FormAtoms, validity};
+pub use forms::{FormAtoms, disabled, form_owner, validity};
 pub(crate) use logical::SubjectKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,11 +57,16 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
+    /// One of those that isn't.
+    Unchecked,
     /// A select whose options are open, or a dialog or popover that's shown.
     Open,
     /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
     Modal,
     PopoverOpen,
+    /// A button or link with a user's interest (`interestfor`), and what it shows.
+    InterestSource,
+    InterestTarget,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -114,7 +121,7 @@ pub enum Pseudo {
     Invalid,
     UserValid,
     UserInvalid,
-    /// A number field with a `min` or `max`, or a slider, whose value is in its range (`:in-range`) or not
+    /// A number or date field with a `min` or `max`, or a slider, whose value is in its range (`:in-range`) or not
     /// (`:out-of-range`).
     InRange,
     OutOfRange,
@@ -137,9 +144,12 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("disabled", Pseudo::Disabled),
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
+    ("unchecked", Pseudo::Unchecked),
     ("open", Pseudo::Open),
     ("modal", Pseudo::Modal),
     ("popover-open", Pseudo::PopoverOpen),
+    ("interest-source", Pseudo::InterestSource),
+    ("interest-target", Pseudo::InterestTarget),
     ("placeholder-shown", Pseudo::PlaceholderShown),
     ("-ruin-drag", Pseudo::Dragging),
     ("-ruin-drop", Pseudo::Drop),
@@ -251,6 +261,8 @@ impl Pseudo {
                 | Pseudo::FocusWithin
                 | Pseudo::Checked
                 | Pseudo::Open
+                | Pseudo::InterestSource
+                | Pseudo::InterestTarget
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -276,6 +288,9 @@ impl Pseudo {
                 | Pseudo::Open
                 | Pseudo::Modal
                 | Pseudo::PopoverOpen
+                | Pseudo::InterestSource
+                | Pseudo::InterestTarget
+                | Pseudo::Unchecked
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -1209,12 +1224,14 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::FocusVisible => n.state.contains(ElementState::FOCUS_VISIBLE),
             Pseudo::FocusWithin => n.state.contains(ElementState::FOCUS_WITHIN),
             Pseudo::By(state, users) => n.users.get(*state) & users != 0,
-            Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
-            Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
+            Pseudo::Disabled => forms::is_disabled(tree, node, e, &ma.forms),
+            Pseudo::Enabled => !forms::is_disabled(tree, node, e, &ma.forms),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
             Pseudo::Open => forms::open(n, e, &ma.forms),
             Pseudo::Modal => n.state.contains(ElementState::MODAL),
             Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
+            Pseudo::InterestSource => n.state.contains(ElementState::INTEREST_SOURCE),
+            Pseudo::InterestTarget => n.state.contains(ElementState::INTEREST_TARGET),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),

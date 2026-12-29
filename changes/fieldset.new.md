@@ -1,2 +1,1 @@
-`fieldset` and `legend` are block containers, named to screen readers as before. They have no border until a page gives
-them one.
+`fieldset` and `legend` are block containers with their looks in a browser, named to screen readers as before.

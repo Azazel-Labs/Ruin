@@ -162,7 +162,7 @@ fn a_tables_parts_close_each_other() {
 fn form_attributes_say_what_to_do_instead() {
     let (m, _) = parse_str("<form><fieldset><legend>Name</legend><input></fieldset></form>");
     assert!(m.diagnostics.is_empty(), "{:?}", m.diagnostics);
-    for name in ["action", "autocomplete", "enctype", "formaction", "pattern"] {
+    for name in ["action", "autocomplete", "enctype", "formaction"] {
         let (m, _) = parse_str(&format!("<input {name}=\"x\">"));
         assert_eq!(codes(&m), ["unknown-attribute"], "{name}");
         let help = m.diagnostics[0].help.as_deref().unwrap();
@@ -171,8 +171,8 @@ fn form_attributes_say_what_to_do_instead() {
             "{name}: {help}"
         );
     }
-    let (m, _) = parse_str("<fieldset disabled></fieldset>");
-    assert_eq!(codes(&m), ["unsupported-attribute"]);
+    let (m, _) = parse_str("<fieldset disabled><input pattern=\"a+\"></fieldset>");
+    assert!(m.diagnostics.is_empty(), "{:?}", m.diagnostics);
     // A dialog's form is the one kind whose method does something.
     for name in ["method", "formmethod"] {
         let (m, _) = parse_str(&format!("<form><button {name}=\"Dialog\">Close</button></form>"));

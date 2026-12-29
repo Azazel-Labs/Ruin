@@ -1,5 +1,5 @@
-//! The parts of form controls, by the names CSS Form Control Styling has for them: `::checkmark`, `::picker-icon` and
-//! `::picker(select)`, which browsers ship, and `::-ruin-slider-track`, `-fill` and `-thumb`, which are only proposed and
+//! The parts of form controls, by the names CSS has for them: `::file-selector-button`, `::checkmark`, `::picker-icon`
+//! and `::picker(select)`, which browsers ship, and `::-ruin-slider-track`, `-fill` and `-thumb`, which are only proposed and
 //! so have Ruin's prefix. Each is an element in the control, and a selector for one is a selector for that element:
 //! `input:checked::checkmark` is `input:checked:not([role="switch"]) > ruin-check`. It's as specific as it's written.
 
@@ -8,6 +8,8 @@ use super::*;
 /// A part of a form control that a pseudo-element names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Part {
+    /// What a file input has to press.
+    FileButton,
     /// A checkbox's or radio button's mark. A switch has none: what moves in it is its thumb.
     Checkmark,
     /// A select's arrow.
@@ -22,6 +24,7 @@ pub(super) enum Part {
 
 /// The parts' names as written after the two colons, `::picker()` aside.
 const NAMES: &[(&str, Part)] = &[
+    ("file-selector-button", Part::FileButton),
     ("checkmark", Part::Checkmark),
     ("picker-icon", Part::PickerIcon),
     ("-ruin-slider-track", Part::SliderTrack),
@@ -53,6 +56,7 @@ pub(super) fn meant(name: &str) -> Option<&'static str> {
         "slider-track" | "-webkit-slider-runnable-track" | "-moz-range-track" => "::-ruin-slider-track",
         "slider-fill" | "-moz-range-progress" => "::-ruin-slider-fill",
         "slider-thumb" | "-webkit-slider-thumb" | "-moz-range-thumb" => "::-ruin-slider-thumb",
+        "-webkit-file-upload-button" => "::file-selector-button",
         "picker" => "::picker(select)",
         _ => return None,
     })
@@ -87,6 +91,7 @@ pub(super) fn descend(
             push(&mut control.logical, Logical::Not(vec![not]));
             &["ruin-check"]
         }
+        Part::FileButton => &["ruin-file-button"],
         Part::PickerIcon => &["ruin-arrow"],
         Part::Picker => &["ruin-picker"],
         Part::SliderTrack => &["ruin-track"],

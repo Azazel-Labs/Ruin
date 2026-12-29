@@ -132,6 +132,11 @@ rt { display: ruby-text; font-size: 50%; line-height: normal }
 rp { display: none }
 blockquote, figure { margin: 1em 40px }
 dl { margin: 1em 0 }
+fieldset {
+  display: block; min-width: min-content; margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #c0c0c0;
+}
+legend { display: block; padding: 0 2px }
+fieldset > legend { width: fit-content }
 dd { margin-inline-start: 40px }
 table {
   display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0;
@@ -169,9 +174,26 @@ a:focus-visible, button:focus-visible { outline: 2px solid #2f6fdf; outline-offs
 input {
   display: inline-block; overflow: hidden; padding: 2px 3px; border: 1px solid #767676; border-radius: 2px;
   background-color: #fff; color: #000; font-size: 13.333px; line-height: 1.2; cursor: text;
+  resize: none !important;
 }
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
+input[type="hidden"] { display: none !important }
+input[type="submit"], input[type="reset"], input[type="button"], input[type="color"], ruin-file-button {
+  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; padding: 1px 6px;
+  border: 1px solid #767676; border-radius: 3px; background-color: #efefef; line-height: normal; white-space: pre;
+  cursor: default;
+}
+input[type="file"], input[type="image"] {
+  display: inline-flex; align-items: center; padding: 0; border: none; background-color: transparent; cursor: default;
+}
+input[type="color"] { width: 50px; height: 27px; padding: 4px }
+ruin-swatch { display: block; flex: 1; align-self: stretch; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3) }
+ruin-file-button { flex: none; color: #000 }
+ruin-file-name { flex: 0 1 auto; margin-inline-start: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled, input[type="color"]:disabled,
+input:disabled > ruin-file-button { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
+input[type="file"]:disabled, input[type="image"]:disabled { background-color: transparent }
 textarea {
   display: inline-block; height: -ruin-two-rows; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
@@ -224,8 +246,12 @@ ruin-thumb {
   border: 2px solid #fff; background-color: -ruin-accent-color; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
 }
 input[type="range"]:disabled ruin-fill, input[type="range"]:disabled ruin-thumb { background-color: #a0a0a0 }
-input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus { outline: none }
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible {
+input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus,
+input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus,
+input[type="file"]:focus, input[type="image"]:focus, input[type="color"]:focus { outline: none }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible,
+input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
+input[type="file"]:focus-visible, input[type="image"]:focus-visible, input[type="color"]:focus-visible {
   outline: 2px solid #2f6fdf; outline-offset: 1px;
 }
 select {
@@ -254,6 +280,57 @@ ruin-option.grouped { padding-left: 18px }
 ruin-option:hover { background-color: #dbe6fb }
 ruin-picker > ruin-option.active { background-color: #2f6fdf; color: #fff }
 ruin-option[disabled] { color: #a0a0a0; background-color: transparent }
+ruin-chooser {
+  display: none; position: fixed; position-anchor: auto; position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; padding: 8px; border: 1px solid #767676;
+  border-radius: 3px; background-color: #fff; color: #000; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-weight: normal; text-align: start; white-space: normal; cursor: default;
+}
+ruin-chooser:popover-open { display: block; overlay: auto }
+ruin-calendar-head { display: flex; align-items: center; margin-bottom: 4px }
+ruin-calendar-title { flex: 1; font-weight: bold; text-align: center }
+ruin-calendar-step { display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 3px }
+ruin-calendar-step::before {
+  content: ""; display: block; box-sizing: border-box; width: 7px; height: 7px; border: solid; border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+}
+ruin-calendar-step[data-by="1"]::before { transform: rotate(-135deg) }
+ruin-calendar-days { display: grid; grid-template-columns: repeat(7, 28px) }
+ruin-calendar-days.months { grid-template-columns: repeat(3, 64px) }
+ruin-weekday { display: block; padding: 4px 0; text-align: center; opacity: 0.6 }
+ruin-day { display: block; padding: 3px 0; border: 2px solid transparent; border-radius: 4px; text-align: center }
+ruin-day.out { opacity: 0.45 }
+ruin-day.today { text-decoration: underline }
+ruin-day:hover, ruin-calendar-step:hover { background-color: rgba(128, 128, 128, 0.25) }
+ruin-day:checked { border-color: -ruin-accent-color; font-weight: bold }
+ruin-day.off { opacity: 0.25; background-color: transparent }
+ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visible {
+  outline: 2px solid #2f6fdf; outline-offset: -1px;
+}
+ruin-slider {
+  display: flex; align-items: center; box-sizing: border-box; width: 200px; height: 20px; padding: 0 7px; margin-bottom: 4px;
+}
+/* Whatever a page's own sliders look like, these show the colors. */
+ruin-slider > ruin-track {
+  height: 10px !important; margin: 0 !important; border-radius: 5px !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) !important;
+}
+ruin-slider ruin-fill { background: transparent !important }
+ruin-slider.hue > ruin-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) !important }
+ruin-slider.saturation > ruin-track { background: linear-gradient(90deg, var(--ruin-gray), var(--ruin-pure)) !important }
+ruin-slider.value > ruin-track { background: linear-gradient(90deg, #000, var(--ruin-bright)) !important }
+ruin-field {
+  display: block; box-sizing: border-box; width: 200px; padding: 3px 5px; overflow: hidden; border: 1px solid #767676;
+  border-radius: 2px; line-height: 1.2; cursor: text;
+}
+ruin-field:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
+input:is([type="date"], [type="month"], [type="week"], [type="datetime-local"]) {
+  position: relative; padding-inline-end: 22px;
+}
+ruin-picker-icon {
+  display: block; position: absolute; inset-inline-end: 5px; top: calc(50% - 6px); box-sizing: border-box; width: 12px;
+  height: 12px; border: 1.5px solid; border-top-width: 4px; border-radius: 2px; cursor: default;
+}
 ruin-list {
   display: block; flex: 1; align-self: stretch; margin: -1px -6px; padding: 1px 0; overflow-y: auto; white-space: pre;
 }
@@ -371,10 +448,19 @@ pub const GRID_CSS: &str = r#"
   button, select, input, textarea { border: none; border-radius: 0; padding: 0 0.5em }
   input, textarea, select { min-width: 4em }
   button:focus-visible, select:focus-visible { outline: none; background-color: #2f6fdf; color: #fff }
+  ruin-file-button { border: none; border-radius: 0; padding: 0 1ch }
+  ruin-file-name { margin-inline-start: 1ch }
+  input[type="file"], input[type="image"] { padding: 0 }
   input:focus, textarea:focus { outline: none; background-color: #dbe6fb }
   input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus {
     background-color: transparent;
   }
+  input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus { background-color: #efefef }
+  input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
+  input[type="file"]:focus-visible > ruin-file-button {
+    outline: none; background-color: #2f6fdf; color: #fff;
+  }
+  input[type="file"]:focus { background-color: transparent }
   ruin-caret { background-color: transparent }
   ruin-caret.on { animation: none }
   ruin-shown, ruin-text, ruin-option, ruin-group { min-height: 1em }

@@ -274,6 +274,9 @@ pub enum Decl {
     TextEmphasisPosition(EmphasisPosition),
     /// `auto` is `currentColor`.
     CaretColor(ColorValue),
+    /// `interest-delay-start` and `-end`, in seconds; `None` is `normal`.
+    InterestDelayStart(Option<f32>),
+    InterestDelayEnd(Option<f32>),
     Visibility(Visibility),
     ObjectFit(ObjectFit),
     ObjectPosition((Length, Length)),
@@ -302,6 +305,7 @@ pub enum Decl {
     WindowDrag(WindowDrag),
     WillChange(WillChange),
     ScrollbarGutter(ScrollbarGutter),
+    Resize(Resize),
     /// Whether it's `content`.
     FieldSizing(bool),
     RubyPosition(RubyPosition),

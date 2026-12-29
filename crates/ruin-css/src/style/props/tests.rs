@@ -196,7 +196,10 @@ fn every_supported_property_parses_something() {
         ("row-rule", "1px solid red, repeat(2, blue)"),
         ("rule-inset", "1px 10% / overlap-join"),
         ("field-sizing", "content"),
+        ("interest-delay-start", "200ms"),
+        ("interest-delay-end", "1s"),
         ("scrollbar-gutter", "stable both-edges"),
+        ("resize", "vertical"),
         ("will-change", "transform, opacity"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {

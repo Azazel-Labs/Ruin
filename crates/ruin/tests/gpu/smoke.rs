@@ -408,6 +408,10 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     tick(doc, t);
 
+    // What shows something is pointed at, by one who points at nothing else.
+    let (x, y) = center(doc, id(doc, "asks"));
+    doc.input(User::new(7).unwrap(), Input::PointerMove(Pointer::mouse(x, y)));
+
     // An element of the app's own raises its own event, and a custom state restyles it (`:state(open)`).
     let dial = id(doc, "dial");
     if !doc.emit(USER, dial, "dial-turn", "1")
@@ -688,8 +692,8 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
 
     // A popover, over the tile that would clip it. After every press and Escape: one outside it closes it.
-    let pop = id(doc, "pop");
-    if !doc.show_popover(User::new(8).unwrap(), pop, None).changed() {
+    let (pop, tile) = (id(doc, "pop"), id(doc, "popped"));
+    if !doc.show_popover(User::new(8).unwrap(), pop, Some(tile)).changed() {
         fail("#pop: the popover didn't open".into());
     }
 

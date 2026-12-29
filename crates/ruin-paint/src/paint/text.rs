@@ -333,7 +333,7 @@ pub(crate) fn span_fragment(
     let (mut outer, mut border) = (edges.outer, edges.border);
     let starts = line.range.contains(&span.range.start);
     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
+    let (left, right) = if style.direction == TextDirection::Rtl {
         (ends, starts)
     } else {
         (starts, ends)
@@ -587,7 +587,7 @@ impl<'a> Builder<'a> {
                     let start = (self.cmds.len() - first_cmd) as u32;
                     let starts = line.range.contains(&span.range.start);
                     let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-                    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
+                    let (left, right) = if style.direction == TextDirection::Rtl {
                         (ends, starts)
                     } else {
                         (starts, ends)
@@ -874,7 +874,7 @@ impl<'a> Builder<'a> {
     fn ends_left(&self, t: &TextLayout) -> bool {
         self.styles
             .get(t.owner)
-            .is_some_and(|s| s.direction == crate::style::computed::TextDirection::Rtl)
+            .is_some_and(|s| s.direction == TextDirection::Rtl)
     }
 
     /// Whether text `t`'s lines may be cut short with an ellipsis: when its container clips it and asks for

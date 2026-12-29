@@ -870,6 +870,19 @@ pub(crate) fn decoration_lines_opt(i: &mut Input<'_, '_>) -> Result<Option<Decor
     Ok(any.then_some(lines))
 }
 
+/// A `resize` value.
+pub(super) fn resize(i: &mut Input<'_, '_>) -> Result<Resize, Option<DeclError>> {
+    Ok(match lowercase(i.ident().ok_or(None)?).as_str() {
+        "none" => Resize::None,
+        "both" => Resize::Both,
+        "horizontal" => Resize::Horizontal,
+        "vertical" => Resize::Vertical,
+        "block" => Resize::Block,
+        "inline" => Resize::Inline,
+        _ => return Err(None),
+    })
+}
+
 /// A `touch-action` value.
 pub(crate) fn touch_action(i: &mut Input<'_, '_>) -> Result<TouchAction, Option<DeclError>> {
     if i.eat_ident("auto") {

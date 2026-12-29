@@ -7,7 +7,7 @@ use crate::dom::markup::{
 use crate::dom::{Atom, Diagnostic, NodeId, NodeKind, Source, SourceId};
 
 use crate::document::edit::intern_lowercase;
-use crate::document::field::{hint_problem, is_hint_attr, planned_type};
+use crate::document::field::{hint_problem, is_hint_attr, pattern_problem, unknown_type};
 use crate::document::{CodeSite, Document};
 
 /// The problems kept before those since put right are looked for.
@@ -92,7 +92,7 @@ impl Document {
             let name = self.atoms.name(name);
             *known = if !is_known_attribute(name) {
                 Name::Wrong
-            } else if matches!(name, "role" | "dir" | "type" | "disabled")
+            } else if matches!(name, "role" | "dir" | "type" | "pattern" | "method" | "formmethod")
                 || name.starts_with("aria-")
                 || is_hint_attr(name)
             {
@@ -159,9 +159,10 @@ impl Document {
             }
             return;
         }
-        attribute_problems(text, value, tag, tell);
+        attribute_problems(text, value, tell);
         let more = match text {
-            "type" if tag == "input" => planned_type(&self.tree, node, name, source),
+            "type" if tag == "input" => unknown_type(&self.tree, node, name, source),
+            "pattern" if tag == "input" => pattern_problem(&self.tree, node, name, source),
             _ => hint_problem(text, value, tag, source, n.span),
         };
         if let Some(mut d) = more {

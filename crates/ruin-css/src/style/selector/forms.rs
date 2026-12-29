@@ -4,6 +4,7 @@
 //! What an element's attributes say is read here, as it's matched. What its value says (whether it breaks a
 //! constraint, is out of its range, or a user changed it) is the document's to keep, in [`ElementState`]s.
 
+use super::dates::DateKind;
 use super::*;
 use crate::dom::{Element, Namespace};
 
@@ -22,6 +23,8 @@ pub struct FormAtoms {
     dialog: Atom,
     open: Atom,
     form: Atom,
+    fieldset: Atom,
+    legend: Atom,
     type_name: Atom,
     required: Atom,
     readonly: Atom,
@@ -69,6 +72,8 @@ impl FormAtoms {
             dialog: get("dialog"),
             open: get("open"),
             form: get("form"),
+            fieldset: get("fieldset"),
+            legend: get("legend"),
             type_name: get("type"),
             required: get("required"),
             readonly: get("readonly"),
@@ -97,6 +102,8 @@ enum Input {
     /// One the user types into: the text types, `number`, and any other HTML reads as text.
     Text,
     Number,
+    /// `date`, `time` and their kin, whose value is a date's text.
+    Date(DateKind),
     Check,
     Radio,
     Range,
@@ -131,6 +138,8 @@ fn kind(e: &Element, fa: &FormAtoms) -> Input {
         Input::Color
     } else if is("file") {
         Input::File
+    } else if let Some(date) = DateKind::of(t) {
+        Input::Date(date)
     } else {
         Input::Text
     }
@@ -169,7 +178,10 @@ fn control(e: &Element, fa: &FormAtoms) -> Option<Control> {
 
 /// Whether `readonly` applies to it: a text field (or number) or a text area.
 fn takes_readonly(c: Control) -> bool {
-    matches!(c, Control::Input(Input::Text | Input::Number) | Control::TextArea)
+    matches!(
+        c,
+        Control::Input(Input::Text | Input::Number | Input::Date(_)) | Control::TextArea
+    )
 }
 
 /// Whether `required` applies to it (`:required`, `:optional`).
@@ -183,12 +195,53 @@ fn takes_required(c: Control) -> bool {
 
 /// Whether it's a candidate for constraint validation: a form control that isn't disabled, read-only where that
 /// applies, or one that's never validated.
-fn candidate(e: &Element, fa: &FormAtoms) -> Option<Control> {
+fn candidate(tree: &Tree, node: NodeId, e: &Element, fa: &FormAtoms) -> Option<Control> {
     let c = control(e, fa)?;
-    let barred = e.attr(fa.disabled).is_some()
+    let barred = is_disabled(tree, node, e, fa)
         || (takes_readonly(c) && e.attr(fa.readonly).is_some())
         || matches!(c, Control::Input(Input::Barred) | Control::Button { submits: false });
     (!barred).then_some(c)
+}
+
+/// Whether element `node`, `e`, is `:disabled`: it has `disabled`, or it's a form control in a `fieldset` that has,
+/// but not in that one's first `legend`.
+pub(super) fn is_disabled(tree: &Tree, node: NodeId, e: &Element, fa: &FormAtoms) -> bool {
+    if e.attr(fa.disabled).is_some() {
+        return true;
+    }
+    // Most pages have no `fieldset`, and nothing more to look at.
+    if !tree.has_had(fa.fieldset) {
+        return false;
+    }
+    if control(e, fa).is_none() && !(e.namespace == Namespace::Html && e.tag == fa.fieldset) {
+        return false;
+    }
+    let mut inside = node;
+    tree.ancestors(node).any(|p| {
+        let child = std::mem::replace(&mut inside, p);
+        let off = tree
+            .element(p)
+            .is_some_and(|e| e.tag == fa.fieldset && e.namespace == Namespace::Html && e.attr(fa.disabled).is_some());
+        let legend = |n: &NodeId| tree.element(*n).is_some_and(|e| e.tag == fa.legend);
+        off && tree.children(p).find(legend) != Some(child)
+    })
+}
+
+/// Whether element `node` can't be used, as [`is_disabled`] tells it.
+#[doc(hidden)]
+pub fn disabled(tree: &Tree, node: NodeId, atoms: &Atoms) -> bool {
+    let Some(e) = tree.element(node) else { return false };
+    let Some(disabled) = atoms.get("disabled") else {
+        return false;
+    };
+    if e.attr(disabled).is_some() {
+        return true;
+    }
+    let Some(fieldset) = atoms.get("fieldset").filter(|&f| tree.has_had(f)) else {
+        return false;
+    };
+    let off = |p| (tree.element(p)).is_some_and(|e| e.tag == fieldset && e.attr(disabled).is_some());
+    tree.ancestors(node).any(off) && is_disabled(tree, node, e, &FormAtoms::read(atoms))
 }
 
 /// Whether `node` is a form whose controls, the candidates for validation among them, are all valid (`true`) or
@@ -199,7 +252,7 @@ fn form_valid(tree: &Tree, node: NodeId, e: &Element, fa: &FormAtoms) -> Option<
     }
     let mut invalid = false;
     walk_form(tree, node, fa, &mut |n, e| {
-        invalid = candidate(e, fa).is_some() && tree.node(n).state.contains(ElementState::INVALID);
+        invalid = candidate(tree, n, e, fa).is_some() && tree.node(n).state.contains(ElementState::INVALID);
         invalid
     });
     Some(!invalid)
@@ -214,12 +267,34 @@ pub fn validity(tree: &Tree, node: NodeId, atoms: &Atoms) -> Option<bool> {
     if control(e, fa).is_none() {
         return form_valid(tree, node, e, fa);
     }
-    Some(candidate(e, fa).is_none() || !tree.node(node).state.contains(ElementState::INVALID))
+    Some(candidate(tree, node, e, fa).is_none() || !tree.node(node).state.contains(ElementState::INVALID))
+}
+
+/// The form `node` belongs to: the one its `form` attribute names, or without one the nearest it's in.
+#[doc(hidden)]
+pub fn form_owner(tree: &Tree, node: NodeId, form: Atom) -> Option<NodeId> {
+    if let Some(&(_, named)) = tree.form_links().iter().find(|&&(n, _)| n == node) {
+        return named;
+    }
+    tree.ancestors(node)
+        .find(|&p| tree.element(p).is_some_and(|e| e.tag == form))
 }
 
 /// Calls `f` with each element of form `form`'s, in tree order, until it returns true: nested forms and what's in
-/// them are their own.
+/// them are their own. On a page where controls name their forms (`form="id"`), it's only the form's controls.
 fn walk_form(tree: &Tree, form: NodeId, fa: &FormAtoms, f: &mut impl FnMut(NodeId, &Element) -> bool) {
+    if !tree.form_links().is_empty() {
+        for n in tree.descendants(tree.root()) {
+            if let Some(e) = tree.element(n)
+                && control(e, fa).is_some()
+                && form_owner(tree, n, fa.form) == Some(form)
+                && f(n, e)
+            {
+                return;
+            }
+        }
+        return;
+    }
     let mut next = tree.node(form).first_child();
     while let Some(n) = next {
         let node = tree.node(n);
@@ -246,10 +321,7 @@ fn walk_form(tree: &Tree, form: NodeId, fa: &FormAtoms, f: &mut impl FnMut(NodeI
 
 /// Whether `node` is its form's default button: the first in it, in tree order, that submits.
 fn default_button(tree: &Tree, node: NodeId, fa: &FormAtoms) -> bool {
-    let Some(form) = tree
-        .ancestors(node)
-        .find(|&p| tree.element(p).is_some_and(|e| e.tag == fa.form))
-    else {
+    let Some(form) = form_owner(tree, node, fa.form) else {
         return false;
     };
     let mut first = None;
@@ -266,7 +338,7 @@ fn default_button(tree: &Tree, node: NodeId, fa: &FormAtoms) -> bool {
     first == Some(node)
 }
 
-/// Whether a number field has a `min` or a `max` it can read, so that it's in or out of a range; a slider always
+/// Whether a number or date field has a `min` or a `max` it can read, so that it's in or out of a range; a slider always
 /// has one.
 fn limited(e: &Element, fa: &FormAtoms, k: Input) -> bool {
     let number = |a: Atom| {
@@ -276,6 +348,9 @@ fn limited(e: &Element, fa: &FormAtoms, k: Input) -> bool {
     match k {
         Input::Range => true,
         Input::Number => number(fa.min) || number(fa.max),
+        Input::Date(kind) => [fa.min, fa.max]
+            .iter()
+            .any(|&a| e.attr(a).is_some_and(|v| kind.number(v.value.trim()).is_some())),
         _ => false,
     }
 }
@@ -320,7 +395,7 @@ pub(super) fn matches(p: Pseudo, tree: &Tree, node: NodeId, e: &Element, fa: &Fo
         }
         Pseudo::ReadWrite | Pseudo::ReadOnly => {
             let writable = control(e, fa)
-                .is_some_and(|c| takes_readonly(c) && e.attr(fa.readonly).is_none() && e.attr(fa.disabled).is_none());
+                .is_some_and(|c| takes_readonly(c) && e.attr(fa.readonly).is_none() && !is_disabled(tree, node, e, fa));
             writable == (p == Pseudo::ReadWrite)
         }
         Pseudo::Default => match control(e, fa) {
@@ -328,23 +403,31 @@ pub(super) fn matches(p: Pseudo, tree: &Tree, node: NodeId, e: &Element, fa: &Fo
             Some(Control::Button { submits: true } | Control::Input(Input::Submit)) => default_button(tree, node, fa),
             _ => html && e.tag == fa.option && e.attr(fa.selected).is_some(),
         },
+        Pseudo::Unchecked => {
+            let off = !state.contains(ElementState::CHECKED);
+            match control(e, fa) {
+                Some(Control::Input(Input::Check)) => off && !state.contains(ElementState::INDETERMINATE),
+                Some(Control::Input(Input::Radio)) => off,
+                _ => off && html && e.tag == fa.option,
+            }
+        }
         Pseudo::Indeterminate => {
             matches!(control(e, fa), Some(Control::Input(Input::Check | Input::Radio)))
                 && state.contains(ElementState::INDETERMINATE)
         }
         Pseudo::Valid | Pseudo::Invalid => {
-            let valid = match candidate(e, fa) {
+            let valid = match candidate(tree, node, e, fa) {
                 Some(_) => Some(!state.contains(ElementState::INVALID)),
                 None => form_valid(tree, node, e, fa),
             };
             valid == Some(p == Pseudo::Valid)
         }
         Pseudo::UserValid | Pseudo::UserInvalid => {
-            let shown = candidate(e, fa).is_some_and(|c| !matches!(c, Control::Button { .. }))
+            let shown = candidate(tree, node, e, fa).is_some_and(|c| !matches!(c, Control::Button { .. }))
                 && state.contains(ElementState::USER_INTERACTED);
             shown && state.contains(ElementState::INVALID) == (p == Pseudo::UserInvalid)
         }
-        Pseudo::InRange | Pseudo::OutOfRange => match candidate(e, fa) {
+        Pseudo::InRange | Pseudo::OutOfRange => match candidate(tree, node, e, fa) {
             Some(Control::Input(k)) if limited(e, fa, k) => {
                 state.contains(ElementState::OUT_OF_RANGE) == (p == Pseudo::OutOfRange)
             }

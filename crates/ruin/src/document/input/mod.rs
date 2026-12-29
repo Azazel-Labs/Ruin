@@ -697,7 +697,8 @@ impl Document {
         let selects = self.cue_selects();
         let before = self.before_triggers(user);
         if !self.events.enabled() {
-            let r = self.dispatch(user, input);
+            let mut r = self.dispatch(user, input);
+            r.outcome = self.of_picker(user, r.outcome);
             self.after_triggers(user, before, &input, r.outcome);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
@@ -717,7 +718,8 @@ impl Document {
             let kind = crate::document::EventKind::Key { key, shift };
             self.emit_event(crate::document::Event::new(user, node, kind));
         }
-        let r = self.dispatch(user, input);
+        let mut r = self.dispatch(user, input);
+        r.outcome = self.of_picker(user, r.outcome);
         let adjusted = self.input.pointers.adjusted.take();
         if let Input::PointerDown {
             pointer,
@@ -1180,6 +1182,10 @@ impl Document {
         let Some(node) = self.hovered(user) else {
             return "default";
         };
+        let at = self.users[user.index()].pointer;
+        if let Some(cursor) = at.and_then(|at| self.resize_cursor(node, at)) {
+            return cursor;
+        }
         let styles = self.current.as_ref().map(|(f, _)| &f.styles);
         let set = styles.and_then(|s| s.get(node)).map(|s| &*s.cursor);
         match set {

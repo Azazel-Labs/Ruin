@@ -90,6 +90,8 @@ pub mod domain;
 
 pub mod events;
 
+pub mod forms;
+
 pub mod cues;
 
 pub mod input_hints;

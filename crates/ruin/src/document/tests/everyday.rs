@@ -294,3 +294,24 @@ fn text_sits_on_the_bottom_edge_of_a_block_that_clips_in_an_inline_block() {
     assert_eq!(place(&mut doc, "x")[1], above);
     assert!(above + h < 30.0, "{above}");
 }
+
+#[test]
+fn a_text_area_is_as_tall_as_its_rows() {
+    let mut doc = open(
+        "<html><head><style>body { margin: 0 } textarea { line-height: 20px; padding: 2px 5px; border: 1px solid }
+         #b { box-sizing: border-box } #h { height: 30px } #f { field-sizing: content }</style></head><body>
+         <textarea id='a' rows='3'></textarea><textarea id='b' rows='3'></textarea><textarea id='h' rows='3'></textarea>
+         <textarea id='f' rows='3'>One</textarea><textarea id='n' rows='0'></textarea></body></html>",
+    );
+    let tall = |doc: &mut Document, name: &str| place(doc, name)[3];
+    assert_eq!(tall(&mut doc, "a"), 66.0);
+    assert_eq!(tall(&mut doc, "b"), 66.0);
+    assert_eq!(tall(&mut doc, "h"), 36.0);
+    assert_eq!(tall(&mut doc, "f"), 26.0);
+    let two = tall(&mut doc, "n");
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_attr(a, "rows", Some("5"));
+    assert_eq!(tall(&mut doc, "a"), 106.0);
+    doc.set_attr(a, "rows", None);
+    assert_eq!(tall(&mut doc, "a"), two);
+}

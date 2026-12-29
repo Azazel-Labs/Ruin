@@ -25,7 +25,7 @@ impl Document {
             .list
             .iter()
             .find(|s| s.list && self.tree.is_inside(origin, s.shown))?;
-        if self.attr(s.node, "disabled").is_some() || !self.focus_shown(s.node) {
+        if self.is_disabled(s.node) || !self.focus_shown(s.node) {
             return None;
         }
         let &(option, mirror) = s.mirrors.iter().find(|&&(_, m)| self.tree.is_inside(origin, m))?;
@@ -63,7 +63,7 @@ impl Document {
         let s = &self.selects.list[i];
         if !s.list
             || s.multiple != drag.multiple
-            || self.attr(s.node, "disabled").is_some()
+            || self.is_disabled(s.node)
             || !self.focus_shown(s.node)
             || self.focused(user) != Some(s.node)
         {

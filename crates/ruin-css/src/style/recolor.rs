@@ -162,6 +162,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         window_drag,
         will_change,
         scrollbar_gutter,
+        resize,
         field_fits,
         ruby,
         table_style,
@@ -332,6 +333,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *window_drag == b.window_drag
         && *will_change == b.will_change
         && *scrollbar_gutter == b.scrollbar_gutter
+        && *resize == b.resize
         && *field_fits == b.field_fits
         && *ruby == b.ruby
         && *table_style == b.table_style

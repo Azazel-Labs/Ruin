@@ -129,18 +129,17 @@ fn the_same_thing_made_many_times_at_one_place_is_told_once() {
     );
 }
 
-/// `disabled` is fine on a button, and does nothing on a fieldset, which code is told as markup is.
+/// `method` is a dialog's alone, which code is told as markup is.
 #[test]
-fn a_fieldset_that_code_disables_is_told() {
+fn a_method_that_code_sets_is_told() {
     let mut doc = Document::from_html("page.html", "<body></body>");
     let body = doc.body().unwrap();
-    doc.create_element(body, None, "button", &[("disabled", "")]).unwrap();
-    let fieldset = doc.create_element(body, None, "fieldset", &[("disabled", "")]).unwrap();
-    assert!(doc.set_site(fieldset, at(3, 1)).changed());
+    let form = doc.create_element(body, None, "form", &[("method", "post")]).unwrap();
+    assert!(doc.set_site(form, at(3, 1)).changed());
     assert_eq!(
         told(&mut doc),
-        ["menu.luax:3:1 unsupported-attribute: `disabled` on a `<fieldset>` doesn't disable what's in it"]
+        ["menu.luax:3:1 unsupported-attribute: `method` does nothing in Ruin unless it's `dialog`"]
     );
-    doc.set_attr(fieldset, "disabled", None);
+    doc.set_attr(form, "method", Some("dialog"));
     assert_eq!(told(&mut doc), [""; 0]);
 }

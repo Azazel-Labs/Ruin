@@ -7002,6 +7002,253 @@
    ]
   },
   {
+   "name": "forms",
+   "docs": "What's wrong with a form that `ruin_document_is_valid` says isn't filled in\nas it asks, putting it back, its files, and the calendars and color pickers its fields open. What sending it does is\nthe host's.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "Nothing's wrong with the control's value, or it isn't one that's checked."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_VALUE_MISSING",
+     "type": "u32",
+     "value": 1,
+     "docs": "It's `required`, and empty, unchecked or not chosen."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_BAD_INPUT",
+     "type": "u32",
+     "value": 2,
+     "docs": "It isn't a number, or a date or time as `type` has them."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TYPE_MISMATCH",
+     "type": "u32",
+     "value": 3,
+     "docs": "It isn't an e-mail address, or a URL."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_PATTERN_MISMATCH",
+     "type": "u32",
+     "value": 4,
+     "docs": "It doesn't match its `pattern`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TOO_SHORT",
+     "type": "u32",
+     "value": 5,
+     "docs": "It's shorter than its `minlength`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_UNDERFLOW",
+     "type": "u32",
+     "value": 6,
+     "docs": "It's under its `min`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_OVERFLOW",
+     "type": "u32",
+     "value": 7,
+     "docs": "It's over its `max`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_STEP_MISMATCH",
+     "type": "u32",
+     "value": 8,
+     "docs": "It isn't one of its `step`s."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_CUSTOM",
+     "type": "u32",
+     "value": 9,
+     "docs": "The host says so, with `ruin_document_set_custom_validity`."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_why_invalid",
+     "docs": "What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "u32", "values": "RuinInvalid", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_report_validity",
+     "docs": "Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control\nthat isn't matches `:user-invalid`, and the first takes the focus.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_custom_validity",
+     "docs": "Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.\n\n# Safety\n\n`doc` is null or a live document; `message` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "message", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_custom_validity",
+     "docs": "What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the\ndocument.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_reset_form",
+     "docs": "Puts the controls of form `node` back to what the page says, as its `type=\"reset\"` button does. Each that changed is a\n`RUIN_EVENT_EDITED` of `user`'s in the event log. `RUIN_UNCHANGED` is that none did.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_choose_files",
+     "docs": "Gives `<input type=\"file\">` `node` the `count` files `user` chose, by the path or name the host has for each: what to\ncall once the host's own file dialog, opened when the input was activated, answers. None empties it. It fails for\nwhat isn't a file input.\n\n# Safety\n\n`doc` is null or a live document; `files` points to `count` readable strings.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "files",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["files"]}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file_count",
+     "docs": "How many files are chosen in `<input type=\"file\">` `node`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file",
+     "docs": "The file at `index` of those chosen in `<input type=\"file\">` `node`, as the host gave it. Empty past the last. Valid\nuntil the next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "index", "type": "usize"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_picker",
+     "docs": "Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's\nsliders, or a select's list. `RUIN_UNCHANGED` is that it's open already. It fails when it has none, or is disabled or\n`readonly`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_calendar_names",
+     "docs": "Sets what calendars call their 12 `months`, January first, and their 7 `weekdays`, in short and Sunday first, and the\nday their weeks start on: 0 for Sunday, 1 for Monday. They're English, from Sunday, until this is called.\n\n# Safety\n\n`doc` is null or a live document; `months` points to 12 readable strings, and `weekdays` to 7.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "months",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "12",
+       "direction": "in",
+       "null": "empty"
+      },
+      {
+       "name": "weekdays",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "7",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "first_day", "type": "u32"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_today",
+     "docs": "Says what day it is, as `2026-12-25`: the one a calendar opens at when its field is empty, and marks. Until then it's\nthe system's clock's, by UTC. It fails when `date` isn't one.\n\n# Safety\n\n`doc` is null or a live document; `date` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "date", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "RuinChange", "failure": 0}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinInvalid",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_INVALID_NONE",
+      "RUIN_INVALID_VALUE_MISSING",
+      "RUIN_INVALID_BAD_INPUT",
+      "RUIN_INVALID_TYPE_MISMATCH",
+      "RUIN_INVALID_PATTERN_MISMATCH",
+      "RUIN_INVALID_TOO_SHORT",
+      "RUIN_INVALID_RANGE_UNDERFLOW",
+      "RUIN_INVALID_RANGE_OVERFLOW",
+      "RUIN_INVALID_STEP_MISMATCH",
+      "RUIN_INVALID_CUSTOM"
+     ]
+    }
+   ]
+  },
+  {
    "name": "cues",
    "docs": "UI cues, for the host's sounds: what a user's input did, once each, kept until taken. See `ruin::Cue`.",
    "items": [

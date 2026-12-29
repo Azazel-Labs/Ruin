@@ -5,6 +5,7 @@
 //! HTML has one user; Ruin has several. Whoever opens an overlay has their focus moved into it. A modal dialog holds
 //! every user, since the page under it is out of reach, and gives each the focus they had when it closes.
 
+use super::buttons::ButtonKind;
 use super::*;
 use crate::dom::{ElementState, USERS};
 use crate::style::cascade::Feature;
@@ -274,6 +275,10 @@ impl Document {
     }
 
     fn popover_kind(&self, node: NodeId) -> Option<PopoverKind> {
+        // An input's own picker is one without the attribute, which a page's `[popover]` rules are for.
+        if self.pickers.owner(node).is_some() {
+            return Some(PopoverKind::Auto);
+        }
         let v = self.attr(node, "popover")?.trim();
         Some(if v.is_empty() || v.eq_ignore_ascii_case("auto") {
             PopoverKind::Auto
@@ -293,6 +298,13 @@ impl Document {
             back: Default::default(),
         });
         self.tree.raise_to_top_layer(node);
+        let was = self.tree.opener(node);
+        if was != invoker {
+            self.tree.set_opener(node, invoker);
+            for by in [was, invoker].into_iter().flatten() {
+                self.restyle_from(by, &[Feature::State]);
+            }
+        }
         self.restyle_from(node, &[Feature::State]);
         self.set_state(node, state_of(shown), true);
     }
@@ -311,6 +323,9 @@ impl Document {
         self.tree.leave_top_layer(node);
         self.restyle_from(node, &[Feature::State]);
         self.set_state(node, state_of(open.shown), false);
+        if let Some(input) = self.pickers.owner(node) {
+            self.set_state(input, ElementState::OPEN, false);
+        }
         (open.shown == Shown::Modal, open.back)
     }
 
@@ -487,7 +502,12 @@ impl Document {
             None => false,
         };
         // The popover pressed in, or the one whose button is: that and those under it stay.
-        let opened_by = |n: NodeId| self.invoked(n).map(|(node, _)| node);
+        let opened_by = |n: NodeId| {
+            let invoked = self.invoked(n).map(|(node, _)| node);
+            invoked
+                .or_else(|| self.interests.shown_by(n))
+                .or_else(|| self.open_panel_of(n))
+        };
         let of_button = target.and_then(|t| {
             std::iter::once(t)
                 .chain(self.tree.ancestors(t))
@@ -575,7 +595,10 @@ impl Document {
             let Some(form) = self.form_of(button).filter(|&f| self.dialog_form(f)) else {
                 return;
             };
-            let first = self.tree.descendants(form).find(|&n| self.submits(n));
+            let controls = self.controls_of(form);
+            let first = controls
+                .into_iter()
+                .find(|&n| self.is_form_button(n, ButtonKind::Submit));
             self.submit_to_dialog(user, form, first);
             return;
         }
@@ -609,8 +632,11 @@ impl Document {
             }
             return;
         }
+        if self.reset_by(user, button) {
+            return;
+        }
         if let Some(form) = self.form_of(button)
-            && self.submits(button)
+            && self.is_form_button(button, ButtonKind::Submit)
         {
             let own = self.attr(button, "formmethod").map(str::trim);
             if own.map_or_else(|| self.dialog_form(form), |m| m.eq_ignore_ascii_case("dialog")) {
@@ -625,16 +651,6 @@ impl Document {
             .is_some_and(|m| m.trim().eq_ignore_ascii_case("dialog"))
     }
 
-    /// Whether `node` is a button that submits the form it's in.
-    fn submits(&self, node: NodeId) -> bool {
-        self.tag_name(node) == Some("button")
-            && self.attr(node, "disabled").is_none()
-            && !self.attr(node, "type").is_some_and(|t| {
-                let t = t.trim();
-                t.eq_ignore_ascii_case("button") || t.eq_ignore_ascii_case("reset")
-            })
-    }
-
     /// Closes the dialog `form` is in, with `button`'s value. An invalid form doesn't: its first invalid control
     /// takes the focus instead, and they all show it.
     fn submit_to_dialog(&mut self, user: User, form: NodeId, button: Option<NodeId>) {
@@ -645,19 +661,7 @@ impl Document {
         let Some(dialog) = dialog else { return };
         let unchecked =
             self.attr(form, "novalidate").is_some() || button.is_some_and(|b| self.attr(b, "formnovalidate").is_some());
-        if !unchecked && self.is_valid(form) == Some(false) {
-            let invalid: Vec<NodeId> = self
-                .tree
-                .descendants(form)
-                .filter(|&n| n != form && self.is_valid(n) == Some(false))
-                .collect();
-            for &n in &invalid {
-                self.set_state(n, ElementState::USER_INTERACTED, true);
-            }
-            if let Some(&first) = invalid.iter().find(|&&n| self.is_focusable(n)) {
-                self.focus(user, Some(first), FocusFrom::Keyboard);
-                self.scroll_into_view(first);
-            }
+        if !unchecked && !self.report_validity(user, form) {
             return;
         }
         let value = button.map(|b| self.attr(b, "value").unwrap_or("").to_string());
@@ -665,7 +669,8 @@ impl Document {
     }
 
     fn emit_overlay(&mut self, user: User, node: NodeId, kind: EventKind) {
-        if self.events.enabled() {
+        // An input's own picker isn't the page's to follow.
+        if self.events.enabled() && self.pickers.owner(node).is_none() {
             self.emit_event(Event::new(user, node, kind));
         }
     }

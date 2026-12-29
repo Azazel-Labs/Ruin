@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 92% of the 552 at least half of them ship, and 68% of all 774.
+Properties: 97% of the 432 every major browser ships are supported, 95% of the 460 most of them ship, 93% of the 552 at least half of them ship, and 68% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -40,7 +40,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Viewport:** `zoom`
 - **Values:** `cross-origin()`, `ident()`, `referrer-policy()`
 - **Masking:** `clip`, `rect()`
-- **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
 - **Images:** `image()`
 - **Content:** `string()`
@@ -54,7 +53,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 The gaps only 2 of the four major browsers ship, almost all of them Chromium's (Chrome and Edge): next after
 the ones above, as Chromium alone is most of the browsers in use.
 
-- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
+- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari)
 - **Shadow:** `:host-context()`
 - **Inline:** `initial-letter`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
@@ -63,10 +62,10 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Pseudo:** `::interest-button`
 - **Position:** `overlay`
 - **Values:** `integrity()`
-- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Images:** `object-view-box`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
+- **UI:** `caret-shape`, `interactivity`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Borders:** `border-shape`
@@ -81,7 +80,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Selectors (24, 7 everywhere, 5 most, 4 half)
+### Selectors (21, 7 everywhere, 5 most, 2 half)
 
 - `:buffering`: selector, **everywhere**
 - `:muted`: selector, **everywhere**
@@ -97,8 +96,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:picture-in-picture`: selector, **most** (in all four, not yet Baseline)
 - `:heading`: selector, **half** (Firefox and Safari)
 - `:heading()`: selector, **half** (Firefox and Safari)
-- `:interest-source`: selector, **half** (Chrome and Edge)
-- `:interest-target`: selector, **half** (Chrome and Edge)
 - `:blank`: selector
 - `:current`: selector
 - `:current()`: selector
@@ -106,7 +103,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:matches()`: selector
 - `:nth-col()`: selector
 - `:nth-last-col()`: selector
-- `:unchecked`: selector
 
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
@@ -320,17 +316,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `mask-border-width`: property
 - `mask-border-mode`: property
 
-### UI (8, 0 everywhere, 1 most, 5 half)
-
-- `resize`: property, **most** (in all four, not yet Baseline)
-- `caret-shape`: property, **half** (Chrome and Edge)
-- `interactivity`: property, **half** (Chrome and Edge)
-- `interest-delay`: property, **half** (Chrome and Edge)
-- `interest-delay-end`: property, **half** (Chrome and Edge)
-- `interest-delay-start`: property, **half** (Chrome and Edge)
-- `caret`: property
-- `caret-animation`: property
-
 ### Color hdr (6, 0 everywhere, 1 most, 1 half)
 
 - `dynamic-range-limit`: property, **most** (not Firefox)
@@ -392,6 +377,13 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `min-intrinsic-sizing`: property
 - `min-size`: property
 - `size`: property
+
+### UI (4, 0 everywhere, 0 most, 2 half)
+
+- `caret-shape`: property, **half** (Chrome and Edge)
+- `interactivity`: property, **half** (Chrome and Edge)
+- `caret`: property
+- `caret-animation`: property
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 

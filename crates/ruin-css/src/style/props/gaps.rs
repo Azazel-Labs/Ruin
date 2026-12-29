@@ -45,7 +45,6 @@ pub const NOT_YET: &[&str] = &[
     "page",
     "reading-flow",
     "reading-order",
-    "resize",
     "ruby-overhang",
     "scroll-axis-lock",
     "shape-rendering",

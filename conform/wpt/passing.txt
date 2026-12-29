@@ -6440,6 +6440,7 @@ css/css-conditional/at-supports-selector-002.html
 css/css-conditional/at-supports-selector-003.html
 css/css-conditional/at-supports-selector-004.html
 css/css-conditional/at-supports-selector-detecting-invalid-in-logical-combinations.html
+css/css-conditional/at-supports-selector-file-selector-button.html
 css/css-conditional/at-supports-selector-picker-icon.html
 css/css-conditional/at-supports-selector-picker.html
 css/css-conditional/at-supports-selector-placeholder.html
@@ -9538,7 +9539,6 @@ css/css-overflow/line-clamp/line-clamp-bfc.html
 css/css-overflow/line-clamp/line-clamp-form-button-002.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-button-003.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-button-007.html
-css/css-overflow/line-clamp/line-clamp-form-button-008.html
 css/css-overflow/line-clamp/line-clamp-form-fieldset-002.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-input-001.tentative.html
 css/css-overflow/line-clamp/line-clamp-form-input-002.tentative.html
@@ -9559,6 +9559,8 @@ css/css-overflow/line-clamp/line-clamp-intrinsic-size-002.html
 css/css-overflow/line-clamp/line-clamp-outside-list-marker-001.html
 css/css-overflow/line-clamp/line-clamp-with-floats-015.html
 css/css-overflow/line-clamp/line-clamp-with-floats-016.html
+css/css-overflow/line-clamp/line-clamp-wm-vlr-001.html
+css/css-overflow/line-clamp/line-clamp-wm-vrl-001.html
 css/css-overflow/line-clamp/webkit-line-clamp-003.html
 css/css-overflow/line-clamp/webkit-line-clamp-004.html
 css/css-overflow/line-clamp/webkit-line-clamp-008.html
@@ -9696,6 +9698,7 @@ css/css-properties-values-api/registered-property-computation-color-004.html
 css/css-properties-values-api/registered-property-computation-color-005.html
 css/css-properties-values-api/registered-property-computation-color-006.html
 css/css-pseudo/before-as-flex-container.html
+css/css-pseudo/file-selector-button-001.html
 css/css-pseudo/file-selector-button-float.html
 css/css-pseudo/first-letter-004.html
 css/css-pseudo/first-letter-005.html
@@ -9982,7 +9985,6 @@ css/css-sizing/aspect-ratio/block-aspect-ratio-058.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html
 css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html
-css/css-sizing/aspect-ratio/fieldset-element-002.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-001.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-003.html
 css/css-sizing/aspect-ratio/flex-aspect-ratio-005.html
@@ -12319,6 +12321,13 @@ css/css-writing-modes/float-shrink-to-fit-vrl-004.xht
 css/css-writing-modes/float-shrink-to-fit-vrl-006.xht
 css/css-writing-modes/float-shrink-to-fit-vrl-vlr-016.xht
 css/css-writing-modes/float-vlr-014.html
+css/css-writing-modes/forms/date-input-appearance-native-horizontal.optional.html
+css/css-writing-modes/forms/date-input-appearance-native-vertical.optional.html
+css/css-writing-modes/forms/date-input-appearance-none-horizontal.optional.html
+css/css-writing-modes/forms/date-input-appearance-none-vertical.optional.html
+css/css-writing-modes/forms/file-input-horizontal.optional.html
+css/css-writing-modes/forms/file-input-vertical-rtl.optional.html
+css/css-writing-modes/forms/file-input-vertical.optional.html
 css/css-writing-modes/forms/number-input-vertical-overflow.html
 css/css-writing-modes/forms/progress-appearance-native-horizontal-rtl.optional.html
 css/css-writing-modes/forms/range-input-appearance-native-horizontal-rtl.optional.html
@@ -12516,6 +12525,7 @@ css/css-writing-modes/text-combine-upright-inherit-all-001.html
 css/css-writing-modes/text-combine-upright-inherit-all-002.html
 css/css-writing-modes/text-combine-upright-layout-rules-001.html
 css/css-writing-modes/text-combine-upright-letter-spacing-001.html
+css/css-writing-modes/text-combine-upright-line-breaking-rules-001.html
 css/css-writing-modes/text-combine-upright-rtl-002.html
 css/css-writing-modes/text-combine-upright-sideways-001.html
 css/css-writing-modes/text-combine-upright-sideways-002.html

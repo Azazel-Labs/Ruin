@@ -95,17 +95,9 @@ pub fn duplicate_attribute(name: &str) -> Problem {
     }
 }
 
-/// Gives `report` what's wrong with an attribute Ruin knows, `name`, with the value `value`, on a `<tag>`.
+/// Gives `report` what's wrong with an attribute Ruin knows, `name`, with the value `value`.
 #[doc(hidden)]
-pub fn attribute_problems(name: &str, value: &str, tag: &str, mut report: impl FnMut(Problem)) {
-    if name == "disabled" && tag == "fieldset" {
-        report(Problem {
-            code: "unsupported-attribute",
-            message: "`disabled` on a `<fieldset>` doesn't disable what's in it".into(),
-            help: "put `disabled` on each control".into(),
-            in_value: false,
-        });
-    }
+pub fn attribute_problems(name: &str, value: &str, mut report: impl FnMut(Problem)) {
     if matches!(name, "method" | "formmethod") && !value.trim().eq_ignore_ascii_case("dialog") {
         report(Problem {
             code: "unsupported-attribute",

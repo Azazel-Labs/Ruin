@@ -3,9 +3,8 @@
 use super::*;
 
 impl Document {
-    /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
-    /// what changed in its display list. The first update, and any after a style sheet or font was added,
-    /// runs the whole pipeline.
+    /// Brings the live frame up to date with every change since the last, for `viewport`, and returns what changed in its
+    /// display list. The first update, and any after a style sheet or font was added, runs the whole pipeline.
     ///
     /// It also starts the next frame's [`Document::events`], and lists where animations got to in
     /// [`Document::animation_events`].
@@ -23,6 +22,7 @@ impl Document {
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
+        self.sync_interests();
         self.sync_selects();
         self.sync_areas();
         self.sync_touch_tools();

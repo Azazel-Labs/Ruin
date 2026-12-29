@@ -644,11 +644,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::AnchorName(names));
         }
         "position-anchor" => {
-            let v = if i.eat_ident("none") || i.eat_ident("auto") || i.eat_ident("normal") {
-                None
-            } else {
-                Some(crate::style::anchor::AnchorName::parse(i).ok_or(None)?)
-            };
+            let v = crate::style::anchor::AnchorName::parse_default(i).ok_or(None)?;
             push(out, Decl::PositionAnchor(v));
         }
         "anchor-scope" => push(
@@ -1269,7 +1265,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "text-emphasis-style"
         | "text-emphasis-color"
         | "text-emphasis-position"
-        | "caret-color" => decor::parse(name, i, out)?,
+        | "caret-color"
+        | "interest-delay"
+        | "interest-delay-start"
+        | "interest-delay-end" => decor::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana")
@@ -1438,6 +1437,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "touch-action" => push(out, Decl::TouchAction(touch_action(i)?)),
         "will-change" => push(out, Decl::WillChange(will_change(i)?)),
         "field-sizing" => push(out, Decl::FieldSizing(kw!("fixed" => false, "content" => true))),
+        "resize" => push(out, Decl::Resize(resize(i)?)),
         "scrollbar-gutter" => {
             let v = if i.eat_ident("auto") {
                 ScrollbarGutter::Auto

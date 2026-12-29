@@ -243,6 +243,10 @@ impl Document {
                 self.find_playing();
             }
         }
+        // How tall a text area is.
+        if name == "rows" && self.is_area(node) {
+            self.texts_changed.push(node);
+        }
         if name == "player" {
             self.pads_changed();
         }
@@ -297,7 +301,17 @@ impl Document {
         }
         if matches!(
             name,
-            "value" | "placeholder" | "type" | "checked" | "min" | "max" | "step"
+            "value"
+                | "placeholder"
+                | "type"
+                | "checked"
+                | "min"
+                | "max"
+                | "step"
+                | "src"
+                | "alt"
+                | "multiple"
+                | "pattern"
         ) {
             self.field_attr_changed(node, name);
         }
@@ -309,9 +323,25 @@ impl Document {
         }
         if matches!(
             name,
-            "required" | "min" | "max" | "step" | "minlength" | "multiple" | "type" | "name" | "disabled" | "readonly"
+            "required"
+                | "min"
+                | "max"
+                | "step"
+                | "minlength"
+                | "pattern"
+                | "multiple"
+                | "type"
+                | "name"
+                | "disabled"
+                | "readonly"
         ) {
             self.constraint_attr_changed(node, name);
+        }
+        if name == "form" || (name == "id" && !self.tree.form_links().is_empty()) {
+            self.link_forms();
+        }
+        if name == "disabled" && self.tag_name(node) == Some("fieldset") {
+            self.fieldset_changed(node);
         }
         Change::Changed
     }

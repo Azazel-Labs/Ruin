@@ -1020,16 +1020,46 @@ html { view-transition-name: none; }
 <!-- what leaves: end -->
 <!-- dialogs and popovers: start (smoke.rs shows the popover) -->
 <style>
-#popped { overflow: hidden; opacity: 0.99; anchor-name: --popped; }
+#popped { overflow: hidden; opacity: 0.99; }
 #popped > i { position: absolute; inset: 0; background: #f00; }
-#pop { position: absolute; position-anchor: --popped; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
+#pop { position: absolute; position-anchor: auto; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
        width: 112px; height: 96px; box-sizing: border-box; border: none; padding: 0; background: #00aa00; }
 #pop:not(:popover-open) { background: #f00; }
 #laid dialog { inset: 4px auto auto 4px; margin: 0; width: 40px; height: 40px; padding: 0; border: none; background: #00aa00; }
 #laid dialog:modal { background: #f00; }
 </style>
-<div class="t" id="popped"><i></i><div id="pop" popover data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
+<div class="t" id="popped"><i></i><div id="pop" popover="manual" data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
 <div class="t" id="laid"><dialog open data-size="40 40" data-at="4 4" data-color="c #00aa00"></dialog><dialog></dialog></div>
 <!-- dialogs and popovers: end -->
+<!-- resizing, rows and interest: start (smoke.rs points at #asks) -->
+<style>
+#sized i { display: block; width: 60px; height: 30px; margin: 4px; overflow: auto; resize: both; }
+#sized textarea { box-sizing: border-box; width: 60px; margin: 0 4px; padding: 5px; border: none; line-height: 10px; background: #00aa00; }
+#sized input { width: 20px; height: 10px; margin: 0; border: none; border-radius: 0; background: #f00; }
+#sized :unchecked { background: #00aa00; }
+#asks { display: block; width: 60px; height: 30px; padding: 0; border: none; border-radius: 0; background: #f00; interest-delay: 0s; }
+#asks:interest-source { background: #00aa00; }
+#told { width: 60px; height: 30px; margin: 4px 0; background: #f00; }
+#told:interest-target { background: #00aa00; }
+</style>
+<div class="t" id="sized"><i data-size="60 30" data-ink></i><textarea rows="4" data-size="60 50"></textarea><input type="checkbox" data-color="c #00aa00"></div>
+<div class="t" id="interest"><button id="asks" interestfor="told"></button><div id="told"></div></div>
+<!-- resizing, rows and interest: end -->
+<!-- inputs and forms: start -->
+<style>
+#inputs input { display: block; box-sizing: border-box; width: 60px; height: 20px; margin: 2px; padding: 0; border: none; border-radius: 0; background: #f00; color: transparent; }
+#inputs [type="submit"], #inputs :disabled, #inputs :invalid { background: #00aa00; }
+#inputs fieldset { margin: 0; padding: 0; border: none; }
+#chooses [type="file"] { width: 80px; height: 24px; }
+#chooses ::file-selector-button { width: 40px; height: 24px; padding: 0; border: none; border-radius: 0; color: transparent; background: #00aa00; }
+#chooses ruin-file-name { display: none; }
+#chooses button { display: block; width: 60px; height: 40px; padding: 0; border: none; border-radius: 0; background: #f00; }
+#chooses button:default { background: #00aa00; }
+#picked input { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
+</style>
+<div class="t" id="inputs"><input type="hidden"><input type="submit" value="Go" data-size="60 20" data-at="2 2" data-color="c #00aa00"><fieldset disabled><input data-color="c #00aa00"></fieldset><input pattern="[a-z]+" value="A1" data-color="c #00aa00"><input type="date" max="2026-01-01" value="2026-12-25" data-color="c #00aa00"></div>
+<div class="t" id="chooses"><input type="file" data-color="20 12 #00aa00; 60 12 #ffffff"><form id="far"></form><button form="far" data-size="60 40" data-color="c #00aa00"></button></div>
+<div class="t" id="picked"><input type="color" value="#00aa00" data-size="60 40" data-color="c #00aa00; 4 4 #00aa00"></div>
+<!-- inputs and forms: end -->
 </body>
 </html>

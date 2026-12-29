@@ -144,6 +144,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("overflow-inline", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-block", "box", "visible | hidden | clip | scroll | auto"),
     p("scrollbar-width", "box", "auto | thin | none"),
+    p("resize", "box", "none | both | horizontal | vertical | block | inline"),
     p("scrollbar-gutter", "box", "auto | stable && both-edges?"),
     p(
         "scroll-snap-type",
@@ -972,6 +973,9 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("app-region", "interaction", "none | drag | no-drag"),
     inh("-webkit-app-region", "interaction", "none | drag | no-drag"),
     inh("caret-color", "interaction", "auto | <color>"),
+    inh("interest-delay", "interaction", "[normal | <time [0s,∞]>]{1,2}"),
+    inh("interest-delay-start", "interaction", "normal | <time [0s,∞]>"),
+    inh("interest-delay-end", "interaction", "normal | <time [0s,∞]>"),
     p(
         "touch-action",
         "interaction",

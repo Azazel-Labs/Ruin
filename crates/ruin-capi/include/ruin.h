@@ -4059,6 +4059,127 @@ size_t ruin_document_animation_event_count(RuinDocument *doc);
 // `doc` is null or a live document; `out` is null or writable.
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
 
+// forms ---------------------------------------------------------------------------------------------------------------
+//
+// What's wrong with a form that `ruin_document_is_valid` says isn't filled in
+// as it asks, putting it back, its files, and the calendars and color pickers its fields open. What sending it does is
+// the host's.
+
+// Nothing's wrong with the control's value, or it isn't one that's checked.
+#define RUIN_INVALID_NONE 0u
+
+// It's `required`, and empty, unchecked or not chosen.
+#define RUIN_INVALID_VALUE_MISSING 1u
+
+// It isn't a number, or a date or time as `type` has them.
+#define RUIN_INVALID_BAD_INPUT 2u
+
+// It isn't an e-mail address, or a URL.
+#define RUIN_INVALID_TYPE_MISMATCH 3u
+
+// It doesn't match its `pattern`.
+#define RUIN_INVALID_PATTERN_MISMATCH 4u
+
+// It's shorter than its `minlength`.
+#define RUIN_INVALID_TOO_SHORT 5u
+
+// It's under its `min`.
+#define RUIN_INVALID_RANGE_UNDERFLOW 6u
+
+// It's over its `max`.
+#define RUIN_INVALID_RANGE_OVERFLOW 7u
+
+// It isn't one of its `step`s.
+#define RUIN_INVALID_STEP_MISMATCH 8u
+
+// The host says so, with `ruin_document_set_custom_validity`.
+#define RUIN_INVALID_CUSTOM 9u
+
+// What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_why_invalid(RuinDocument *doc, RuinNode node);
+
+// Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control
+// that isn't matches `:user-invalid`, and the first takes the focus.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_report_validity(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.
+//
+// Safety:
+// `doc` is null or a live document; `message` is readable.
+RuinChange ruin_document_set_custom_validity(RuinDocument *doc, RuinNode node, RuinText message);
+
+// What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the
+// document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_custom_validity(RuinDocument *doc, RuinNode node);
+
+// Puts the controls of form `node` back to what the page says, as its `type="reset"` button does. Each that changed is a
+// `RUIN_EVENT_EDITED` of `user`'s in the event log. `RUIN_UNCHANGED` is that none did.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_reset_form(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Gives `<input type="file">` `node` the `count` files `user` chose, by the path or name the host has for each: what to
+// call once the host's own file dialog, opened when the input was activated, answers. None empties it. It fails for
+// what isn't a file input.
+//
+// Safety:
+// `doc` is null or a live document; `files` points to `count` readable strings.
+RuinChange ruin_document_choose_files(
+    RuinDocument *doc,
+    uint32_t user,
+    RuinNode node,
+    const RuinStr *files,
+    size_t count);
+
+// How many files are chosen in `<input type="file">` `node`.
+//
+// Safety:
+// `doc` is null or a live document.
+size_t ruin_document_file_count(RuinDocument *doc, RuinNode node);
+
+// The file at `index` of those chosen in `<input type="file">` `node`, as the host gave it. Empty past the last. Valid
+// until the next call on the document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_file(RuinDocument *doc, RuinNode node, size_t index);
+
+// Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's
+// sliders, or a select's list. `RUIN_UNCHANGED` is that it's open already. It fails when it has none, or is disabled or
+// `readonly`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinChange ruin_document_show_picker(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Sets what calendars call their 12 `months`, January first, and their 7 `weekdays`, in short and Sunday first, and the
+// day their weeks start on: 0 for Sunday, 1 for Monday. They're English, from Sunday, until this is called.
+//
+// Safety:
+// `doc` is null or a live document; `months` points to 12 readable strings, and `weekdays` to 7.
+RuinChange ruin_document_set_calendar_names(
+    RuinDocument *doc,
+    const RuinStr *months,
+    const RuinStr *weekdays,
+    uint32_t first_day);
+
+// Says what day it is, as `2026-12-25`: the one a calendar opens at when its field is empty, and marks. Until then it's
+// the system's clock's, by UTC. It fails when `date` isn't one.
+//
+// Safety:
+// `doc` is null or a live document; `date` is readable.
+RuinChange ruin_document_set_today(RuinDocument *doc, RuinText date);
+
 // cues ----------------------------------------------------------------------------------------------------------------
 //
 // UI cues, for the host's sounds: what a user's input did, once each, kept until taken. See `ruin::Cue`.

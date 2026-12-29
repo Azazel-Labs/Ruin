@@ -834,7 +834,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `span`, `a`, `b`, `strong`, `i`, `em`, `small`, `sub`, `sup`, `code`, `kbd`, `samp`, `var`, `cite`, `dfn`, `mark`, `s`, `del`, `u`, `ins`, `abbr`, `time`, `label` | Inline elements, with typography/control behavior where supplied by the user-agent sheet and input system |
 | `table`, `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th` | CSS tables, with HTML's `colspan`, `rowspan` and `span`, and its older `border`, `cellpadding`, `cellspacing`, `width`, `height`, `align`, `valign`, `bgcolor` and `nowrap` as declarations any rule overrides. No `tbody` is added around a table's own rows |
 | `br`, `hr`, `button` | Line break, thematic rule, focusable button |
-| `input`, `textarea` | Text/password editing, checkbox, radio and range; multiline editing through `textarea`. Specialized browser validation/input types are not complete. |
+| `input`, `textarea` | Text/password editing, checkbox, radio and range; `submit`, `reset`, `button`, `image`, `file` and `hidden`; dates and times as text; multiline editing through `textarea`. |
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
 | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
@@ -855,7 +855,7 @@ features should be reported; known implementation differences remain listed unde
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:modal`, `:popover-open`, `:placeholder-shown`, `:root`, `:scope`,
+child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:unchecked`, `:open`, `:modal`, `:popover-open`, `:interest-source`, `:interest-target`, `:placeholder-shown`, `:root`, `:scope`,
 `:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:state()`, `:target`, `:dir()`, the form states `:required`, `:optional`,
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
@@ -984,9 +984,13 @@ What attributes say is read as selectors match: `:required` and `:optional` on t
 submit button. What values say is kept by the document in element states, updated as values change:
 constraint validation of `required` (an empty text field, an unchecked checkbox, a radio group with none checked,
 a select with nothing or its placeholder option chosen), `type="email"` (and `multiple` lists) and `type="url"`
-syntax, a number field's value being a number within `min`, `max` and `step`, and `minlength` when a user made the
-value. Disabled, `readonly`, and reset or plain buttons aren't candidates. A form is `:valid` or `:invalid` by the
-controls it owns (its descendants, but those of a nested form), which `Document::is_valid` tells the app. `:user-valid` and `:user-invalid` add that a user
+syntax, `pattern`, a number or date field's value being one within `min`, `max` and `step`, `minlength` when a user
+made the value, and what the app says of any of them (`Document::set_custom_validity`). `Document::why_invalid` tells
+which. A pattern is matched by a small engine of Ruin's own, a set of states moved along the text a character at a time,
+so none takes longer than its length times the text's; what that can't do, look-around and references back, is a
+diagnostic. Disabled controls (by their own `disabled` or a `fieldset`'s), `readonly`, and reset or plain buttons aren't candidates. A form is `:valid` or `:invalid` by the
+controls it owns (its descendants, but those of a nested form or whose `form` names another, and those anywhere that
+name it), which `Document::is_valid` tells the app. `:user-valid` and `:user-invalid` add that a user
 changed the control: a checkbox, radio button, slider or select at once, a text field when the focus leaves it.
 `:in-range` and `:out-of-range` hold for number fields with a numeric `min` or `max`, and sliders (always in range).
 `:indeterminate` is a checkbox the host made so (`Document::set_indeterminate`), until a user toggles it, or a radio
@@ -1006,7 +1010,7 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `-ruin-layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, `table-row`, `table-cell`, `table-row-group`, `table-header-group`, `table-footer-group`, `table-column`, `table-column-group`, `table-caption`, `list-item`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `-ruin-layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `field-sizing` (`fixed`, `content`), `will-change`, `overflow` and `overflow-x`/`-y`/`-inline`/`-block` (`visible`, `hidden`, `clip`, `scroll`, `auto`), `scrollbar-gutter` (`auto`, `stable`, `both-edges`), `resize`, `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `shape-outside` (a basic shape, `margin-box`, `border-box`, `padding-box`, `content-box`, a gradient, `url()`, `image-set()`), `shape-margin`, `shape-image-threshold`, `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap` (and by their old names, `grid-gap`, `grid-row-gap`, `grid-column-gap`); logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Alignment, flex and grid | `justify-items`, `justify-self`, `place-content`, `place-items`, `place-self` |
@@ -1023,7 +1027,7 @@ has only the accepted value subset shown by `ruin spec`.
 | Motion | `transform` (`translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms, and the 3D functions), `perspective`, Ruin's `-ruin-spatial` (`page`, for a page in a 3D scene), `perspective-origin`, `backface-visibility`, `transform-style`, the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transform-box`, CSS Motion Path's `offset-path` (`none`, `path()`, `shape()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, a `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` (2D; `url()` paths are an error that says so), `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on the properties [Animation](#animation) lists, and on custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; `@keyframes` animations with `animation-timeline` (`auto`, `none`, `scroll()`, `view()`, named timelines), `animation-range` (and `-start`, `-end`), `scroll-timeline`, `view-timeline` (with their `-name`, `-axis` and `-inset` longhands), `timeline-scope` and `animation-composition` (see Animation's Scroll-driven animations and Composition), `animation-trigger`, `timeline-trigger` (`-name`, `-source`, `-range`, `-activation-range` and `-active-range` with `-start`/`-end`), `event-trigger` (`-name`, `-source`), `trigger-scope` |
 | Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering` (`auto`, `smooth`, `high-quality`, `crisp-edges`, `pixelated`), `image-orientation`, `mask` and its longhands (one layer), `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), and on `::scroll-button()` and `::scroll-marker` (with alternative text after a `/`), `scroll-marker-group` (`none`, `before`, `after`, with `links` or `tabs`), `scroll-target-group` (`none`, `auto`), `scroll-initial-target` (`none`, `nearest`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
-| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-host-bend` (`:root` only), `caret-color`, `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility`, `window-drag` (`none`, `move`) and its older spelling `app-region` |
+| Misc | `appearance` (`auto`, and Ruin's `host(<name>)`, a look the app draws), Ruin's `-ruin-host-bend` (`:root` only), `caret-color`, `cursor`, `interest-delay` and its `-start` and `-end`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility`, `window-drag` (`none`, `move`) and its older spelling `app-region` |
 
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
 `max()` and `clamp()`, the rest of CSS Values 4's math functions (stepped `round()`, `mod()`, `rem()`, the
@@ -3067,7 +3071,7 @@ name, is the render core that knows no GPU API, with its shaders in WGSL and HLS
 
 | Open work | What's left |
 |---|---|
-| Controls (G6) | Date and time inputs, `fieldset`, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
+| Controls (G6) | A calendar for date inputs, `color` inputs, and touch gestures that select a range of a list. [Tool controls and flavors](#tool-controls-and-flavors) lists the missing widgets. |
 | Bindings (G7) | A `data-for` inside another ([binding.md](binding.md)). |
 | Generated content (G13) | Images in `content`, and animation of `content`, `quotes` and the counter properties. Counter styles lack `speak-as`, image symbols and the names newer than Counter Styles 3's 55. |
 | Conditional rules (G16) | `style()` and `scroll-state()` container queries. |
@@ -3443,8 +3447,7 @@ differences, not a claim of complete browser compatibility. The
   matching, and `@media` around the rule doesn't keep it from loading.
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
   controls exist. The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
-  one, as Chrome's does. Specialized browser validation/input types
-  are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
+  one, as Chrome's does. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
   Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
@@ -3507,15 +3510,24 @@ differences, not a claim of complete browser compatibility. The
 - **Checkboxes and radio buttons:** a page's background and border show on them, which browsers leave out while
   `appearance` is `auto`; `padding` does nothing on either, as in browsers. `appearance: none`, which would let a page
   pad them and take their mark away, is a warning. `ruin check` warns when the page's own colors hide the mark.
-- **Form validity:** `pattern` isn't checked (there's no regular expression engine), nor `maxlength`'s too-long
-  state, custom validity, `fieldset`, the `form` attribute, or date and time inputs. `type="url"` checks a scheme,
-  and a host for the schemes of the web, not every rule of URL parsing. A number field's text that isn't a number is
-  invalid, where browsers keep such text out of the field. With no form submission or reset, `:user-valid` and
-  `:user-invalid` start only from a user's change, and nothing clears them.
+- **Form validity:** `pattern` has no look-around or references back, and `maxlength`'s too-long state isn't there. `type="url"` checks a scheme,
+  and a host for the schemes of the web, not every rule of URL parsing. A number or date field's text that isn't one is
+  invalid, where browsers keep such text out of the field. With no form submission, `:user-valid` and `:user-invalid`
+  start from a user's change or `Document::report_validity`; a reset clears them.
+- **Input types:** the date and time types are text fields that take the value HTML has (`2026-12-25`), where browsers
+  show the user's own format in parts of its own. A calendar opens for all but `time`, in English unless the app says
+  otherwise. Today is by UTC, and on the web 2026-01-01 until the app calls `Document::set_today`. A color input's picker
+  is hue, saturation and brightness sliders and a hex code, and its `alpha` and `colorspace` aren't read. A file input
+  opens no dialog of its own: the host does.
+- **Fieldsets:** a `legend` is inside its `fieldset`'s border, where browsers draw it in the border's line.
 - **Dialogs and popovers:** a press outside closes a popover as the button goes down, where browsers wait for it to come
-  up. `cancel` can't be prevented: use `closedby="none"`. A popover isn't anchored to its button until the page's CSS says
-  so. The top layer is in the root element, so a page that fades `html` itself fades its dialogs too. A modal dialog
+  up. `cancel` can't be prevented: use `closedby="none"`. A `::before` or `::after` has no anchor of its own accord, where
+  a browser's has the element it's in. The top layer is in the root element, so a page that fades `html` itself fades its dialogs too. A modal dialog
   holds all of the users, those of a split screen's other parts too.
+- **Interest:** `interestfor`'s events are named `interest-start` and `interest-end`, as an app's events have a dash, and
+  nothing prevents them. The focus shows interest only when it's shown itself (`:focus-visible`), a finger by staying down.
+- **Resizing by hand:** a text area has no grip until the page gives it one (`textarea { resize: both }`), where browsers
+  have it from the start.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and
   `:visited` never matches, as there's no history. `:defined` matches
   a custom element name only once the app has defined it (`Document::define_element`).

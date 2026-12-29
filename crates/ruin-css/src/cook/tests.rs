@@ -55,6 +55,7 @@ const SHEET: &str = "@layer base, app;
     @font-feature-values Body { @styleset { round: 1 2 } }
     @position-try --above { bottom: anchor(top) }
     .esc\\61 ped { --a: { x: 1 }; width: var(--a, 3px); content: 'a\\'b' counter(n, stars); inset: inherit }
+    .hint { position-anchor: auto } .still { position-anchor: none }
     .tip { position-anchor: --menu; top: calc(anchor(--menu bottom, 5px) + 1px); grid-area: 1 / span 2 / main }
     .g { grid-template: [a] 'x y' 1fr [b] / repeat(auto-fill, minmax(10px, 1fr)) auto;
          background: linear-gradient(in oklch longer hue, #f00, lab(50% 1 2 / .5) 40%), url(a.png) center / cover;

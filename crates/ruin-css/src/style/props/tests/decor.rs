@@ -117,6 +117,9 @@ fn emphasis_parses_and_its_shorthand_resets_style_and_color() {
         ("text-emphasis-position", "left"),
         ("text-emphasis-position", "over under"),
         ("caret-color", "auto red"),
+        ("interest-delay", "1s 2s 3s"),
+        ("interest-delay", "-1s"),
+        ("interest-delay-start", "10px"),
     ] {
         assert!(
             matches!(parse_str(name, v), Err(DeclError::Invalid { .. })),
@@ -201,4 +204,18 @@ fn decorations_take_their_placement_from_the_decorating_element() {
     // A descendant that decorates again uses its own.
     let c = styled(&b, &[("text-decoration", "underline")]);
     assert_eq!(c.decorations.underline.as_deref().unwrap().offset, Some(1.0));
+}
+
+#[test]
+fn interest_delays_are_times_or_normal() {
+    use Decl::{InterestDelayEnd as End, InterestDelayStart as Start};
+    for (value, start, end) in [
+        ("normal", None, None),
+        ("200ms", Some(0.2), Some(0.2)),
+        ("1s normal", Some(1.0), None),
+        ("0s 0.1s", Some(0.0), Some(0.1)),
+    ] {
+        let found = parse_str("interest-delay", value).unwrap();
+        assert_eq!(found, [Start(start), End(end)], "{value}");
+    }
 }

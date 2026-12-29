@@ -186,6 +186,16 @@ impl Document {
                 })
             }
             "input" | "select" | "textarea" | "button" if how.label => None,
+            "input" if kind == "image" => {
+                let own = self.attr(node, "alt").map(collapse).filter(|a| !a.is_empty());
+                own.or_else(|| self.label_text(owned, node, how))
+            }
+            // What it's for, and what was chosen.
+            "input" if kind == "file" => {
+                let mut name = self.label_text(owned, node, how).unwrap_or_default();
+                push_words(&mut name, &self.text_of(node));
+                Some(name)
+            }
             "input" | "select" | "textarea" | "button" => self.label_text(owned, node, how),
             "fieldset" => self.first_child_text(owned, node, "legend", how),
             "figure" => self.first_child_text(owned, node, "figcaption", how),
@@ -300,6 +310,13 @@ impl Document {
             .filter(|t| !t.is_empty())
         {
             return d;
+        }
+        // The hint it shows when it's pointed at says it too.
+        if let Some(n) = self.hint_of(node) {
+            let t = collapse(&self.content_text(owned, n, DEPTH, true));
+            if !t.is_empty() {
+                return t;
+            }
         }
         if title_named {
             return String::new();

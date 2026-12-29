@@ -276,4 +276,6 @@ fn gutters_and_fields_have_their_words() {
     );
     taken("field-sizing", &["fixed", "content"]);
     refused("field-sizing", &["auto", "fixed content"]);
+    taken("resize", &["none", "both", "horizontal", "vertical", "block", "inline"]);
+    refused("resize", &["auto", "both both", "10px"]);
 }

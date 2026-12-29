@@ -67,6 +67,7 @@ pub(crate) struct Replaced {
     pub(crate) viewbox: Option<Atom>,
     pub(crate) type_attr: Option<Atom>,
     pub(crate) textarea: Option<Atom>,
+    pub(crate) rows: Option<Atom>,
     pub(crate) button: Option<Atom>,
     pub(crate) select: Option<Atom>,
     pub(crate) ruin_text: Option<Atom>,
@@ -89,6 +90,7 @@ impl Replaced {
             viewbox: atoms.get("viewbox"),
             type_attr: atoms.get("type"),
             textarea: atoms.get("textarea"),
+            rows: atoms.get("rows"),
             button: atoms.get("button"),
             select: atoms.get("select"),
             ruin_text: atoms.get("ruin-text"),
@@ -136,91 +138,6 @@ impl Replaced {
                     .and_then(|a| e.attr(a))
                     .is_some_and(|t| t.value.eq_ignore_ascii_case("checkbox") || t.value.eq_ignore_ascii_case("radio"))
             })
-    }
-
-    /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
-    /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
-    /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
-    /// A checkbox's or radio button's is its style's 13px, which it keeps. A field with `field-sizing: content` is
-    /// as wide as its text, or its placeholder (`fits`).
-    pub(crate) fn control_width(&self, tree: &Tree, node: NodeId, fits: bool) -> Option<crate::flow::Dimension> {
-        let e = tree.element(node)?;
-        let tag = Some(e.tag);
-        if tag == self.button || tag == self.select {
-            Some(crate::flow::Dimension::fit_content())
-        } else if tag == self.textarea {
-            Some(if fits {
-                crate::flow::Dimension::fit_content()
-            } else {
-                crate::flow::Dimension::length(180.0)
-            })
-        } else if self.is_input(tree, node) {
-            let kind = self
-                .type_attr
-                .and_then(|a| e.attr(a))
-                .map(|t| t.value.as_str())
-                .unwrap_or("");
-            if kind.eq_ignore_ascii_case("checkbox") || kind.eq_ignore_ascii_case("radio") {
-                Some(crate::flow::Dimension::length(13.0))
-            } else if kind.eq_ignore_ascii_case("range") {
-                Some(crate::flow::Dimension::length(129.0))
-            } else if fits {
-                Some(crate::flow::Dimension::fit_content())
-            } else {
-                Some(crate::flow::Dimension::length(150.0))
-            }
-        } else {
-            None
-        }
-    }
-
-    /// Whether `node` is a button or a select, whose own width is `fit-content` whatever its attributes.
-    pub(crate) fn fits_content(&self, tree: &Tree, node: NodeId) -> bool {
-        tree.element(node)
-            .is_some_and(|e| Some(e.tag) == self.button || Some(e.tag) == self.select)
-    }
-
-    /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
-    /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
-    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
-        if self.textarea.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea) {
-            t.line_baseline = crate::flow::LineBaseline::MarginBottom;
-        }
-        if style.field_fits && style.height == Size::TwoRows {
-            t.size.height = crate::flow::Dimension::auto();
-        }
-        if t.size.width.is_auto()
-            && let Some(width) = self.control_width(tree, node, style.field_fits)
-        {
-            t.size.width = width;
-            // A checkbox or radio button keeps its 13px; any other control stretches as an `auto` width would.
-            t.item_stretches_auto_width = !self.is_toggle(tree, node);
-        }
-    }
-
-    /// Says where a form control sits on a line of text, as in browsers: a text field on its text's baseline, with
-    /// text or not, and a checkbox, radio button or slider on its bottom border. The rest do as their boxes do: a
-    /// button or a select on its label, a textarea on its bottom margin edge ([`Replaced::control_size`]).
-    pub(crate) fn control_baseline(
-        &self,
-        tree: &Tree,
-        node: NodeId,
-        style: &ComputedStyle,
-        engine: &mut TextEngine,
-        t: &mut crate::flow::Style,
-    ) {
-        if !style.display.is_inline_box() || !self.is_input(tree, node) {
-            return;
-        }
-        let kind = self.type_attr.and_then(|a| tree.element(node)?.attr(a));
-        let slider = kind.is_some_and(|t| t.value.eq_ignore_ascii_case("range"));
-        t.line_baseline = if slider || self.is_toggle(tree, node) {
-            crate::flow::LineBaseline::BorderBottom
-        } else {
-            let font = engine.choose_for(style).font;
-            let (ascent, descent, _) = engine.metrics(font);
-            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * style.font_size)
-        };
     }
 
     /// Whether `node`'s box is styled apart from others of its kind with the same computed style (see

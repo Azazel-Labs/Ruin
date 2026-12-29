@@ -8,7 +8,9 @@ Components' own popups use `components::place_popup`; this is the same for pages
 
 - `anchor-name: none | <dashed-ident>#` names a box an anchor; `anchor-scope: none | all | <dashed-ident>#` limits
   names to a subtree.
-- `position-anchor: auto | none | normal | <dashed-ident>` is a positioned box's default anchor.
+- `position-anchor: auto | none | normal | <dashed-ident>` is a positioned box's default anchor. With `auto`, a
+  popover's is what opened it (`popovertarget`, `commandfor`, `interestfor`, or the button given to
+  `Document::show_popover`), and so it is when it's left out and `position-area` places the popover.
 - `anchor(<dashed-ident>? <side>, <fallback>?)` in `top`, `right`, `bottom`, `left` and `inset`, also inside
   `calc()`: the position of an edge of the anchor (`top`, `left`, `start`, `end`, `self-start`, `center`, a
   percentage...), as a distance from that inset's edge of the containing block.

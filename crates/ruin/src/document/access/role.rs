@@ -442,7 +442,7 @@ pub(crate) fn native(tag: &str, attr: &dyn Fn(&str) -> Option<String>, list_sele
             "email" => Role::EmailInput,
             "url" => Role::UrlInput,
             "tel" => Role::PhoneNumberInput,
-            "button" | "submit" | "reset" | "image" => Role::Button,
+            "button" | "submit" | "reset" | "image" | "file" => Role::Button,
             "hidden" => return None,
             _ => Role::TextInput,
         },
