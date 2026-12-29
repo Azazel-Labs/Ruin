@@ -20,6 +20,10 @@ const A_THREAD: usize = 8;
 /// About how many texels are drawn ahead at once, so that a page of many big shadows' doesn't hold them all: 16 MB.
 const TEXELS: f32 = (4 << 20) as f32;
 
+/// How many texels a field has at most to be made after one found no room in the image atlas: a plain letter's has some
+/// thousands.
+const BIG: f32 = (256 * 256) as f32;
+
 /// The letters drawn ahead.
 #[derive(Default)]
 pub(crate) struct Letters {
@@ -35,6 +39,9 @@ pub(crate) struct Letters {
     wanted_keys: FastSet<FieldKey>,
     /// By face, a bit for each glyph and subpixel offset looked at.
     seen: Vec<Vec<u64>>,
+    /// Whether a field found no room in the image atlas in this build: it's left out or built again, so no more big ones
+    /// are made for it.
+    pub(crate) full: bool,
     /// How many new letters the build came to.
     new: usize,
     /// The command from which the build looks ahead again.
@@ -48,6 +55,9 @@ pub(crate) struct Letters {
     /// How many fields were made, for the tests.
     #[cfg(test)]
     pub(crate) fields_ahead: usize,
+    /// How many texels they had, for the tests.
+    #[cfg(test)]
+    pub(crate) field_texels: usize,
 }
 
 struct Letter {
@@ -70,7 +80,7 @@ pub(crate) type RunStyle = (FontId, f32, [f32; 3]);
 impl Letters {
     /// Starts a build.
     pub(crate) fn start(&mut self) {
-        (self.new, self.from) = (0, 0);
+        (self.new, self.from, self.full) = (0, 0, false);
     }
 
     /// Lets go of everything, once the page is built.
@@ -152,10 +162,17 @@ impl Atlas {
             if self.fields.contains_key(&key) || !self.letters.wanted_keys.insert(key) {
                 continue;
             }
-            self.letters.texels += em * em;
+            let outline = engine.outline(font, g.glyph);
+            // A stroke many ems wide has a field of hundreds of times as many as a plain letter's.
+            let texels = crate::text::field_texels(&outline, style[0], style[1], em);
+            if self.letters.full && texels > BIG {
+                self.letters.wanted_keys.remove(&key);
+                continue;
+            }
+            self.letters.texels += texels;
             self.letters.wanted_fields.push(FieldLetter {
                 key,
-                outline: engine.outline(font, g.glyph),
+                outline,
                 em,
                 field: GlyphField::default(),
             });
@@ -193,13 +210,47 @@ impl Atlas {
             letters.fields_ahead += letters.wanted_fields.len();
         }
         for FieldLetter { key, em, field: f, .. } in letters.wanted_fields.drain(..) {
+            #[cfg(test)]
+            {
+                letters.field_texels += f.w as usize * f.h as usize;
+            }
             self.field_bytes += f.rgba.len();
             let (x, y) = (f.x, f.y);
             let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
-            self.fields.insert(key, FieldImage { image, x, y, em });
+            let drawn = self.field_frame;
+            self.fields.insert(key, FieldImage { image, x, y, em, drawn });
         }
         letters.wanted_keys.clear();
         letters.texels = 0.0;
+    }
+
+    /// Lets go of the fields that aren't being drawn once there are too many: those drawn in neither this frame nor the
+    /// two before (a frame that can't be patched is counted as it's tried and as it's built). What's being drawn stays
+    /// however much it is, or it'd be made again and again; it's all in the image atlas, so that's no more than fits it.
+    pub(crate) fn leave_fields(&mut self) {
+        if self.field_bytes <= self.field_room.max(self.field_full) {
+            return;
+        }
+        let now = self.field_frame;
+        self.keep_fields(|f| now.wrapping_sub(f.drawn) <= 2);
+        // Looked for again only once there may be enough of them to be worth it.
+        self.field_full = self.field_bytes + self.field_room;
+    }
+
+    /// Lets go of the fields `keep` doesn't want.
+    pub(crate) fn keep_fields(&mut self, keep: impl Fn(&FieldImage) -> bool) {
+        let bytes = |f: &FieldImage| {
+            f.image
+                .as_ref()
+                .map_or(0, |i| i.width() as usize * i.height() as usize * 4)
+        };
+        let mut left = 0;
+        self.fields.retain(|_, f| {
+            let kept = keep(f);
+            left += if kept { bytes(f) } else { 0 };
+            kept
+        });
+        self.field_bytes = left;
     }
 
     /// Draws the letters of `glyphs`, a run's from one it has no mask of on, that it has none of, where they may be many

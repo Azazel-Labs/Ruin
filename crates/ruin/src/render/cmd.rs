@@ -695,6 +695,7 @@ impl Build {
                 Ok(None) => continue,
                 Err(()) => {
                     self.images_full = true;
+                    atlas.letters.full = true;
                     return;
                 }
             };

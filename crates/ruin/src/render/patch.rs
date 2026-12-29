@@ -18,6 +18,7 @@ impl RenderCore {
     /// time the zoom goes 2.6 times further either way. A fresh core draws it so after [`RenderCore::follow`].
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
+        self.atlas.field_frame = self.atlas.field_frame.wrapping_add(1);
         let patched = self.try_patch(list, ranges, engine).and_then(|()| self.pictures_fit());
         if patched.is_ok() {
             self.xf_seen.clear();
@@ -41,6 +42,7 @@ impl RenderCore {
     /// [`RenderCore::prepare`], which compacts what they left; returns whether it spliced.
     pub fn splice(&mut self, list: &DisplayList, edit: &Splice, engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
+        self.atlas.field_frame = self.atlas.field_frame.wrapping_add(1);
         let spliced = self
             .try_splice(list, edit, engine, false)
             .and_then(|bytes| self.try_patch(list, edit.changed(), engine).map(|()| bytes))

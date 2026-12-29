@@ -231,6 +231,30 @@ pub fn sized_field(outline: &[Vec<OutlineSegment>], skew: f32, stroke_em: f32, e
     field_of(outline, skew, stroke_em.max(0.0), MOST_TEXELS, em)
 }
 
+/// About how many texels [`sized_field`]'s field of a letter has, without making it: that many or a few more, or a quarter
+/// of them for a letter with hairlines.
+#[doc(hidden)]
+pub fn field_texels(outline: &[Vec<OutlineSegment>], skew: f32, stroke_em: f32, em: f32) -> f32 {
+    let (mut least, mut most) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+    let points = outline.iter().flatten().flat_map(|s| match s {
+        OutlineSegment::Line(p) => p.as_slice(),
+        OutlineSegment::Quad(p) => p.as_slice(),
+        OutlineSegment::Cubic(p) => p.as_slice(),
+    });
+    for &[x, y] in points {
+        for (k, v) in [x + skew * y, y].into_iter().enumerate() {
+            (least[k], most[k]) = (least[k].min(v), most[k].max(v));
+        }
+    }
+    let size = [0, 1].map(|k| most[k] - least[k] + stroke_em.max(0.0));
+    if !size.iter().all(|s| s.is_finite()) {
+        return 0.0;
+    }
+    let around = FIELD_RANGE + 4.0;
+    let texels = em.min((MOST_TEXELS as f32 - around) / size[0].max(size[1]));
+    size.iter().map(|s| s * texels + around).product()
+}
+
 /// The widest stroke drawn from its letter's own field, in texels: two, whose edges are well within how far the
 /// field's distances reach. One drawn from a field of its own as thin as this is paler, down to nothing: its texels
 /// are too far apart to hold its middle.

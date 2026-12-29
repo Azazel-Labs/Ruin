@@ -36,6 +36,8 @@ pub(crate) struct FieldImage {
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) em: f32,
+    /// The frame it was last drawn in ([`Atlas::field_frame`]).
+    pub(crate) drawn: u32,
 }
 
 /// Where a glyph's distance field is in the image atlas: its top-left texel (u in the low half, v in the high),
@@ -57,7 +59,8 @@ pub(crate) fn field_key(font: FontId, glyph: u32, [skew, stroke_em]: [f32; 2]) -
     (font, glyph, skew.to_bits(), stroke_em.to_bits())
 }
 
-/// The bytes of glyphs' fields an [`Atlas`] keeps, to put in the image atlas again: thousands of plain letters'.
+/// The bytes of glyphs' fields an [`Atlas`] keeps beside those it's drawing, to put in the image atlas again: thousands of
+/// plain letters'.
 const FIELD_ROOM: usize = 64 << 20;
 
 /// The fewest texels to an em that fields are halved to for want of room: with fewer, how far their distances reach
@@ -847,10 +850,13 @@ pub(crate) struct Atlas {
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
     pub(crate) fields: FastMap<FieldKey, FieldImage>,
-    /// How many bytes `fields` hold, and how many they may before they're made again as they're drawn: a stroke
-    /// whose width animates has another field for every width.
+    /// How many bytes `fields` hold, how many those not being drawn may, and how many there are when it next looks for
+    /// such: a stroke whose width animates has another field for every width.
     pub(crate) field_bytes: usize,
     pub(crate) field_room: usize,
+    pub(crate) field_full: usize,
+    /// Counts the frames that are built, spliced or patched.
+    pub(crate) field_frame: u32,
     /// Which text is drawn from them, and how fine they are ([`DisplayList::text_fields`]).
     pub(crate) text_fields: TextFields,
     /// How many times their texels to an em are halved, for a page whose fields don't all fit the image atlas at its limit
@@ -904,6 +910,8 @@ impl Atlas {
             fields: FastMap::default(),
             field_bytes: 0,
             field_room: FIELD_ROOM,
+            field_full: 0,
+            field_frame: 0,
             text_fields: TextFields::default(),
             coarser: 0,
             emojis: Emojis::default(),
@@ -1286,10 +1294,7 @@ impl Atlas {
         glyphs: &[GlyphPos],
         style: [f32; 2],
     ) -> Result<Option<FieldSlot>, ()> {
-        if self.field_bytes > self.field_room {
-            self.fields.clear();
-            self.field_bytes = 0;
-        }
+        self.leave_fields();
         let Some(first) = glyphs.first() else {
             return Ok(None);
         };
@@ -1297,9 +1302,10 @@ impl Atlas {
         if !self.fields.contains_key(&key) {
             self.fields_of(engine, font, glyphs, style);
         }
-        let Some(f) = self.fields.get(&key) else {
+        let Some(f) = self.fields.get_mut(&key) else {
             return Ok(None);
         };
+        f.drawn = self.field_frame;
         let Some(image) = &f.image else {
             return Ok(None);
         };
@@ -1328,15 +1334,16 @@ impl Atlas {
     }
 
     /// Makes fields half as fine from here on, for a build whose letters' fields don't all fit the image atlas at its
-    /// limit: letters a little softer rather than some missing. Lets go of those there are; the image atlas is to be
+    /// limit: letters a little softer rather than some missing. Lets go of the finer ones there are; the image atlas is to be
     /// emptied with them. `false`, and nothing done, when they're as coarse as they get.
     pub(crate) fn coarser_fields(&mut self) -> bool {
         if self.field_em() / 2.0 < COARSEST_FIELD {
             return false;
         }
         self.coarser += 1;
-        self.fields.clear();
-        self.field_bytes = 0;
+        // One no finer than that already, for a stroke many ems wide, would be made just the same.
+        let em = self.field_em();
+        self.keep_fields(|f| f.em <= em);
         true
     }
 
