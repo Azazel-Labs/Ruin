@@ -38,7 +38,7 @@ pub(crate) struct Build {
     pub(crate) open: Vec<(usize, f32, Bounds, usize)>,
     /// The masks open, innermost last.
     pub(crate) masks: Vec<MaskOpen>,
-    /// The paths' programs, kept from one update to the next.
+    /// The paths' programs, kept from one full build to the next.
     pub(crate) programs: Programs,
     /// Emptied item lists for the passes it opens.
     pub(crate) item_pool: Vec<Vec<PassItem>>,
@@ -117,6 +117,127 @@ pub(crate) struct Build {
     pub(crate) sheet: Option<sheet::Sheet>,
 }
 
+/// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
+/// moves a glyph run's instances from there when the run only moved by whole pixels.
+#[derive(Default)]
+pub(crate) struct Prev {
+    pub(crate) hot: Vec<Hot>,
+    pub(crate) records: Vec<CmdRecord>,
+    pub(crate) epoch: Option<u32>,
+    /// By transform, in the order they're opened, how a patch changed it ([`MOVED`], [`ZOOMED`];
+    /// `RenderCore::xf_moved`), and by the commands that opened them, which a list of another length goes by.
+    pub(crate) moved: Vec<u8>,
+    pub(crate) moved_by: Option<MarksByCmd>,
+    /// By transform, likewise, the scale its programs were cut for, or are to be ([`XfInfo::cut`];
+    /// `RenderCore::xf_cut`).
+    pub(crate) cuts: Vec<f32>,
+    /// The transforms a patch had changed the scale of, by the commands that opened them, in order: their
+    /// [`XfInfo::trail`] and the scale they were at; and how many more commands the last list had.
+    pub(crate) trails: Vec<(u32, [f32; 3])>,
+    pub(crate) shift: isize,
+}
+
+impl Prev {
+    /// How a patch changed the transform command `cmd` opens, the `k`th this build opens, before it was built.
+    pub(crate) fn moved(&self, cmd: usize, k: usize) -> u8 {
+        match &self.moved_by {
+            Some(by) if by.shift != 0 => by.get(cmd as u32),
+            _ => self.moved.get(k).copied().unwrap_or(0),
+        }
+    }
+
+    /// The scale the transform command `cmd` opens, the `k`th this build opens, was cut for, or is to be (0 for
+    /// none): a build keeps it while it holds.
+    pub(crate) fn cut(&self, cmd: usize, k: usize) -> f32 {
+        match &self.moved_by {
+            Some(by) if by.shift != 0 => by.cut(cmd as u32),
+            _ => self.cuts.get(k).copied().unwrap_or(0.0),
+        }
+    }
+
+    /// The [`XfInfo::trail`] of the transform command `cmd` opens at `scale`: the one it had last (that of the same
+    /// command's, or failing one, of the command as far from the list's end), moved on by the scale it had then where
+    /// it scales otherwise now.
+    pub(crate) fn trail(&self, cmd: usize, scale: f32) -> [f32; 2] {
+        if self.trails.is_empty() {
+            return [0.0; 2];
+        }
+        let find = |c: isize| {
+            u32::try_from(c)
+                .ok()
+                .and_then(|c| self.trails.binary_search_by_key(&c, |t| t.0).ok())
+        };
+        let Some(i) = find(cmd as isize).or_else(|| find(cmd as isize + self.shift)) else {
+            return [0.0; 2];
+        };
+        let [was, then, at] = self.trails[i].1;
+        if (scale - at).abs() > at * 1e-5 {
+            [then, at]
+        } else {
+            [was, then]
+        }
+    }
+}
+
+/// Marks by transform (`RenderCore::xf_moved`, `xf_seen`) for a list of another length than the one they were made
+/// for: each transform's are those of the last list's opened by the same command, or by the command as far from
+/// the list's end (what a list changed in one place keeps). One that's either (what changed was just before it)
+/// has the marks of both.
+#[derive(Debug)]
+pub(crate) struct MarksByCmd {
+    /// The commands of the last list that opened a marked transform, in order, its marks, and its cut
+    /// ([`Prev::cut`]).
+    at: Vec<(u32, u8, f32)>,
+    /// How many more commands the last list had.
+    pub(crate) shift: isize,
+}
+
+impl MarksByCmd {
+    pub(crate) fn new(xf_info: &[XfInfo], marks: &[u8], cuts: &[f32], shift: isize) -> MarksByCmd {
+        let mut at: Vec<(u32, u8, f32)> = xf_info
+            .iter()
+            .zip(marks)
+            .enumerate()
+            .filter(|(_, (x, m))| **m != 0 && x.cmd != NO_PUSH)
+            .map(|(k, (x, &m))| (x.cmd, m, cuts.get(k).copied().unwrap_or(0.0)))
+            .collect();
+        at.sort_unstable_by_key(|&(cmd, ..)| cmd);
+        MarksByCmd { at, shift }
+    }
+
+    /// The marks and the cut of the transform command `c` opened in the last list (none for one that didn't).
+    fn find(&self, c: isize) -> Option<(u8, f32)> {
+        u32::try_from(c)
+            .ok()
+            .and_then(|c| self.at.binary_search_by_key(&c, |&(cmd, ..)| cmd).ok())
+            .map(|i| (self.at[i].1, self.at[i].2))
+    }
+
+    /// The marks of the transform command `cmd` opens.
+    pub(crate) fn get(&self, cmd: u32) -> u8 {
+        if cmd == NO_PUSH {
+            return 0;
+        }
+        let marks = |c: isize| self.find(c).map_or(0, |(m, _)| m);
+        marks(cmd as isize) | marks(cmd as isize + self.shift)
+    }
+
+    /// The cut of the transform command `cmd` opens ([`Prev::cut`]): that of the same command's, or failing one, of
+    /// the command as far from the list's end.
+    pub(crate) fn cut(&self, cmd: u32) -> f32 {
+        if cmd == NO_PUSH {
+            return 0.0;
+        }
+        let cut = |c: isize| self.find(c).map_or(0.0, |(_, cut)| cut);
+        let same = cut(cmd as isize);
+        if same > 0.0 {
+            same
+        } else {
+            cut(cmd as isize + self.shift)
+        }
+    }
+}
+
 /// Empties `v` with room for `want` items. When it has to grow, it grows by an eighth more than that, which
 /// [`fit`] keeps: a list that grows a little each frame (a feed's) grows its room now and then, not every frame
 /// (by doubling it, which `fit` would give back).
@@ -157,7 +278,7 @@ pub(crate) struct Scratch {
     pub(crate) items: Vec<Vec<PassItem>>,
     /// Whether each open `PushLayer` was built as a fade, innermost last.
     pub(crate) faded: Vec<bool>,
-    /// The paths' programs the last updates drew.
+    /// The paths' programs the last full build drew.
     pub(crate) programs: Programs,
 }
 
@@ -459,9 +580,6 @@ impl Build {
             b.records.push(record);
             if atlas.looks_ahead(i) && b.xform == 0 {
                 atlas.letters_after(engine, list, i + 1);
-            }
-            if b.programs.looks_ahead(b.xform) {
-                b.programs_after(&list.cmds[i + 1..], &atlas.letters.jobs);
             }
         }
         while b.open.len() > 1 {

@@ -217,10 +217,6 @@ impl RenderCore {
             work.opened.push(open);
             work.anchors.push(anchor);
         }
-        if let Some(why) = self.outgrows_transform(list, edit.changed(), |i| edit.was(i)) {
-            self.splice_work = work;
-            return Err(why);
-        }
         // What's added, built after what's there.
         self.atlas.stable_paths = true;
         let (hot_from, colds_from, stops_from) = (self.cpu_hot.len(), self.cpu_colds.len(), self.cpu_stops.len());
@@ -243,8 +239,6 @@ impl RenderCore {
         let mut open = std::mem::take(&mut work.open);
         open.clear();
         open.push((0, 1.0, [0.0; 4], 0));
-        let mut programs = std::mem::take(&mut self.build_scratch.programs);
-        programs.begin_patch();
         let mut b = Build {
             hot: std::mem::take(&mut self.cpu_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -261,7 +255,7 @@ impl RenderCore {
             open,
             masks: Vec::new(),
             item_pool: Vec::new(),
-            programs,
+            programs: Programs::default(),
             clip: 0,
             xform: 0,
             full: false,
@@ -310,15 +304,11 @@ impl RenderCore {
             for i in r.clone() {
                 let record = b.step(list, i, &list.cmds[i], &mut self.atlas, engine);
                 work.records.push(record);
-                if b.programs.looks_ahead(b.xform) {
-                    b.programs_after(&list.cmds[i + 1..r.end], &self.atlas.letters.jobs);
-                }
             }
             work.items.extend(b.passes[0].items.drain(..).map(|item| (k, item)));
         }
         let failed = b.full || b.images_full;
         let b_textured = b.textured;
-        self.build_scratch.programs = b.programs;
         (self.cpu_hot, self.cpu_colors, self.cpu_colds) = (b.hot, b.colors, b.colds);
         (self.cpu_clips, self.cpu_stops, self.cpu_xforms, self.xf_info) = (b.clips, b.stops, b.xforms, b.xf_info);
         (work.passes, work.open) = (b.passes, b.open);
@@ -419,9 +409,6 @@ impl RenderCore {
         }
         for h in &mut self.hosts {
             h.cmd = edit.moved(h.cmd).expect("a slot isn't cut");
-        }
-        for x in self.xf_info[..xforms_were].iter_mut().filter(|x| x.cmd != NO_PUSH) {
-            x.cmd = edit.moved(x.cmd as usize).map_or(NO_PUSH, |cmd| cmd as u32);
         }
         // A mask cut isn't drawn: what moves it goes with it.
         self.masks_through
@@ -630,15 +617,10 @@ impl RenderCore {
         if needed as u64 > self.capacity(Buffer::Colds) {
             return Err(RenderFallback::TrackRoom);
         }
-        if let Some(why) = self.outgrows_transform(list, ranges, Some) {
-            return Err(why);
-        }
         let mut colds_written = std::mem::take(&mut self.patch_colds);
         colds_written.clear();
         // The stops the GPU has: a patch writes only what it appends or writes over, unless the buffer grows.
         let (stops_were, stops_room) = (self.cpu_stops.len(), self.capacity(Buffer::Stops));
-        let mut programs = std::mem::take(&mut self.build_scratch.programs);
-        programs.begin_patch();
         let mut b = Build {
             hot: std::mem::take(&mut self.cpu_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -655,7 +637,7 @@ impl RenderCore {
             open: Vec::new(),
             masks: Vec::new(),
             item_pool: Vec::new(),
-            programs,
+            programs: Programs::default(),
             clip: 0,
             xform: 0,
             full: false,
@@ -720,7 +702,6 @@ impl RenderCore {
         // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
         let mut moves = std::mem::take(&mut self.patch_moves);
         moves.clear();
-        b.programs_of(list, &visit, &self.records, &self.atlas.letters.jobs);
         // The command being patched: the one that fell back, when one did.
         let mut at = None;
         for i in visit.iter().flat_map(|r| r.clone()) {
@@ -1166,7 +1147,6 @@ impl RenderCore {
             self.fallback_cmd = at;
         }
         self.patch_textured.extend(b.textured);
-        self.build_scratch.programs = b.programs;
         self.cpu_hot = b.hot;
         self.cpu_colors = b.colors;
         self.cpu_colds = b.colds;
@@ -1409,4 +1389,75 @@ impl RenderCore {
             false => Ok(()),
         }
     }
+
+    /// Picks the scale the build after cuts the programs inside transform `k` for, which a patch zoomed past what
+    /// they were made for, from where the zoom is going ([`crate::paint::edges::cut_toward`]): built zoomed, it then
+    /// patches as far as their programs hold. (A transform that doesn't scale evenly has none.)
+    fn recut(&mut self, k: usize) {
+        let info = &self.xf_info[k];
+        let Some(scale) = crate::paint::edges::even_scale(&info.xf.fwd) else {
+            return;
+        };
+        let cut = crate::paint::edges::cut_toward(info.trail, scale);
+        if self.xf_cut.len() <= k {
+            self.xf_cut.resize(k + 1, 0.0);
+        }
+        self.xf_cut[k] = cut;
+    }
+
+    /// Notes in `marks` that transform command `i` (its record `k`) changed where a patch couldn't change it.
+    fn mark_moved(&mut self, marks: &mut Vec<u8>, i: usize, k: usize, cmds: usize, how: u8) {
+        if self.changing.len() < cmds {
+            self.changing.resize(cmds, false);
+        }
+        self.changing[i] = true;
+        if marks.len() <= k {
+            marks.resize(k + 1, 0);
+        }
+        marks[k] |= how;
+    }
+
+    /// Builds loose (see [`XfInfo::loose`]) the transforms in `marks` that the patch before couldn't change in place
+    /// either: one set each frame (a map panned or zoomed) likely changes again, one changed once (a page restyled,
+    /// a HUD scaled to fit its window) likely doesn't, and is built as a fresh frame builds it.
+    fn promote_moves(&mut self, marks: Vec<u8>) {
+        let xforms = self.xf_info.len().max(marks.len());
+        if self.xf_moved.len() < xforms {
+            self.xf_moved.resize(xforms, 0);
+        }
+        for (k, &how) in marks.iter().enumerate() {
+            if how != 0 && self.xf_seen.get(k).is_some_and(|&seen| seen != 0) {
+                self.xf_moved[k] |= how;
+            }
+        }
+        self.xf_seen = marks;
+    }
+
+    /// A patch that couldn't patch a changed transform, and may have given up before it reached every one (a map's,
+    /// then its pin's): those after it changed too, so the build that follows makes them loose as well, and the
+    /// next frame patches.
+    fn mark_unvisited_moves(&mut self, marks: &mut Vec<u8>, list: &DisplayList) {
+        let visit = std::mem::take(&mut self.patch_visit);
+        for i in visit.iter().flat_map(|r| r.clone()) {
+            let (Some(Cmd::PushTransform(t)), Some(rec)) = (list.cmds.get(i), self.records.get(i)) else {
+                continue;
+            };
+            let k = rec.first as usize;
+            if let Some(info) = self
+                .xf_info
+                .get(k)
+                .filter(|info| motion_of(list, i).is_none() && info.local != *t)
+            {
+                let how = moved_how(&info.local, t);
+                self.mark_moved(marks, i, k, list.cmds.len(), how);
+            }
+        }
+        self.patch_visit = visit;
+    }
+}
+
+/// How transform `now` changed from `was`: [`MOVED`] alone when it only moved, with [`ZOOMED`] when it scaled, turned
+/// or slanted too.
+fn moved_how(was: &vector::Transform, now: &vector::Transform) -> u8 {
+    if was[..4] == now[..4] { MOVED } else { MOVED | ZOOMED }
 }
