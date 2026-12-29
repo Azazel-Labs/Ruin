@@ -216,13 +216,8 @@ mod tests {
             arg("on", Value::Bool(true)),
             arg("who", Value::Str("\"Al\"".into())),
         ];
-        let asked = Translation {
-            key: "k",
-            attribute: Some("title"),
-            source: None,
-            plural: None,
-            args: &args,
-        };
+        let mut asked = Translation::new("k", &args);
+        asked.attribute = Some("title");
         assert_eq!(values(&asked), r#"{"n":3.0,"on":true,"who":"\"Al\""}"#);
         assert_eq!(named(asked.key, asked.attribute), "k.title");
     }

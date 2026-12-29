@@ -12206,13 +12206,13 @@ namespace Ruin
         /// Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the "Close"
         /// of a dock's tab, the "Paste" of the menu over selected text, the "Done" of the on-screen keyboard, and what a screen
         /// reader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a
-        /// number or a name goes. `RUIN_ERROR_RANGE` for a word that isn't one of them.
+        /// number or a name goes. Fails with Fails with `RUIN_ERROR_RANGE` for a word that isn't one of them.
         ///
         /// Safety:
         /// `doc` is live, and `word` and `to` are readable for their lengths.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_set_word(RuinDocument* doc, byte* word, nuint word_len, byte* to, nuint to_len);
+        public static extern RuinChange ruin_document_set_word(RuinDocument* doc, RuinStr word, RuinStr to);
 
         /// <summary>
         /// Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for
@@ -12221,14 +12221,14 @@ namespace Ruin
         /// the page back what it says itself. Call it with the language of the words you give the page.
         ///
         /// It sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when
-        /// you add another. A part of the page with a `lang` or `dir` of its own keeps it. `RUIN_ERROR_RANGE` for what isn't a
+        /// you add another. A part of the page with a `lang` or `dir` of its own keeps it. Fails with `RUIN_ERROR_RANGE` for what isn't a
         /// language's name.
         ///
         /// Safety:
         /// `doc` is live, and `language` is readable for its length.
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern RuinStatus ruin_document_set_language(RuinDocument* doc, byte* language, nuint language_len);
+        public static extern RuinChange ruin_document_set_language(RuinDocument* doc, RuinStr language);
 
         /// <summary>
         /// Every word that Ruin says itself, in English, a line each: which is also what `ruin_document_set_word` calls it by.

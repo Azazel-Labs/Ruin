@@ -358,7 +358,7 @@ fn translated_text_that_a_translator_couldnt_name_is_an_error() {
         let mut doc = open(bad);
         let mut binds = Bindings::new();
         let model = Model::new(&binds);
-        model.accept_late_names(true);
+        model.set_accepts_late_names(true);
         let root = doc.tree().root();
         let errors = model.bind(&mut binds, &mut doc, root).errors;
         assert_eq!(errors.len(), 1, "{bad}: {errors:?}");

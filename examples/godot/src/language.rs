@@ -34,11 +34,8 @@ pub fn from_godot(node: &Gd<Node>, asked: Translation<'_>) -> Option<String> {
         }
         .to_string();
     }
-    let said = Translation {
-        source: Some(&found),
-        plural: None,
-        ..asked
-    };
+    let mut said = asked;
+    (said.source, said.plural) = (Some(&found), None);
     Some(said.fallback())
 }
 

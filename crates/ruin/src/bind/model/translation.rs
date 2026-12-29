@@ -18,6 +18,7 @@ pub struct TranslationArg<'a> {
 /// A message value or attribute to format. All references last for the callback only.
 /// Numbers remain numbers for plural selection; strings may contain Unicode isolation marks.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Translation<'a> {
     pub key: &'a str,
     pub attribute: Option<&'a str>,
@@ -30,7 +31,18 @@ pub struct Translation<'a> {
     pub args: &'a [TranslationArg<'a>],
 }
 
-impl Translation<'_> {
+impl<'a> Translation<'a> {
+    /// One the page has no words of its own for, such as for a test of a translator. Set the other fields after.
+    pub fn new(key: &'a str, args: &'a [TranslationArg<'a>]) -> Translation<'a> {
+        Translation {
+            key,
+            attribute: None,
+            source: None,
+            plural: None,
+            args,
+        }
+    }
+
     /// Reads a named argument without converting its type.
     pub fn arg(&self, name: &str) -> Option<&Value> {
         self.args.iter().find(|a| a.name == name).map(|a| &a.value)
@@ -241,7 +253,7 @@ impl Model {
     /// ```
     pub fn messages(doc: &Document, root: NodeId) -> Vec<Message> {
         let model = Model::new(&Bindings::new());
-        model.accept_late_names(true);
+        model.set_accepts_late_names(true);
         let mut found = Found {
             messages: Some(Vec::new()),
             ..Found::default()

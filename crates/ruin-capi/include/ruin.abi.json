@@ -11886,38 +11886,23 @@
     {
      "kind": "function",
      "name": "ruin_document_set_word",
-     "docs": "Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the \"Close\"\nof a dock's tab, the \"Paste\" of the menu over selected text, the \"Done\" of the on-screen keyboard, and what a screen\nreader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a\nnumber or a name goes. `RUIN_ERROR_RANGE` for a word that isn't one of them.\n\n# Safety\n\n`doc` is live, and `word` and `to` are readable for their lengths.",
+     "docs": "Says `to` in place of `word`, one of `ruin_document_words`, wherever Ruin puts it on this page by itself: the \"Close\"\nof a dock's tab, the \"Paste\" of the menu over selected text, the \"Done\" of the on-screen keyboard, and what a screen\nreader or a narrator says of a control. What's on the page already changes with it. `{1}` and `{2}` in a word are where a\nnumber or a name goes. Fails with Fails with `RUIN_ERROR_RANGE` for a word that isn't one of them.\n\n# Safety\n\n`doc` is live, and `word` and `to` are readable for their lengths.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {
-       "name": "word",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "word_len",
-       "null": "empty"
-      },
-      {"name": "word_len", "type": "usize", "is": "count", "of": ["word"]},
-      {"name": "to", "type": {"pointer": "char", "const": true}, "is": "string", "count": "to_len", "null": "empty"},
-      {"name": "to_len", "type": "usize", "is": "count", "of": ["to"]}
+      {"name": "word", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "to", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",
      "name": "ruin_document_set_language",
-     "docs": "Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for\nthe hyphen. `:lang()`, quotation marks, line breaks, the shapes of letters and the voice a screen reader picks go by it, and\na page in a language that reads from the right, such as Arabic or Hebrew, is laid out from the right. An empty text gives\nthe page back what it says itself. Call it with the language of the words you give the page.\n\nIt sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when\nyou add another. A part of the page with a `lang` or `dir` of its own keeps it. `RUIN_ERROR_RANGE` for what isn't a\nlanguage's name.\n\n# Safety\n\n`doc` is live, and `language` is readable for its length.",
+     "docs": "Says that the page is in `language` now, whatever its markup says: `de`, `pt-BR` or `zh-Hant`, or with an underscore for\nthe hyphen. `:lang()`, quotation marks, line breaks, the shapes of letters and the voice a screen reader picks go by it, and\na page in a language that reads from the right, such as Arabic or Hebrew, is laid out from the right. An empty text gives\nthe page back what it says itself. Call it with the language of the words you give the page.\n\nIt sets `lang` and `dir` on the `html` element, or on every outermost element of a page without one: call it again when\nyou add another. A part of the page with a `lang` or `dir` of its own keeps it. Fails with `RUIN_ERROR_RANGE` for what isn't a\nlanguage's name.\n\n# Safety\n\n`doc` is live, and `language` is readable for its length.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
-      {
-       "name": "language",
-       "type": {"pointer": "char", "const": true},
-       "is": "string",
-       "count": "language_len",
-       "null": "empty"
-      },
-      {"name": "language_len", "type": "usize", "is": "count", "of": ["language"]}
+      {"name": "language", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinChange", "failure": 0}
     },
     {
      "kind": "function",

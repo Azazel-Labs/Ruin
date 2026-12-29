@@ -1,6 +1,6 @@
 use super::*;
 use crate::components::{self, Kit};
-use crate::document::{FocusFrom, Key, KeyboardMode, User, Viewport};
+use crate::document::{FocusFrom, Key, KeyboardMode, Modifiers, User, Viewport};
 use crate::hash::FastSet;
 
 fn page(html: &str) -> Document {
@@ -150,7 +150,7 @@ fn an_open_keyboards_keys_change_with_a_word() {
     let input = doc.element_by_id("i").unwrap();
     doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen);
     doc.focus(User::FIRST, Some(input), FocusFrom::Keyboard);
-    doc.key_down(User::FIRST, Key::Enter, false);
+    doc.key_down(User::FIRST, Key::Enter, Modifiers::NONE);
     update(&mut doc);
     assert!(doc.keyboard_open(User::FIRST));
     let keys = |doc: &Document| {
@@ -175,9 +175,9 @@ fn an_open_keyboards_keys_change_with_a_word() {
         assert!(after.contains(&loud(word)), "{word} in {after:?}");
     }
     // One opened after says them from the start.
-    doc.key_down(User::FIRST, Key::Escape, false);
+    doc.key_down(User::FIRST, Key::Escape, Modifiers::NONE);
     update(&mut doc);
-    doc.key_down(User::FIRST, Key::Enter, false);
+    doc.key_down(User::FIRST, Key::Enter, Modifiers::NONE);
     update(&mut doc);
     assert!(keys(&doc).contains(&loud("Back")));
 }

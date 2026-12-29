@@ -262,7 +262,7 @@ impl Model {
     /// All that a page no model is bound to yet asks a translator for, in the page's order.
     pub(crate) fn said(doc: &Document) -> Vec<Said> {
         let model = Model::new(&Bindings::new());
-        model.accept_late_names(true);
+        model.set_accepts_late_names(true);
         let mut found = Found {
             said: Some(Vec::new()),
             ..Found::default()

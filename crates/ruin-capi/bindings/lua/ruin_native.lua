@@ -1109,10 +1109,12 @@ struct RuinTranslation {
 };
 typedef bool (*RuinTranslate)(const RuinTranslation *request, RuinTranslationOutput *output, void *data);
 RuinChange ruin_model_set_translator(RuinModel *model, RuinTranslate translate, void *data);
+RuinStr ruin_translation_source(RuinTranslationOutput *output);
+RuinStr ruin_translation_plural(RuinTranslationOutput *output);
 RuinStatus ruin_translation_write(RuinTranslationOutput *output, RuinStr text);
 
-RuinStatus ruin_document_set_word(RuinDocument *doc, const char *word, size_t word_len, const char *to, size_t to_len);
-RuinStatus ruin_document_set_language(RuinDocument *doc, const char *language, size_t language_len);
+RuinChange ruin_document_set_word(RuinDocument *doc, RuinStr word, RuinStr to);
+RuinChange ruin_document_set_language(RuinDocument *doc, RuinStr language);
 RuinStr ruin_document_words(void);
 
 struct RuinFxPoint {
