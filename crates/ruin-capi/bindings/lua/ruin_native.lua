@@ -156,6 +156,8 @@ typedef struct RuinSlice3d RuinSlice3d;
 typedef struct RuinKnot3d RuinKnot3d;
 typedef struct RuinMeshHit3d RuinMeshHit3d;
 typedef struct RuinTrail3d RuinTrail3d;
+typedef struct RuinWedge3d RuinWedge3d;
+typedef struct RuinTorus3d RuinTorus3d;
 typedef struct RuinSpread3d RuinSpread3d;
 typedef struct RuinRulers3d RuinRulers3d;
 typedef struct RuinTerrain3d RuinTerrain3d;
@@ -1600,6 +1602,39 @@ bool ruin_mesh3d_hit(const RuinMesh3d *mesh, RuinVec3 from, RuinVec3 way, RuinMe
 RuinCamera ruin_view_cube_camera(RuinCamera camera);
 bool ruin_view_cube_side(RuinCamera camera, float width, float height, float x, float y, RuinVec3 *out_way);
 
+struct RuinWedge3d {
+    RuinVec3 at;
+    RuinVec3 way;
+    RuinVec3 up;
+    float from;
+    float to;
+    float across_deg;
+    float high_deg;
+    float height;
+};
+struct RuinTorus3d {
+    RuinVec3 center;
+    RuinVec3 axis;
+    RuinVec3 from;
+    float radius;
+    float thick;
+    float sweep_deg;
+};
+RuinStatus ruin_view3d_wedge(RuinDocument *doc, RuinWedge3d wedge);
+RuinStatus ruin_view3d_wire_wedge(RuinDocument *doc, RuinWedge3d wedge);
+bool ruin_wedge3d_holds(RuinWedge3d wedge, RuinVec3 point);
+RuinStatus ruin_view3d_torus(RuinDocument *doc, RuinTorus3d torus);
+RuinStatus ruin_view3d_wire_torus(RuinDocument *doc, RuinTorus3d torus);
+RuinStatus ruin_view3d_ellipsoid(RuinDocument *doc, RuinTransform3d place);
+RuinStatus ruin_view3d_wire_ellipsoid(RuinDocument *doc, RuinTransform3d place);
+RuinStatus ruin_view3d_half_sphere(RuinDocument *doc, RuinVec3 center, RuinVec3 way, float radius);
+RuinStatus ruin_view3d_wire_half_sphere(RuinDocument *doc, RuinVec3 center, RuinVec3 way, float radius);
+RuinStatus ruin_view3d_solid_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, float radius);
+RuinStatus ruin_view3d_wire_arrow(RuinDocument *doc, RuinVec3 from, RuinVec3 to, float radius);
+RuinStatus ruin_view3d_prism(RuinDocument *doc, const RuinVec3 *points, size_t count, RuinVec3 up);
+RuinStatus ruin_view3d_wire_prism(RuinDocument *doc, const RuinVec3 *points, size_t count, RuinVec3 up);
+RuinStatus ruin_view3d_wire_mesh(RuinDocument *doc, const RuinMesh3d *mesh, RuinTransform3d place, float least_deg);
+
 typedef RuinVec3 (*RuinFlowAt3d)(RuinVec3 at, void *data);
 struct RuinSpread3d {
     RuinVec3 middle;
@@ -2826,6 +2861,8 @@ return {
         RuinSlice3d = { 32, 32 },
         RuinKnot3d = { 40, 40 },
         RuinMeshHit3d = { 40, 40 },
+        RuinWedge3d = { 56, 56 },
+        RuinTorus3d = { 48, 48 },
         RuinSpread3d = { 48, 48 },
         RuinRulers3d = { 104, 76 },
         RuinTerrain3d = { 88, 68 },

@@ -14808,6 +14808,7 @@
   {
    "name": "cut3d",
    "docs": "Solids whose two ends are different sizes, and their edges: `ruin_view3d_cut_cone` and the others.",
+   "default_feature": "views3d",
    "items": [
     {
      "kind": "struct",
@@ -15670,6 +15671,210 @@
      "type": "u32",
      "in_c": false,
      "constants": ["RUIN_TANGENTS_MIRRORED", "RUIN_TANGENTS_ALIGNED", "RUIN_TANGENTS_FREE"]
+    }
+   ]
+  },
+  {
+   "name": "solids3d",
+   "docs": "Round solids, outlines pulled up and meshes as wires: `ruin_view3d_wedge` and the others.",
+   "default_feature": "views3d",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinWedge3d",
+     "docs": "A slice of a ball or of a cylinder round `at`, facing `way`: what a guard sees, a turret's reach. It goes from `from` to `to`\nscene units out, and `across_deg` degrees from its left edge to its right, up to 360. With `high_deg` it's a slice of a ball,\nthat many degrees from its lowest edge to its highest, up to 180. With 0 there it's a slice of a cylinder, `height` scene units\nhigh, half above `at` and half below. `up` is which side is its top, made square to `way`: zeros are up the scene.",
+     "size": {"64": 56, "32": 56},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "at", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
+      {"name": "way", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
+      {"name": "up", "type": "RuinVec3", "offset": {"64": 24, "32": 24}},
+      {"name": "from", "type": "f32", "offset": {"64": 36, "32": 36}},
+      {"name": "to", "type": "f32", "offset": {"64": 40, "32": 40}},
+      {"name": "across_deg", "type": "f32", "offset": {"64": 44, "32": 44}},
+      {"name": "high_deg", "type": "f32", "offset": {"64": 48, "32": 48}},
+      {"name": "height", "type": "f32", "offset": {"64": 52, "32": 52}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinTorus3d",
+     "docs": "A donut round `center`, or part of one. `axis` is the way through its hole, `radius` how far the middle of its tube is from\n`center`, and `thick` how far its skin is from there, in scene units. Part of one starts at direction `from`, made square to\n`axis`, and goes `sweep_deg` degrees round, counterclockwise looking down `axis` toward it, or the other way for less than 0:\nits ends are closed. A `sweep_deg` of 0 or 360 is all of it.",
+     "size": {"64": 48, "32": 48},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {"name": "center", "type": "RuinVec3", "offset": {"64": 0, "32": 0}},
+      {"name": "axis", "type": "RuinVec3", "offset": {"64": 12, "32": 12}},
+      {"name": "from", "type": "RuinVec3", "offset": {"64": 24, "32": 24}},
+      {"name": "radius", "type": "f32", "offset": {"64": 36, "32": 36}},
+      {"name": "thick", "type": "f32", "offset": {"64": 40, "32": 40}},
+      {"name": "sweep_deg", "type": "f32", "offset": {"64": 44, "32": 44}}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wedge",
+     "docs": "Adds a solid wedge, in the fill, shaded by the light: with a see-through fill, what a guard sees. It has no stroke, and one\nwith nothing in it draws nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "wedge", "type": "RuinWedge3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_wedge",
+     "docs": "Adds a wedge's edges, in the stroke, with the middle of a ball's far side.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "wedge", "type": "RuinWedge3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_wedge3d_holds",
+     "docs": "Whether `point` is in `wedge`: whether the guard sees it. One with nothing in it holds nothing.",
+     "params": [{"name": "wedge", "type": "RuinWedge3d"}, {"name": "point", "type": "RuinVec3"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_torus",
+     "docs": "Adds a solid donut, or part of one, in the fill, shaded by the light. It has no stroke, and one with no size draws nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "torus", "type": "RuinTorus3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_torus",
+     "docs": "Adds a donut, or part of one, as lines along its tube and across it, in the stroke.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "torus", "type": "RuinTorus3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_ellipsoid",
+     "docs": "Adds a ball of radius 1 as `place` puts it, in the fill, shaded by the light: `place.scale` is how far it reaches along each\nof its own axes, so three different ones stretch it. It has no stroke, and one with no size draws nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "place", "type": "RuinTransform3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_ellipsoid",
+     "docs": "Adds a ball of radius 1 as `place` puts it as three rings, one square to each of its axes, in the stroke.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "place", "type": "RuinTransform3d"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_half_sphere",
+     "docs": "Adds half a ball of `radius` round `center`, the half that `way` points at, with a flat bottom, in the fill, shaded by the\nlight: a dome. It has no stroke, and one with no size draws nothing.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "center", "type": "RuinVec3"},
+      {"name": "way", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_half_sphere",
+     "docs": "Adds half a ball as its edge and two lines over it, in the stroke.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "center", "type": "RuinVec3"},
+      {"name": "way", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_solid_arrow",
+     "docs": "Adds a solid arrow from `from` to its point at `to`, its shaft `radius` thick, in the fill, shaded by the light. It has no\nstroke, and is as big as it is in the scene from any distance: `ruin_view3d_arrow` adds a flat one whose head keeps its size.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "from", "type": "RuinVec3"},
+      {"name": "to", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_arrow",
+     "docs": "Adds a solid arrow's edges, in the stroke.\n\n# Safety\n`doc` is null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "from", "type": "RuinVec3"},
+      {"name": "to", "type": "RuinVec3"},
+      {"name": "radius", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_prism",
+     "docs": "Adds the solid between an outline, `count` corners of a floor in turn, and the same moved by `up`, in the fill, each side\nshaded flat by the light: a room, a trigger. The corners can go round either way and be at different heights, and the outline can\nhave dents but not cross itself. It has no stroke, and fewer than 3 corners draw nothing.\n\n# Safety\n`doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
+      {"name": "up", "type": "RuinVec3"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_prism",
+     "docs": "Adds the edges of the solid between an outline and the same moved by `up`, in the stroke.\n\n# Safety\n`doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "points",
+       "type": {"pointer": "RuinVec3", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["points"]},
+      {"name": "up", "type": "RuinVec3"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_wire_mesh",
+     "docs": "Adds a mesh as its edges, in the stroke, placed by `place`: a collider made of triangles. Only those where it bends by\n`least_deg` degrees or more are added, with the ones at its border: 0 is every one, and 20 leaves out those inside a flat side or\nround a smooth one. It finds them each time, so what's drawn every frame goes in a model (`ruin_model3d_begin`) once.\n\n# Safety\n`doc` and `mesh` are null or live.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "mesh", "type": {"pointer": "RuinMesh3d", "const": true}, "is": "handle", "null": "refused"},
+      {"name": "place", "type": "RuinTransform3d"},
+      {"name": "least_deg", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
     }
    ]
   },
