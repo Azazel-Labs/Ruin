@@ -1,0 +1,1 @@
+**Touch controls play as a gamepad in Unity and Unreal.** The `touch-control` elements of a page reach a Unity game through the Input System, and an Unreal game through Enhanced Input, with no code of the game's own.

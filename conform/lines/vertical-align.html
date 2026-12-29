@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>vertical-align on inline blocks in a tall line</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a" style="line-height:60px">X<i class="p" id="base"></i><i class="p" id="top" style="vertical-align:top"></i><i class="p" id="bottom" style="vertical-align:bottom"></i><i class="p" id="middle" style="vertical-align:middle"></i><i class="p" id="ttop" style="vertical-align:text-top"></i><i class="p" id="tbottom" style="vertical-align:text-bottom"></i><i class="p" id="up" style="vertical-align:5px"></i><i class="p" id="down" style="vertical-align:-5px"></i><i class="p" id="half" style="vertical-align:50%"></i></div>
+<div id="after"></div>
+</body>
+</html>

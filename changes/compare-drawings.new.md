@@ -1,0 +1,1 @@
+`ruin::test::Drawing` tests a renderer of your own: it compares what it drew with Ruin's CPU renderer by the rule Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the difference. `ruin::test::PAGES` has pages that are hard to draw right, with changes to make to them. In C it's `ruin_image_compare`, in C# `Drawing.Compare`.

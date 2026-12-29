@@ -1,0 +1,226 @@
+use super::*;
+use crate::document::FocusFrom;
+use crate::paint::Paint;
+use crate::style::values::Color;
+
+/// The rects the page fills in `color`.
+fn fills(doc: &Document, color: u32) -> Vec<Rect> {
+    doc.current()
+        .unwrap()
+        .display_list
+        .flattened()
+        .cmds
+        .iter()
+        .filter_map(|cmd| match cmd {
+            Cmd::Fill {
+                shape,
+                paint: Paint::Solid(c),
+                ..
+            } if *c == Color::from_hex(color) => Some(shape.rect),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The glyphs drawn in `color`, at their place on the page, and their size.
+fn glyphs(doc: &Document, color: u32) -> Vec<(f32, f32, f32)> {
+    let list = doc.current().unwrap().display_list.flattened();
+    list.cmds
+        .iter()
+        .filter_map(|cmd| match cmd {
+            Cmd::Glyphs {
+                size,
+                color: c,
+                origin,
+                glyphs,
+                ..
+            } if *c == Color::from_hex(color) => Some(
+                list.run(*glyphs)
+                    .iter()
+                    .map(|g| (origin[0] + g.x, origin[1] + g.y, *size))
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+fn page(body: &str) -> Document {
+    let html = format!(
+        "<html><head><style>body {{ margin: 0; font: 20px sans-serif }}</style></head><body>{body}</body></html>"
+    );
+    let mut doc = Document::from_html("text-decor.html", &html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    doc
+}
+
+fn underline_top(css: &str) -> f32 {
+    let doc = page(&format!(
+        "<div style='text-decoration: underline #ff0000; text-decoration-skip-ink: none; {css}'>Hx</div>"
+    ));
+    let lines = fills(&doc, 0xff0000);
+    assert_eq!(lines.len(), 1, "{css}: {lines:?}");
+    lines[0].y
+}
+
+#[test]
+fn underlines_are_placed_by_their_offset_and_position() {
+    let auto = underline_top("");
+    let zero = underline_top("text-underline-offset: 0");
+    let five = underline_top("text-underline-offset: 5px");
+    // From the baseline, down.
+    assert_eq!(five - zero, 5.0);
+    assert!(zero < auto, "the font puts it under the baseline: {zero} {auto}");
+    assert_eq!(underline_top("text-underline-offset: 25%"), five);
+    assert_eq!(underline_top("text-underline-offset: 0.25em"), five);
+    // Under the descenders.
+    let under = underline_top("text-underline-position: under");
+    assert!(under > auto, "{under} {auto}");
+    assert_eq!(
+        underline_top("text-underline-position: under; text-underline-offset: 2px"),
+        under + 2.0
+    );
+    // Left and right alone are auto across the page.
+    assert_eq!(underline_top("text-underline-position: right"), auto);
+    let from_font = underline_top("text-underline-position: from-font");
+    assert!((from_font - auto).abs() <= 1.0, "{from_font} {auto}");
+}
+
+#[test]
+fn an_underline_on_the_right_of_vertical_text_is_on_its_over_side() {
+    let at = |position: &str| {
+        let doc = page(&format!(
+            "<div style='writing-mode: vertical-rl; height: 200px; text-decoration: underline #ff0000; \
+             text-decoration-skip-ink: none; text-underline-position: {position}'>Hx</div>"
+        ));
+        let lines = fills(&doc, 0xff0000);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        lines[0]
+    };
+    // Drawn across and turned onto the page: the over side, turned to the right, is up in the paragraph.
+    let (left, right) = (at("left"), at("right"));
+    assert!(right.y + 10.0 < left.y, "{left:?} {right:?}");
+    assert_eq!(at("auto"), left);
+}
+
+#[test]
+fn underlines_skip_the_ink_of_descenders() {
+    let lines = |skip: &str| {
+        let doc = page(&format!(
+            "<div style='text-decoration: underline #ff0000 2px; text-decoration-skip-ink: {skip}'>gyp xx</div>"
+        ));
+        fills(&doc, 0xff0000)
+    };
+    let whole = lines("none");
+    assert_eq!(whole.len(), 1);
+    let skipped = lines("auto");
+    assert!(skipped.len() >= 2, "{skipped:?}");
+    assert_eq!(lines("all"), skipped);
+    // The pieces are along the line, in order, with gaps, and end where it does past the last descender.
+    assert!(skipped.windows(2).all(|w| w[0].x + w[0].w < w[1].x));
+    let drawn: f32 = skipped.iter().map(|r| r.w).sum();
+    assert!(drawn < whole[0].w - 10.0, "{skipped:?} {whole:?}");
+    let last = skipped.last().unwrap();
+    assert!((last.x + last.w - (whole[0].x + whole[0].w)).abs() < 0.01);
+    // A line through the text, and a wavy line, don't skip.
+    let doc = page("<div style='text-decoration: line-through #ff0000 2px'>gyp</div>");
+    assert_eq!(fills(&doc, 0xff0000).len(), 1);
+}
+
+#[test]
+fn emphasis_marks_go_over_each_character_but_spaces_and_punctuation() {
+    let doc = page("<div style='text-emphasis: filled #0000ff'>ab c.</div>");
+    let text = glyphs(&doc, 0x000000);
+    let marks = glyphs(&doc, 0x0000ff);
+    assert_eq!(marks.len(), 3, "{marks:?}");
+    assert!(
+        marks.iter().all(|m| m.2 == 10.0 && m.1 < text[0].1 - 10.0),
+        "{marks:?} {text:?}"
+    );
+    // Each centered on its character: in order, the third past the space.
+    assert!(marks[0].0 < marks[1].0 && marks[1].0 < marks[2].0);
+    assert!(marks[0].0 > text[0].0 && marks[2].0 > text[3].0);
+    // Under, below the text.
+    let doc = page("<div style='text-emphasis: open triangle #0000ff; text-emphasis-position: under'>ab</div>");
+    let marks = glyphs(&doc, 0x0000ff);
+    assert_eq!(marks.len(), 2);
+    assert!(marks.iter().all(|m| m.1 > text[0].1 + 5.0), "{marks:?}");
+    // In the text's color unless one is given; a string's first character.
+    let doc = page("<div style='color: #00ff00; text-emphasis-style: \"*x\"'>ab</div>");
+    assert_eq!(glyphs(&doc, 0x00ff00).len(), 4);
+}
+
+#[test]
+fn vertical_text_has_its_marks_upright_on_the_right() {
+    let at = |position: &str| {
+        let doc = page(&format!(
+            "<div style='writing-mode: vertical-rl; height: 200px; text-emphasis: dot #0000ff; \
+             text-emphasis-position: {position}'>ab</div>"
+        ));
+        let text = glyphs(&doc, 0x000000);
+        let marks = glyphs(&doc, 0x0000ff);
+        assert_eq!(marks.len(), 2, "{marks:?}");
+        // Down the line, one under the other.
+        assert!(marks[1].1 > marks[0].1);
+        (marks[0].0, text)
+    };
+    let (right, _) = at("over right");
+    let (left, _) = at("over left");
+    assert!(right > left + 15.0, "{right} {left}");
+}
+
+#[test]
+fn the_caret_is_in_its_fields_caret_color() {
+    let html = "<html><head><style>body { margin: 0 } input { caret-color: #00ff00; color: #ff0000 } \
+                #b { caret-color: auto; color: #0000ff }</style></head>\
+                <body><input id='a' value='hi'><input id='b' value='hi'></body></html>";
+    let mut doc = Document::from_html("caret.html", html);
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let a = doc.element_by_id("a").unwrap();
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(a), FocusFrom::Keyboard));
+    let caret = fills(&doc, 0x00ff00);
+    assert_eq!(caret.len(), 1, "{caret:?}");
+    assert_eq!(caret[0].w, 1.0);
+    // Changed while it's shown.
+    step(&mut doc, |d| _ = d.set_attr(a, "style", Some("caret-color: #ffff00")));
+    assert_eq!(fills(&doc, 0xffff00).len(), 1);
+    // Auto is the text's color.
+    let b = doc.element_by_id("b").unwrap();
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(b), FocusFrom::Keyboard));
+    assert!(fills(&doc, 0x0000ff).iter().any(|r| r.w == 1.0));
+    assert!(fills(&doc, 0x00ff00).is_empty());
+}
+
+#[test]
+fn changing_decoration_placement_and_marks_draws_what_a_fresh_frame_does() {
+    let html = "<html><head><style>body { margin: 0; font: 20px sans-serif } \
+                #t { text-decoration: underline overline dotted #ff0000 2px }</style></head>\
+                <body><p id='t'>gyp <b id='b'>jumpy</b></p><p id='v' style='writing-mode: vertical-rl; height: 100px'>gy字</p></body></html>";
+    let mut doc = Document::from_html("text-decor-live.html", html);
+    doc.update(viewport());
+    let t = doc.element_by_id("t").unwrap();
+    let b = doc.element_by_id("b").unwrap();
+    let v = doc.element_by_id("v").unwrap();
+    for (node, style) in [
+        (t, "text-underline-offset: 4px"),
+        (t, "text-underline-position: under"),
+        (t, "text-decoration-skip-ink: none"),
+        (t, "text-decoration-skip-ink: all"),
+        (b, "text-emphasis: sesame #0000ff"),
+        (t, "text-emphasis: open circle; color: #00ff00"),
+        (b, "text-emphasis-position: under"),
+        (
+            v,
+            "text-emphasis: triangle; text-decoration: underline; text-underline-position: right",
+        ),
+        (v, "text-emphasis: '*'; text-emphasis-position: over left"),
+        (t, ""),
+        (b, ""),
+        (v, ""),
+    ] {
+        step(&mut doc, |d| _ = d.set_attr(node, "style", Some(style)));
+    }
+}

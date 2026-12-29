@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: emoji</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 33 seconds. A letter its font draws in colors of its own is painted once as a picture, up to four times bigger than it's shown, and drawn from
+     there (crates/ruin-paint/src/paint/cpu/emoji.rs). emoji.ttf is three of Noto Color Emoji's, under emoji-LICENSE.txt: the faces in the text are
+     drawn with it. The ten shapes are its recipe for the first of them, and face.png is that one as Ruin draws it at 160 pixels. */
+  @font-face { font-family: Faces; src: url(emoji.ttf); }
+  body { background: #ffc2d1; }
+  .word { position: absolute; left: 0; right: 0; top: 190px; text-align: center; font-size: 136px; line-height: 170px; font-weight: 900; letter-spacing: -.045em; white-space: nowrap; animation: pop-in .5s var(--boing) .4s both, hue 3.3s linear 4.5s both, up .5s var(--out) 7.8s forwards, gone .3s linear 13.3s forwards; }
+  @keyframes hue { 0% { color: var(--ink); } 5%, 30% { color: var(--cobalt); } 35%, 62% { color: #0b8f62; } 67%, 94% { color: var(--tomato); } 100% { color: var(--ink); } }
+  @keyframes up { to { translate: 0 -40px; } }
+  .word span { display: inline-block; letter-spacing: 0; margin-left: .18em; transform-origin: 50% 70%; animation: pop-in .5s var(--boing) 2.1s both, hop .6s ease-in-out 6s, hop .6s ease-in-out 12.3s; }
+  @keyframes hop { 30% { translate: 0 -34px; } 60% { translate: 0 0; } 78% { translate: 0 -10px; } }
+  .font { position: absolute; top: 372px; height: 212px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); animation: pop-in .4s var(--boing) var(--at) both, gone .3s linear 13.3s forwards; }
+  .font p { position: absolute; left: 24px; top: 14px; margin: 0; font-size: 25px; font-weight: 800; letter-spacing: -.02em; color: var(--soft); white-space: nowrap; }
+  .font b { position: absolute; top: 66px; width: 120px; margin-left: -10px; height: 116px; text-align: center; font-size: 84px; line-height: 108px; font-weight: 900; }
+  .font .none { box-sizing: border-box; width: 104px; margin-left: 0; height: 112px; border: 4px dashed var(--tomato); border-radius: 14px; color: var(--tomato); font-size: 58px; line-height: 98px; animation: pop-in .4s var(--boing) 9.3s both; }
+  .done { position: absolute; left: 180px; top: 164px; width: 360px; height: 420px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); animation: pop-in .4s var(--boing) 13.9s both, gone .3s linear 17.1s forwards; }
+  .done img { position: absolute; left: 25px; top: 20px; width: 300px; height: 300px; }
+  .done p, .many p { margin: 0; text-align: center; font-size: 30px; font-weight: 900; letter-spacing: -.02em; } .done p { position: absolute; left: 0; right: 0; bottom: 26px; }
+  .many { animation: gone .3s linear 21.5s forwards; } .many p { position: absolute; left: 664px; top: 134px; width: 560px; animation: cardline .35s var(--out) 15.6s both; }
+  .tile { position: absolute; width: 104px; height: 104px; animation: pop-in .35s var(--boing) var(--at) both; }
+  .tile i { position: absolute; inset: 0; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 14px; background: #b9d3ff; }
+  .tile b { position: absolute; left: 0; right: 0; top: 104px; text-align: center; font-size: 20px; line-height: 28px; font-weight: 800; }
+  .layer { position: absolute; left: 140px; top: 154px; width: 440px; height: 440px; overflow: visible; transform-origin: 0 0; animation: show .01s linear var(--at) both, fly .5s cubic-bezier(.4, 0, .3, 1) var(--fly) both; }
+  @keyframes fly { from { transform: translate(var(--x), var(--y)) scale(.1955); } }
+  .small { position: absolute; left: 250px; top: 460px; font-size: 80px; line-height: 110px; font-weight: 900; letter-spacing: -.045em; white-space: nowrap; animation: cardline .4s var(--out) 21.9s both; }
+  .slot { position: absolute; left: 440px; top: 6px; width: 100px; height: 100px; }
+  .slot::before { content: ""; position: absolute; inset: 4px; border: 4px dashed var(--ink); border-radius: 14px; animation: gone .2s linear 26.9s forwards; }
+  .slot img { position: absolute; left: 0; top: 0; width: 100px; height: 100px; transform-origin: 0 100%; animation: paint 1.6s linear 22.2s both, fit .8s cubic-bezier(.5, 0, .3, 1) 26.35s both, grow 1.7s ease-in-out 28.9s; }
+  @keyframes paint { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes fit { from { transform: translate(60px, -106px) scale(4); } to { transform: translate(0, 0) scale(1); } }
+  @keyframes grow { 0%, 100% { transform: translate(0, 0) scale(1); } 38%, 62% { transform: translate(0, 0) scale(4); } }
+  .again { position: absolute; top: 6px; width: 100px; height: 100px; animation: pop-in .35s var(--boing) var(--at) both; }
+  .size { position: absolute; font-size: 27px; font-weight: 800; animation: pop-in .4s var(--boing) var(--at) both, gone .25s linear 26.3s forwards; }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="word">good game<span>😀</span></div>
+    <div class="font" style="--at: 8.1s; left: 190px; width: 470px"><p>the word’s font</p><b style="left: 14px">g</b><b style="left: 114px">a</b><b style="left: 214px">m</b><b class="none" style="left: 330px">?</b></div>
+    <div class="font" style="--at: 10.9s; left: 700px; width: 400px"><p>a font made for color</p><b style="left: 26px">😀</b><b style="left: 146px">🔥</b><b style="left: 266px">🤖</b></div>
+    <div class="done"><img src="face.png" alt=""><p>a finished picture</p></div>
+    <div class="many"><p>a recipe</p><div class="tile" style="--at: 15.70s; left: 664px; top: 196px"><i></i><b>1</b></div><div class="tile" style="--at: 15.80s; left: 778px; top: 196px"><i></i><b>2</b></div><div class="tile" style="--at: 15.90s; left: 892px; top: 196px"><i></i><b>3</b></div><div class="tile" style="--at: 16.00s; left: 1006px; top: 196px"><i></i><b>4</b></div><div class="tile" style="--at: 16.10s; left: 1120px; top: 196px"><i></i><b>5</b></div><div class="tile" style="--at: 16.20s; left: 664px; top: 332px"><i></i><b>6</b></div><div class="tile" style="--at: 16.30s; left: 778px; top: 332px"><i></i><b>7</b></div><div class="tile" style="--at: 16.40s; left: 892px; top: 332px"><i></i><b>8</b></div><div class="tile" style="--at: 16.50s; left: 1006px; top: 332px"><i></i><b>9</b></div><div class="tile" style="--at: 16.60s; left: 1120px; top: 332px"><i></i><b>10</b></div><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 15.82s; --fly: 17.80s; --x: 533px; --y: 51px"><defs><radialGradient id="skin" gradientUnits="userSpaceOnUse" cx="630" cy="-360" r="534"><stop offset="0.50" stop-color="#fde030"/><stop offset="0.92" stop-color="#f7c02b"/><stop offset="1.00" stop-color="#f4a223"/></radialGradient></defs><path fill="url(#skin)" d="M630 164Q738 164 836 128Q934 93 1009 28Q1090 -44 1132 -142Q1174 -241 1174 -360Q1174 -479 1132 -578Q1090 -678 1009 -749Q934 -815 836 -850Q739 -884 630 -884Q552 -884 474 -864Q396 -844 326 -804Q256 -763 202 -700Q148 -638 117 -553Q86 -468 86 -360Q86 -252 117 -168Q148 -83 202 -20Q256 42 326 83Q396 124 474 144Q552 164 630 164Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 15.92s; --fly: 18.11s; --x: 647px; --y: 51px"><path fill="#422b0d" d="M450 -566Q480 -566 502 -542Q525 -519 525 -478Q525 -437 502 -414Q480 -390 450 -390Q421 -390 398 -414Q375 -437 375 -478Q375 -519 398 -542Q421 -566 450 -566Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.02s; --fly: 18.42s; --x: 761px; --y: 51px"><path fill="#896024" d="M447 -529Q461 -516 452 -498Q447 -488 437 -485Q426 -481 416 -486Q402 -499 411 -517Q416 -527 427 -531Q437 -534 447 -529Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.12s; --fly: 18.73s; --x: 875px; --y: 51px"><path fill="#422b0d" d="M810 -566Q839 -566 862 -542Q885 -519 885 -478Q885 -437 862 -414Q839 -390 810 -390Q781 -390 758 -414Q735 -437 735 -478Q735 -519 758 -542Q781 -566 810 -566Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.22s; --fly: 19.04s; --x: 989px; --y: 51px"><path fill="#896024" d="M807 -529Q821 -516 812 -498Q807 -488 796 -485Q786 -481 776 -486Q762 -499 771 -517Q776 -527 786 -531Q797 -534 807 -529Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.32s; --fly: 19.35s; --x: 533px; --y: 187px"><path fill="#eb8f00" d="M1083 -672Q1178 -541 1178 -360Q1178 -241 1136 -142Q1093 -44 1013 28Q938 93 840 128Q742 164 634 164Q544 164 455 138Q366 111 290 57Q214 3 163 -79Q216 -6 289 42Q362 89 446 112Q530 136 615 136Q723 136 821 100Q919 65 994 0Q1075 -72 1117 -171Q1159 -270 1159 -388Q1159 -549 1083 -672Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.42s; --fly: 19.66s; --x: 647px; --y: 187px"><path fill="#422b0d" d="M994 -279Q1004 -261 1000 -242Q995 -222 987 -204Q942 -105 848 -49Q754 7 632 7H631Q509 7 415 -49Q321 -105 276 -204Q267 -222 263 -242Q259 -261 268 -279Q278 -296 297 -303Q316 -310 335 -303Q480 -261 631 -262Q783 -261 927 -303Q946 -310 966 -303Q985 -296 994 -279Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.52s; --fly: 19.97s; --x: 761px; --y: 187px"><path fill="#ed7770" d="M781 -30Q785 -25 788 -20Q713 8 633 8H631Q547 9 469 -22Q471 -24 472 -26Q474 -29 477 -31Q479 -34 482 -36Q485 -38 488 -41Q551 -91 632 -90Q711 -92 771 -39Q773 -37 776 -34Q779 -32 781 -30Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.62s; --fly: 20.28s; --x: 875px; --y: 187px"><path fill="#ffffff" d="M927 -303Q946 -310 966 -303Q985 -296 994 -279Q999 -270 1000 -261Q994 -258 989 -256Q822 -177 639 -179Q447 -177 275 -263Q269 -265 264 -268Q265 -273 268 -279Q278 -296 297 -303Q316 -310 335 -303Q480 -261 631 -262Q783 -261 927 -303Z"/></svg><svg class="layer" viewBox="60 -930 1140 1140" style="--at: 16.72s; --fly: 20.59s; --x: 989px; --y: 187px"><path fill="#eb8f00" d="M995 -278Q1004 -261 1000 -242Q996 -222 988 -204Q984 -196 980 -188Q975 -181 971 -173Q971 -173 974 -184Q976 -196 978 -212Q981 -229 980 -244Q980 -260 974 -268Q964 -282 947 -283Q941 -283 934 -281Q787 -237 633 -238H630Q476 -237 328 -281Q321 -283 315 -283Q298 -282 289 -268Q283 -260 282 -244Q281 -229 284 -212Q286 -196 289 -184Q292 -173 292 -173Q283 -188 276 -204Q267 -222 263 -242Q259 -261 268 -279Q278 -296 297 -303Q316 -310 335 -303Q480 -261 631 -262Q782 -261 927 -303Q947 -310 966 -303Q985 -296 995 -278Z"/></svg></div>
+    <div class="small">good game<div class="slot"><img src="face.png" alt=""></div><img class="again" style="--at: 30.95s; left: 548px" src="face.png" alt=""><img class="again" style="--at: 31.35s; left: 656px" src="face.png" alt=""></div>
+    <div class="chip size" style="--at: 24.1s; left: 516px; top: 196px">painted at 160</div>
+    <div class="chip size" style="--at: 22.3s; left: 250px; top: 392px">text at 40 pixels, up close</div>
+    <div class="note on" style="--s: 6; --at: .4s"><b><i>6</i> Draw</b><p>emoji, from color fonts</p></div>
+    <div class="say" style="--at: 0.7s; --for: 2.6s"><span>And then, there are emoji.</span></div>
+    <div class="say" style="--at: 3.7s; --for: 3.95s"><span>The word can change its color. The face stays yellow.</span></div>
+    <div class="say" style="--at: 8s; --for: 2.07s"><span>The word’s font has no faces in it,</span></div>
+    <div class="say" style="--at: 10.1s; --for: 3s"><span>so this one comes from another font, made for color.</span></div>
+    <div class="say" style="--at: 13.6s; --for: 3.95s"><span>Some of those hold a finished picture. This one holds a recipe:</span></div>
+    <div class="say" style="--at: 17.6s; --for: 3.9s"><span>ten shapes, one on top of another, each with its own paint.</span></div>
+    <div class="say" style="--at: 21.9s; --for: 1.77s"><span>Ruin paints the face once,</span></div>
+    <div class="say" style="--at: 23.7s; --for: 2.55s"><span>up to four times bigger than it needs to be,</span></div>
+    <div class="say" style="--at: 26.3s; --for: 1.75s"><span>and shrinks that to fit.</span></div>
+    <div class="say" style="--at: 28.4s; --for: 3.7s"><span>So there is room to grow, and next time, it is ready.</span></div>
+    <div class="wipe open" style="background: #ffc2d1"></div>
+    <div class="wipe shut" style="background: #1fc58e; --at: 32.65s"></div>
+  </div>
+</body>
+</html>

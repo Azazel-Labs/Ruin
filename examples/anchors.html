@@ -1,0 +1,231 @@
+<!doctype html>
+<html>
+<head>
+<title>Tooltips and menus at every edge</title>
+<style>
+  /* Each tooltip and menu is placed against its slot with anchor positioning: above it and to the right, flipped
+     below near the top, to the left near the right edge, or both in a corner. The tracked quest's tag follows the
+     quest as the log scrolls, and hides when it scrolls out (position-visibility's anchors-visible). */
+  body {
+    user-select: none; margin: 0; height: 100vh; display: grid; grid-template-columns: 250px 1fr;
+    background: linear-gradient(160deg, #161b2c, #0a0d16); color: #dfe6ff; font: 13px sans-serif;
+  }
+  .log {
+    overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    background: rgba(12, 16, 28, 0.9); border-right: 1px solid #2a3352;
+  }
+  .log h2 { margin: 4px 4px 6px; font-size: 13px; letter-spacing: 2px; color: #8f9cc8 }
+  .quest {
+    padding: 10px 12px; border-radius: 8px; background: #19203a; border: 1px solid #262f52;
+    display: flex; flex-direction: column; gap: 4px; transition: background-color 120ms;
+  }
+  .quest:hover { background: #1f2848 }
+  .quest b { font-size: 14px }
+  .quest span { color: #8590b8 }
+  .tracked { anchor-name: --tracked; border-color: #d9a441 }
+  .tag {
+    position: fixed; position-anchor: --tracked; position-area: right center; margin-left: 8px;
+    padding: 5px 10px 5px 8px; border-radius: 0 6px 6px 0; background: #d9a441; color: #1a1406; font-weight: bold;
+    pointer-events: none;
+  }
+  .bag {
+    display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px; padding: 8px;
+  }
+  .slot {
+    anchor-name: --slot; anchor-scope: --slot; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; background: radial-gradient(circle at 50% 40%, #232c4c, #141a2e);
+    border: 1px solid #2a3352; transition: border-color 120ms, background-color 120ms;
+  }
+  .slot input { display: none }
+  .slot:hover { border-color: #8fa6ff }
+  .slot:has(:checked) { border-color: #ffffff }
+  .slot i { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: 0 0 18px var(--c) }
+  .sword i, .staff i, .bow i { border-radius: 4px; transform: rotate(45deg); width: 30px; height: 30px }
+  .armor i, .shield i, .cloak i { border-radius: 6px 6px 18px 18px }
+  .potion i, .boots i { border-radius: 50% 50% 12px 12px }
+  .common { --c: #9aa6c2 }
+  .rare { --c: #4f9bff }
+  .epic { --c: #b56cff }
+  .legendary { --c: #ffb547 }
+  .tip, .menu {
+    display: none; position: fixed; position-anchor: --slot; margin: 6px;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    background: #0e1324; border: 1px solid #3a4678; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+  .tip { position-area: top span-right; width: 200px; padding: 10px 12px; pointer-events: none }
+  .tip b { display: block; font-size: 15px; color: var(--c) }
+  .tip em { display: block; font-style: normal; color: #8590b8; margin-top: 2px }
+  .tip p { margin: 6px 0 0; line-height: 1.35 }
+  .menu { position-area: bottom span-right; width: 140px; padding: 4px; flex-direction: column }
+  .menu span { padding: 7px 10px; border-radius: 5px }
+  .menu span:hover { background: #26305a }
+  .slot:hover:not(:has(:checked)) .tip { display: block }
+  .slot:has(:checked) .menu { display: flex }
+</style>
+</head>
+<body>
+  <div class="log" id="log">
+    <h2>QUEST LOG</h2>
+      <div class="quest"><b>The Drowned Bell</b><span>Main quest, level 12</span></div>
+      <div class="quest"><b>Ashes of Kell</b><span>Side quest, level 13</span></div>
+      <div class="quest"><b>A Map in Pieces</b><span>Contract quest, level 14</span></div>
+      <div class="quest"><b>Wolves at the Ford</b><span>Main quest, level 15</span></div>
+      <div class="quest"><b>The Lantern Keeper</b><span>Side quest, level 16</span></div>
+      <div class="quest tracked"><b>Salt and Iron</b><span>Contract quest, level 17</span></div>
+      <div class="quest"><b>The Ninth Gate</b><span>Main quest, level 18</span></div>
+      <div class="quest"><b>Embers Under Snow</b><span>Side quest, level 19</span></div>
+      <div class="quest"><b>The Glass Orchard</b><span>Contract quest, level 20</span></div>
+      <div class="quest"><b>A Debt to the Crows</b><span>Main quest, level 21</span></div>
+      <div class="quest"><b>Moonwell</b><span>Side quest, level 22</span></div>
+      <div class="quest"><b>The Silent Choir</b><span>Contract quest, level 23</span></div>
+      <div class="quest"><b>Roots of the Spire</b><span>Main quest, level 24</span></div>
+      <div class="quest"><b>Last Light at Varn</b><span>Side quest, level 25</span></div>
+      <div class="quest"><b>The Hollow Crown</b><span>Contract quest, level 26</span></div>
+      <div class="quest"><b>Rust on the Tide</b><span>Main quest, level 27</span></div>
+      <div class="quest"><b>A Song for the Deep</b><span>Side quest, level 28</span></div>
+      <div class="quest"><b>The Weeping Mill</b><span>Contract quest, level 29</span></div>
+      <div class="quest"><b>Old Roads, New Graves</b><span>Main quest, level 30</span></div>
+      <div class="quest"><b>The Copper Saint</b><span>Side quest, level 31</span></div>
+      <div class="quest"><b>Bridges of Thane</b><span>Contract quest, level 32</span></div>
+      <div class="quest"><b>What the River Took</b><span>Main quest, level 33</span></div>
+      <div class="quest"><b>The Pale Rider</b><span>Side quest, level 34</span></div>
+      <div class="quest"><b>Thistle and Thorn</b><span>Contract quest, level 35</span></div>
+      <div class="quest"><b>A Candle in the Vault</b><span>Main quest, level 36</span></div>
+      <div class="quest"><b>The Marrow Pits</b><span>Side quest, level 37</span></div>
+      <div class="quest"><b>Ten Silver Keys</b><span>Contract quest, level 38</span></div>
+      <div class="quest"><b>The Sunken Library</b><span>Main quest, level 39</span></div>
+      <div class="quest"><b>Hounds of Esk</b><span>Side quest, level 40</span></div>
+      <div class="quest"><b>The Cartographer's Son</b><span>Contract quest, level 41</span></div>
+      <div class="quest"><b>A Feast for Ravens</b><span>Main quest, level 42</span></div>
+      <div class="quest"><b>Tidewater Oath</b><span>Side quest, level 43</span></div>
+      <div class="quest"><b>The Broken Compass</b><span>Contract quest, level 44</span></div>
+      <div class="quest"><b>Storm over Hallow</b><span>Main quest, level 45</span></div>
+      <div class="quest"><b>The Witch of Greymere</b><span>Side quest, level 46</span></div>
+      <div class="quest"><b>Under the Black Pines</b><span>Contract quest, level 47</span></div>
+      <div class="quest"><b>The Forgotten Garrison</b><span>Main quest, level 48</span></div>
+      <div class="quest"><b>A Letter Unsent</b><span>Side quest, level 49</span></div>
+      <div class="quest"><b>The Gilded Cage</b><span>Contract quest, level 50</span></div>
+      <div class="quest"><b>Frost on the Anvil</b><span>Main quest, level 51</span></div>
+      <div class="quest"><b>The Ferryman's Price</b><span>Side quest, level 52</span></div>
+      <div class="quest"><b>Smoke from the Barrows</b><span>Contract quest, level 53</span></div>
+      <div class="quest"><b>The Twelfth Bell</b><span>Main quest, level 54</span></div>
+      <div class="quest"><b>Beneath the Saltflats</b><span>Side quest, level 55</span></div>
+      <div class="quest"><b>The Mirror Pool</b><span>Contract quest, level 56</span></div>
+      <div class="quest"><b>Kingsbane</b><span>Main quest, level 57</span></div>
+      <div class="quest"><b>The Long Night Watch</b><span>Side quest, level 58</span></div>
+      <div class="quest"><b>Sparks in the Mine</b><span>Contract quest, level 59</span></div>
+      <div class="quest"><b>Ghosts of Ardent Hill</b><span>Main quest, level 60</span></div>
+      <div class="quest"><b>The Thousand Steps</b><span>Side quest, level 61</span></div>
+      <div class="quest"><b>A Crown of Antlers</b><span>Contract quest, level 62</span></div>
+      <div class="quest"><b>The Ivory Tower</b><span>Main quest, level 63</span></div>
+      <div class="quest"><b>Dust and Devotion</b><span>Side quest, level 64</span></div>
+      <div class="quest"><b>The Midnight Market</b><span>Contract quest, level 65</span></div>
+      <div class="quest"><b>Beacons of Orn</b><span>Main quest, level 66</span></div>
+      <div class="quest"><b>The Quiet Harbor</b><span>Side quest, level 67</span></div>
+      <div class="quest"><b>A Hymn of Iron</b><span>Contract quest, level 68</span></div>
+      <div class="quest"><b>The Starless Road</b><span>Main quest, level 69</span></div>
+      <div class="quest"><b>Edge of the World</b><span>Side quest, level 70</span></div>
+      <div class="quest"><b>The Final Bell</b><span>Contract quest, level 71</span></div>
+  </div>
+  <div class="tag">Tracked</div>
+  <div class="bag">
+    <label class="slot rare sword" id="s0"><input type="checkbox"><i></i>
+      <div class="tip"><b>Ember Blade</b><em>Rare sword</em><p>Burns what it strikes for 6 seconds.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot epic armor" id="s1"><input type="checkbox"><i></i>
+      <div class="tip"><b>Warden's Plate</b><em>Epic armor</em><p>Absorbs the first hit of every fight.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common boots" id="s2"><input type="checkbox"><i></i>
+      <div class="tip"><b>Swift Boots</b><em>Common boots</em><p>Sprinting costs half the stamina.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot legendary bow" id="s3"><input type="checkbox"><i></i>
+      <div class="tip"><b>Moonlit Bow</b><em>Legendary bow</em><p>Arrows bend toward the nearest foe.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot rare charm" id="s4"><input type="checkbox"><i></i>
+      <div class="tip"><b>Frost Charm</b><em>Rare charm</em><p>Slows foes that strike you.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common shield" id="s5"><input type="checkbox"><i></i>
+      <div class="tip"><b>Iron Shield</b><em>Common shield</em><p>Blocks arrows from the front.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common potion" id="s6"><input type="checkbox"><i></i>
+      <div class="tip"><b>Healing Draught</b><em>Common potion</em><p>Restores 40 health over 4 seconds.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot epic staff" id="s7"><input type="checkbox"><i></i>
+      <div class="tip"><b>Storm Staff</b><em>Epic staff</em><p>Chains lightning through three foes.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot rare cloak" id="s8"><input type="checkbox"><i></i>
+      <div class="tip"><b>Hunter's Cloak</b><em>Rare cloak</em><p>Hides you while you stand still.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot legendary rune" id="s9"><input type="checkbox"><i></i>
+      <div class="tip"><b>Rune of Echoes</b><em>Legendary rune</em><p>Repeats your last spell, once.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common potion" id="s10"><input type="checkbox"><i></i>
+      <div class="tip"><b>Mana Tonic</b><em>Common potion</em><p>Restores 30 mana at once.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot rare sword" id="s11"><input type="checkbox"><i></i>
+      <div class="tip"><b>Twin Daggers</b><em>Rare sword</em><p>Every third strike lands twice.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot epic armor" id="s12"><input type="checkbox"><i></i>
+      <div class="tip"><b>Gilded Helm</b><em>Epic armor</em><p>Shrugs off stuns half the time.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common charm" id="s13"><input type="checkbox"><i></i>
+      <div class="tip"><b>Rope and Hook</b><em>Common charm</em><p>Climb any ledge you can see.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot legendary rune" id="s14"><input type="checkbox"><i></i>
+      <div class="tip"><b>Ashen Crown</b><em>Legendary rune</em><p>Fire spells cost no mana at dusk.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common charm" id="s15"><input type="checkbox"><i></i>
+      <div class="tip"><b>Scout's Map</b><em>Common charm</em><p>Marks hidden doors nearby.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot rare armor" id="s16"><input type="checkbox"><i></i>
+      <div class="tip"><b>Thorn Mail</b><em>Rare armor</em><p>Returns a tenth of melee damage.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot epic boots" id="s17"><input type="checkbox"><i></i>
+      <div class="tip"><b>Wind Boots</b><em>Epic boots</em><p>Double jump, once per landing.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common potion" id="s18"><input type="checkbox"><i></i>
+      <div class="tip"><b>Smoke Bomb</b><em>Common potion</em><p>A cloud that blocks sight for 5 s.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot epic bow" id="s19"><input type="checkbox"><i></i>
+      <div class="tip"><b>Starfall Bow</b><em>Epic bow</em><p>Charged shots rain from above.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common charm" id="s20"><input type="checkbox"><i></i>
+      <div class="tip"><b>Old Lantern</b><em>Common charm</em><p>Lights caves; foes see it too.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot rare staff" id="s21"><input type="checkbox"><i></i>
+      <div class="tip"><b>Bone Totem</b><em>Rare staff</em><p>Raises a skeleton that guards you.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot legendary charm" id="s22"><input type="checkbox"><i></i>
+      <div class="tip"><b>Sun Amulet</b><em>Legendary charm</em><p>Revives you once, at full health.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+    <label class="slot common bow" id="s23"><input type="checkbox"><i></i>
+      <div class="tip"><b>Quiver</b><em>Common bow</em><p>Carries forty more arrows.</p></div>
+      <div class="menu"><span>Equip</span><span>Compare</span><span>Mark as junk</span><span>Drop</span></div>
+    </label>
+  </div>
+</body>
+</html>

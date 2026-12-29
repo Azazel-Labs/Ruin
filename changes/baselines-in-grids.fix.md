@@ -1,0 +1,1 @@
+A grid with `align-items: baseline` lines its items up by the lines they have at their columns' widths. They were found before the columns had widths, so an item with a float, or text that wraps when it's narrow, could be lined up by the wrong line.

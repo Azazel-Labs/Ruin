@@ -1,0 +1,19 @@
+[package]
+name = "elements-pack"
+description = "Makes the files to send to the calculator"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[dependencies]
+object = { version = "0.41", default-features = false, features = ["read", "elf", "std"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+opt-level = 2

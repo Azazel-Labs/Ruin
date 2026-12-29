@@ -1,0 +1,1 @@
+A live page no longer panics, hangs or draws text in the wrong place when elements are removed or moved: a button beside a block, a box's `::before`, a block inside a `span`, or an element moved out of a box that is then removed.

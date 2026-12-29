@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, everywhere</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 24.2 seconds. Every kind of screen flies off with the button on it, the small ones in a flock of their own. The last one
+     stops and looks out, and the film shows what it is: a page, drawn as it plays. Then the name. */
+  body { background: var(--mustard); }
+  .sun { position: absolute; left: 330px; top: 250px; width: 620px; height: 620px; border-radius: 50%; background: var(--tomato); }
+  .sky { position: absolute; inset: 0; background: linear-gradient(180deg, #ffc531, #ffa04a 70%, #ff8447); }
+  .hills { position: absolute; left: -120px; top: 600px; width: 1600px; height: 400px; border-radius: 200px; background: #7a2412; }
+  .flock { position: absolute; inset: 0; z-index: 81; animation: flock 8.4s cubic-bezier(.15, .7, .75, .4) .1s both; }
+  @keyframes flock { from { translate: -1330px 60px; } to { translate: 1330px -60px; } }
+  .flock.low { animation: flock 7.9s cubic-bezier(.15, .7, .75, .4) 2.2s both; }
+  .goose { position: absolute; animation: bob .52s ease-in-out var(--d) infinite alternate; }
+  @keyframes bob { from { transform: translateY(-9px) rotate(-2deg); } to { transform: translateY(9px) rotate(1deg); } }
+  .wing { position: absolute; width: 90px; height: 70px; transform-origin: 78px 66px; animation: flap .26s ease-in-out var(--d) infinite alternate; }
+  .wing path { fill: #fff; stroke: var(--ink); stroke-width: 4px; stroke-linejoin: round; }
+  .other { position: absolute; width: 78px; height: 70px; transform: scaleX(-1); }
+  .small .wing { scale: .72; }
+  @keyframes flap { from { transform: rotate(14deg) scaleY(1); } to { transform: rotate(-34deg) scaleY(-.75); } }
+  .tag { position: absolute; left: 50%; top: 100%; translate: -50% 8px; padding: 3px 11px 4px; border-radius: 8px; background: var(--ink); color: var(--cream); font-size: 19px; font-weight: 700; white-space: nowrap; }
+  .tag:empty { display: none; }
+  .dev { position: absolute; inset: 0; box-sizing: border-box; padding: 5px; border: 4px solid var(--ink); border-radius: 14px; background: var(--paper); overflow: hidden; }
+  .dev u { display: flex; align-items: center; gap: 6px; height: 24px; margin: 0 4px; text-decoration: none; font-size: 17px; font-weight: 800; color: #fff; }
+  .dev s { width: 11px; height: 11px; border-radius: 50%; background: var(--tomato); } .win s:nth-child(2) { background: var(--mustard); } .win s:nth-child(3) { background: var(--mint); }
+  .web em { flex: 1; padding: 0 9px 1px; border-radius: 8px; background: #e3dac9; color: var(--ink); font-style: normal; font-size: 13px; }
+  .phone { border-radius: 20px; background: var(--ink); padding: 3px; } .eng { background: #0e1128; }
+  .gba { border-radius: 22px 22px 34px 34px; background: #6a5acd; display: flex; justify-content: center; } .gba q { position: absolute; left: 9px; top: 26px; width: 18px; height: 18px; border-radius: 6px; background: var(--ink); } .gba .r { left: auto; right: 9px; border-radius: 50%; background: var(--tomato); }
+  .date { background: var(--mustard); border-radius: 12px; } .date q { position: absolute; left: 10px; bottom: 9px; width: 19px; height: 19px; border-radius: 6px; background: var(--ink); } .date::after { content: ""; position: absolute; right: 10px; bottom: 10px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+  .watch { border-radius: 18px; background: #3b4064; padding: 4px 3px; } .esp32 { border-radius: 6px; background: #14805a; padding: 7px; }
+  .gba q::before, .gba q::after, .date q::before, .date q::after { content: ""; }
+  .face { position: relative; box-sizing: border-box; border-radius: 8px; background: var(--tomato); color: #fff; display: flex; align-items: flex-end; justify-content: center; }
+  .phone .face { border-radius: 14px; }
+  .face i { position: absolute; left: calc(50% - 25px); top: 14%; width: 22px; height: 22px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; }
+  .face i + i { left: calc(50% + 3px); }
+  .face i::after { content: ""; position: absolute; left: 7px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+  .face b { font-size: 25px; font-weight: 900; line-height: 1; margin-bottom: 12%; } .phone .face b { margin-bottom: 42%; } .phone .face i { top: 24%; }
+  .small .face b { font-size: 15px; margin-bottom: 4px; } .small .face i { top: 5px; width: 18px; height: 18px; left: calc(50% - 20px); } .small .face i + i { left: calc(50% + 2px); } .small .face i::after { left: 5px; top: 3px; width: 6px; height: 6px; }
+  .date .face { background: #b9b4a4; color: var(--ink); }
+
+  /* The surprise. Each part of the scene shows its name, as an inspector would, and its style sheet changes its sun. */
+  .sun { animation: sun-1 .12s linear 16.6s both, sun-2 .12s linear 17.55s forwards; } @keyframes sun-1 { to { background-color: #1fc58e; } } @keyframes sun-2 { from { background-color: #1fc58e; } to { background-color: #2348ff; } }
+  .late { position: absolute; left: 500px; top: 236px; width: 200px; height: 146px; z-index: 82; animation: stops 1.9s cubic-bezier(.2, .7, .3, 1) 8.7s both; }
+  @keyframes stops { 0% { translate: -1120px 90px; rotate: 0deg; } 72% { translate: 24px 0; rotate: -9deg; } 100% { translate: 0 0; rotate: 0deg; } }
+  .late .goose { left: 0; top: 0; width: 200px; height: 146px; }
+  .late .face i { animation: gapes .25s var(--boing) 10.95s both; } @keyframes gapes { to { scale: 1.32; } }
+  .late .face i::after { animation: looks 7s linear 10.6s both; }
+  @keyframes looks { 0%, 2% { translate: 0 0; } 5%, 40% { translate: -3px 1px; } 43%, 82% { translate: 1px 0; } 86%, 100% { translate: -4px 5px; } }
+  .ol { position: absolute; inset: -9px; box-sizing: border-box; border: 4px dashed var(--cobalt); border-radius: 10px; animation: ol .3s var(--out) var(--at) both; } @keyframes ol { from { opacity: 0; scale: 1.15; } }
+  .ol u, .mark + .say span::before { position: absolute; left: -4px; top: -33px; padding: 2px 10px 4px; border-radius: 7px 7px 7px 0; background: var(--cobalt); color: #fff; font-size: 19px; font-style: normal; line-height: 24px; font-weight: 800; letter-spacing: 0; text-decoration: none; white-space: nowrap; }
+  .mark + .say span { position: relative; outline: 4px dashed var(--cobalt); outline-offset: 5px; } .mark + .say span::before { content: "div.say"; left: 0; top: -39px; }
+  .css { position: absolute; left: 838px; top: 128px; width: 384px; height: 236px; box-sizing: border-box; padding: 18px 24px; border: 4px solid var(--ink); border-radius: 18px; background: #14172b; box-shadow: 8px 8px 0 var(--ink); color: #e9e4d8; font-size: 25px; line-height: 39px; font-weight: 700; white-space: nowrap; z-index: 83; animation: pin .45s var(--boing) 14.2s both; transform-origin: 100% 0; }
+  .css em { font-style: normal; color: #8fa4ff; } .css div { position: relative; } .css .in { padding-left: 30px; }
+  .css .v { position: absolute; left: 196px; top: 0; } .css .v u { display: inline-block; width: 22px; height: 22px; margin: 0 9px -3px 0; box-sizing: border-box; border: 2px solid #fff; border-radius: 6px; }
+  @keyframes typed { from { clip-path: inset(-4px 130px -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } } @keyframes seen { from { opacity: 0; } }
+  .stage::after { animation: gone .25s linear 18.8s forwards; }
+
+  .end { position: absolute; inset: 0; background: var(--cream); z-index: 85; clip-path: circle(var(--iris) at 640px 560px); animation: iris .6s cubic-bezier(.5, 0, .3, 1) 18.8s both; }
+  @keyframes iris { from { --iris: 0px; } to { --iris: 960px; } }
+  @property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
+  .end .name { position: absolute; left: 326px; top: 190px; width: 628px; height: 213.23px; animation: name .5s var(--boing) 19.17s both; transform-origin: 40% 100%; }
+  @keyframes name { from { transform: scale(1, 0); } }
+  .dot { position: absolute; left: 882.3px; top: 329.7px; width: 71.7px; height: 71.7px; border-radius: 50%; background: var(--tomato); transform-origin: 50% 100%; animation: dot 1s linear 19.65s both; }
+  @keyframes dot { 0% { transform: translateY(-460px); animation-timing-function: cubic-bezier(.5, 0, 1, .6); } 34% { transform: translateY(0) scale(1, 1); } 42% { transform: scale(1.35, .6); animation-timing-function: ease-out; } 60% { transform: translateY(-74px) scale(.92, 1.1); animation-timing-function: ease-in; } 78% { transform: scale(1.16, .82); } 90% { transform: scale(.96, 1.05); } 100% { transform: scale(1); } }
+  .dot i { position: absolute; left: 11px; top: 17px; width: 24px; height: 24px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 50%; background: #fff; animation: wink .85s linear 21.55s both; }
+  .dot i + i { left: 37px; animation: wide .15s ease-out 21.55s both; }
+  @keyframes wide { from { scale: 1 0; } to { scale: 1 1; } } @keyframes wink { 0% { scale: 1 0; } 17%, 76% { scale: 1 1; } 86%, 92% { scale: 1 .1; } 100% { scale: 1 1; } }
+  .dot i::after { content: ""; position: absolute; left: 5px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+  .end p { position: absolute; left: 0; right: 0; top: 446px; margin: 0; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: -.01em; animation: rise .4s var(--out) 20.79s both; }
+  @keyframes rise { from { opacity: 0; translate: 0 24px; } }
+  .end small { position: absolute; left: 0; right: 0; bottom: 118px; text-align: center; font-size: 21px; font-weight: 600; color: var(--soft); animation: rise .4s var(--out) 21.36s both; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="sky"></div><div class="sun"><i class="ol" style="--at: 12.5s"><u>div.sun</u></i></div><div class="hills"></div><i class="ol" style="--at: 12.95s; inset: 592px -330px -20px"><u style="left: 352px">div.hills</u></i>
+    <div class="flock">
+    <div class="goose " style="left: 60px; top: 196px; width: 200px; height: 146px; --d: -0.0s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: 7px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 192px; top: 7px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev win"><u><s></s><s></s><s></s></u><div class="face" style="width: 190px; height: 112px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag">desktop</span></div>
+    <div class="goose " style="left: 330px; top: 120px; width: 190px; height: 138px; --d: -0.13s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: 3px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 182px; top: 3px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev web"><u><s></s><em>play.html</em></u><div class="face" style="width: 180px; height: 104px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag">browser</span></div>
+    <div class="goose " style="left: 590px; top: 64px; width: 94px; height: 164px; --d: -0.07s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: 16px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 86px; top: 16px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev phone"><div class="face" style="width: 82px; height: 150px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag">phone</span></div>
+    <div class="goose " style="left: 748px; top: 128px; width: 160px; height: 116px; --d: -0.2s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -8px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 152px; top: -8px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev eng"><u>Unreal</u><div class="face" style="width: 150px; height: 84px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag"></span></div>
+    <div class="goose " style="left: 960px; top: 72px; width: 150px; height: 110px; --d: -0.1s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -11px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 142px; top: -11px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev eng" style="background: #478cbf"><u>Godot</u><div class="face" style="width: 140px; height: 78px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag"></span></div>
+    <div class="goose " style="left: 918px; top: 250px; width: 150px; height: 110px; --d: -0.27s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -11px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 142px; top: -11px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev eng" style="background: #222c37"><u>Unity</u><div class="face" style="width: 140px; height: 78px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag"></span></div>
+    <div class="goose " style="left: 1112px; top: 196px; width: 136px; height: 102px; --d: -0.17s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -15px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 128px; top: -15px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev eng" style="background: #57504a"><u>Bevy</u><div class="face" style="width: 126px; height: 70px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag"></span></div>
+    </div>
+    <div class="flock low">
+    <div class="goose small" style="left: 300px; top: 414px; width: 152px; height: 82px; --d: -0.05s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -25px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 144px; top: -25px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev gba"><div class="face" style="width: 84px; height: 58px; "><i></i><i></i><b>Play</b></div><q></q><q class="r"></q></div>
+      <span class="tag">Game Boy Advance</span></div>
+    <div class="goose small" style="left: 560px; top: 430px; width: 92px; height: 96px; --d: -0.18s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -18px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 84px; top: -18px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev date"><div class="face" style="width: 74px; height: 46px; "><i></i><i></i><b>Play</b></div><q></q></div>
+      <span class="tag">Playdate</span></div>
+    <div class="goose small" style="left: 754px; top: 434px; width: 72px; height: 82px; --d: -0.11s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -25px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 64px; top: -25px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev watch"><div class="face" style="width: 58px; height: 66px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag">Pebble</span></div>
+    <div class="goose small" style="left: 930px; top: 440px; width: 92px; height: 72px; --d: -0.24s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: -30px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 84px; top: -30px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev esp32"><div class="face" style="width: 70px; height: 50px; "><i></i><i></i><b>Play</b></div></div>
+      <span class="tag">ESP32</span></div>
+    </div>
+    <div class="late"><div class="goose " style="width: 200px; height: 146px; --d: -0.0s"><svg class="wing" viewBox="0 0 90 70" style="left: -70px; top: 7px"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg><div class="other" style="left: 192px; top: 7px"><svg class="wing" viewBox="0 0 90 70"><path d="M78 66 C70 30 44 8 6 4 C18 22 14 26 28 34 C28 44 40 46 44 54 C54 60 64 66 78 66 Z"/></svg></div>
+      <div class="dev win"><u><s></s><s></s><s></s></u><div class="face" style="width: 190px; height: 112px; "><i></i><i></i><b>Play</b></div></div></div>
+      <i class="ol" style="--at: 12.25s"><u>div.goose</u></i></div>
+    <div class="css"><div><em>.sun</em> {</div><div class="in">background: <span class="v" style="animation: gone .05s linear 16.25s forwards"><u style="background: #ff4f2b"></u>tomato;</span><span class="v" style="animation: typed .3s steps(6) 16.3s both, gone .05s linear 17.2s forwards"><u style="background: #1fc58e"></u>mint;</span><span class="v" style="animation: typed .3s steps(7) 17.25s both"><u style="background: #2348ff"></u>cobalt;</span></div><div>}</div><div><em>.goose</em> {</div><div class="in">animation: bob .52s;</div></div>
+    <div class="note" style="--at: .7s"><i class="ol" style="--at: 12.7s; inset: -10px"><u style="top: auto; bottom: -34px; border-radius: 0 7px 7px 7px">div.note</u></i><b>Same page, <i>any screen</i></b><p>the smallest get theirs compiled ahead</p></div>
+    <div class="end"><svg class="name" viewBox="0 0 928.41 315.23"><path d="M0 312.5V21.48H125.39Q157.81 21.48 182.13 33.3Q206.45 45.12 220.02 67.29Q233.59 89.45 233.59 120.31Q233.59 151.56 219.73 173.05Q205.86 194.53 180.86 205.47Q155.86 216.41 122.66 216.41H47.66V155.08H106.64Q120.7 155.08 130.66 151.56Q140.62 148.05 145.9 140.43Q151.17 132.81 151.17 120.31Q151.17 107.81 145.9 100Q140.62 92.19 130.66 88.48Q120.7 84.77 106.64 84.77H78.91V312.5ZM157.42 312.5 86.33 178.91H170.31L243.36 312.5ZM322.53 315.23Q299.48 315.23 282.3 304.69Q265.11 294.14 255.73 275.59Q246.36 257.03 246.36 233.2V94.14H324.88V216.8Q324.88 233.01 333.08 242.29Q341.28 251.56 356.12 251.56Q365.89 251.56 372.92 247.36Q379.95 243.16 383.86 235.35Q387.77 227.54 387.77 216.8V94.14H466.28V312.5H392.65L391.09 256.64H393.43Q386.01 281.45 369.31 298.34Q352.61 315.23 322.53 315.23ZM484.12 312.5V94.14H562.64V312.5ZM523.19 71.88Q507.17 71.88 495.84 61.32Q484.52 50.76 484.52 35.98Q484.52 20.9 495.84 10.45Q507.17 0 523.19 0Q539.15 0 550.5 10.43Q561.86 20.86 561.86 35.97Q561.86 50.78 550.5 61.33Q539.15 71.88 523.19 71.88ZM659 189.84V312.5H580.48V94.14H654.12L655.68 150H653.34Q660.76 125.2 677.46 108.3Q694.16 91.41 724.23 91.41Q747.48 91.41 764.57 101.95Q781.66 112.5 791.03 131.05Q800.41 149.61 800.41 173.44V312.5H721.89V189.84Q721.89 173.63 713.69 164.36Q705.48 155.08 690.64 155.08Q681.07 155.08 673.94 159.28Q666.81 163.48 662.91 171.19Q659 178.91 659 189.84Z" fill="#141414"/></svg><div class="dot"><i></i><i></i></div><p>UI for games, apps and gadgets.</p><small>Every frame of this film is a page drawn by Ruin.</small></div>
+    <div class="say" style="--at: 0.5s; --for: 2.45s"><span>And the same page goes almost anywhere:</span></div>
+    <div class="say" style="--at: 3.1s; --for: 3.57s"><span>to desktops, browsers, phones, game engines…</span></div>
+    <div class="say" style="--at: 6.7s; --for: 2.1s"><span>even a Game Boy Advance.</span></div>
+    <div class="say" style="--at: 10.8s; --for: 1.15s"><span>Hold on.</span></div>
+    <i class="mark"></i><div class="say" style="--at: 12.05s; --for: 2.95s"><span>This film… there is no video!</span></div>
+    <i class="mark"></i><div class="say" style="--at: 15.1s; --for: 3.2s"><span>Ruin is drawing it, right now, as you watch!</span></div>
+    <div class="say" style="--at: 21.3s; --for: 2s"><span>Extraordinary.</span></div>
+    <div class="wipe open" style="background: #ffc531"></div>
+  </div>
+</body>
+</html>

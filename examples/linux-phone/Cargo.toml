@@ -1,0 +1,27 @@
+[package]
+name = "plot14"
+description = "A sample app for Linux phones: a garden plot's diary, in the phone's own look"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so the libraries it needs on Linux aren't needed to build the rest.
+[workspace]
+
+[dependencies]
+# Without gamepads, a phone's build needs no libraries but the system's C library.
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window-software", "system-clipboard", "bind"] }
+
+[features]
+default = ["gpu"]
+# Draw with the phone's GPU where it has one that works, and on the CPU where it doesn't.
+gpu = ["ruin/window"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

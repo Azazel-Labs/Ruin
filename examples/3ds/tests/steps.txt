@@ -1,0 +1,9 @@
+# What's pressed and touched, and when: seconds since the console started, a button (a, b, x, y, up, down, left, right)
+# or `touch` and a place on the bottom screen, and how long it's held.
+4.0 a 0.1
+4.6 right 0.1
+5.2 down 0.1
+5.8 touch 46 150 0.1
+6.6 touch 240 212 0.1
+7.4 up 0.1
+8.0 right 0.1

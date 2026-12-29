@@ -1,0 +1,32 @@
+[package]
+name = "market-stall"
+description = "A sample of Ruin on Cloud Phone: a till for a market stall, worked with a button phone's keys"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as an app's would be.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Ruin draws nothing here: `cast` hands the page's changes to the browser, which does.
+ruin = { path = "../../crates/ruin", default-features = false, features = ["cast"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The version Ruin's own web build has, which the wasm-bindgen tool must match.
+wasm-bindgen = "=0.2.130"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Cloud Phone's server downloads it each time the app opens.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = "debuginfo"

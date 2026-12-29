@@ -1,0 +1,1465 @@
+# player
+The secret life of a button => Bir düğmenin gizli yaşamı
+{} minutes, drawn as you watch => {} dakika, siz izlerken çiziliyor
+Play => Play
+Again => Yeniden
+Loading the film => Film yükleniyor
+Getting the film ready => Film hazırlanıyor
+Waiting for the connection => Bağlantı bekleniyor
+There’s a newer film. Load the page again. => Daha yeni bir film var. Sayfayı yeniden yükle.
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => Bir düğmenin gizli yaşamı, bir film. Boşluk oynatır ve duraklatır, ok tuşları geri ve ileri gider, M ses, C altyazı, L dil, F tam ekran.
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+After that => Sonra
+Elsewhere => Başka yerde
+the opening => açılış
+hatching => yumurtadan çıkış
+the family tree => aile ağacı
+style => stil
+rules that disagree => anlaşamayan kurallar
+layout => yerleşim
+the box => kutu
+who asks whom => kim kime soruyor
+from text to letters => metinden harflere
+letters that join => birleşen harfler
+words => kelimeler
+a row => bir sıra
+a grid => bir ızgara
+out of line => sıra dışı
+the memory => bellek
+the queue => kuyruk
+the press => baskı
+the mirror => ayna
+what’s in the box => kutunun içinde ne var
+edges => kenarlar
+the pixels => pikseller
+the distance to the edge => kenara uzaklık
+borders and shadows => kenarlıklar ve gölgeler
+gradients => renk geçişleri
+the rectangles => dikdörtgenler
+layers => katmanlar
+see-through color => saydam renk
+clipping and glass => kırpma ve cam
+pictures => resimler
+frames cut in nine => dokuza kesilen çerçeveler
+pictures that move => hareket eden resimler
+letters => harfler
+small text => küçük yazı
+big text => büyük yazı
+emoji => emojiler
+icons => simgeler
+who does the sums => hesabı kim yapar
+drawing without a GPU => GPU olmadan çizmek
+the same picture => aynı resim
+from one to the other and back => birinden ötekine ve geri
+the last hop to the screen => ekrana son sıçrayış
+the rest of its life => hayatının geri kalanı
+only what changed => yalnızca değişen
+the way back => dönüş yolu
+input => girdi
+the focus => odak
+events => olaylar
+data binding => veri bağlama
+something changes => bir şey değişir
+what the GPU keeps => GPU neyi saklar
+a fade => yumuşak geçiş
+where a page lives => bir sayfa nerede yaşar
+by post => postayla
+something big => büyük bir şey
+the whole way => bütün yol
+in another universe, Impeller => başka bir evrende, Impeller
+in another universe, the system’s own => başka bir evrende, sistemden ödünç
+in another universe, the game engine’s => başka bir evrende, oyun motorunda
+in another universe, the browser => başka bir evrende, tarayıcı
+in another universe, asked for every frame => başka bir evrende, her karede sorulan
+in another universe, painting it all again => başka bir evrende, hepsini yeniden boyamak
+in another universe, Vello => başka bir evrende, Vello
+why this way => neden böyle
+a page inside a world => bir dünyanın içinde bir sayfa
+everywhere => her yerde
+
+# 0-button
+NATURE FILM => DOĞA FİLMİ
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+This is a button. => Bu bir düğme.
+To reach your screen, it takes seven steps. => Ekranınıza ulaşması için yedi adım gerekiyor.
+Let’s take them one at a time. => Gelin, bunlara tek tek bakalım.
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>Bir</span> <span>düğmenin</span><br><span>gizli</span> <span>yaşamı<i>.</i></span></h1>
+
+# step-1
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+what is on the page => sayfada ne var
+
+# 1-hatch
+One <i>document</i> => Tek bir <i>belge</i>
+from HTML, immediate mode or widgets => HTML, anlık kip ya da bileşenlerden
+Every button starts as a line of code. => Her düğme bir satır kod olarak başlar.
+Some hatch from HTML. => Kimi HTML’den çıkar.
+Others, from Rust. => Kimi de Rust’tan.
+Either way, out comes the same button. => Her iki durumda da ortaya aynı düğme çıkar.
+
+# 2-family
+Paused => Durdu
+a heading => bir başlık
+a button => bir düğme
+Settings => Ayarlar
+Quit => Çıkış
+no idea where I stand, though => ama nerede durduğumu bilmiyorum
+SCENE GRAPH? => SAHNE GRAFİĞİ Mİ?
+A document => Belge
+says what each thing is => her şeyin ne olduğunu söyler
+A scene graph => Sahne grafiği
+says where each thing goes => her şeyin nerede olduğunu söyler
+It joins a family: the rest of the page. => Bir aileye katılır: sayfanın geri kalanına.
+Together, they make a tree. => Birlikte bir ağaç oluştururlar.
+It looks a lot like a scene graph. => Bu, sahne grafiğine çok benzer.
+But a scene graph says where each thing goes. => Ama sahne grafiği her şeyin nerede olduğunu söyler.
+A document says only what each thing is. => Belge ise yalnızca her şeyin ne olduğunu.
+Where they go comes later. That is layout. => Nereye gidecekleri sonra belli olur. Buna yerleşim denir.
+
+# step-2
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+how each thing looks => her şey nasıl görünür
+
+# 3-dress
+Style => Stil
+Paused => Durdu
+Settings => Ayarlar
+Quit => Çıkış
+no match! => uymadı!
+each rule finds its match => her kural eşini bulur
+They all arrive plain and gray. => Hepsi sade ve gri gelir.
+A style sheet is a list of rules. => Stil sayfası, kurallardan oluşan bir listedir.
+This one fits every button. => Bu, her düğmeye uyar.
+This one, only Play. => Bu, yalnızca Play’e.
+This one keeps trying, until it finds Quit. => Bu ise Çıkış’ı bulana dek denemeye devam eder.
+And the heading has a rule of its own. => Başlığın da kendine ait bir kuralı var.
+
+# 3-rules
+Settings => Ayarlar
+Quit => Çıkış
+by name => ada göre
+by class => sınıfa göre
+by kind => türe göre
+any button => herhangi bir düğme
+only this kind of button => yalnızca bu tür düğme
+line 12 => satır 12
+line 40 => satır 40
+font: heavy => yazı: kalın
+Style, really => Stil, aslında
+each button finds its rules => her düğme kendi kurallarını bulur
+In truth, the rules do not go looking for buttons. => Aslında kurallar düğmeleri aramaya çıkmaz.
+Each button looks up its own. => Her düğme kendi kurallarını arar.
+They are filed by name, by class and by kind, => Kurallar ada, sınıfa ve türe göre dosyalanmıştır,
+so it opens only a few drawers. => bu yüzden yalnızca birkaç çekmece açar.
+Sometimes two of them disagree. One says gray. One says red. => Bazen ikisi anlaşamaz. Biri gri der. Biri kırmızı der.
+The more exact one wins: a rule for Play beats a rule for every button. => Daha kesin olan kazanır: Play için olan kural, her düğme için olanı yener.
+And if it is a tie, the later one wins. => Berabere kalırlarsa sonra gelen kazanır.
+Some things nobody has to say. => Bazı şeyleri kimsenin söylemesi gerekmez.
+The font can come down from the parent. => Yazı tipi ebeveynden gelebilir.
+
+# step-3
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+where each thing goes => her şey nereye gider
+
+# 4-territory
+Layout => Yerleşim
+Paused => Durdu
+Settings => Ayarlar
+Quit => Çıkış
+180 to spare => 180 boş
+FWEEP! => FİYUUU!
+Where the standard puts them => Standardın koyduğu yer
+BY THE RULES => KURALINA GÖRE
+of the web’s own standard => web’in kendi standardının
+flex, grid, floats, text => flex, ızgara, kayan öğe, metin
+a scene graph that lays itself out => kendini yerleştiren bir sahne grafiği
+All dressed up, and nowhere to stand. => Hepsi giyinip kuşandı, ama duracak yerleri yok.
+First, each one is measured. => Önce her biri ölçülür.
+That leaves some space over, => Geriye biraz yer kalır,
+which is shared out evenly. => o da eşit olarak paylaştırılır.
+And that is just where the web’s own standard puts them. => Web’in kendi standardı da onları tam oraya koyar.
+If the window gets narrower, => Pencere daralırsa,
+it all happens again. => her şey baştan yaşanır.
+
+# 4-box
+Settings => Ayarlar
+content: 236 by 92 => içerik: 236’ya 92
+padding: 30 and 44 => iç boşluk: 30 ve 44
+border: 14 => kenarlık: 14
+margin: 56 => dış boşluk: 56
+sorry! => pardon!
+not 120 => 120 değil
+Play’s margin => Play’in dış boşluğu
+Settings’ margin => Ayarlar’ın dış boşluğu
+The box => Kutu
+four of them, one round the other => dört tane, biri ötekinin çevresinde
+How big is a button? Start with the word inside it. => Bir düğme ne kadar büyüktür? İçindeki kelimeyle başlayın.
+Around the word goes padding. That is room to breathe. => Kelimenin çevresinde iç boşluk vardır. Nefes alacak yer.
+Around that, a border. => Onun çevresinde bir kenarlık.
+And outside it all, a margin, to keep the neighbors back. => En dışta da komşuları uzak tutan bir dış boşluk.
+But stack two, and their margins do not add up. => Ama ikisini üst üste koyun, dış boşlukları toplanmaz.
+They overlap, and the bigger one wins. => Çakışırlar ve büyük olan kazanır.
+
+# 4-ask
+Settings => Ayarlar
+Quit => Çıkış
+widths => genişlikler
+heights => yükseklikler
+the page: 900 wide => sayfa: 900 genişlik
+the menu: 560 wide => menü: 560 genişlik
+506 wide => 506 genişlik
+66 tall => 66 yükseklik
+284 tall => 284 yükseklik
+354 tall => 354 yükseklik
+The questions => Sorular
+from parent to child, and back => ebeveynden çocuğa ve geri
+Nobody can be placed until everybody has a size. So they talk. => Herkesin boyu belli olmadan kimse yerleşemez. O yüzden konuşurlar.
+The page tells its menu how wide to be. => Sayfa, menüsüne ne kadar geniş olacağını söyler.
+The menu tells its buttons, and so on, down to the words. => Menü de düğmelerine söyler, böylece kelimelere kadar iner.
+Then the answers come back: if I am that wide, I am this tall. => Sonra yanıtlar gelir: genişliğim buysa, yüksekliğim de bu.
+And each parent grows, to hold its children. => Her ebeveyn de çocuklarını sığdırmak için büyür.
+Mostly, widths go down, and heights come back up. => Çoğunlukla genişlikler aşağı iner, yükseklikler yukarı çıkar.
+
+# 4-letters
+Paused => Durdu
+Settings => Ayarlar
+Quit => Çıkış
+A b c 1 => A b c 1
+another font => başka bir yazı tipi
+a little closer => biraz daha yakın
+the order it is typed in => yazıldığı sıra
+Start => Başla
+Map => Harita
+From text to letters => Metinden harflere
+before a word is measured => bir kelime ölçülmeden önce
+But before a word can be measured, its letters need a font. => Ama bir kelime ölçülmeden önce, harflerine bir yazı tipi gerekir.
+If that font lacks one, another font lends it. => O yazı tipinde biri eksikse, başka bir yazı tipi ödünç verir.
+Some pairs look too far apart, so they move a little closer. => Bazı çiftler fazla ayrık durur, bu yüzden biraz yaklaşırlar.
+Arabic runs from right to left. => Arapça sağdan sola akar.
+Ruin puts it in order, even in the middle of an English line. => Ruin onu sıraya koyar, İngilizce bir satırın ortasında bile.
+That is a lot of work for a word, so it is done once, and kept. => Bu, bir kelime için çok iş. O yüzden bir kez yapılır ve saklanır.
+The next time the word is needed, it is ready. => Kelime bir daha gerektiğinde hazırdır.
+
+# 14-join
+alone => yalnız
+first => başta
+in the middle => ortada
+last => sonda
+its shapes => biçimleri
+its rules => kuralları
+nobody beside it => yanında kimse yok
+one after it => ardında bir tane
+one on each side => her yanında bir tane
+one before it => önünde bir tane
+peace => barış
+Letters that join => Birleşen harfler
+a shape for each neighbor => her komşuya bir biçim
+So far, each letter has had one shape. => Şimdiye dek her harfin tek bir biçimi vardı.
+In Arabic, a letter has up to four: => Arapçada bir harfin dörde kadar biçimi olur:
+alone, first, in the middle, and last. => yalnız, başta, ortada ve sonda.
+That is so they can join, like handwriting. => Böylece el yazısındaki gibi birleşebilirler.
+The font holds every shape, and the rules for where each one goes. => Yazı tipi her biçimi ve nereye geleceğinin kurallarını tutar.
+Here are four letters, as they are typed. => İşte, yazıldıkları gibi, dört harf.
+Each one looks at its neighbors, and takes the shape that fits. => Her biri komşularına bakar ve uygun biçimi alır.
+And these two, side by side, become one. => Bu ikisi ise yan yana gelince tek olur.
+Salaam. It means peace. => Selam. Barış demektir.
+
+# 4-words
+no room! => yer yok!
+Big => Büyük
+or => ya da
+small => küçük
+the baseline => taban çizgisi
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => Her düğmenin söyleyecek bir kelimesi, her kelimenin de duracak bir yere ihtiyacı vardır. Soldan girer ve satırı birer birer doldururlar, ta ki satır dolana dek. Sonra bir sonraki satır başlar.
+Words => Kelimeler
+lines, a baseline, and floats => satırlar, taban çizgisi ve kayan öğeler
+Words fill a line, one by one, until the next will not fit. => Kelimeler bir satırı tek tek doldurur, sıradaki sığmayana dek.
+Then they start another. => Sonra yenisine başlarlar.
+Big or small, they all stand on the same line: the baseline. => Büyük ya da küçük, hepsi aynı çizgide durur: taban çizgisinde.
+Put a picture at the side, and the words go around it. => Yana bir resim koyun, kelimeler çevresinden dolaşır.
+Make the box narrower, and the lines break again. => Kutuyu daraltın, satırlar yeniden bölünür.
+The paragraph gets taller, and pushes down whatever comes after. => Paragraf uzar ve ardından gelen her şeyi aşağı iter.
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">Ekrana</span> <span class="wd" style="--at: 1.76s">giden</span> <span class="wd" style="--at: 2.52s">bir</span> <span class="wd" style="--at: 3.28s">düğme</span> <span class="wd hop">durup</span> <span class="wd" style="--at: 6.70s">kendi</span> <span class="wd" style="--at: 7.08s">yerini</span> <span class="wd" style="--at: 7.46s">bulmak</span> <span class="wd" style="--at: 7.84s">zorundadır</span></p>
+
+# 4-flex
+Settings => Ayarlar
+Quit => Çıkış
+2 shares => 2 pay
+1 share => 1 pay
+no narrower! => daha dar olmaz!
+no, thank you => hayır, sağ olun
+Load => Yükle
+A row => Bir sıra
+flex: give and take => flex: ver ve al
+In a row, there is give and take. => Bir sırada hem verilir hem alınır.
+If there is room to spare, some ask for more: => Fazla yer varsa, kimileri daha çok ister:
+two shares, or one, or none. => iki pay, bir pay ya da hiç.
+If it is tight, they all give a little. => Yer darsa, hepsi biraz verir.
+But nobody gets narrower than their longest word. => Ama kimse en uzun kelimesinden daha dar olmaz.
+Or a row may wrap. Then nobody has to squeeze. => Ya da sıra alta kayabilir. O zaman kimse sıkışmaz.
+Whoever does not fit starts a new line, just as words do. => Sığmayan yeni bir satır başlatır, tıpkı kelimeler gibi.
+
+# 4-grid
+Settings => Ayarlar
+Quit => Çıkış
+2 shares => 2 pay
+1 share => 1 pay
+map => harita
+bag => çanta
+bar => çubuk
+A grid => Bir ızgara
+rows and columns at once => satırlar ve sütunlar bir arada
+A row goes one way. A grid goes both ways at once. => Sıra tek yöne gider. Izgara aynı anda iki yöne.
+Some columns have a set size. The rest share what is left. => Bazı sütunların boyu sabittir. Gerisi kalanı paylaşır.
+One thing can take several squares, and the others fill in around it. => Bir şey birkaç kareyi kaplayabilir, diğerleri çevresini doldurur.
+Or give each piece a name, and draw a little plan. => Ya da her parçaya bir ad verin ve küçük bir plan çizin.
+If the box gets narrow, use another plan. => Kutu daralırsa başka bir plan kullanın.
+The same pieces, now arranged for a phone. => Aynı parçalar, şimdi bir telefon için dizildi.
+
+# 4-pin
+Settings => Ayarlar
+Quit => Çıkış
+New! => Yeni!
+Maps => Haritalar
+Friends => Dostlar
+Skills => Beceriler
+Quests => Görevler
+Letters => Mektuplar
+Shop => Dükkân
+Sound => Ses
+Credits => Emekler
+New game! => Yeni oyun!
+Out of line => Sıra dışı
+pinned, or tied to another => iğnelenmiş ya da başkasına bağlı
+Not everyone stands in line. Some step out, and the rest close up. => Herkes sırada durmaz. Kimi dışarı çıkar, kalanlar arayı kapatır.
+A badge is pinned to a corner of its button. => Rozet, düğmesinin bir köşesine iğnelidir.
+A health bar is pinned to the window, and the page scrolls under it. => Can çubuğu pencereye iğnelidir, sayfa onun altında kayar.
+And a tooltip is tied to its button. Where one goes, the other follows. => İpucu ise düğmesine bağlıdır. Biri nereye giderse öteki de peşinden gelir.
+No room above? Then it tries below. => Yukarıda yer yok mu? O zaman aşağıyı dener.
+And nobody in line has to move for any of them. => Ve onlar için sırada kimsenin kıpırdaması gerekmez.
+
+# 4-keep
+Settings => Ayarlar
+Quit => Çıkış
+Load => Yükle
+Shop => Dükkân
+Sound => Ses
+&nbsp;again => &nbsp;tekrar
+Exit => Bitir
+It fits! => Sığdı!
+The memory => Bellek
+answers, written down => yazıya geçmiş yanıtlar
+That is a lot of questions. So Ruin writes down the answers. => Bu kadar çok soru var. O yüzden Ruin yanıtları not eder.
+Now one label changes. => Şimdi bir etiket değişiyor.
+Its button is asked again. Then the row, and the page. => Düğmesine yeniden sorulur. Sonra sıraya ve sayfaya.
+Everyone else already has an answer, and nobody bothers them. => Diğer herkesin zaten bir yanıtı var, kimse onları rahatsız etmez.
+And if the new word fits where the old one was, => Yeni kelime eskisinin yerine sığıyorsa,
+not even the row is asked. => sıraya bile sorulmaz.
+So on a page of thousands, a small change stays small. => Böylece binlerce öğelik bir sayfada küçük bir değişiklik küçük kalır.
+
+# step-4
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+what to draw, and in what order => ne çizilecek ve hangi sırayla
+
+# 5-queue
+Paused => Durdu
+Settings => Ayarlar
+Quit => Çıkış
+New game! => Yeni oyun!
+PAINT => BOYAMA
+Paint, in order => Sırayla boyama
+not always the order of the tree => her zaman ağacın sırası değil
+Paint works from back to front. => Boyama arkadan öne doğru ilerler.
+Whoever is drawn last ends up on top. => En son çizilen en üstte kalır.
+In this order, the tooltip gets covered. => Bu sırayla ipucunun üstü örtülür.
+So it asks to go last. => O yüzden en sona geçmek ister.
+And now nothing covers it. => Artık üstünü örten bir şey yok.
+
+# 6-press
+Paint => Boyama
+PAINT => BOYAMA
+SPLAT! => ŞAP!
+DISPLAY LIST => ÇİZİM LİSTESİ
+shadow => gölge
+5 right, 5 down => 5 sağa, 5 aşağı
+rectangle => dikdörtgen
+corners of 16 => 16’lık köşeler
+border => kenarlık
+3 wide => 3 genişlik
+4 glyphs => 4 glif
+shaped and placed => biçimli ve yerinde
+4 commands => 4 komut
+Ruin draws from the list, not the tree => Ruin ağaçtan değil, listeden çizer
+Up close, a button is not one thing. => Yakından bakınca düğme tek bir şey değildir.
+It is four simple shapes. => Dört basit şekildir.
+A shadow. => Bir gölge.
+A rectangle. => Bir dikdörtgen.
+A border. => Bir kenarlık.
+And a word. => Ve bir kelime.
+That list is all Ruin draws from. => Ruin yalnızca bu listeden çizer.
+
+# step-5
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+a copy, kept up by its changes => değişikliklerle güncel kalan bir kopya
+
+# 7-mirror
+Mirror => Ayna
+DISPLAY LIST => ÇİZİM LİSTESİ
+shadow => gölge
+rectangle => dikdörtgen
+border => kenarlık
+a copy, kept up by its changes => değişikliklerle güncel kalan bir kopya
+PAGE THREAD => SAYFA İŞ PARÇACIĞI
+RENDER THREAD => ÇİZİM İŞ PARÇACIĞI
+glyphs => glifler
+1 change => 1 değişiklik
+A computer can do several jobs at once, each on a thread. => Bir bilgisayar aynı anda birkaç iş yapabilir, her birini bir iş parçacığında.
+The page works on one thread. => Sayfa bir iş parçacığında çalışır.
+Drawing has its own copy of the list, on another. => Çizimin, başka bir iş parçacığında, kendi liste kopyası vardır.
+When something changes, => Bir şey değişince,
+only the change makes the trip. => yola yalnızca değişiklik çıkar.
+And they match again. => Ve yine aynı olurlar.
+
+# 7-parcel
+PAGE THREAD => SAYFA İŞ PARÇACIĞI
+RENDER THREAD => ÇİZİM İŞ PARÇACIĞI
+What’s in the <i>box</i> => <i>Kutunun</i> içinde ne var
+no box, no frame => kutu yoksa kare de yok
+me first? => önce ben mi?
+1, then 2 => 1, sonra 2
+tomato => domates
+a shadow => bir gölge
+boxes opened => açılan kutu
+times drawn => çizim sayısı
+ITEM 2: RECTANGLE => ÖĞE 2: DİKDÖRTGEN
+ITEM 4: LETTERS => ÖĞE 4: HARFLER
+THE TIME => SAAT
+as Ruin’s own window sends it => Ruin’in kendi penceresinin yolladığı gibi
+So what is in that little parcel? => Peki o küçük pakette ne var?
+Which items on the list changed, and what they are now. => Listedeki hangi öğeler değişti ve şimdi neler.
+If only the clock moved, the box is almost empty. => Yalnızca saat ilerlediyse kutu neredeyse boştur.
+Each one builds on the last, so they go in order, and none may be lost. => Her biri bir öncekine dayanır, bu yüzden sırayla giderler ve hiçbiri kaybolmamalıdır.
+If drawing falls behind, it opens what is waiting, and draws once. => Çizim geride kalırsa, bekleyenleri açar ve bir kez çizer.
+There are only two boxes. Empty ones go back, to be filled again. => Yalnızca iki kutu vardır. Boşalanlar yeniden doldurulmak üzere geri döner.
+So the page can never get too far ahead. => Böylece sayfa asla fazla ileri gidemez.
+content: "changes" => content: "değişiklikler"
+
+# step-6
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+the color of every pixel => her pikselin rengi
+
+# 6-edges
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+Edges => Kenarlar
+where a shape ends => bir şeklin bittiği yer
+edges => kenarlar
+layers => katmanlar
+pictures => resimler
+letters => harfler
+sums => hesap
+
+# 8-pixels
+Draw => Çizim
+all => tümü
+none => hiç
+half => yarısı
+each pixel works out its own edge => her piksel kendi kenarını hesaplar
+A screen is a grid of tiny squares. => Ekran, minik karelerden oluşan bir ızgaradır.
+Each one asks: how much of me does the button cover? => Her biri sorar: düğme benim ne kadarımı kaplıyor?
+All of me? Then its color. => Tümümü mü? O zaman onun rengi.
+None of me? Then I stay as I am. => Hiçbirimi mi? O zaman olduğum gibi kalırım.
+Half of me? Then half its color. => Yarımı mı? O zaman renginin yarısı.
+And from far away, the edge is smooth. => Uzaktan bakınca kenar pürüzsüzdür.
+
+# 9-ruler
+Draw => Çizim
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => yarıçap <b>6</b> &minus; 4,6 = <i>1,4 piksel içeride</i>
+3.5 pixels => 3,5 piksel
+4.6 pixels to the middle => merkeze 4,6 piksel
+the same sums for every box => her kutu için aynı hesap
+How does it know? It measures. => Nereden biliyor? Ölçüyor.
+By a side, that is the distance to the side. => Bir yanın dibinde bu, o yana olan uzaklıktır.
+In a corner, it measures to the middle of the curve, => Köşede ise eğrinin merkezine kadar ölçer
+and takes that from the radius. => ve bunu yarıçaptan çıkarır.
+There is no picture of a button in there. => Orada düğmenin bir resmi yoktur.
+Only sums, so it is sharp at any size. => Yalnızca hesap vardır, bu yüzden her boyda nettir.
+
+# 11-shadow
+Draw => Çizim
+borders and shadows => kenarlıklar ve gölgeler
+With that ruler, the rest comes easily. => O cetvelle gerisi kolaydır.
+A border is a big box, minus a smaller one, => Kenarlık, büyük bir kutudan küçüğünün çıkarılmış halidir,
+and nobody visits the empty middle. => boş ortaya da kimse uğramaz.
+A box’s soft shadow is that box, out of focus. => Bir kutunun yumuşak gölgesi, o kutunun bulanık halidir.
+To blur a picture, every pixel reads hundreds of others. => Bir resmi bulanıklaştırmak için her piksel yüzlercesini okur.
+But a box is simple, so there is a formula. => Ama kutu basittir, bu yüzden bir formülü vardır.
+Four samples are enough for each pixel, => Her piksele dört örnek yeter
+and the shadow comes out finished. => ve gölge hazır çıkar.
+
+# 12-color
+Draw => Çizim
+gradients => renk geçişleri
+A gradient is a strip of colors. => Renk geçişi, renklerden bir şerittir.
+Each pixel asks: how far along am I? => Her piksel sorar: şeridin neresindeyim?
+Across, out from the middle, or around. One strip does for all. => Enine, merkezden dışa ya da çepeçevre. Hepsine tek şerit yeter.
+
+# 10-quads
+shadow => gölge
+border => kenarlık
+box => kutu
+4 letters => 4 harf
+where, and how big => nerede ve ne kadar
+16 bytes => 16 bayt
+what => ne
+4 bytes => 4 bayt
+clip => kırpma
+moved => kayma
+more => daha
+color => renk
+Draw, on the GPU => Çizim, GPU’da
+a small program, run everywhere at once => her yerde aynı anda çalışan küçük bir program
+A full HD screen has two million pixels. => Full HD ekranda iki milyon piksel vardır.
+A GPU works on thousands of them at once. => GPU bunların binlercesi üzerinde aynı anda çalışır.
+And only where there is something to draw. => Üstelik yalnızca çizilecek bir şeyin olduğu yerde.
+So everything on the list gets a rectangle, => Bu yüzden listedeki her şeye bir dikdörtgen verilir,
+and every letter gets one, too. => her harfe de bir tane.
+Each one is a tiny record. => Her biri minik bir kayıttır.
+A letter takes just 36 bytes. => Bir harf yalnızca 36 bayt tutar.
+
+# 6-layers
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+edges => kenarlar
+layers => katmanlar
+pictures => resimler
+letters => harfler
+sums => hesap
+Layers => Katmanlar
+what shows through what => neyin arkasından ne görünür
+
+# 12-through
+Draw => Çizim
+Quit => Çıkış
+half new => yarısı yeni
+half old => yarısı eski
+red over blue => mavi üstüne kırmızı
+blue over red => kırmızı üstüne mavi
+each fades by itself => her biri ayrı solar
+drawn, then faded => önce çizilir, sonra solar
+see-through things => saydam şeyler
+Some things are see-through. Then it matters what is behind them. => Bazı şeyler saydamdır. O zaman arkalarında ne olduğu önemlidir.
+Each pixel mixes the two: some of the new color, and some of the old. => Her piksel ikisini karıştırır: biraz yeni renkten, biraz eskisinden.
+So the order matters, too. => Yani sıra da önemlidir.
+Red over blue is not the same as blue over red. => Mavi üstüne kırmızı, kırmızı üstüne maviyle aynı değildir.
+Fade two at once, and where they cross, one shows through the other. => İkisini birden soldurun, kesiştikleri yerde biri ötekinin içinden görünür.
+If they should fade as one, => Tek bir şey gibi solacaklarsa,
+Ruin draws them together first, and fades the result. => Ruin önce onları birlikte çizer, sonra sonucu soldurur.
+That takes a little more work, so you have to ask for it. => Bu biraz daha fazla iş, o yüzden istemeniz gerekir.
+
+# 16-window
+Draw => Çizim
+the row:<br>all of it => satır:<br>tamamı
+the window:<br>half => pencere:<br>yarısı
+Honey => Bal
+Toast => Tost
+Cherry => Kiraz
+Mint => Nane
+Figs => İncir
+Rice => Pirinç
+Beans => Fasulye
+Limes => Limon
+Salt => Tuz
+half its color => renginin yarısı
+Next train: 9:04 => Sıradaki tren: 9:04
+Board => Bin
+windows and frosted glass => pencereler ve buzlu cam
+This list is longer than its window. => Bu liste penceresinden uzun.
+So every row is told where its window is. => O yüzden her satıra penceresinin nerede olduğu söylenir.
+A pixel works out the row, then the window, => Piksel önce satırı, sonra pencereyi hesaplar
+and multiplies the two. => ve ikisini çarpar.
+Frosted glass takes a copy of what is behind, => Buzlu cam, arkasındakinin bir kopyasını alır,
+blurs it across, and then down, => önce enine, sonra boyuna bulanıklaştırır
+and lays the pane on top. => ve camı üstüne koyar.
+
+# 6-pictures
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+edges => kenarlar
+layers => katmanlar
+pictures => resimler
+letters => harfler
+sums => hesap
+Pictures => Resimler
+photos, art and frames => fotoğraflar, çizimler ve çerçeveler
+
+# 12-picture
+Draw => Çizim
+16 bytes => 16 bayt
+icons => simgeler
+photos => fotoğraflar
+packed => sıkıştırılmış
+a game => bir oyun
+the GPU’s memory => GPU’nun belleği
+plain => düz
+16 pixels => 16 piksel
+A GPU that can’t read BC7 gets it unpacked. => BC7 okuyamayan GPU’ya açılmış hali gider.
+the game’s own texture => oyunun kendi dokusu
+light, from the game => oyundan gelen ışık
+color, for the page => sayfa için renk
+pictures, kind by kind => tür tür resimler
+Pictures come in kinds, and each is kept its own way. => Resimlerin türleri vardır ve her biri kendi usulünce saklanır.
+Tiny plain ones share one sheet. => Minik ve düz olanlar tek bir yaprağı paylaşır.
+A photo gets a place of its own. => Fotoğrafın kendine ait bir yeri olur.
+Ruin halves it, and halves it again, => Ruin onu yarıya indirir, sonra bir daha yarıya,
+and sends only the size it needs. => ve yalnızca gereken boyu yollar.
+Game art often comes packed, => Oyun görselleri çoğu zaman sıkıştırılmış gelir,
+with its smaller copies already made. => küçük kopyaları da hazırdır.
+It goes over still packed, in a quarter of the room. => Yine sıkıştırılmış gider ve dörtte bir yer kaplar.
+The GPU unpacks each square as it is read. => GPU her kareyi okurken açar.
+A game’s live picture is never copied. => Bir oyunun canlı görüntüsü asla kopyalanmaz.
+Pixels read it in place, new every frame, => Pikseller onu yerinde okur, her karede yenidir,
+from the smaller copy that fits, if it has them. => varsa, uygun olan küçük kopyasından.
+And if it holds light, each pixel turns that into color. => İçinde ışık varsa, her piksel onu renge çevirir.
+Whatever the kind, a pixel mixes the four nearest colors. => Türü ne olursa olsun, piksel en yakın dört rengi karıştırır.
+Once nothing draws a picture, its room is given back. => Bir resmi artık kimse çizmiyorsa, yeri geri verilir.
+A few wait a while, in case they return. => Birkaçı, geri dönerler diye bir süre bekler.
+
+# 12-nine
+Draw => Çizim
+Sail => Yelken
+corner => köşe
+side => yan
+middle => orta
+one picture => tek resim
+still 9 => hâlâ 9
+frames, cut in nine => dokuza kesilen çerçeveler
+And some buttons are made of a picture. => Bazı düğmeler de bir resimden yapılır.
+Brass, say, with a rivet in each corner. => Pirinçten mesela, her köşesinde bir perçinle.
+Stretch it, and the rivets stretch too. => Uzatırsanız perçinler de uzar.
+So the artist marks four cuts, and now it is nine pieces. => O yüzden çizer dört kesik işaretler, işte dokuz parça.
+The corners keep their size. => Köşeler boyunu korur.
+The sides grow one way. The middle grows both. => Yanlar tek yöne büyür. Orta ise iki yöne.
+Or a side can repeat, so a rope stays a rope. => Ya da bir yan tekrarlanabilir, böylece halat halat kalır.
+On the list, that is nine small records, at most, => Listede bu, en çok dokuz küçük kayıttır
+and all nine read the same picture. => ve dokuzu da aynı resmi okur.
+Make the button as wide as a house, and it is still nine. => Düğmeyi bir ev kadar geniş yapın, yine dokuzdur.
+
+# 12-moving
+Draw => Çizim
+Fly => Uç
+bird.gif => kus.gif
+next page in 0.1 s => yeni yaprak: 0,1 sn
+out of sight => gözden uzak
+pictures that move => hareket eden resimler
+Not every picture sits still. => Her resim yerinde durmaz.
+A GIF is a flip book, in a single file. => GIF, tek dosyada bir çevirmeli kitapçıktır.
+Each page says how long it stays. => Her yaprak ne kadar kalacağını söyler.
+And a page can hold only what changed. => Bir yaprakta yalnızca değişen kısım da olabilir.
+Ruin does not open the whole book. One page at a time is enough. => Ruin kitabın tamamını açmaz. Her seferinde bir yaprak yeter.
+Each becomes a picture, like any other. => Her biri, ötekiler gibi bir resim olur.
+Then everybody rests, until the next page is due. => Sonra sıradaki yaprağın zamanı gelene dek herkes dinlenir.
+Out of sight, it stops, right where it was. => Gözden uzakken, tam olduğu yerde durur.
+And back in sight, on it flies. => Yeniden görününce de uçmayı sürdürür.
+
+# 6-letters
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+Letters => Mektuplar
+edges => kenarlar
+layers => katmanlar
+pictures => resimler
+letters => harfler
+sums => hesap
+text, emoji and icons => metin, emoji ve simgeler
+
+# 13-letter
+Draw => Çizim
+4 letters => 4 harf
+3 pictures => 3 resim
+small letters, from pictures => resimlerden küçük harfler
+A letter is harder. It is all curves. => Harf daha zordur. Baştan sona eğridir.
+Working those out in every pixel, every time, is slow. => Bunları her pikselde, her seferinde hesaplamak yavaştır.
+So Ruin does it once, for the size it needs, => O yüzden Ruin bunu bir kez, gereken boyda yapar
+and keeps the little picture on a sheet. => ve küçük resmi bir yaprakta saklar.
+To write a word, each letter copies its picture, => Bir kelime yazmak için her harf kendi resmini kopyalar,
+in whatever color the word is. => kelime hangi renkteyse o renkte.
+A letter can also fall between two pixels, => Harf iki pikselin arasına da düşebilir,
+so there are up to four of each, a quarter apart. => bu yüzden her birinden, çeyrek arayla, dörde kadar vardır.
+And if letters join, it keeps a picture of each shape, not of each letter. => Harfler birleşiyorsa, her harfin değil, her biçimin bir resmini saklar.
+
+# 14-field
+Draw => Çizim
+1.4 outside => 1,4 dışarıda
+1.5 inside => 1,5 içeride
+3.5 inside => 3,5 içeride
+2.1 outside => 2,1 dışarıda
+red => kırmızı
+green => yeşil
+blue => mavi
+big letters, from distances => uzaklıklardan büyük harfler
+Now make that picture bigger. => Şimdi o resmi büyütün.
+It turns soft. It only knows one size. => Bulanıklaşır. Yalnızca bir boy bilir.
+So a letter that grows, or turns, is kept another way. => Bu yüzden büyüyen ya da dönen bir harf başka türlü saklanır.
+It is called a multi-channel signed distance field. => Buna çok kanallı işaretli uzaklık alanı denir.
+MSDF, for short. => İngilizce kısaltmasıyla MSDF.
+Every dot holds how far away the outline is, and on which side. => Her nokta, dış çizginin ne kadar uzakta ve hangi yanda olduğunu tutar.
+And it holds that three times, in red, green and blue, => Bunu üç kez tutar: kırmızı, yeşil ve mavide,
+to keep the corners sharp. => köşeler keskin kalsın diye.
+So any pixel can find the edge, => Böylece her piksel kenarı bulabilir
+and one little picture is sharp at any size, => ve tek bir küçük resim her boyda nettir,
+turned, tilted, or right up close. => döndürülmüş, eğilmiş ya da çok yakından.
+
+# 14-emoji
+Draw => Çizim
+the word’s font => kelimenin yazı tipi
+a font made for color => renk için yapılmış yazı tipi
+a finished picture => bitmiş bir resim
+a recipe => bir tarif
+painted at 160 => 160 boyda boyandı
+text at 40 pixels, up close => 40 piksel yazı, yakından
+emoji, from color fonts => renkli yazı tiplerinden emojiler
+And then, there are emoji. => Bir de emojiler var.
+The word can change its color. The face stays yellow. => Kelime renk değiştirebilir. Yüz sarı kalır.
+The word’s font has no faces in it, => Kelimenin yazı tipinde yüz yoktur,
+so this one comes from another font, made for color. => bu yüzden bu yüz, renk için yapılmış başka bir yazı tipinden gelir.
+Some of those hold a finished picture. This one holds a recipe: => Bazılarında bitmiş bir resim vardır. Bunda ise bir tarif:
+ten shapes, one on top of another, each with its own paint. => üst üste on şekil, her birinin kendi boyası.
+Ruin paints the face once, => Ruin yüzü bir kez boyar,
+up to four times bigger than it needs to be, => gerekenden dört kata kadar büyük,
+and shrinks that to fit. => ve sığacak şekilde küçültür.
+So there is room to grow, and next time, it is ready. => Böylece büyüyecek payı olur ve bir dahaki sefere hazırdır.
+
+# 15-curves
+Draw => Çizim
+icons, charts and maps => simgeler, grafikler ve haritalar
+Icons and charts are curves, too. => Simgeler ve grafikler de eğridir.
+Small, an icon gets a picture, like a letter. => Küçükken simge, harf gibi bir resim alır.
+Zoomed in, a picture would go soft again, => Yakınlaşınca resim yine bulanıklaşırdı,
+so big, zoomed or changing shapes use their curves. => bu yüzden büyük, yakınlaşan ya da değişen şekiller eğrilerini kullanır.
+Sorted into squares, so each pixel checks only a few. => Karelere ayrılmıştır, böylece her piksel yalnızca birkaçına bakar.
+You can zoom in all the way. => İstediğiniz kadar yakınlaşabilirsiniz.
+
+# 6-sums
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+edges => kenarlar
+layers => katmanlar
+pictures => resimler
+letters => harfler
+sums => hesap
+Who does the sums? => Hesabı kim yapar?
+many small workers, or a few quick ones => bir sürü küçük işçi ya da birkaç hızlısı
+
+# 17-bands
+Breakfast => Kahvaltı
+Toast? => Tost?
+Yes => Evet
+Draw, on the CPU => Çizim, CPU’da
+a few workers, and shortcuts => birkaç işçi ve kestirme yollar
+No GPU? The processor can draw it all. => GPU yok mu? İşlemci hepsini çizebilir.
+It has a few workers, not thousands, => Binlerce değil, birkaç işçisi vardır,
+so each one takes a band of the screen, => bu yüzden her biri ekrandan bir şerit alır,
+small enough to fit its quick, nearby memory. => yanı başındaki hızlı belleğe sığacak kadar küçük bir şerit.
+They do the sums only where there is an edge, => Yalnızca kenar olan yerde hesap yaparlar
+and fill the rest of the row in one go. => ve satırın gerisini bir seferde doldururlar.
+And what a solid box covers up => Dolu bir kutunun örttüğü şey ise
+is never drawn at all. The GPU skips it, too. => hiç çizilmez. GPU da onu atlar.
+
+# 18-match
+moved => kayma
+Draw, on the CPU => Çizim, CPU’da
+new => yeni
+the same list => aynı liste
+the same edges => aynı kenarlar
+the same shadows => aynı gölgeler
+the same letters => aynı harfler
+the same picture, either way => her iki yolda da aynı resim
+And when a page scrolls? => Peki sayfa kayınca?
+It slides over the pixels it already has, => Elindeki pikselleri kaydırır
+and draws only the new strip. => ve yalnızca yeni şeridi çizer.
+Two ways to draw a button, => Bir düğme çizmenin iki yolu,
+but one list, and the same sums. => ama tek bir liste ve aynı hesaplar.
+So the two pictures match, => Böylece iki resim birbirini tutar,
+on a gaming PC, or a tiny board with no GPU. => ister oyun bilgisayarında, ister GPU’suz minik bir kartta.
+
+# 18-switch
+in a browser => bir tarayıcıda
+its programs => programları
+the page => sayfa
+a copy => bir kopya
+Are you back? => Döndün mü?
+after 1 s => 1 sn sonra
+after 2 s => 2 sn sonra
+after 4 s => 4 sn sonra
+Draw, by turns => Sırayla çizim
+from one to the other, and back => birinden ötekine ve geri
+Two that match can also take turns. => Aynı resmi çizen iki kişi sırayla da çalışabilir.
+In a browser, the GPU’s programs have to be made first, => Bir tarayıcıda GPU’nun programları önce hazırlanmalıdır
+and that takes a while. => ve bu biraz sürer.
+So the processor draws from the first moment, => O yüzden ilk andan itibaren işlemci çizer
+and hands over when they are ready. => ve hazır olduklarında işi devreder.
+And once in a while, a GPU just stops. => Arada bir de bir GPU duruverir.
+Its driver crashes, or is updated, and everything on it is gone. => Sürücüsü çöker ya da güncellenir ve üzerindeki her şey gider.
+But the page never lived there. The GPU only had a copy. => Ama sayfa hiç orada yaşamadı. GPU’da yalnızca bir kopyası vardı.
+So Ruin opens it again, and sends the whole list once more. => Ruin de onu yeniden açar ve bütün listeyi bir kez daha gönderir.
+If it stops again soon, the processor takes over. => Kısa sürede yine durursa işi işlemci üstlenir.
+It asks after a second: are you back? Then two. Then four. => Bir saniye sonra sorar: döndün mü? Sonra iki. Sonra dört.
+And when it is, the page carries on, as if nothing had happened. => Döndüğünde de sayfa hiçbir şey olmamış gibi devam eder.
+
+# step-7
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+from a picture to the screen => resimden ekrana
+
+# 18-wait
+Show => Gösterim
+slowed down here => burada yavaşlatıldı
+finished, but not seen yet => bitti, ama henüz görülmedi
+a click => bir tık
+work it out => hesapla
+draw => çiz
+wait => bekle
+you see it => görürsün
+the engine => motor
+a finished picture waits for its beat => biten resim kendi vuruşunu bekler
+The picture is finished. But it is not on the screen yet. => Resim bitti. Ama henüz ekranda değil.
+Most screens change on a beat of their own: => Çoğu ekran kendi temposuyla değişir:
+sixty times a second, or more. => saniyede altmış kez ya da daha çok.
+So a finished picture waits for the next beat. => Bu yüzden biten resim bir sonraki vuruşu bekler.
+And if another is ready early, it waits in line behind it. => Bir başkası erken hazır olursa, onun arkasında sıraya girer.
+All that waiting is part of the time between a click, and seeing it. => Bütün bu bekleyiş, tıklama ile görme arasındaki sürenin parçasıdır.
+So Ruin's window asks for a short line: two pictures, at most. => Bu yüzden Ruin’in penceresi kısa bir sıra ister: en çok iki resim.
+In a game, the engine keeps the beat. => Bir oyunda tempoyu motor tutar.
+
+# 18-loop
+And after that? => Peki sonra?
+the rest of its life goes round => hayatının geri kalanı bir döngüdür
+It rests => Dinlenir
+You touch it => Dokunursunuz
+Something changes => Bir şey değişir
+through the steps, again => yine adımlardan geçerek
+
+# 19-hush
+Settings => Ayarlar
+Quit => Çıkış
+Only what <i>changed</i> => Yalnızca <i>değişen</i>
+Inventory => Envanter
+Player one => Birinci oyuncu
+THIS FRAME => BU KARE
+styled => stil verilen
+laid out => yerleştirilen
+painted => boyanan
+an idle frame does next to nothing => boştaki kare neredeyse hiç iş yapmaz
+That was one frame. Now, the next. => Bu bir kareydi. Şimdi, sıradaki.
+Nothing has changed, so there is almost nothing to do. => Hiçbir şey değişmedi, bu yüzden yapacak pek bir şey yok.
+Touch one button… => Bir düğmeye dokunun…
+and Ruin works out that one again. => ve Ruin yalnızca onu yeniden hesaplar.
+
+# 19-back
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+The way back => Dönüş yolu
+what you do, and what the page does about it => siz ne yaparsınız, sayfa buna ne der
+
+# 19-door
+Settings => Ayarlar
+Quit => Çıkış
+the page => sayfa
+Enter => Enter
+INPUT => GİRDİ
+400 across => 400 sağa
+210 down => 210 aşağı
+Press Enter => Enter’a basın
+the tooltip => ipucu
+the button => düğme
+the menu => menü
+not on me => bende değil
+yes, me! => evet, ben!
+about 4 mm around => çevresinde yaklaşık 4 mm
+mine, then => o zaman benim
+Input => Girdi
+all of it by one door => hepsi tek kapıdan
+A mouse, a finger, a key, a gamepad. => Fare, parmak, tuş, oyun kolu.
+They all come in by the same door. => Hepsi aynı kapıdan girer.
+A pointer is just a spot: so far across, so far down. => İşaretçi yalnızca bir noktadır: şu kadar sağda, şu kadar aşağıda.
+Ruin goes from the front to the back, and asks: is it on you? => Ruin önden arkaya gider ve sorar: senin üzerinde mi?
+The first to say yes has it. => İlk evet diyen onu alır.
+A finger is wide, so a near miss still finds the button. => Parmak geniştir, bu yüzden azıcık ıskalasa da düğmeyi bulur.
+And if nobody says yes, the game can have it. => Kimse evet demezse oyun alabilir.
+
+# 19-focus
+Map => Harita
+Skills => Beceriler
+Enter => Enter
+the focus => odak
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => <i style="font-style: normal; color: var(--tomato)">tuşlar</i> ve <i style="font-style: normal; color: var(--tomato)">oyun kolları</i> için
+Items => Eşyalar
+Back to the game => Oyuna dön
+back where it was => yine eski yerinde
+where to? => nereye?
+Focus => Odak
+A key has no spot, so it goes to whoever has the focus. => Tuşun bir noktası yoktur, bu yüzden odak kimdeyse ona gider.
+Press an arrow, or push a stick, => Bir oka basın ya da çubuğu itin,
+and the focus hops to the nearest that way. => odak o yöndeki en yakına sıçrar.
+Go back the other way, and it returns to where it came from. => Ters yöne gidin, geldiği yere döner.
+And up to eight can play at one screen, each with a focus of their own. => Tek ekranda sekiz kişiye kadar oynanabilir, her birinin kendi odağı olur.
+
+# 19-event
+Settings => Ayarlar
+Quit => Çıkış
+the page => sayfa
+the menu => menü
+down… => bastı…
+…and up => …ve bıraktı
+a click! => bir tık!
+…up here => …burada bıraktı
+not a click => tık değil
+activated => etkinleşti
+I heard that => bunu duydum
+Volume => Ses
+edited => düzenlendi
+Name => Ad
+submitted => gönderildi
+thank you! => teşekkürler!
+Events => Olaylar
+what happened, and to whom => ne oldu ve kime
+Down on Play, and up on Play: that is a click. => Play’e bas ve Play’de bırak: bu bir tıktır.
+Slide off before letting go, and it is not. => Bırakmadan önce dışarı kayarsan, değildir.
+By mouse, by key, or by gamepad, the news is the same: activated. => Fareyle, tuşla ya da oyun koluyla, haber aynıdır: etkinleşti.
+The button is told first, then its parent, and on up the family. => Önce düğmeye, sonra ebeveynine söylenir, böylece ailede yukarı çıkar.
+Anyone on the way can be listening. => Yol üstündeki herkes dinliyor olabilir.
+And it waits on a list, until the game is ready to read it. => Ve haber, oyun okumaya hazır olana dek bir listede bekler.
+
+# 19-names
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Name => Ad
+10 changes, <b>1 visit</b> => 10 değişiklik, <b>1 ziyaret</b>
+Gold <b>23</b>, for Ada => Altın <b>23</b>, Ada için
+<i>Data</i> binding => <i>Veri</i> bağlama
+THE GAME => OYUN
+gold => altın
+name => ad
+The shop => Dükkân
+Gold => Altın
+Lamp, 12 => Lamba, 12
+you can => alabilirsin
+Map, 40 => Harita, 40
+too dear => çok pahalı
+noted, once => bir kez not edildi
+same => aynı
+a value, and who reads it => bir değer ve onu okuyan
+The game knows how much gold you have. => Oyun, ne kadar altınınız olduğunu bilir.
+The page only knows its name. => Sayfa yalnızca adını bilir.
+Once, at the start, Ruin notes who reads which name. => Ruin, başta bir kez, kimin hangi adı okuduğunu not eder.
+Buy a lamp, and the gold goes down. => Bir lamba alın, altın azalır.
+Only the ones that read it get a visit. => Yalnızca onu okuyanlar ziyaret edilir.
+If the answer is the same as before, nothing on the page changes. => Yanıt öncekiyle aynıysa sayfada hiçbir şey değişmez.
+Change it ten times in one frame, and it is still one visit. => Bir karede on kez değiştirin, yine tek ziyarettir.
+It works backwards, too. Type a name, and the game has it. => Tersine de çalışır. Bir ad yazın, oyun onu alır.
+And off go the changes, through the same steps again. => Ve değişiklikler yola çıkar, yine aynı adımlardan geçerek.
+
+# 19-change
+It rests => Dinlenir
+You touch it => Dokunursunuz
+Something changes => Bir şey değişir
+through the steps, again => yine adımlardan geçerek
+and only that is worked out again => ve yalnızca o yeniden hesaplanır
+
+# 10-tables
+shadow => gölge
+border => kenarlık
+box => kutu
+what => ne
+4 bytes => 4 bayt
+clip => kırpma
+color => renk
+the GPU’s memory => GPU’nun belleği
+What the GPU <i>keeps</i> => GPU’nun <i>sakladıkları</i>
+processor => işlemci
+where => yer
+move => kayma
+letter P => P harfi
+… and a hundred more => … ve yüz tane daha
+row => satır
+shine => parıltı
+clips => kırpmalar
+the window => pencere
+the list => liste
+moves => kaymalar
+stays put => yerinde durur
+0 px up => 0 px yukarı
+24 px up => 24 px yukarı
+48 px up => 48 px yukarı
+72 px up => 72 px yukarı
+96 px up => 96 px yukarı
+120 px up => 120 px yukarı
+144 px up => 144 px yukarı
+168 px up => 168 px yukarı
+drawn in order: => çizim sırası:
+the processor’s copy => işlemcinin kopyası
+1 color => 1 renk
+1 move => 1 kayma
+0 bytes => 0 bayt
+the page, kept as tables => tablolar halinde saklanan sayfa
+You might think the GPU is sent the whole page again for every frame. => GPU’ya her karede bütün sayfanın yeniden yollandığını sanabilirsiniz.
+It is not. => Öyle değil.
+It keeps the page, in a few long tables. => Sayfayı birkaç uzun tabloda saklar.
+This is the scene, as the GPU knows it. => İşte GPU’nun bildiği haliyle sahne.
+No tree, this time. Just rows. => Bu kez ağaç yok. Yalnızca satırlar.
+One table says what there is, and where. => Bir tablo neyin, nerede olduğunu söyler.
+One holds the colors. Others hold the clips, and the moves. => Biri renkleri tutar. Diğerleri kırpmaları ve kaymaları.
+Each thing just gives the numbers of the rows it needs. => Her şey yalnızca kendine gereken satırların numaralarını verir.
+So scroll a list, and one row says how far. => Bir listeyi kaydırın, ne kadar kaydığını tek satır söyler.
+A hundred things move with it. => Onunla birlikte yüz şey kıpırdar.
+Change a color, and four bytes go over. => Bir rengi değiştirin, karşıya dört bayt gider.
+Something new goes at the end, and is still drawn in its place. => Yeni bir şey sona eklenir, ama yine kendi yerinde çizilir.
+The processor keeps a copy of every table, => İşlemci her tablonun bir kopyasını tutar,
+so it knows which rows to send. => böylece hangi satırları yollayacağını bilir.
+And if nothing has changed, it sends nothing at all. => Hiçbir şey değişmediyse de hiçbir şey yollamaz.
+
+# 19-fade
+one note => tek bir not
+from => şundan
+to => şuna
+starting => başlangıç
+now => şimdi
+for => süre
+along => eğri
+four bytes => dört bayt
+works out the shade => tonu hesaplar
+A fade => Yumuşak geçiş
+all the shades in between => aradaki bütün tonlar
+Point at a button, and it can fade to a new color. => Bir düğmenin üzerine gelin, yavaşça yeni bir renge geçebilir.
+Who works out all the shades in between? => Aradaki bütün tonları kim hesaplar?
+Not the page. It writes one note: from this color, to that one, => Sayfa değil. O tek bir not yazar: bu renkten şu renge,
+starting now, for this long, along this curve. => şimdi başlayarak, şu kadar süre, bu eğri boyunca.
+The GPU keeps the note. After that, each frame tells it only the time. => GPU notu saklar. Ondan sonra her kare ona yalnızca zamanı söyler.
+That is four bytes. The rest, it works out by itself. => Bu dört bayttır. Gerisini kendi hesaplar.
+Move away halfway, and it turns around, from the shade it has reached. => Yarı yolda uzaklaşın, ulaştığı tondan geri döner.
+
+# 7-homes
+Where a page <i>lives</i> => Bir sayfa nerede <i>yaşar</i>
+your turn => sıra sende
+listens => dinler
+keeps the page => sayfayı tutar
+draws => çizer
+one key, so one thread at a time => tek anahtar, bir anda tek iş parçacığı
+on the game’s thread, or its own => oyununkinde ya da kendininkinde
+Remember threads? A page lives on one, and the game says which. => İş parçacıklarını hatırladınız mı? Bir sayfa birinde yaşar, hangisi olduğunu oyun söyler.
+It can share the game’s own. That is simple, but they take turns. => Oyununkini paylaşabilir. Bu basittir, ama sırayla çalışırlar.
+Or it can have a thread to itself, and then both work at once. => Ya da yalnız kendine ait bir tane olabilir, o zaman ikisi aynı anda çalışır.
+Ruin’s own window has three: => Ruin’in kendi penceresinde üç tane var:
+one listens, one keeps the page, one draws. => biri dinler, biri sayfayı tutar, biri çizer.
+A page can even move house. => Bir sayfa ev bile değiştirebilir.
+But only one thread may touch it at a time. => Ama ona aynı anda yalnızca bir iş parçacığı dokunabilir.
+
+# 19-post
+PAGE THREAD => SAYFA İŞ PARÇACIĞI
+THE GAME => OYUN
+gold => altın
+By <i>post</i> => <i>Postayla</i>
+GAME THREAD => OYUN İŞ PARÇACIĞI
+MY COPY => BENİM KOPYAM
+Buy => Al
+gold 23 => altın 23
+gold 30 => altın 30
+gold 18 => altın 18
+gold 25 => altın 25
+Buy: activated => Al: etkinleşti
+Map: activated => Harita: etkinleşti
+how does the gold get there? => altın oraya nasıl gidiyor?
+sold! => satıldı!
+a thread each, and copies between => her birine bir iş parçacığı, aralarında kopyalar
+But what if the game and the page are on different threads? => Peki ya oyun ile sayfa farklı iş parçacıklarındaysa?
+The game does not reach across. It sends a copy of its numbers. => Oyun karşıya uzanmaz. Sayılarının bir kopyasını yollar.
+The page keeps that copy, and follows it. => Sayfa o kopyayı saklar ve ona uyar.
+And the clicks come back the same way. => Tıklar da aynı yoldan geri gelir.
+So neither has to stop and wait. => Böylece hiçbirinin durup beklemesi gerekmez.
+
+# 7-big
+Something <i>big</i> => <i>Büyük</i> bir şey
+a look => bir görünüm
+a size => bir boy
+a place => bir yer
+one thread => tek iş parçacığı
+page: the inventory => sayfa: envanter
+hello? => alo?
+game thread => oyunun iş parçacığı
+page thread => sayfanın iş parçacığı
+game => oyun
+done => bitti
+the inventory => envanter
+the health bar => can çubuğu
+its list => kendi listesi
+its copy => kendi kopyası
+on threads of their own => kendi iş parçacıklarında
+nearly there… => az kaldı…
+the inventory opens => envanter açılıyor
+Now for something big. Somebody opens the inventory. => Şimdi büyük bir şey. Biri envanteri açıyor.
+Hundreds of new things need a look, a size, and a place. => Yüzlerce yeni şeye bir görünüm, bir boy ve bir yer gerekir.
+That can take longer than one frame. => Bu, bir kareden uzun sürebilir.
+If the page shares the game’s thread, the game has to wait. => Sayfa, oyunun iş parçacığını paylaşıyorsa oyun beklemek zorundadır.
+On its own thread, the game plays on, and draws the copy it has. => Sayfanınki ayrıysa oyun sürer ve elindeki kopyayı çizer.
+Then the whole change lands at once. Never half a page. => Sonra bütün değişiklik bir anda gelir. Asla yarım sayfa olmaz.
+And pages can be kept apart, each with its own list, and its own copy. => Sayfalar ayrı da tutulabilir, her biri kendi listesi ve kendi kopyasıyla.
+So while the big one is busy, the health bar keeps up. => Büyük olan meşgulken can çubuğu geri kalmaz.
+
+# 20-again
+Document => Belge
+Style => Stil
+Layout => Yerleşim
+Paint => Boyama
+Mirror => Ayna
+Draw => Çizim
+Show => Gösterim
+shadow => gölge
+border => kenarlık
+box => kutu
+the word Play => Play kelimesi
+So, the whole way, once more. => Öyleyse, bütün yol, bir kez daha.
+The document says what there is. => Belge neyin var olduğunu söyler.
+Style says how it looks. => Stil nasıl göründüğünü söyler.
+Layout says where it goes. => Yerleşim nereye gittiğini söyler.
+Paint says what to draw, and in what order. => Boyama neyin, hangi sırayla çizileceğini söyler.
+The mirror takes only what changed. => Ayna yalnızca değişeni alır.
+And every pixel does its own small sum. => Ve her piksel kendi küçük hesabını yapar.
+Show puts it on the screen, right on the beat. => Gösterim onu ekrana koyar, tam vuruşunda.
+And there it is: a button. => İşte karşınızda: bir düğme.
+
+# 9-cut
+pictures => resimler
+letters => harfler
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+34 triangles => 34 üçgen
+4 of 4 => 4’te 4
+2 of 4 => 4’te 2
+0 of 4 => 4’te 0
+boxes => kutular
+blurs => bulanıklık
+the app => uygulama
+Impeller, on a desktop => Impeller, masaüstünde
+the same button, another way => aynı düğme, başka bir yolla
+This is not the only universe with a button in it. => İçinde düğme olan tek evren bu değil.
+In another, it belongs to Impeller, => Bir başkasında düğme, Impeller’a aittir,
+which draws the apps made with Flutter. => Flutter ile yapılan uygulamaları o çizer.
+On a phone, Impeller cuts a shape into triangles. => Telefonda Impeller, şekli üçgenlere böler.
+GPUs were built for triangles. => GPU’lar üçgenler için yapılmıştır.
+Then every pixel is tested in four places, to smooth the edge. => Sonra kenarı yumuşatmak için her piksel dört yerinden sınanır.
+And its programs for the GPU are all made before the app ships, => GPU programlarının hepsi de uygulama çıkmadan önce hazırlanır,
+so none is still being made as you scroll. => böylece siz kaydırırken hazırlanan bir program kalmaz.
+On a desktop, it measures distances too. => Masaüstünde o da uzaklık ölçer.
+Some ideas turn up in every universe. => Bazı fikirler her evrende ortaya çıkar.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+an app => bir uygulama
+a box => bir kutu
+system => sistem
+a phone => bir telefon
+a game’s world => bir oyunun dünyası
+a tiny board => minicik bir kart
+its pieces => parçalar
+In some universes, an app does not draw its own button. => Bazı evrenlerde uygulama kendi düğmesini çizmez.
+This one belongs to React Native. => Bu, React Native’in evreni.
+It asks the phone for pieces: a box here, and some words in it. => Telefondan parça ister: buraya bir kutu, içine de birkaç kelime.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Android’de Android’in parçalarıdır. iPhone’da ise iPhone’un.
+So the app can look and feel at home on each. => Böylece uygulama her ikisinde de evinde gibi durur.
+But somebody has to be there to ask: a system, with pieces to lend. => Ama soracak biri olmalı: ödünç verecek parçası olan bir sistem.
+Inside a game, or on a tiny board, there may be nobody. => Bir oyunun içinde ya da minicik bir kartta kimse olmayabilir.
+So Ruin brings its own. => O yüzden Ruin kendininkini getirir.
+
+# 20-engine
+Settings => Ayarlar
+the engine => motor
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+a widget => bir widget
+a page => bir sayfa
+box => kutu
+border => kenarlık
+text => metin
+Quit => Çıkış
+the window => pencere
+a font atlas => yazı tipi atlası
+one batch => tek parti
+only this one => yalnızca bu
+Game engines have universes, too. This one is Unreal’s. => Oyun motorunun da kendi evreni var. Bu, Unreal’ınki.
+What draws its buttons is called Slate, and it keeps things simple. => Düğmelerini çizen şeyin adı Slate, ve işi basit tutar.
+Each widget hands over what to draw: boxes, borders, text. => Her widget çizilecekleri verir: kutular, kenarlıklar, metin.
+The letters come from a sheet, a font atlas, much like ours. => Harfler bir yapraktan gelir: bizimkine çok benzeyen bir yazı tipi atlası.
+Things that are alike go to the GPU in one batch. => Birbirine benzeyenler GPU’ya tek partide gider.
+And the whole window can remember, => Üstelik bütün pencere hatırlayabilir,
+so only what changed is worked out again. => böylece yalnızca değişen yeniden hesaplanır.
+And it all lives in the engine, with the engine’s own tools. => Hepsi de motorun içinde, motorun kendi araçlarıyla yaşar.
+A page from Ruin can live there, right beside it. => Ruin’den bir sayfa da orada, hemen yanında yaşayabilir.
+
+# 20-browser
+border => kenarlık
+box => kutu
+a game => bir oyun
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+the browser => tarayıcı
+The Daily Button => Günlük Düğme
+slides the tiles => karoları kaydırır
+busy with the page => sayfayla meşgul
+a bank => bir banka
+a stranger => bir yabancı
+text => metin
+forms => formlar
+video => video
+scripts => betikler
+printing => yazdırma
+fonts => fontlar
+safety => güvenlik
+old pages => eski sayfalar
+maps => haritalar
+And this universe, you visit every day. => Bu evreni ise her gün ziyaret ediyorsunuz.
+It is the browser. => Tarayıcı.
+It draws a page onto tiles, and keeps them until they change. => Sayfayı karolara çizer ve değişene kadar onları saklar.
+In Chrome, a thread of its own slides them along when you scroll, => Chrome’da, siz kaydırınca onları ayrı bir iş parçacığı kaydırır,
+even while the page is busy. => sayfa meşgulken bile.
+And most sites get a process each, which keeps them apart. => Çoğu sitenin de kendi süreci olur, bu da onları ayrı tutar.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => Firefox’ta sayfa bir listeye dönüşür ve onu GPU çizer. Tanıdık geldi mi?
+But a browser has to carry the whole web, and that is a lot to pack. => Ama bir tarayıcı bütün web’i taşımak zorundadır, bu da çok yük demek.
+A game’s menu can travel lighter. => Bir oyunun menüsü daha hafif yolculuk edebilir.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+the program => program
+no => hayır
+frame 1 => kare 1
+frame 2 => kare 2
+frame 3 => kare 3
+frame 4 => kare 4
+yes! => evet!
+frame 5 => kare 5
+frame 6 => kare 6
+two for the box, two for each letter => kutu için iki, her harf için iki
+a tool => bir araç
+Here, a button is not a thing at all. It is a question. => Burada düğme bir nesne değildir. Bir sorudur.
+This is Dear ImGui. => Bu, Dear ImGui.
+In every frame, the program says: a button here. Was it pressed? => Program her karede der ki: burada bir düğme. Basıldı mı?
+And the answer comes back at once. => Yanıt da hemen gelir.
+Out go triangles, for the game to draw. => Ortaya oyunun çizeceği üçgenler çıkar.
+That makes a tool quick to write, and it is never out of step. => Bu yüzden bir araç çabucak yazılır ve asla geride kalmaz.
+It is meant for those who build a game, its makers say, more than those who play it. => Yapanlar onun, oyunu oynayanlardan çok yapanlar için olduğunu söylüyor.
+And if you like to ask that way, Ruin answers, too. => Böyle sormayı seviyorsanız, Ruin de yanıt verir.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+<b>nothing</b>remembered => <b>hiçbir şey</b>akılda değil
+frame => kare
+Ruin: already painted => Ruin: zaten boyalı
+In the plainest universe of all, a program just paints. => En sade evrende bir program yalnızca boyar.
+The background, then the box, then the letters. => Arka planı, sonra kutuyu, sonra harfleri.
+And for the next frame, it wipes the screen, and paints it all again. => Sonraki kare için de ekranı siler ve hepsini yeniden boyar.
+It is simple. Nothing is remembered, so nothing can be out of date. => Basittir. Hiçbir şey akılda tutulmaz, bu yüzden hiçbir şey eskimez.
+Many games live here. Their world moves in every frame anyway. => Birçok oyun burada yaşar. Dünyaları zaten her karede kıpırdar.
+But when a page holds still, that is a lot of paint to change nothing. => Ama sayfa kıpırdamıyorsa, bu hiçbir şeyi değiştirmemek için çok boya demektir.
+So Ruin remembers. => Bu yüzden Ruin hatırlar.
+
+# 15-tiles
+a button => bir düğme
+Settings => Ayarlar
+Sound => Ses
+<i>Meanwhile,</i> elsewhere => <i>Bu sırada</i> başka yerde
+the same button, another way => aynı düğme, başka bir yolla
+a box => bir kutu
+a map => bir harita
+a tiger => bir kaplan
+one tile, 4 pixels by 4 => bir karo, 4’e 4 piksel
+nothing to work out in here => burada hesaplanacak bir şey yok
+Change how the game looks, sounds and plays. => Oyunun görüntüsünü, sesini ve kontrollerini değiştirin.
+Graphics => Grafikler
+Back => Geri
+measure the distance => uzaklığı ölç
+a word => bir kelime
+copy letters off a sheet => yapraktan harf kopyala
+a curve => bir eğri
+only then, use the curves => ancak o zaman eğrileri kullan
+One more universe. Here, everything can be a curve. => Bir evren daha. Burada her şey bir eğri olabilir.
+This is Vello. It is made for shapes of every kind: => Bu, Vello. Her türden şekil için yapıldı:
+a button, a map, a tiger. => bir düğme, bir harita, bir kaplan.
+It covers each outline in tiles, four pixels by four. => Her dış çizgiyi dörde dört piksellik karolarla kaplar.
+Only the tiles along an edge need careful sums. => Yalnızca kenar boyundaki karolar özenli hesap ister.
+Between them, it simply fills. => Aralarını düpedüz doldurur.
+For a grand drawing that never stops changing, => Değişmesi hiç durmayan büyük bir çizim için
+that is a fine place to live. => burası yaşamak için güzel bir yerdir.
+But most of a page is boxes and words. => Ama bir sayfanın çoğu kutular ve kelimelerdir.
+So Ruin keeps a short way for each. => O yüzden Ruin her biri için kestirme bir yol tutar.
+
+# 20-why
+Settings => Ayarlar
+Sound => Ses
+boxes => kutular
+Change how the game looks, sounds and plays. => Oyunun görüntüsünü, sesini ve kontrollerini değiştirin.
+Graphics => Grafikler
+Back => Geri
+words => kelimeler
+nothing has moved => hiçbir şey kıpırdamadı
+with a GPU => GPU ile
+without one => GPU olmadan
+Why this way? => Neden böyle?
+every universe has its reasons => her evrenin kendi nedenleri var
+So why does our button live the way it does? => Peki düğmemiz neden böyle yaşıyor?
+Because pages are mostly boxes and words, and mostly, they hold still. => Çünkü sayfalar çoğunlukla kutular ve kelimelerdir ve çoğunlukla kıpırdamazlar.
+Because it should look the same with a GPU, or without one. => Çünkü GPU ile de, onsuz da aynı görünmelidir.
+And because so many people can already write one. => Bir de, bunu yazmayı zaten o kadar çok kişi biliyor ki.
+It is only HTML and CSS. => Yalnızca HTML ve CSS.
+In other universes, other choices are the right ones. => Başka evrenlerde doğru olan başka seçimlerdir.
+But this universe is called Ruin. => Ama bu evrenin adı Ruin.
+
+# 16-world
+Mint => Nane
+Buy => Al
+In a game’s <i>world</i> => Bir oyunun <i>dünyasında</i>
+Tea shop => Çay evi
+Ginger => Zencefil
+the camera => kamera
+your screen => ekranınız
+the page, from the side => sayfa, yandan
+inside => içeride
+outside => dışarıda
+a picture of it => onun bir resmi
+drawn for your pixels => pikselleriniz için çizildi
+what you see => gördüğünüz
+how far away it is => ne kadar uzakta
+its boxes => kutuları
+kept => saklı
+its letters => harfleri
+its pictures => resimleri
+where the camera is => kamera nerede
+sent => yollandı
+a page you can walk up to => yanına yürüyebileceğiniz bir sayfa
+In a game, a page can stand inside the world. => Bir oyunda sayfa, dünyanın içinde durabilir.
+This shop is HTML and CSS, in a room made by Unreal Engine. => Bu dükkân, Unreal Engine ile yapılmış bir odadaki HTML ve CSS’tir.
+The usual way is to take a picture of the page, => Alışılmış yol, sayfanın bir resmini çekip
+and hang that in the room. => odaya asmaktır.
+But a picture has only so many dots. => Ama bir resmin nokta sayısı sınırlıdır.
+Walk up to it, and there they all are. => Yanına gidin, işte hepsi orada.
+So Ruin takes no picture. => Bu yüzden Ruin resim çekmez.
+It draws the page straight into the room. => Sayfayı doğrudan odanın içine çizer.
+From the camera, a line goes out through every pixel of your screen. => Kameradan, ekranınızın her pikselinden geçen bir çizgi çıkar.
+Where it meets the page, Ruin asks what it always asks: => Sayfaya değdiği yerde Ruin her zamanki sorusunu sorar:
+inside the shape, or outside? => şeklin içinde mi, dışında mı?
+So walk as close as you like. => Yani istediğiniz kadar yaklaşın.
+The edges are worked out again, for the pixels you have. => Kenarlar, elinizdeki pikseller için yeniden hesaplanır.
+Each pixel also knows how far away the room is. => Her piksel, odanın ne kadar uzakta olduğunu da bilir.
+If something stands in front, the page stays hidden behind it. => Önde bir şey duruyorsa sayfa onun arkasında gizli kalır.
+And here, a page can have depth of its own. => Üstelik burada bir sayfanın kendi derinliği olabilir.
+One line of CSS lifts a button off it, => Bir satır CSS, düğmeyi sayfadan kaldırır,
+and another bends the whole page around you. => bir başkası da bütün sayfayı çevrenize büker.
+When you look around, nothing on the page is sent again. => Çevrenize baktığınızda sayfadaki hiçbir şey yeniden yollanmaz.
+All that changes is one small record: where the camera is. => Değişen tek şey küçük bir kayıttır: kameranın yeri.
+So that is not a picture of a button, on a wall. => Yani bu, duvardaki bir düğme resmi değil.
+That is the button. => Düğmenin ta kendisi.
+
+# 21-migrate
+Same page, <i>any screen</i> => Aynı sayfa, <i>her ekran</i>
+desktop => masaüstü
+browser => tarayıcı
+phone => telefon
+the smallest get theirs compiled ahead => en küçüklere önceden derlenmiş hali gider
+UI for games, apps and gadgets. => Oyunlar, uygulamalar ve cihazlar için arayüz.
+Every frame of this film is a page drawn by Ruin. => Bu filmin her karesi, Ruin’in çizdiği bir sayfadır.
+And the same page goes almost anywhere: => Ve aynı sayfa neredeyse her yere gider:
+to desktops, browsers, phones, game engines… => masaüstlerine, tarayıcılara, telefonlara, oyun motorlarına…
+even a Game Boy Advance. => hatta bir Game Boy Advance’e.
+Hold on. => Bir dakika.
+This film… there is no video! => Bu film… ortada video yok!
+Ruin is drawing it, right now, as you watch! => Ruin onu çiziyor, tam şu anda, siz izlerken!
+Extraordinary. => Olağanüstü.

@@ -1,0 +1,30 @@
+[package]
+name = "voyages-vita"
+description = "The voyages as a program for the PS Vita"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[workspace]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+voyages = { path = ".." }
+# The releases from 0.39 on only compile for 64-bit machines.
+sdl2 = { version = "0.38.1", features = ["use-pkgconfig"] }
+
+[lints]
+workspace = true
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[package.metadata.vita]
+title_id = "RUIN00001"
+title_name = "Where to?"
+build_std = "std,panic_abort"

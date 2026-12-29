@@ -1,0 +1,55 @@
+<!-- The night market: three stalls to go between with L and R, what each sells, and the picked one's picture. `lib.rs` puts
+     the stalls' things in the rows. -->
+<style>
+  body { margin: 0; width: 480px; height: 272px; position: relative; color: #ece6d2; background: linear-gradient(#1a1030, #34204a 70%, #5a2f4e);
+    font: 500 13px/17px Inter }
+  .top { position: absolute; left: 0; top: 0; width: 480px; height: 34px; background: #120a24 }
+  .key { position: absolute; top: 9px; width: 22px; height: 16px; border-radius: 5px; background: #3c2c5c; color: #cdbfe8;
+    font: 700 11px/16px Inter; text-align: center }
+  .tab { position: absolute; top: 7px; width: 70px; font: 600 14px/20px Inter; color: #9a88bd; text-align: center; transition: color .15s }
+  .tab.on { color: #ffd27a }
+  #mark { position: absolute; left: 46px; top: 30px; width: 50px; height: 4px; border-radius: 2px; background: #ffd27a; transition: translate .18s }
+  .at1 #mark { translate: 70px 0 }
+  .at2 #mark { translate: 140px 0 }
+  .coins { position: absolute; right: 14px; top: 8px; height: 18px; display: flex; align-items: center; gap: 6px; font: 700 14px/18px Inter }
+  .coin { width: 12px; height: 12px; border-radius: 6px; background: #f5b544; border: 2px solid #c98a22; box-sizing: border-box }
+  .rows { position: absolute; left: 12px; top: 44px; width: 246px; display: flex; flex-direction: column; gap: 6px }
+  .row { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border: 0; border-radius: 9px;
+    background: #2b1b44; color: #ece6d2; font: 600 15px/20px Inter; outline: none }
+  .row:focus { background: #f5b544; color: #231500 }
+  .price { font: 700 14px/20px Inter; color: #ffd27a }
+  .row.yours .price { color: #8fd8a0 }
+  .row:focus .price { color: #231500 }
+  .card { position: absolute; left: 270px; top: 44px; width: 198px; height: 170px; border-radius: 12px; background: #22143a;
+    box-shadow: 0 4px 10px rgb(10 4 24 / .5) }
+  .glow { position: absolute; left: 49px; top: 8px; width: 100px; height: 100px; background: radial-gradient(rgb(245 181 68 / .38), rgb(245 181 68 / 0) 68%) }
+  .art { position: absolute; left: 59px; top: 16px; width: 80px; height: 80px; opacity: 0; scale: .7; transition: opacity .12s, scale .2s ease-out }
+  .art.on { opacity: 1; scale: 1 }
+  .art.got { scale: 1.15 }
+  #about { position: absolute; left: 14px; top: 110px; width: 170px; height: 52px; margin: 0; color: #cdbfe8 }
+  .foot { position: absolute; left: 14px; top: 226px; width: 452px; height: 32px; display: flex; align-items: center; justify-content: space-between }
+  #says { font: 500 13px/18px Inter; color: #cdbfe8 }
+  .do { display: flex; align-items: center; gap: 8px; font: 700 14px/20px Inter; transition: opacity .15s }
+  .do.done { opacity: .35 }
+  .cross { width: 22px; height: 22px }
+</style>
+<body id="body">
+  <div class="top">
+    <div class="key" style="left: 14px">L</div>
+    <div class="tab on" id="tab0" style="left: 36px">Food</div><div class="tab" id="tab1" style="left: 106px">Gear</div><div class="tab" id="tab2" style="left: 176px">Charms</div>
+    <div class="key" style="left: 252px">R</div>
+    <div id="mark"></div>
+    <div class="coins"><div class="coin"></div><div id="coins">200</div></div>
+  </div>
+  <div class="rows">
+    <button class="row" id="row0"><div id="name0">-</div><div class="price" id="price0">-</div></button>
+    <button class="row" id="row1"><div id="name1">-</div><div class="price" id="price1">-</div></button>
+    <button class="row" id="row2"><div id="name2">-</div><div class="price" id="price2">-</div></button>
+    <button class="row" id="row3"><div id="name3">-</div><div class="price" id="price3">-</div></button>
+  </div>
+  <div class="card"><div class="glow"></div>{{art}}<p id="about">-</p></div>
+  <div class="foot">
+    <div id="says">The lanterns are lit, and everyone's selling.</div>
+    <div class="do" id="buy"><svg class="cross" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="#120a24"/><path d="M7 7l8 8M15 7l-8 8" stroke="#8fb4ff" stroke-width="2" stroke-linecap="round"/></svg><div>Buy</div></div>
+  </div>
+</body>

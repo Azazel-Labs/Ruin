@@ -1,0 +1,1 @@
+Ruin runs on Linux phones, with Phosh and Plasma Mobile: in the phone's look, with its own keyboard, and with an icon among its apps through the new `window::Options::app_id`. The sample is a garden's diary ([examples/linux-phone](examples/linux-phone/README.md)). It runs on virtual phones, and hasn't run on a real one yet.

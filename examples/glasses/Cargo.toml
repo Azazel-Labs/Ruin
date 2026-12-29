@@ -1,0 +1,56 @@
+[package]
+name = "stargazer"
+description = "A guide to the constellations written in HTML and CSS, compiled ahead of time for smart glasses"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Ruin's crates never depend on it.
+[workspace]
+resolver = "3"
+
+[lib]
+# A module for wasm-bindgen to wrap (`cdylib`), and a library for the checks in tests/.
+crate-type = ["cdylib", "rlib"]
+test = false
+doctest = false
+
+[features]
+# For the Even Realities G2. Without it, it's for Meta Ray-Ban Display.
+g2 = []
+
+[dependencies]
+ruin-small = { path = "../small/core" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The `wasm-bindgen` tool has to be of the same version.
+wasm-bindgen = "=0.2.130"
+
+[build-dependencies]
+ruin-small-bake = { path = "../small/bake" }
+
+[dev-dependencies]
+ruin-small-bake = { path = "../small/bake" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# What the glasses or the phone download: small.
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+
+# Drawing the letters is most of the page compiler's work. The rest of it, and Ruin, can stay as they are.
+[profile.dev.package.ruin-small-bake]
+opt-level = 3
+[profile.release.package.ruin-small-bake]
+opt-level = 3
+# These two draw every frame of the checks twice.
+[profile.dev.package.ruin-small]
+opt-level = 1
+[profile.dev.package.stargazer]
+opt-level = 1

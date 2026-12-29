@@ -1,0 +1,3 @@
+In Godot, a handler and a function get your own values back: an int is an int, no longer a float, and `buy(item)` gets the Dictionary that you gave `set_data`, no longer a copy. So `shop.erase(item)` and `names[item.id]` work. `get_data` returns your own Array or Dictionary too: call `duplicate()` where you change it and mean a copy. In a function that divides, `gold / 2` is now a whole number when `gold` is an int: write `gold / 2.0`.
+
+<!-- upgrade: about files gd: in Godot, a handler or function that a page calls gets your own int, Array and Dictionary now, no float and no copy: write `gold / 2.0` where it divides, and call `duplicate()` on what `get_data` returns before changing it -->

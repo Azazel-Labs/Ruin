@@ -1,0 +1,268 @@
+/* What the scenes look like in another language. The part named "scenes" goes to each of them, then the language's own, then
+   those of the scene: "* 4-words" in every language, "ar 4-words" in one, "de,pl 4-words" in some. The player's own page takes the language's.
+
+   LANG.ttf has the letters LANG.txt uses, latin.ttf Inter's for the fonts that have none, and names.ttf those of the
+   languages' own names, for a menu of them. They're parts of Inter and Noto Sans (OFL.txt).
+
+   Arabic is in isolates, U+2067 to U+2069, which run it from right to left in a page that doesn't. */
+
+/* == scenes == */
+/* Two lines, where the English takes one. */
+.say span { box-sizing: border-box; max-width: 820px; font-size: 26px; line-height: 32px; text-align: center; text-wrap: balance; }
+
+/* == zh-Hans == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/zh-Hans.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == zh-Hant == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/zh-Hant.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ja == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ja.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ko == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ko.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == hi == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/hi.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+
+/* == ru == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ru.ttf); }
+body, code { font-family: Words, Inter; }
+
+/* == vi == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/vi.ttf); }
+body, code { font-family: Words, Inter; }
+
+/* == ar == */
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/ar.ttf); }
+@font-face { font-family: Words; font-weight: 400 900; src: url(words/latin.ttf); unicode-range: U+20-7E, U+B7, U+D7, U+2212; }
+body, code { font-family: Words, Inter; }
+h1, .fill p, .live p { direction: rtl; }
+
+/* == fr == */
+.stop b { font-size: 19px; white-space: nowrap; }
+
+/* == ja,zh-Hans,zh-Hant 0-button == */
+.title h1 span { margin-left: 0; margin-right: 0; }
+
+/* == hi,ja,ko,zh-Hans,zh-Hant 0-button == */
+.title h1 { line-height: 1.15; }
+
+/* == * 2-family == */
+.bubble { padding: 7px 9px 9px; font-size: 19px; }
+
+/* == de,id,vi 2-family == */
+.bubble { font-size: 17px; }
+
+/* == es,fr 2-family == */
+.label { left: 300px; width: 680px; }
+
+/* == de,pt-BR,tr,vi 2-family == */
+.lost { font-size: 18px; }
+
+/* == vi 3-dress == */
+.title.on .body { font-size: 30px; white-space: nowrap; }
+
+/* == it,ru 3-rules == */
+.font { font-size: 27px; }
+
+/* == vi 4-territory == */
+.title .body { font-size: 31px; white-space: nowrap; }
+
+/* == pl 4-territory == */
+.rule b { font-size: 23px; white-space: nowrap; }
+
+/* == ar,de,fr,id,ru,vi 4-flex == */
+.one .it { padding: 0 8px; font-size: 28px; white-space: nowrap; }
+
+/* == de,it,ja,pl,ru,tr,vi 4-grid == */
+.plan b { min-width: 0; font-size: 20px; white-space: nowrap; }
+
+/* == * 4-keep == */
+.fits { margin-left: -130px; font-size: 23px; white-space: nowrap; }
+
+/* == de,fr,it,ru,tr 4-keep == */
+@keyframes more { to { width: 126px; } }
+
+/* == es,pt-BR 4-keep == */
+@keyframes more { to { width: 150px; } }
+
+/* == hi,id,ja,ko,vi,zh-Hans,zh-Hant 4-keep == */
+@keyframes more { to { width: 80px; } }
+
+/* == de,es,fr,id,it,ja,pl,pt-BR,ru,tr,vi 4-letters == */
+.kept { font-size: 29px; }
+
+/* == de,es,fr,hi,id,it,ja,ko,pl,pt-BR,ru,tr,vi 4-words == */
+/* The same row, on the same line, only smaller. */
+.mix { left: -400px; width: 2080px; transform: scale(.72); transform-origin: 1040px 168px; }
+
+/* == de,ru 4-words == */
+.fill { font-size: 52px; }
+
+/* == pl 4-words == */
+.fill { font-size: 56px; letter-spacing: -.035em; }
+
+/* == ar 4-words == */
+.mix { direction: rtl; }
+.mix span:last-child { margin: 0 44px 0 0 !important; }
+.hop { animation-name: hop-left; }
+@keyframes hop-left { 0% { translate: -640px -84px; scale: .6; opacity: 0 } 9.33% { translate: -640px -84px; scale: 1.05; opacity: 1 } 20%, 50% { translate: -640px -84px; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .4, 1) } 73.33% { translate: -200px -40px; scale: .96; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .6, 1) } 90% { translate: 0 0; scale: 1.06; opacity: 1 } 100% { translate: 0 0; scale: 1; opacity: 1 } }
+.edge { left: 295px; }
+.edge + .tab { left: 90px !important; }
+.pic { float: right; margin-left: 24px; }
+@keyframes come { to { width: 190px; } }
+
+/* == vi 5-queue == */
+.title .body { font-size: 31px; white-space: nowrap; }
+
+/* == es,fr 5-queue == */
+.tip2 .body { font-size: 16px; white-space: nowrap; }
+.portrait .try .t { font-size: 13px; padding-left: 0; padding-right: 0; }
+
+/* == * 5-queue == */
+.portrait .family span { padding: 4px 6px 5px; font-size: 15px; white-space: nowrap; }
+
+/* == de,fr,id,pl,ru 5-queue == */
+.portrait .family span { font-size: 13px; }
+
+/* == pl 6-press == */
+.head { font-size: 44px; }
+
+/* == id,pl,pt-BR 6-press == */
+.cmd small { font-size: 16px; letter-spacing: -.02em; white-space: nowrap; }
+
+/* == fr,pl,pt-BR,ru 7-mirror == */
+.list b { font-size: 13px; letter-spacing: 0; white-space: nowrap; }
+
+/* == ar,id,ru,vi 7-mirror == */
+.list p { font-size: 16px; white-space: nowrap; }
+
+/* == id,ru 7-mirror == */
+.list p { gap: 8px; font-size: 14px; }
+
+/* == es,ru 7-parcel == */
+.slip b { font-size: 15px; letter-spacing: .02em; }
+
+/* == * 7-parcel == */
+.slip p { white-space: nowrap; }
+
+/* == pl,ru,vi 7-parcel == */
+.slip p { font-size: 24px; }
+.slip[style*="width: 330px"] { left: 90px !important; width: 390px !important; }
+
+/* == de,es,it,pt-BR,ru,tr,vi 9-cut == */
+.prog { font-size: 21px; white-space: nowrap; }
+
+/* == es 9-cut == */
+.prog { font-size: 18px; }
+
+/* == * 10-tables == */
+.num { white-space: nowrap; }
+.hd .cl, .hd .mv { font-size: 14px; letter-spacing: -.03em; }
+
+/* == es,id,ru,tr 8-pixels == */
+.how { font-size: 25px; }
+
+/* == de,es,fr,id,it,pl,pt-BR,ru,tr,vi 10-quads == */
+.rec div { font-size: 19px; }
+.rec small { font-size: 16px; }
+
+/* == id,ja,ru 14-emoji == */
+.size { left: 470px !important; }
+
+/* == id 10-tables == */
+.rw .kd { font-size: 17px; }
+
+/* == fr 10-tables == */
+.num { font-size: 16px; }
+
+/* == * 12-picture == */
+.lab { max-width: 540px; white-space: normal; }
+
+/* == vi 14-emoji == */
+.done p { font-size: 26px; white-space: nowrap; }
+
+/* == id,pl 14-field == */
+.far b { font-size: 21px; }
+
+/* == de,es,fr,id,pl,ru,tr,vi 14-join == */
+.rules p { font-size: 22px; }
+
+/* == * 15-tiles == */
+.way2 b { top: 13px; }
+.way2 span { right: 12px; top: 52px; font-size: 19px; line-height: 23px; }
+
+/* == de,es,fr,id,it,pl,pt-BR,tr,vi 16-window == */
+.pane { font-size: 32px; white-space: nowrap; }
+
+/* == de,es,fr,pt-BR,ru 16-world == */
+.sent p { font-size: 25px; }
+
+/* == * 18-wait == */
+.tab[style*="left: 1050px"] { left: auto !important; right: 18px; }
+
+/* == de,es,fr,id,it,pl,pt-BR,ru,tr,vi 18-wait == */
+.part { font-size: 26px; }
+
+/* == * 19-door == */
+.word[style*="left: 1090px"] { left: auto !important; right: 12px; }
+
+/* == fr,pl 19-door == */
+.no { left: 376px !important; }
+
+/* == fr 19-door == */
+.s1 .tab { font-size: 19px !important; }
+
+/* == vi 19-event == */
+.stampd { font-size: 34px; white-space: nowrap; }
+
+/* == ru 19-event == */
+.word[style*="left: 1010px"] { left: auto !important; right: 12px; }
+
+/* == it,pl,tr,vi 19-hush == */
+.card h3 { font-size: 18px; white-space: nowrap; }
+
+/* == es,ja,ru 19-names == */
+.line > em { font-size: 22px; }
+
+/* == ja,ru 19-post == */
+.bill em { font-size: 22px; }
+
+/* == tr,vi 19-post == */
+.bill i { font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+
+/* == de,id,it,ru,tr,vi 20-why == */
+.lab[style*="left: 1045px"] { left: auto !important; right: 12px; translate: none !important; }
+
+/* == fr 18-loop == */
+.state { font-size: 24px; white-space: nowrap; }
+
+/* == fr 19-change == */
+.state { font-size: 24px; white-space: nowrap; }
+
+/* == de,ru 18-switch == */
+.note b { font-size: 27px; }
+
+/* == vi player == */
+/* Its letters have marks over and under them. */
+h1 { line-height: 1.12; }
+
+/* == ar player == */
+h1, #words { letter-spacing: 0; }
+
+/* == hi player == */
+h1, #words { letter-spacing: 0; line-height: 1.25; }
+
+/* == id 12-moving == */
+.btn > b { font-size: 50px; } .btn.mini > b { font-size: 34px; }

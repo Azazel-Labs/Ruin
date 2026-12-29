@@ -1,0 +1,62 @@
+<style>
+  /* Boxes whose text changes have a width and height of their own, so that nothing around them is laid out again. */
+  body { margin: 0; width: 320px; height: 240px; display: flex; background: #efeae0; color: #22283a;
+    font: 600 15px/20px Inter; font-feature-settings: "calt" 0, "liga" 0 }
+  .marks { display: flex; flex-direction: column; gap: 5px; width: 202px; flex-shrink: 0; padding: 7px 0 0 8px }
+  .title { display: flex; justify-content: space-between; align-items: center; height: 24px; flex-shrink: 0;
+    padding: 0 10px 0 10px }
+  .name { font: 700 18px/24px Inter }
+  .hint { color: #7a7566; font: 500 12px/16px Inter }
+  .row { display: flex; flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; height: 46px;
+    flex-shrink: 0; padding: 0 8px; border: 2px solid #efeae0; border-radius: 9px }
+  .row:focus { background: #ffffff; border-color: #e0762c }
+  .line { display: flex; justify-content: space-between; align-items: center }
+  .mark { display: flex; justify-content: flex-end; width: 40px; height: 20px; flex-shrink: 0; font: 700 17px/20px Inter }
+  .bar { display: flex; gap: 2px }
+  .cell { width: 11px; height: 8px; border-radius: 2px; background: #d6cfbf }
+  .full { background: #2f8f83 }
+  .part { display: flex; justify-content: flex-end; width: 40px; height: 16px; flex-shrink: 0; color: #7a7566;
+    font: 500 12px/16px Inter }
+  /* The answer. */
+  .need { display: flex; flex-direction: column; align-items: center; flex-grow: 1; margin: 8px; padding: 10px 0 0 0;
+    border-radius: 12px; background: #22283a; color: #ffffff }
+  .says { display: flex; justify-content: center; width: 90px; height: 18px; flex-shrink: 0; color: #aab2c8;
+    font: 500 13px/18px Inter }
+  .goal { display: flex; align-items: center; gap: 8px; margin: 3px 0 12px 0 }
+  .arrow { color: #aab2c8; font: 600 22px/24px Inter }
+  .letter { display: flex; justify-content: center; align-items: center; width: 46px; height: 46px; flex-shrink: 0;
+    border-radius: 23px; background: #e0762c; font: 700 28px/34px Inter }
+  .number { display: flex; justify-content: center; width: 94px; height: 48px; flex-shrink: 0; font: 700 36px/48px Inter }
+  .verdict { display: flex; justify-content: center; align-items: center; width: 82px; height: 24px; flex-shrink: 0;
+    margin: 12px 0 0 0; border-radius: 12px; background: #2f8f83; font: 600 13px/18px Inter }
+  .bad { background: #b8433a }
+</style>
+<body>
+  <div class="marks">
+    <div class="title"><div class="name">Final grade</div><div class="hint">+ − weight</div></div>
+    <div class="row" id="work" tabindex="0">
+      <div class="line"><div>Homework</div><div class="mark" id="work_mark" data-also="0123456789–">–</div></div>
+      <div class="line"><div class="bar"><div class="cell" id="work1" data-alt="cell full"></div><div class="cell" id="work2" data-alt="cell full"></div><div class="cell" id="work3" data-alt="cell full"></div><div class="cell" id="work4" data-alt="cell full"></div><div class="cell" id="work5" data-alt="cell full"></div><div class="cell" id="work6" data-alt="cell full"></div><div class="cell" id="work7" data-alt="cell full"></div><div class="cell" id="work8" data-alt="cell full"></div><div class="cell" id="work9" data-alt="cell full"></div><div class="cell" id="work10" data-alt="cell full"></div></div><div class="part" id="work_part" data-also="0123456789%">20%</div></div>
+    </div>
+    <div class="row" id="quiz" tabindex="0">
+      <div class="line"><div>Quizzes</div><div class="mark" id="quiz_mark" data-also="0123456789–">–</div></div>
+      <div class="line"><div class="bar"><div class="cell" id="quiz1" data-alt="cell full"></div><div class="cell" id="quiz2" data-alt="cell full"></div><div class="cell" id="quiz3" data-alt="cell full"></div><div class="cell" id="quiz4" data-alt="cell full"></div><div class="cell" id="quiz5" data-alt="cell full"></div><div class="cell" id="quiz6" data-alt="cell full"></div><div class="cell" id="quiz7" data-alt="cell full"></div><div class="cell" id="quiz8" data-alt="cell full"></div><div class="cell" id="quiz9" data-alt="cell full"></div><div class="cell" id="quiz10" data-alt="cell full"></div></div><div class="part" id="quiz_part" data-also="0123456789%">20%</div></div>
+    </div>
+    <div class="row" id="half" tabindex="0">
+      <div class="line"><div>Midterm</div><div class="mark" id="half_mark" data-also="0123456789–">–</div></div>
+      <div class="line"><div class="bar"><div class="cell" id="half1" data-alt="cell full"></div><div class="cell" id="half2" data-alt="cell full"></div><div class="cell" id="half3" data-alt="cell full"></div><div class="cell" id="half4" data-alt="cell full"></div><div class="cell" id="half5" data-alt="cell full"></div><div class="cell" id="half6" data-alt="cell full"></div><div class="cell" id="half7" data-alt="cell full"></div><div class="cell" id="half8" data-alt="cell full"></div><div class="cell" id="half9" data-alt="cell full"></div><div class="cell" id="half10" data-alt="cell full"></div></div><div class="part" id="half_part" data-also="0123456789%">25%</div></div>
+    </div>
+    <div class="row" id="last" tabindex="0">
+      <div class="line"><div>Final</div><div class="mark" id="last_mark" data-also="0123456789–">–</div></div>
+      <div class="line"><div class="bar"><div class="cell" id="last1" data-alt="cell full"></div><div class="cell" id="last2" data-alt="cell full"></div><div class="cell" id="last3" data-alt="cell full"></div><div class="cell" id="last4" data-alt="cell full"></div><div class="cell" id="last5" data-alt="cell full"></div><div class="cell" id="last6" data-alt="cell full"></div><div class="cell" id="last7" data-alt="cell full"></div><div class="cell" id="last8" data-alt="cell full"></div><div class="cell" id="last9" data-alt="cell full"></div><div class="cell" id="last10" data-alt="cell full"></div></div><div class="part" id="last_part" data-also="0123456789%">35%</div></div>
+    </div>
+  </div>
+  <div class="need">
+    <div class="says" id="says" data-also="For a an That's">For a</div>
+    <div class="goal"><div class="arrow">‹</div><div class="letter" id="letter" data-also="ABCDF">B</div><div class="arrow">›</div></div>
+    <div class="says" id="with" data-also="you need with">you need</div>
+    <div class="number" id="number" data-also="0123456789">80</div>
+    <div class="says" id="on" data-also="on each the final on the rest overall">on each</div>
+    <div class="verdict" id="verdict" data-alt="verdict bad" data-also="Got it! Easy Doable Study! Too late Done">Doable</div>
+  </div>
+</body>

@@ -1,0 +1,1 @@
+Colors in between a BC1 to BC5 block's two are rounded to the nearest when the CPU decodes them, as Direct3D asks of GPUs, and so are pictures of 16 bits a channel. Both were up to one step of 255 too dark.

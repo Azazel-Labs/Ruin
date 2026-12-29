@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>text-indent moves the first line, and is inherited</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<style>.q{display:inline-block;width:50px;height:20px}</style>
+<div id="a" style="text-indent:30px;width:150px"><i class="q" id="a1"></i> <i class="q" id="a2"></i> <i class="q" id="a3"></i></div>
+<div id="c" style="text-indent:-20px;padding-left:20px"><i class="q" id="c1"></i><br><i class="q" id="c2"></i></div>
+<div id="e" style="text-indent:30px each-line"><i class="q" id="e1"></i><br><i class="q" id="e2"></i></div>
+<div id="g" style="text-indent:30px;text-align:center;width:200px"><i class="q" id="g1"></i></div>
+<div id="h" style="text-indent:30px;text-align:right;width:200px"><i class="q" id="h1"></i></div>
+</body>
+</html>

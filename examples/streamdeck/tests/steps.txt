@@ -1,0 +1,39 @@
+# What happens to the deck, for both tests and for the clip: seconds since it started, then a key that goes down or up,
+# or a picture. Keys are counted along the rows from the top left, as Elgato does.
+1.20 shot 1-start
+1.40 down 6
+1.55 up 6
+2.40 shot 2-wheel
+2.60 down 13
+2.75 up 13
+3.40 down 14
+3.55 up 14
+3.90 shot 3-flood
+4.40 shot 4-three
+6.10 shot 5-one
+7.50 shot 6-live
+8.00 down 7
+8.15 up 7
+9.00 down 12
+9.15 up 12
+9.40 shot 7-clip
+10.40 down 10
+10.55 up 10
+12.20 shot 8-muted
+12.60 down 10
+12.75 up 10
+13.60 down 5
+13.70 down 11
+13.75 up 5
+13.90 up 11
+15.00 shot 9-two-at-once
+15.40 down 14
+15.90 shot 10-hold
+16.60 up 14
+17.80 shot 11-bye
+19.80 down 11
+19.95 up 11
+20.50 down 13
+20.65 up 13
+21.20 shot 12-off
+21.60 end

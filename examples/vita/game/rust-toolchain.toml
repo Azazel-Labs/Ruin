@@ -1,0 +1,5 @@
+# Rust's standard library for the console is built with the program, which only a nightly Rust lets `cargo vita` do. This
+# is the last one of Rust 1.100, so a new Rust can't change that by itself.
+[toolchain]
+channel = "nightly-2026-09-26"
+components = ["rust-src", "clippy"]

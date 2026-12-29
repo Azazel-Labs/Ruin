@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stargazer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A guide to five constellations">
+<!-- Meta's glasses know a page that's made for them by this. -->
+<meta name="mrbd-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<style>
+  /* Black is clear on the glasses. */
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden }
+  body { display: grid; place-items: center }
+  /* The page has 600 by 600 pixels, and gets smaller where there's less room. */
+  canvas { width: min(100vw, 100vh); height: min(100vw, 100vh); max-width: 600px; max-height: 600px; outline: none }
+  #says { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+</style>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<canvas id="screen" width="600" height="600" tabindex="0" role="application" aria-label="Stargazer" aria-describedby="says"></canvas>
+<div id="says" aria-live="polite"></div>
+</body>
+</html>

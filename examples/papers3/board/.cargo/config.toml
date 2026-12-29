@@ -1,0 +1,10 @@
+[build]
+target = "xtensa-esp32s3-none-elf"
+
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --monitor --chip esp32s3"
+rustflags = ["-Clink-arg=-nostartfiles", "-Clink-arg=-Tlinkall.x"]
+
+[unstable]
+# Rust has no library ready made for this chip.
+build-std = ["alloc", "core"]
