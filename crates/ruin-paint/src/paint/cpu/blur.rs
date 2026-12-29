@@ -29,14 +29,7 @@ impl Raster {
         let w = self.w;
         // Each pass writes every pixel it reads after, so `across` needn't be cleared first.
         let (mut across, across_written) = self.scratch();
-        // Each pixel takes the taps inside `from`, in order, as the rest read transparent pixels and add nothing; a
-        // column's are rows of `across` added a row at a time, which reads it in order.
-        let taps = |at: usize, lo: usize, hi: usize| {
-            let first = (at as i32 - r).max(lo as i32);
-            let end = (at as i32 + r + 1).min(hi as i32);
-            let k = (first - (at as i32 - r)) as usize;
-            (first.max(0) as usize..end.max(first) as usize, k)
-        };
+        let r = r as usize;
         // Rows are blurred apart from one another, on the renderer's threads when there's enough to share: each
         // row's sums are the same however they're split. A small blur (a badge's shadow) stays on this thread, as
         // handing it out costs more than it saves.
@@ -44,26 +37,36 @@ impl Raster {
         let row = wide * weights.len().min(from.x1 - from.x0);
         let pool = self.pool_for(row * (from.y1 - from.y0));
         let jobs = threads(&pool);
-        let mut workers = vec![(); jobs.threads().max(1)];
+        // Each thread's row of `px`, transparent outside `from`, as far as the blur reaches past `to`: whole, or its alpha
+        // alone.
+        let mut workers = vec![(Vec::<[f32; 4]>::new(), Vec::<f32>::new()); jobs.threads().max(1)];
         let mut rows: Vec<&mut [[f32; 4]]> = across[from.y0 * w..from.y1 * w].chunks_mut(w).collect();
         crate::jobs::split(
             jobs,
             &mut rows,
             &mut workers,
             (BLUR_RUN / row).max(1),
-            |_, start, run| {
+            |(whole, alpha), start, run| {
                 for (j, out) in run.iter_mut().enumerate() {
                     let y = from.y0 + start + j;
-                    let row = &px[y * w..(y + 1) * w];
-                    for x in to.x0..to.x1 {
-                        let (from, k) = taps(x, from.x0, from.x1);
-                        let mut acc = [0.0f32; 4];
-                        for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
-                            for c in FIRST..4 {
-                                acc[c] += wt * s[c];
-                            }
+                    let out = &mut out[to.x0..to.x1];
+                    // What's near enough to matter, and where it goes in a row that starts `r` before `to`.
+                    let a = from.x0.max(to.x0.saturating_sub(r)).min(to.x1 + r);
+                    let b = from.x1.min(to.x1 + r).max(a);
+                    let near = &px[y * w + a..y * w + b];
+                    let at = a + r - to.x0;
+                    if FIRST == 3 {
+                        alpha.clear();
+                        alpha.resize(wide + 2 * r, 0.0);
+                        for (d, s) in alpha[at..].iter_mut().zip(near) {
+                            *d = s[3];
                         }
-                        out[x] = acc.map(|v| v / total);
+                        wide::blur_alpha(alpha, &weights, total, out);
+                    } else {
+                        whole.clear();
+                        whole.resize(wide + 2 * r, [0.0; 4]);
+                        whole[at..at + near.len()].copy_from_slice(near);
+                        wide::blur_across(whole, &weights, total, out);
                     }
                 }
             },
@@ -81,20 +84,12 @@ impl Raster {
             (BLUR_RUN / row).max(1),
             |_, start, run| {
                 for (j, row) in run.iter_mut().enumerate() {
-                    let (rows, k) = taps(to.y0 + start + j, from.y0, from.y1);
-                    let out = &mut row[to.x0..to.x1];
-                    out.fill([0.0; 4]);
-                    for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(rows) {
-                        let src = &across[sy * w + to.x0..sy * w + to.x1];
-                        for (d, s) in out.iter_mut().zip(src) {
-                            for c in FIRST..4 {
-                                d[c] += wt * s[c];
-                            }
-                        }
-                    }
-                    for d in out {
-                        *d = d.map(|v| v / total);
-                    }
+                    let y = to.y0 + start + j;
+                    // The rows in `from`, as the rest are transparent and add nothing.
+                    let (a, b) = (from.y0.max(y.saturating_sub(r)), from.y1.min(y + r + 1));
+                    let weights = if a < b { &weights[a + r - y..b + r - y] } else { &[] };
+                    let across = |i: usize| &across[(a + i) * w + to.x0..(a + i) * w + to.x1];
+                    wide::blur_down(across, weights, total, &mut row[to.x0..to.x1]);
                 }
             },
         );
@@ -279,6 +274,69 @@ impl Slide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A blur of several pixels at a time is each pixel's taps summed one after another, to the last bit, whatever part of
+    /// the page is read and worked out.
+    #[test]
+    fn blurs_are_each_pixels_taps() {
+        let mut seed = 11u32;
+        let mut below = |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) % n
+        };
+        let (w, h) = (90, 60);
+        for round in 0..60 {
+            let sigma = [0.4, 1.0, 2.3, 7.0, 15.0][round % 5];
+            let r = blur_reach(sigma) as usize;
+            let px: Vec<[f32; 4]> = (0..w * h)
+                .map(|_| {
+                    let a = below(256) as f32 / 255.0;
+                    [a * 0.3, a * below(256) as f32 / 255.0, a, a]
+                })
+                .collect();
+            let (x0, y0) = (below(70) as usize, below(50) as usize);
+            let from = Region {
+                x0,
+                y0,
+                x1: x0 + 1 + below((w - x0) as u32) as usize,
+                y1: y0 + 1 + below((h - y0) as u32) as usize,
+            };
+            let to = from.grown(below(r as u32 + 1) as f32, w, h);
+            let weights: Vec<f32> = (-(r as i32)..=r as i32).map(|i| blur_weight(i, sigma)).collect();
+            let total: f32 = weights.iter().sum();
+            // Sums the taps in `lo..hi` of a line `at` reads.
+            let sum = |p: usize, lo: usize, hi: usize, at: &dyn Fn(usize) -> [f32; 4]| {
+                let mut acc = [0.0f32; 4];
+                for (k, wt) in weights.iter().enumerate() {
+                    if (lo..hi).contains(&(p + k).wrapping_sub(r)) {
+                        let s = at(p + k - r);
+                        for c in 0..4 {
+                            acc[c] += wt * s[c];
+                        }
+                    }
+                }
+                acc.map(|v| v / total)
+            };
+            let mut across = vec![[0.0; 4]; w * h];
+            for y in from.y0..from.y1 {
+                for x in to.x0..to.x1 {
+                    across[y * w + x] = sum(x, from.x0, from.x1, &|x| px[y * w + x]);
+                }
+            }
+            let mut raster = Raster::default();
+            raster.start(w, h, Color::rgba(0.0, 0.0, 0.0, 0.0), Region::all(w, h));
+            let whole = raster.blurred::<0>((px.clone(), Default::default()), sigma, from, to).0;
+            let alpha = raster.blurred::<3>((px.clone(), Default::default()), sigma, from, to).0;
+            for y in to.y0..to.y1 {
+                for x in to.x0..to.x1 {
+                    let want = sum(y, from.y0, from.y1, &|y| across[y * w + x]);
+                    let i = y * w + x;
+                    assert_eq!(whole[i], want, "blur {sigma} at ({x}, {y}), {from:?} to {to:?}");
+                    assert_eq!(alpha[i], [0.0, 0.0, 0.0, want[3]], "alpha, blur {sigma} at ({x}, {y})");
+                }
+            }
+        }
+    }
 
     /// Sums that slide come to what the taps summed one by one do, however far the blur reaches, wherever they start.
     #[test]

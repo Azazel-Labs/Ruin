@@ -1141,12 +1141,14 @@ impl Raster {
                     cut: cut.as_ref(),
                     footprint,
                 };
-                self.paint_pixels(
-                    (y, inner, whole),
-                    runs.gaps(reg.x0, reg.x1),
-                    &f,
-                    (paint, g, gradient_width),
-                );
+                let run = (inner.0.max(whole.0), inner.1.min(whole.1));
+                let (a, b) = self.gradient_run(y, run, (g, &f), reg.x1);
+                for (from, to) in [(reg.x0, a), (b, reg.x1)] {
+                    if from < to {
+                        let gaps = runs.gaps(from, to);
+                        self.paint_pixels((y, inner, whole), gaps, &f, (paint, g, gradient_width));
+                    }
+                }
                 continue;
             }
             for x in runs.gaps(reg.x0, reg.x1) {
@@ -1209,8 +1211,20 @@ impl Raster {
         let spaced = tile.has_gaps();
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let direct = texel_for_pixel(&xf, &s, tile, [reg.x1, reg.y1]);
+        let mut rows = match cut.is_none() && joins == [false; 4] {
+            true => rows::ImageRows::new(self, &xf, (rgba, &s, tile, tint), direct, reg),
+            false => None,
+        };
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            // The pixels the shape and the clips cover whole, where they're drawn together.
+            let (a, b) = match &mut rows {
+                Some(rows) => {
+                    let (inner, whole) = (interior(shape, &xf, y, reg), self.clip_interior(y, reg));
+                    rows.draw(self, &xf, y, (inner.0.max(whole.0), inner.1.min(whole.1)), reg)
+                }
+                None => (reg.x1, reg.x1),
+            };
+            for x in (reg.x0..a).chain(b..reg.x1) {
                 if xf.persp.is_some() {
                     footprint = tile_footprint(xf.axes(x, y));
                 }
@@ -1344,6 +1358,11 @@ impl Raster {
                 (a, b) if a < b => (a, b),
                 _ => (reg.x1, reg.x1),
             };
+            let shadow = (shape, sigma, clip_out);
+            if self.shadow_run((y, reg.x0..a, reg), shadow, c, |v, cut| v * (1.0 - cut)) {
+                self.shadow_run((y, b..reg.x1, reg), shadow, c, |v, cut| v * (1.0 - cut));
+                continue;
+            }
             for x in (reg.x0..a).chain(b..reg.x1) {
                 let outside = 1.0 - coverage(clip_out, &xf, x, y);
                 if outside <= 0.0 {
@@ -1364,7 +1383,17 @@ impl Raster {
         };
         let xf = self.xf();
         let c = self.space.ink(premul(color));
+        let cover = |v: f32, inside: f32| {
+            if 1.0 - v >= INSET_CLEAR {
+                (1.0 - v) * inside
+            } else {
+                0.0
+            }
+        };
         for y in reg.y0..reg.y1 {
+            if self.shadow_run((y, reg.x0..reg.x1, reg), (hole, sigma, shape), c, cover) {
+                continue;
+            }
             for x in reg.x0..reg.x1 {
                 let inside = coverage(shape, &xf, x, y);
                 if inside <= 0.0 {

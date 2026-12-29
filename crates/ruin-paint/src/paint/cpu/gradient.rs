@@ -88,7 +88,7 @@ pub(crate) struct Prepared<'a> {
 pub(crate) struct Gradient<'a> {
     pub(crate) shape: Shape,
     tile: Option<Tile>,
-    ramp: smallvec::SmallVec<[Ramp; 8]>,
+    pub(super) ramp: smallvec::SmallVec<[Ramp; 8]>,
     stops: &'a [Stop],
     repeat: bool,
 }
@@ -117,9 +117,9 @@ pub(crate) enum Shape {
 /// A stop, premultiplied, and how much its color changes for each unit of `t` up to the next stop.
 #[derive(Clone, Copy)]
 pub(crate) struct Ramp {
-    offset: f32,
-    color: [f32; 4],
-    slope: [f32; 4],
+    pub(super) offset: f32,
+    pub(super) color: [f32; 4],
+    pub(super) slope: [f32; 4],
 }
 
 impl<'a> Prepared<'a> {
@@ -237,6 +237,11 @@ impl<'a> Prepared<'a> {
 }
 
 impl Gradient<'_> {
+    /// Whether its color is its stops' at `t` alone: it has some, doesn't repeat, and has no tile.
+    pub(crate) fn is_plain(&self) -> bool {
+        !self.repeat && self.tile.is_none() && !self.ramp.is_empty()
+    }
+
     /// [`Prepared::at`] local point `p`, whose `t` `t_at` finds as the gradient's shape does: for a loop over
     /// pixels made for one shape.
     pub(crate) fn color(&self, p: [f32; 2], width: f32, t_at: impl Fn(f32, f32) -> f32) -> [f32; 4] {
