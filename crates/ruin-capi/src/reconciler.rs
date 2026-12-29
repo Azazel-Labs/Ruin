@@ -123,7 +123,12 @@ fn told(change: ruin::Change) -> RuinChange {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, returns(owned), free_before(doc))]
+#[cfg_attr(
+    abi,
+    returns(owned),
+    free_before(doc),
+    element(no = "the reconciler builds in it, with a handle of its own")
+)]
 pub unsafe extern "C" fn ruin_reconciler_new(doc: *mut RuinDocument, root: RuinNode) -> *mut RuinReconciler {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

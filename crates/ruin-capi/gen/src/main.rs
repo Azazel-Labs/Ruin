@@ -1,5 +1,5 @@
 //! `cargo run -p ruin-capi-gen` writes `crates/ruin-capi/include/ruin.h` and the API's description for generators,
-//! `ruin.abi.json` beside it, from ruin-capi's sources; the bindings of C# (`crates/ruin-capi/bindings/csharp/Ruin.g.cs`)
+//! `ruin.abi.json` beside it, from ruin-capi's sources; the bindings of C# (`crates/ruin-capi/bindings/csharp/Ruin.g.cs` and `Element.g.cs`)
 //! and LuaJIT (`bindings/lua/ruin_native.lua`) from that description; and the HLSL math of the paint and effect
 //! shaders, `crates/ruin-capi/shaders/ruin_paint.hlsl` and `ruin_fx.hlsl`, and 3D views' whole shader,
 //! `ruin_view3d.hlsl`, from their WGSL.

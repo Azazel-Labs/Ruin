@@ -98,6 +98,7 @@ pub unsafe extern "C" fn ruin_document_take_cue(doc: *mut RuinDocument, out: *mu
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_restart_animations(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

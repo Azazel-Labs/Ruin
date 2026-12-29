@@ -277,7 +277,7 @@ public sealed unsafe class PainterTests
                 Frame(doc);
                 Compare(doc, "a 3D view", $"faded-{samples}", failures, offPerThousand);
                 yield return null;
-                doc.SetAttribute(doc.Element("stage"), "style", "width:300px;height:400px");
+                doc.Element("stage").SetAttribute("style", "width:300px;height:400px");
                 Frame(doc);
                 Compare(doc, "a 3D view", $"resized-{samples}", failures, offPerThousand);
             }
@@ -419,7 +419,7 @@ public sealed unsafe class PainterTests
     // On and off the button, whose colors move.
     void Hover(Document doc, int frame)
     {
-        RuinRect play = doc.ElementRect(doc.Element("play"));
+        RuinRect play = doc.Element("play").Rect;
         doc.PointerMove(play.x + 5, frame % 2 == 0 ? play.y + 5 : Height - 5);
         doc.SetTime(Clock + frame * 0.02);
         doc.Update(Width, Height, 1);

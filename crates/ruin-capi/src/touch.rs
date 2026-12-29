@@ -279,6 +279,7 @@ pub unsafe extern "C" fn ruin_document_touch_place(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_touch_place(
     doc: *mut RuinDocument,
     node: RuinNode,

@@ -46,7 +46,7 @@ pub struct RuinEffectParam {
 /// # Safety
 /// `doc` is live and exclusive; the string views are readable for this call.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, values(kind = RuinEffectKind))]
+#[cfg_attr(abi, values(kind = RuinEffectKind), element(method))]
 pub unsafe extern "C" fn ruin_document_set_effect_input(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -94,6 +94,7 @@ pub unsafe extern "C" fn ruin_document_set_effect_input(
 /// # Safety
 /// `doc` is live and exclusive; the string views are readable for this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_clear_effect_input(
     doc: *mut RuinDocument,
     node: RuinNode,

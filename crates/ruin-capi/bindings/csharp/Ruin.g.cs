@@ -4806,6 +4806,14 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_last_status();
 
+        /// <summary>
+        /// Forgets the last failure on this thread, so `ruin_last_status` is `RUIN_OK` until a call fails. For telling a
+        /// failure from an answer that looks like one: call this, then what may fail, and when that gives `false`, 0 or an empty
+        /// string, ask `ruin_last_status` which it was.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void ruin_clear_last_error();
+
         // records -------------------------------------------------------------------------------------------------
         //
         // The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.
@@ -7682,6 +7690,17 @@ namespace Ruin
         public static extern RuinStatus ruin_document_drop_template(RuinDocument* doc, ulong source);
 
         /// <summary>
+        /// Whether `node` is in the document still: false once it has been removed, by whatever did it, and for `RUIN_NO_NODE`.
+        /// A removed node's number is never another node's.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_contains(RuinDocument* doc, ulong node);
+
+        /// <summary>
         /// The node `node` is in, or `RUIN_NO_NODE` for the document node (and when it fails).
         ///
         /// Safety:
@@ -7756,6 +7775,18 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinChange ruin_document_set_class_id(RuinDocument* doc, ulong node, RuinClass class_id, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// Whether an element has class `name`: false for a class it doesn't have, and when it fails, which `ruin_last_error`
+        /// says. For asking again and again, register the class with `ruin_document_class` and use
+        /// `ruin_document_has_class_id`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `name` is readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_has_class(RuinDocument* doc, ulong node, RuinStr name);
 
         /// <summary>
         /// Reads whether an element has a registered class. On success, writes the result to `out_present` if it

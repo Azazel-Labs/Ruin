@@ -211,6 +211,7 @@ RuinStr ruin_version(void);
 RuinStr ruin_build(void);
 RuinStr ruin_last_error(void);
 RuinStatus ruin_last_status(void);
+void ruin_clear_last_error(void);
 
 struct RuinInstance {
     float rect[4];
@@ -538,6 +539,7 @@ RuinNode ruin_document_insert_clone(RuinDocument *doc, RuinNode node, RuinNode p
 RuinTemplate ruin_document_template(RuinDocument *doc, RuinStr html);
 RuinNode ruin_document_insert_template(RuinDocument *doc, RuinTemplate source, RuinNode parent, RuinNode before);
 RuinStatus ruin_document_drop_template(RuinDocument *doc, RuinTemplate source);
+bool ruin_document_contains(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_parent(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_first_child(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_next_sibling(RuinDocument *doc, RuinNode node);
@@ -550,6 +552,7 @@ struct RuinClass {
 };
 RuinClass ruin_document_class(RuinDocument *doc, RuinStr name);
 RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
+bool ruin_document_has_class(RuinDocument *doc, RuinNode node, RuinStr name);
 RuinStatus ruin_document_has_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool *out_present);
 RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 

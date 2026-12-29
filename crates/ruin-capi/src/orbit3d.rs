@@ -11,6 +11,8 @@
 //! }
 //! ```
 
+#![cfg_attr(abi, element(no = "a 3D view has a type of its own, made from its element"))]
+
 use ruin::Change;
 use ruin::view3d::Orbit;
 use ruin::view3d::show::CubeSide;

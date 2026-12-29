@@ -17,6 +17,10 @@
 #![cfg_attr(abi, values(RuinShape3dKind = RUIN_SHAPE3D_*))]
 #![cfg_attr(abi, values(RuinSceneLayer = RUIN_SCENE_OWN RUIN_SCENE_OVERRIDES RUIN_SCENE_HOVER RUIN_SCENE_ACTIVE))]
 #![cfg_attr(abi, flags(RuinSceneStates = RUIN_SCENE_HOVERED RUIN_SCENE_PRESSED))]
+#![cfg_attr(
+    abi,
+    element(no = "a scene in a 3D view has a type of its own, made from the view's element")
+)]
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, put, slice, utf8, with_change, with_status};

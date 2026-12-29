@@ -94,9 +94,9 @@ public sealed class PanelDemo : MonoBehaviour
         }
         foreach ((string id, _, _) in Parcels)
         {
-            doc.SetClass(doc.Element(id), "up", id == up);
+            doc.Element(id).SetClass("up", id == up);
         }
-        doc.SetText(doc.Element("says"), up == "" ? "Pick one" : "Going up");
+        doc.Element("says").Text = up == "" ? "Pick one" : "Going up";
     }
 
     void Update()

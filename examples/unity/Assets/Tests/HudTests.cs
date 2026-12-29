@@ -52,13 +52,13 @@ public sealed unsafe class HudTests
         }
     }
 
-    ulong Element(string id) => overlay.Document.Element(id);
+    Element Element(string id) => overlay.Document.Element(id);
 
     string Name => overlay.Document.Value(Element("name"));
 
-    string Clicks => overlay.Document.TextContent(Element("clicks"));
+    string Clicks => Element("clicks").Text;
 
-    ulong Focused => RuinNative.ruin_document_focused(overlay.Document.Raw, 1);
+    Element Focused => overlay.Document.Element(RuinNative.ruin_document_focused(overlay.Document.Raw, 1));
 
     float LogScroll
     {
@@ -409,7 +409,7 @@ public sealed unsafe class HudTests
             });
             yield return null;
             yield return null;
-            string Gold() => over.Document.TextContent(over.Document.Element("gold"));
+            string Gold() => over.Document.Element("gold").Text;
             Assert.AreEqual("40 g", Gold());
             hand = new VirtualInput(over);
             hand.Click("buy");

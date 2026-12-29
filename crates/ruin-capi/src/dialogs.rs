@@ -21,6 +21,7 @@ fn maybe(d: &RuinDocument, node: RuinNode) -> Result<Option<NodeId>, Fail> {
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_show_modal(doc: *mut RuinDocument, user: u32, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -38,6 +39,7 @@ pub unsafe extern "C" fn ruin_document_show_modal(doc: *mut RuinDocument, user: 
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_show_dialog(doc: *mut RuinDocument, user: u32, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -55,7 +57,7 @@ pub unsafe extern "C" fn ruin_document_show_dialog(doc: *mut RuinDocument, user:
 ///
 /// `doc` is null or a live document; `value` is readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, optional(value))]
+#[cfg_attr(abi, optional(value), element(method))]
 pub unsafe extern "C" fn ruin_document_close_dialog(
     doc: *mut RuinDocument,
     user: u32,
@@ -83,6 +85,7 @@ pub unsafe extern "C" fn ruin_document_close_dialog(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_dialog_return_value(doc: *mut RuinDocument, node: RuinNode) -> RuinStr {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -100,6 +103,7 @@ pub unsafe extern "C" fn ruin_document_dialog_return_value(doc: *mut RuinDocumen
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_is_modal(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -119,6 +123,7 @@ pub unsafe extern "C" fn ruin_document_is_modal(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(invoker), element(method))]
 pub unsafe extern "C" fn ruin_document_show_popover(
     doc: *mut RuinDocument,
     user: u32,
@@ -140,6 +145,7 @@ pub unsafe extern "C" fn ruin_document_show_popover(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_hide_popover(doc: *mut RuinDocument, user: u32, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -157,6 +163,7 @@ pub unsafe extern "C" fn ruin_document_hide_popover(doc: *mut RuinDocument, user
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(invoker), element(method))]
 pub unsafe extern "C" fn ruin_document_toggle_popover(
     doc: *mut RuinDocument,
     user: u32,
@@ -178,6 +185,7 @@ pub unsafe extern "C" fn ruin_document_toggle_popover(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_is_popover_open(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

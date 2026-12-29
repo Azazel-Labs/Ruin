@@ -319,6 +319,8 @@ namespace Ruin
 
         public void Dispose() => handle.Dispose();
 
+        internal bool IsDisposed => handle.IsClosed;
+
         /// <summary>Every problem found in the page's markup and CSS, as text: empty when there are none.</summary>
         public string Diagnostics => Keep(RuinNative.ruin_document_diagnostics(Raw).ToString());
 
@@ -378,15 +380,24 @@ namespace Ruin
         /// </summary>
         public bool MovesEachFrame => NextFrameAt <= time;
 
-        /// <summary>The element whose <c>id</c> is <paramref name="id"/>, or <c>RUIN_NO_NODE</c>.</summary>
-        public ulong Element(string id)
+        /// <summary>
+        /// The element whose <c>id</c> is <paramref name="id"/>: <c>doc.Element("play").Text = "Go"</c>. When there's none,
+        /// its <see cref="Ruin.Element.Exists"/> is false, its number is <c>RUIN_NO_NODE</c>, and all else asked of it throws, naming the <c>id</c>.
+        /// </summary>
+        public Element Element(string id)
         {
             var bytes = Utf8.Bytes(id);
             fixed (byte* p = bytes)
             {
-                return Keep(RuinNative.ruin_document_element(Raw, Utf8.View(p, bytes)));
+                return new Element(this, Keep(RuinNative.ruin_document_element(Raw, Utf8.View(p, bytes))), id, true);
             }
         }
+
+        /// <summary>The element whose number is <paramref name="node"/>, from a call to <see cref="RuinNative"/>.</summary>
+        public Element Element(ulong node) => new Element(this, node, null, false);
+
+        /// <summary>The page's <c>body</c>.</summary>
+        public Element Body => new Element(this, Keep(RuinNative.ruin_document_body(Raw)), nameof(Body), false);
 
         /// <summary>Where an element is drawn in the last frame, in target pixels.</summary>
         public RuinRect ElementRect(ulong node)
@@ -515,17 +526,19 @@ namespace Ruin
         public void SetEventLog(bool on) =>
             RuinException.Check(Keep(RuinNative.ruin_document_set_event_log(Raw, on)), "ruin_document_set_event_log");
 
-        /// <summary>What input did since the last update, oldest first.</summary>
-        public RuinEvent[] Events()
+        /// <summary>
+        /// What input did since the last update, oldest first: each is a <c>RuinEvent</c>, and has the
+        /// <see cref="PageEvent.Element"/> it happened to.
+        /// </summary>
+        public PageEvent[] Events()
         {
             var doc = Raw;
-            var events = new RuinEvent[(int)RuinNative.ruin_document_event_count(doc)];
+            var events = new PageEvent[(int)RuinNative.ruin_document_event_count(doc)];
             for (int i = 0; i < events.Length; i++)
             {
-                fixed (RuinEvent* e = &events[i])
-                {
-                    RuinNative.ruin_document_event(doc, (nuint)i, e, (nuint)sizeof(RuinEvent));
-                }
+                RuinEvent e = default;
+                RuinNative.ruin_document_event(doc, (nuint)i, &e, (nuint)sizeof(RuinEvent));
+                events[i] = new PageEvent(this, e);
             }
             GC.KeepAlive(this);
             return events;

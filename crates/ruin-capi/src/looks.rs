@@ -196,6 +196,7 @@ pub unsafe extern "C" fn ruin_document_take_look_change(doc: *mut RuinDocument, 
 ///
 /// `doc` is null or a live document, and `out` null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_host_control(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -227,7 +228,7 @@ pub unsafe extern "C" fn ruin_document_host_control(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, values(phase = RuinPhase, button = RuinButton))]
+#[cfg_attr(abi, values(phase = RuinPhase, button = RuinButton), element(method))]
 pub unsafe extern "C" fn ruin_document_point_on(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -266,7 +267,7 @@ pub unsafe extern "C" fn ruin_document_point_on(
 ///
 /// `doc` is null or a live document; `rect` is null or readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, optional(rect))]
+#[cfg_attr(abi, optional(rect), element(method))]
 pub unsafe extern "C" fn ruin_document_place_control(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -300,6 +301,7 @@ pub unsafe extern "C" fn ruin_document_place_control(
 ///
 /// `doc` is null or a live document; `name` is readable; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_custom_number(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -323,6 +325,7 @@ pub unsafe extern "C" fn ruin_document_custom_number(
 ///
 /// `doc` is null or a live document; `name` is readable; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_custom_color(
     doc: *mut RuinDocument,
     node: RuinNode,

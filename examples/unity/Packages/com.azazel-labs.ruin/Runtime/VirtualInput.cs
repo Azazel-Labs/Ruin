@@ -10,7 +10,7 @@
 //         input.Type("Nick");
 //         input.Click("play");
 //         yield return input.Done();
-//         Assert.AreEqual("Played once, Nick", overlay.Document.TextContent(overlay.Document.Element("clicks")));
+//         Assert.AreEqual("Played once, Nick", overlay.Document.Element("clicks").Text);
 //     }
 //
 // Each call queues steps, and one step runs a frame, as a person's input takes frames; Done waits for all of them.

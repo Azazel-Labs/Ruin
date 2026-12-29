@@ -7,6 +7,7 @@
 
 #![cfg_attr(abi, values(RuinLength3dUnit = RUIN_LENGTH3D_*, RuinRound3dKind = RUIN_ROUND3D_*))]
 #![cfg_attr(abi, values(RuinOrient3d = RUIN_ORIENT3D_*, RuinFit3dKind = RUIN_FIT3D_*))]
+#![cfg_attr(abi, element(no = "a 3D view has a type of its own, made from its element"))]
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::{RuinPolyline, color, polyline};

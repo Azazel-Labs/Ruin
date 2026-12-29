@@ -151,6 +151,7 @@ pub unsafe extern "C" fn ruin_document_input_hints(
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = input_hints))]
 pub unsafe extern "C" fn ruin_document_input_hints_of(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -177,6 +178,7 @@ pub unsafe extern "C" fn ruin_document_input_hints_of(
 ///
 /// `doc` is null or a live document; `hints` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_input_hints(
     doc: *mut RuinDocument,
     node: RuinNode,

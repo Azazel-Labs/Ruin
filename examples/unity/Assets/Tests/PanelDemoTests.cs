@@ -43,7 +43,7 @@ public sealed class PanelDemoTests
         mouse.MakeCurrent();
         try
         {
-            Ruin.RuinRect button = panel.Document.ElementRect(panel.Document.Element("gold"));
+            Ruin.RuinRect button = panel.Document.Element("gold").Rect;
             Vector2 honey = new Vector2(button.x + button.width / 2, button.y + button.height / 2) / panel.resolution;
             Vector2 at = camera.WorldToScreenPoint(panel.PointInWorld(honey));
             Transform parcel = demo.transform.GetChild(2);

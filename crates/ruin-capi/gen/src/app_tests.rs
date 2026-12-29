@@ -35,7 +35,9 @@ fn an_app_gets_what_its_features_have_and_no_more() {
             "include/ruin.h",
             "ruin.abi.json",
             "csharp/Ruin.g.cs",
+            "csharp/Element.g.cs",
             "csharp/Ruin.cs",
+            "csharp/Element.cs",
             "csharp/Model.cs",
             "csharp/ByName.cs",
             "csharp/Narrator.cs",
@@ -173,7 +175,7 @@ fn every_part_is_a_file_and_needs_a_feature_there_is() {
     let features = features();
     for l in &LANGUAGES {
         let folder = crate_dir().join("bindings").join(l.key);
-        assert!(folder.join(l.declarations).is_file());
+        assert!(l.made.iter().all(|f| folder.join(f).is_file()));
         for p in l.parts {
             assert!(folder.join(p.file).is_file(), "{}", p.file);
             assert!(p.needs.is_none_or(|f| features.on([f]).is_ok()), "{}", p.file);

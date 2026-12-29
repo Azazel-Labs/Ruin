@@ -120,3 +120,62 @@ fn docs_keep_their_markdown_but_not_rustdocs_links() {
         .to_vec();
     assert_eq!(text(&lines), "See `RUIN_OK`.\n# Safety\n```c\na[0];\n```".into());
 }
+
+#[test]
+fn a_function_that_takes_an_element_says_what_it_is_to_one() {
+    let with = |f: ItemFn| {
+        let mut file: syn::File = syn::parse_quote! {
+            pub type RuinNode = u64;
+            pub struct RuinDocument { x: u32 }
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn ruin_document_free(doc: *mut RuinDocument) {}
+        };
+        file.items.push(f.into());
+        described(file)
+    };
+    let d = with(syn::parse_quote! {
+        #[unsafe(no_mangle)]
+        #[cfg_attr(abi, optional(before), element(method = move_into))]
+        pub extern "C" fn ruin_document_move(doc: *mut RuinDocument, node: RuinNode, parent: RuinNode, before: RuinNode) {}
+    })
+    .expect("describes");
+    assert!(
+        d.contains(r#""element": {"param": "node", "method": "move_into"}"#),
+        "{d}"
+    );
+    assert!(
+        d.contains(r#"{"name": "before", "type": "RuinNode", "null": "none"}"#),
+        "{d}"
+    );
+    let d = with(syn::parse_quote! {
+        #[unsafe(no_mangle)]
+        #[cfg_attr(abi, element(set))]
+        pub extern "C" fn ruin_document_set_checked(doc: *mut RuinDocument, node: RuinNode, checked: bool) {}
+    })
+    .expect("describes");
+    assert!(d.contains(r#""element": {"param": "node", "set": "checked"}"#), "{d}");
+    let d = with(syn::parse_quote! {
+        #[unsafe(no_mangle)]
+        #[cfg_attr(abi, element(no = "the model's own"))]
+        pub extern "C" fn ruin_model_bind(doc: *mut RuinDocument, node: RuinNode) {}
+    })
+    .expect("describes");
+    assert!(!d.contains(r#""element""#), "{d}");
+    // Nothing is left out by accident, and a note that says nothing is wrong.
+    let e = with(syn::parse_quote! {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ruin_document_shake(doc: *mut RuinDocument, node: RuinNode) {}
+    })
+    .expect_err("has no note");
+    assert!(
+        e.contains("ruin_document_shake") && e.contains("element(method)"),
+        "{e}"
+    );
+    let e = with(syn::parse_quote! {
+        #[unsafe(no_mangle)]
+        #[cfg_attr(abi, element(method))]
+        pub extern "C" fn ruin_document_shake(doc: *mut RuinDocument) {}
+    })
+    .expect_err("takes no element");
+    assert!(e.contains("RuinNode"), "{e}");
+}

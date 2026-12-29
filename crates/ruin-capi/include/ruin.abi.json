@@ -176,6 +176,12 @@
      "docs": "The status of the last call on this thread that failed (`RUIN_OK` if none has): for calls that return a\nhandle or a value rather than a status.",
      "params": [],
      "returns": {"type": "RuinStatus"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_clear_last_error",
+     "docs": "Forgets the last failure on this thread, so `ruin_last_status` is `RUIN_OK` until a call fails. For telling a\nfailure from an answer that looks like one: call this, then what may fail, and when that gives `false`, 0 or an empty\nstring, ask `ruin_last_status` which it was.",
+     "params": []
     }
    ]
   },
@@ -2149,7 +2155,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "set": "text"}
     },
     {
      "kind": "function",
@@ -2161,7 +2168,8 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_class"}
     },
     {
      "kind": "function",
@@ -2173,7 +2181,8 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_attribute"}
     },
     {
      "kind": "function",
@@ -2185,7 +2194,8 @@
       {"name": "property", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_style"}
     },
     {
      "kind": "function",
@@ -2201,7 +2211,8 @@
       "null": "empty",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "get": "value"}
     },
     {
      "kind": "function",
@@ -2212,7 +2223,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "out", "type": {"pointer": "RuinRect"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "get": "rect"}
     },
     {
      "kind": "function",
@@ -4156,7 +4168,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_play"}
     },
     {
      "kind": "function",
@@ -4166,7 +4179,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_pause"}
     },
     {
      "kind": "function",
@@ -4177,7 +4191,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "frame", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_seek"}
     },
     {
      "kind": "function",
@@ -4188,7 +4203,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "speed", "type": "f64"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_lottie_speed"}
     },
     {
      "kind": "function",
@@ -4200,7 +4216,8 @@
       {"name": "from", "type": "f32"},
       {"name": "to", "type": "f32"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_play_segment"}
     },
     {
      "kind": "function",
@@ -4210,7 +4227,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_play_all"}
     },
     {
      "kind": "function",
@@ -4221,7 +4239,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "lottie_play_marker"}
     },
     {
      "kind": "function",
@@ -4231,7 +4250,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "f32", "failure": "nan"}
+     "returns": {"type": "f32", "failure": "nan"},
+     "element": {"param": "node", "get": "lottie_frame"}
     }
    ]
   },
@@ -4371,7 +4391,7 @@
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"},
+      {"name": "before", "type": "RuinNode", "null": "none"},
       {"name": "tag", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "attrs",
@@ -4383,7 +4403,8 @@
       },
       {"name": "count", "type": "usize", "is": "count", "of": ["attrs"]}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "parent", "method": "add_element"}
     },
     {
      "kind": "function",
@@ -4392,10 +4413,11 @@
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"},
+      {"name": "before", "type": "RuinNode", "null": "none"},
       {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "parent", "method": "add_text"}
     },
     {
      "kind": "function",
@@ -4404,7 +4426,7 @@
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"},
+      {"name": "before", "type": "RuinNode", "null": "none"},
       {"name": "html", "type": "RuinStr", "is": "string", "null": "empty"},
       {
        "name": "out",
@@ -4418,7 +4440,8 @@
       {"name": "cap", "type": "usize", "is": "count", "of": ["out"]},
       {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "parent", "method": "add_html"}
     },
     {
      "kind": "function",
@@ -4428,9 +4451,10 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"}
+      {"name": "before", "type": "RuinNode", "null": "none"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "move_into"}
     },
     {
      "kind": "function",
@@ -4440,7 +4464,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "remove"}
     },
     {
      "kind": "function",
@@ -4450,9 +4475,10 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"}
+      {"name": "before", "type": "RuinNode", "null": "none"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "method": "clone_into"}
     },
     {
      "kind": "function",
@@ -4472,9 +4498,10 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "source", "type": "RuinTemplate"},
       {"name": "parent", "type": "RuinNode"},
-      {"name": "before", "type": "RuinNode"}
+      {"name": "before", "type": "RuinNode", "null": "none"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "parent", "method": "add_template"}
     },
     {
      "kind": "function",
@@ -4488,13 +4515,24 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_contains",
+     "docs": "Whether `node` is in the document still: false once it has been removed, by whatever did it, and for `RUIN_NO_NODE`.\nA removed node's number is never another node's.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_parent",
      "docs": "The node `node` is in, or `RUIN_NO_NODE` for the document node (and when it fails).\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "get": "parent"}
     },
     {
      "kind": "function",
@@ -4504,7 +4542,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "get": "first_child"}
     },
     {
      "kind": "function",
@@ -4514,7 +4553,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "get": "next_sibling"}
     },
     {
      "kind": "function",
@@ -4530,7 +4570,8 @@
       "null": "empty",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "get": "closest_id"}
     },
     {
      "kind": "function",
@@ -4546,7 +4587,8 @@
       "null": "empty",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "get": "tag"}
     }
    ]
   },
@@ -4586,7 +4628,20 @@
       {"name": "class_id", "type": "RuinClass"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_class_id"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_has_class",
+     "docs": "Whether an element has class `name`: false for a class it doesn't have, and when it fails, which `ruin_last_error`\nsays. For asking again and again, register the class with `ruin_document_class` and use\n`ruin_document_has_class_id`.\n\n# Safety\n`doc` is null or live; `name` is readable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"}
+     ],
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "has_class"}
     },
     {
      "kind": "function",
@@ -4598,7 +4653,8 @@
       {"name": "class_id", "type": "RuinClass"},
       {"name": "out_present", "type": {"pointer": "bool"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "has_class_id"}
     },
     {
      "kind": "function",
@@ -4630,7 +4686,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "checked"}
     },
     {
      "kind": "function",
@@ -4641,7 +4698,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "checked", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "set": "checked"}
     },
     {
      "kind": "function",
@@ -4651,7 +4709,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "is_valid"}
     },
     {
      "kind": "function",
@@ -4661,7 +4720,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinNode", "failure": 0}
+     "returns": {"type": "RuinNode", "failure": 0},
+     "element": {"param": "node", "get": "selected_option"}
     },
     {
      "kind": "function",
@@ -4671,7 +4731,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "option", "method": "select"}
     },
     {
      "kind": "function",
@@ -4681,7 +4742,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "option", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "option", "get": "selected"}
     },
     {
      "kind": "function",
@@ -4692,7 +4754,8 @@
       {"name": "option", "type": "RuinNode"},
       {"name": "selected", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "option", "set": "selected"}
     },
     {
      "kind": "function",
@@ -4702,7 +4765,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "is_select_open"}
     },
     {
      "kind": "function",
@@ -4712,7 +4776,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "indeterminate"}
     },
     {
      "kind": "function",
@@ -4723,7 +4788,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "set": "indeterminate"}
     },
     {
      "kind": "function",
@@ -4740,7 +4806,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "make_target"}
     }
    ]
   },
@@ -4757,7 +4824,8 @@
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "show_modal"}
     },
     {
      "kind": "function",
@@ -4768,7 +4836,8 @@
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "show_dialog"}
     },
     {
      "kind": "function",
@@ -4780,7 +4849,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "value", "type": "RuinStr", "is": "string", "null": "none"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "close_dialog"}
     },
     {
      "kind": "function",
@@ -4796,7 +4866,8 @@
       "null": "empty",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "get": "dialog_return_value"}
     },
     {
      "kind": "function",
@@ -4806,7 +4877,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "is_modal"}
     },
     {
      "kind": "function",
@@ -4816,9 +4888,10 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "invoker", "type": "RuinNode"}
+      {"name": "invoker", "type": "RuinNode", "null": "none"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "show_popover"}
     },
     {
      "kind": "function",
@@ -4829,7 +4902,8 @@
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "hide_popover"}
     },
     {
      "kind": "function",
@@ -4839,9 +4913,10 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"},
-      {"name": "invoker", "type": "RuinNode"}
+      {"name": "invoker", "type": "RuinNode", "null": "none"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "toggle_popover"}
     },
     {
      "kind": "function",
@@ -4851,7 +4926,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "is_popover_open"}
     }
    ]
   },
@@ -5669,7 +5745,8 @@
       {"name": "action", "type": "u32", "values": "RuinAccessAction"},
       {"name": "value", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "u32", "values": "RuinOutcome", "failure": 0}
+     "returns": {"type": "u32", "values": "RuinOutcome", "failure": 0},
+     "element": {"param": "node", "method": "access_action"}
     },
     {
      "kind": "function",
@@ -6052,7 +6129,8 @@
       {"name": "user", "type": "u32"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "focus"}
     }
    ]
   },
@@ -6845,7 +6923,8 @@
       {"name": "across", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"},
       {"name": "down", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "fraction_at"}
     },
     {
      "kind": "function",
@@ -7114,7 +7193,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "restart_animations"}
     },
     {
      "kind": "enum",
@@ -7330,7 +7410,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "out", "type": {"pointer": "RuinInputHints"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "input_hints"}
     },
     {
      "kind": "function",
@@ -7347,7 +7428,8 @@
        "null": "refused"
       }
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_input_hints"}
     },
     {
      "kind": "constant",
@@ -7577,7 +7659,8 @@
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "node", "type": "RuinNode"}
      ],
-     "returns": {"type": "u32", "failure": 0}
+     "returns": {"type": "u32", "failure": 0},
+     "element": {"param": "node", "get": "player"}
     },
     {
      "kind": "enum",
@@ -7832,7 +7915,8 @@
       {"name": "y", "type": "f32"},
       {"name": "scale", "type": "f32"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_touch_place"}
     },
     {
      "kind": "enum",
@@ -10422,7 +10506,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "text", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "set": "value"}
     },
     {
      "kind": "function",
@@ -10439,7 +10524,8 @@
       "null": "none",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "method": "attribute"}
     },
     {
      "kind": "function",
@@ -10455,7 +10541,8 @@
       "null": "empty",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "get": "text"}
     },
     {
      "kind": "function",
@@ -10467,7 +10554,8 @@
       {"name": "x", "type": "f32"},
       {"name": "y", "type": "f32"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "scroll_to"}
     },
     {
      "kind": "function",
@@ -10479,7 +10567,8 @@
       {"name": "x", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"},
       {"name": "y", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "get": "scroll_offset"}
     },
     {
      "kind": "function",
@@ -10536,7 +10625,8 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "detail", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "emit"}
     },
     {
      "kind": "function",
@@ -10548,7 +10638,8 @@
       {"name": "state", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "on", "type": "bool"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_custom_state"}
     },
     {
      "kind": "function",
@@ -10559,7 +10650,8 @@
       {"name": "node", "type": "RuinNode"},
       {"name": "state", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "has_custom_state"}
     },
     {
      "kind": "function",
@@ -10576,7 +10668,8 @@
       "null": "none",
       "valid": {"until": "next_call", "on": "doc"},
       "failure": "zero"
-     }
+     },
+     "element": {"param": "node", "method": "custom_property"}
     },
     {
      "kind": "enum",
@@ -12030,7 +12123,8 @@
       {"name": "kind", "type": "u32", "values": "RuinEffectKind"},
       {"name": "value", "type": "RuinEffectValue"}
      ],
-     "returns": {"type": "RuinChange", "failure": 0}
+     "returns": {"type": "RuinChange", "failure": 0},
+     "element": {"param": "node", "method": "set_effect_input"}
     },
     {
      "kind": "function",
@@ -12042,7 +12136,8 @@
       {"name": "effect", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "param", "type": "RuinStr", "is": "string", "null": "empty"}
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "clear_effect_input"}
     },
     {
      "kind": "struct",
@@ -12559,7 +12654,8 @@
        "valid": {"until": "next_call", "on": "doc"}
       }
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "get": "host_control"}
     },
     {
      "kind": "function",
@@ -12573,7 +12669,8 @@
       {"name": "phase", "type": "u32", "values": "RuinPhase"},
       {"name": "button", "type": "u32", "values": "RuinButton"}
      ],
-     "returns": {"type": "RuinResponse", "failure": "zero"}
+     "returns": {"type": "RuinResponse", "failure": "zero"},
+     "element": {"param": "node", "method": "point_on"}
     },
     {
      "kind": "function",
@@ -12590,7 +12687,8 @@
        "null": "none"
       }
      ],
-     "returns": {"type": "RuinStatus", "is": "status"}
+     "returns": {"type": "RuinStatus", "is": "status"},
+     "element": {"param": "node", "method": "place_control"}
     },
     {
      "kind": "function",
@@ -12602,7 +12700,8 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "out", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "custom_number"}
     },
     {
      "kind": "function",
@@ -12614,7 +12713,8 @@
       {"name": "name", "type": "RuinStr", "is": "string", "null": "empty"},
       {"name": "out", "type": {"pointer": "u32"}, "is": "value", "direction": "out", "null": "skipped"}
      ],
-     "returns": {"type": "bool", "failure": false}
+     "returns": {"type": "bool", "failure": false},
+     "element": {"param": "node", "method": "custom_color"}
     },
     {
      "kind": "constant",

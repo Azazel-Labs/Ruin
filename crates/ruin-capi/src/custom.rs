@@ -18,6 +18,7 @@ use ruin::Inherits;
 ///
 /// `doc` is null or a live document; `name` and `detail` are readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_emit(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -52,6 +53,7 @@ pub unsafe extern "C" fn ruin_document_emit(
 ///
 /// `doc` is null or a live document; `state` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_custom_state(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -82,6 +84,7 @@ pub unsafe extern "C" fn ruin_document_set_custom_state(
 ///
 /// `doc` is null or a live document; `state` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_has_custom_state(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -110,7 +113,7 @@ fn valid_state(state: &str) -> bool {
 ///
 /// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, returns(optional))]
+#[cfg_attr(abi, returns(optional), element(method))]
 pub unsafe extern "C" fn ruin_document_custom_property(
     doc: *mut RuinDocument,
     node: RuinNode,

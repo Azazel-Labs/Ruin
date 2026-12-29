@@ -104,7 +104,7 @@ impl HeldUse {
 /// # Safety
 /// Both handles are null or live and exclusive, on the model's owning thread. `count` is null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(count))]
+#[cfg_attr(abi, out(count), element(no = "the model's own"))]
 pub unsafe extern "C" fn ruin_model_find_uses(
     model: *mut RuinModel,
     doc: *mut RuinDocument,

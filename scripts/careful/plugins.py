@@ -84,6 +84,7 @@ def wrong(name, game):
     if name == "unity":
         return missing(game, "Packages/com.azazel-labs.ruin/package.json",
                        "Packages/com.azazel-labs.ruin/Runtime/Bindings/Ruin.g.cs",
+                       "Packages/com.azazel-labs.ruin/Runtime/Bindings/Element.cs",
                        "Packages/com.azazel-labs.ruin/Runtime/Plugins/NotoColorEmoji-OFL.txt",
                        "Packages/com.azazel-labs.ruin/Runtime/Plugins/" + LIBRARY.format("ruin_capi"))
     if name == "lumina":

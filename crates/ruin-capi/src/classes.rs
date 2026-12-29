@@ -77,6 +77,7 @@ pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: RuinS
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_class_id(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -95,6 +96,26 @@ pub unsafe extern "C" fn ruin_document_set_class_id(
     }
 }
 
+/// Whether an element has class `name`: false for a class it doesn't have, and when it fails, which `ruin_last_error`
+/// says. For asking again and again, register the class with `ruin_document_class` and use
+/// `ruin_document_has_class_id`.
+///
+/// # Safety
+/// `doc` is null or live; `name` is readable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
+pub unsafe extern "C" fn ruin_document_has_class(doc: *mut RuinDocument, node: RuinNode, name: RuinStr) -> bool {
+    // SAFETY: the caller promises a live/null document and readable string.
+    unsafe {
+        with(doc, false, |d| {
+            let name = utf8(name, "class")?;
+            let node = d.node(node)?;
+            let class = d.doc.class(name).map_err(failure)?;
+            d.doc.has_class_id(node, class).map_err(failure)
+        })
+    }
+}
+
 /// Reads whether an element has a registered class. On success, writes the result to `out_present` if it
 /// is non-null. On failure, leaves the output unchanged. Rejects foreign class handles and removed/non-element
 /// nodes. The returned status distinguishes an absent class from invalid input.
@@ -102,6 +123,7 @@ pub unsafe extern "C" fn ruin_document_set_class_id(
 /// # Safety
 /// `doc` is null or live; `out_present` is null or points to a writable bool.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_has_class_id(
     doc: *mut RuinDocument,
     node: RuinNode,

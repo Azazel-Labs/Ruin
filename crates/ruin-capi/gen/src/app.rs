@@ -21,8 +21,8 @@ struct Language {
     name: &'static str,
     /// How a comment starts.
     comment: &'static str,
-    /// The file of declarations that's made of the API's description.
-    declarations: &'static str,
+    /// The files that are made of the API's description, its declarations first.
+    made: &'static [&'static str],
     /// What's written by hand over those, in `crates/ruin-capi/bindings`.
     parts: &'static [Part],
 }
@@ -49,9 +49,10 @@ const LANGUAGES: [Language; 2] = [
         key: "csharp",
         name: "C#",
         comment: "//",
-        declarations: "Ruin.g.cs",
+        made: &["Ruin.g.cs", "Element.g.cs"],
         parts: &[
             part("Ruin.cs", None),
+            part("Element.cs", None),
             part("Model.cs", Some("bind")),
             part("ByName.cs", Some("bind")),
             part("View3D.cs", Some("views3d")),
@@ -77,7 +78,7 @@ const LANGUAGES: [Language; 2] = [
         key: "lua",
         name: "Lua",
         comment: "--",
-        declarations: "ruin_native.lua",
+        made: &["ruin_native.lua"],
         parts: &[part("ruin.lua", Some("bind"))],
     },
 ];
@@ -247,11 +248,14 @@ impl App {
         ];
         for (language, extras) in &self.languages {
             let folder = language.key;
-            let declarations = match folder {
-                "csharp" => csharp::bindings(&api, Some(&made))?,
-                _ => lua::bindings(&api, Some(&made))?,
-            };
-            files.push((format!("{folder}/{}", language.declarations), declarations));
+            for file in language.made {
+                let text = match *file {
+                    "Ruin.g.cs" => csharp::bindings(&api, Some(&made))?,
+                    "Element.g.cs" => csharp::element(&api, Some(&made))?,
+                    _ => lua::bindings(&api, Some(&made))?,
+                };
+                files.push((format!("{folder}/{file}"), text));
+            }
             for part in self.parts(language, extras) {
                 let path = crate_dir.join("bindings").join(folder).join(part);
                 let text = std::fs::read_to_string(&path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
@@ -284,7 +288,7 @@ fn ever_written() -> Vec<String> {
         "csharp/Ruin.csproj".to_owned(),
     ];
     for l in &LANGUAGES {
-        all.push(format!("{}/{}", l.key, l.declarations));
+        all.extend(l.made.iter().map(|f| format!("{}/{f}", l.key)));
         all.extend(l.parts.iter().map(|p| format!("{}/{}", l.key, p.file)));
     }
     all

@@ -63,6 +63,10 @@ pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
 /// `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
 /// call.
 #[unsafe(no_mangle)]
+#[cfg_attr(
+    abi,
+    element(no = "what builds an element says where it's built from, with its language's own way to know")
+)]
 pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and readable strings.
     unsafe {
@@ -81,7 +85,12 @@ pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document; `line` and `column` are null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(line, column), returns(optional))]
+#[cfg_attr(
+    abi,
+    out(line, column),
+    returns(optional),
+    element(no = "for tools: what's shown to a person is in the diagnostics and the inspector")
+)]
 pub unsafe extern "C" fn ruin_document_site(
     doc: *mut RuinDocument,
     node: RuinNode,

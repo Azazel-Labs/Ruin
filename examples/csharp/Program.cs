@@ -39,7 +39,7 @@ static class Program
         }
         void Says(string id, string wanted)
         {
-            string said = page.TextContent(page.Element(id));
+            string said = page.Element(id).Text;
             if (said != wanted)
             {
                 throw new Exception($"{id} says \"{said}\", not \"{wanted}\"");

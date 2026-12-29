@@ -91,7 +91,7 @@ public sealed unsafe class InspectorTests
     public IEnumerator ItOpensRecordsCapturesAndCloses()
     {
         var doc = overlay.Document;
-        string clicks = doc.TextContent(doc.Element("clicks"));
+        string clicks = doc.Element("clicks").Text;
         input.Move("play");
         input.Press(Key.W, Key.LeftCtrl, Key.LeftShift);
         yield return input.Done();
@@ -100,15 +100,15 @@ public sealed unsafe class InspectorTests
         // It opens picking: the first click names an element, and isn't the page's.
         input.Click("play");
         yield return input.Done();
-        Assert.AreEqual(doc.Element("play"), Inspected);
-        Assert.AreEqual(clicks, doc.TextContent(doc.Element("clicks")));
+        Assert.AreEqual(doc.Element("play").Node, Inspected);
+        Assert.AreEqual(clicks, doc.Element("clicks").Text);
         Assert.IsTrue(overlay.PointerTaken);
 
         yield return ClickPanel("Cost");
         yield return ClickPanel("Record");
         for (int i = 0; i < 5; i++)
         {
-            doc.SetText(doc.Element("play"), $"Play {i}");
+            doc.Element("play").Text = $"Play {i}";
             yield return null;
         }
         StringAssert.Contains("frames kept", PanelText());
@@ -119,12 +119,12 @@ public sealed unsafe class InspectorTests
         yield return null;
         StringAssert.Contains(" draws, ", PanelText());
 
-        doc.SetText(doc.Element("play"), "Play");
+        doc.Element("play").Text = "Play";
         yield return ClickPanel("Close");
         Assert.IsFalse(overlay.InspectorShown);
         input.Click("play");
         yield return input.Done();
-        Assert.AreNotEqual(clicks, doc.TextContent(doc.Element("clicks")), "the page has its input back");
+        Assert.AreNotEqual(clicks, doc.Element("clicks").Text, "the page has its input back");
     }
 
     [UnityTest]

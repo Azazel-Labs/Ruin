@@ -189,6 +189,11 @@ RuinStr ruin_last_error(void);
 // handle or a value rather than a status.
 RuinStatus ruin_last_status(void);
 
+// Forgets the last failure on this thread, so `ruin_last_status` is `RUIN_OK` until a call fails. For telling a
+// failure from an answer that looks like one: call this, then what may fail, and when that gives `false`, 0 or an empty
+// string, ask `ruin_last_status` which it was.
+void ruin_clear_last_error(void);
+
 // records -------------------------------------------------------------------------------------------------------------
 //
 // The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.
@@ -2769,6 +2774,13 @@ RuinNode ruin_document_insert_template(RuinDocument *doc, RuinTemplate source, R
 // `doc` is null or a live document.
 RuinStatus ruin_document_drop_template(RuinDocument *doc, RuinTemplate source);
 
+// Whether `node` is in the document still: false once it has been removed, by whatever did it, and for `RUIN_NO_NODE`.
+// A removed node's number is never another node's.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_contains(RuinDocument *doc, RuinNode node);
+
 // The node `node` is in, or `RUIN_NO_NODE` for the document node (and when it fails).
 //
 // Safety:
@@ -2833,6 +2845,14 @@ RuinClass ruin_document_class(RuinDocument *doc, RuinText name);
 // Safety:
 // `doc` is null or live.
 RuinChange ruin_document_set_class_id(RuinDocument *doc, RuinNode node, RuinClass class_id, bool on);
+
+// Whether an element has class `name`: false for a class it doesn't have, and when it fails, which `ruin_last_error`
+// says. For asking again and again, register the class with `ruin_document_class` and use
+// `ruin_document_has_class_id`.
+//
+// Safety:
+// `doc` is null or live; `name` is readable.
+bool ruin_document_has_class(RuinDocument *doc, RuinNode node, RuinText name);
 
 // Reads whether an element has a registered class. On success, writes the result to `out_present` if it
 // is non-null. On failure, leaves the output unchanged. Rejects foreign class handles and removed/non-element

@@ -714,6 +714,7 @@ pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: RuinS
 ///
 /// `doc` is null or a live document; `text` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(set))]
 pub unsafe extern "C" fn ruin_document_set_text(doc: *mut RuinDocument, node: RuinNode, text: RuinStr) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and the string readable.
     unsafe {
@@ -747,6 +748,7 @@ pub unsafe extern "C" fn ruin_document_set_text(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_class(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -775,7 +777,7 @@ pub unsafe extern "C" fn ruin_document_set_class(
 ///
 /// `doc` is null or a live document; `name` and `value` are readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, optional(value))]
+#[cfg_attr(abi, optional(value), element(method = set_attribute))]
 pub unsafe extern "C" fn ruin_document_set_attr(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -807,7 +809,7 @@ pub unsafe extern "C" fn ruin_document_set_attr(
 ///
 /// `doc` is null or a live document; `property` and `value` are readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, optional(value))]
+#[cfg_attr(abi, optional(value), element(method))]
 pub unsafe extern "C" fn ruin_document_set_style(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -842,6 +844,7 @@ pub unsafe extern "C" fn ruin_document_set_style(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_value(doc: *mut RuinDocument, node: RuinNode) -> RuinStr {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -861,6 +864,7 @@ pub unsafe extern "C" fn ruin_document_value(doc: *mut RuinDocument, node: RuinN
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = rect))]
 pub unsafe extern "C" fn ruin_document_element_rect(
     doc: *mut RuinDocument,
     node: RuinNode,

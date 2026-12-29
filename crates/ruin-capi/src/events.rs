@@ -552,7 +552,7 @@ pub unsafe extern "C" fn ruin_document_event(
 ///
 /// `doc` is null or a live document; `across` and `down` are each null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(across, down))]
+#[cfg_attr(abi, out(across, down), element(method = fraction_at))]
 pub unsafe extern "C" fn ruin_document_fraction_in(
     doc: *mut RuinDocument,
     node: RuinNode,

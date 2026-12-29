@@ -875,7 +875,7 @@ pub unsafe extern "C" fn ruin_document_access_announcements(
 ///
 /// `doc` is null or a live document; `value` is readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, values(action = RuinAccessAction, returns = RuinOutcome))]
+#[cfg_attr(abi, values(action = RuinAccessAction, returns = RuinOutcome), element(method))]
 pub unsafe extern "C" fn ruin_document_access_action(
     doc: *mut RuinDocument,
     user: u32,

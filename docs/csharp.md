@@ -2,7 +2,7 @@
 
 Ruin's C API has C# bindings: `crates/ruin-capi/bindings/csharp/Ruin.g.cs` declares everything
 [`ruin.h`](../crates/ruin-capi/include/ruin.h) does, as P/Invoke, and `Ruin.cs` beside it adds a document that frees
-itself (and `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Solids3D.cs`, `Curves3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
+itself (and `Element.cs` with `Element.g.cs`, `Model.cs`, `ByName.cs`, `Follow.cs`, `View3D.cs`, `Show3D.cs`, `Charts3D.cs`, `Solids3D.cs`, `Curves3D.cs`, `Gizmos3D.cs`, `Drawing.cs` and `Narrator.cs` what's below). They're C# 9 and .NET Standard 2.1, so they compile in Unity as well as on .NET 8 and later.
 [examples/unity](../examples/unity/README.md) uses them.
 
 For an app of your own, [`cargo xtask wrappers`](wrappers.md) puts together the library and the C# with only the features
@@ -10,10 +10,10 @@ the app needs, and a project to refer to. [examples/csharp](../examples/csharp/R
 
 ## How they're made
 
-`cargo run -p ruin-capi-gen` writes `Ruin.g.cs` in the same run that writes `ruin.h`, from the same items in
+`cargo run -p ruin-capi-gen` writes `Ruin.g.cs` and `Element.g.cs` in the same run that writes `ruin.h`, from the same items in
 `crates/ruin-capi/src`, so the two can't drift. (It goes by way of `ruin.abi.json`, which
 [a wrapper for another language](other-languages.md) can be made from too.) ruin-capi's tests and the `c-api` CI job fail when the committed file
-isn't what the generator writes; commit it with the header after changing the C API.
+isn't what the generator writes; commit both with the header after changing the C API.
 
 Its declarations are C's, with C's names, so the header's comments read the same in C#:
 
@@ -34,6 +34,40 @@ Its declarations are C's, with C's names, so the header's comments read the same
 The functions of the experimental browser are inside `#if RUIN_FEATURE_BROWSER`, as they are in the header. Since
 every struct is blittable, the declarations work as they are with `DllImport`, and turn into `LibraryImport`
 declarations without changing a type.
+
+## Elements
+
+`doc.Element("play")` is the element with that id, and everything Ruin can do with an element is on it:
+
+```csharp
+var play = doc.Element("play");
+play.Text = "Again";
+play.SetClass("ready", true);
+play.SetStyle("scale", "1.1");
+
+var list = doc.Element("list");
+foreach (var row in list.Children) Console.WriteLine(row.Text);
+var potion = list.AddElement("li", attributes: new[] { ("class", "row") });
+potion.Text = "Potion";
+list.FirstChild.Remove();
+
+foreach (var e in doc.Events())
+    if (e.kind == RUIN_EVENT_ACTIVATED) Console.WriteLine(e.Element.Text);
+```
+
+A property reads what the page has (`Text`, `Value`, `Checked`, `Rect`, `Parent`, `Children`), and can be set where Ruin can
+set it. A method that changes something returns `true` when that changed anything.
+
+**An id that isn't there** is no error by itself: `doc.Element("shop").Exists` is `false`. Using it is one, and says which it
+was: ``no element has the id `shop` ``. So does an element that was removed, one of a page that was disposed, and one that's
+given to another page.
+
+**It's a value,** the page and the element's number, so it takes no garbage and compares with `==`. It's that number wherever
+a `ulong` is asked for, such as a raw call: `ruin_document_focus(doc.Raw, 1, play)`. `doc.Element(number)` is the way back.
+A page that's loaded again has other elements: look them up again.
+
+`Children` and `ChildNodes` make an array each time, so a list can change while you go through it. In a loop that runs every
+frame, `FirstChild` and `NextSibling` make none.
 
 ## Values in markup
 
@@ -232,7 +266,7 @@ beside the program, in a NuGet package's `runtimes/<rid>/native`, or in Unity's 
 
 ## Using it
 
-Compile `Ruin.g.cs` and `Ruin.cs` into the program, with unsafe code allowed (or reference
+Compile `Ruin.g.cs`, `Element.g.cs`, `Ruin.cs` and `Element.cs` into the program, with unsafe code allowed (or reference
 `crates/ruin-capi/bindings/csharp/Ruin.csproj`, or [your app's own](wrappers.md)). `Document` covers what a host does every frame; anything else is a
 `RuinNative` call with `doc.Raw`:
 
@@ -257,7 +291,7 @@ if (damage != RuinDamage.None) pixels = doc.RenderCpu(out _, out _, pixels);
 ```
 
 A game changes what the page shows with `SetText`, `SetClass`, `SetStyle` and `SetAttribute`, on an element that
-`Element` finds by its id: `doc.SetStyle(bar, "scale", "0.4 1")` moves a health bar. The same again costs next to nothing.
+[`Element`](#elements) finds by its id: `doc.Element("bar").SetStyle("scale", "0.4 1")` moves a health bar. The same again costs next to nothing.
 
 Each input returns a `RuinResponse`: `taken` is 1 when the page used it, so a game passes on what wasn't taken.
 Strings in and out are UTF-8: `Document`'s methods take and return `string`, a `RuinStr` from Ruin becomes one with

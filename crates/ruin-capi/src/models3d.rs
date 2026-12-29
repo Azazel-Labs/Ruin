@@ -24,6 +24,11 @@
 //! (-y, -z, x, w), and its scales in that order too: (y, z, x). Both sides of a triangle are drawn, so its winding needs
 //! no change.
 
+#![cfg_attr(
+    abi,
+    element(no = "a scene in a 3D view has a type of its own, made from the view's element")
+)]
+
 use std::sync::Arc;
 
 use ruin::view3d::scene::Shape;

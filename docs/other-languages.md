@@ -24,6 +24,7 @@ The rest of this page is about the whole C API. To make a new way of *writing* p
 - [What's in the file](#whats-in-the-file)
 - [Types](#types)
 - [Parameters, results and fields](#parameters-results-and-fields)
+- [An element type](#an-element-type)
 - [Rules that hold everywhere](#rules-that-hold-everywhere)
 - [When the C API changes](#when-the-c-api-changes)
 
@@ -82,7 +83,7 @@ Each item has a `kind`, a `name` and `docs`:
 
 | `kind` | What it is | Its keys |
 |---|---|---|
-| `function` | A function the library exports | `params`, `returns` (left out when it returns nothing) |
+| `function` | A function the library exports | `params`, `returns` (left out when it returns nothing); [`element`](#an-element-type), when it's about one element of a page |
 | `struct` | A struct with C's layout | `fields`, `size` and `align` for 64-bit and 32-bit targets; `free`, the function that frees what one holds |
 | `handle` | A type only used through a pointer | `free`, the function that frees one, or `scoped`: true, when it's valid only in the callback that's given it; `threads` |
 | `callback` | A function pointer's type | `params`, `returns`; `from`, `called` and `threads` |
@@ -138,7 +139,8 @@ The type alone doesn't say what a pointer is for, so each one also has:
   In a wrapper, take a list and work the count out.
 - **`direction`** of a pointer: `in`, `out` (Ruin writes it) or `inout`. Where there's a `total`, it names the parameter or
   result that says how many there were, when that can be more than fit.
-- **`null`**: what a null pointer means.
+- **`null`**: what a null pointer means. A `RuinNode` has it too, as `none`, where `RUIN_NO_NODE` is an answer: there's no
+  element to put the new one before, say.
 
   | `null` | Meaning |
   |---|---|
@@ -158,6 +160,37 @@ The type alone doesn't say what a pointer is for, so each one also has:
 - **`failure`**, on a result: what it returns when it fails. `null` is a null pointer, and `"zero"` a struct of zeros. A few
   say it in words. A `status` has none, as anything but `RUIN_OK` is a failure, and nor does a function that can't fail.
 - **`offset`**, on a field: where it is, for 64-bit and 32-bit targets.
+
+## An element type
+
+A page's element is a number in C, a `RuinNode`, and more than 70 functions are about one. Written as they are, that's
+`ruin_document_text_content(doc, node)`. In a language with objects people expect `play.text`, and the description says
+enough to generate it:
+
+```json
+{"kind": "function", "name": "ruin_document_text_content", "element": {"param": "node", "get": "text"}, ...}
+{"kind": "function", "name": "ruin_document_set_text", "element": {"param": "node", "set": "text"}, ...}
+{"kind": "function", "name": "ruin_document_insert_html", "element": {"param": "parent", "method": "add_html"}, ...}
+```
+
+- **`param`** is the parameter that's the element itself. Leave it and the document out of the member's parameters.
+- **`get`**, **`set`** or **`method`** is which kind of member it is, and its name in `snake_case`: write it your language's way.
+  A `set` has a `get` of the same name, in this module or another. Besides the element, a `get` takes nothing but `out` parameters, so it can be a property.
+- Another `RuinNode` parameter is another element, and a `RuinNode` that comes back is one too. With `"null": "none"` the
+  parameter can be left out.
+- A `user` parameter is who acts, for a page that several people use at once: `1` unless there are more.
+- An `out` parameter is what the member returns.
+
+The type itself holds the document and the number. Keep these in the part you write by hand:
+
+- **An element that isn't there says what was looked for.** Keep the id with the number that `ruin_document_element_by_id`
+  gave, and name it when the element is used, not when it's looked up.
+- **A failure can look like an answer.** `ruin_document_checked` returns `false` for both. Call `ruin_clear_last_error` before
+  such a getter and look at `ruin_last_status` after it.
+- **`ruin_document_contains`** says whether an element is still in the page.
+
+[`csharp/element.rs`](../crates/ruin-capi/gen/src/csharp/element.rs) makes C#'s, and
+[`Element.cs`](../crates/ruin-capi/bindings/csharp/Element.cs) is the part written by hand.
 
 ## Rules that hold everywhere
 

@@ -208,6 +208,7 @@ pub unsafe extern "C" fn ruin_model_get(model: *mut RuinModel, name: RuinStr, ou
 /// # Safety
 /// Both handles are null or live and exclusive, on the model's owning thread. Translator callbacks obey their contract.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(no = "the model's own"))]
 pub unsafe extern "C" fn ruin_model_bind(model: *mut RuinModel, doc: *mut RuinDocument, root: RuinNode) -> RuinStatus {
     // SAFETY: the caller provides exclusive handles and a valid callback contract.
     unsafe {

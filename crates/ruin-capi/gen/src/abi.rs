@@ -17,6 +17,7 @@ use crate::json::Json;
 use crate::notes::{Notes, group_match};
 use crate::{Module, docs, exported, integer, path_ident, plain, public, repr_c, size_assertion, tokens};
 
+mod element;
 mod layout;
 #[cfg(test)]
 mod tests;
@@ -154,6 +155,8 @@ struct Known {
     groups: Vec<Group>,
     /// The structs whose size the sources assert.
     asserted: Vec<String>,
+    /// The functions of the modules that say none of theirs is an element's own.
+    elementless: BTreeSet<String>,
 }
 
 /// Where a pointer is, which says what's understood about it.
@@ -199,7 +202,15 @@ impl Known {
     }
 
     fn gather(&mut self, m: &Module) -> Result<(), String> {
-        let notes = Notes::read(&m.attrs, &["values", "flags"])?;
+        let notes = Notes::read(&m.attrs, &["values", "flags", "element"])?;
+        match notes.entries("element")[..] {
+            [] => {}
+            [("no", Some(_))] => self.elementless.extend(m.items.iter().filter_map(|i| match i {
+                Item::Fn(f) => Some(f.sig.ident.to_string()),
+                _ => None,
+            })),
+            _ => return Err("a whole module can only have element(no = \"why\")".to_string()),
+        }
         for (flags, note) in [(false, "values"), (true, "flags")] {
             for (name, pattern) in notes.pairs(note) {
                 self.groups.push(Group {
@@ -567,7 +578,11 @@ impl Known {
         if !public(&f.vis) || abi.as_deref() != Some("C") {
             return Err("is no_mangle but not pub extern \"C\"".to_string());
         }
-        let known = [&ABOUT_PARAMS[..], &["values", "returns", "fails", "free_before"]].concat();
+        let known = [
+            &ABOUT_PARAMS[..],
+            &["values", "returns", "fails", "free_before", "element"],
+        ]
+        .concat();
         let notes = Notes::read(&f.attrs, &known)?;
         let mut params = Vec::new();
         for arg in &f.sig.inputs {
@@ -590,6 +605,7 @@ impl Known {
         } else {
             Place::Param
         };
+        let element = element::member(&name, &params, &notes, self.elementless.contains(&name))?;
         let mut map: Map = vec![
             ("kind", "function".into()),
             ("name", name.into()),
@@ -601,6 +617,9 @@ impl Known {
                 .returns(ty, &params, &notes)
                 .map_err(|e| format!("its result {e}"))?;
             map.push(("returns", Json::Map(returns)));
+        }
+        if let Some(element) = element {
+            map.push(("element", element));
         }
         Ok(map)
     }
@@ -635,6 +654,8 @@ impl Known {
         if is == "RuinStr" {
             map.push(("is", "string".into()));
             map.push(("null", null("empty")));
+        } else if is == "RuinNode" && optional && !matches!(ty, Type::Ptr(_)) {
+            map.push(("null", "none".into()));
         } else if self.callbacks.contains(&is) {
             map.push(("is", "callback".into()));
             map.push(("null", null("refused")));

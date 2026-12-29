@@ -24,9 +24,9 @@ public sealed unsafe class OwnPageTests
         return thing.AddComponent<T>();
     }
 
-    static string Text(Document doc, string id) => Regex.Replace(doc.TextContent(doc.Element(id)), @"\s+", " ").Trim();
+    static string Text(Document doc, string id) => Regex.Replace(doc.Element(id).Text, @"\s+", " ").Trim();
 
-    static string All(Document doc) => doc.TextContent(RuinNative.ruin_document_body(doc.Raw));
+    static string All(Document doc) => doc.Body.Text;
 
     static float Width(Document doc, string id)
     {

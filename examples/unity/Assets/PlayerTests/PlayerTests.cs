@@ -91,7 +91,7 @@ public sealed class PlayerTests : MonoBehaviour
     void Same(string what, string wanted, string got) => Check(what, wanted == got, $"\"{got}\", wanted \"{wanted}\"");
 
     static string Text(Document doc, string id) =>
-        Regex.Replace(doc.TextContent(doc.Element(id)), @"\s+", " ").Trim();
+        Regex.Replace(doc.Element(id).Text, @"\s+", " ").Trim();
 
     static IEnumerator Frames(int count)
     {
@@ -135,7 +135,7 @@ public sealed class PlayerTests : MonoBehaviour
     IEnumerator Touch(RuinOverlay overlay)
     {
         var doc = overlay.Document;
-        doc.SetAttribute(doc.Element("play"), "touch-control", "south");
+        doc.Element("play").SetAttribute("touch-control", "south");
         yield return null;
         using (var input = new VirtualInput(overlay))
         {
@@ -151,7 +151,7 @@ public sealed class PlayerTests : MonoBehaviour
             yield return null;
             Check("touch controls: lifting the finger lets it go", pad != null && !pad.buttonSouth.isPressed, "still pressed");
         }
-        doc.SetAttribute(doc.Element("play"), "touch-control", null);
+        doc.Element("play").SetAttribute("touch-control", null);
         yield return null;
     }
 
@@ -169,7 +169,7 @@ public sealed class PlayerTests : MonoBehaviour
         });
         yield return Frames(3);
         yield return new WaitForEndOfFrame();
-        var stage = doc.ElementRect(doc.Element("stage"));
+        var stage = doc.Element("stage").Rect;
         var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
         pixel.ReadPixels(new Rect(stage.x + stage.width / 2, Screen.height - (stage.y + stage.height / 2), 1, 1), 0, 0);
         pixel.Apply();
@@ -211,8 +211,8 @@ public sealed class PlayerTests : MonoBehaviour
         Same("a dictionary of objects, a field of each", "bell=7;", Text(doc, "stock"));
         Check("a class's page is opened from its cooked page", doc.WasCooked, "it was parsed");
         Same("a list of objects", "Lamp 12; BuyRope 3; Buy", Text(doc, "items"));
-        Check("a style from a value", Mathf.Approximately(doc.ElementRect(doc.Element("bar")).width, 50),
-            doc.ElementRect(doc.Element("bar")).width.ToString());
+        Check("a style from a value", Mathf.Approximately(doc.Element("bar").Rect.width, 50),
+            doc.Element("bar").Rect.width.ToString());
 
         // The native library holds a pointer to a C# function: it has to outlive a collection.
         GC.Collect();
@@ -222,8 +222,8 @@ public sealed class PlayerTests : MonoBehaviour
         page.Items[0].price = 10;
         yield return Frames(3);
         Same("a change after a garbage collection", "Lamp 10; BuyRope 3; Buy", Text(doc, "items"));
-        Check("a style's change", Mathf.Approximately(doc.ElementRect(doc.Element("bar")).width, 75),
-            doc.ElementRect(doc.Element("bar")).width.ToString());
+        Check("a style's change", Mathf.Approximately(doc.Element("bar").Rect.width, 75),
+            doc.Element("bar").Rect.width.ToString());
 
         using (var input = new VirtualInput(overlay))
         {

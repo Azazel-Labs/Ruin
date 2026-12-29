@@ -71,6 +71,7 @@ unsafe fn play(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_play(doc: *mut RuinDocument, node: RuinNode) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { play(doc, node, |d, n| d.play_lottie(n)) }
@@ -82,6 +83,7 @@ pub unsafe extern "C" fn ruin_document_lottie_play(doc: *mut RuinDocument, node:
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_pause(doc: *mut RuinDocument, node: RuinNode) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { play(doc, node, |d, n| d.pause_lottie(n)) }
@@ -93,6 +95,7 @@ pub unsafe extern "C" fn ruin_document_lottie_pause(doc: *mut RuinDocument, node
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_seek(doc: *mut RuinDocument, node: RuinNode, frame: f32) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { play(doc, node, |d, n| d.seek_lottie(n, frame)) }
@@ -105,6 +108,7 @@ pub unsafe extern "C" fn ruin_document_lottie_seek(doc: *mut RuinDocument, node:
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method = set_lottie_speed))]
 pub unsafe extern "C" fn ruin_document_lottie_set_speed(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -127,6 +131,7 @@ pub unsafe extern "C" fn ruin_document_lottie_set_speed(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_play_segment(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -143,6 +148,7 @@ pub unsafe extern "C" fn ruin_document_lottie_play_segment(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_play_all(doc: *mut RuinDocument, node: RuinNode) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { play(doc, node, |d, n| d.play_lottie_segment(n, None)) }
@@ -155,6 +161,7 @@ pub unsafe extern "C" fn ruin_document_lottie_play_all(doc: *mut RuinDocument, n
 ///
 /// `doc` is null or a live document; `name` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_lottie_play_marker(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -182,7 +189,7 @@ pub unsafe extern "C" fn ruin_document_lottie_play_marker(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, fails(NAN))]
+#[cfg_attr(abi, fails(NAN), element(get))]
 pub unsafe extern "C" fn ruin_document_lottie_frame(doc: *mut RuinDocument, node: RuinNode) -> f32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

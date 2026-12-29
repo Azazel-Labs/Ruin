@@ -22,6 +22,7 @@
 #![cfg_attr(abi, values(RuinEditPhase = RUIN_EDIT_*, RuinGizmoTool = RUIN_GIZMO_TOOL_*))]
 #![cfg_attr(abi, values(RuinGizmoSpace = RUIN_GIZMO_SPACE_*, RuinGizmoPivot = RUIN_GIZMO_PIVOT_*))]
 #![cfg_attr(abi, values(RuinHandleShape = RUIN_HANDLE_*, RuinStepsWhen = RUIN_STEPS_*))]
+#![cfg_attr(abi, element(no = "the gizmos of a 3D view have a type of their own"))]
 
 use std::sync::{Arc, Weak};
 

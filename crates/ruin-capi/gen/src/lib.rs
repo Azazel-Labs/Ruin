@@ -21,7 +21,7 @@
 //! write in C is an error, not a guess.
 //!
 //! [`abi`] reads the same items into a description of the API for generators, `include/ruin.abi.json`, and `csharp`
-//! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `bindings/lua/ruin_native.lua`.
+//! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `Element.g.cs`, and `bindings/lua/ruin_native.lua`.
 
 pub mod abi;
 pub mod app;
@@ -118,6 +118,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let view3d = shaders::whole_hlsl(&read("ruin/src/render/view3d.wgsl")?, VIEW3D)?;
     let abi = abi::description(&modules, None)?;
     let csharp = csharp::bindings(&abi, None)?;
+    let element = csharp::element(&abi, None)?;
     let lua = lua::bindings(&abi, None)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
@@ -128,6 +129,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         (shaders.join("ruin_fx.hlsl"), fx),
         (shaders.join("ruin_view3d.hlsl"), view3d),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
+        (crate_dir.join("bindings").join("csharp").join("Element.g.cs"), element),
         (crate_dir.join("bindings").join("lua").join("ruin_native.lua"), lua),
     ])
 }

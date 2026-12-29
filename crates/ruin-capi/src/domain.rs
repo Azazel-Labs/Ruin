@@ -104,6 +104,7 @@ pub unsafe extern "C" fn ruin_document_focused(doc: *mut RuinDocument, user: u32
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_focus(doc: *mut RuinDocument, user: u32, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

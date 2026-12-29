@@ -11,6 +11,7 @@ use crate::ffi::{Fail, RuinChange, with, with_change};
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_checked(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -30,6 +31,7 @@ pub unsafe extern "C" fn ruin_document_checked(doc: *mut RuinDocument, node: Rui
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(set))]
 pub unsafe extern "C" fn ruin_document_set_checked(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -53,6 +55,7 @@ pub unsafe extern "C" fn ruin_document_set_checked(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -72,6 +75,7 @@ pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_selected_option(doc: *mut RuinDocument, node: RuinNode) -> RuinNode {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -89,6 +93,7 @@ pub unsafe extern "C" fn ruin_document_selected_option(doc: *mut RuinDocument, n
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method = select))]
 pub unsafe extern "C" fn ruin_document_select_option(doc: *mut RuinDocument, option: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -106,6 +111,7 @@ pub unsafe extern "C" fn ruin_document_select_option(doc: *mut RuinDocument, opt
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = selected))]
 pub unsafe extern "C" fn ruin_document_option_selected(doc: *mut RuinDocument, option: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -126,6 +132,7 @@ pub unsafe extern "C" fn ruin_document_option_selected(doc: *mut RuinDocument, o
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(set = selected))]
 pub unsafe extern "C" fn ruin_document_set_option_selected(
     doc: *mut RuinDocument,
     option: RuinNode,
@@ -147,6 +154,7 @@ pub unsafe extern "C" fn ruin_document_set_option_selected(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = is_select_open))]
 pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -166,6 +174,7 @@ pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: Rui
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get))]
 pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, node: RuinNode) -> bool {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -185,6 +194,7 @@ pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, nod
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(set))]
 pub unsafe extern "C" fn ruin_document_set_indeterminate(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -221,6 +231,7 @@ pub unsafe extern "C" fn ruin_document_target(doc: *mut RuinDocument) -> RuinNod
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method = make_target))]
 pub unsafe extern "C" fn ruin_document_set_target(doc: *mut RuinDocument, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

@@ -25,7 +25,8 @@ Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that
 ### From C# and Unity
 
 The same API is there for C#: `cargo run -p ruin-capi-gen` writes P/Invoke bindings of everything in `ruin.h`,
-`crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and CI tests them against the library. See
+`crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and a type for an element of a page, and CI tests them against
+the library. See
 [csharp.md](csharp.md), and [examples/unity](../examples/unity/README.md) for a Unity component that shows a page.
 There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description](other-languages.md) to make a wrapper for any other language from.
 

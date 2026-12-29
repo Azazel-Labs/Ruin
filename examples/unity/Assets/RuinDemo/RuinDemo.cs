@@ -44,9 +44,9 @@ public sealed class RuinDemo : MonoBehaviour
         if (e.kind == RuinNative.RUIN_EVENT_ACTIVATED && e.node == doc.Element("play"))
         {
             plays++;
-            string name = doc.Value(doc.Element("name"));
+            string name = doc.Element("name").Value;
             string who = name.Length > 0 ? name : "you";
-            doc.SetText(doc.Element("clicks"), plays == 1 ? $"Played once, {who}" : $"Played {plays} times, {who}");
+            doc.Element("clicks").Text = plays == 1 ? $"Played once, {who}" : $"Played {plays} times, {who}";
         }
     }
 

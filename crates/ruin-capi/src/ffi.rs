@@ -497,3 +497,15 @@ pub extern "C" fn ruin_last_error() -> RuinStr {
 pub extern "C" fn ruin_last_status() -> RuinStatus {
     LAST.with(|last| last.borrow().0)
 }
+
+/// Forgets the last failure on this thread, so [`ruin_last_status`] is [`RUIN_OK`] until a call fails. For telling a
+/// failure from an answer that looks like one: call this, then what may fail, and when that gives `false`, 0 or an empty
+/// string, ask [`ruin_last_status`] which it was.
+#[unsafe(no_mangle)]
+pub extern "C" fn ruin_clear_last_error() {
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        last.0 = RUIN_OK;
+        last.1.clear();
+    });
+}

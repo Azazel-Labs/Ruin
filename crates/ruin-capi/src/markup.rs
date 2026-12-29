@@ -11,6 +11,7 @@ use ruin::dom::NodeKind;
 /// # Safety
 /// `doc` is null or live and exclusively used; `text` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(set))]
 pub unsafe extern "C" fn ruin_document_set_value(doc: *mut RuinDocument, node: RuinNode, text: RuinStr) -> RuinChange {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
@@ -31,7 +32,7 @@ pub unsafe extern "C" fn ruin_document_set_value(doc: *mut RuinDocument, node: R
 /// # Safety
 /// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, returns(optional))]
+#[cfg_attr(abi, returns(optional), element(method = attribute))]
 pub unsafe extern "C" fn ruin_document_attr(doc: *mut RuinDocument, node: RuinNode, name: RuinStr) -> RuinStr {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
@@ -56,6 +57,7 @@ pub unsafe extern "C" fn ruin_document_attr(doc: *mut RuinDocument, node: RuinNo
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = text))]
 pub unsafe extern "C" fn ruin_document_text_content(doc: *mut RuinDocument, node: RuinNode) -> RuinStr {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {
@@ -83,6 +85,7 @@ pub unsafe extern "C" fn ruin_document_text_content(doc: *mut RuinDocument, node
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: RuinNode, x: f32, y: f32) -> RuinChange {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {
@@ -100,7 +103,7 @@ pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: R
 /// # Safety
 /// `doc` is null or live and exclusively used; output pointers are null or writable floats.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(x, y), required(x, y))]
+#[cfg_attr(abi, out(x, y), required(x, y), element(get))]
 pub unsafe extern "C" fn ruin_document_scroll_offset(
     doc: *mut RuinDocument,
     node: RuinNode,

@@ -97,6 +97,7 @@ pub unsafe extern "C" fn ruin_document_set_acting_as(doc: *mut RuinDocument, use
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = player))]
 pub unsafe extern "C" fn ruin_document_player_of(doc: *mut RuinDocument, node: RuinNode) -> u32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

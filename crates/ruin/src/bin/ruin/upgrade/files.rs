@@ -203,7 +203,7 @@ fn plugin(path: &Path, name: &str) -> Option<Version> {
 
 /// Whether a file is one of those that go with the C API: its header, or what C# and Lua call it through.
 fn is_binding(name: &str, text: &str) -> bool {
-    const BINDINGS: [&str; 18] = [
+    const BINDINGS: [&str; 20] = [
         "ruin.h",
         "ruin_by_name.hpp",
         "ruin_kit.h",
@@ -215,6 +215,8 @@ fn is_binding(name: &str, text: &str) -> bool {
         "Charts3D.cs",
         "Curves3D.cs",
         "Drawing.cs",
+        "Element.cs",
+        "Element.g.cs",
         "Follow.cs",
         "Gizmos3D.cs",
         "Model.cs",
