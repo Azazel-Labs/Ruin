@@ -665,3 +665,33 @@ fn parts_of_a_table_are_always_laid_out() {
         assert_eq!(doc.element_rect(id(&doc, name)).is_some(), laid_out, "{name}");
     }
 }
+
+/// A card that's left out goes elsewhere, and what comes near the view as it goes is laid out in the same update: what
+/// that says changed is all that did, in a list of any height.
+#[test]
+fn a_card_moves_as_what_is_after_it_comes_near() {
+    const PAGE: &str = "<style>#list { height: 210px; overflow: auto } .post { content-visibility: auto }</style>
+        <div id='list'><p>Today</p><div><div>Two posts, and a longer line of words that wraps when it is narrow</div> more </div>\
+        <div class='post'><button id='to'>Pinned</button><section id='card' class='post'><p>A card</p></section><p>End</p></div><button>
+        <section class='post'></section></button></div>";
+    let view = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    for height in 150..340 {
+        let mut doc = Document::from_html("card.html", &PAGE.replace("210px", &format!("{height}px")));
+        let (mut mirror, mut delta) = (Mirror::new(), FrameDelta::default());
+        let mut follow = |doc: &mut Document| {
+            let damage = doc.update(view);
+            doc.record_delta(&damage, 1.0, &mut delta);
+            mirror.apply(&delta);
+            let live = &doc.current().unwrap().display_list;
+            assert_eq!(&mirror.list, live, "{height}px: {damage:?}");
+        };
+        follow(&mut doc);
+        let (card, to) = (id(&doc, "card"), id(&doc, "to"));
+        doc.move_node(card, to, None).unwrap();
+        follow(&mut doc);
+    }
+}
