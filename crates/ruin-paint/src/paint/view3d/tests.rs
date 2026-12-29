@@ -5,6 +5,7 @@ mod editor;
 mod fit;
 mod kept;
 mod orthographic;
+mod solids;
 
 use super::*;
 use crate::paint::Cmd;

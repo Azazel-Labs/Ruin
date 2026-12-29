@@ -2509,6 +2509,10 @@ Visualizers) has them all, moving, with their handles.
 | What a light or a camera reaches | `light_cone(&LightCone)`, `frustum(&Frustum)` |
 | A trigger, a collider | `wire_block`, `wire_sphere`, `wire_capsule`, `wire_cylinder`, `wire_cone`, `wire_bounds`, and with ends of different sizes `wire_cut_cone`, `wire_cut_pyramid` |
 | A solid cone, pyramid or cylinder, whole or with its top cut off | `cut_cone(a, b, radii)`, `cut_pyramid(a, b, sizes, across)` |
+| What a guard sees, a turret's reach | `wedge(&Wedge)`, `wire_wedge`: a slice of a ball or a cylinder, and `Wedge::holds(point)` says what's in it |
+| A room, a trigger with corners of its own | `prism(&floor, up)`, `wire_prism` |
+| A collider made of triangles | `wire_mesh(&mesh, &place, least_deg)` |
+| A donut, part of one, an egg, a dome, an arrow | `torus(&Torus)`, `ellipsoid(&place)`, `half_sphere(center, way, radius)`, `solid_arrow(from, to, radius)`, and `wire_` with each |
 | A road, a rail, a camera's path | `spline(&Spline)`, and `ribs(&spline, width, every)` for how wide it is and how it bends |
 | How far something turns, or may | `dial(&Dial)`, `joint(&JointLimits, pose)` |
 | A rig, and the way a thing faces | `skeleton(&joints, &parents)`, `bone(a, b)`, `axes(&place, size)` |

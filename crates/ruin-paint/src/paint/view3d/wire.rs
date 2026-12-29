@@ -11,7 +11,7 @@ const RIBS: usize = 4;
 
 impl Draw3d<'_> {
     /// Draws what `f` does with no fill, leaving the fill as it was.
-    fn wires(&mut self, f: impl FnOnce(&mut Self)) -> &mut Self {
+    pub(super) fn wires(&mut self, f: impl FnOnce(&mut Self)) -> &mut Self {
         let fill = self.fill.take();
         f(self);
         self.fill = fill;

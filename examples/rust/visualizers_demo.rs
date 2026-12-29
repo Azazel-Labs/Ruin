@@ -14,7 +14,7 @@ use ruin::view3d::show::{
     ColorScale, CubeSide, Dial, Frustum, Ground, JointLimits, Knot, LightCone, Plot, Ramp, Slice, Spline, Trail,
     ViewCube, lattice,
 };
-use ruin::view3d::{Camera, Color, Draw3d, Mesh, Orbit, Px, Stroke, Transform, Vec3, World};
+use ruin::view3d::{Camera, Color, Draw3d, Mesh, Orbit, Px, Stroke, Torus, Transform, Vec3, Wedge, World};
 use ruin::{Document, NodeId, User};
 
 #[path = "visualizers_charts.rs"]
@@ -34,11 +34,14 @@ const DARK: u32 = 0x434f61;
 const UP: Vec3 = [0.0, 1.0, 0.0];
 
 /// How many views there are, and which has the cube.
-const VIEWS: usize = SOLIDS + 1;
+const VIEWS: usize = SOLIDS + 4;
 const CUBE: usize = 14;
 const CART: usize = 15;
-/// The cones and pyramids, after the charts.
+/// The cones and pyramids, after the charts, and after those what a guard sees, round solids, and a room with a collider.
 const SOLIDS: usize = CART + 1 + charts::VIEWS;
+const GUARD: usize = SOLIDS + 1;
+const ROUND: usize = SOLIDS + 2;
+const ROOM: usize = SOLIDS + 3;
 /// Those with handles: the light, the camera, the road, the dial, the joint and the cloud.
 const HANDLED: [usize; 6] = [0, 1, 3, 4, 5, 12];
 
@@ -213,7 +216,7 @@ impl Shown {
     }
 
     fn draw(&self, view: usize, t: f32, camera: &Camera, d: &mut Draw3d<'_>) {
-        if !(CART + 1..VIEWS).contains(&view) || charts::on_ground(view - CART - 1) {
+        if !(CART + 1..SOLIDS).contains(&view) || charts::on_ground(view - CART - 1) {
             d.stroke(line(0xb7c4d8, 1.0).color(hex(0xb7c4d8).with_alpha(0.32)));
             d.ground(&Ground::new([0.0; 3], if view == CUBE { 1.0 } else { 0.5 }));
         }
@@ -241,6 +244,9 @@ impl Shown {
             ),
             CART => self.cart(t, camera, d),
             SOLIDS => solids(d),
+            GUARD => guard(t, d),
+            ROUND => round(d),
+            ROOM => room(d),
             _ => self.charts.draw(view - CART - 1, camera, d),
         }
     }
@@ -426,6 +432,94 @@ fn solids(d: &mut Draw3d<'_>) {
     }
 }
 
+/// A guard that looks round, and what it sees in red.
+fn guard(t: f32, d: &mut Draw3d<'_>) {
+    let (s, c) = (0.9 * (t * 0.7).sin()).sin_cos();
+    let at = [-2.4, 1.3, 0.0];
+    let sees = Wedge::ball(at, [c, -0.12, s], 4.6, 56.0, 26.0).near(0.4);
+    d.no_stroke()
+        .fill(hex(BLUE))
+        .capsule([-2.4, 0.3, 0.0], [-2.4, 1.2, 0.0], World(0.3));
+    for place in [[1.4, 0.0, -1.7], [0.4, 0.0, 0.3], [1.7, 0.0, 1.5], [-1.0, 0.0, 1.9]] {
+        let head = add(place, [0.0, 0.85, 0.0]);
+        d.fill(hex(if sees.holds(head) { RED } else { SLATE }));
+        d.capsule(add(place, [0.0, 0.25, 0.0]), head, World(0.25));
+    }
+    d.fill(hex(GOLD).with_alpha(0.22)).wedge(&sees);
+    d.stroke(line(GOLD, 1.5).hidden(0.3)).wire_wedge(&sees);
+}
+
+/// Each round solid, and its lines behind it.
+fn round(d: &mut Draw3d<'_>) {
+    let back = |p: Vec3| add(p, [0.0, 0.0, -2.0]);
+    let away = [0.0, 0.35, 1.0];
+    let ring = |x: f32, z: f32| Torus::new([x, 0.95, z], away, 0.62, 0.2);
+    let kinds: [(f32, u32); 5] = [(-3.0, GOLD), (-1.45, GOLD), (0.0, GREEN), (1.5, VIOLET), (2.9, RED)];
+    for (i, (x, color)) in kinds.into_iter().enumerate() {
+        d.fill(hex(color)).stroke(line(color, 1.5).hidden(0.3));
+        match i {
+            0 => {
+                d.torus(&ring(x, 0.9));
+                d.wire_torus(&ring(x, -1.1));
+            }
+            1 => {
+                d.torus(&ring(x, 0.9).part([1.0, 0.0, 0.0], 210.0));
+                d.wire_torus(&ring(x, -1.1).part([1.0, 0.0, 0.0], 210.0));
+            }
+            2 => {
+                let egg = |z: f32| {
+                    Transform::translate([x, 0.95, z])
+                        .rotate([0.0, 0.0, 1.0], 25.0)
+                        .scale3([0.45, 0.8, 0.45])
+                };
+                d.ellipsoid(&egg(0.9));
+                d.wire_ellipsoid(&egg(-1.1));
+            }
+            3 => {
+                let at = [x, 0.0, 0.9];
+                d.half_sphere(at, UP, 0.7);
+                d.wire_half_sphere(back(at), UP, 0.7);
+            }
+            _ => {
+                let (from, to) = ([x, 0.1, 0.9], [x, 1.8, 0.9]);
+                d.solid_arrow(from, to, 0.16);
+                d.wire_arrow(back(from), back(to), 0.16);
+            }
+        }
+    }
+}
+
+/// A room drawn as its floor's corners, and a rock as its collider's triangles.
+fn room(d: &mut Draw3d<'_>) {
+    let floor = [
+        [-3.0, -1.8],
+        [0.9, -1.8],
+        [0.9, -0.2],
+        [-0.9, 0.4],
+        [-0.9, 1.8],
+        [-3.0, 1.8],
+    ]
+    .map(|[x, z]| [x, 0.0, z]);
+    let up = [0.0, 1.5, 0.0];
+    let rock = Mesh::sheet([14, 8], |u, v| {
+        let ((s, c), (y, r)) = (
+            (u * std::f32::consts::TAU).sin_cos(),
+            (v * std::f32::consts::PI).sin_cos(),
+        );
+        // Lumps, the same at both ends of the sheet so that it closes.
+        let lump = 1.0 + 0.16 * (s * 3.0 + v * 5.0).sin() * y;
+        [
+            2.3 + c * y * 0.95 * lump,
+            0.8 - r * 0.8 * lump,
+            0.9 + s * y * 0.95 * lump,
+        ]
+    });
+    d.stroke(line(GREEN, 1.2).hidden(0.2))
+        .wire_mesh(&rock, &Transform::IDENTITY, 0.0);
+    d.fill(hex(BLUE).with_alpha(0.18)).prism(&floor, up);
+    d.stroke(line(BLUE, 2.0).hidden(0.35)).wire_prism(&floor, up);
+}
+
 fn rig(t: f32, d: &mut Draw3d<'_>) {
     let wave = 0.25 * (t * 4.0).sin();
     let joints = [
@@ -553,6 +647,9 @@ impl VisualizersDemo {
             (0.2, 24.0, 38.0, 12.2),
             (0.75, 28.0, 34.0, 10.0),
             (0.55, 20.0, 22.0, 10.0),
+            (0.5, 24.0, 30.0, 12.5),
+            (0.6, 8.0, 26.0, 11.5),
+            (0.5, 24.0, 34.0, 11.0),
         ];
         let looks = looks.map(|(y, yaw, pitch, far)| {
             Orbit::new([0.0, y, 0.0], yaw, pitch, far)

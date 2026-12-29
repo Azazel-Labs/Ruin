@@ -153,7 +153,7 @@ impl Draw3d<'_> {
         self.made(Mesh::cut_pyramid(a, b, sizes, across))
     }
 
-    fn made(&mut self, mesh: Mesh) -> Added<'_> {
+    pub(super) fn made(&mut self, mesh: Mesh) -> Added<'_> {
         if mesh.triangles().is_empty() {
             return Added { shape: None };
         }
