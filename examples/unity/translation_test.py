@@ -235,7 +235,7 @@ public sealed unsafe class TranslationTests
 
     static string Attr(Document doc, ulong node, string name)
     {
-        var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+        var bytes = Utf8.Bytes(name);
         fixed (byte* b = bytes)
         {
             return RuinNative.ruin_document_attr(doc.Raw, node, Utf8.View(b, bytes)).ToString();
