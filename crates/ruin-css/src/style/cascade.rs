@@ -1055,9 +1055,20 @@ pub fn restyle_into(
         if c.tree.get(r.node).is_none() {
             continue;
         }
-        // A root under `display: none` (or under an element not rendered) stays unstyled.
-        let parent = c.tree.node(r.node).parent();
-        if parent.is_some_and(|p| p != c.tree.root() && styles.get(p).is_none()) {
+        // A root right in an element that's `display: none`, or anywhere under one, is unstyled, as it would be from
+        // the start: one that was moved there loses the style it had.
+        let parent = c.tree.node(r.node).parent().filter(|&p| p != c.tree.root());
+        if parent.is_some_and(|p| styles.get(p).is_none_or(|s| s.display == Display::None)) {
+            for d in c.tree.descendants(r.node) {
+                if let Some(old) = styles.take(d) {
+                    styles.release(old);
+                    changes.push(StyleChange {
+                        node: d,
+                        layout: true,
+                        recolor: false,
+                    });
+                }
+            }
             continue;
         }
         c.run(styles, &[(r.node, r.deep)], diags, Some(&mut *changes));
