@@ -263,7 +263,7 @@ fn attr(tag: &str, name: &str) -> Option<String> {
     None
 }
 
-/// The tags of `html` named `name`, comments left out.
+/// The tags of `html` named `name`, but for those in comments and in a style sheet's text.
 fn tags<'a>(html: &'a str, name: &'a str) -> impl Iterator<Item = &'a str> {
     let mut rest = html;
     std::iter::from_fn(move || {
@@ -276,10 +276,14 @@ fn tags<'a>(html: &'a str, name: &'a str) -> impl Iterator<Item = &'a str> {
             }
             let end = rest.find('>').unwrap_or(rest.len());
             let tag = &rest[..end];
+            let after = &rest[end..];
+            rest = match tag.get(..5).is_some_and(|n| n.eq_ignore_ascii_case("style")) {
+                true => after.find("</").map_or("", |e| &after[e..]),
+                false => after,
+            };
             let is = tag.get(..name.len()).is_some_and(|n| n.eq_ignore_ascii_case(name))
                 && !tag[name.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-');
             if is {
-                rest = &rest[end..];
                 return Some(tag);
             }
         }
@@ -307,6 +311,29 @@ fn resolve(base: &str, href: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
+}
+
+/// An address with each `%` and two hexadecimal digits as the byte they stand for, as the name of a file has it.
+fn percent_decoded(href: &str) -> String {
+    let mut out = Vec::with_capacity(href.len());
+    let mut rest = href.as_bytes();
+    while let [first, after @ ..] = rest {
+        let digits = after.get(..2).and_then(|d| str::from_utf8(d).ok());
+        match digits
+            .and_then(|d| u8::from_str_radix(d, 16).ok())
+            .filter(|_| *first == b'%')
+        {
+            Some(byte) => {
+                out.push(byte);
+                rest = &after[2..];
+            }
+            None => {
+                out.push(*first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Reads `maxDifference=0-2;totalPixels=0-300`, or `0-2;0-300`: the upper ends.
@@ -354,14 +381,14 @@ fn is_xhtml(path: &str) -> bool {
 }
 
 /// An XHTML page as the HTML that means the same: no XML declaration or CDATA marks, and an end tag for each element
-/// closed in its own start tag. Ruin reads HTML alone.
+/// closed in its own start tag. A `<style>` has the text XML reads in it, and `xml:lang` is HTML's `lang`. Ruin reads HTML
+/// alone.
 fn html_of_xhtml(xml: &str) -> String {
     const VOID: [&str; 14] = [
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ];
-    let mut text = xml.replace("<![CDATA[", "").replace("]]>", "");
     // HTML knows an SVG's elements by their names alone.
-    text = text.replace("<svg:", "<").replace("</svg:", "</");
+    let mut text = xml.replace("<svg:", "<").replace("</svg:", "</");
     while let Some(at) = text.find("<?") {
         let end = text[at..].find("?>").map_or(text.len(), |e| at + e + 2);
         text.replace_range(at..end, "");
@@ -375,6 +402,12 @@ fn html_of_xhtml(xml: &str) -> String {
             let end = rest.find("-->").map_or(rest.len(), |e| e + 3);
             out.push_str(&rest[..end]);
             rest = &rest[end..];
+            continue;
+        }
+        if let Some(marked) = rest.strip_prefix("<![CDATA[") {
+            let (data, after) = marked.split_once("]]>").unwrap_or((marked, ""));
+            out.push_str(data);
+            rest = after;
             continue;
         }
         // The tag's end, past any `>` in a quoted value.
@@ -394,13 +427,64 @@ fn html_of_xhtml(xml: &str) -> String {
             .split(|c: char| c.is_whitespace() || c == '/')
             .next()
             .unwrap_or_default();
+        let own = attr(tag, "xml:lang").map(|_| tag.replace(" lang=", " data-lang=").replace("xml:lang", "lang"));
+        let tag = own.as_deref().unwrap_or(tag);
         match tag.strip_suffix('/') {
             Some(open) if !name.is_empty() && !VOID.contains(&name.to_ascii_lowercase().as_str()) => {
                 let _ = write!(out, "<{open}></{name}>");
             }
-            _ => out.push_str(&rest[..=end]),
+            _ => {
+                let _ = write!(out, "<{tag}>");
+            }
         }
         rest = &rest[end + 1..];
+        if name == "style" && !tag.ends_with('/') {
+            let end = rest.find("</style").unwrap_or(rest.len());
+            out.push_str(&text_of_xml(&rest[..end]));
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The text of an XML element that holds nothing else: without its comments, its entities read, and its CDATA as it is.
+fn text_of_xml(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.find(['<', '&']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if let Some(marked) = rest.strip_prefix("<![CDATA[") {
+            let (data, after) = marked.split_once("]]>").unwrap_or((marked, ""));
+            out.push_str(data);
+            rest = after;
+        } else if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.split_once("-->").map_or("", |(_, r)| r);
+        } else {
+            let entity = rest[1..].split_once(';').filter(|_| rest.starts_with('&'));
+            let c = entity.and_then(|(name, _)| match name {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "amp" => Some('&'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => char::from_u32(match name.strip_prefix('#')?.strip_prefix('x') {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                    None => name[1..].parse().ok()?,
+                }),
+            });
+            match (c, entity) {
+                (Some(c), Some((_, after))) => {
+                    out.push(c);
+                    rest = after;
+                }
+                _ => {
+                    out.push_str(&rest[..1]);
+                    rest = &rest[1..];
+                }
+            }
+        }
     }
     out.push_str(rest);
     out
@@ -577,7 +661,7 @@ fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, Stri
     }
     let mut doc = Document::from_html(path, &with_root_and_body(&html));
     let file = |src: &str| -> Result<Vec<u8>, String> {
-        let at = resolve(path, src).ok_or("not in the tests")?;
+        let at = resolve(path, &percent_decoded(src)).ok_or("not in the tests")?;
         std::fs::read(root.join(at)).map_err(|e| e.to_string())
     };
     doc.load_links_with(|href| {
@@ -1067,12 +1151,12 @@ mod tests {
     }
 
     #[test]
-    fn the_tests_font_has_lines_of_whole_pixels() {
+    fn the_tests_font_goes_a_quarter_under_its_line() {
         let mut doc = Document::from_html("t", "<div id=a>x</div><div id=b style='font-size: 20px'>x</div>");
         doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
         Fonts::load().unwrap().add_to(&mut doc);
         let frame = doc.frame(VIEWPORT);
-        for (id, height) in [("a", 20.0), ("b", 25.0)] {
+        for (id, height) in [("a", 19.0), ("b", 23.75)] {
             let node = doc.element_by_id(id).unwrap();
             assert_eq!(frame.layout.box_of(node).unwrap().rect.h, height);
         }
@@ -1116,6 +1200,23 @@ mod tests {
             html_of_xhtml("<svg:svg xmlns:svg=\"s\"><svg:rect x=\"0\"/></svg:svg>"),
             "<svg xmlns:svg=\"s\"><rect x=\"0\"></rect></svg>"
         );
+        // The text of a sheet is an XML element's, and an HTML comment's marks in a CDATA section are the sheet's own.
+        assert_eq!(
+            html_of_xhtml("<style>a &gt; b { content: '&#x212a;&#65;&no' } <!-- c {} --></style>"),
+            "<style>a > b { content: '\u{212a}A&no' } </style>"
+        );
+        let hidden = html_of_xhtml("<style><![CDATA[<!-- a {} -->\n<!--]]></style><body><p>x</p></body>");
+        assert_eq!(hidden, "<style><!-- a {} -->\n<!--</style><body><p>x</p></body>");
+        assert_eq!(with_body(&hidden), hidden);
+        assert_eq!(
+            html_of_xhtml("<p lang=\"a\" xml:lang=\"b\">"),
+            "<p data-lang=\"a\" lang=\"b\">"
+        );
+    }
+
+    #[test]
+    fn a_files_address_is_decoded() {
+        assert_eq!(percent_decoded("%27a%20b%.png%4"), "'a b%.png%4");
     }
 
     #[test]
