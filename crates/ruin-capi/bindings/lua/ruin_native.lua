@@ -144,6 +144,7 @@ typedef struct RuinGizmoColors RuinGizmoColors;
 typedef struct RuinTransformGizmo RuinTransformGizmo;
 typedef struct RuinHandleStyle RuinHandleStyle;
 typedef struct RuinMarquee RuinMarquee;
+typedef struct RuinCutPyramid3d RuinCutPyramid3d;
 typedef struct RuinColorScale RuinColorScale;
 typedef struct RuinSample3d RuinSample3d;
 typedef struct RuinLightCone3d RuinLightCone3d;
@@ -1482,6 +1483,18 @@ bool ruin_gizmos_busy(RuinGizmos *gizmos);
 bool ruin_gizmos_hovered(RuinGizmos *gizmos, uint64_t *out_id);
 bool ruin_gizmos_cancel(RuinGizmos *gizmos);
 
+struct RuinCutPyramid3d {
+    RuinVec3 a;
+    RuinVec3 b;
+    RuinVec3 across;
+    float size_a[2];
+    float size_b[2];
+};
+RuinStatus ruin_view3d_cut_cone(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+RuinStatus ruin_view3d_cut_pyramid(RuinDocument *doc, RuinCutPyramid3d pyramid);
+RuinStatus ruin_view3d_wire_cut_cone(RuinDocument *doc, RuinVec3 a, RuinVec3 b, float radius_a, float radius_b);
+RuinStatus ruin_view3d_wire_cut_pyramid(RuinDocument *doc, RuinCutPyramid3d pyramid);
+
 struct RuinColorScale {
     float from;
     float to;
@@ -2802,6 +2815,7 @@ return {
         RuinTransformGizmo = { 76, 76 },
         RuinHandleStyle = { 36, 36 },
         RuinMarquee = { 20, 20 },
+        RuinCutPyramid3d = { 52, 52 },
         RuinColorScale = { 32, 24 },
         RuinSample3d = { 24, 24 },
         RuinLightCone3d = { 36, 36 },

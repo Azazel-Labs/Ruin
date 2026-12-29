@@ -6,8 +6,8 @@ use std::ptr::{null, null_mut};
 
 use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, RUIN_UNCHANGED, ruin_last_status};
 use ruin_capi::{
-    document::*, effect_shapes::*, ffi::*, gizmos3d::*, handles3d::*, models3d::*, orbit3d::*, scenes3d::*, show3d::*,
-    views3d::*,
+    cut3d::*, document::*, effect_shapes::*, ffi::*, gizmos3d::*, handles3d::*, models3d::*, orbit3d::*, scenes3d::*,
+    show3d::*, views3d::*,
 };
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
@@ -174,6 +174,13 @@ fn each_picture_is_drawn_and_picked() {
         way: v(0.2, -1.0, 0.0),
         twist_deg: 10.0,
     };
+    let plinth = RuinCutPyramid3d {
+        a: v(0.0, -4.0, 0.0),
+        b: v(0.0, 4.0, 0.0),
+        across: v(1.0, 0.0, 0.0),
+        size_a: [6.0, 4.0],
+        size_b: [3.0, 2.0],
+    };
     let cut = RuinSlice3d {
         min: v(-4.0, -4.0, -4.0),
         max: v(4.0, 4.0, 4.0),
@@ -210,6 +217,19 @@ fn each_picture_is_drawn_and_picked() {
                 "wire_cone",
                 Box::new(|d| ruin_view3d_wire_cone(d, v(0.0, 4.0, 0.0), NONE, 3.0)),
             ),
+            (
+                "wire_cut_cone",
+                Box::new(|d| ruin_view3d_wire_cut_cone(d, NONE, UP, 3.0, 2.0)),
+            ),
+            (
+                "wire_cut_pyramid",
+                Box::new(|d| ruin_view3d_wire_cut_pyramid(d, plinth)),
+            ),
+            (
+                "cut_cone",
+                Box::new(|d| ruin_view3d_cut_cone(d, v(0.0, -4.0, 0.0), v(0.0, 4.0, 0.0), 3.0, 2.0)),
+            ),
+            ("cut_pyramid", Box::new(|d| ruin_view3d_cut_pyramid(d, plinth))),
             ("label", Box::new(|d| ruin_view3d_label(d, NONE, text("MMMM"), 30.0))),
             ("light_cone", Box::new(|d| ruin_view3d_light_cone(d, light))),
             ("frustum", Box::new(|d| ruin_view3d_frustum(d, seen))),
