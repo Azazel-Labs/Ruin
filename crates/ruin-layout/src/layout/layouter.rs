@@ -240,6 +240,8 @@ pub(crate) struct Built {
     pub(crate) marked: Vec<u32>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
+    /// The list of leaves others may be like, empty between updates (see [`Builder::alike`]).
+    pub(crate) alikes: Vec<Alike>,
     /// How many boxes and leaves [`Built::splice`] left behind: nothing reaches them, and they're let go of when
     /// the tree is built again, once they're as many as half its boxes.
     pub(crate) dead: usize,
